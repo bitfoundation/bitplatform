@@ -283,7 +283,13 @@ public partial class BitLinkDemo
         {
             Name = "--bit-Link-radius",
             DefaultValue = "--bit-shp-radius-control",
-            Description = "Corner radius of the focus ring.",
+            Description = "Corner radius of the focus ring and the shadow.",
+        },
+        new()
+        {
+            Name = "--bit-Link-shadow",
+            DefaultValue = "none",
+            Description = "Box shadow of the link, such as the elevation of a call to action. It stays under the focus ring while the link is focused, as the last layer of one box-shadow list, so it takes a list of shadows: leave it unset for no shadow rather than setting it to none, which would take the focus ring away with it.",
         },
     ];
 

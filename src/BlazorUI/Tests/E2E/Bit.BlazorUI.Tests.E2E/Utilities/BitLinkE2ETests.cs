@@ -535,6 +535,7 @@ public class BitLinkE2ETests : E2ETestBase
         await Expect(link).ToHaveCSSAsync("border-radius", "7px");
         await Expect(link.Locator("> i")).ToHaveCSSAsync("margin-left", "9px");
         await Expect(Page.Locator("#lnk-css-start-icon > i")).ToHaveCSSAsync("margin-right", "9px");
+        await Expect(link).ToHaveCSSAsync("box-shadow", "rgb(9, 8, 7) 0px 1px 2px 0px");
 
         await link.HoverAsync();
         await Expect(link).ToHaveCSSAsync("color", "rgb(40, 50, 60)");
@@ -546,13 +547,15 @@ public class BitLinkE2ETests : E2ETestBase
         await Expect(button).ToHaveCSSAsync("color", "rgb(70, 80, 90)");
         await Page.Mouse.UpAsync();
 
-        // Keyboard focus: the hover color inside a ring in the focus color.
+        // Keyboard focus: the hover color inside a ring in the focus color, with the link's own shadow kept under it.
         await Page.Mouse.MoveAsync(0, 0);
         await Page.Locator("#before-css").FocusAsync();
         await Page.Keyboard.PressAsync("Tab");
         await Expect(link).ToBeFocusedAsync();
         await Expect(link).ToHaveCSSAsync("color", "rgb(40, 50, 60)");
-        StringAssert.Contains(await ComputedStyleAsync("#lnk-css", "box-shadow"), "rgb(0, 150, 0)");
+        var focusedShadow = await ComputedStyleAsync("#lnk-css", "box-shadow");
+        StringAssert.Contains(focusedShadow, "rgb(0, 150, 0)");
+        StringAssert.EndsWith(focusedShadow, "rgb(9, 8, 7) 0px 1px 2px 0px");
     }
 
     [TestMethod]
