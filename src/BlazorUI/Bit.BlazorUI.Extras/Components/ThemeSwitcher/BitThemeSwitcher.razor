@@ -42,7 +42,7 @@
                 aria-label="@LightSchemeTitle"
                 class="@GetColorSchemeClass("bit-ths-drk", Classes?.DarkSchemeButton)"
                 style="@GetColorSchemeStyle(Styles?.DarkSchemeButton)">
-            <i aria-hidden="true" style="@Styles?.Icon" class="bit-icon bit-icon--@LightSchemeIconName @Classes?.Icon"></i>
+            @RenderSchemeIcon(GetSchemeIcon(LightSchemeIcon, LightSchemeIconName, LightSchemeIconUrl, "Sunny"), LightSchemeIconUrl)
         </button>
 
         <button @onclick="HandleOnToggleColorScheme"
@@ -53,8 +53,24 @@
                 aria-label="@DarkSchemeTitle"
                 class="@GetColorSchemeClass("bit-ths-lgt", Classes?.LightSchemeButton)"
                 style="@GetColorSchemeStyle(Styles?.LightSchemeButton)">
-            <i aria-hidden="true" style="@Styles?.Icon" class="bit-icon bit-icon--@DarkSchemeIconName @Classes?.Icon"></i>
+            @RenderSchemeIcon(GetSchemeIcon(DarkSchemeIcon, DarkSchemeIconName, DarkSchemeIconUrl, "ClearNight"), DarkSchemeIconUrl)
         </button>
     }
 
 </div>
+
+@code {
+    // A glyph when the button has one (its icon, its icon name or the built-in default), and otherwise the image of
+    // its icon url. Either is decorative: the button is named by its title.
+    private RenderFragment RenderSchemeIcon(BitIconInfo? icon, string? iconUrl) => __builder =>
+    {
+        if (icon is not null)
+        {
+            <i aria-hidden="true" style="@Styles?.Icon" class="bit-ths-ico @icon.GetCssClasses() @Classes?.Icon"></i>
+        }
+        else
+        {
+            <img src="@iconUrl" alt="" aria-hidden="true" style="@Styles?.Icon" class="bit-ths-img @Classes?.Icon" />
+        }
+    };
+}

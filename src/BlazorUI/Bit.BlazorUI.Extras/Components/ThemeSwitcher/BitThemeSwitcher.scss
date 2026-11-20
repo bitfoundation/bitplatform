@@ -27,9 +27,20 @@
     min-width: var(--bit-ths-size);
     border-radius: $shp-radius-full;
 
-    .bit-icon {
+    // The glyph (built-in or of an external icon library) and the image of an icon url take the same box.
+    .bit-ths-ico,
+    .bit-ths-img {
         margin: 0 rem2(4px);
+    }
+
+    .bit-ths-ico {
         font-size: $siz-icon-md;
+    }
+
+    .bit-ths-img {
+        object-fit: contain;
+        width: $siz-icon-md;
+        height: $siz-icon-md;
     }
 
     &:focus-visible {
@@ -38,7 +49,7 @@
 }
 
 // The sun glyph sits low and left in its em box next to the crescent's, so the button that carries it
-// gets the optical nudge that centers it in the circle.
+// gets the optical nudge that centers it in the circle - a built-in glyph only, never an external icon or an image.
 .bit-ths-drk .bit-icon {
     padding: rem2(2px) 0 0 rem2(1px);
 }

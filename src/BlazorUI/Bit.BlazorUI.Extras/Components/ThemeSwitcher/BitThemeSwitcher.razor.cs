@@ -69,9 +69,36 @@ public partial class BitThemeSwitcher : BitComponentBase
 
     /// <summary>
     /// The icon of the button that switches to the dark scheme - the one shown while the light scheme is
-    /// active. A Fluent UI (Fabric MDL2) icon name, rendered through the <c>Bit.BlazorUI.Icons</c> stylesheet.
+    /// active - using custom CSS classes for external icon libraries.
+    /// Takes precedence over <see cref="DarkSchemeIconName"/> and <see cref="DarkSchemeIconUrl"/> when they are set too.
     /// </summary>
-    [Parameter] public string DarkSchemeIconName { get; set; } = "ClearNight";
+    /// <remarks>
+    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
+    /// For built-in Fluent UI icons, use <see cref="DarkSchemeIconName"/> instead.
+    /// </remarks>
+    /// <example>
+    /// FontAwesome: DarkSchemeIcon="BitIconInfo.Fa("solid moon")"
+    /// Custom CSS: DarkSchemeIcon="BitIconInfo.Css("my-icon-class")"
+    /// </example>
+    [Parameter] public BitIconInfo? DarkSchemeIcon { get; set; }
+
+    /// <summary>
+    /// The icon of the button that switches to the dark scheme - the one shown while the light scheme is
+    /// active. A Fluent UI (Fabric MDL2) icon name, rendered through the <c>Bit.BlazorUI.Icons</c> stylesheet.
+    /// Takes precedence over <see cref="DarkSchemeIconUrl"/> when both are set. With neither of them nor
+    /// <see cref="DarkSchemeIcon"/> set, the button shows the <c>ClearNight</c> icon.
+    /// </summary>
+    /// <remarks>
+    /// For external icon libraries, use <see cref="DarkSchemeIcon"/> instead.
+    /// </remarks>
+    [Parameter] public string? DarkSchemeIconName { get; set; }
+
+    /// <summary>
+    /// The url of a custom image (a <c>.svg</c>, <c>.png</c>, ...) to show as the icon of the button that switches
+    /// to the dark scheme - the one shown while the light scheme is active. It is decorative, so it is rendered
+    /// with an empty alt text: the button is named by <see cref="DarkSchemeTitle"/>.
+    /// </summary>
+    [Parameter] public string? DarkSchemeIconUrl { get; set; }
 
     /// <summary>
     /// The title and aria-label of the button that switches to the dark scheme.
@@ -110,9 +137,36 @@ public partial class BitThemeSwitcher : BitComponentBase
 
     /// <summary>
     /// The icon of the button that switches to the light scheme - the one shown while the dark scheme is
-    /// active. A Fluent UI (Fabric MDL2) icon name, rendered through the <c>Bit.BlazorUI.Icons</c> stylesheet.
+    /// active - using custom CSS classes for external icon libraries.
+    /// Takes precedence over <see cref="LightSchemeIconName"/> and <see cref="LightSchemeIconUrl"/> when they are set too.
     /// </summary>
-    [Parameter] public string LightSchemeIconName { get; set; } = "Sunny";
+    /// <remarks>
+    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
+    /// For built-in Fluent UI icons, use <see cref="LightSchemeIconName"/> instead.
+    /// </remarks>
+    /// <example>
+    /// FontAwesome: LightSchemeIcon="BitIconInfo.Fa("solid sun")"
+    /// Custom CSS: LightSchemeIcon="BitIconInfo.Css("my-icon-class")"
+    /// </example>
+    [Parameter] public BitIconInfo? LightSchemeIcon { get; set; }
+
+    /// <summary>
+    /// The icon of the button that switches to the light scheme - the one shown while the dark scheme is
+    /// active. A Fluent UI (Fabric MDL2) icon name, rendered through the <c>Bit.BlazorUI.Icons</c> stylesheet.
+    /// Takes precedence over <see cref="LightSchemeIconUrl"/> when both are set. With neither of them nor
+    /// <see cref="LightSchemeIcon"/> set, the button shows the <c>Sunny</c> icon.
+    /// </summary>
+    /// <remarks>
+    /// For external icon libraries, use <see cref="LightSchemeIcon"/> instead.
+    /// </remarks>
+    [Parameter] public string? LightSchemeIconName { get; set; }
+
+    /// <summary>
+    /// The url of a custom image (a <c>.svg</c>, <c>.png</c>, ...) to show as the icon of the button that switches
+    /// to the light scheme - the one shown while the dark scheme is active. It is decorative, so it is rendered
+    /// with an empty alt text: the button is named by <see cref="LightSchemeTitle"/>.
+    /// </summary>
+    [Parameter] public string? LightSchemeIconUrl { get; set; }
 
     /// <summary>
     /// The title and aria-label of the button that switches to the light scheme.
@@ -295,6 +349,19 @@ public partial class BitThemeSwitcher : BitComponentBase
             _designSystem = applied;
             StateHasChanged();
         });
+    }
+
+    /// <summary>
+    /// The glyph a color scheme button shows: its icon, else its icon name, else - unless it shows the image of
+    /// its icon url instead, which is when this is null - the built-in default glyph of the button.
+    /// </summary>
+    private static BitIconInfo? GetSchemeIcon(BitIconInfo? icon, string? iconName, string? iconUrl, string defaultIconName)
+    {
+        var resolved = BitIconInfo.From(icon, iconName);
+
+        if (resolved is { IsEmpty: false }) return resolved;
+
+        return iconUrl.HasValue() ? null : BitIconInfo.Bit(defaultIconName);
     }
 
     private string GetDesignSystemClass()
