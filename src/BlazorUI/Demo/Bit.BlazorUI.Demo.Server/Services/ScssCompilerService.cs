@@ -57,13 +57,15 @@ public static class ScssCompilerService
         // ActionButton/BitActionButton.scss). Those partials are outside every watched root, so editing one
         // would NOT retrigger a compile and the css would go stale on hot reload. Adding each Components/
         // folder as a load-path brings it under a watched root. Do not remove these: without them, editing a
-        // component's scss (BitButton.scss, etc.) silently stops hot-reloading its styles.
+        // component's scss (BitButton.scss, etc.) silently stops hot-reloading its styles. The same goes for
+        // Bit.BlazorUI/scss, the Sass partials the package ships, which the demo's Styles/abstracts import.
         var loadPaths = new List<string>
         {
             "--load-path=.",
             "--load-path=../../../Bit.BlazorUI/Components",
             "--load-path=../../../Bit.BlazorUI.Extras/Components",
             "--load-path=../../../Bit.BlazorUI.AI/Bit.BlazorUI.AI/Components",
+            "--load-path=../../../Bit.BlazorUI/scss",
         };
 
         // --no-source-map is required for style hot reload to work. dart-sass emits a *.css.map next to
