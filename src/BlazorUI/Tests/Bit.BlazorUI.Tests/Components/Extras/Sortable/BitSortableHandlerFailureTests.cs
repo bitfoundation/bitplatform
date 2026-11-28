@@ -295,10 +295,14 @@ public class BitSortableScriptImportTests : BitSortableTestContext
 
         // The renders that were waiting for it may hear of the failure, as they did of the module import's (bUnit throws
         // the exception a render left unhandled once more, from the next one); what matters is that the list does not
-        // stay unregistered: a later render imports the script again and registers the list.
-        for (int i = 0; i < 3 && js.Calls.Contains(Register) is false; i++)
+        // stay unregistered: a later render imports the script again and registers the list. The failure reaches the
+        // loader and the registration that was waiting on it through continuations the renderer runs in its own time, so
+        // a render that comes before them still finds the registration out; the renders go on until one comes after.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (js.Calls.Contains(Register) is false && DateTime.UtcNow < deadline)
         {
             try { list.Render(); } catch (JSException) { }
+            if (js.Calls.Contains(Register) is false) Thread.Sleep(10);
         }
 
         Assert.ContainsSingle(js.Calls.Where(c => c == Register), $"The list never registered: {string.Join(", ", js.Calls)}");
