@@ -1691,11 +1691,11 @@ namespace BitBlazorUI {
             for (const child of Array.from(listEl.children)) {
                 if (!child.hasAttribute(ITEM)) continue;
                 if (child.hasAttribute(PLACEHOLDER)) {
-                    slot = { el: child, gap: count, rect: child.getBoundingClientRect() };
+                    slot = { el: child, gap: count, rect: layoutRect(child) };
                     continue;
                 }
                 const index = count++;
-                const rect = child.getBoundingClientRect();
+                const rect = layoutRect(child);
                 if (rect.width === 0 && rect.height === 0) continue; // hidden (the original of a cross-list preview)
                 const entry: ItemEntry = { el: child, index, rect };
                 if (child === dragged) slot = entry;
@@ -1920,7 +1920,7 @@ namespace BitBlazorUI {
             for (const child of Array.from(listEl.children)) {
                 if (!child.hasAttribute(ITEM) || child.hasAttribute(PLACEHOLDER)) continue;
                 const index = i++;
-                const r = child.getBoundingClientRect();
+                const r = layoutRect(child);
                 if (r.width === 0 && r.height === 0) continue;
                 if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return index;
             }
