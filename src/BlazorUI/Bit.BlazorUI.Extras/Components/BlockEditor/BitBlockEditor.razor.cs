@@ -49,7 +49,12 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         // has to be written into them; the one the editor reports itself is already there.
         OnValueChanged += (_, _) =>
         {
-            if (_internalValueChange is false) _valueChanged = true;
+            // What the editor reports itself is the document it holds; anything else - a parent replacing the value in
+            // its ValueChanged handler, say - is a change from outside even while the report is going on.
+            if (_internalValueChange is false || Value is null || (ReferenceEquals(Value, _doc) is false && Value.Equals(_doc) is false))
+            {
+                _valueChanged = true;
+            }
         };
     }
 
@@ -132,7 +137,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     /// <see cref="BitBlockEditorCommand.InsertBlock"/>.</param>
     public async Task ExecuteCommandAsync(BitBlockEditorCommand command, string? value = null)
     {
-        if (IsRendered is false || IsDisposing) return;
+        if (IsRendered is false || IsDisposing || Editable is false) return;
 
         switch (command)
         {
@@ -145,9 +150,10 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                 return;
         }
 
-        if (Editable is false) return;
-
+        var epoch = _epoch;
         var (id, offset, html) = await ReadCaretAsync();
+        // The document was replaced while the caret was read: the text read is the old document's.
+        if (epoch != _epoch) html = null;
         id ??= _doc.Blocks.Count > 0 ? _doc.Blocks[^1].Id : null;
         if (id is null) return;
 
@@ -211,15 +217,17 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         if (changed) await PublishAsync();
     }
 
-    /// <summary>Called by the script for Enter: the text before and after the caret, the first already in the block.</summary>
+    /// <summary>
+    /// Called by the script for Enter: the text the block held and the caret in it as Enter was pressed (any selection
+    /// still in it), which undoing the split gives back, and the text before and after the caret once the selection is
+    /// taken out, the first already in the block.
+    /// </summary>
     [JSInvokable("OnSplit")]
-    public async Task _OnSplit(string id, string? before, string? after)
+    public async Task _OnSplit(string id, string? html, int offset, string? before, string? after)
     {
         if (IsDisposing) return;
 
-        var kind = KindOfBlock(id);
-        var offset = BitBlockEditing.Length(kind, BitBlockEditing.TextOf(kind, before));
-        await ApplyAsync(id, (before ?? "") + (after ?? ""), offset, blocks => BitBlockEditing.Split(blocks, _registry, id, before, after));
+        await ApplyAsync(id, html, offset, blocks => BitBlockEditing.Split(blocks, _registry, id, before, after));
     }
 
     /// <summary>Called by the script for Backspace at the start of a block.</summary>
@@ -257,20 +265,19 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     }
 
     /// <summary>
-    /// Called by the script for a paste of more than one line of text, or of HTML: the text before and after the caret
-    /// (the selection already taken out), and what the clipboard held.
+    /// Called by the script for a paste of more than one line of text, or of HTML: the text the block held and the caret
+    /// in it as the paste came (any selection still in it), which undoing the paste gives back, the text before and after
+    /// the caret once the selection is taken out, and what the clipboard held.
     /// </summary>
     [JSInvokable("OnPaste")]
-    public async Task _OnPaste(string id, string? before, string? after, string? html, string? text)
+    public async Task _OnPaste(string id, string? html, int offset, string? before, string? after, string? clipboardHtml, string? text)
     {
         if (IsDisposing) return;
 
-        IReadOnlyList<BitBlock> pasted = html is { Length: > 0 } ? BitBlockDocument.FromHtml(html).Blocks : [];
+        IReadOnlyList<BitBlock> pasted = clipboardHtml is { Length: > 0 } ? BitBlockDocument.FromHtml(clipboardHtml).Blocks : [];
         if (pasted.Count == 0 && text is { Length: > 0 }) pasted = BitBlockDocument.FromMarkdown(text).Blocks;
 
-        var kind = KindOfBlock(id);
-        var offset = BitBlockEditing.Length(kind, BitBlockEditing.TextOf(kind, before));
-        await ApplyAsync(id, (before ?? "") + (after ?? ""), offset, blocks => BitBlockEditing.Paste(blocks, _registry, id, before, after, pasted));
+        await ApplyAsync(id, html, offset, blocks => BitBlockEditing.Paste(blocks, _registry, id, before, after, pasted));
     }
 
     /// <summary>Called by the script to leave a code block from its end (Enter on two empty lines, or Ctrl+Enter).</summary>
@@ -330,7 +337,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
     protected override async Task OnParametersSetAsync()
     {
-        ResolveTypes();
+        if (ResolveTypes() is { } previous) Reprepare(previous);
 
         if (_valueChanged)
         {
@@ -427,18 +434,47 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
     private string? LabelId => Label is null ? null : $"{_Id}-lbl";
 
-    private void ResolveTypes()
+    // Returns the registry in use before, when the types changed from ones already resolved.
+    private Dictionary<string, BitBlockType>? ResolveTypes()
     {
-        if (_typesResolved && ReferenceEquals(BlockTypes, _resolvedTypes)) return;
+        if (_typesResolved && ReferenceEquals(BlockTypes, _resolvedTypes)) return null;
 
+        var previous = _typesResolved ? _registry : null;
         _typesResolved = true;
         _resolvedTypes = BlockTypes;
         _registry = BitBlockTypes.Resolve(BlockTypes);
+        return previous;
+    }
+
+    // The block types changed: a block of a type now known as formatted text is put into the vocabulary before it is
+    // ever rendered as markup, and every host whose text or kind changed is written again. A seed already rendered is
+    // kept (Blazor must never render other children into a host the script owns); a host rendered for the first time
+    // is seeded from the prepared text.
+    private void Reprepare(Dictionary<string, BitBlockType> previous)
+    {
+        static BitBlockKind Kind(Dictionary<string, BitBlockType> registry, string type)
+            => registry.TryGetValue(type, out var t) ? t.Kind : BitBlockKind.Atom;
+
+        var before = BitBlockEditing.Flatten(_doc.Blocks).ToDictionary(b => b.Id, StringComparer.Ordinal);
+        var doc = Prepare(_doc);
+        var rewritten = false;
+
+        foreach (var block in BitBlockEditing.Flatten(doc.Blocks))
+        {
+            if (before.TryGetValue(block.Id, out var old) is false) continue;
+            if (old.Text == block.Text && Kind(previous, old.Type) == KindOf(block.Type)) continue;
+
+            Bump(block.Id);
+            rewritten = true;
+        }
+
+        if (rewritten is false && ReferenceEquals(doc, _doc)) return;
+
+        _doc = doc;
+        _needsSync = true;
     }
 
     private BitBlockKind KindOf(string type) => _registry.TryGetValue(type, out var t) ? t.Kind : BitBlockKind.Atom;
-
-    private BitBlockKind KindOfBlock(string id) => Find(id) is { } block ? KindOf(block.Type) : BitBlockKind.Text;
 
     private BitBlock? Find(string id) => BitBlockEditing.Find(_doc.Blocks, id);
 
@@ -576,8 +612,9 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     // Takes in what was typed but not yet reported, before an undo or a redo asked for from .NET.
     private async Task FlushAsync()
     {
+        var epoch = _epoch;
         var (id, offset, html) = await ReadCaretAsync();
-        if (id is not null && html is not null && Find(id) is not null) SetText(id, html, offset);
+        if (epoch == _epoch && id is not null && html is not null && Find(id) is not null) SetText(id, html, offset);
     }
 
     private async Task ToggleCheckedAsync(string id, bool done)
@@ -592,7 +629,9 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     {
         if (Editable is false || IsDisposing) return Task.CompletedTask;
 
-        return ApplyAsync(block.Id, null, 0, blocks => BitBlockEdit.None(BitBlockEditing.ReplaceBlock(blocks, block), null));
+        // The view's block is put into the vocabulary as every block is: an atom keeps what it holds.
+        var normalized = Normalize([block])[0];
+        return ApplyAsync(block.Id, null, 0, blocks => BitBlockEdit.None(BitBlockEditing.ReplaceBlock(blocks, normalized), null));
     }
 
     private void Bump(string id)

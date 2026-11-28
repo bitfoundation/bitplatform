@@ -24,11 +24,29 @@
         composing: boolean;
         // The block whose text last held the focus: the one Tab comes back to, and the one a command acts on.
         active: string | null;
+        // Counts the moves of the focus into a host, and the count when the last edit went to .NET: a caret the edit hands
+        // back is placed only when the focus has not moved on since.
+        focusGen: number;
+        requestGen: number;
+        // A split sent to .NET and not yet rendered: what is typed meanwhile belongs to the new block, so it is held and
+        // put into that block once it is there.
+        pending: BlockEditorPending | null;
+    }
+
+    interface BlockEditorPending {
+        host: HTMLElement;
+        text: string;
+        // Whether typing is still held: the focus moving to another host gives the typing back to the browser.
+        holding: boolean;
+        timer: number;
     }
 
     export class BlockEditor {
         // How long typing waits before it is reported: the value follows the text without a call per character.
         public static readonly DEBOUNCE_MS = 400;
+        // How long typing after Enter is held for the new block before it goes into the old one after all (a split .NET
+        // never answered).
+        public static readonly PENDING_MS = 3000;
         // A pause longer than this ends a run of typing, so the next one is a step of its own (BitRichTextEditorHistory).
         public static readonly TYPING_PAUSE_MS = 600;
         // Characters that end an undo "word": the step closes after them.
@@ -45,7 +63,10 @@
                 runKind: null,
                 lastInputAt: 0,
                 composing: false,
-                active: null
+                active: null,
+                focusGen: 0,
+                requestGen: 0,
+                pending: null
             };
 
             const on = (type: string, handler: (e: any) => void) => {
@@ -59,7 +80,7 @@
             on('paste', (e: ClipboardEvent) => BlockEditor.onPaste(doc, state, e));
             on('focusin', (e: FocusEvent) => BlockEditor.onFocusIn(doc, state, e));
             on('focusout', (e: FocusEvent) => BlockEditor.onFocusOut(doc, state, e));
-            on('compositionstart', () => { state.composing = true; });
+            on('compositionstart', (e: CompositionEvent) => BlockEditor.onCompositionStart(doc, state, e));
             on('compositionend', (e: CompositionEvent) => BlockEditor.onCompositionEnd(doc, state, e));
 
             (doc as any)._bke = state;
@@ -70,6 +91,9 @@
         public static sync(doc: HTMLElement, caretId: string | null, caretOffset: number) {
             const state = (doc as any)._bke as BlockEditorState | undefined;
             if (!state) return;
+
+            const pending = state.pending;
+            BlockEditor.endPending(state);
 
             const written = new Set<HTMLElement>();
             for (const host of BlockEditor.hosts(doc)) {
@@ -82,15 +106,26 @@
                 written.add(host);
             }
 
-            if (caretId) state.active = caretId;
+            // The focus moved to another block while the edit made its round trip: the caret it hands back would take the
+            // focus away from where the user went.
+            const superseded = state.focusGen !== state.requestGen;
+
+            if (caretId && !superseded) state.active = caretId;
             BlockEditor.rove(doc, state);
 
             if (caretId) {
                 // A block that has the focus and was not written again keeps its caret: the user may have typed on in it
                 // while the edit made its round trip (after a shortcut, say), and the caret is already after that.
                 const host = BlockEditor.hostById(doc, caretId);
-                if (host && (written.has(host) || document.activeElement !== host)) BlockEditor.placeCaret(host, caretOffset);
+                if (host && !superseded && (written.has(host) || document.activeElement !== host)) BlockEditor.placeCaret(host, caretOffset);
+
+                // What was typed after Enter goes into the block Enter made, after the split .NET applied.
+                if (host && pending && pending.text) BlockEditor.insertHeld(state, host, pending.text, superseded ? caretOffset : null);
+            } else if (pending && pending.text && pending.host.isConnected) {
+                BlockEditor.insertHeld(state, pending.host, pending.text, null);
             }
+
+            state.requestGen = state.focusGen;
         }
 
         public static focus(doc: HTMLElement, preventScroll: boolean) {
@@ -101,7 +136,7 @@
             host.focus({ preventScroll });
             const selection = getSelection();
             if (selection && host.isContentEditable && !host.contains(selection.anchorNode)) {
-                BlockEditor.placeCaret(host, BlockEditor.plain(host).length);
+                BlockEditor.placeCaret(host, BlockEditor.plain(host).length, !preventScroll);
             }
         }
 
@@ -115,6 +150,7 @@
             if (!host) return null;
 
             BlockEditor.cancel(state, host);
+            state.requestGen = state.focusGen;
             return [host.getAttribute('data-bke-host')!, String(BlockEditor.caretOffset(host)), BlockEditor.read(host)];
         }
 
@@ -125,6 +161,7 @@
             state.listeners.forEach(([type, handler]) => doc.removeEventListener(type, handler));
             state.timers.forEach(timer => clearTimeout(timer));
             state.timers.clear();
+            BlockEditor.endPending(state);
             delete (doc as any)._bke;
         }
 
@@ -151,6 +188,14 @@
             }
 
             if (Utils.isComposingKey(e) || state.composing) return;
+
+            // Typing after Enter, while .NET makes the new block, is held for that block.
+            if (state.pending?.holding) {
+                e.preventDefault();
+                if (type === 'insertText' && e.data) state.pending.text += e.data;
+                else if (type === 'deleteContentBackward') state.pending.text = state.pending.text.slice(0, -1);
+                return;
+            }
 
             if (type === 'insertParagraph') {
                 e.preventDefault();
@@ -227,6 +272,14 @@
             }
         }
 
+        private static onCompositionStart(doc: HTMLElement, state: BlockEditorState, e: CompositionEvent) {
+            // What was typed before the composition is a step of its own.
+            const host = BlockEditor.hostOf(doc, e.target);
+            if (host && (state.timers.has(host) || state.uncommitted.has(host))) BlockEditor.report(state, host, true);
+
+            state.composing = true;
+        }
+
         private static onCompositionEnd(doc: HTMLElement, state: BlockEditorState, e: CompositionEvent) {
             state.composing = false;
             const host = BlockEditor.hostOf(doc, e.target);
@@ -259,6 +312,15 @@
                     Utils.notifyDotNet(state.dotnet, 'OnExitCode', BlockEditor.id(host), BlockEditor.read(host));
                     return;
                 }
+            }
+
+            // While a split is on its way, these keys would act on the old block: Backspace takes back held typing, and the
+            // others wait for the new block.
+            if (state.pending?.holding && host.isContentEditable && !mod && !e.altKey
+                && (e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete')) {
+                e.preventDefault();
+                if (e.key === 'Backspace') state.pending.text = state.pending.text.slice(0, -1);
+                return;
             }
 
             // Enter, Shift+Enter, and Backspace and Delete at an edge are taken as the key goes down, the same in every
@@ -294,11 +356,17 @@
 
             e.preventDefault();
 
-            const range = BlockEditor.range(host);
-            if (!range) return;
-
             const html = e.clipboardData.getData('text/html');
             const text = e.clipboardData.getData('text/plain');
+
+            // A paste after Enter, while .NET makes the new block, is held for that block as the text it reads as.
+            if (state.pending?.holding) {
+                state.pending.text += text.replace(/\s*[\r\n]+\s*/g, ' ');
+                return;
+            }
+
+            const range = BlockEditor.range(host);
+            if (!range) return;
             const code = host.getAttribute('data-bke-kind') === 'code';
 
             BlockEditor.commitBefore(state, host, 'other');
@@ -313,16 +381,23 @@
             }
 
             // Anything else may be blocks: .NET reads it into blocks and pastes them between the two halves of the text.
+            // What the host held before, the selection still in it, is what undoing the paste gives back.
+            const original = BlockEditor.read(host);
+            const offset = BlockEditor.caretOffset(host);
             range.deleteContents();
             const before = BlockEditor.half(host, range, true);
             const after = BlockEditor.half(host, range, false);
             BlockEditor.structure(state, host);
-            Utils.notifyDotNet(state.dotnet, 'OnPaste', BlockEditor.id(host), before, after, html || null, text || null);
+            Utils.notifyDotNet(state.dotnet, 'OnPaste', BlockEditor.id(host), original, offset, before, after, html || null, text || null);
         }
 
         private static onFocusIn(doc: HTMLElement, state: BlockEditorState, e: FocusEvent) {
             const host = BlockEditor.hostOf(doc, e.target);
             if (!host) return;
+
+            state.focusGen++;
+            // The user went to another block before the split came back: what they type now is that block's.
+            if (state.pending && state.pending.host !== host) state.pending.holding = false;
 
             state.active = BlockEditor.id(host);
             BlockEditor.rove(doc, state);
@@ -369,6 +444,10 @@
                 }
             }
 
+            // What the host held before, the selection still in it, is what undoing the split gives back.
+            const original = BlockEditor.read(host);
+            const offset = BlockEditor.caretOffset(host);
+
             range.deleteContents();
             const before = BlockEditor.half(host, range, true);
             const after = BlockEditor.half(host, range, false);
@@ -381,7 +460,38 @@
             BlockEditor.tidy(host);
 
             BlockEditor.structure(state, host);
-            Utils.notifyDotNet(state.dotnet, 'OnSplit', id, before, after);
+            Utils.notifyDotNet(state.dotnet, 'OnSplit', id, original, offset, before, after);
+
+            // Until the new block is there, typing is held for it rather than going into this one.
+            BlockEditor.endPending(state);
+            const pending: BlockEditorPending = { host, text: '', holding: true, timer: 0 };
+            pending.timer = setTimeout(() => {
+                if (state.pending !== pending) return;
+
+                // .NET never answered: the typing goes where the caret is after all.
+                BlockEditor.endPending(state);
+                if (pending.text && host.isConnected) BlockEditor.insertHeld(state, host, pending.text, null);
+            }, BlockEditor.PENDING_MS) as unknown as number;
+            state.pending = pending;
+        }
+
+        private static endPending(state: BlockEditorState) {
+            if (state.pending) clearTimeout(state.pending.timer);
+            state.pending = null;
+        }
+
+        // Puts held typing into a host: at the caret when the host holds it (offset null), or at an offset without moving
+        // the focus, and reports it as typing.
+        private static insertHeld(state: BlockEditorState, host: HTMLElement, text: string, offset: number | null) {
+            const range = offset === null
+                ? (BlockEditor.range(host) || BlockEditor.rangeAt(host, BlockEditor.plain(host).length))
+                : BlockEditor.rangeAt(host, offset);
+
+            range.deleteContents();
+            BlockEditor.insertPlain(host, range, text, offset === null && document.activeElement === host);
+            BlockEditor.tidy(host);
+            state.runKind = 'insert';
+            BlockEditor.schedule(state, host);
         }
 
         // A Markdown shortcut typed at the start of a block: `# `..`###### `, `- `, `* `, `+ `, `1. `, `[] `, `[x] `, `> `,
@@ -452,6 +562,7 @@
 
         // A structure edit is sent with the host's text, so what was typed and not yet reported goes with it.
         private static structure(state: BlockEditorState, host: HTMLElement) {
+            state.requestGen = state.focusGen;
             BlockEditor.cancel(state, host);
             state.uncommitted.delete(host);
             state.runKind = null;
@@ -709,12 +820,24 @@
             return range ? BlockEditor.offsetOf(host, range.startContainer, range.startOffset) : BlockEditor.plain(host).length;
         }
 
-        private static placeCaret(host: HTMLElement, offset: number) {
+        // Puts the caret at an offset of a host, and scrolls it into view unless told not to.
+        private static placeCaret(host: HTMLElement, offset: number, scroll: boolean = true) {
             host.focus({ preventScroll: true });
 
             const selection = getSelection();
             if (!selection) return;
 
+            const range = BlockEditor.rangeAt(host, offset);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            if (!scroll) return;
+
+            (range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer as Element : range.startContainer.parentElement)
+                ?.scrollIntoView?.({ block: 'nearest' });
+        }
+
+        // A collapsed range at an offset of a host.
+        private static rangeAt(host: HTMLElement, offset: number): Range {
             const range = document.createRange();
             let seen = 0;
             let placed = false;
@@ -742,10 +865,7 @@
             }
 
             range.collapse(true);
-            selection.removeAllRanges();
-            selection.addRange(range);
-            (range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer as Element : range.startContainer.parentElement)
-                ?.scrollIntoView?.({ block: 'nearest' });
+            return range;
         }
 
         // A line break at the caret. At the end of the host a second one holds the new, empty last line open.
@@ -767,7 +887,7 @@
             selection.addRange(caret);
         }
 
-        private static insertPlain(host: HTMLElement, range: Range, text: string) {
+        private static insertPlain(host: HTMLElement, range: Range, text: string, select: boolean = true) {
             const fragment = document.createDocumentFragment();
             let last: Node | null = null;
             const lines = text.split('\n');
@@ -779,6 +899,7 @@
 
             range.insertNode(fragment);
             if (last.nodeName === 'BR' && BlockEditor.isLast(host, last)) (last as Element).after(document.createElement('br'));
+            if (!select) return;
 
             const caret = document.createRange();
             caret.setStartAfter(last);

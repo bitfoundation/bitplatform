@@ -248,7 +248,7 @@ public class BitBlockEditorTests : BunitTestContext
     {
         var component = Render(Doc(P("a", "helloworld")));
 
-        await component.InvokeAsync(() => component.Instance._OnSplit("a", "hello", "world"));
+        await component.InvokeAsync(() => component.Instance._OnSplit("a", "helloworld", 5, "hello", "world"));
 
         var blocks = component.Instance.Value!.Blocks;
         Assert.AreEqual(2, blocks.Count);
@@ -322,10 +322,37 @@ public class BitBlockEditorTests : BunitTestContext
     {
         var component = Render(Doc(P("a", "")));
 
-        await component.InvokeAsync(() => component.Instance._OnPaste("a", "", "", null, "## Heading\n\n- item"));
+        await component.InvokeAsync(() => component.Instance._OnPaste("a", "", 0, "", "", null, "## Heading\n\n- item"));
 
         var blocks = component.Instance.Value!.Blocks;
         CollectionAssert.AreEqual(new[] { "heading", "listItem" }, blocks.Select(b => b.Type).ToArray());
+    }
+
+    [TestMethod]
+    public async Task UndoingAPasteShouldGiveBackTheSelectionItReplaced()
+    {
+        var component = Render(Doc(P("a", "one two three")));
+
+        // "two" was selected and pasted over; the host held "one two three" as the paste came.
+        await component.InvokeAsync(() => component.Instance._OnPaste("a", "one two three", 4, "one ", " three", null, "x\n\n## y"));
+        await component.InvokeAsync(() => component.Instance._OnUndo(null, null, 0));
+
+        var blocks = component.Instance.Value!.Blocks;
+        Assert.AreEqual(1, blocks.Count);
+        Assert.AreEqual("one two three", blocks[0].Text);
+    }
+
+    [TestMethod]
+    public async Task UndoingASplitShouldGiveBackTheSelectionItReplaced()
+    {
+        var component = Render(Doc(P("a", "one two three")));
+
+        await component.InvokeAsync(() => component.Instance._OnSplit("a", "one two three", 4, "one ", " three"));
+        await component.InvokeAsync(() => component.Instance._OnUndo(null, null, 0));
+
+        var blocks = component.Instance.Value!.Blocks;
+        Assert.AreEqual(1, blocks.Count);
+        Assert.AreEqual("one two three", blocks[0].Text);
     }
 
     [TestMethod]

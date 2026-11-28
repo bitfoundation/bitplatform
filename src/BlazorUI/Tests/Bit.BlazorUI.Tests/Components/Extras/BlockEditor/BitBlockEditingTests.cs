@@ -336,6 +336,29 @@ public class BitBlockEditingTests
     }
 
     [TestMethod]
+    public void TheTextAfterAPasteOfBlocksIntoCodeShouldFollowAsAParagraph()
+    {
+        var pasted = BitBlockDocument.FromMarkdown("## One\n\n---").Blocks;
+
+        var edit = BitBlockEditing.Paste([Code("c", "a<b")], Registry, "c", "a", "<b", pasted);
+
+        Assert.AreEqual("code:a | heading:One | divider: | paragraph:&lt;b", Shape(edit.Blocks));
+        Assert.AreEqual(0, edit.Blocks[3].Props.Count);
+        Assert.AreEqual(new BitBlockCaret(edit.Blocks[3].Id, 0), edit.Caret);
+    }
+
+    [TestMethod]
+    public void APasteOfBlocksEndingInAnAtomShouldOpenAParagraphAfterIt()
+    {
+        var pasted = BitBlockDocument.FromMarkdown("## One\n\n---").Blocks;
+
+        var edit = BitBlockEditing.Paste([P("a", "x")], Registry, "a", "x", "", pasted);
+
+        Assert.AreEqual("paragraph:x | heading:One | divider: | paragraph:", Shape(edit.Blocks));
+        Assert.AreEqual(new BitBlockCaret(edit.Blocks[3].Id, 0), edit.Caret);
+    }
+
+    [TestMethod]
     public void ExitCodeShouldTrimTheEmptyLinesAndOpenAParagraph()
     {
         var edit = BitBlockEditing.ExitCode([Code("c", "x")], Registry, "c", "x\n\n");
@@ -437,7 +460,7 @@ public class BitBlockEditingTests
         var size = new BitBlockEditorHistory(State(""), maxSize: 25);
         for (var i = 1; i <= 10; i++) size.Record(State(new string('x', 10)  + i));
 
-        Assert.IsTrue(size.Size <= 25 + 12, $"The history holds {size.Size} characters.");
+        Assert.IsTrue(size.Size <= size.MaxSize, $"The history holds {size.Size} characters.");
         Assert.IsTrue(size.UndoDepth >= 1);
     }
 

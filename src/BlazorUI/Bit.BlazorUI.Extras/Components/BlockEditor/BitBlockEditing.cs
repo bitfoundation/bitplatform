@@ -377,7 +377,8 @@ internal static class BitBlockEditing
     /// <summary>
     /// Pastes blocks into a block at the caret, between the text before it and the text after it. One paragraph is
     /// pasted into the text; several blocks follow the block, the first one's text joining it when it is a paragraph, and
-    /// the text after the caret joins the last one, or follows as a paragraph of its own.
+    /// the text after the caret joins the last one, or follows as a paragraph of its own. Blocks ending in an atom with no
+    /// text after the caret are followed by an empty paragraph, which takes the caret.
     /// </summary>
     public static BitBlockEdit Paste(IReadOnlyList<BitBlock> blocks, Dictionary<string, BitBlockType> registry, string id, string? before, string? after, IReadOnlyList<BitBlock> pasted)
     {
@@ -428,7 +429,14 @@ internal static class BitBlockEditing
         }
         else if (tail.Length > 0)
         {
-            var rest = new BitBlock { Type = block.Type, Props = block.Props, Text = tail };
+            var rest = new BitBlock { Type = Paragraph, Text = kind == BitBlockKind.Text ? tail : Convert(tail, kind, BitBlockKind.Text) };
+            queue.Add(rest);
+            caret = new(rest.Id, 0);
+        }
+        else if (KindOf(registry, last) == BitBlockKind.Atom)
+        {
+            // An atom has no text for the caret, so a paragraph follows it to type on in.
+            var rest = new BitBlock { Type = Paragraph };
             queue.Add(rest);
             caret = new(rest.Id, 0);
         }

@@ -14,8 +14,9 @@ public enum BitBlockEditorCommand
     TurnInto,
 
     /// <summary>
-    /// Inserts a new, empty block after the block and puts the caret in it. The value names its type, as
-    /// <see cref="TurnInto"/>'s does; a paragraph when it is null.
+    /// Inserts a new, empty block after the block. The value names its type, as <see cref="TurnInto"/>'s does; a
+    /// paragraph when it is null. The caret goes into a block of text or code; a block with no text of its own (a
+    /// divider) is followed by a paragraph the editor adds, which takes the caret.
     /// </summary>
     InsertBlock,
 
