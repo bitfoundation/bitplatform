@@ -1,0 +1,692 @@
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+
+namespace Bit.BlazorUI;
+
+/// <summary>
+/// BitBlockEditor edits a document of typed blocks - paragraphs, headings, list items, quotes, code, dividers, images and
+/// an app's own types - bound to a <see cref="BitBlockDocument"/> the app can read, build and store, and convert to and
+/// from JSON, HTML and Markdown. Each block's text is edited in place by the browser; the structure (Enter splits a
+/// block, Backspace joins two, Markdown shortcuts turn one into another type) and the undo history are the editor's.
+/// </summary>
+/// <remarks>
+/// Blazor renders the blocks and the editor's script owns the text inside each one (BL-49 §5): an app's atom type is a
+/// real Blazor view (<see cref="BitBlockType.View"/>), and the text of every block reaches .NET as the inline HTML of
+/// the model's vocabulary, sanitized.
+/// </remarks>
+public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
+{
+    private const string ParagraphType = "paragraph";
+
+    private BitBlockDocument _doc = BitBlockDocument.Empty;
+    private Dictionary<string, BitBlockType> _registry = BitBlockTypes.Resolve(null);
+    private IEnumerable<BitBlockType>? _resolvedTypes;
+    private bool _typesResolved;
+    private BitBlockEditorHistory _history = new(new(BitBlockDocument.Empty, null));
+    // What each text host was last written with, so the script knows when .NET rewrote a block's text: the epoch moves
+    // when the whole document is replaced, and a block's own count when an edit rewrote its text.
+    private readonly Dictionary<string, int> _revs = new(StringComparer.Ordinal);
+    private int _epoch;
+    // The markup a text host is first rendered with, kept for as long as the block is there: the script owns the
+    // host's content once it runs, so Blazor must never render different children into it.
+    private readonly Dictionary<string, MarkupString> _seeds = new(StringComparer.Ordinal);
+    private BitBlockCaret? _caret;
+    private bool _needsSync;
+    private bool _internalValueChange;
+    private bool _valueChanged;
+    private string? _announcement;
+    private bool _announceToggle;
+    private ElementReference _docRef = default!;
+    private DotNetObjectReference<BitBlockEditor>? _dotnetObj;
+    // The position of every block in document order, and how many there are, for the names of the text hosts.
+    private readonly Dictionary<string, int> _positions = new(StringComparer.Ordinal);
+
+
+
+    public BitBlockEditor()
+    {
+        // The text hosts are uncontrolled (the script owns their content to keep the caret), so a Value set from outside
+        // has to be written into them; the one the editor reports itself is already there.
+        OnValueChanged += (_, _) =>
+        {
+            if (_internalValueChange is false) _valueChanged = true;
+        };
+    }
+
+
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+
+
+
+    /// <summary>
+    /// The app's own block types, added to the built-in ones (<see cref="BitBlockTypes"/>). A type named as a built-in
+    /// replaces it.
+    /// </summary>
+    [Parameter] public IEnumerable<BitBlockType>? BlockTypes { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes for different parts of the editor.
+    /// </summary>
+    [Parameter, ResetClassBuilder] public BitBlockEditorClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// The label shown above the editor, which names it for screen readers. Without one, the editor is named by the
+    /// Document string.
+    /// </summary>
+    [Parameter] public string? Label { get; set; }
+
+    /// <summary>
+    /// The text shown in an empty document's first block, until something is typed into it.
+    /// </summary>
+    [Parameter] public string? Placeholder { get; set; }
+
+    /// <summary>
+    /// The words of the editor that screen readers read out, in English by default.
+    /// </summary>
+    [Parameter] public BitBlockEditorStrings? Strings { get; set; }
+
+    /// <summary>
+    /// Custom CSS styles for different parts of the editor.
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public BitBlockEditorClassStyles? Styles { get; set; }
+
+
+
+    /// <summary>Whether there is a change to take back.</summary>
+    public bool CanUndo => _history.CanUndo;
+
+    /// <summary>Whether there is a change taken back to put back.</summary>
+    public bool CanRedo => _history.CanRedo;
+
+    /// <summary>
+    /// The document the editor shows: the bound value as the editor holds it (every formatted text in the vocabulary's
+    /// canonical form), with any change not yet reported to the binding.
+    /// </summary>
+    public BitBlockDocument Document => _doc;
+
+    /// <summary>Takes back the last change.</summary>
+    public async Task UndoAsync()
+    {
+        if (IsRendered is false) return;
+
+        await FlushAsync();
+        await ShowAsync(_history.Undo());
+    }
+
+    /// <summary>Puts back the last change taken back.</summary>
+    public async Task RedoAsync()
+    {
+        if (IsRendered is false) return;
+
+        await FlushAsync();
+        await ShowAsync(_history.Redo());
+    }
+
+    /// <summary>
+    /// Runs a command on the block that holds the caret, or the last one that held it; with none, a command that needs a
+    /// block runs on the document's last one.
+    /// </summary>
+    /// <param name="command">The command.</param>
+    /// <param name="value">What the command takes: the type for <see cref="BitBlockEditorCommand.TurnInto"/> and
+    /// <see cref="BitBlockEditorCommand.InsertBlock"/>.</param>
+    public async Task ExecuteCommandAsync(BitBlockEditorCommand command, string? value = null)
+    {
+        if (IsRendered is false || IsDisposing) return;
+
+        switch (command)
+        {
+            case BitBlockEditorCommand.Undo:
+                await UndoAsync();
+                return;
+
+            case BitBlockEditorCommand.Redo:
+                await RedoAsync();
+                return;
+        }
+
+        if (Editable is false) return;
+
+        var (id, offset, html) = await ReadCaretAsync();
+        id ??= _doc.Blocks.Count > 0 ? _doc.Blocks[^1].Id : null;
+        if (id is null) return;
+
+        switch (command)
+        {
+            case BitBlockEditorCommand.TurnInto:
+                {
+                    var (type, props) = BitBlockEditing.ParseTarget(value ?? ParagraphType);
+                    await ApplyAsync(id, html, offset, blocks => BitBlockEditing.TurnInto(blocks, _registry, id, type, props, null), announce: true);
+                    break;
+                }
+
+            case BitBlockEditorCommand.InsertBlock:
+                {
+                    var (type, props) = BitBlockEditing.ParseTarget(value ?? ParagraphType);
+                    var block = new BitBlock { Type = type, Props = props! };
+                    await ApplyAsync(id, html, offset, blocks =>
+                    {
+                        var inserted = BitBlockEditing.Insert(blocks, id, block);
+                        // An atom has no text for the caret, so a paragraph follows it to type on in.
+                        return KindOf(type) == BitBlockKind.Atom
+                            ? BitBlockEditing.Insert(inserted.Blocks, block.Id, new BitBlock { Type = ParagraphType })
+                            : inserted;
+                    });
+                    break;
+                }
+        }
+    }
+
+    /// <summary>Puts the focus in the block that last held it, or the first block.</summary>
+    public override ValueTask FocusAsync() => FocusAsync(false);
+
+    /// <summary>Puts the focus in the block that last held it, or the first block.</summary>
+    public override async ValueTask FocusAsync(bool preventScroll)
+    {
+        if (IsRendered is false) return;
+
+        try
+        {
+            await _js.BitBlockEditorFocus(_docRef, preventScroll);
+        }
+        catch (JSDisconnectedException) { } // the circuit dropped; nothing to focus
+    }
+
+
+
+    /// <summary>
+    /// Called by the script as a block's text changes: debounced while a run of typing goes on, and at once with
+    /// <paramref name="commit"/> set when the run ends (a word, a pause, another kind of input), which makes it a step of
+    /// the history.
+    /// </summary>
+    [JSInvokable("OnText")]
+    public async Task _OnText(string id, string? html, int offset, bool commit)
+    {
+        if (IsDisposing) return;
+
+        var changed = SetText(id, html, offset);
+
+        if (commit) _history.Commit();
+
+        if (changed) await PublishAsync();
+    }
+
+    /// <summary>Called by the script for Enter: the text before and after the caret, the first already in the block.</summary>
+    [JSInvokable("OnSplit")]
+    public async Task _OnSplit(string id, string? before, string? after)
+    {
+        if (IsDisposing) return;
+
+        var kind = KindOfBlock(id);
+        var offset = BitBlockEditing.Length(kind, BitBlockEditing.TextOf(kind, before));
+        await ApplyAsync(id, (before ?? "") + (after ?? ""), offset, blocks => BitBlockEditing.Split(blocks, _registry, id, before, after));
+    }
+
+    /// <summary>Called by the script for Backspace at the start of a block.</summary>
+    [JSInvokable("OnMergeBackward")]
+    public async Task _OnMergeBackward(string id, string? html)
+    {
+        if (IsDisposing) return;
+
+        var type = Find(id)?.Type;
+        await ApplyAsync(id, html, 0, blocks => BitBlockEditing.MergeBackward(blocks, _registry, id),
+                         announce: type is "heading" or "quote" or "listItem");
+    }
+
+    /// <summary>Called by the script for Delete at the end of a block.</summary>
+    [JSInvokable("OnMergeForward")]
+    public async Task _OnMergeForward(string id, string? html, int offset)
+    {
+        if (IsDisposing) return;
+
+        await ApplyAsync(id, html, offset, blocks => BitBlockEditing.MergeForward(blocks, _registry, id));
+    }
+
+    /// <summary>
+    /// Called by the script for a Markdown shortcut typed at the start of a paragraph (<c># </c>, <c>- </c>, <c>1. </c>,
+    /// <c>[] </c>, <c>&gt; </c>, <c>```</c>, <c>---</c>): the text with the shortcut, the type it turns the block into, and
+    /// the text after it, which the block keeps.
+    /// </summary>
+    [JSInvokable("OnRule")]
+    public async Task _OnRule(string id, string? html, int offset, string target, string? rest)
+    {
+        if (IsDisposing) return;
+
+        var (type, props) = BitBlockEditing.ParseTarget(target);
+        await ApplyAsync(id, html, offset, blocks => BitBlockEditing.TurnInto(blocks, _registry, id, type, props, rest ?? ""), announce: true);
+    }
+
+    /// <summary>
+    /// Called by the script for a paste of more than one line of text, or of HTML: the text before and after the caret
+    /// (the selection already taken out), and what the clipboard held.
+    /// </summary>
+    [JSInvokable("OnPaste")]
+    public async Task _OnPaste(string id, string? before, string? after, string? html, string? text)
+    {
+        if (IsDisposing) return;
+
+        IReadOnlyList<BitBlock> pasted = html is { Length: > 0 } ? BitBlockDocument.FromHtml(html).Blocks : [];
+        if (pasted.Count == 0 && text is { Length: > 0 }) pasted = BitBlockDocument.FromMarkdown(text).Blocks;
+
+        var kind = KindOfBlock(id);
+        var offset = BitBlockEditing.Length(kind, BitBlockEditing.TextOf(kind, before));
+        await ApplyAsync(id, (before ?? "") + (after ?? ""), offset, blocks => BitBlockEditing.Paste(blocks, _registry, id, before, after, pasted));
+    }
+
+    /// <summary>Called by the script to leave a code block from its end (Enter on two empty lines, or Ctrl+Enter).</summary>
+    [JSInvokable("OnExitCode")]
+    public async Task _OnExitCode(string id, string? text)
+    {
+        if (IsDisposing) return;
+
+        await ApplyAsync(id, text, (text ?? "").Length, blocks => BitBlockEditing.ExitCode(blocks, _registry, id, text));
+    }
+
+    /// <summary>Called by the script for Ctrl+Z and the browser's own undo, with the text of the block being typed in.</summary>
+    [JSInvokable("OnUndo")]
+    public async Task _OnUndo(string? id, string? html, int offset)
+    {
+        if (IsDisposing) return;
+
+        if (id is not null) SetText(id, html, offset);
+        await ShowAsync(_history.Undo());
+    }
+
+    /// <summary>Called by the script for Ctrl+Y, Ctrl+Shift+Z and the browser's own redo.</summary>
+    [JSInvokable("OnRedo")]
+    public async Task _OnRedo(string? id, string? html, int offset)
+    {
+        if (IsDisposing) return;
+
+        if (id is not null) SetText(id, html, offset);
+        await ShowAsync(_history.Redo());
+    }
+
+
+
+    protected override string RootElementClass => "bit-bke";
+
+    protected override void RegisterCssClasses()
+    {
+        ClassBuilder.Register(() => Classes?.Root);
+    }
+
+    protected override void RegisterCssStyles()
+    {
+        StyleBuilder.Register(() => Styles?.Root);
+    }
+
+    protected override void OnInitialized()
+    {
+        SetDefaultValue();
+
+        ResolveTypes();
+        Show(Prepare(Value));
+        _history.Reset(new(_doc, null));
+        _valueChanged = false;
+
+        base.OnInitialized();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ResolveTypes();
+
+        if (_valueChanged)
+        {
+            _valueChanged = false;
+
+            var doc = Prepare(Value);
+            if (doc.Equals(_doc) is false)
+            {
+                // Every host is written again: the document was replaced from outside.
+                _epoch++;
+                _revs.Clear();
+                Show(doc);
+                _caret = null;
+                _needsSync = true;
+
+                var state = new BitBlockEditorHistoryState(_doc, null);
+                if (_history.Touched)
+                {
+                    _history.Record(state);
+                }
+                else
+                {
+                    _history.Reset(state);
+                }
+            }
+        }
+
+        await base.OnParametersSetAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        if (firstRender)
+        {
+            _dotnetObj = DotNetObjectReference.Create(this);
+            await _js.BitBlockEditorSetup(_docRef, _dotnetObj);
+        }
+
+        if (firstRender is false && _needsSync is false) return;
+
+        _needsSync = false;
+        var caret = _caret;
+        _caret = null;
+        PruneSeeds();
+
+        try
+        {
+            await _js.BitBlockEditorSync(_docRef, caret?.Id, caret?.Offset ?? 0);
+        }
+        catch (JSDisconnectedException) { } // the circuit dropped; the page goes with it
+    }
+
+    // The document's JSON form, which is what a form posts for the editor (its Name) and what it reads back.
+    protected override string? FormatValueAsString(BitBlockDocument? value) => value?.ToJson();
+
+    protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out BitBlockDocument? result, [NotNullWhen(false)] out string? parsingErrorMessage)
+    {
+        try
+        {
+            result = BitBlockDocument.FromJson(value, BlockTypes);
+            parsingErrorMessage = null;
+            return true;
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            result = null;
+            parsingErrorMessage = e.Message;
+            return false;
+        }
+    }
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        // The script's listeners still call back through the reference until they are removed.
+        await _dotnetObj.DisposeAfterAsync(async () =>
+        {
+            await _js.BitBlockEditorDispose(_docRef);
+        });
+
+        await base.DisposeAsync(disposing);
+    }
+
+
+
+    private BitBlockEditorStrings ActiveStrings => Strings ?? _defaultStrings;
+
+    private static readonly BitBlockEditorStrings _defaultStrings = new();
+
+    private bool Editable => Disabled is false && ReadOnly is false;
+
+    private string? LabelId => Label is null ? null : $"{_Id}-lbl";
+
+    private void ResolveTypes()
+    {
+        if (_typesResolved && ReferenceEquals(BlockTypes, _resolvedTypes)) return;
+
+        _typesResolved = true;
+        _resolvedTypes = BlockTypes;
+        _registry = BitBlockTypes.Resolve(BlockTypes);
+    }
+
+    private BitBlockKind KindOf(string type) => _registry.TryGetValue(type, out var t) ? t.Kind : BitBlockKind.Atom;
+
+    private BitBlockKind KindOfBlock(string id) => Find(id) is { } block ? KindOf(block.Type) : BitBlockKind.Text;
+
+    private BitBlock? Find(string id) => BitBlockEditing.Find(_doc.Blocks, id);
+
+    // The document as the editor shows it: every formatted text in the vocabulary, and a paragraph to type in at the end
+    // when the document has none (it is empty, or ends with a block that holds no text).
+    private BitBlockDocument Prepare(BitBlockDocument? value)
+    {
+        var blocks = value?.Blocks ?? [];
+        var normalized = Normalize(blocks);
+
+        var last = normalized.Count > 0 ? normalized[^1] : null;
+        if (last is null || KindOf(last.Type) == BitBlockKind.Atom || _registry.ContainsKey(last.Type) is false)
+        {
+            normalized = [.. normalized, new BitBlock { Type = ParagraphType }];
+        }
+
+        return ReferenceEquals(normalized, blocks) && value is not null ? value : new BitBlockDocument(normalized);
+    }
+
+    private IReadOnlyList<BitBlock> Normalize(IReadOnlyList<BitBlock> blocks)
+    {
+        List<BitBlock>? result = null;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var block = blocks[i];
+            var text = KindOf(block.Type) == BitBlockKind.Text && _registry.ContainsKey(block.Type)
+                ? BitBlockInline.Normalize(block.Text)
+                : block.Text;
+            var children = Normalize(block.Children);
+
+            if (text != block.Text || ReferenceEquals(children, block.Children) is false)
+            {
+                result ??= [.. blocks.Take(i)];
+                result.Add(block with { Text = text, Children = children });
+            }
+            else
+            {
+                result?.Add(block);
+            }
+        }
+
+        return result ?? blocks;
+    }
+
+    private void Show(BitBlockDocument doc)
+    {
+        _doc = doc;
+    }
+
+    // Sets a block's text as its host reported it, and follows it in the history. Returns whether it changed.
+    private bool SetText(string id, string? html, int offset)
+    {
+        var blocks = BitBlockEditing.SetText(_doc.Blocks, _registry, id, html);
+        var changed = ReferenceEquals(blocks, _doc.Blocks) is false;
+        if (changed) _doc = new BitBlockDocument(blocks);
+
+        _history.Capture(new(_doc, new(id, offset)));
+        return changed;
+    }
+
+    // Runs a structure edit as one step of the history: the text the block's host holds is a step of its own first, so
+    // undoing the edit gives back exactly what was typed.
+    private async Task ApplyAsync(string id, string? html, int offset, Func<IReadOnlyList<BitBlock>, BitBlockEdit> edit, bool announce = false)
+    {
+        if (html is not null) SetText(id, html, offset);
+        else _history.Capture(new(_doc, new(id, offset)));
+        _history.Commit();
+
+        var result = edit(_doc.Blocks);
+        if (ReferenceEquals(result.Blocks, _doc.Blocks) is false) _doc = new BitBlockDocument(result.Blocks);
+
+        foreach (var rewritten in result.Rewritten) Bump(rewritten);
+
+        _caret = result.Caret;
+        _needsSync = true;
+        _history.Record(new(_doc, result.Caret));
+
+        if (announce && Find(id) is { } turned)
+        {
+            Announce(string.Format(ActiveStrings.TurnedInto, TypeLabel(turned)));
+        }
+
+        StateHasChanged();
+        await PublishAsync();
+    }
+
+    // Shows a state of the history: the blocks whose text it changes are written into their hosts again.
+    private async Task ShowAsync(BitBlockEditorHistoryState? state)
+    {
+        if (state is null) return;
+
+        var before = BitBlockEditing.Flatten(_doc.Blocks).ToDictionary(b => b.Id, StringComparer.Ordinal);
+        foreach (var block in BitBlockEditing.Flatten(state.Document.Blocks))
+        {
+            if (before.TryGetValue(block.Id, out var old) && (old.Text != block.Text || old.Type != block.Type)) Bump(block.Id);
+        }
+
+        _doc = state.Document;
+        _caret = state.Caret;
+        _needsSync = true;
+
+        StateHasChanged();
+        await PublishAsync();
+    }
+
+    private async Task PublishAsync()
+    {
+        _internalValueChange = true;
+        try
+        {
+            await SetCurrentValueAsync(_doc);
+        }
+        finally
+        {
+            _internalValueChange = false;
+        }
+    }
+
+    // Reads the caret off the script, with the text of its block, which is taken in as typed before a command runs.
+    private async Task<(string? Id, int Offset, string? Html)> ReadCaretAsync()
+    {
+        try
+        {
+            var caret = await _js.BitBlockEditorCaret(_docRef);
+            if (caret is not [var id, var offset, var html]) return (null, 0, null);
+
+            return (id, int.TryParse(offset, NumberStyles.Integer, CultureInfo.InvariantCulture, out var at) ? at : 0, html);
+        }
+        catch (JSDisconnectedException)
+        {
+            return (null, 0, null);
+        }
+    }
+
+    // Takes in what was typed but not yet reported, before an undo or a redo asked for from .NET.
+    private async Task FlushAsync()
+    {
+        var (id, offset, html) = await ReadCaretAsync();
+        if (id is not null && html is not null && Find(id) is not null) SetText(id, html, offset);
+    }
+
+    private async Task ToggleCheckedAsync(string id, bool done)
+    {
+        if (Editable is false) return;
+
+        await ApplyAsync(id, null, 0, blocks =>
+            BitBlockEdit.None(BitBlockEditing.SetProp(blocks, id, "checked", done ? "true" : null), null));
+    }
+
+    private Task UpdateBlockAsync(BitBlock block)
+    {
+        if (Editable is false || IsDisposing) return Task.CompletedTask;
+
+        return ApplyAsync(block.Id, null, 0, blocks => BitBlockEdit.None(BitBlockEditing.ReplaceBlock(blocks, block), null));
+    }
+
+    private void Bump(string id)
+    {
+        _revs[id] = _revs.TryGetValue(id, out var rev) ? rev + 1 : 1;
+    }
+
+    private string Rev(string id)
+        => FormattableString.Invariant($"{_epoch}.{(_revs.TryGetValue(id, out var rev) ? rev : 0)}");
+
+    private MarkupString Seed(BitBlock block, BitBlockKind kind)
+    {
+        if (_seeds.TryGetValue(block.Id, out var seed)) return seed;
+
+        seed = new(kind == BitBlockKind.Text ? block.Text : BitBlockInline.Encode(block.Text));
+        _seeds[block.Id] = seed;
+        return seed;
+    }
+
+    private void PruneSeeds()
+    {
+        if (_seeds.Count <= _positions.Count) return;
+
+        foreach (var id in _seeds.Keys.Where(id => _positions.ContainsKey(id) is false).ToList()) _seeds.Remove(id);
+    }
+
+    private void Announce(string text)
+    {
+        _announceToggle = _announceToggle is false;
+        // A live region announces a change, so the same words twice in a row differ by a trailing space.
+        _announcement = _announceToggle ? text : text + " ";
+    }
+
+    // Numbers every block in document order, for the names of the text hosts.
+    private void CountBlocks()
+    {
+        _positions.Clear();
+        foreach (var block in BitBlockEditing.Flatten(_doc.Blocks)) _positions[block.Id] = _positions.Count + 1;
+    }
+
+    private string TypeLabel(BitBlock block)
+    {
+        var s = ActiveStrings;
+        if (_registry.TryGetValue(block.Type, out var type) is false) return string.Format(s.UnknownBlock, block.Type);
+
+        if (BitBlockTypes.All.Contains(type) is false) return type.SlashLabel ?? type.Name;
+
+        return block.Type switch
+        {
+            "paragraph" => s.Paragraph,
+            "heading" => string.Format(s.Heading, BitBlockTypes.HeadingLevel(block)),
+            "listItem" => BitBlockTypes.ListStyle(block) switch
+            {
+                "ordered" => s.NumberedItem,
+                "task" => s.TaskItem,
+                _ => s.BulletItem
+            },
+            "quote" => s.Quote,
+            "code" => BitBlockHtmlConverter.Language(block.GetProp("language")) is { } language
+                ? string.Format(s.CodeLanguage, language)
+                : s.Code,
+            "image" => s.Image,
+            "divider" => s.Divider,
+            _ => type.SlashLabel ?? type.Name
+        };
+    }
+
+    private string HostLabel(BitBlock block)
+        => string.Format(ActiveStrings.BlockPosition, TypeLabel(block), _positions.TryGetValue(block.Id, out var n) ? n : 0, _positions.Count);
+
+    // The class of a text host, by its type: what the stylesheet draws a heading, a quote or code with.
+    private static string HostClass(BitBlock block) => block.Type switch
+    {
+        "paragraph" => "bit-bke-par",
+        "heading" => FormattableString.Invariant($"bit-bke-h{BitBlockTypes.HeadingLevel(block)}"),
+        "listItem" => "bit-bke-lit",
+        "quote" => "bit-bke-qot",
+        "code" => "bit-bke-cod",
+        _ => "bit-bke-apt"
+    };
+
+    // What an empty host shows: the editor's placeholder in an empty document, and the type of an empty heading.
+    private string? PlaceholderOf(BitBlock block)
+    {
+        if (block.Text.Length > 0) return null;
+
+        if (_doc.Blocks.Count == 1 && ReferenceEquals(_doc.Blocks[0], block) && block.Type == ParagraphType) return Placeholder;
+
+        return block.Type == "heading" ? TypeLabel(block) : null;
+    }
+
+    private static string? ImageMarkup(BitBlock block)
+    {
+        var html = BitRichTextEditorHtmlSanitizer.Sanitize(BitBlockHtmlConverter.ImageTag(block), null, whole: true);
+        return html.Contains(" src=\"", StringComparison.Ordinal) ? html : null;
+    }
+}

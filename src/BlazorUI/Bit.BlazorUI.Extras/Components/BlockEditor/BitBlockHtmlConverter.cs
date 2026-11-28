@@ -157,7 +157,7 @@ internal static partial class BitBlockHtmlConverter
     // RichTextEditor stores one).
     private static string Placeholder(string inline) => inline.Length == 0 ? "<br>" : inline;
 
-    private static string ImageTag(BitBlock block)
+    internal static string ImageTag(BitBlock block)
     {
         var sb = new StringBuilder("<img");
         Attribute(sb, "src", block.GetProp("src") ?? "");

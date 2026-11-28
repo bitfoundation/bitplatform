@@ -1,0 +1,810 @@
+﻿namespace BitBlazorUI {
+    // The script of BitBlockEditor (BL-49 §5, option B). Blazor renders the blocks; this owns the text inside each one: a
+    // text host (`[data-bke-host]`) is filled once with the block's text and edited by the browser from then on, and
+    // what the user types reaches .NET as the host's markup, which .NET puts into the model's vocabulary. Structure edits
+    // (Enter, Backspace at a start, Delete at an end, a Markdown shortcut, a paste of blocks) are sent to .NET as what
+    // the host holds on either side of the caret, and .NET renders the result and hands the caret back through sync.
+    //
+    // A host's content is written again only when .NET says so: when its data-bke-rev differs from the one it was last
+    // written for, from its data-bke-text. Everything else - typing, IME, spell-check, the caret - stays the browser's.
+    //
+    // Offsets count a host's characters with a line break as one, as .NET counts a block's text. A line break is a <br>;
+    // the last <br> of a host only holds its last line open (as in any HTML block) and is not part of the text.
+
+    type BlockEditorKind = 'insert' | 'delete' | 'compose' | 'other';
+
+    interface BlockEditorState {
+        dotnet: DotNetObject;
+        listeners: [string, EventListener][];
+        timers: Map<HTMLElement, number>;
+        // The hosts whose typing was reported without being made a step yet.
+        uncommitted: Set<HTMLElement>;
+        runKind: BlockEditorKind | null;
+        lastInputAt: number;
+        composing: boolean;
+        // The block whose text last held the focus: the one Tab comes back to, and the one a command acts on.
+        active: string | null;
+    }
+
+    export class BlockEditor {
+        // How long typing waits before it is reported: the value follows the text without a call per character.
+        public static readonly DEBOUNCE_MS = 400;
+        // A pause longer than this ends a run of typing, so the next one is a step of its own (BitRichTextEditorHistory).
+        public static readonly TYPING_PAUSE_MS = 600;
+        // Characters that end an undo "word": the step closes after them.
+        public static readonly WORD_BOUNDARY = /[\s.,;:!?()\[\]{}'" ]/;
+
+        public static setup(doc: HTMLElement, dotnet: DotNetObject) {
+            BlockEditor.dispose(doc);
+
+            const state: BlockEditorState = {
+                dotnet,
+                listeners: [],
+                timers: new Map(),
+                uncommitted: new Set(),
+                runKind: null,
+                lastInputAt: 0,
+                composing: false,
+                active: null
+            };
+
+            const on = (type: string, handler: (e: any) => void) => {
+                doc.addEventListener(type, handler);
+                state.listeners.push([type, handler]);
+            };
+
+            on('beforeinput', (e: InputEvent) => BlockEditor.onBeforeInput(doc, state, e));
+            on('input', (e: InputEvent) => BlockEditor.onInput(doc, state, e));
+            on('keydown', (e: KeyboardEvent) => BlockEditor.onKeyDown(doc, state, e));
+            on('paste', (e: ClipboardEvent) => BlockEditor.onPaste(doc, state, e));
+            on('focusin', (e: FocusEvent) => BlockEditor.onFocusIn(doc, state, e));
+            on('focusout', (e: FocusEvent) => BlockEditor.onFocusOut(doc, state, e));
+            on('compositionstart', () => { state.composing = true; });
+            on('compositionend', (e: CompositionEvent) => BlockEditor.onCompositionEnd(doc, state, e));
+
+            (doc as any)._bke = state;
+        }
+
+        // After a render: writes every host .NET rewrote (and every host rendered for the first time), keeps one host in
+        // the tab order, and puts the caret where .NET said.
+        public static sync(doc: HTMLElement, caretId: string | null, caretOffset: number) {
+            const state = (doc as any)._bke as BlockEditorState | undefined;
+            if (!state) return;
+
+            const written = new Set<HTMLElement>();
+            for (const host of BlockEditor.hosts(doc)) {
+                const rev = host.getAttribute('data-bke-rev');
+                if ((host as any)._bkeRev === rev) continue;
+
+                BlockEditor.cancel(state, host);
+                BlockEditor.fill(host);
+                (host as any)._bkeRev = rev;
+                written.add(host);
+            }
+
+            if (caretId) state.active = caretId;
+            BlockEditor.rove(doc, state);
+
+            if (caretId) {
+                // A block that has the focus and was not written again keeps its caret: the user may have typed on in it
+                // while the edit made its round trip (after a shortcut, say), and the caret is already after that.
+                const host = BlockEditor.hostById(doc, caretId);
+                if (host && (written.has(host) || document.activeElement !== host)) BlockEditor.placeCaret(host, caretOffset);
+            }
+        }
+
+        public static focus(doc: HTMLElement, preventScroll: boolean) {
+            const state = (doc as any)._bke as BlockEditorState | undefined;
+            const host = (state?.active && BlockEditor.hostById(doc, state.active)) || BlockEditor.hosts(doc)[0];
+            if (!host) return;
+
+            host.focus({ preventScroll });
+            const selection = getSelection();
+            if (selection && host.isContentEditable && !host.contains(selection.anchorNode)) {
+                BlockEditor.placeCaret(host, BlockEditor.plain(host).length);
+            }
+        }
+
+        // The block holding the caret, or the one that last did: its id, the caret's offset in it and its text as typed.
+        public static caret(doc: HTMLElement): string[] | null {
+            const state = (doc as any)._bke as BlockEditorState | undefined;
+            if (!state) return null;
+
+            const focused = BlockEditor.hostOf(doc, document.activeElement);
+            const host = focused || (state.active ? BlockEditor.hostById(doc, state.active) : null);
+            if (!host) return null;
+
+            BlockEditor.cancel(state, host);
+            return [host.getAttribute('data-bke-host')!, String(BlockEditor.caretOffset(host)), BlockEditor.read(host)];
+        }
+
+        public static dispose(doc: HTMLElement) {
+            const state = (doc as any)?._bke as BlockEditorState | undefined;
+            if (!state) return;
+
+            state.listeners.forEach(([type, handler]) => doc.removeEventListener(type, handler));
+            state.timers.forEach(timer => clearTimeout(timer));
+            state.timers.clear();
+            delete (doc as any)._bke;
+        }
+
+        // ---- events ----
+
+        private static onBeforeInput(doc: HTMLElement, state: BlockEditorState, e: InputEvent) {
+            const host = BlockEditor.hostOf(doc, e.target);
+            if (!host || !host.isContentEditable) return;
+
+            const type = e.inputType;
+
+            // The history is the editor's: the browser's own stack knows nothing of what .NET rewrote.
+            if (type === 'historyUndo' || type === 'historyRedo') {
+                e.preventDefault();
+                BlockEditor.history(state, host, type === 'historyUndo');
+                return;
+            }
+
+            // Formatting is the editor's too, in the vocabulary (staging PR 4); the browser's would write markup the model
+            // does not know.
+            if (type.startsWith('format')) {
+                e.preventDefault();
+                return;
+            }
+
+            if (Utils.isComposingKey(e) || state.composing) return;
+
+            if (type === 'insertParagraph') {
+                e.preventDefault();
+                BlockEditor.enter(doc, state, host);
+                return;
+            }
+
+            if (type === 'insertLineBreak') {
+                e.preventDefault();
+                BlockEditor.commitBefore(state, host, 'other');
+                BlockEditor.insertBreak(host);
+                BlockEditor.report(state, host, true);
+                return;
+            }
+
+            if (type === 'insertFromDrop') {
+                e.preventDefault();
+                BlockEditor.drop(state, host, e);
+                return;
+            }
+
+            // The keys are handled as they go down (onKeyDown); this is for an input with no key behind it, such as a
+            // virtual keyboard's.
+            if (type.startsWith('delete') && BlockEditor.mergeAtEdge(state, host, type.endsWith('Backward'))) {
+                e.preventDefault();
+                return;
+            }
+
+            BlockEditor.commitBefore(state, host, BlockEditor.kindOf(type));
+        }
+
+        // Backspace at the start of a block, or Delete at its end, joins it to its neighbour. Returns whether it did: a
+        // caret anywhere else, or a selection, is the browser's to delete in.
+        private static mergeAtEdge(state: BlockEditorState, host: HTMLElement, backward: boolean): boolean {
+            const range = BlockEditor.range(host);
+            if (!range || !range.collapsed) return false;
+
+            const offset = BlockEditor.offsetOf(host, range.startContainer, range.startOffset);
+            const length = BlockEditor.plain(host).length;
+
+            if (backward ? offset !== 0 : offset < length) return false;
+
+            BlockEditor.structure(state, host);
+            if (backward) {
+                Utils.notifyDotNet(state.dotnet, 'OnMergeBackward', BlockEditor.id(host), BlockEditor.read(host));
+            } else {
+                Utils.notifyDotNet(state.dotnet, 'OnMergeForward', BlockEditor.id(host), BlockEditor.read(host), length);
+            }
+            return true;
+        }
+
+        private static onInput(doc: HTMLElement, state: BlockEditorState, e: InputEvent) {
+            const host = BlockEditor.hostOf(doc, e.target);
+            if (!host) return;
+
+            if (Utils.isComposingKey(e) || state.composing) {
+                BlockEditor.schedule(state, host);
+                return;
+            }
+
+            BlockEditor.tidy(host);
+
+            if (e.inputType === 'insertText' && e.data && BlockEditor.rule(state, host, e.data)) return;
+
+            const kind = BlockEditor.kindOf(e.inputType);
+            const closes = kind === 'other'
+                || (kind === 'insert' && !!e.data && BlockEditor.WORD_BOUNDARY.test(e.data[e.data.length - 1]));
+
+            if (closes) {
+                BlockEditor.report(state, host, true);
+            } else {
+                state.runKind = kind;
+                BlockEditor.schedule(state, host);
+            }
+        }
+
+        private static onCompositionEnd(doc: HTMLElement, state: BlockEditorState, e: CompositionEvent) {
+            state.composing = false;
+            const host = BlockEditor.hostOf(doc, e.target);
+            if (!host) return;
+
+            // A composition is a step of its own.
+            BlockEditor.tidy(host);
+            BlockEditor.report(state, host, true);
+        }
+
+        private static onKeyDown(doc: HTMLElement, state: BlockEditorState, e: KeyboardEvent) {
+            if (Utils.isComposingKey(e)) return;
+
+            const host = BlockEditor.hostOf(doc, e.target);
+            if (!host) return;
+
+            const mod = e.ctrlKey || e.metaKey;
+            const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+
+            if (host.isContentEditable && mod && !e.altKey) {
+                if (key === 'z' || (key === 'y' && !e.shiftKey)) {
+                    e.preventDefault();
+                    BlockEditor.history(state, host, key === 'z' && !e.shiftKey);
+                    return;
+                }
+
+                if (key === 'Enter' && host.getAttribute('data-bke-kind') === 'code') {
+                    e.preventDefault();
+                    BlockEditor.structure(state, host);
+                    Utils.notifyDotNet(state.dotnet, 'OnExitCode', BlockEditor.id(host), BlockEditor.read(host));
+                    return;
+                }
+            }
+
+            // Enter, Shift+Enter, and Backspace and Delete at an edge are taken as the key goes down, the same in every
+            // engine: WebKit fires no beforeinput for a deletion that has nothing to delete.
+            if (host.isContentEditable && !mod && !e.altKey && e.key === 'Enter') {
+                e.preventDefault();
+                if (e.shiftKey) {
+                    BlockEditor.commitBefore(state, host, 'other');
+                    BlockEditor.insertBreak(host);
+                    BlockEditor.report(state, host, true);
+                } else {
+                    BlockEditor.enter(doc, state, host);
+                }
+                return;
+            }
+
+            if (host.isContentEditable && !e.shiftKey && (e.key === 'Backspace' || e.key === 'Delete')
+                && BlockEditor.mergeAtEdge(state, host, e.key === 'Backspace')) {
+                e.preventDefault();
+                return;
+            }
+
+            if (mod || e.altKey || e.shiftKey) return;
+
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                BlockEditor.arrow(doc, host, e);
+            }
+        }
+
+        private static onPaste(doc: HTMLElement, state: BlockEditorState, e: ClipboardEvent) {
+            const host = BlockEditor.hostOf(doc, e.target);
+            if (!host || !host.isContentEditable || !e.clipboardData) return;
+
+            e.preventDefault();
+
+            const range = BlockEditor.range(host);
+            if (!range) return;
+
+            const html = e.clipboardData.getData('text/html');
+            const text = e.clipboardData.getData('text/plain');
+            const code = host.getAttribute('data-bke-kind') === 'code';
+
+            BlockEditor.commitBefore(state, host, 'other');
+
+            // Code takes the text as it is; formatted text takes a line of plain text as it is, without a round trip.
+            if (code || (!html && !/[\r\n]/.test(text))) {
+                range.deleteContents();
+                BlockEditor.insertPlain(host, range, code ? text.replace(/\r\n?/g, '\n') : text);
+                BlockEditor.tidy(host);
+                BlockEditor.report(state, host, true);
+                return;
+            }
+
+            // Anything else may be blocks: .NET reads it into blocks and pastes them between the two halves of the text.
+            range.deleteContents();
+            const before = BlockEditor.half(host, range, true);
+            const after = BlockEditor.half(host, range, false);
+            BlockEditor.structure(state, host);
+            Utils.notifyDotNet(state.dotnet, 'OnPaste', BlockEditor.id(host), before, after, html || null, text || null);
+        }
+
+        private static onFocusIn(doc: HTMLElement, state: BlockEditorState, e: FocusEvent) {
+            const host = BlockEditor.hostOf(doc, e.target);
+            if (!host) return;
+
+            state.active = BlockEditor.id(host);
+            BlockEditor.rove(doc, state);
+        }
+
+        private static onFocusOut(doc: HTMLElement, state: BlockEditorState, e: FocusEvent) {
+            const host = BlockEditor.hostOf(doc, e.target);
+            if (!host) return;
+
+            // What was typed is a step once the focus leaves it.
+            if (state.timers.has(host) || state.uncommitted.has(host)) BlockEditor.report(state, host, true);
+        }
+
+        // ---- structure ----
+
+        private static enter(doc: HTMLElement, state: BlockEditorState, host: HTMLElement) {
+            const range = BlockEditor.range(host);
+            if (!range) return;
+
+            const id = BlockEditor.id(host);
+
+            if (host.getAttribute('data-bke-kind') === 'code') {
+                // Enter on an empty last line leaves the block; anywhere else it is a new line.
+                const text = BlockEditor.plain(host);
+                if (range.collapsed && text.endsWith('\n') && BlockEditor.offsetOf(host, range.startContainer, range.startOffset) >= text.length) {
+                    BlockEditor.structure(state, host);
+                    Utils.notifyDotNet(state.dotnet, 'OnExitCode', id, text);
+                    return;
+                }
+
+                BlockEditor.commitBefore(state, host, 'other');
+                BlockEditor.insertBreak(host);
+                BlockEditor.report(state, host, true);
+                return;
+            }
+
+            // ``` and a language, then Enter, starts a code block, as ``` and a space does.
+            if (BlockEditor.typeOf(host) === 'paragraph' && range.collapsed) {
+                const typed = BlockEditor.textBefore(host, range);
+                const fence = /^```([\w+#.-]*)$/.exec(typed);
+                if (fence && BlockEditor.plain(host).length === typed.length) {
+                    BlockEditor.applyRule(state, host, range, fence[1] ? `code:${fence[1]}` : 'code');
+                    return;
+                }
+            }
+
+            range.deleteContents();
+            const before = BlockEditor.half(host, range, true);
+            const after = BlockEditor.half(host, range, false);
+
+            // The first half stays at once, so it never waits for the round trip that makes the second.
+            const tail = document.createRange();
+            tail.setStart(range.startContainer, range.startOffset);
+            tail.setEnd(host, host.childNodes.length);
+            tail.deleteContents();
+            BlockEditor.tidy(host);
+
+            BlockEditor.structure(state, host);
+            Utils.notifyDotNet(state.dotnet, 'OnSplit', id, before, after);
+        }
+
+        // A Markdown shortcut typed at the start of a block: `# `..`###### `, `- `, `* `, `+ `, `1. `, `[] `, `[x] `, `> `,
+        // ``` ``` ``` and a language and a space, and `---`. Returns whether one was applied.
+        private static rule(state: BlockEditorState, host: HTMLElement, data: string): boolean {
+            const type = BlockEditor.typeOf(host);
+            if (type !== 'paragraph' && type !== 'listItem') return false;
+
+            const range = BlockEditor.range(host);
+            if (!range || !range.collapsed) return false;
+
+            const typed = BlockEditor.textBefore(host, range);
+            let target: string | null = null;
+
+            if (type === 'listItem') {
+                // A bullet item turns into a task with the task's own shortcut.
+                const task = data === ' ' && host.closest('.bit-bke-bullet') ? /^\[( |x|X)?\] $/.exec(typed) : null;
+                if (task) target = task[1] === 'x' || task[1] === 'X' ? 'listItem:task-checked' : 'listItem:task';
+            } else if (data === ' ') {
+                let m: RegExpExecArray | null;
+                if ((m = /^(#{1,6}) $/.exec(typed))) target = `heading:${m[1].length}`;
+                else if (/^[-*+] $/.test(typed)) target = 'listItem';
+                else if (/^\d{1,9}[.)] $/.test(typed)) target = 'listItem:ordered';
+                else if ((m = /^\[( |x|X)?\] $/.exec(typed))) target = m[1] === 'x' || m[1] === 'X' ? 'listItem:task-checked' : 'listItem:task';
+                else if (typed === '> ') target = 'quote';
+                else if ((m = /^```([\w+#.-]*) $/.exec(typed))) target = m[1] ? `code:${m[1]}` : 'code';
+            } else if (data === '-' && typed === '---') {
+                target = 'divider';
+            }
+
+            if (!target) return false;
+
+            BlockEditor.applyRule(state, host, range, target);
+            return true;
+        }
+
+        private static applyRule(state: BlockEditorState, host: HTMLElement, range: Range, target: string) {
+            const html = BlockEditor.read(host);
+            const offset = BlockEditor.offsetOf(host, range.startContainer, range.startOffset);
+            const code = target === 'code' || target.startsWith('code:');
+            let rest = BlockEditor.half(host, range, false);
+
+            // The shortcut goes at once, and .NET turns the block keeping the rest of its text without writing the host
+            // again, so what is typed while it does stays. Code keeps the rest as the plain text it reads as.
+            const head = document.createRange();
+            head.setStart(host, 0);
+            head.setEnd(range.startContainer, range.startOffset);
+            head.deleteContents();
+            if (code) {
+                rest = BlockEditor.plain(host);
+                host.textContent = rest;
+                host.setAttribute('data-bke-kind', 'code');
+            }
+            BlockEditor.tidy(host);
+
+            BlockEditor.structure(state, host);
+            Utils.notifyDotNet(state.dotnet, 'OnRule', BlockEditor.id(host), html, offset, target, rest);
+        }
+
+        // Undo and redo take the host's text with them only when it holds typing not yet made a step: after an undo the host
+        // may still show the text .NET is about to write over, which would otherwise come back as an edit of its own.
+        private static history(state: BlockEditorState, host: HTMLElement, undo: boolean) {
+            const typed = state.timers.has(host) || state.uncommitted.has(host);
+            BlockEditor.structure(state, host);
+            Utils.notifyDotNet(state.dotnet, undo ? 'OnUndo' : 'OnRedo',
+                typed ? BlockEditor.id(host) : null, typed ? BlockEditor.read(host) : null, BlockEditor.caretOffset(host));
+        }
+
+        // A structure edit is sent with the host's text, so what was typed and not yet reported goes with it.
+        private static structure(state: BlockEditorState, host: HTMLElement) {
+            BlockEditor.cancel(state, host);
+            state.uncommitted.delete(host);
+            state.runKind = null;
+        }
+
+        private static drop(state: BlockEditorState, host: HTMLElement, e: InputEvent) {
+            const text = e.dataTransfer?.getData('text/plain');
+            const target = e.getTargetRanges()[0];
+            if (!text || !target) return;
+
+            BlockEditor.commitBefore(state, host, 'other');
+
+            const range = document.createRange();
+            range.setStart(target.startContainer, target.startOffset);
+            range.setEnd(target.endContainer, target.endOffset);
+            range.deleteContents();
+
+            const code = host.getAttribute('data-bke-kind') === 'code';
+            BlockEditor.insertPlain(host, range, code ? text.replace(/\r\n?/g, '\n') : text.replace(/\s*[\r\n]+\s*/g, ' '));
+            BlockEditor.tidy(host);
+            BlockEditor.report(state, host, true);
+        }
+
+        // ---- reporting the text ----
+
+        // Ends the run of typing in progress when this input does not belong to it: another kind, an input that does
+        // not group, or a pause. What was typed so far is then a step of its own, before this input changes it.
+        private static commitBefore(state: BlockEditorState, host: HTMLElement, kind: BlockEditorKind) {
+            const now = Date.now();
+            const paused = now - state.lastInputAt > BlockEditor.TYPING_PAUSE_MS;
+            state.lastInputAt = now;
+
+            const breaks = state.runKind !== null && (kind !== state.runKind || kind === 'other' || (paused && kind !== 'compose'));
+            if (breaks || kind === 'other') {
+                if (state.timers.has(host) || state.uncommitted.has(host)) BlockEditor.report(state, host, true);
+                state.runKind = null;
+            }
+        }
+
+        private static schedule(state: BlockEditorState, host: HTMLElement) {
+            BlockEditor.cancel(state, host);
+            state.timers.set(host, setTimeout(() => {
+                state.timers.delete(host);
+                BlockEditor.report(state, host, false);
+            }, BlockEditor.DEBOUNCE_MS) as unknown as number);
+        }
+
+        private static cancel(state: BlockEditorState, host: HTMLElement) {
+            const timer = state.timers.get(host);
+            if (timer !== undefined) clearTimeout(timer);
+            state.timers.delete(host);
+        }
+
+        private static report(state: BlockEditorState, host: HTMLElement, commit: boolean) {
+            BlockEditor.cancel(state, host);
+            if (!host.isConnected) return;
+
+            if (commit) {
+                state.uncommitted.delete(host);
+                state.runKind = null;
+            } else {
+                state.uncommitted.add(host);
+            }
+
+            Utils.notifyDotNet(state.dotnet, 'OnText', BlockEditor.id(host), BlockEditor.read(host), BlockEditor.caretOffset(host), commit);
+        }
+
+        private static kindOf(inputType: string | null | undefined): BlockEditorKind {
+            switch (inputType) {
+                case 'insertText':
+                case 'insertReplacementText':
+                    return 'insert';
+                case 'insertCompositionText':
+                    return 'compose';
+                default:
+                    return inputType && inputType.startsWith('delete') && inputType !== 'deleteByDrag' && inputType !== 'deleteByCut'
+                        ? 'delete'
+                        : 'other';
+            }
+        }
+
+        // ---- the caret between blocks ----
+
+        // An arrow key at the first or last line of a block (Up, Down), or at its start or end (Left, Right, read in the
+        // block's direction), goes on into the block before or after it.
+        private static arrow(doc: HTMLElement, host: HTMLElement, e: KeyboardEvent) {
+            const range = BlockEditor.range(host);
+            if (!range || !range.collapsed) return;
+
+            const offset = BlockEditor.offsetOf(host, range.startContainer, range.startOffset);
+            const length = BlockEditor.plain(host).length;
+
+            let backward: boolean;
+            let leaves: boolean;
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                backward = e.key === 'ArrowUp';
+                leaves = BlockEditor.onEdgeLine(host, range, backward, offset, length);
+            } else {
+                backward = (e.key === 'ArrowLeft') !== Utils.isRtl(host);
+                leaves = backward ? offset === 0 : offset >= length;
+            }
+
+            if (!leaves) return;
+
+            const hosts = BlockEditor.hosts(doc);
+            const next = hosts[hosts.indexOf(host) + (backward ? -1 : 1)];
+            if (!next) return;
+
+            e.preventDefault();
+            BlockEditor.placeCaret(next, backward ? BlockEditor.plain(next).length : 0);
+        }
+
+        private static onEdgeLine(host: HTMLElement, range: Range, up: boolean, offset: number, length: number): boolean {
+            if (length === 0) return true;
+
+            const rects = range.getClientRects();
+            const rect = rects.length > 0 ? rects[0] : range.getBoundingClientRect();
+            // A caret the browser gives no box for (at a boundary between nodes) is read by its offset alone.
+            if (!rect || rect.height === 0) return up ? offset === 0 : offset >= length;
+
+            const box = host.getBoundingClientRect();
+            const style = getComputedStyle(host);
+            if (up) {
+                const top = box.top + parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth);
+                return rect.top - top < rect.height / 2;
+            }
+
+            const bottom = box.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
+            return bottom - rect.bottom < rect.height / 2;
+        }
+
+        // ---- reading and writing a host ----
+
+        private static hosts(doc: HTMLElement): HTMLElement[] {
+            return Array.from(doc.querySelectorAll<HTMLElement>('[data-bke-host]')).filter(h => h.closest('.bit-bke-doc') === doc);
+        }
+
+        private static hostById(doc: HTMLElement, id: string): HTMLElement | null {
+            return BlockEditor.hosts(doc).find(h => h.getAttribute('data-bke-host') === id) || null;
+        }
+
+        private static hostOf(doc: HTMLElement, target: EventTarget | Element | null): HTMLElement | null {
+            const node = target as Node | null;
+            const element = node && (node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement);
+            const host = element?.closest<HTMLElement>('[data-bke-host]');
+            return host && host.closest('.bit-bke-doc') === doc ? host : null;
+        }
+
+        private static id(host: HTMLElement): string {
+            return host.getAttribute('data-bke-host')!;
+        }
+
+        private static typeOf(host: HTMLElement): string | null {
+            return host.closest('[data-block-id]')?.getAttribute('data-type') ?? null;
+        }
+
+        // Keeps one host in the tab order - the block last in focus, or the first - so Tab enters the document once and
+        // leaves it with the next press. A disabled editor's hosts take no focus.
+        private static rove(doc: HTMLElement, state: BlockEditorState) {
+            const hosts = BlockEditor.hosts(doc);
+            const current = hosts.find(h => BlockEditor.id(h) === state.active) || hosts[0];
+            for (const host of hosts) {
+                if (host.getAttribute('aria-disabled') === 'true') {
+                    host.removeAttribute('tabindex');
+                } else {
+                    host.tabIndex = host === current ? 0 : -1;
+                }
+            }
+        }
+
+        private static fill(host: HTMLElement) {
+            const text = host.getAttribute('data-bke-text') || '';
+            if (host.getAttribute('data-bke-kind') === 'code') {
+                host.textContent = '';
+                text.split('\n').forEach((line, i) => {
+                    if (i > 0) host.appendChild(document.createElement('br'));
+                    if (line) host.appendChild(document.createTextNode(line));
+                });
+                // A last line break holds an empty last line open.
+                if (text.endsWith('\n')) host.appendChild(document.createElement('br'));
+            } else {
+                host.innerHTML = text;
+            }
+        }
+
+        // What a host holds, as .NET reads it: its markup for formatted text, its text for code.
+        private static read(host: HTMLElement): string {
+            return host.getAttribute('data-bke-kind') === 'code' ? BlockEditor.plain(host) : host.innerHTML;
+        }
+
+        // The text of a node with a line break as a newline, less the last line break, which only holds the last line open.
+        private static plain(root: Node): string {
+            let text = '';
+            let lastIsBreak = false;
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                if (n.nodeType === Node.TEXT_NODE) {
+                    const value = (n as Text).data;
+                    if (value.length > 0) {
+                        text += value;
+                        lastIsBreak = false;
+                    }
+                } else if (n.nodeName === 'BR') {
+                    text += '\n';
+                    lastIsBreak = true;
+                }
+            }
+
+            return lastIsBreak ? text.slice(0, -1) : text;
+        }
+
+        // The text from the start of the host to the caret, with a no-break space read as a space.
+        private static textBefore(host: HTMLElement, range: Range): string {
+            const probe = document.createRange();
+            probe.setStart(host, 0);
+            probe.setEnd(range.startContainer, range.startOffset);
+            return probe.toString().replace(/ /g, ' ');
+        }
+
+        // The markup (the text, for code) of the part of the host before or after the caret.
+        private static half(host: HTMLElement, range: Range, before: boolean): string {
+            const part = document.createRange();
+            if (before) {
+                part.setStart(host, 0);
+                part.setEnd(range.startContainer, range.startOffset);
+            } else {
+                part.setStart(range.endContainer, range.endOffset);
+                part.setEnd(host, host.childNodes.length);
+            }
+
+            const holder = document.createElement('div');
+            holder.appendChild(part.cloneContents());
+            return host.getAttribute('data-bke-kind') === 'code' ? BlockEditor.plain(holder) : holder.innerHTML;
+        }
+
+        private static range(host: HTMLElement): Range | null {
+            const selection = getSelection();
+            if (!selection || selection.rangeCount === 0) return null;
+
+            const range = selection.getRangeAt(0);
+            return host.contains(range.startContainer) && host.contains(range.endContainer) ? range : null;
+        }
+
+        private static offsetOf(host: HTMLElement, container: Node, offset: number): number {
+            const probe = document.createRange();
+            probe.setStart(host, 0);
+            try { probe.setEnd(container, offset); } catch { return 0; }
+
+            const fragment = probe.cloneContents();
+            return (fragment.textContent || '').length + fragment.querySelectorAll('br').length;
+        }
+
+        private static caretOffset(host: HTMLElement): number {
+            const range = BlockEditor.range(host);
+            return range ? BlockEditor.offsetOf(host, range.startContainer, range.startOffset) : BlockEditor.plain(host).length;
+        }
+
+        private static placeCaret(host: HTMLElement, offset: number) {
+            host.focus({ preventScroll: true });
+
+            const selection = getSelection();
+            if (!selection) return;
+
+            const range = document.createRange();
+            let seen = 0;
+            let placed = false;
+            const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+            for (let n = walker.nextNode(); n && !placed; n = walker.nextNode()) {
+                if (n.nodeType === Node.TEXT_NODE) {
+                    const length = (n as Text).length;
+                    if (offset <= seen + length) {
+                        range.setStart(n, Math.max(0, offset - seen));
+                        placed = true;
+                    }
+                    seen += length;
+                } else if (n.nodeName === 'BR') {
+                    if (offset <= seen) {
+                        range.setStartBefore(n);
+                        placed = true;
+                    }
+                    seen += 1;
+                }
+            }
+
+            if (!placed) {
+                range.selectNodeContents(host);
+                range.collapse(false);
+            }
+
+            range.collapse(true);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            (range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer as Element : range.startContainer.parentElement)
+                ?.scrollIntoView?.({ block: 'nearest' });
+        }
+
+        // A line break at the caret. At the end of the host a second one holds the new, empty last line open.
+        private static insertBreak(host: HTMLElement) {
+            const range = BlockEditor.range(host);
+            if (!range) return;
+
+            range.deleteContents();
+            const br = document.createElement('br');
+            range.insertNode(br);
+
+            if (BlockEditor.isLast(host, br)) br.after(document.createElement('br'));
+
+            const caret = document.createRange();
+            caret.setStartAfter(br);
+            caret.collapse(true);
+            const selection = getSelection()!;
+            selection.removeAllRanges();
+            selection.addRange(caret);
+        }
+
+        private static insertPlain(host: HTMLElement, range: Range, text: string) {
+            const fragment = document.createDocumentFragment();
+            let last: Node | null = null;
+            const lines = text.split('\n');
+            for (let i = 0; i < lines.length; i++) {
+                if (i > 0) fragment.appendChild(last = document.createElement('br'));
+                if (lines[i]) fragment.appendChild(last = document.createTextNode(lines[i]));
+            }
+            if (!last) return;
+
+            range.insertNode(fragment);
+            if (last.nodeName === 'BR' && BlockEditor.isLast(host, last)) (last as Element).after(document.createElement('br'));
+
+            const caret = document.createRange();
+            caret.setStartAfter(last);
+            caret.collapse(true);
+            const selection = getSelection()!;
+            selection.removeAllRanges();
+            selection.addRange(caret);
+        }
+
+        // Whether nothing with text, and no line break, comes after a node in the host.
+        private static isLast(host: HTMLElement, node: Node): boolean {
+            const after = document.createRange();
+            after.setStartAfter(node);
+            after.setEnd(host, host.childNodes.length);
+            const fragment = after.cloneContents();
+            return (fragment.textContent || '').length === 0 && fragment.querySelector('br') === null;
+        }
+
+        // A host left with no text loses the line break the browser keeps in it, so its placeholder shows.
+        private static tidy(host: HTMLElement) {
+            if ((host.textContent || '').length === 0 && host.querySelector('img') === null && host.childNodes.length > 0
+                && host.querySelectorAll('br').length <= 1) {
+                host.innerHTML = '';
+            }
+        }
+    }
+}
+
+// bit-lazy: teardown BlockEditor.dispose
