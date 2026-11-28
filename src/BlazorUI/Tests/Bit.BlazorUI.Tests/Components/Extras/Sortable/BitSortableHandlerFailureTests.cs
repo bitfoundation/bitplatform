@@ -318,7 +318,12 @@ public class BitSortableScriptImportTests : BitSortableTestContext
         // A canceled import (an interop call that timed out) is not left for a render that may never come.
         js.FirstImport.SetCanceled();
 
-        list.WaitForAssertion(() => Assert.ContainsSingle(js.Calls.Where(c => c == Register)));
+        // The import is made again, and the list registered, by continuations of the canceled one, with no render: a
+        // WaitForAssertion, which checks again only on a render, would miss them when they come after its first check.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (js.Calls.Contains(Register) is false && DateTime.UtcNow < deadline) Thread.Sleep(10);
+
+        Assert.ContainsSingle(js.Calls.Where(c => c == Register), $"The list never registered: {string.Join(", ", js.Calls)}");
         Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
         Assert.IsGreaterThan(1, js.Calls.Count(c => c == "import"));
     }
