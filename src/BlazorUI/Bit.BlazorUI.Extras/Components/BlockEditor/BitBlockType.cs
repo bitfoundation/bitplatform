@@ -43,4 +43,12 @@ public sealed class BitBlockType
     /// write their own.
     /// </summary>
     public BitBlockExport? ToMarkdown { get; init; }
+
+    /// <summary>
+    /// How a <see cref="BitBlockEditor"/> shows a block of an <see cref="BitBlockKind.Atom"/> type: a Blazor view, handed
+    /// the block and the way to change it (<see cref="BitBlockContext"/>), rendered inside the block's shell where the
+    /// text of a text block would be. Null for an app's atom shows it as a block the editor cannot show; the built-in
+    /// image and divider have their own.
+    /// </summary>
+    public RenderFragment<BitBlockContext>? View { get; init; }
 }

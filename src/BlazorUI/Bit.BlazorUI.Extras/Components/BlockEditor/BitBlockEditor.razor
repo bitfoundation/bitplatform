@@ -1,0 +1,137 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitInputBase<BitBlockDocument?>
+@using System.Globalization
+
+@{
+    CountBlocks();
+}
+
+<div @ref="RootElement"
+     @attributes="DisabledAwareHtmlAttributes"
+     id="@_Id"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir?.ToString().ToLower()"
+     role="group"
+     aria-label="@(Label is null ? ActiveStrings.Document : null)"
+     aria-labelledby="@LabelId">
+
+    @if (Label is not null)
+    {
+        @* A group of text hosts cannot be the target of a <label for>, so the label names the editor through
+           aria-labelledby, and a click on it puts the focus in the document. *@
+        <div id="@LabelId"
+             class="bit-bke-lbl @Classes?.Label"
+             style="@Styles?.Label"
+             @onclick="() => FocusAsync().AsTask()">@Label</div>
+    }
+
+    <div @ref="_docRef"
+         class="bit-bke-doc @Classes?.Document"
+         style="@Styles?.Document">
+        @RenderBlocks(_doc.Blocks)
+    </div>
+
+    <div class="bit-bke-ann" role="status" aria-live="polite">@_announcement</div>
+</div>
+
+@code {
+    private RenderFragment RenderBlocks(IReadOnlyList<BitBlock> blocks) => __builder =>
+    {
+        var ordinal = 0;
+        foreach (var block in blocks)
+        {
+            var known = _registry.TryGetValue(block.Type, out var type);
+            var kind = known ? type!.Kind : BitBlockKind.Atom;
+            var style = block.Type == "listItem" ? BitBlockTypes.ListStyle(block) : null;
+            ordinal = style == "ordered" ? ordinal + 1 : 0;
+            var locked = Editable is false;
+            var done = style == "task" && BitBlockTypes.IsChecked(block);
+            var shellClass = "bit-bke-blk" + (style is null ? "" : " bit-bke-" + style) + (done ? " bit-bke-don" : "");
+
+            <div @key="block.Id"
+                 class="@shellClass @Classes?.Block"
+                 style="@Styles?.Block"
+                 data-block-id="@block.Id"
+                 data-type="@block.Type">
+                @if (known is false || (kind == BitBlockKind.Atom && type!.View is null && block.Type is not ("divider" or "image")))
+                {
+                    @* A block the editor cannot show is kept as it is, so saving the document never drops it. *@
+                    <div class="bit-bke-unk" role="note">@string.Format(ActiveStrings.UnknownBlock, block.Type)</div>
+                }
+                else if (kind == BitBlockKind.Atom)
+                {
+                    @if (type!.View is { } view)
+                    {
+                        <div class="bit-bke-atm" contenteditable="false">@view(new BitBlockContext(block, locked, UpdateBlockAsync))</div>
+                    }
+                    else if (block.Type == "divider")
+                    {
+                        <hr class="bit-bke-hr" aria-label="@HostLabel(block)" />
+                    }
+                    else
+                    {
+                        var image = ImageMarkup(block);
+                        var caption = block.GetProp("caption");
+                        <figure class="bit-bke-img" aria-label="@HostLabel(block)">
+                            @if (image is not null)
+                            {
+                                @((MarkupString)image)
+                            }
+                            @if (string.IsNullOrEmpty(caption) is false)
+                            {
+                                <figcaption>@caption</figcaption>
+                            }
+                        </figure>
+                    }
+                }
+                else
+                {
+                    <div class="bit-bke-row">
+                        @if (style == "task")
+                        {
+                            <input type="checkbox"
+                                   class="bit-bke-mrk bit-bke-chk @Classes?.Marker"
+                                   style="@Styles?.Marker"
+                                   checked="@done"
+                                   disabled="@locked"
+                                   aria-disabled="@(locked ? "true" : null)"
+                                   aria-label="@ActiveStrings.TaskDone"
+                                   @onchange="e => ToggleCheckedAsync(block.Id, e.Value is true)" />
+                        }
+                        else if (style is not null)
+                        {
+                            <span class="bit-bke-mrk @Classes?.Marker" style="@Styles?.Marker" aria-hidden="true">@(style == "ordered" ? ordinal.ToString(CultureInfo.InvariantCulture) + "." : null)</span>
+                        }
+
+                        @* The script owns the host's content from the first render on: Blazor renders only what the block
+                           held then, never anything after it, and the script writes the text again whenever data-bke-rev
+                           moves. *@
+                        <div class="bit-bke-txt @HostClass(block) @Classes?.Text"
+                             style="@Styles?.Text"
+                             role="textbox"
+                             aria-multiline="true"
+                             aria-label="@HostLabel(block)"
+                             aria-readonly="@(ReadOnly ? "true" : null)"
+                             aria-disabled="@(Disabled ? "true" : null)"
+                             contenteditable="@(locked ? "false" : "true")"
+                             spellcheck="@(kind == BitBlockKind.Code ? "false" : null)"
+                             translate="@(kind == BitBlockKind.Code ? "no" : null)"
+                             data-placeholder="@PlaceholderOf(block)"
+                             data-bke-host="@block.Id"
+                             data-bke-kind="@(kind == BitBlockKind.Code ? "code" : "text")"
+                             data-bke-rev="@Rev(block.Id)"
+                             data-bke-text="@block.Text">@Seed(block, kind)</div>
+                    </div>
+                }
+
+                @if (block.Children.Count > 0)
+                {
+                    <div class="bit-bke-chd @Classes?.Children" style="@Styles?.Children">
+                        @RenderBlocks(block.Children)
+                    </div>
+                }
+            </div>
+        }
+    };
+}
