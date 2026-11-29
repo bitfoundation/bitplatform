@@ -180,17 +180,19 @@ public sealed partial class BitScssPartialsContractTests
             Assert.AreEqual(query, shipped[name], $"The {name} mixin of scss/_bit-media-queries.scss queries otherwise than the library's own.");
         }
 
-        // Variables and mixins only: every top-level statement is one of the two, and no comment is a /* */ one.
+        // Variables and mixins only: with every mixin taken out - and a mixin is matched only when its media query holds
+        // the caller's @content and nothing else - what is left is the $bit-mq-* variables, whatever its indentation, and
+        // no comment is a /* */ one.
         Assert.IsFalse(ReadPartial("_bit-media-queries.scss").Contains("/*", StringComparison.Ordinal),
                        "scss/_bit-media-queries.scss has a /* */ comment, which Sass writes into the CSS of every stylesheet importing it.");
 
-        var topLevel = SourceFiles.StripScssComments(ReadPartial("_bit-media-queries.scss"))
-                                  .Split('\n')
-                                  .Where(line => line.Length > 0 && char.IsWhiteSpace(line[0]) is false)
-                                  .Where(line => line.StartsWith("$bit-mq-", StringComparison.Ordinal) is false &&
-                                                 line.StartsWith("@mixin ", StringComparison.Ordinal) is false &&
-                                                 line.TrimEnd() != "}")
-                                  .ToArray();
+        var topLevel = MediaMixin().Replace(SourceFiles.StripScssComments(ReadPartial("_bit-media-queries.scss")), string.Empty)
+                                   .Split('\n')
+                                   .Select(line => line.Trim())
+                                   .Where(line => line.Length > 0)
+                                   .Where(line => line.StartsWith("$bit-mq-", StringComparison.Ordinal) is false ||
+                                                  VariableDeclaration().IsMatch(line) is false)
+                                   .ToArray();
 
         CollectionAssert.AreEqual(Array.Empty<string>(), topLevel,
             $"scss/_bit-media-queries.scss holds more than variables and mixins: {string.Join(" | ", topLevel)}");
@@ -271,7 +273,10 @@ public sealed partial class BitScssPartialsContractTests
         return match.Success ? match.Groups["token"].Value : null;
     }
 
-    /// <summary>The name and the media query of every mixin of a stylesheet.</summary>
+    /// <summary>
+    /// The name and the media query of every mixin of a stylesheet whose media query writes the caller's @content and
+    /// nothing else: a mixin that drops or adds to it is not read, so it is missing from the mixins compared.
+    /// </summary>
     private static Dictionary<string, string> ReadMixins(string stylesheet)
     {
         return MediaMixin().Matches(SourceFiles.StripScssComments(stylesheet))
@@ -336,6 +341,6 @@ public sealed partial class BitScssPartialsContractTests
     [GeneratedRegex(@"setProperty\('(?<token>--bit-env-[a-z0-9-]+)'")]
     private static partial Regex ScriptEnvironmentToken();
 
-    [GeneratedRegex(@"@mixin (?<name>[a-z-]+) \{\s*@media (?<query>[^\n]+?)\s*\{\n")]
+    [GeneratedRegex(@"@mixin (?<name>[a-z-]+) \{\s*@media (?<query>[^\n]+?)\s*\{\s*@content;\s*\}\s*\}")]
     private static partial Regex MediaMixin();
 }

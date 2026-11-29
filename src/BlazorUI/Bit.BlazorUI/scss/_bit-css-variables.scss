@@ -15,8 +15,9 @@
 // an unreduced duration, falling back to the plain one) is read with the same fallback. BitScssPartialsContractTests
 // pins all three.
 //
-// The $bit-env-* variables at the end are the exception to "the library declares": the Bit.BlazorUI.Extras stylesheet
-// and script declare their tokens, so they resolve only on a page that loads the Extras bundle.
+// The $bit-env-* variables at the end are the exception to "the library declares": Bit.BlazorUI.Extras declares their
+// tokens, its stylesheet the safe-area insets and the sizes computed from them, its script the window size, so each
+// resolves only on a page that loads the Extras asset it comes from.
 
 //-------- Colors --------
 //primary
@@ -652,8 +653,9 @@ $bit-typography-inherit-letter-spacing: var(--bit-tpg-inherit-letter-spacing);
 $bit-typography-inherit-text-transform: var(--bit-tpg-inherit-text-transform);
 $bit-typography-inherit-display: var(--bit-tpg-inherit-display);
 
-// Bit.BlazorUI.Extras - the safe-area insets and the window size, which its stylesheet and script declare, so these
-// resolve only on a page that loads the Extras stylesheet
+// Bit.BlazorUI.Extras - the insets and the vw / vh / % sizes resolve on a page that loads the Extras stylesheet, the
+// window width and height where the Extras script has set them, and the available sizes, computed from both, only
+// where both are loaded
 $bit-env-inset-top: var(--bit-env-inset-top);
 $bit-env-inset-left: var(--bit-env-inset-left);
 $bit-env-inset-right: var(--bit-env-inset-right);
