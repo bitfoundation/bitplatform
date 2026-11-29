@@ -19,8 +19,12 @@
 //   --bit-BlockEditor-label-color         text of the label                            (default: --bit-BlockEditor-color)
 //   --bit-BlockEditor-highlight-background highlighted text                            (default: $clr-wrn-light)
 //   --bit-BlockEditor-selection-background a selected block                            (default: $clr-pri-light)
+//   --bit-BlockEditor-drag-opacity        the block the pointer drags, in its place    (default: 0.4)
+//   --bit-BlockEditor-preview-opacity     the picture of it that follows the pointer   (default: 0.92)
+//   --bit-BlockEditor-preview-shadow      that picture's shadow                        (default: $box-shadow-popup)
 //
-// Everything is set in the theme's font ($tg-font-family), which the root sets.
+// Everything is set in the theme's font ($tg-font-family), which the root sets. The picture that follows the pointer is
+// placed above the page, outside the editor, so only a value set on :root (or an ancestor of the body) reaches it.
 
 $bke-color: var(--bit-BlockEditor-color, #{$clr-fg-pri});
 $bke-muted: var(--bit-BlockEditor-muted-color, #{$clr-fg-sec});
@@ -91,13 +95,15 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
 // hovers.
 .bit-bke-hdl {
     --bit-bke-hdl-bg: initial;
+    // A finger on the grip drags the block rather than scroll the page.
+    touch-action: none;
     top: 0;
     margin: 0;
     padding: 0;
     opacity: 0;
     border: none;
     display: flex;
-    cursor: pointer;
+    cursor: grab;
     position: absolute;
     align-items: center;
     justify-content: center;
@@ -138,6 +144,21 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
 .bit-bke-blk:hover > .bit-bke-hdl,
 .bit-bke-sel > .bit-bke-hdl {
     opacity: 1;
+}
+
+// The block the pointer drags stays in the document where it would land, faded; a picture of it follows the pointer.
+.bit-bke-drg {
+    opacity: var(--bit-BlockEditor-drag-opacity, 0.4);
+}
+
+// That picture: a copy of the block above the page, on the document's background (the script sets it).
+.bit-bke-prv {
+    opacity: var(--bit-BlockEditor-preview-opacity, 0.92);
+    box-shadow: var(--bit-BlockEditor-preview-shadow, #{$box-shadow-popup});
+
+    > .bit-bke-hdl {
+        opacity: 1;
+    }
 }
 
 // A parent's grip waits while a block nested in it is under the pointer. An engine without :has() shows both.

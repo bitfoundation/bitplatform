@@ -63,6 +63,12 @@ public class BitBlockEditorClassStyles
     public string? SelectedBlock { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the block of the BitBlockEditor the pointer drags, added to its <see cref="Block"/>
+    /// ones while it is dragged.
+    /// </summary>
+    public string? DraggedBlock { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the button beside each block of the BitBlockEditor that selects it and opens the
     /// block menu.
     /// </summary>

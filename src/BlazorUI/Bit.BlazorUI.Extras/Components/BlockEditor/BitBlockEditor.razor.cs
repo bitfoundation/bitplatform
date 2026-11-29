@@ -9,8 +9,8 @@ namespace Bit.BlazorUI;
 /// from JSON, HTML and Markdown. Each block's text is edited in place by the browser; the structure (Enter splits a
 /// block, Backspace joins two, Markdown shortcuts turn one into another type), the inline formatting (a toolbar over
 /// selected text, the shortcuts, links), whole blocks (selecting them, the block menu, nesting with Tab, moving with
-/// Alt+Shift and the arrows), the slash menu that inserts blocks, images (an address, an upload, a paste or a drop of a
-/// file) and the undo history are the editor's.
+/// Alt+Shift and the arrows, or dragging them by their handles), the slash menu that inserts blocks, images (an address,
+/// an upload, a paste or a drop of a file) and the undo history are the editor's.
 /// </summary>
 /// <remarks>
 /// Blazor renders the blocks and the editor's script owns the text inside each one (BL-49 §5): an app's atom type is a
@@ -363,6 +363,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                 Show(doc);
                 _caret = null;
                 ForgetSelection();
+                ForgetDrag();
                 CloseSlash();
                 CloseImagePanel(restoreFocus: false);
                 _needsSync = true;
@@ -595,6 +596,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         _doc = state.Document;
         _caret = state.Caret;
         ForgetSelection();
+        ForgetDrag();
         CloseSlash();
         CloseImagePanel(restoreFocus: false);
         _needsSync = true;

@@ -56,7 +56,7 @@ private BitBlockDocument? formatDocument = BitBlockDocument.FromMarkdown(
     private readonly string example6CsharpCode = @"
 private BitBlockEditor blocksEditor = default!;
 private BitBlockDocument? blocksDocument = BitBlockDocument.FromMarkdown(
-    ""## Plan\n\nPress Escape to select a block, or use the grip beside it.\n\n- Design\n  - Sketches\n  - Review\n- Build\n- Ship\n\n> Tab nests an item; Alt+Shift+Up and Down move a block."");";
+    ""## Plan\n\nPress Escape to select a block, or use the grip beside it: click it for the menu, drag it to move the block.\n\n- Design\n  - Sketches\n  - Review\n- Build\n- Ship\n\n> Tab nests an item; Alt+Shift+Up and Down move a block."");";
 
     private readonly string example7RazorCode = @"
 <BitBlockEditor @bind-Value=""slashDocument"" OnImageUpload=""UploadImageAsync"" MaxImageSize=""2 * 1024 * 1024"" />

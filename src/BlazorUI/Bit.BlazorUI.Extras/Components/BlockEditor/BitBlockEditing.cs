@@ -518,6 +518,54 @@ internal static class BitBlockEditing
     }
 
     /// <summary>
+    /// A pointer drag (§11): puts the block of <paramref name="id"/>, with its children, at <paramref name="index"/> of the
+    /// list of <paramref name="parentId"/>'s children (the top level for null). The index counts the list's blocks as they
+    /// stand, the dragged one included when it is in that list, so a block moved down its own list goes before the block
+    /// at the index once it is taken out. Null when nothing moves, when either block is gone, or when the list is inside
+    /// the block itself.
+    /// </summary>
+    public static IReadOnlyList<BitBlock>? MoveTo(IReadOnlyList<BitBlock> blocks, string id, string? parentId, int index)
+    {
+        if (PathOf(blocks, id) is not { } path) return null;
+
+        int[] target = [];
+        if (parentId is not null)
+        {
+            if (PathOf(blocks, parentId) is not { } parentPath) return null;
+            if (parentPath.AsSpan().StartsWith(path)) return null;
+            target = parentPath;
+        }
+
+        var from = path[^1];
+        if (path[..^1].AsSpan().SequenceEqual(target))
+        {
+            var count = ListAt(blocks, target).Count;
+            var at = Math.Clamp(index > from ? index - 1 : index, 0, count - 1);
+            if (at == from) return null;
+
+            return EditList(blocks, target, list =>
+            {
+                var block = list[from];
+                list.RemoveAt(from);
+                list.Insert(at, block);
+                return list;
+            });
+        }
+
+        var moving = At(blocks, path);
+        var without = Replace(blocks, path, _ => []);
+        // Taking the block out may shift the path of the list it goes into.
+        if (parentId is not null && PathOf(without, parentId) is { } shifted) target = shifted;
+
+        var into = Math.Clamp(index, 0, ListAt(without, target).Count);
+        return EditList(without, target, list =>
+        {
+            list.Insert(into, moving);
+            return list;
+        });
+    }
+
+    /// <summary>
     /// Deletes the blocks of <paramref name="ids"/> with what they hold. The caret goes to the end of the text before
     /// them, or to the start of the text after them; with none left, it is null.
     /// </summary>
