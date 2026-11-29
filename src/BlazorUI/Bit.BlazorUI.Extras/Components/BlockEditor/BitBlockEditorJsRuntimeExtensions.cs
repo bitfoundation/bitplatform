@@ -7,10 +7,11 @@ internal static class BitBlockEditorJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.BlockEditor.setup", document, dotnetObj);
     }
 
-    // Writes the text of every host .NET rewrote, and puts the caret in a block when one is given.
-    public static ValueTask BitBlockEditorSync(this IJSRuntime jsRuntime, ElementReference document, string? caretId, int caretOffset)
+    // Writes the text of every host .NET rewrote, and puts the caret in a block when one is given, or the focus on the
+    // document ("doc") or the block menu ("menu").
+    public static ValueTask BitBlockEditorSync(this IJSRuntime jsRuntime, ElementReference document, string? caretId, int caretOffset, string? focus = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BlockEditor.sync", document, caretId, caretOffset);
+        return jsRuntime.InvokeVoid("BitBlazorUI.BlockEditor.sync", document, caretId, caretOffset, focus);
     }
 
     public static ValueTask BitBlockEditorFocus(this IJSRuntime jsRuntime, ElementReference document, bool preventScroll)

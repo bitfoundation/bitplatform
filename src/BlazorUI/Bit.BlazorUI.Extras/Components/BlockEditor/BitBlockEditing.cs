@@ -345,18 +345,266 @@ internal static class BitBlockEditing
     {
         if (PathOf(blocks, id) is not { } path || path.Length < 2) return BitBlockEdit.None(blocks, null);
 
-        var parentPath = path[..^1];
-        var index = path[^1];
+        return BitBlockEdit.None(OutdentRun(blocks, registry, path[..^1], path[^1], path[^1]), new(id, 0));
+    }
+
+    // Brings a run of siblings out of their parent, to right after it. The siblings after the run stay under its last
+    // block when that one nests, and stay in the parent otherwise.
+    private static IReadOnlyList<BitBlock> OutdentRun(IReadOnlyList<BitBlock> blocks, Dictionary<string, BitBlockType> registry, int[] parentPath, int first, int last)
+    {
         var parent = At(blocks, parentPath);
-        var block = parent.Children[index];
-        var later = parent.Children.Skip(index + 1).ToList();
-        var nests = Nests(registry, block.Type);
+        var run = parent.Children.Skip(first).Take(last - first + 1).ToList();
+        var later = parent.Children.Skip(last + 1).ToList();
+        var nests = Nests(registry, run[^1].Type);
 
-        var newParent = parent with { Children = nests ? [.. parent.Children.Take(index)] : [.. parent.Children.Take(index), .. later] };
-        var moved = nests ? block with { Children = [.. block.Children, .. later] } : block;
+        var newParent = parent with { Children = nests ? [.. parent.Children.Take(first)] : [.. parent.Children.Take(first), .. later] };
+        if (nests) run[^1] = run[^1] with { Children = [.. run[^1].Children, .. later] };
 
-        var result = Replace(blocks, parentPath, _ => [newParent, moved]);
-        return BitBlockEdit.None(result, new(id, 0));
+        return Replace(blocks, parentPath, _ => [newParent, .. run]);
+    }
+
+    // ---- block selection ----
+
+    /// <summary>
+    /// The ids of the blocks from <paramref name="anchor"/> to <paramref name="cursor"/> in document order, both included,
+    /// with every block nested in one of them: a block is selected with what it holds. Empty when either is gone.
+    /// </summary>
+    public static List<string> Range(IReadOnlyList<BitBlock> blocks, string anchor, string cursor)
+    {
+        var flat = Flatten(blocks).ToList();
+        var a = flat.FindIndex(b => b.Id == anchor);
+        var c = flat.FindIndex(b => b.Id == cursor);
+        if (a < 0 || c < 0) return [];
+
+        var (from, to) = a <= c ? (a, c) : (c, a);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = from; i <= to; i++)
+        {
+            foreach (var block in Flatten([flat[i]])) ids.Add(block.Id);
+        }
+
+        return flat.Where(b => ids.Contains(b.Id)).Select(b => b.Id).ToList();
+    }
+
+    /// <summary>
+    /// The blocks of <paramref name="ids"/> that no other block of them holds, in document order: what an edit of a
+    /// selection moves, copies or deletes, each with its children.
+    /// </summary>
+    public static List<BitBlock> Roots(IReadOnlyList<BitBlock> blocks, IEnumerable<string> ids)
+    {
+        var set = new HashSet<string>(ids, StringComparer.Ordinal);
+        var roots = new List<BitBlock>();
+        Collect(blocks);
+        return roots;
+
+        void Collect(IReadOnlyList<BitBlock> list)
+        {
+            foreach (var block in list)
+            {
+                if (set.Contains(block.Id)) roots.Add(block);
+                else Collect(block.Children);
+            }
+        }
+    }
+
+    // The list a path leads to: the top level for an empty one, else the children of the block it leads to.
+    private static IReadOnlyList<BitBlock> ListAt(IReadOnlyList<BitBlock> blocks, int[] parent)
+        => parent.Length == 0 ? blocks : At(blocks, parent).Children;
+
+    // Where a run of blocks sits: the path of the list holding them and the indexes of the first and the last. Null when
+    // they are not consecutive siblings of one list.
+    private static (int[] Parent, int First, int Last)? RunOf(IReadOnlyList<BitBlock> blocks, List<BitBlock> run)
+    {
+        if (run.Count == 0 || PathOf(blocks, run[0].Id) is not { } path) return null;
+
+        var parent = path[..^1];
+        var first = path[^1];
+        var list = ListAt(blocks, parent);
+        for (var i = 0; i < run.Count; i++)
+        {
+            if (first + i >= list.Count || list[first + i].Id != run[i].Id) return null;
+        }
+
+        return (parent, first, first + run.Count - 1);
+    }
+
+    /// <summary>
+    /// Tab (§8): nests the blocks under the block before them, after its children, when that one nests. The blocks are
+    /// the roots of <paramref name="ids"/>, which must be consecutive siblings. Null when nothing can be done.
+    /// </summary>
+    public static BitBlockEdit? Indent(IReadOnlyList<BitBlock> blocks, Dictionary<string, BitBlockType> registry, IEnumerable<string> ids, BitBlockCaret? caret)
+    {
+        if (RunOf(blocks, Roots(blocks, ids)) is not var (parent, first, last) || first == 0) return null;
+
+        var target = ListAt(blocks, parent)[first - 1];
+        if (Nests(registry, target.Type) is false) return null;
+
+        var result = EditList(blocks, parent, list =>
+        {
+            var run = list.GetRange(first, last - first + 1);
+            list.RemoveRange(first, run.Count);
+            list[first - 1] = target with { Children = [.. target.Children, .. run] };
+            return list;
+        });
+
+        return BitBlockEdit.None(result, caret);
+    }
+
+    /// <summary>
+    /// Shift+Tab (§8): brings the blocks out of their parent one level, to right after it; the siblings after them stay
+    /// under the last one when it nests. The blocks are the roots of <paramref name="ids"/>, which must be consecutive
+    /// siblings inside a block. Null when nothing can be done.
+    /// </summary>
+    public static BitBlockEdit? Outdent(IReadOnlyList<BitBlock> blocks, Dictionary<string, BitBlockType> registry, IEnumerable<string> ids, BitBlockCaret? caret)
+    {
+        if (RunOf(blocks, Roots(blocks, ids)) is not var (parent, first, last) || parent.Length == 0) return null;
+
+        return BitBlockEdit.None(OutdentRun(blocks, registry, parent, first, last), caret);
+    }
+
+    /// <summary>
+    /// Alt+Shift+Up / Down (§11): moves the blocks, with their children, past the sibling before or after them. A sibling
+    /// that nests and holds blocks is gone into: up, after its children; down, before them. At the end of their list they
+    /// step out of their parent, to just before or after it. So every move is undone by the move the other way. The blocks
+    /// are the roots of <paramref name="ids"/>, which must be consecutive siblings. Null when nothing can be done.
+    /// </summary>
+    public static BitBlockEdit? Move(IReadOnlyList<BitBlock> blocks, Dictionary<string, BitBlockType> registry, IEnumerable<string> ids, bool up, BitBlockCaret? caret)
+    {
+        if (RunOf(blocks, Roots(blocks, ids)) is not var (parent, first, last)) return null;
+
+        var list = ListAt(blocks, parent);
+        var count = last - first + 1;
+        var neighborIndex = up ? first - 1 : last + 1;
+
+        IReadOnlyList<BitBlock> result;
+        if (neighborIndex >= 0 && neighborIndex < list.Count)
+        {
+            var neighbor = list[neighborIndex];
+            var into = Nests(registry, neighbor.Type) && neighbor.Children.Count > 0;
+
+            result = EditList(blocks, parent, l =>
+            {
+                var run = l.GetRange(first, count);
+                l.RemoveRange(first, count);
+
+                if (into)
+                {
+                    var at = up ? first - 1 : first;
+                    l[at] = neighbor with { Children = up ? [.. neighbor.Children, .. run] : [.. run, .. neighbor.Children] };
+                }
+                else
+                {
+                    l.InsertRange(up ? first - 1 : first + 1, run);
+                }
+
+                return l;
+            });
+        }
+        else if (parent.Length > 0)
+        {
+            // Out of the parent, into the list holding it.
+            var holder = At(blocks, parent);
+            var run = holder.Children.Skip(first).Take(count).ToList();
+            var emptied = holder with { Children = [.. holder.Children.Take(first), .. holder.Children.Skip(last + 1)] };
+
+            result = Replace(blocks, parent, _ => up ? [.. run, emptied] : [emptied, .. run]);
+        }
+        else
+        {
+            return null;
+        }
+
+        return BitBlockEdit.None(result, caret);
+    }
+
+    /// <summary>
+    /// Deletes the blocks of <paramref name="ids"/> with what they hold. The caret goes to the end of the text before
+    /// them, or to the start of the text after them; with none left, it is null.
+    /// </summary>
+    public static BitBlockEdit? Delete(IReadOnlyList<BitBlock> blocks, Dictionary<string, BitBlockType> registry, IEnumerable<string> ids)
+    {
+        var set = new HashSet<string>(Roots(blocks, ids).SelectMany(b => Flatten([b])).Select(b => b.Id), StringComparer.Ordinal);
+        if (set.Count == 0) return null;
+
+        var flat = Flatten(blocks).ToList();
+        var firstGone = flat.FindIndex(b => set.Contains(b.Id));
+        var lastGone = flat.FindLastIndex(b => set.Contains(b.Id));
+
+        BitBlockCaret? caret = null;
+        for (var i = firstGone - 1; i >= 0 && caret is null; i--)
+        {
+            var kind = KindOf(registry, flat[i]);
+            if (kind != BitBlockKind.Atom && set.Contains(flat[i].Id) is false) caret = new(flat[i].Id, Length(kind, flat[i].Text));
+        }
+
+        for (var i = lastGone + 1; i < flat.Count && caret is null; i++)
+        {
+            if (KindOf(registry, flat[i]) != BitBlockKind.Atom) caret = new(flat[i].Id, 0);
+        }
+
+        return BitBlockEdit.None(Prune(blocks, set), caret);
+    }
+
+    private static IReadOnlyList<BitBlock> Prune(IReadOnlyList<BitBlock> blocks, HashSet<string> gone)
+    {
+        List<BitBlock>? result = null;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var block = blocks[i];
+            if (gone.Contains(block.Id))
+            {
+                result ??= [.. blocks.Take(i)];
+                continue;
+            }
+
+            var children = Prune(block.Children, gone);
+            if (ReferenceEquals(children, block.Children) is false)
+            {
+                result ??= [.. blocks.Take(i)];
+                result.Add(block with { Children = children });
+            }
+            else
+            {
+                result?.Add(block);
+            }
+        }
+
+        return result ?? blocks;
+    }
+
+    /// <summary>
+    /// Copies the blocks of <paramref name="ids"/> with what they hold, under new ids, to right after the last of them.
+    /// Returns the copies too. Null when there is nothing to copy.
+    /// </summary>
+    public static (BitBlockEdit Edit, List<BitBlock> Copies)? Duplicate(IReadOnlyList<BitBlock> blocks, IEnumerable<string> ids, BitBlockCaret? caret)
+    {
+        var roots = Roots(blocks, ids);
+        if (roots.Count == 0 || PathOf(blocks, roots[^1].Id) is not { } path) return null;
+
+        var copies = roots.Select(Copy).ToList();
+        var result = Replace(blocks, path, b => [b, .. copies]);
+        return (BitBlockEdit.None(result, caret), copies);
+
+        static BitBlock Copy(BitBlock block) => block with { Id = BitBlock.NewId(), Children = [.. block.Children.Select(Copy)] };
+    }
+
+    /// <summary>Inserts blocks after the one of <paramref name="afterId"/>, at its level, or at the end when there is none.</summary>
+    public static IReadOnlyList<BitBlock> InsertAfter(IReadOnlyList<BitBlock> blocks, string? afterId, IReadOnlyList<BitBlock> inserted)
+    {
+        var path = afterId is null ? null : PathOf(blocks, afterId);
+        return path is null ? [.. blocks, .. inserted] : Replace(blocks, path, b => [b, .. inserted]);
+    }
+
+    /// <summary>
+    /// The blocks with a paragraph to type in at the end, when they are empty or end with a block that holds no text (an
+    /// atom, or a type nobody registered).
+    /// </summary>
+    public static IReadOnlyList<BitBlock> WithTail(IReadOnlyList<BitBlock> blocks, Dictionary<string, BitBlockType> registry)
+    {
+        var last = blocks.Count > 0 ? blocks[^1] : null;
+        return last is null || KindOf(registry, last) == BitBlockKind.Atom || registry.ContainsKey(last.Type) is false
+            ? [.. blocks, new BitBlock { Type = Paragraph }]
+            : blocks;
     }
 
     /// <summary>

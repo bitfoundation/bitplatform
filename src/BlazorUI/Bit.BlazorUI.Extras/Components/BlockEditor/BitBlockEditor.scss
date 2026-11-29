@@ -18,6 +18,7 @@
 //   --bit-BlockEditor-divider-color       line of a divider                            (default: $clr-brd-sec)
 //   --bit-BlockEditor-label-color         text of the label                            (default: --bit-BlockEditor-color)
 //   --bit-BlockEditor-highlight-background highlighted text                            (default: $clr-wrn-light)
+//   --bit-BlockEditor-selection-background a selected block                            (default: $clr-pri-light)
 //
 // Everything is set in the theme's font ($tg-font-family), which the root sets.
 
@@ -64,13 +65,84 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
     &:focus-within {
         @include focus-ring-own(var(--bit-BlockEditor-focus-color));
     }
+
+    // Selected blocks are blocks: no text is selected across them as the pointer drags.
+    &[data-bke-selecting] {
+        user-select: none;
+        -webkit-user-select: none;
+    }
 }
 
 .bit-bke-blk {
     display: flex;
     min-width: 0;
+    position: relative;
     flex-direction: column;
     gap: var(--bit-BlockEditor-block-gap, #{spacing(0.5)});
+}
+
+.bit-bke-sel {
+    border-radius: $shp-radius-sm;
+    background: var(--bit-BlockEditor-selection-background, #{$clr-pri-light});
+}
+
+// The grip beside a block, in the document's padding: shown while the block is under the pointer (not its parent's,
+// which a block nested in it is under too), while its menu is open and while it is selected, and always where nothing
+// hovers.
+.bit-bke-hdl {
+    --bit-bke-hdl-bg: initial;
+    top: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    border: none;
+    display: flex;
+    cursor: pointer;
+    position: absolute;
+    align-items: center;
+    justify-content: center;
+    inset-inline-end: 100%;
+    width: spacing(2);
+    height: calc(1em * #{$tg-line-height});
+    color: $bke-muted;
+    border-radius: $shp-radius-sm;
+    background: var(--bit-bke-hdl-bg, transparent);
+
+    > svg {
+        width: $siz-icon-sm;
+        height: $siz-icon-sm;
+        fill: currentColor;
+    }
+
+    &:focus-visible {
+        opacity: 1;
+        @include focus-ring;
+    }
+
+    &[aria-expanded="true"],
+    &[data-bke-expanded] {
+        opacity: 1;
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-hdl-bg: #{$clr-bg-pri-hover};
+        }
+    }
+
+    @media (hover: none) {
+        opacity: 1;
+    }
+}
+
+.bit-bke-blk:hover > .bit-bke-hdl,
+.bit-bke-sel > .bit-bke-hdl {
+    opacity: 1;
+}
+
+// A parent's grip waits while a block nested in it is under the pointer. An engine without :has() shows both.
+.bit-bke-blk:has(.bit-bke-blk:hover) > .bit-bke-hdl:not([aria-expanded="true"], [data-bke-expanded]) {
+    opacity: 0;
 }
 
 .bit-bke-row {
@@ -241,9 +313,11 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
     @include visually-hidden;
 }
 
-// The toolbar over selected text and the panel asking for a link's address, placed by the C# in the root's coordinates.
+// The toolbar over selected text and the panel asking for a link's address, placed by the C# in the root's coordinates,
+// and the block menu, placed by the script under a block's grip.
 .bit-bke-tbr,
-.bit-bke-lnk {
+.bit-bke-lnk,
+.bit-bke-mnu {
     z-index: 3;
     display: flex;
     flex-wrap: wrap;
@@ -356,4 +430,60 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
     width: 100%;
     color: $clr-err;
     font-size: $tg-fs-xs;
+}
+
+.bit-bke-mnu {
+    flex-wrap: nowrap;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: spacing(22);
+    max-height: $siz-popup-max-height;
+    overflow-y: auto;
+}
+
+.bit-bke-mng {
+    display: flex;
+    flex-direction: column;
+}
+
+.bit-bke-mnh {
+    color: $bke-muted;
+    font-size: $tg-fs-xs;
+    font-weight: $tg-fw-semibold;
+    padding: spacing(0.5) $siz-ctrl-pad-x-sm;
+}
+
+.bit-bke-mns {
+    margin: spacing(0.25) 0;
+    border-top: $shp-border-width $shp-border-style $clr-brd-sec;
+}
+
+.bit-bke-mni {
+    --bit-bke-mni-bg: initial;
+    margin: 0;
+    border: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: start;
+    font-size: $tg-fs-sm;
+    min-height: $siz-item-md;
+    padding: 0 $siz-ctrl-pad-x-sm;
+    border-radius: $shp-radius-sm;
+    letter-spacing: $tg-ctrl-letter-spacing;
+    background: var(--bit-bke-mni-bg, transparent);
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &:focus {
+        --bit-bke-mni-bg: #{$clr-bg-pri-hover};
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-mni-bg: #{$clr-bg-pri-hover};
+        }
+    }
 }

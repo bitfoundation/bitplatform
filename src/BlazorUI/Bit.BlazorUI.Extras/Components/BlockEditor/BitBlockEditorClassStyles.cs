@@ -56,4 +56,25 @@ public class BitBlockEditorClassStyles
     /// Custom CSS classes/styles for the panel of the BitBlockEditor that asks for a link's address.
     /// </summary>
     public string? LinkPanel { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for each selected block of the BitBlockEditor, added to its <see cref="Block"/> ones.
+    /// </summary>
+    public string? SelectedBlock { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the button beside each block of the BitBlockEditor that selects it and opens the
+    /// block menu.
+    /// </summary>
+    public string? Handle { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the block menu of the BitBlockEditor.
+    /// </summary>
+    public string? Menu { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for each item of the block menu of the BitBlockEditor.
+    /// </summary>
+    public string? MenuItem { get; set; }
 }

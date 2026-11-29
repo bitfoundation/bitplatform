@@ -84,7 +84,7 @@ public partial class BitBlockEditorDemo
             Name = "ExecuteCommandAsync",
             Type = "Func<BitBlockEditorCommand, string?, Task>",
             DefaultValue = "",
-            Description = "Runs a command on the block that holds the caret, or the last one that held it: an inline command (Bold, Italic, Highlight, ...) on the text selected in it, CreateLink with the address, TurnInto and InsertBlock with the type (heading:2, listItem:task, code:csharp, divider, ...), Undo and Redo with nothing.",
+            Description = "Runs a command on the block that holds the caret, or the last one that held it: an inline command (Bold, Italic, Highlight, ...) on the text selected in it, CreateLink with the address, TurnInto and InsertBlock with the type (heading:2, listItem:task, code:csharp, divider, ...), MoveUp, MoveDown, Indent, Outdent, Duplicate, Delete, Undo and Redo with nothing. While blocks are selected, the block commands act on them.",
             LinkType = LinkType.Link,
             Href = "#command-enum",
         },
@@ -122,6 +122,10 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Toolbar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the toolbar shown over selected text." },
                 new() { Name = "ToolbarButton", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each button of the toolbar." },
                 new() { Name = "LinkPanel", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the panel that asks for a link's address." },
+                new() { Name = "SelectedBlock", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each selected block, added to its Block ones." },
+                new() { Name = "Handle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the button beside each block that selects it and opens the block menu." },
+                new() { Name = "Menu", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the block menu." },
+                new() { Name = "MenuItem", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each item of the block menu." },
             ]
         },
         new()
@@ -161,6 +165,24 @@ public partial class BitBlockEditorDemo
                 new() { Name = "ApplyLink", Type = "string", DefaultValue = "\"Apply\"", Description = "The link panel's button that links the text." },
                 new() { Name = "RemoveLink", Type = "string", DefaultValue = "\"Remove link\"", Description = "The link panel's button that takes the link off." },
                 new() { Name = "Cancel", Type = "string", DefaultValue = "\"Cancel\"", Description = "The link panel's button that closes it without a change." },
+                new() { Name = "BlockHandle", Type = "string", DefaultValue = "\"Actions for {0}\"", Description = "The button beside each block that selects it and opens the block menu, with the name of the block's text ({0})." },
+                new() { Name = "BlockMenu", Type = "string", DefaultValue = "\"Block actions\"", Description = "The name of the block menu." },
+                new() { Name = "TurnIntoGroup", Type = "string", DefaultValue = "\"Turn into\"", Description = "The group of the block menu that turns the selected blocks into another type." },
+                new() { Name = "BulletList", Type = "string", DefaultValue = "\"Bulleted list\"", Description = "The block menu's item that turns blocks into items of a bulleted list." },
+                new() { Name = "NumberedList", Type = "string", DefaultValue = "\"Numbered list\"", Description = "The block menu's item that turns blocks into items of a numbered list." },
+                new() { Name = "TaskList", Type = "string", DefaultValue = "\"Task list\"", Description = "The block menu's item that turns blocks into tasks." },
+                new() { Name = "Duplicate", Type = "string", DefaultValue = "\"Duplicate\"", Description = "The block menu's item that copies the selected blocks to right after them." },
+                new() { Name = "MoveUp", Type = "string", DefaultValue = "\"Move up\"", Description = "The block menu's item that moves the selected blocks up." },
+                new() { Name = "MoveDown", Type = "string", DefaultValue = "\"Move down\"", Description = "The block menu's item that moves the selected blocks down." },
+                new() { Name = "Delete", Type = "string", DefaultValue = "\"Delete\"", Description = "The block menu's item that deletes the selected blocks." },
+                new() { Name = "BlockCount", Type = "string", DefaultValue = "\"{0} blocks\"", Description = "How several blocks are named in what is announced, with their number ({0}); one block is named by its type." },
+                new() { Name = "Selected", Type = "string", DefaultValue = "\"{0} selected\"", Description = "What is announced when blocks are selected ({0})." },
+                new() { Name = "SelectionCleared", Type = "string", DefaultValue = "\"Selection cleared\"", Description = "What is announced when the selection of blocks is cleared." },
+                new() { Name = "Moved", Type = "string", DefaultValue = "\"Moved {0} to position {1} of {2}\"", Description = "What is announced when blocks move ({0}), where the first of them is now ({1}) and how many blocks there are ({2})." },
+                new() { Name = "Indented", Type = "string", DefaultValue = "\"Indented {0}\"", Description = "What is announced when blocks are nested under the block before them ({0})." },
+                new() { Name = "Outdented", Type = "string", DefaultValue = "\"Outdented {0}\"", Description = "What is announced when blocks come out of their parent ({0})." },
+                new() { Name = "Duplicated", Type = "string", DefaultValue = "\"Duplicated {0}\"", Description = "What is announced when blocks are copied ({0})." },
+                new() { Name = "Deleted", Type = "string", DefaultValue = "\"Deleted {0}\"", Description = "What is announced when blocks are deleted ({0})." },
             ]
         },
         new()
@@ -227,7 +249,7 @@ public partial class BitBlockEditorDemo
         {
             Id = "command-enum",
             Name = "BitBlockEditorCommand",
-            Description = "The commands ExecuteCommandAsync runs on the block that holds the caret.",
+            Description = "The commands ExecuteCommandAsync runs on the block that holds the caret, or on the selected blocks while blocks are selected.",
             Items =
             [
                 new() { Name = "Bold", Value = "0", Description = "Makes the selected text bold, or takes the bold off where all of it is bold; at a caret, for what is typed next." },
@@ -242,9 +264,15 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Unlink", Value = "9", Description = "Takes off every link the selection touches, keeping their text." },
                 new() { Name = "RemoveFormat", Value = "10", Description = "Takes every mark off the selected text, keeping its links." },
                 new() { Name = "TurnInto", Value = "11", Description = "Turns the block into the type the value names (paragraph, heading:1-6, listItem, listItem:ordered, listItem:task, quote, code, code:language, divider, or an app's type)." },
-                new() { Name = "InsertBlock", Value = "12", Description = "Inserts a new, empty block of the type the value names after the block, and puts the caret in it." },
-                new() { Name = "Undo", Value = "13", Description = "Takes back the last change." },
-                new() { Name = "Redo", Value = "14", Description = "Puts back the last change taken back." },
+                new() { Name = "MoveUp", Value = "12", Description = "Moves the block, with what it holds, up past the block before it: into it when that one nests and holds blocks, and out of its parent at the start of a nested list." },
+                new() { Name = "MoveDown", Value = "13", Description = "Moves the block, with what it holds, down past the block after it: into it when that one nests and holds blocks, and out of its parent at the end of a nested list." },
+                new() { Name = "Indent", Value = "14", Description = "Nests the block under the block before it, when that one nests (a list item)." },
+                new() { Name = "Outdent", Value = "15", Description = "Brings a nested block out of its parent one level." },
+                new() { Name = "Duplicate", Value = "16", Description = "Copies the block, with what it holds, to right after it." },
+                new() { Name = "Delete", Value = "17", Description = "Deletes the block, with what it holds." },
+                new() { Name = "InsertBlock", Value = "18", Description = "Inserts a new, empty block of the type the value names after the block, and puts the caret in it." },
+                new() { Name = "Undo", Value = "19", Description = "Takes back the last change." },
+                new() { Name = "Redo", Value = "20", Description = "Puts back the last change taken back." },
             ]
         },
         new()
@@ -279,6 +307,7 @@ public partial class BitBlockEditorDemo
         new() { Name = "--bit-BlockEditor-divider-color", DefaultValue = "--bit-clr-brd-sec", Description = "The line of a divider." },
         new() { Name = "--bit-BlockEditor-label-color", DefaultValue = "--bit-BlockEditor-color", Description = "Text of the label." },
         new() { Name = "--bit-BlockEditor-highlight-background", DefaultValue = "--bit-clr-wrn-light", Description = "Background of highlighted text." },
+        new() { Name = "--bit-BlockEditor-selection-background", DefaultValue = "--bit-clr-pri-light", Description = "Background of a selected block." },
     ];
 
 
@@ -287,6 +316,10 @@ public partial class BitBlockEditorDemo
 
     private BitBlockDocument? markdownDocument = BitBlockDocument.FromMarkdown(
         "## Release notes\n\nThe editor reads **Markdown**, ~~HTML~~ and JSON.\n\n- Blocks\n  - nested\n- [x] Shortcuts\n- [ ] Slash menu\n\n> One block at a time.\n\n```csharp\nvar doc = BitBlockDocument.FromMarkdown(text);\n```");
+
+    private BitBlockEditor blocksEditor = default!;
+    private BitBlockDocument? blocksDocument = BitBlockDocument.FromMarkdown(
+        "## Plan\n\nPress Escape to select a block, or use the grip beside it.\n\n- Design\n  - Sketches\n  - Review\n- Build\n- Ship\n\n> Tab nests an item; Alt+Shift+Up and Down move a block.");
 
     private BitBlockEditor commandsEditor = default!;
     private BitBlockDocument? commandsDocument = BitBlockDocument.FromMarkdown("Put the caret in a block, then press a button.");

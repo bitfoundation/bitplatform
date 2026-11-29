@@ -407,14 +407,16 @@ public class BitBlockEditorTests : BunitTestContext
     [TestMethod]
     public async Task ACommandShouldRunOnTheBlockOfTheCaret()
     {
-        Context.JSInterop.Setup<string[]?>("BitBlazorUI.BlockEditor.caret").SetResult(["b", "2", "two"]);
-        var component = Render(Doc(P("a", "one"), P("b", "two")));
+        // Matched whatever the call's arguments: the caret is read off the document element.
+        Context.JSInterop.Setup<string[]?>("BitBlazorUI.BlockEditor.caret", _ => true).SetResult(["b", "2", "two"]);
+        var component = Render(Doc(P("a", "one"), P("b", "two"), P("c", "three")));
 
         await component.InvokeAsync(() => component.Instance.ExecuteCommandAsync(BitBlockEditorCommand.TurnInto, "heading:3"));
         await component.InvokeAsync(() => component.Instance.ExecuteCommandAsync(BitBlockEditorCommand.InsertBlock, "divider"));
 
         var blocks = component.Instance.Value!.Blocks;
-        CollectionAssert.AreEqual(new[] { "paragraph", "heading", "divider", "paragraph" }, blocks.Select(b => b.Type).ToArray());
+        CollectionAssert.AreEqual(new[] { "paragraph", "heading", "divider", "paragraph", "paragraph" }, blocks.Select(b => b.Type).ToArray(),
+                                  "The commands run on the caret's block, not the last one.");
         Assert.AreEqual("3", blocks[1].GetProp("level"));
         Assert.AreEqual(blocks[3].Id, LastCaretId());
     }
