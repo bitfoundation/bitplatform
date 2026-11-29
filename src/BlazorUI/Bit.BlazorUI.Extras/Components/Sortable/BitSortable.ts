@@ -1202,8 +1202,10 @@ namespace BitBlazorUI {
 
         /**
          * Where an element is laid out on screen: its box without the offset of the FLIP slides running on it or on the items
-         * around it. The keys move the item by where things are, not by where they are seen mid-slide - a key pressed while
-         * the last step still slides would otherwise take the item that slid into its old place for the next one.
+         * around it. The keys and the pointer move the item by where things are, not by where they are seen mid-slide - a
+         * key pressed while the last step still slides would otherwise take the item that slid into its old place for the
+         * next one, and a pointer move would find the neighbour the item just passed still drawn under the finger and put
+         * the item back.
          */
         function layoutRect(el: Element): DOMRect {
             const r = el.getBoundingClientRect();
@@ -1669,6 +1671,10 @@ namespace BitBlazorUI {
          *   - after a swap, the area the dragged item just vacated (its "shadow") swaps it back, which keeps items of
          *     different sizes from oscillating.
          *
+         * The boxes are the items' layout boxes (layoutRect), never the ones drawn mid-slide: a move lands where the items
+         * now are, so the next pointer move is not taken for one over the neighbour the item has just passed while that
+         * neighbour still slides out from under the pointer, which would put the item back.
+         *
          * The target item is found by 2D hit testing, so grids work in every direction. When the pointer is not over
          * any item (gaps, trailing padding), it clamps to the nearest slot so the end of the list stays reachable.
          * A list laid out against the axis (right to left, or with a reversed flex direction) is measured in its own
@@ -1691,11 +1697,11 @@ namespace BitBlazorUI {
             for (const child of Array.from(listEl.children)) {
                 if (!child.hasAttribute(ITEM)) continue;
                 if (child.hasAttribute(PLACEHOLDER)) {
-                    slot = { el: child, gap: count, rect: child.getBoundingClientRect() };
+                    slot = { el: child, gap: count, rect: layoutRect(child) };
                     continue;
                 }
                 const index = count++;
-                const rect = child.getBoundingClientRect();
+                const rect = layoutRect(child);
                 if (rect.width === 0 && rect.height === 0) continue; // hidden (the original of a cross-list preview)
                 const entry: ItemEntry = { el: child, index, rect };
                 if (child === dragged) slot = entry;
@@ -1911,8 +1917,8 @@ namespace BitBlazorUI {
 
         /**
          * Index (counting all of the list's items, hidden ones included) of the visible item whose box is directly
-         * under the pointer, or -1 when the pointer is over no item. Used by swap mode to pick the item the dragged
-         * one will trade places with.
+         * under the pointer (its layout box, as dropIndex reads it), or -1 when the pointer is over no item. Used by swap
+         * mode to pick the item the dragged one will trade places with.
          */
         export function itemIndexAt(listEl: Element | null, x: number, y: number): number {
             if (!listEl) return -1;
@@ -1920,7 +1926,7 @@ namespace BitBlazorUI {
             for (const child of Array.from(listEl.children)) {
                 if (!child.hasAttribute(ITEM) || child.hasAttribute(PLACEHOLDER)) continue;
                 const index = i++;
-                const r = child.getBoundingClientRect();
+                const r = layoutRect(child);
                 if (r.width === 0 && r.height === 0) continue;
                 if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return index;
             }
