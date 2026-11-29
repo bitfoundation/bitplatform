@@ -131,6 +131,34 @@ describe('public API', () => {
         expect(relays.filter(part => part.logs.some(log => log.eventName === 'checkout.failed')), 'the events go in one call').toHaveLength(1);
     });
 
+    it('stops calling a detached bridge, but keeps one attached since', async () => {
+        // A disposed .NET bridge (a WebAssembly or Hybrid scope, an Auto app's circuit) whose page lives on.
+        await load();
+        api.start(relayConfig({ consent: { default: 4095 } }));
+        const circuit = fakeDotNet();
+        const first = api.attachDotNet(circuit, { relay: true });
+        expect(first).toBeGreaterThan(0);
+        await api.flush();
+
+        api.detachDotNet(first);
+        const before = circuit.calls.length;
+        api.trackEvent('held');
+        await api.flush();
+        expect(circuit.calls.slice(before), 'a released object is never called').toEqual([]);
+
+        const wasm = fakeDotNet();
+        const second = api.attachDotNet(wasm, { relay: true });
+        expect(second).not.toBe(first);
+        await api.flush();
+        expect(wasm.calls.filter(c => c[0] === 'Belemetry.Relay').flatMap(c => c[1].logs).map(log => log.eventName), 'the records waited in the queue').toContain('held');
+
+        api.detachDotNet(first); // The earlier bridge's late detach.
+        api.trackEvent('later');
+        await api.flush();
+        expect(wasm.calls.filter(c => c[0] === 'Belemetry.Relay').flatMap(c => c[1].logs).map(log => log.eventName)).toContain('later');
+        expect(api.attachDotNet(null)).toBe(0);
+    });
+
     it('sends a batch that fits whole, and nothing when the resource alone fills maxRelayBytes', async () => {
         vi.resetModules();
         const { splitRelayBatch, utf8Length } = await import('../../Bit.Belemetry/Scripts/exporters/relay.ts');
@@ -277,6 +305,29 @@ describe('public API', () => {
         const items = fetch.calls.flatMap(c => JSON.parse(new TextDecoder().decode(c.init.body)));
         expect(items.map(e => e.name)).toEqual(['Microsoft.ApplicationInsights.PageView', 'Microsoft.ApplicationInsights.Event']);
         expect(items.map(e => e.sampleRate)).toEqual([25, 25]);
+    });
+
+    it('does not add belemetry.sampling.ratio to OTLP records when privacy blocks that key', async () => {
+        const fetch = mockFetch(200);
+        vi.stubGlobal('fetch', fetch);
+        const now = Date.now();
+        sessionStorage.setItem('bit-belemetry-session', JSON.stringify({ id: '00000000' + 'a'.repeat(24), start: now, last: now }));
+        await load();
+        const config = relayConfig({ transport: 'direct' });
+        api.start({
+            ...config,
+            consent: { default: 4095 },
+            sampling: { sessionRatio: 0.25 },
+            privacy: { ...config.privacy, blockedAttributes: ['belemetry.sampling.ratio'] },
+            exporters: [{ type: 'otlp', endpoint: 'https://otlp.test', protocol: 'http/json' }],
+        });
+        api.trackEvent('checkout');
+        await api.flush();
+        await api._getState().transport.idle();
+        const bodies = fetch.calls.map(c => new TextDecoder().decode(c.init.body));
+        expect(bodies.length).toBeGreaterThan(0);
+        expect(bodies.some(b => b.includes('checkout'))).toBe(true);
+        expect(bodies.some(b => b.includes('belemetry.sampling.ratio'))).toBe(false);
     });
 
     it('reads a session ratio given as a string as the number it samples by, for the sampleRate too', async () => {
