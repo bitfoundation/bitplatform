@@ -26,11 +26,51 @@
              @onclick="() => FocusAsync().AsTask()">@Label</div>
     }
 
+    @* While blocks are selected the document is a listbox of them and holds the focus (the script sends its keys to
+       .NET); it claims Escape then, which clears the selection. It carries the selected blocks as Markdown and HTML,
+       which a copy writes as the key goes down: rendered with the selection, so they are never behind it. *@
     <div @ref="_docRef"
          class="bit-bke-doc @Classes?.Document"
-         style="@Styles?.Document">
+         style="@Styles?.Document"
+         role="@DocRole"
+         tabindex="@DocTabIndex"
+         aria-label="@(Selecting ? (Label ?? ActiveStrings.Document) : null)"
+         aria-multiselectable="@(Selecting ? "true" : null)"
+         aria-activedescendant="@ActiveDescendant"
+         data-bit-esc="@DocEscapeClaim"
+         data-bke-selecting="@(Selecting ? "" : null)"
+         data-bke-clip-text="@Clip.Text"
+         data-bke-clip-html="@Clip.Html">
         @RenderBlocks(_doc.Blocks)
     </div>
+
+    @if (_menuOpen && Selecting)
+    {
+        @* The block menu, under the handle of the cursor's block (the script places it). Escape closes it, which it
+           claims; the script moves along it with the arrows. A press on it keeps the focus on the item that has it
+           (WebKit focuses no button it clicks), so a click never reads as the focus leaving it. *@
+        <div class="bit-bke-mnu @Classes?.Menu"
+             style="@Styles?.Menu"
+             role="menu"
+             aria-label="@ActiveStrings.BlockMenu"
+             data-bit-esc="claim"
+             data-bke-for="@_cursor"
+             @onkeydown="OnMenuKeyDown"
+             @onmousedown:preventDefault="true">
+            <div class="bit-bke-mng" role="group" aria-label="@ActiveStrings.TurnIntoGroup">
+                <div class="bit-bke-mnh" aria-hidden="true">@ActiveStrings.TurnIntoGroup</div>
+                @foreach (var (target, text) in TurnIntoItems())
+                {
+                    @MenuItem("turn:" + target, text)
+                }
+            </div>
+            <div class="bit-bke-mns" role="separator"></div>
+            @MenuItem("duplicate", ActiveStrings.Duplicate)
+            @MenuItem("moveUp", ActiveStrings.MoveUp)
+            @MenuItem("moveDown", ActiveStrings.MoveDown)
+            @MenuItem("delete", ActiveStrings.Delete)
+        </div>
+    }
 
     @if (ToolbarShown)
     {
@@ -107,6 +147,16 @@
 </div>
 
 @code {
+    private RenderFragment MenuItem(string action, string text) => __builder =>
+    {
+        <button type="button"
+                class="bit-bke-mni @Classes?.MenuItem"
+                style="@Styles?.MenuItem"
+                role="menuitem"
+                tabindex="-1"
+                @onclick="() => MenuActionAsync(action)">@text</button>
+    };
+
     private RenderFragment ToolbarButton(BitBlockEditorCommand command, string mark, string label, string? keys, MarkupString icon, bool first = false) => __builder =>
     {
         var on = HasMark(mark);
@@ -131,14 +181,46 @@
             var style = block.Type == "listItem" ? BitBlockTypes.ListStyle(block) : null;
             ordinal = style == "ordered" ? ordinal + 1 : 0;
             var locked = Editable is false;
+            var selecting = Selecting;
+            var selected = selecting && IsSelected(block.Id);
             var done = style == "task" && BitBlockTypes.IsChecked(block);
-            var shellClass = "bit-bke-blk" + (style is null ? "" : " bit-bke-" + style) + (done ? " bit-bke-don" : "");
+            var shellClass = "bit-bke-blk" + (style is null ? "" : " bit-bke-" + style) + (done ? " bit-bke-don" : "") + (selected ? " bit-bke-sel" : "");
 
+            @* An option of the document's listbox while blocks are selected. *@
             <div @key="block.Id"
-                 class="@shellClass @Classes?.Block"
-                 style="@Styles?.Block"
+                 id="@(selecting ? BlockElementId(block.Id) : null)"
+                 class="@shellClass @Classes?.Block @(selected ? Classes?.SelectedBlock : null)"
+                 style="@BlockStyle(selected)"
+                 role="@(selecting ? "option" : null)"
+                 aria-selected="@(selecting ? (selected ? "true" : "false") : null)"
                  data-block-id="@block.Id"
-                 data-type="@block.Type">
+                 data-type="@block.Type"
+                 data-nests="@(Nests(block) ? "" : null)">
+                @if (locked is false && selecting)
+                {
+                    @* While blocks are selected each block is an option of the listbox, which holds nothing focusable: the grip
+                       is the pointer's alone then, and Ctrl+/ opens the menu from the keyboard. *@
+                    <span class="bit-bke-hdl @Classes?.Handle"
+                          style="@Styles?.Handle"
+                          title="@ActiveStrings.BlockMenu"
+                          aria-hidden="true"
+                          data-bke-expanded="@(_menuOpen && _cursor == block.Id ? "true" : null)"
+                          @onclick="() => OnHandleClick(block.Id)">@HandleIcon</span>
+                }
+                else if (locked is false)
+                {
+                    @* Selects the block and opens the block menu. It is out of the tab order: Escape selects a block from its
+                       text, and Ctrl+/ opens the menu, so the keyboard needs no stop per block. *@
+                    <button type="button"
+                            class="bit-bke-hdl @Classes?.Handle"
+                            style="@Styles?.Handle"
+                            tabindex="-1"
+                            title="@ActiveStrings.BlockMenu"
+                            aria-label="@string.Format(ActiveStrings.BlockHandle, HostLabel(block))"
+                            aria-haspopup="menu"
+                            aria-expanded="@(_menuOpen && _cursor == block.Id ? "true" : "false")"
+                            @onclick="() => OnHandleClick(block.Id)">@HandleIcon</button>
+                }
                 @if (known is false || (kind == BitBlockKind.Atom && type!.View is null && block.Type is not ("divider" or "image")))
                 {
                     @* A block the editor cannot show is kept as it is, so saving the document never drops it. *@
@@ -148,7 +230,8 @@
                 {
                     @if (type!.View is { } view)
                     {
-                        <div class="bit-bke-atm" contenteditable="false">@view(new BitBlockContext(block, locked, UpdateBlockAsync))</div>
+                        @* Inert while blocks are selected: an option of the listbox holds nothing focusable. *@
+                        <div class="bit-bke-atm" contenteditable="false" inert="@selecting">@view(new BitBlockContext(block, locked, UpdateBlockAsync))</div>
                     }
                     else if (block.Type == "divider")
                     {
@@ -175,7 +258,9 @@
                     <div class="bit-bke-row">
                         @if (style == "task")
                         {
+                            @* Inert while blocks are selected, as an atom's view is. *@
                             <input type="checkbox"
+                                   inert="@selecting"
                                    class="bit-bke-mrk bit-bke-chk @Classes?.Marker"
                                    style="@Styles?.Marker"
                                    checked="@done"
@@ -199,7 +284,8 @@
                              aria-label="@HostLabel(block)"
                              aria-readonly="@(ReadOnly ? "true" : null)"
                              aria-disabled="@(Disabled ? "true" : null)"
-                             contenteditable="@(locked ? "false" : "true")"
+                             contenteditable="@(locked || selecting ? "false" : "true")"
+                             data-bit-esc="@HostEscapeClaim"
                              spellcheck="@(kind == BitBlockKind.Code ? "false" : null)"
                              translate="@(kind == BitBlockKind.Code ? "no" : null)"
                              data-placeholder="@PlaceholderOf(block)"
@@ -212,7 +298,7 @@
 
                 @if (block.Children.Count > 0)
                 {
-                    <div class="bit-bke-chd @Classes?.Children" style="@Styles?.Children">
+                    <div class="bit-bke-chd @Classes?.Children" style="@Styles?.Children" role="@(selecting ? "group" : null)">
                         @RenderBlocks(block.Children)
                     </div>
                 }

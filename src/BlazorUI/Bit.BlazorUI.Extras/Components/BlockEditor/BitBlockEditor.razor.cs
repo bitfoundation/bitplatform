@@ -8,7 +8,8 @@ namespace Bit.BlazorUI;
 /// an app's own types - bound to a <see cref="BitBlockDocument"/> the app can read, build and store, and convert to and
 /// from JSON, HTML and Markdown. Each block's text is edited in place by the browser; the structure (Enter splits a
 /// block, Backspace joins two, Markdown shortcuts turn one into another type), the inline formatting (a toolbar over
-/// selected text, the shortcuts, links) and the undo history are the editor's.
+/// selected text, the shortcuts, links), whole blocks (selecting them, the block menu, nesting with Tab, moving with
+/// Alt+Shift and the arrows) and the undo history are the editor's.
 /// </summary>
 /// <remarks>
 /// Blazor renders the blocks and the editor's script owns the text inside each one (BL-49 §5): an app's atom type is a
@@ -151,6 +152,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                 return;
         }
 
+        if (Selecting && await ExecuteOnSelectionAsync(command, value)) return;
+
         if (await ExecuteFormatAsync(command, value)) return;
 
         var epoch = _epoch;
@@ -183,6 +186,10 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                     });
                     break;
                 }
+
+            default:
+                if (BlockCommandName(command) is { } name) await BlockEditAsync(name, id, html, offset);
+                break;
         }
     }
 
@@ -354,6 +361,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                 _revs.Clear();
                 Show(doc);
                 _caret = null;
+                ForgetSelection();
                 _needsSync = true;
 
                 var state = new BitBlockEditorHistoryState(_doc, null);
@@ -388,11 +396,13 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         _needsSync = false;
         var caret = _caret;
         _caret = null;
+        var focus = _focusTarget;
+        _focusTarget = null;
         PruneSeeds();
 
         try
         {
-            await _js.BitBlockEditorSync(_docRef, caret?.Id, caret?.Offset ?? 0);
+            await _js.BitBlockEditorSync(_docRef, caret?.Id, caret?.Offset ?? 0, focus);
         }
         catch (JSDisconnectedException) { } // the circuit dropped; the page goes with it
     }
@@ -579,6 +589,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
         _doc = state.Document;
         _caret = state.Caret;
+        ForgetSelection();
         _needsSync = true;
 
         StateHasChanged();

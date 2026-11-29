@@ -6,7 +6,9 @@
 /// </summary>
 /// <remarks>
 /// The inline commands act on the text selected in that block, or the last selection it held. On a caret, a mark is set
-/// for the text typed there next. A block of code has no formatting, so they do nothing there.
+/// for the text typed there next. A block of code has no formatting, so they do nothing there. The block commands act on
+/// the selected blocks while blocks are selected (<see cref="TurnInto"/> on each of them, the others on the selection as a
+/// whole, which has to be a run of siblings to move or nest).
 /// </remarks>
 public enum BitBlockEditorCommand
 {
@@ -54,6 +56,30 @@ public enum BitBlockEditorCommand
     /// <c>quote</c>, <c>code</c> or <c>code:csharp</c>, <c>divider</c>, or the name of an app's own type.
     /// </summary>
     TurnInto,
+
+    /// <summary>
+    /// Moves the block, with the blocks nested in it, up past the block before it: into it, after its children, when
+    /// that one nests and holds blocks, and out of its parent at the start of a nested list.
+    /// </summary>
+    MoveUp,
+
+    /// <summary>
+    /// Moves the block, with the blocks nested in it, down past the block after it: into it, before its children, when
+    /// that one nests and holds blocks, and out of its parent at the end of a nested list.
+    /// </summary>
+    MoveDown,
+
+    /// <summary>Nests the block under the block before it, when that one nests (a list item).</summary>
+    Indent,
+
+    /// <summary>Brings a nested block out of its parent one level; the blocks after it stay under it when it nests.</summary>
+    Outdent,
+
+    /// <summary>Copies the block, with the blocks nested in it, to right after it.</summary>
+    Duplicate,
+
+    /// <summary>Deletes the block, with the blocks nested in it.</summary>
+    Delete,
 
     /// <summary>
     /// Inserts a new, empty block after the block. The value names its type, as <see cref="TurnInto"/>'s does; a

@@ -37,6 +37,15 @@
     <pre id="bke-fmt-md">@_formatDocument?.ToMarkdown()</pre>
 </E2ESection>
 
+<E2ESection Id="blocks" Title="Whole blocks: selection, the block menu, nesting and moves">
+    <div>
+        <BitButton Id="bke-blk-down" OnClick="() => _blocks.ExecuteCommandAsync(BitBlockEditorCommand.MoveDown)">Move down</BitButton>
+        <BitButton Id="bke-blk-indent" OnClick="() => _blocks.ExecuteCommandAsync(BitBlockEditorCommand.Indent)">Indent</BitButton>
+    </div>
+    <BitBlockEditor Id="bke-blk" @ref="_blocks" @bind-Value="_blocksDocument" />
+    <pre id="bke-blk-md">@_blocksDocument?.ToMarkdown()</pre>
+</E2ESection>
+
 <E2ESection Id="custom" Title="An app's atom type and a type nobody registered">
     <BitBlockEditor Id="bke-custom" @bind-Value="_custom" BlockTypes="CustomTypes" />
     <pre id="bke-custom-json">@_custom?.ToJson()</pre>
@@ -65,6 +74,8 @@
     private BitBlockDocument? _commandsDocument = BitBlockDocument.FromMarkdown("alpha\n\nbeta");
     private BitBlockEditor _format = default!;
     private BitBlockDocument? _formatDocument = BitBlockDocument.FromMarkdown("alpha beta gamma\n\n```\ncode\n```\n\nlast");
+    private BitBlockEditor _blocks = default!;
+    private BitBlockDocument? _blocksDocument = BitBlockDocument.FromMarkdown("# Title\n\n- one\n- two\n- three\n\nlast");
     private BitBlockDocument? _custom = new(
     [
         new BitBlock { Id = "st", Type = "status", Props = new Dictionary<string, string> { ["value"] = "Todo" } },

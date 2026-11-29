@@ -104,4 +104,66 @@ public class BitBlockEditorStrings
 
     /// <summary>The link panel's button that closes it without a change.</summary>
     public string Cancel { get; set; } = "Cancel";
+
+    /// <summary>
+    /// The button beside each block that selects it and opens the block menu, with the name of the block's text ({0}, as
+    /// <see cref="BlockPosition"/> writes it).
+    /// </summary>
+    public string BlockHandle { get; set; } = "Actions for {0}";
+
+    /// <summary>The name of the block menu.</summary>
+    public string BlockMenu { get; set; } = "Block actions";
+
+    /// <summary>The group of the block menu that turns the selected blocks into another type.</summary>
+    public string TurnIntoGroup { get; set; } = "Turn into";
+
+    /// <summary>The block menu's item that turns blocks into items of a bulleted list.</summary>
+    public string BulletList { get; set; } = "Bulleted list";
+
+    /// <summary>The block menu's item that turns blocks into items of a numbered list.</summary>
+    public string NumberedList { get; set; } = "Numbered list";
+
+    /// <summary>The block menu's item that turns blocks into tasks.</summary>
+    public string TaskList { get; set; } = "Task list";
+
+    /// <summary>The block menu's item that copies the selected blocks to right after them.</summary>
+    public string Duplicate { get; set; } = "Duplicate";
+
+    /// <summary>The block menu's item that moves the selected blocks up.</summary>
+    public string MoveUp { get; set; } = "Move up";
+
+    /// <summary>The block menu's item that moves the selected blocks down.</summary>
+    public string MoveDown { get; set; } = "Move down";
+
+    /// <summary>The block menu's item that deletes the selected blocks.</summary>
+    public string Delete { get; set; } = "Delete";
+
+    /// <summary>
+    /// How several blocks are named in what is announced, with their number ({0}); one block is named by its type.
+    /// </summary>
+    public string BlockCount { get; set; } = "{0} blocks";
+
+    /// <summary>What is announced when blocks are selected, with the blocks ({0}).</summary>
+    public string Selected { get; set; } = "{0} selected";
+
+    /// <summary>What is announced when the selection of blocks is cleared.</summary>
+    public string SelectionCleared { get; set; } = "Selection cleared";
+
+    /// <summary>
+    /// What is announced when blocks move, with the blocks ({0}), where the first of them is now ({1}) and how many blocks
+    /// the document has ({2}).
+    /// </summary>
+    public string Moved { get; set; } = "Moved {0} to position {1} of {2}";
+
+    /// <summary>What is announced when blocks are nested under the block before them, with the blocks ({0}).</summary>
+    public string Indented { get; set; } = "Indented {0}";
+
+    /// <summary>What is announced when blocks come out of their parent, with the blocks ({0}).</summary>
+    public string Outdented { get; set; } = "Outdented {0}";
+
+    /// <summary>What is announced when blocks are copied, with the blocks ({0}).</summary>
+    public string Duplicated { get; set; } = "Duplicated {0}";
+
+    /// <summary>What is announced when blocks are deleted, with the blocks ({0}).</summary>
+    public string Deleted { get; set; } = "Deleted {0}";
 }

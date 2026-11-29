@@ -242,6 +242,11 @@ public class BitBlockEditorFormatE2ETests : E2ETestBase
         await Page.Keyboard.PressAsync("Enter");
         await Expect(Markdown).ToContainTextAsync("*alpha* beta gamma");
 
+        // A command puts the focus back in the text, where Escape would select the block: back to the toolbar first.
+        await Expect(Hosts.First).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Alt+F10");
+        await Expect(Toolbar.Locator("button:focus")).ToHaveCountAsync(1);
+
         await Page.Keyboard.PressAsync("Escape");
 
         await Expect(Hosts.First).ToBeFocusedAsync();
