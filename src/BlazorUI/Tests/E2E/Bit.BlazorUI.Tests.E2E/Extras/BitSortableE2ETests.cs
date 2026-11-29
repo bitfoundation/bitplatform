@@ -101,14 +101,14 @@ public class BitSortableE2ETests : BitSortableE2ETestBase
     {
         await OpenAsync(Url);
 
-        // Counts the slides the browser runs: a slide inverts a moved item with a transform and transitions it back to
+        // Counts the slides the browser runs: a slide inverts a moved item with a translate and transitions it back to
         // none, so the transition itself is the trace it leaves.
         await Page.EvaluateAsync(
             """
             () => {
               window.__flips = 0;
               document.getElementById('simple-list').addEventListener('transitionrun', e => {
-                if (e.propertyName === 'transform') window.__flips++;
+                if (e.propertyName === 'translate') window.__flips++;
               });
             }
             """);
@@ -127,7 +127,7 @@ public class BitSortableE2ETests : BitSortableE2ETestBase
 
         // Once the slides are over, no item is left offset or mid-transition, and each is painted in its slot.
         var leftovers = await Page.EvaluateAsync<string[]>(
-            "() => [...document.querySelectorAll('#simple-list > [data-bit-srt-item]')].filter(i => i.style.transform || i.style.transition).map(i => i.textContent.trim())");
+            "() => [...document.querySelectorAll('#simple-list > [data-bit-srt-item]')].filter(i => i.style.translate || i.style.transition).map(i => i.textContent.trim())");
         Assert.IsEmpty(leftovers, $"items still carry an animation style: {string.Join(", ", leftovers)}");
 
         string[] expected = ["Item 2", "Item 3", "Item 1", "Item 4", "Item 5", "Item 6"];
