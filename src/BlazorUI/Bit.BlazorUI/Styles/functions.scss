@@ -145,7 +145,10 @@ $html-font-size: 16px;
  *     outline in the system Highlight color is rendered instead (matching focus-underline-ring).
  *   - $also is the box-shadow the element already draws for a reason of its own - an elevation -
  *     which the ring would otherwise replace while the element is focused. It is kept as the last
- *     layer, under the ring.
+ *     layer, under the ring. Every layer of that list has to be a shadow: none in it voids the whole
+ *     declaration, ring and all. So $also falls back to a layer that draws nothing (0 0 transparent)
+ *     rather than to none, the public variable it reads is documented as a list that is never none
+ *     (initial is how an app cancels an inherited one), and so is --bit-shd-focus-ring.
  *
  * Usage:
  *   .my-component {
