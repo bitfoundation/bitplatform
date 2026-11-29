@@ -74,10 +74,12 @@ public partial class BitThemeSwitcher : BitComponentBase
     /// </summary>
     /// <remarks>
     /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
-    /// For built-in Fluent UI icons, use <see cref="DarkSchemeIconName"/> instead.
+    /// The <see cref="BitIconInfo.Content"/> of a ligature-based set (Material Icons, Material Symbols) is rendered as
+    /// the text of the icon. For built-in Fluent UI icons, use <see cref="DarkSchemeIconName"/> instead.
     /// </remarks>
     /// <example>
     /// FontAwesome: DarkSchemeIcon="BitIconInfo.Fa("solid moon")"
+    /// Material Symbols: DarkSchemeIcon="BitIconInfo.Ms("dark_mode")"
     /// Custom CSS: DarkSchemeIcon="BitIconInfo.Css("my-icon-class")"
     /// </example>
     [Parameter] public BitIconInfo? DarkSchemeIcon { get; set; }
@@ -89,7 +91,8 @@ public partial class BitThemeSwitcher : BitComponentBase
     /// <see cref="DarkSchemeIcon"/> set, the button shows the <c>ClearNight</c> icon.
     /// </summary>
     /// <remarks>
-    /// For external icon libraries, use <see cref="DarkSchemeIcon"/> instead.
+    /// It is null unless set: the <c>ClearNight</c> default is applied at render time, so that an unset name leaves
+    /// the button to <see cref="DarkSchemeIconUrl"/>. For external icon libraries, use <see cref="DarkSchemeIcon"/> instead.
     /// </remarks>
     [Parameter] public string? DarkSchemeIconName { get; set; }
 
@@ -98,6 +101,10 @@ public partial class BitThemeSwitcher : BitComponentBase
     /// to the dark scheme - the one shown while the light scheme is active. It is decorative, so it is rendered
     /// with an empty alt text: the button is named by <see cref="DarkSchemeTitle"/>.
     /// </summary>
+    /// <remarks>
+    /// In forced-colors (high contrast) mode the button keeps its own background behind the image, since the image
+    /// keeps its own colors too; give it colors that read on the primary color of each scheme.
+    /// </remarks>
     [Parameter] public string? DarkSchemeIconUrl { get; set; }
 
     /// <summary>
@@ -142,10 +149,12 @@ public partial class BitThemeSwitcher : BitComponentBase
     /// </summary>
     /// <remarks>
     /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
-    /// For built-in Fluent UI icons, use <see cref="LightSchemeIconName"/> instead.
+    /// The <see cref="BitIconInfo.Content"/> of a ligature-based set (Material Icons, Material Symbols) is rendered as
+    /// the text of the icon. For built-in Fluent UI icons, use <see cref="LightSchemeIconName"/> instead.
     /// </remarks>
     /// <example>
     /// FontAwesome: LightSchemeIcon="BitIconInfo.Fa("solid sun")"
+    /// Material Symbols: LightSchemeIcon="BitIconInfo.Ms("light_mode")"
     /// Custom CSS: LightSchemeIcon="BitIconInfo.Css("my-icon-class")"
     /// </example>
     [Parameter] public BitIconInfo? LightSchemeIcon { get; set; }
@@ -157,7 +166,8 @@ public partial class BitThemeSwitcher : BitComponentBase
     /// <see cref="LightSchemeIcon"/> set, the button shows the <c>Sunny</c> icon.
     /// </summary>
     /// <remarks>
-    /// For external icon libraries, use <see cref="LightSchemeIcon"/> instead.
+    /// It is null unless set: the <c>Sunny</c> default is applied at render time, so that an unset name leaves
+    /// the button to <see cref="LightSchemeIconUrl"/>. For external icon libraries, use <see cref="LightSchemeIcon"/> instead.
     /// </remarks>
     [Parameter] public string? LightSchemeIconName { get; set; }
 
@@ -166,6 +176,10 @@ public partial class BitThemeSwitcher : BitComponentBase
     /// to the light scheme - the one shown while the dark scheme is active. It is decorative, so it is rendered
     /// with an empty alt text: the button is named by <see cref="LightSchemeTitle"/>.
     /// </summary>
+    /// <remarks>
+    /// In forced-colors (high contrast) mode the button keeps its own background behind the image, since the image
+    /// keeps its own colors too; give it colors that read on the primary color of each scheme.
+    /// </remarks>
     [Parameter] public string? LightSchemeIconUrl { get; set; }
 
     /// <summary>
@@ -369,9 +383,9 @@ public partial class BitThemeSwitcher : BitComponentBase
         return string.Join(' ', new[] { "bit-ths-dds", Classes?.DesignSystem }.Where(c => c.HasValue()));
     }
 
-    private string GetColorSchemeClass(string schemeClass, string? schemeCustomClass)
+    private string GetColorSchemeClass(string schemeClass, string? schemeCustomClass, bool showsImage)
     {
-        return string.Join(' ', new[] { "bit-ths-csb", schemeClass, Classes?.ColorSchemeButton, schemeCustomClass }.Where(c => c.HasValue()));
+        return string.Join(' ', new[] { "bit-ths-csb", schemeClass, showsImage ? "bit-ths-cim" : null, Classes?.ColorSchemeButton, schemeCustomClass }.Where(c => c.HasValue()));
     }
 
     private string GetColorSchemeStyle(string? schemeCustomStyle)

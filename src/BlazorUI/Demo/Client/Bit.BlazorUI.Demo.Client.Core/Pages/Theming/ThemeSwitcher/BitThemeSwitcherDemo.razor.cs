@@ -34,7 +34,7 @@ public partial class BitThemeSwitcherDemo
             Name = "DarkSchemeIconUrl",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The url of a custom image to show as the icon of the button that switches to the dark scheme - the one shown while the light scheme is active. It is decorative (an empty alt text), since the button is named by DarkSchemeTitle.",
+            Description = "The url of a custom image to show as the icon of the button that switches to the dark scheme - the one shown while the light scheme is active. It is decorative (an empty alt text), since the button is named by DarkSchemeTitle. In forced-colors (high contrast) mode the button keeps its own background behind the image, so give it colors that read on the primary color.",
         },
         new()
         {
@@ -94,7 +94,7 @@ public partial class BitThemeSwitcherDemo
             Name = "LightSchemeIconUrl",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The url of a custom image to show as the icon of the button that switches to the light scheme - the one shown while the dark scheme is active. It is decorative (an empty alt text), since the button is named by LightSchemeTitle.",
+            Description = "The url of a custom image to show as the icon of the button that switches to the light scheme - the one shown while the dark scheme is active. It is decorative (an empty alt text), since the button is named by LightSchemeTitle. In forced-colors (high contrast) mode the button keeps its own background behind the image, so give it colors that read on the primary color.",
         },
         new()
         {
@@ -250,21 +250,28 @@ public partial class BitThemeSwitcherDemo
                    Name = "Name",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Gets or sets the name of the icon."
+                   Description = "The name of the icon. For an external set this can be the complete CSS class list when BaseClass and Prefix are empty."
                },
                new()
                {
                    Name = "BaseClass",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Gets or sets the base CSS class for the icon. For built-in Fluent UI icons, this defaults to \"bit-icon\". For external icon libraries like FontAwesome, you might set this to \"fa\" or leave empty."
+                   Description = "The base CSS class of the icon set - BitIconInfo.Bit(...) sets \"bit-icon\" for the built-in set, BitIconInfo.Bi(...) \"bi\" for Bootstrap Icons, BitIconInfo.Ms(...) \"material-symbols-outlined\" for Material Symbols. Leave it empty for a set that needs none."
                },
                new()
                {
                    Name = "Prefix",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Gets or sets the CSS class prefix used before the icon name. For built-in Fluent UI icons, this defaults to \"bit-icon--\". For external icon libraries, you might set this to \"fa-\" or leave empty."
+                   Description = "The CSS class prefix written before the icon name - BitIconInfo.Bit(...) sets \"bit-icon--\" for the built-in set, BitIconInfo.Bi(...) \"bi-\" for Bootstrap Icons. Leave it empty for a set that uses none."
+               },
+               new()
+               {
+                   Name = "Content",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The text rendered inside the icon element - the ligature of a ligature-based icon set such as Material Icons or Material Symbols. Class-based sets leave it null. The theme switcher writes it as the text of its icon."
                },
             ]
         },

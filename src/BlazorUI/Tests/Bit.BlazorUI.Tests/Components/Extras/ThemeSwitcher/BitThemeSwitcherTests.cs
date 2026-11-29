@@ -360,6 +360,46 @@ public class BitThemeSwitcherTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitThemeSwitcherShouldRenderTheContentOfLigatureSchemeIcons()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.DarkSchemeIcon, BitIconInfo.Ms("dark_mode"));
+            parameters.Add(p => p.LightSchemeIcon, BitIconInfo.Mi("light_mode"));
+        });
+
+        // A ligature set names its glyph with the element's text, which a page translator must leave alone.
+        var dark = component.Find(".bit-ths-drk i");
+        Assert.IsTrue(dark.ClassList.Contains("material-icons"));
+        Assert.AreEqual("light_mode", dark.TextContent);
+        Assert.AreEqual("no", dark.GetAttribute("translate"));
+
+        var light = component.Find(".bit-ths-lgt i");
+        Assert.IsTrue(light.ClassList.Contains("material-symbols-outlined"));
+        Assert.AreEqual("dark_mode", light.TextContent);
+        Assert.AreEqual("no", light.GetAttribute("translate"));
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherShouldLeaveClassBasedSchemeIconsEmptyAndTranslatable()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.DarkSchemeIcon, BitIconInfo.Fa("solid moon"));
+        });
+
+        foreach (var icon in component.FindAll(".bit-ths-csb i"))
+        {
+            Assert.AreEqual("", icon.TextContent);
+            Assert.IsFalse(icon.HasAttribute("translate"));
+        }
+    }
+
+    [TestMethod]
     public void BitThemeSwitcherSchemeIconShouldTakePrecedenceOverIconNameAndIconUrl()
     {
         RegisterServices();
@@ -429,6 +469,24 @@ public class BitThemeSwitcherTests : BunitTestContext
 
         var moon = component.Find(".bit-ths-lgt img");
         Assert.AreEqual("/images/moon.svg", moon.GetAttribute("src"));
+
+        // A button showing an image is marked, so forced-colors mode can keep the background the image was drawn for.
+        Assert.IsTrue(component.Find(".bit-ths-drk").ClassList.Contains("bit-ths-cim"));
+        Assert.IsTrue(component.Find(".bit-ths-lgt").ClassList.Contains("bit-ths-cim"));
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherShouldMarkOnlyTheButtonsShowingAnImage()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.LightSchemeIconUrl, "/images/sun.svg");
+        });
+
+        Assert.IsTrue(component.Find(".bit-ths-drk").ClassList.Contains("bit-ths-cim"));
+        Assert.IsFalse(component.Find(".bit-ths-lgt").ClassList.Contains("bit-ths-cim"));
     }
 
     [TestMethod]
