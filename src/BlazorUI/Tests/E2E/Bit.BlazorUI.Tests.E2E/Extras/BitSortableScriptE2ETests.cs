@@ -149,7 +149,7 @@ public class BitSortableScriptE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
-    public async Task DropIndex_WhileTheItemsSlide_ReadsWhereTheyAreNotWhereTheyAreDrawn()
+    public async Task DropIndex_WhileTheItemsSlide_ReadsWhereTheyAreNotWhereTheyAreDrawn_AndItemIndexAtWhereTheyAreDrawn()
     {
         await OpenAsync(Url);
 
@@ -191,7 +191,9 @@ public class BitSortableScriptE2ETests : BitSortableE2ETestBase
 
         Assert.AreEqual(1, found[0], "The items were not mid-slide when measured.");
         Assert.AreEqual(0, found[1], "dropIndex read the box drawn mid-slide.");
-        Assert.AreEqual(0, found[2], "itemIndexAt read the box drawn mid-slide.");
+        // Swap mode moves nothing during a drag, so what slides there slides on its own: it highlights the item drawn under
+        // the pointer, the one the user sees.
+        Assert.AreEqual(1, found[2], "itemIndexAt did not read the box drawn mid-slide.");
     }
 
     [TestMethod]

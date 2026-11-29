@@ -1206,17 +1206,19 @@ namespace BitBlazorUI {
          * key pressed while the last step still slides would otherwise take the item that slid into its old place for the
          * next one, and a pointer move would find the neighbour the item just passed still drawn under the finger and put
          * the item back.
+         *
+         * Only the slides are taken off (they run on the `translate` property, see play): a transform of the app's own
+         * stays in the box, as it does in the one drawn. Given `within`, the walk stops below it, so the slides of that
+         * element and of its ancestors stay in the box: a list picked by where it is drawn is measured where it is drawn.
          */
-        function layoutRect(el: Element): DOMRect {
+        function layoutRect(el: Element, within?: Element): DOMRect {
             const r = el.getBoundingClientRect();
             let dx = 0, dy = 0;
-            for (let a: Element | null = el; a; a = a.parentElement) {
+            for (let a: Element | null = el; a && a !== within; a = a.parentElement) {
                 if (!animations.has(a)) continue;
-                const transform = getComputedStyle(a).transform;
-                if (!transform || transform === 'none') continue;
-                const m = new DOMMatrixReadOnly(transform);
-                dx += m.m41;
-                dy += m.m42;
+                const [x, y] = slideOffset(a);
+                dx += x;
+                dy += y;
             }
             return dx || dy ? new DOMRect(r.left - dx, r.top - dy, r.width, r.height) : r;
         }
@@ -1673,7 +1675,9 @@ namespace BitBlazorUI {
          *
          * The boxes are the items' layout boxes (layoutRect), never the ones drawn mid-slide: a move lands where the items
          * now are, so the next pointer move is not taken for one over the neighbour the item has just passed while that
-         * neighbour still slides out from under the pointer, which would put the item back.
+         * neighbour still slides out from under the pointer, which would put the item back. Only the items' own slides are
+         * taken off: the list was picked where it is drawn, so a slide of the list itself (a column of a board sliding
+         * as an item of an outer list) stays in every box.
          *
          * The target item is found by 2D hit testing, so grids work in every direction. When the pointer is not over
          * any item (gaps, trailing padding), it clamps to the nearest slot so the end of the list stays reachable.
@@ -1697,11 +1701,11 @@ namespace BitBlazorUI {
             for (const child of Array.from(listEl.children)) {
                 if (!child.hasAttribute(ITEM)) continue;
                 if (child.hasAttribute(PLACEHOLDER)) {
-                    slot = { el: child, gap: count, rect: layoutRect(child) };
+                    slot = { el: child, gap: count, rect: layoutRect(child, listEl) };
                     continue;
                 }
                 const index = count++;
-                const rect = layoutRect(child);
+                const rect = layoutRect(child, listEl);
                 if (rect.width === 0 && rect.height === 0) continue; // hidden (the original of a cross-list preview)
                 const entry: ItemEntry = { el: child, index, rect };
                 if (child === dragged) slot = entry;
@@ -1736,8 +1740,10 @@ namespace BitBlazorUI {
                 return nearestSlot(entries, slot, x, y, pointer, span);
             }
 
-            const anim = animations.get(target.el);
-            if (anim && ((anim.dx !== 0 && anim.dy !== 0) || target.el === ignoreWhileAnimating)) return -1;
+            // The item just passed, while it still slides away: the pointer has not left it yet. (SortableJS also skips
+            // any item sliding diagonally, as its drawn box says nothing of where it is; a layout box does, so a grid's
+            // items that wrap to another row answer as soon as they are laid out there.)
+            if (target.el === ignoreWhileAnimating && animations.has(target.el)) return -1;
 
             const differentLevel = !slot;
             const differentRowCol = !!slot && !inRowColumn(layoutBox(slot.el), layoutBox(target.el), vertical);
@@ -1917,8 +1923,10 @@ namespace BitBlazorUI {
 
         /**
          * Index (counting all of the list's items, hidden ones included) of the visible item whose box is directly
-         * under the pointer (its layout box, as dropIndex reads it), or -1 when the pointer is over no item. Used by swap
-         * mode to pick the item the dragged one will trade places with.
+         * under the pointer, or -1 when the pointer is over no item. Used by swap mode to pick the item the dragged one
+         * will trade places with. The box is the one drawn: swap mode moves nothing until the drop, so whatever still
+         * slides (after the last drop, or a change to the list) slides on its own, and the item the user points at is
+         * the one seen there.
          */
         export function itemIndexAt(listEl: Element | null, x: number, y: number): number {
             if (!listEl) return -1;
@@ -1926,7 +1934,7 @@ namespace BitBlazorUI {
             for (const child of Array.from(listEl.children)) {
                 if (!child.hasAttribute(ITEM) || child.hasAttribute(PLACEHOLDER)) continue;
                 const index = i++;
-                const r = layoutRect(child);
+                const r = child.getBoundingClientRect();
                 if (r.width === 0 && r.height === 0) continue;
                 if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return index;
             }
@@ -2045,7 +2053,7 @@ namespace BitBlazorUI {
                 if (!animations.has(child)) continue;
                 animations.delete(child);
                 child.style.transition = 'none';
-                child.style.transform = '';
+                child.style.translate = '';
                 interrupted.push(child);
             }
 
@@ -2069,7 +2077,7 @@ namespace BitBlazorUI {
 
             for (const { child, dx, dy } of moves) {
                 child.style.transition = 'none';
-                child.style.transform = `translate(${dx}px, ${dy}px)`;
+                child.style.translate = `${dx}px ${dy}px`;
             }
 
             // Force a reflow so the inverted transforms are applied before the animation starts.
@@ -2078,15 +2086,15 @@ namespace BitBlazorUI {
             for (const { child, dx, dy } of moves) {
                 const token: FlipToken = { dx, dy };
                 animations.set(child, token);
-                child.style.transition = `transform ${duration}ms ${motion.easing}`;
-                child.style.transform = '';
+                child.style.transition = `translate ${duration}ms ${motion.easing}`;
+                child.style.translate = '';
 
                 let timer = 0;
                 const done = (e?: Event): void => {
                     // transitionend bubbles: ignore the ones from nested items. And an event that comes while the item is still
                     // offset is about the slide this one interrupted, whose transitioncancel the browser sends a frame later - to
                     // every listener on the element, this one included.
-                    if (e && (e.target !== child || (e as TransitionEvent).propertyName !== 'transform' || translated(child))) return;
+                    if (e && (e.target !== child || (e as TransitionEvent).propertyName !== 'translate' || translated(child))) return;
                     child.removeEventListener('transitionend', done);
                     child.removeEventListener('transitioncancel', done);
                     clearTimeout(timer);
@@ -2101,12 +2109,21 @@ namespace BitBlazorUI {
             }
         }
 
-        /** Whether an element is moved off its place by a translation (a slide on its way); a scale or a rotation does not count. */
+        /** Whether an element is moved off its place by a slide on its way. */
         function translated(el: Element): boolean {
-            const transform = getComputedStyle(el).transform;
-            if (!transform || transform === 'none') return false;
-            const m = new DOMMatrixReadOnly(transform);
-            return Math.abs(m.m41) >= 0.5 || Math.abs(m.m42) >= 0.5;
+            const [x, y] = slideOffset(el);
+            return Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5;
+        }
+
+        /**
+         * The offset a slide still holds an element at: its `translate`, which only the slides set. A transform of the
+         * app's own (a hover lift, a class of the drag) is a separate property, so it is never taken for one.
+         */
+        function slideOffset(el: Element): [number, number] {
+            const value = getComputedStyle(el).translate;
+            if (!value || value === 'none') return [0, 0];
+            const [x, y] = value.split(/\s+/);
+            return [parseFloat(x) || 0, parseFloat(y ?? '') || 0];
         }
 
         /** Forgets a snapshot that will not be played. */
