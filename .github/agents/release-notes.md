@@ -25,8 +25,8 @@ anyone can read them before it ships.
 
 ## Reading the request
 
-- The request often ends with a list of PR numbers. Those are open PRs to leave out. Every other open PR on develop
-  counts as merged and goes in the notes. Say this reading back, in case it was meant the other way.
+- **The notes list only merged PRs**, and the highlights and Dependencies say only what those bring. An open PR on
+  develop, one the request names included, waits in the progress comment and comes in on the first run after it merges.
 - The range runs from the previous stable release's tag to develop.
 - The notes are written in English, whatever language the request comes in.
 
@@ -36,26 +36,26 @@ Fetch develop first. The progress comment holds what the next run needs:
 
 - the range and the tag the notes are for
 - the develop commit the review reached, and the day the open PRs were read
-- the open PRs counted as merged, each with the head commit it was read at, the open PRs left out as asked, and the PRs
-  left out by rule
+- the open PRs waiting to merge, each with the head commit it was read at and the section it goes to, and the PRs left
+  out by rule
 - PRs folded into another one (for example, merged into a feature branch that came in as one PR)
 - the last PR that changed the dependencies
 - the number of PRs per section
 - a short dated log, one line per run
 
-A PR is new when it was merged after that commit, or when it is open and in none of the lists. Also look for PRs counted
-as merged that were closed without merging: they come out of the notes. An open PR counted as merged whose head commit
-moved gets its title, section, highlight and package files checked again, and keeps its one entry. At the end of the
-run, update every line of the comment and add one to the log.
+A PR is new when it was merged after that commit, a waiting one included, or when it is open and in none of the lists; a
+new open PR only joins the waiting list. A waiting PR closed without merging leaves the comment. At the end of the run,
+update every line of the comment and add one to the log.
 
 ## Keep it cheap
 
 - Work from PR titles. Read a PR's body only for the few big ones the highlights need. Never read code to list or sort PRs.
-- The PR list comes from GitHub's generate-notes API between the previous tag and develop, plus the open PRs.
+- The PR list comes from GitHub's generate-notes API between the previous tag and develop, plus the open PRs for the
+  waiting list.
 - Each PR's section comes from the scope of its squash commit on develop (`feat(blazorui):` and so on), so nothing has
   to be read to sort them. `blazorui` goes to bit BlazorUI, `websites` to Websites, and everything else (each library,
   the toolings, the BlazorEmpty template, infra, CI) to Tooling. A new .NET version and license changes go to Platform.
-  An open PR has no squash commit yet: take its scope from its title and files.
+  A waiting PR has no squash commit yet: take its scope from its title and files.
 - bit Boilerplate and bit CLI live in [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), and their
   changes are released there, so these notes leave them out.
 
@@ -98,11 +98,10 @@ These came from the maintainer's corrections, so get them right the first time:
 
 ## Dependencies
 
-Compare the package versions of the previous tag with develop plus the open PRs counted as merged, applied on top in a
-throwaway merge. Never take them from release notes. For bit packages, list only what the NuGet publish workflow really
-packs. A whole framework's worth of major updates, such as every Microsoft.AspNetCore package moving to a new .NET, is
-one line, not a list. Only rerun the comparison when the PRs that touch package files change: one comes in, one goes
-out, or an open one gets new commits.
+Compare the package versions of the previous tag with develop. Never take them from release notes. For bit packages,
+list only what the NuGet publish workflow really packs. A whole framework's worth of major updates, such as every
+Microsoft.AspNetCore package moving to a new .NET, is one line, not a list. Only rerun the comparison when a PR that
+touches package files merges.
 
 ## Check before claiming
 
@@ -113,8 +112,8 @@ out, or an open one gets new commits.
 ## Side work
 
 Reading for the highlights can turn up real improvements, and the maintainer may ask for one on the spot. It gets its
-own issue and PR like any other change. Its PR counts as merged: place it in the notes, and update the highlights and
-Dependencies if it changes them.
+own issue and PR like any other change. Its PR waits in the progress comment like any open one, and comes into the
+notes, the highlights and Dependencies once it merges.
 
 ## Hand back
 
