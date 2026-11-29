@@ -99,9 +99,10 @@ These came from the maintainer's corrections, so get them right the first time:
 ## Dependencies
 
 Compare the package versions of the previous tag with develop. Never take them from release notes. For bit packages,
-list only what the NuGet publish workflow really packs. A whole framework's worth of major updates, such as every
-Microsoft.AspNetCore package moving to a new .NET, is one line, not a list. Only rerun the comparison when a PR that
-touches package files merges.
+list only what the NuGet publish workflow really packs, read at both revisions: a package the previous tag's workflow
+packed and develop's no longer does is a removal, as when a library moves into another. A whole framework's worth of
+major updates, such as every Microsoft.AspNetCore package moving to a new .NET, is one line, not a list. Only rerun
+the comparison when a PR that touches package files or the NuGet publish workflows merges.
 
 ## Check before claiming
 
