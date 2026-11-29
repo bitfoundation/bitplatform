@@ -637,4 +637,96 @@ public class BitBlockEditingTests
         IReadOnlyList<BitBlock> text = [P("a", "a")];
         Assert.AreSame(text, BitBlockEditing.WithTail(text, Registry));
     }
+
+    [TestMethod]
+    public void ASlashPickOfATextTypeShouldTurnTheBlockWithoutTheSlash()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "<b>bold</b> /") };
+
+        var (edit, atom) = BitBlockEditing.Slash(blocks, Registry, "b", "<b>bold</b> ", 5, "heading", new Dictionary<string, string> { ["level"] = "1" });
+
+        Assert.IsNull(atom);
+        Assert.AreEqual("paragraph:a | heading:<b>bold</b>", Shape(edit.Blocks));
+        Assert.AreEqual("1", edit.Blocks[1].GetProp("level"));
+        Assert.AreEqual(new BitBlockCaret("b", 4), edit.Caret, "The caret goes where the slash was, within the text the block has now.");
+        CollectionAssert.AreEquivalent(new[] { "b" }, edit.Rewritten.ToArray(), "The host still shows the slash, so it is written again.");
+        Assert.AreSame(blocks[0], edit.Blocks[0]);
+    }
+
+    [TestMethod]
+    public void ASlashPickOfCodeShouldKeepTheTextAsPlainText()
+    {
+        var (edit, _) = BitBlockEditing.Slash([P("a", "x <b>y</b> /")], Registry, "a", "x <b>y</b> ", 4, "code", null);
+
+        Assert.AreEqual("code:x y", Shape(edit.Blocks));
+        Assert.AreEqual(new BitBlockCaret("a", 3), edit.Caret);
+    }
+
+    [TestMethod]
+    public void ASlashPickOfAnAtomShouldTakeTheBlockLeftEmptyAndOpenAParagraphAfterIt()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "/"), P("c", "c") };
+
+        var (edit, atom) = BitBlockEditing.Slash(blocks, Registry, "b", "", 0, "divider", null);
+
+        Assert.IsNotNull(atom);
+        Assert.AreEqual("paragraph:a | divider: | paragraph: | paragraph:c", Shape(edit.Blocks));
+        Assert.AreEqual(atom.Id, edit.Blocks[1].Id);
+        Assert.AreEqual(new BitBlockCaret(edit.Blocks[2].Id, 0), edit.Caret);
+        Assert.AreEqual(0, edit.Rewritten.Count, "The block that held the slash is gone.");
+    }
+
+    [TestMethod]
+    public void ASlashPickOfAnAtomAfterTextShouldGoAfterTheBlock()
+    {
+        var blocks = new[] { Li("a", "one /", null, Li("a1", "nested")) };
+
+        var (edit, atom) = BitBlockEditing.Slash(blocks, Registry, "a", "one ", 4, "image", null);
+
+        Assert.AreEqual("listItem:one [listItem:nested] | image: | paragraph:", Shape(edit.Blocks));
+        Assert.AreEqual(atom!.Id, edit.Blocks[1].Id);
+        Assert.AreEqual(new BitBlockCaret(edit.Blocks[2].Id, 0), edit.Caret);
+        CollectionAssert.AreEquivalent(new[] { "a" }, edit.Rewritten.ToArray());
+    }
+
+    [TestMethod]
+    public void ASlashPickInABlockThatIsGoneShouldChangeNothing()
+    {
+        IReadOnlyList<BitBlock> blocks = [P("a", "a")];
+
+        var (edit, atom) = BitBlockEditing.Slash(blocks, Registry, "gone", "", 0, "divider", null);
+
+        Assert.AreSame(blocks, edit.Blocks);
+        Assert.IsNull(atom);
+    }
+
+    [TestMethod]
+    public void AnInsertedAtomShouldGoAfterItsBlockWithTextAfterIt()
+    {
+        var image = new BitBlock { Id = "img", Type = "image" };
+
+        var beforeText = BitBlockEditing.InsertAtom([P("a", "a"), P("b", "b")], Registry, "a", image);
+        Assert.AreEqual("paragraph:a | image: | paragraph:b", Shape(beforeText.Blocks), "Text already follows it.");
+        Assert.IsNull(beforeText.Caret, "The caret stays in the text it was in.");
+
+        var atTheEnd = BitBlockEditing.InsertAtom([P("a", "a"), Hr("hr")], Registry, "hr", image);
+        Assert.AreEqual("paragraph:a | divider: | image: | paragraph:", Shape(atTheEnd.Blocks), "A paragraph follows it to type on in.");
+
+        var nowhere = BitBlockEditing.InsertAtom([P("a", "a")], Registry, null, image);
+        Assert.AreEqual("paragraph:a | image: | paragraph:", Shape(nowhere.Blocks));
+    }
+
+    [TestMethod]
+    public void AnInsertedAtomShouldTakeThePlaceOfAnEmptyText()
+    {
+        var image = new BitBlock { Id = "img", Type = "image" };
+
+        var edit = BitBlockEditing.InsertAtom([P("a", "a"), P("e"), P("b", "b")], Registry, "e", image);
+
+        Assert.AreEqual("paragraph:a | image: | paragraph:b", Shape(edit.Blocks));
+        Assert.AreEqual(new BitBlockCaret("b", 0), edit.Caret, "The caret was in the block that went: it goes on after the image.");
+
+        var nested = BitBlockEditing.InsertAtom([Li("l", "one", null, Li("e", ""))], Registry, "e", image);
+        Assert.AreEqual("listItem:one [image: | paragraph:]", Shape(nested.Blocks), "It stays at the level of the block it took the place of.");
+    }
 }

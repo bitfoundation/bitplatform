@@ -266,10 +266,17 @@ public partial class BitBlockEditor
         else Select(flat[next], flat[next]);
     }
 
-    // Enter on a selection goes back to editing: the caret at the end of the cursor's text.
+    // Enter on a selection goes back to editing: the caret at the end of the cursor's text, or the image panel on an image.
     private void EditSelection()
     {
         if (_cursor is null || Find(_cursor) is not { } block) return;
+
+        if (IsBuiltInImage(block))
+        {
+            OpenImagePanel(block.Id, null);
+            StateHasChanged();
+            return;
+        }
 
         var kind = KindOf(block.Type);
         if (kind == BitBlockKind.Atom || _registry.ContainsKey(block.Type) is false) return;
@@ -334,8 +341,16 @@ public partial class BitBlockEditor
         if (Editable is false || _menuOpen is false) return;
 
         var back = _menuCaret;
+        var image = MenuImage;
         _menuOpen = false;
         _menuCaret = null;
+
+        if (action == "image")
+        {
+            if (image is not null) OpenImagePanel(image.Id, null);
+            StateHasChanged();
+            return;
+        }
 
         if (action.StartsWith("turn:", StringComparison.Ordinal))
         {

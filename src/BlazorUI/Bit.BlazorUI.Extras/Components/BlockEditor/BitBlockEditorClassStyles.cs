@@ -77,4 +77,16 @@ public class BitBlockEditorClassStyles
     /// Custom CSS classes/styles for each item of the block menu of the BitBlockEditor.
     /// </summary>
     public string? MenuItem { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the slash menu of the BitBlockEditor: the filter box and the list of block types a
+    /// slash typed in a text opens.
+    /// </summary>
+    public string? SlashMenu { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the panel of the BitBlockEditor that edits an image: its address, its upload, its
+    /// alternative text, its caption and its width.
+    /// </summary>
+    public string? ImagePanel { get; set; }
 }
