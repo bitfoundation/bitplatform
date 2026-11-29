@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -280,7 +281,7 @@ public class BitSortableScriptImportTests : BitSortableTestContext
     }
 
     [TestMethod]
-    public void AFailedImportIsTriedAgainByTheRegistration()
+    public async Task AFailedImportIsTriedAgainByTheRegistration()
     {
         var js = UseRuntime();
         var list = RenderList(["A"]);
@@ -293,30 +294,47 @@ public class BitSortableScriptImportTests : BitSortableTestContext
         // The import fails only once the first render is over, as a download does when the browser answers.
         js.FirstImport.SetException(new JSException("Failed to fetch dynamically imported module"));
 
-        // The renders that were waiting for it may hear of the failure, as they did of the module import's (bUnit throws
-        // the exception a render left unhandled once more, from the next one); what matters is that the list does not
-        // stay unregistered: a later render imports the script again and registers the list.
-        for (int i = 0; i < 3 && js.Calls.Contains(Register) is false; i++)
-        {
-            try { list.Render(); } catch (JSException) { }
-        }
+        // The failure reaches the list a moment later, not with the call above: the script loader awaits the import off
+        // the renderer's context, so its outcome comes back through the thread pool and the renderer's queue, and a render
+        // made before then still finds the registration out. The registration that was waiting for the import throws the
+        // failure to the renderer, as any failed call of the script does.
+        var failure = await Renderer.UnhandledException.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.IsInstanceOfType<JSException>(failure);
 
-        Assert.ContainsSingle(js.Calls.Where(c => c == Register), $"The list never registered: {string.Join(", ", js.Calls)}");
+        // What matters is that the list does not stay unregistered: the next render imports the script again and
+        // registers the list (bUnit throws the exception the earlier render left unhandled once more, from this one).
+        try { list.Render(); } catch (JSException) { }
+
+        await WaitForRegistrationAsync(js);
+        Assert.ContainsSingle(js.Calls.Where(c => c == Register));
         Assert.IsGreaterThan(1, js.Calls.Count(c => c == "import"), "The failed import was not tried again.");
     }
 
     [TestMethod]
-    public void ACanceledImportIsMadeAgainAtOnce()
+    public async Task ACanceledImportIsMadeAgainAtOnce()
     {
         var js = UseRuntime();
-        var list = RenderList(["A"]);
+        RenderList(["A"]);
 
-        // A canceled import (an interop call that timed out) is not left for a render that may never come.
+        // A canceled import (an interop call that timed out) is not left for a render that may never come: once the
+        // cancellation reaches the list, through the thread pool and the renderer's queue, the list imports the script
+        // again and registers, with no render to set it off.
         js.FirstImport.SetCanceled();
 
-        list.WaitForAssertion(() => Assert.ContainsSingle(js.Calls.Where(c => c == Register)));
+        await WaitForRegistrationAsync(js);
+        Assert.ContainsSingle(js.Calls.Where(c => c == Register));
         Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
         Assert.IsGreaterThan(1, js.Calls.Count(c => c == "import"));
+    }
+
+    /// <summary>
+    /// Waits for the list to register, which an import that ended comes back to on its own; bUnit's WaitFor helpers check
+    /// again only when something renders, which nothing does here.
+    /// </summary>
+    private static async Task WaitForRegistrationAsync(FirstImportPendingJSRuntime js)
+    {
+        var registered = await Task.WhenAny(js.Registered, Task.Delay(TimeSpan.FromSeconds(10))) == js.Registered;
+        Assert.IsTrue(registered, $"The list never registered: {string.Join(", ", js.Calls)}");
     }
 
     private FirstImportPendingJSRuntime UseRuntime()
@@ -332,13 +350,20 @@ public class BitSortableScriptImportTests : BitSortableTestContext
         // browser answers; the next ones answer at once.
         public TaskCompletionSource FirstImport { get; } = new();
 
+        private readonly TaskCompletionSource _registered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         private int _imports;
 
-        public List<string> Calls { get; } = [];
+        // Written on the renderer's queue, which runs on any thread of the pool, while the test reads it.
+        public ConcurrentQueue<string> Calls { get; } = new();
+
+        /// <summary>Completes once the list has registered.</summary>
+        public Task Registered => _registered.Task;
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {
-            Calls.Add(identifier);
+            Calls.Enqueue(identifier);
+            if (identifier == Register) _registered.TrySetResult();
             if (identifier == "import" && ++_imports == 1) return Pending<TValue>();
             return ValueTask.FromResult(default(TValue)!);
         }
