@@ -96,6 +96,9 @@
 //same recipe (focus-ring-layers in functions.scss). For the same reason BitThemeProvider and BitThemeManager.ApplyBitThemeAsync
 //re-declare this token wherever they re-value one of its inputs (BitThemeMapper.AugmentWithFocusRingReSubstitution).
 //In forced-colors (High Contrast) mode box-shadows are stripped entirely; the focus-ring mixins restore a real Highlight outline there instead.
+//An app replacing it writes a list of shadows, never none: a ring given $also lists the element's own shadow after this token
+//in one box-shadow (BitLink, BitAiPromptInput), and none as a layer of a list voids the whole declaration, the shadow with it.
+//A ring that draws nothing is 0 0 transparent.
 //
 //It is a composite of four other tokens, so - exactly as in semantic-tokens.scss and
 //family-tokens.scss - it carries a scoped-preset twin: a custom property's var() references are

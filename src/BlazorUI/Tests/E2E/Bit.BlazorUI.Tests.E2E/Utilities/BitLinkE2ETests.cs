@@ -556,6 +556,16 @@ public class BitLinkE2ETests : E2ETestBase
         var focusedShadow = await ComputedStyleAsync("#lnk-css", "box-shadow");
         StringAssert.Contains(focusedShadow, "rgb(0, 150, 0)");
         StringAssert.EndsWith(focusedShadow, "rgb(9, 8, 7) 0px 1px 2px 0px");
+
+        // A disabled link kept in the tab order draws its ring in the disabled color through another mixin, and keeps
+        // the shadow under that ring too.
+        var disabledFocus = Page.Locator("#lnk-css-disabled-focus");
+        await Page.Locator("#before-css-disabled-focus").FocusAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(disabledFocus).ToBeFocusedAsync();
+        var disabledFocusedShadow = await ComputedStyleAsync("#lnk-css-disabled-focus", "box-shadow");
+        StringAssert.Contains(disabledFocusedShadow, await ResolveAsync("color", "var(--bit-clr-pri-dis-text)"), $"The disabled focus ring is not drawn over the shadow: {disabledFocusedShadow}");
+        StringAssert.EndsWith(disabledFocusedShadow, "rgb(9, 8, 7) 0px 1px 2px 0px");
     }
 
     [TestMethod]

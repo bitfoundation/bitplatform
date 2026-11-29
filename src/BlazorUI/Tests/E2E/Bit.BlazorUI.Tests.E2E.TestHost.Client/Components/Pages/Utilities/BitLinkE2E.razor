@@ -166,6 +166,8 @@
         <BitLink Id="lnk-css-nocolor" NoColor Href="/e2e/link">NoColor wins</BitLink>
         <BitLink Id="lnk-css-disabled" Disabled Href="/e2e/link" Style="--bit-Link-disabled-color: rgb(1, 2, 3);">Disabled color</BitLink>
         <BitLink Id="lnk-css-disabled-default" Disabled Href="/e2e/link">Disabled keeps its color</BitLink>
+        <button id="before-css-disabled-focus">before disabled focus</button>
+        <BitLink Id="lnk-css-disabled-focus" Disabled AllowDisabledFocus Href="/e2e/link">Disabled keeps its shadow under the ring</BitLink>
     </div>
     <div style="--bit-Link-color: rgb(100, 100, 100); --bit-Link-current-color: rgb(5, 6, 7); --bit-Link-current-font-weight: 800;">
         <BitLink Id="lnk-css-current" AriaCurrent="BitNavAriaCurrent.Page" Href="/e2e/link">Current</BitLink>

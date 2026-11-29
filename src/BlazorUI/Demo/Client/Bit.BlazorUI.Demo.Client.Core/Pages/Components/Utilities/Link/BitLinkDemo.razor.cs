@@ -308,8 +308,8 @@ public partial class BitLinkDemo
         new()
         {
             Name = "--bit-Link-shadow",
-            DefaultValue = "none",
-            Description = "Box shadow of the link, such as the elevation of a call to action. It stays under the focus ring while the link is focused, as the last layer of one box-shadow list, so it takes a list of shadows: leave it unset for no shadow rather than setting it to none, which would take the focus ring away with it.",
+            DefaultValue = "unset (no shadow)",
+            Description = "Box shadow of the link, such as the elevation of a call to action. It stays under the focus ring while the link is focused, as the last layer of one box-shadow list, so it takes a list of shadows and never none, which would void that list and take the focus ring away with it. Leave it unset for no shadow, and cancel one inherited from an ancestor with initial.",
         },
     ];
 

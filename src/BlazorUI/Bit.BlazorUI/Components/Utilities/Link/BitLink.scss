@@ -24,7 +24,8 @@
 //   --bit-Link-radius                 corner radius of the focus ring and the
 //                                     shadow                                      (default: $shp-radius-control)
 //   --bit-Link-shadow                 box shadow, kept under the focus ring while
-//                                     focused - a list of shadows, never none     (default: none)
+//                                     focused - a list of shadows, never none:
+//                                     cancel an inherited one with initial        (default: unset, no shadow)
 //
 // A parameter written on the link wins over the variable that restyles what it sets: an explicit Color over every
 // color above (the rest, hover, press, visited, current, disabled and focus colors all come from the role it
@@ -121,7 +122,9 @@ $lnk-private-properties: clr, clr-hover, clr-active, clr-focus, clr-dis, fs,
         --bit-lnk-sfg: var(--bit-lnk-clr-hover, var(--bit-Link-hover-color, #{$clr-pri-hover}));
         // The link's own shadow is kept under the ring, as the last layer of one box-shadow list. None is not a valid
         // layer there (it would void the whole declaration, and the ring with it), so an unset shadow falls back to a
-        // layer that draws nothing instead.
+        // layer that draws nothing instead - and initial, the documented way to cancel an inherited shadow, reads as
+        // unset here and at rest alike. CSS cannot tell a none written into the variable apart from a shadow, which is
+        // why the variable is documented as a list that is never none rather than handled here.
         @include focus-ring-own(var(--bit-lnk-clr-focus, var(--bit-Link-focus-color)), $also: var(--bit-Link-shadow, 0 0 transparent));
     }
 
