@@ -1092,6 +1092,14 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                     <code>UseLazyScripts(contentPath)</code>, <code>UseBundledScripts()</code>,
                     <code>LazyScriptsEnabled</code> and <code>ContentPath</code>.
                 </BitText>
+
+                <BitText Element="p">
+                    The same targets also set <code>BitBlazorUIScssPath</code>, which has nothing to do with trimming: the
+                    full path of the package's <code>scss</code> folder, holding the Sass partials an app's own stylesheets
+                    import (<code>_bit-css-variables.scss</code>, <code>_bit-media-queries.scss</code>). An app sets it only
+                    to point its Sass compiler somewhere else; <BitLink Href="/theming#scss-partials">Theming</BitLink> says
+                    how to use it.
+                </BitText>
             </DocSection>
 
         </div>

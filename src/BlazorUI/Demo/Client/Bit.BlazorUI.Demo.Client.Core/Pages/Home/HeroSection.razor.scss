@@ -10,7 +10,7 @@
     align-items: flex-start;
     flex-flow: column nowrap;
 
-    @include lt-lg {
+    @include demo-lt-lg {
         width: 100%;
         align-items: center;
         padding: rem2(60px) 0;
@@ -32,7 +32,7 @@
         font-size: clamp(2rem, 5vw, 3.5rem);
         line-height: 1.15;
 
-        @include lt-lg {
+        @include demo-lt-lg {
             text-align: center;
         }
     }
@@ -51,7 +51,7 @@
         margin-top: rem2(16px);
         color: $bit-color-foreground-secondary;
 
-        @include lt-lg {
+        @include demo-lt-lg {
             text-align: center;
         }
     }
@@ -78,7 +78,7 @@
     ::deep .hero-search-hint {
         margin-top: rem2(8px);
 
-        @include lt-lg {
+        @include demo-lt-lg {
             text-align: center;
         }
 
@@ -113,7 +113,7 @@
         // one that starts the second row carrying a divider with nothing to its left. Two fixed
         // columns instead, so which items begin a row is known and the dividers can be dropped from
         // exactly those.
-        @include lt-lg {
+        @include demo-lt-lg {
             display: grid;
             column-gap: rem2(24px);
             justify-content: center;
@@ -135,7 +135,7 @@
             padding-right: 0;
         }
 
-        @include lt-lg {
+        @include demo-lt-lg {
             padding-right: 0;
 
             &:nth-child(odd) {
@@ -156,7 +156,7 @@
         align-items: center;
         margin-top: rem2(32px);
 
-        @include lt-lg {
+        @include demo-lt-lg {
             justify-content: center;
         }
     }
@@ -178,7 +178,7 @@
         border-radius: $bit-shape-border-radius;
         background-color: $bit-color-background-secondary;
 
-        @include gt-md {
+        @include demo-gt-md {
             max-height: rem2(700px);
         }
     }

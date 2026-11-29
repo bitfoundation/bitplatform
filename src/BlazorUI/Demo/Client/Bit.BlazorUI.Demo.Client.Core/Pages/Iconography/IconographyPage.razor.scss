@@ -35,7 +35,7 @@
     // Both controls are browsing preferences over a grid with room to spare. At phone widths there
     // is no room to spare and no pointer to hover with, so the size is the one that fits and the
     // names are pinned on below (see the lt-md rule further down).
-    @include lt-md {
+    @include demo-lt-md {
         display: none;
     }
 }
@@ -315,7 +315,7 @@
 
     // There is no hover on a touch screen, and the toggle that would have pinned the names down is
     // one of the controls hidden at this width - so below it the names are simply always on.
-    @include lt-md {
+    @include demo-lt-md {
         ::deep .icon-box .icon-name {
             opacity: 1;
         }

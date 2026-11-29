@@ -183,6 +183,27 @@
     </PropertyGroup>
 
     <!--
+    The Sass partials, for the stylesheets of an app. The package carries them in its scss folder:
+
+      _bit-css-variables.scss    every global token as a Sass variable ($bit-color-primary, $bit-shape-radius-control, ...)
+      _bit-media-queries.scss    the breakpoints of the library as media-query mixins: xs to xxl, lt-sm to lt-xxl, gt-xs
+                                 to gt-xl
+
+      BitBlazorUIScssPath        The full path of that folder, with no trailing separator. Hand it to the app's Sass
+                                 compiler as a load path (Dart Sass: its load-path option, quoted, since the path may hold
+                                 spaces), and import the partials by name: @use 'bit-css-variables' as *; or
+                                 @import 'bit-css-variables';. Like every property of this file it is set after the
+                                 project's own properties are read, so read it inside a target (the Exec running the Sass
+                                 compiler), never in a property of the project itself.
+
+    In a props file rather than here, it would be readable everywhere, but the package's props are the ones the static web
+    assets SDK writes for it. The same, for app authors: https://blazorui.bitplatform.dev/theming#scss-partials
+    -->
+    <PropertyGroup>
+        <BitBlazorUIScssPath Condition="'$(BitBlazorUIScssPath)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\scss'))</BitBlazorUIScssPath>
+    </PropertyGroup>
+
+    <!--
     The breaking-change analyzer (Bit.BlazorUI.Analyzers, BITBC001 / BITBC002): fails the build on a name of the packages
     that was removed or renamed since 10.5.0 and is still used - a parameter written on a component, a component's tag, a
     type or a member in C# - and says what to write instead. Most of these do not fail a build on their own: a component

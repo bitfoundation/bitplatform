@@ -7,7 +7,7 @@
     flex-wrap: wrap;
     align-items: flex-start;
 
-    @include sm {
+    @include demo-sm {
         flex-direction: column;
     }
 }

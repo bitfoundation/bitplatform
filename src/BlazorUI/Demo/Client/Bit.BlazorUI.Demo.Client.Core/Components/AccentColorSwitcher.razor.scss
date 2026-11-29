@@ -20,7 +20,7 @@
     // At the width where the nav collapses into the hamburger, the header no longer has room for six
     // swatches next to the logo, the links and the two icon buttons. The nav drawer's copy takes
     // over from exactly here, so the control is never missing - only ever in one place at a time.
-    @include lt-lg {
+    @include demo-lt-lg {
         display: none;
     }
 }
@@ -43,7 +43,7 @@
 
     // Above this the header shows its own copy; two controls for one setting, a few pixels apart,
     // would just raise the question of whether they do the same thing.
-    @include gt-md {
+    @include demo-gt-md {
         display: none;
     }
 

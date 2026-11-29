@@ -11,7 +11,7 @@
     grid-template-columns: 1fr 1fr;
     border-top: rem2(1px) solid $bit-color-border-secondary;
 
-    @include sm {
+    @include demo-sm {
         grid-template-columns: 1fr;
     }
 
@@ -21,7 +21,7 @@
     &:not(:last-child) {
         margin-bottom: $doc-space-xl;
 
-        @include sm {
+        @include demo-sm {
             margin-bottom: $doc-space-lg;
         }
     }

@@ -78,7 +78,15 @@
         <None Include="buildTransitive\Bit.BlazorUI.targets;buildTransitive\Bit.BlazorUI.Endpoints.targets" Pack="true" PackagePath="buildTransitive\;build\" />
     </ItemGroup>
 
+    <!-- The Sass partials an app's own stylesheets import (the token variables and the breakpoint mixins), packed as plain
+         files rather than static web assets: a Sass compiler reads them at build time, and no browser ever asks for them.
+         buildTransitive\Bit.BlazorUI.targets names their folder for the app (BitBlazorUIScssPath). -->
+    <ItemGroup>
+        <None Include="scss\*.scss" Pack="true" PackagePath="scss\" />
+    </ItemGroup>
+
     <!-- What the package carries besides the library and its static web assets:
+           scss\*.scss                             the Sass partials (see BitBlazorUIScssPath in buildTransitive\Bit.BlazorUI.targets)
            buildTransitive\*.targets (+ build\)    the consumer-side trimming (see buildTransitive\Bit.BlazorUI.targets)
            buildTransitive\bit-assets\**           the pieces the bundles are made of, and their manifests
            tasks\Bit.BlazorUI.Build.dll            the MSBuild task that puts a trimmed bundle together

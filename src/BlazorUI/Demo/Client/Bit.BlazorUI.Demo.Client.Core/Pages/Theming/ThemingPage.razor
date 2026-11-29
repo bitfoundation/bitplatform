@@ -415,11 +415,45 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
     --bit-clr-bg-pri-active: #061241;
     --bit-clr-fg-sec:        #DDDDDD;
 }</CodeBox>
+            </DocSection>
+
+            <DocSection Level="3" Id="scss-partials" Title="Sass variables and breakpoint mixins">
 
                 <BitText>
-                    <b>SCSS variables.</b> If you author styles in <code>scss</code>, the
-                    <BitLink Href="https://github.com/bitfoundation/bitplatform/blob/main/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Styles/abstracts/_bit-css-variables.scss" Target="_blank">_bit-css-variables.scss</BitLink>
-                    file mirrors every <code>--bit-*</code> token as an SCSS variable so you can write <code>color: $clr-pri</code> instead of <code>var(--bit-clr-pri)</code>.
+                    If you write your styles in Sass, the <code>Bit.BlazorUI</code> package ships two partials for them in its <code>scss</code> folder, so there is nothing to copy into your app and keep in step by hand:
+                </BitText>
+
+                <ul>
+                    <li><code>_bit-css-variables.scss</code> - every global token as a Sass variable: <code>$bit-color-primary</code> for <code>var(--bit-clr-pri)</code>, <code>$bit-color-foreground-secondary</code>, <code>$bit-shape-radius-control</code>, <code>$bit-box-shadow-card</code>, <code>$bit-size-control-md</code>, <code>$bit-typography-fs-sm</code>, ... Each one is the <code>var()</code> of its token, never a value of it, so it follows the preset, the scheme and any theme in force where it is used, exactly as the custom property does. The unreduced motion durations have theirs too (<code>$bit-motion-duration-full</code>, <code>-short-full</code>, <code>-long-full</code>, <code>$bit-motion-duration-spinner-full</code>, ...), for a duration that must keep its timing under <code>prefers-reduced-motion</code>, such as a change of color rather than a movement. The <code>$bit-env-*</code> variables (the safe-area insets and the window size) read tokens that the <code>Bit.BlazorUI.Extras</code> stylesheet and script declare, so they resolve only on a page that loads the Extras bundle.</li>
+                    <li><code>_bit-media-queries.scss</code> - the library's breakpoints as media-query mixins: one per range (<code>xs</code> to <code>xxl</code>), narrower than a breakpoint (<code>lt-sm</code> to <code>lt-xxl</code>) and wider than one (<code>gt-xs</code> to <code>gt-xl</code>), at the widths <code>BitMediaQuery</code> and <code>BitThemeBreakpointDefaults</code> use, so your layout switches where the components' own does.</li>
+                </ul>
+
+                <BitText>
+                    The package's MSBuild targets name that folder <code>BitBlazorUIScssPath</code>. Hand it to your Sass compiler as a load path inside a target (the targets are imported after your csproj's own properties, so a property of the csproj cannot read it) - for example, with Dart Sass run from the csproj:
+                </BitText>
+
+                <CodeBox Language="xml">&lt;Target Name="BuildScssFiles" BeforeTargets="BeforeBuild">
+    &lt;Exec Command="node_modules/.bin/sass Styles/app.scss:wwwroot/styles/app.css --style compressed --load-path=&quot;$(BitBlazorUIScssPath)&quot;" />
+&lt;/Target></CodeBox>
+
+                <BitText>
+                    and import the partials by name:
+                </BitText>
+
+                <CodeBox Language="css">@@use 'bit-css-variables' as *;
+@@use 'bit-media-queries' as mq;
+
+.app-header {
+    color: $bit-color-foreground-primary;
+    border-bottom: 1px solid $bit-color-border-secondary;
+
+    @@include mq.lt-md {
+        padding-inline: 8px;
+    }
+}</CodeBox>
+
+                <BitText>
+                    <code>@@import 'bit-css-variables';</code> and <code>@@import 'bit-media-queries';</code> work too, for a stylesheet still on <code>@@import</code> (the mixins are then global: <code>@@include lt-md { ... }</code>). Neither partial writes any CSS of its own. A media query cannot read a custom property, so the mixins keep the default widths even where a theme moves the <code>--bit-bp-*</code> tokens.
                 </BitText>
             </DocSection>
 
@@ -1191,7 +1225,7 @@ var dense = BitThemeUtilities.Merge(overrides: compact, baseline: tenantTheme);
 await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
 
             <BitText>
-                <code>BitThemeBreakpointDefaults</code> exposes the recommended widths in pixels (<code>Xs = 0px</code>, <code>Sm = 600px</code>, <code>Md = 960px</code>, <code>Lg = 1280px</code>, <code>Xl = 1920px</code>, <code>Xxl = 2560px</code>) so your media queries and theme breakpoints stay aligned.
+                <code>BitThemeBreakpointDefaults</code> exposes the recommended widths in pixels (<code>Xs = 0px</code>, <code>Sm = 600px</code>, <code>Md = 960px</code>, <code>Lg = 1280px</code>, <code>Xl = 1920px</code>, <code>Xxl = 2560px</code>) so your media queries and theme breakpoints stay aligned. In Sass, the package's <code>_bit-media-queries.scss</code> writes the same widths as mixins (see <i>Sass variables and breakpoint mixins</i> above).
             </BitText>
         </DocSection>
 

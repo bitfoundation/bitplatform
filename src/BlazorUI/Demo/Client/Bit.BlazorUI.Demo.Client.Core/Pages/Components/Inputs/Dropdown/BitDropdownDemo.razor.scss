@@ -144,7 +144,7 @@
             padding-top: 2rem;
         }
 
-        @include sm {
+        @include demo-sm {
             display: block;
             grid-template-columns: none;
 

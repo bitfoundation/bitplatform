@@ -8,7 +8,7 @@
     gap: $doc-space-sm;
     grid-template-columns: repeat(3, minmax(0, 1fr));
 
-    @include lt-lg {
+    @include demo-lt-lg {
         grid-template-columns: 1fr;
     }
 }
@@ -82,7 +82,7 @@
 
     // On a phone there is no width left to hold that line with, and a wrapped package name still
     // beats a row squeezed to one word per line.
-    @include xs {
+    @include demo-xs {
         tbody th {
             white-space: normal;
         }
@@ -131,7 +131,7 @@
     padding: $doc-space-md;
     align-items: flex-end;
 
-    @include xs {
+    @include demo-xs {
         flex-flow: column nowrap;
         align-items: stretch;
     }
