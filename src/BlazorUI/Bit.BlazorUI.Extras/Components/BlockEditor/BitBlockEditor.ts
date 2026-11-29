@@ -30,6 +30,9 @@
         // The hosts whose typing was reported without being made a step yet.
         uncommitted: Set<HTMLElement>;
         runKind: BlockEditorKind | null;
+        // The caret in that text when the edit was asked: put back as Blazor focuses the moved text again, so a key pressed
+        // before .NET hands the caret back goes where the caret was, not at the start of the text.
+        movedOffset: number;
         lastInputAt: number;
         composing: boolean;
         // The block whose text last held the focus: the one Tab comes back to, and the one a command acts on.
@@ -152,6 +155,7 @@
                 drag: null,
                 selecting: false,
                 moved: null,
+                movedOffset: 0,
                 slash: null,
                 lists: new Set(),
                 onPress: (e: Event) => BlockEditor.onHandlePress(doc, state, e as PointerEvent)
@@ -782,8 +786,9 @@
             if (!host) return;
 
             // Blazor focuses a text again when it moves its block in the page, which is the edit's own doing: the caret the
-            // edit hands back still goes in.
+            // edit hands back still goes in, and the one it had goes back in now, since the move took it out.
             if (state.moved !== BlockEditor.id(host)) state.focusGen++;
+            else BlockEditor.placeCaret(host, state.movedOffset, false);
             state.selecting = false;
             // The user went to another block before the split came back: what they type now is that block's.
             if (state.pending && state.pending.host !== host) state.pending.holding = false;
@@ -1486,7 +1491,10 @@
             const offset = BlockEditor.caretOffset(host);
             BlockEditor.structure(state, host);
 
-            if (command === 'moveUp' || command === 'moveDown' || command === 'indent' || command === 'outdent') state.moved = BlockEditor.id(host);
+            if (command === 'moveUp' || command === 'moveDown' || command === 'indent' || command === 'outdent') {
+                state.moved = BlockEditor.id(host);
+                state.movedOffset = offset;
+            }
 
             // Every block gets selected: the document takes the keys from here, as for any selection.
             if (command === 'all') {
@@ -1520,6 +1528,13 @@
                 const up = e.key === 'ArrowUp';
                 if (e.altKey) command = e.shiftKey ? (up ? 'moveUp' : 'moveDown') : null;
                 else command = e.shiftKey ? (up ? 'extendUp' : 'extendDown') : (up ? 'up' : 'down');
+            } else if ((e.key === 'Home' || e.key === 'End') && !mod && !e.altKey) {
+                // As in a tree: the first and the last block, and with Shift the selection reaches them.
+                const first = e.key === 'Home';
+                command = e.shiftKey ? (first ? 'extendFirst' : 'extendLast') : (first ? 'first' : 'last');
+            } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !mod && !e.altKey && !e.shiftKey) {
+                // As in a tree: the arrow that reads forward goes to the block's first child, the other to its parent.
+                command = (e.key === 'ArrowRight') !== Utils.isRtl(doc) ? 'child' : 'parent';
             } else if (e.key === 'Enter') {
                 if (!mod && !e.altKey && !e.shiftKey) command = 'edit';
             } else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -2014,7 +2029,7 @@
 
         // Keeps one host in the tab order - the block last in focus, or the first - so Tab enters the document once and
         // leaves it with the next press. A disabled editor's hosts take no focus, and neither do the hosts while blocks are
-        // selected: the document holds the focus then, as the listbox of the blocks.
+        // selected: the document holds the focus then, as the tree of the blocks.
         private static rove(doc: HTMLElement, state: BlockEditorState) {
             const hosts = BlockEditor.hosts(doc);
             const current = hosts.find(h => BlockEditor.id(h) === state.active) || hosts[0];

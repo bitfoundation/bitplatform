@@ -106,14 +106,14 @@ public class BitBlockEditorBlocksTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task ASelectionShouldMakeTheDocumentAListboxOfTheBlocks()
+    public async Task ASelectionShouldMakeTheDocumentATreeOfTheBlocks()
     {
         var component = Render();
 
         await Select(component, "Title");
 
         var doc = component.Find(".bit-bke-doc");
-        Assert.AreEqual("listbox", doc.GetAttribute("role"));
+        Assert.AreEqual("tree", doc.GetAttribute("role"));
         Assert.AreEqual("true", doc.GetAttribute("aria-multiselectable"));
         Assert.AreEqual("Document", doc.GetAttribute("aria-label"));
         Assert.AreEqual("0", doc.GetAttribute("tabindex"));
@@ -121,7 +121,10 @@ public class BitBlockEditorBlocksTests : BunitTestContext
         Assert.IsNotNull(doc.GetAttribute("data-bke-selecting"));
 
         var blocks = component.FindAll(".bit-bke-blk");
-        Assert.IsTrue(blocks.All(b => b.GetAttribute("role") == "option"));
+        Assert.IsTrue(blocks.All(b => b.GetAttribute("role") == "treeitem"));
+        CollectionAssert.AreEqual(new[] { "Heading 1", "Bulleted list item", "Bulleted list item", "Paragraph" }, blocks.Select(b => b.GetAttribute("aria-roledescription")).ToArray(), "Each item says its type as the kind of item it is.");
+        Assert.IsTrue(blocks.All(b => b.GetAttribute("aria-label") is null), "An item is named by its own content.");
+        Assert.IsTrue(blocks.All(b => b.GetAttribute("aria-level") == "1"));
         CollectionAssert.AreEqual(new[] { "true", "false", "false", "false" }, blocks.Select(b => b.GetAttribute("aria-selected")).ToArray());
         Assert.IsTrue(blocks[0].ClassList.Contains("bit-bke-sel"));
         Assert.AreEqual(blocks[0].Id, doc.GetAttribute("aria-activedescendant"));
@@ -129,6 +132,7 @@ public class BitBlockEditorBlocksTests : BunitTestContext
         var hosts = component.FindAll(".bit-bke-txt");
         Assert.IsTrue(hosts.All(h => h.GetAttribute("contenteditable") == "false"), "The texts are not edited while blocks are selected.");
         Assert.IsTrue(hosts.All(h => h.GetAttribute("data-bit-esc") is null));
+        Assert.IsTrue(hosts.All(h => h.GetAttribute("role") is null && h.GetAttribute("aria-label") is null && h.GetAttribute("aria-multiline") is null), "Nothing is typed into a text then: the item around it names the block.");
 
         Assert.AreEqual("Heading 1 selected", Announced(component));
         Assert.AreEqual("doc", LastSync()[3], "The document takes the focus.");
@@ -154,7 +158,7 @@ public class BitBlockEditorBlocksTests : BunitTestContext
         await Select(component, "a");
 
         CollectionAssert.AreEqual(new[] { "listItem:a", "listItem:a1" }, Selected(component));
-        Assert.AreEqual("group", component.Find(".bit-bke-chd").GetAttribute("role"), "A nested list is a group of the listbox's options.");
+        Assert.AreEqual("group", component.Find(".bit-bke-chd").GetAttribute("role"), "A nested list is a group of the tree's items.");
         Assert.AreEqual("Bulleted list item selected", Announced(component), "A block is announced as itself, with what it holds.");
     }
 
@@ -177,6 +181,78 @@ public class BitBlockEditorBlocksTests : BunitTestContext
         await Press(component, "up");
         await Press(component, "up");
         CollectionAssert.AreEqual(new[] { "heading:Title" }, Selected(component), "The first block is as far as it goes.");
+    }
+
+    [TestMethod]
+    public async Task HomeAndEndShouldGoToTheFirstAndLastBlockAndShiftShouldExtendTo()
+    {
+        var component = Render("# Title\n\n- one\n  - one.a\n- two\n\nlast");
+        await Select(component, "one");
+
+        await Press(component, "last");
+        CollectionAssert.AreEqual(new[] { "paragraph:last" }, Selected(component));
+
+        await Press(component, "first");
+        CollectionAssert.AreEqual(new[] { "heading:Title" }, Selected(component));
+        Assert.AreEqual("Heading 1 selected", Announced(component));
+
+        await Press(component, "down");
+        await Press(component, "extendLast");
+        Assert.AreEqual(4, Selected(component).Length, "From one to the last block, one.a with it.");
+
+        await Press(component, "extendFirst");
+        CollectionAssert.AreEqual(new[] { "heading:Title", "listItem:one", "listItem:one.a" }, Selected(component), "The anchor stays where it was.");
+    }
+
+    [TestMethod]
+    public async Task TheArrowsAcrossShouldGoIntoTheFirstChildAndOutToTheParent()
+    {
+        var component = Render("- one\n  - one.a\n  - one.b\n- two");
+        await Select(component, "one");
+
+        await Press(component, "child");
+        CollectionAssert.AreEqual(new[] { "listItem:one.a" }, Selected(component));
+
+        await Press(component, "child");
+        CollectionAssert.AreEqual(new[] { "listItem:one.a" }, Selected(component), "A block holding nothing has no child to go to.");
+
+        await Press(component, "down");
+        await Press(component, "parent");
+        CollectionAssert.AreEqual(new[] { "listItem:one", "listItem:one.a", "listItem:one.b" }, Selected(component), "one.b's parent, with what it holds.");
+
+        await Press(component, "parent");
+        CollectionAssert.AreEqual(new[] { "listItem:one", "listItem:one.a", "listItem:one.b" }, Selected(component), "A block at the top has no parent.");
+    }
+
+    [TestMethod]
+    public async Task ANestedBlockShouldSayItsLevelInTheNameOfItsTextAndAsAnItemOfTheTree()
+    {
+        var component = Render("- one\n  - one.a\n    - deep\n- two");
+
+        var hosts = component.FindAll(".bit-bke-txt");
+        CollectionAssert.AreEqual(
+            new[] { "Bulleted list item, block 1 of 4", "Bulleted list item, level 2, block 2 of 4", "Bulleted list item, level 3, block 3 of 4", "Bulleted list item, block 4 of 4" },
+            hosts.Select(h => h.GetAttribute("aria-label")).ToArray());
+        Assert.AreEqual("Actions for Bulleted list item, level 2, block 2 of 4", component.FindAll(".bit-bke-hdl")[1].GetAttribute("aria-label"));
+
+        await Select(component, "deep");
+
+        CollectionAssert.AreEqual(new[] { "1", "2", "3", "1" }, component.FindAll(".bit-bke-blk").Select(b => b.GetAttribute("aria-level")).ToArray());
+    }
+
+    [TestMethod]
+    public async Task AnAtomShouldLeaveTheNameOfItsItemToItsContentWhileBlocksAreSelected()
+    {
+        var component = Render("```js\nlet a;\n```\n\n![A cat](cat.png)\n\n---\n\nlast");
+
+        Assert.AreEqual("Image, block 2 of 4", component.Find("figure.bit-bke-img").GetAttribute("aria-label"));
+        Assert.AreEqual("Divider, block 3 of 4", component.Find("hr.bit-bke-hr").GetAttribute("aria-label"));
+
+        await Select(component, "last");
+
+        CollectionAssert.AreEqual(new[] { "Code, js", "Image", "Divider", "Paragraph" }, component.FindAll(".bit-bke-blk").Select(b => b.GetAttribute("aria-roledescription")).ToArray());
+        Assert.IsNull(component.Find("figure.bit-bke-img").GetAttribute("aria-label"), "The item is named by the image's alt text.");
+        Assert.IsNull(component.Find("hr.bit-bke-hr").GetAttribute("aria-label"), "The item says what it is; a label would only repeat it.");
     }
 
     [TestMethod]
@@ -347,7 +423,7 @@ public class BitBlockEditorBlocksTests : BunitTestContext
         CollectionAssert.AreEqual(new[] { "Paragraph", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "Task list", "Quote", "Code", "Duplicate", "Move up", "Move down", "Delete" },
                                   component.FindAll(".bit-bke-mni").Select(i => i.TextContent).ToArray());
         Assert.IsTrue(component.FindAll(".bit-bke-mni").All(i => i.GetAttribute("role") == "menuitem" && i.GetAttribute("tabindex") == "-1"));
-        // While blocks are selected the grip is the pointer's alone: an option of the listbox holds nothing focusable.
+        // While blocks are selected the grip is the pointer's alone: an item of the tree holds nothing focusable.
         var grip = component.FindAll(".bit-bke-hdl")[1];
         Assert.AreEqual("SPAN", grip.TagName);
         Assert.AreEqual("true", grip.GetAttribute("aria-hidden"));
@@ -574,7 +650,7 @@ public class BitBlockEditorBlocksTests : BunitTestContext
 
         await Select(component, "task");
 
-        Assert.IsTrue(component.Find("input.bit-bke-chk").HasAttribute("inert"), "An option of the listbox holds nothing focusable.");
+        Assert.IsTrue(component.Find("input.bit-bke-chk").HasAttribute("inert"), "An item of the tree holds nothing focusable.");
     }
 
     [TestMethod]
