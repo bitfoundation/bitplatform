@@ -317,6 +317,196 @@ public class BitThemeSwitcherTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitThemeSwitcherShouldRenderTheDefaultGlyphsInItsOwnIconClass()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>();
+
+        var dark = component.Find(".bit-ths-drk i");
+        Assert.IsTrue(dark.ClassList.Contains("bit-ths-ico"));
+        Assert.IsTrue(dark.ClassList.Contains("bit-icon"));
+        Assert.IsTrue(dark.ClassList.Contains("bit-icon--Sunny"));
+
+        var light = component.Find(".bit-ths-lgt i");
+        Assert.IsTrue(light.ClassList.Contains("bit-ths-ico"));
+        Assert.IsTrue(light.ClassList.Contains("bit-icon--ClearNight"));
+
+        Assert.AreEqual(0, component.FindAll(".bit-ths-csb img").Count);
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherShouldRenderExternalSchemeIcons()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.DarkSchemeIcon, BitIconInfo.Fa("solid moon"));
+            parameters.Add(p => p.LightSchemeIcon, BitIconInfo.Css("my-sun"));
+        });
+
+        // The button visible while the dark scheme is active is the one that switches to light.
+        var dark = component.Find(".bit-ths-drk i");
+        Assert.IsTrue(dark.ClassList.Contains("bit-ths-ico"));
+        Assert.IsTrue(dark.ClassList.Contains("my-sun"));
+        Assert.IsFalse(dark.ClassList.Contains("bit-icon"));
+        Assert.AreEqual("true", dark.GetAttribute("aria-hidden"));
+
+        var light = component.Find(".bit-ths-lgt i");
+        Assert.IsTrue(light.ClassList.Contains("fa-solid"));
+        Assert.IsTrue(light.ClassList.Contains("fa-moon"));
+        Assert.IsFalse(light.ClassList.Contains("bit-icon--ClearNight"));
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherShouldRenderTheContentOfLigatureSchemeIcons()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.DarkSchemeIcon, BitIconInfo.Ms("dark_mode"));
+            parameters.Add(p => p.LightSchemeIcon, BitIconInfo.Mi("light_mode"));
+        });
+
+        // A ligature set names its glyph with the element's text, which a page translator must leave alone.
+        var dark = component.Find(".bit-ths-drk i");
+        Assert.IsTrue(dark.ClassList.Contains("material-icons"));
+        Assert.AreEqual("light_mode", dark.TextContent);
+        Assert.AreEqual("no", dark.GetAttribute("translate"));
+
+        var light = component.Find(".bit-ths-lgt i");
+        Assert.IsTrue(light.ClassList.Contains("material-symbols-outlined"));
+        Assert.AreEqual("dark_mode", light.TextContent);
+        Assert.AreEqual("no", light.GetAttribute("translate"));
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherShouldLeaveClassBasedSchemeIconsEmptyAndTranslatable()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.DarkSchemeIcon, BitIconInfo.Fa("solid moon"));
+        });
+
+        foreach (var icon in component.FindAll(".bit-ths-csb i"))
+        {
+            Assert.AreEqual("", icon.TextContent);
+            Assert.IsFalse(icon.HasAttribute("translate"));
+        }
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherSchemeIconShouldTakePrecedenceOverIconNameAndIconUrl()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.DarkSchemeIcon, BitIconInfo.Fa("solid moon"));
+            parameters.Add(p => p.DarkSchemeIconName, "Brightness");
+            parameters.Add(p => p.DarkSchemeIconUrl, "/moon.svg");
+            parameters.Add(p => p.LightSchemeIcon, BitIconInfo.Fa("solid sun"));
+            parameters.Add(p => p.LightSchemeIconName, "Brightness");
+            parameters.Add(p => p.LightSchemeIconUrl, "/sun.svg");
+        });
+
+        Assert.AreEqual(0, component.FindAll(".bit-ths-csb img").Count);
+
+        var dark = component.Find(".bit-ths-drk i");
+        Assert.IsTrue(dark.ClassList.Contains("fa-sun"));
+        Assert.IsFalse(dark.ClassList.Contains("bit-icon--Brightness"));
+
+        var light = component.Find(".bit-ths-lgt i");
+        Assert.IsTrue(light.ClassList.Contains("fa-moon"));
+        Assert.IsFalse(light.ClassList.Contains("bit-icon--Brightness"));
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherSchemeIconNameShouldTakePrecedenceOverIconUrl()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.DarkSchemeIconName, "Brightness");
+            parameters.Add(p => p.DarkSchemeIconUrl, "/moon.svg");
+        });
+
+        Assert.AreEqual(0, component.FindAll(".bit-ths-lgt img").Count);
+        Assert.IsTrue(component.Find(".bit-ths-lgt i").ClassList.Contains("bit-icon--Brightness"));
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherShouldRenderSchemeIconUrlsAsDecorativeImages()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.DarkSchemeIconUrl, "/images/moon.svg");
+            parameters.Add(p => p.LightSchemeIconUrl, "/images/sun.svg");
+            parameters.Add(p => p.Classes, new BitThemeSwitcherClassStyles { Icon = "custom-icon" });
+            parameters.Add(p => p.Styles, new BitThemeSwitcherClassStyles { Icon = "width:20px" });
+        });
+
+        // The image replaces the default glyph rather than sitting beside it.
+        Assert.AreEqual(0, component.FindAll(".bit-ths-csb i").Count);
+
+        var sun = component.Find(".bit-ths-drk img");
+        Assert.AreEqual("/images/sun.svg", sun.GetAttribute("src"));
+        Assert.AreEqual("", sun.GetAttribute("alt"));
+        Assert.AreEqual("true", sun.GetAttribute("aria-hidden"));
+        Assert.IsTrue(sun.ClassList.Contains("bit-ths-img"));
+        Assert.IsTrue(sun.ClassList.Contains("custom-icon"));
+        Assert.AreEqual("width:20px", sun.GetAttribute("style"));
+
+        // The button stays named by its title, not by the image.
+        Assert.AreEqual("Turn on light", component.Find(".bit-ths-drk").GetAttribute("aria-label"));
+
+        var moon = component.Find(".bit-ths-lgt img");
+        Assert.AreEqual("/images/moon.svg", moon.GetAttribute("src"));
+
+        // A button showing an image is marked, so forced-colors mode can keep the background the image was drawn for.
+        Assert.IsTrue(component.Find(".bit-ths-drk").ClassList.Contains("bit-ths-cim"));
+        Assert.IsTrue(component.Find(".bit-ths-lgt").ClassList.Contains("bit-ths-cim"));
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherShouldMarkOnlyTheButtonsShowingAnImage()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.LightSchemeIconUrl, "/images/sun.svg");
+        });
+
+        Assert.IsTrue(component.Find(".bit-ths-drk").ClassList.Contains("bit-ths-cim"));
+        Assert.IsFalse(component.Find(".bit-ths-lgt").ClassList.Contains("bit-ths-cim"));
+    }
+
+    [TestMethod]
+    public void BitThemeSwitcherShouldFallBackFromAnEmptySchemeIcon()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitThemeSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.DarkSchemeIcon, new BitIconInfo());
+            parameters.Add(p => p.LightSchemeIcon, new BitIconInfo());
+            parameters.Add(p => p.LightSchemeIconUrl, "/sun.svg");
+        });
+
+        // An icon that names no glyph is no icon: the default glyph, or the image, is shown instead.
+        Assert.IsTrue(component.Find(".bit-ths-lgt i").ClassList.Contains("bit-icon--ClearNight"));
+        Assert.AreEqual("/sun.svg", component.Find(".bit-ths-drk img").GetAttribute("src"));
+    }
+
+    [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public void BitThemeSwitcherShouldRespectDisabled(bool isEnabled)

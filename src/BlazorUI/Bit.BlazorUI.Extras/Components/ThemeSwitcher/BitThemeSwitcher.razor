@@ -28,6 +28,10 @@
 
     @if (NoColorScheme is false)
     {
+        // The glyph each button shows, or null when it shows the image of its icon url instead.
+        var lightSchemeIcon = GetSchemeIcon(LightSchemeIcon, LightSchemeIconName, LightSchemeIconUrl, "Sunny");
+        var darkSchemeIcon = GetSchemeIcon(DarkSchemeIcon, DarkSchemeIconName, DarkSchemeIconUrl, "ClearNight");
+
         @* Two buttons of which the stylesheet hides one, rather than a single button whose icon C# picks:
            which scheme is active is decided from the document's own bit-theme attribute in CSS, so
            prerendered markup - where C# cannot know the visitor's theme, and where a cached response's
@@ -40,9 +44,9 @@
                 aria-disabled="@(Disabled ? "true" : null)"
                 title="@LightSchemeTitle"
                 aria-label="@LightSchemeTitle"
-                class="@GetColorSchemeClass("bit-ths-drk", Classes?.DarkSchemeButton)"
+                class="@GetColorSchemeClass("bit-ths-drk", Classes?.DarkSchemeButton, lightSchemeIcon is null)"
                 style="@GetColorSchemeStyle(Styles?.DarkSchemeButton)">
-            <i aria-hidden="true" style="@Styles?.Icon" class="bit-icon bit-icon--@LightSchemeIconName @Classes?.Icon"></i>
+            @RenderSchemeIcon(lightSchemeIcon, LightSchemeIconUrl)
         </button>
 
         <button @onclick="HandleOnToggleColorScheme"
@@ -51,10 +55,31 @@
                 aria-disabled="@(Disabled ? "true" : null)"
                 title="@DarkSchemeTitle"
                 aria-label="@DarkSchemeTitle"
-                class="@GetColorSchemeClass("bit-ths-lgt", Classes?.LightSchemeButton)"
+                class="@GetColorSchemeClass("bit-ths-lgt", Classes?.LightSchemeButton, darkSchemeIcon is null)"
                 style="@GetColorSchemeStyle(Styles?.LightSchemeButton)">
-            <i aria-hidden="true" style="@Styles?.Icon" class="bit-icon bit-icon--@DarkSchemeIconName @Classes?.Icon"></i>
+            @RenderSchemeIcon(darkSchemeIcon, DarkSchemeIconUrl)
         </button>
     }
 
 </div>
+
+@code {
+    // A glyph when the button has one (its icon, its icon name or the built-in default), and otherwise the image of
+    // its icon url. Either is decorative: the button is named by its title.
+    private RenderFragment RenderSchemeIcon(BitIconInfo? icon, string? iconUrl) => __builder =>
+    {
+        if (icon is not null)
+        {
+            @* A ligature set (Material Icons, Material Symbols) names its glyph with the element's text, which a page
+               translator must leave alone. *@
+            <i aria-hidden="true"
+               style="@Styles?.Icon"
+               class="bit-ths-ico @icon.GetCssClasses() @Classes?.Icon"
+               translate="@(icon.Content.HasValue() ? "no" : null)">@icon.Content</i>
+        }
+        else
+        {
+            <img src="@iconUrl" alt="" aria-hidden="true" style="@Styles?.Icon" class="bit-ths-img @Classes?.Icon" />
+        }
+    };
+}

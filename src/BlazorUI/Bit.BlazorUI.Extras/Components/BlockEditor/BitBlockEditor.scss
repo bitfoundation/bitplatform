@@ -1,0 +1,236 @@
+﻿@import '../../../Bit.BlazorUI/Styles/functions.scss';
+
+// Public CSS variables, read with a fallback and never declared here, so a value set on :root (or on an ancestor)
+// re-tunes every editor under it, and one set on the Style of an instance that one and the editors nested in it:
+//   --bit-BlockEditor-color               text of the document                         (default: $clr-fg-pri)
+//   --bit-BlockEditor-background          background of the document                   (default: $clr-bg-pri)
+//   --bit-BlockEditor-border-color        outer border                                 (default: $clr-brd-pri)
+//   --bit-BlockEditor-border-width        outer border width                           (default: $shp-border-width)
+//   --bit-BlockEditor-border-radius       outer corner radius                          (default: $shp-radius-surface)
+//   --bit-BlockEditor-padding             space around the blocks                      (default: spacing(1.5) spacing(2))
+//   --bit-BlockEditor-block-gap           space between two blocks                     (default: spacing(0.5))
+//   --bit-BlockEditor-focus-color         ring around the document while it has focus  (default: $clr-pri-focus)
+//   --bit-BlockEditor-placeholder-color   placeholder of an empty block                (default: $clr-fg-sec)
+//   --bit-BlockEditor-muted-color         list markers, a ticked task, a caption       (default: $clr-fg-sec)
+//   --bit-BlockEditor-quote-border-color  bar beside a quote                           (default: $clr-brd-pri)
+//   --bit-BlockEditor-code-background     background of a code block and inline code   (default: $clr-bg-sec)
+//   --bit-BlockEditor-code-font-family    font of a code block and inline code         (default: $tg-font-family-mono)
+//   --bit-BlockEditor-divider-color       line of a divider                            (default: $clr-brd-sec)
+//   --bit-BlockEditor-label-color         text of the label                            (default: --bit-BlockEditor-color)
+//
+// Everything is set in the theme's font ($tg-font-family), which the root sets.
+
+$bke-color: var(--bit-BlockEditor-color, #{$clr-fg-pri});
+$bke-muted: var(--bit-BlockEditor-muted-color, #{$clr-fg-sec});
+$bke-code-background: var(--bit-BlockEditor-code-background, #{$clr-bg-sec});
+$bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono});
+
+.bit-bke {
+    width: 100%;
+    display: flex;
+    // The containing block of the visually hidden live region inside it, which is absolutely positioned.
+    position: relative;
+    box-sizing: border-box;
+    flex-direction: column;
+    gap: spacing(0.5);
+    color: $bke-color;
+    font-family: $tg-font-family;
+    font-weight: $tg-fw-regular;
+    font-size: $tg-fs-md;
+    line-height: $tg-line-height;
+
+    &.bit-dis {
+        color: $clr-fg-dis;
+    }
+}
+
+.bit-bke-lbl {
+    font-size: $tg-fs-sm;
+    color: var(--bit-BlockEditor-label-color, #{$bke-color});
+    font-weight: $tg-field-label-font-weight;
+}
+
+.bit-bke-doc {
+    display: flex;
+    box-sizing: border-box;
+    flex-direction: column;
+    gap: var(--bit-BlockEditor-block-gap, #{spacing(0.5)});
+    padding: var(--bit-BlockEditor-padding, #{spacing(1.5) spacing(2)});
+    background: var(--bit-BlockEditor-background, #{$clr-bg-pri});
+    border-radius: var(--bit-BlockEditor-border-radius, #{$shp-radius-surface});
+    border: var(--bit-BlockEditor-border-width, #{$shp-border-width}) $shp-border-style var(--bit-BlockEditor-border-color, #{$clr-brd-pri});
+
+    &:focus-within {
+        @include focus-ring-own(var(--bit-BlockEditor-focus-color));
+    }
+}
+
+.bit-bke-blk {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--bit-BlockEditor-block-gap, #{spacing(0.5)});
+}
+
+.bit-bke-row {
+    display: flex;
+    min-width: 0;
+    gap: spacing(1);
+    align-items: baseline;
+}
+
+.bit-bke-txt {
+    flex: 1;
+    min-width: 0;
+    outline: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-height: calc(1em * #{$tg-line-height});
+
+    &[data-placeholder]:empty::before {
+        pointer-events: none;
+        content: attr(data-placeholder);
+        color: var(--bit-BlockEditor-placeholder-color, #{$clr-fg-sec});
+    }
+
+    code {
+        font-size: 0.9em;
+        font-family: $bke-code-font;
+        border-radius: $shp-radius-sm;
+        padding: 0 spacing(0.5);
+        background: $bke-code-background;
+    }
+
+    a {
+        color: $clr-pri;
+    }
+}
+
+.bit-bke-h1,
+.bit-bke-h2,
+.bit-bke-h3,
+.bit-bke-h4,
+.bit-bke-h5,
+.bit-bke-h6 {
+    line-height: 1.3;
+    font-weight: $tg-fw-semibold;
+}
+
+.bit-bke-h1 {
+    font-size: $tg-fs-3xl;
+}
+
+.bit-bke-h2 {
+    font-size: $tg-fs-2xl;
+}
+
+.bit-bke-h3 {
+    font-size: $tg-fs-xl;
+}
+
+.bit-bke-h4 {
+    font-size: $tg-fs-lg;
+}
+
+.bit-bke-h5 {
+    font-size: $tg-fs-md;
+}
+
+.bit-bke-h6 {
+    font-size: $tg-fs-sm;
+}
+
+.bit-bke-qot {
+    padding-inline-start: spacing(1.5);
+    border-inline-start: $shp-border-width-thick $shp-border-style var(--bit-BlockEditor-quote-border-color, #{$clr-brd-pri});
+}
+
+// Code keeps every space and line break it holds, and wraps a long line rather than widening the document.
+.bit-bke-cod {
+    font-size: $tg-fs-sm;
+    white-space: pre-wrap;
+    font-family: $bke-code-font;
+    border-radius: $shp-radius-sm;
+    padding: spacing(1) spacing(1.5);
+    background: $bke-code-background;
+}
+
+.bit-bke-mrk {
+    flex-shrink: 0;
+    min-width: 1.25em;
+    text-align: end;
+    color: $bke-muted;
+    font-variant-numeric: tabular-nums;
+}
+
+.bit-bke-bullet > .bit-bke-row > .bit-bke-mrk::before {
+    content: "\2022";
+}
+
+.bit-bke-chd .bit-bke-bullet > .bit-bke-row > .bit-bke-mrk::before {
+    content: "\25E6";
+}
+
+.bit-bke-chd .bit-bke-chd .bit-bke-bullet > .bit-bke-row > .bit-bke-mrk::before {
+    content: "\25AA";
+}
+
+.bit-bke-chk {
+    margin: 0;
+    min-width: 0;
+    width: 1em;
+    height: 1em;
+    align-self: center;
+    accent-color: $clr-pri;
+}
+
+.bit-bke-don > .bit-bke-row > .bit-bke-txt {
+    color: $bke-muted;
+    text-decoration: line-through;
+}
+
+.bit-bke-chd {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bit-BlockEditor-block-gap, #{spacing(0.5)});
+    padding-inline-start: spacing(3);
+}
+
+.bit-bke-hr {
+    width: 100%;
+    border: none;
+    margin: spacing(1) 0;
+    border-top: $shp-border-width $shp-border-style var(--bit-BlockEditor-divider-color, #{$clr-brd-sec});
+}
+
+.bit-bke-img {
+    margin: 0;
+
+    img {
+        height: auto;
+        max-width: 100%;
+    }
+
+    figcaption {
+        font-size: $tg-fs-sm;
+        color: $bke-muted;
+    }
+}
+
+.bit-bke-atm {
+    min-width: 0;
+}
+
+// A block the editor cannot show: kept, and shown as what it is.
+.bit-bke-unk {
+    font-style: italic;
+    font-size: $tg-fs-sm;
+    color: $bke-muted;
+    padding: spacing(0.5) spacing(1);
+    border-radius: $shp-radius-sm;
+    border: $shp-border-width dashed $clr-brd-sec;
+}
+
+.bit-bke-ann {
+    @include visually-hidden;
+}

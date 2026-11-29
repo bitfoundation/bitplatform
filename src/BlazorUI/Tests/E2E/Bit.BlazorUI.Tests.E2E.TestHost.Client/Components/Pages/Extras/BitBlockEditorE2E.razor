@@ -1,0 +1,82 @@
+﻿@page "/e2e/block-editor"
+
+<PageTitle>BitBlockEditor E2E</PageTitle>
+
+<h1>BitBlockEditor</h1>
+
+<E2ESection Id="basic" Title="Basic: an empty document">
+    <BitBlockEditor Id="bke-basic" @bind-Value="_basic" Placeholder="Write something" OnChange="() => _basicChanges++" />
+    <div>Blocks: <span id="bke-basic-count">@(_basic?.Blocks.Count ?? 0)</span></div>
+    <div>Changes: <span id="bke-basic-changes">@_basicChanges</span></div>
+    <pre id="bke-basic-md">@_basic?.ToMarkdown()</pre>
+</E2ESection>
+
+<E2ESection Id="document" Title="A document of every built-in text type">
+    <BitBlockEditor Id="bke-doc" @bind-Value="_doc" Label="Notes" />
+    <pre id="bke-doc-md">@_doc?.ToMarkdown()</pre>
+    <BitButton Id="bke-doc-reset" OnClick="ResetDocument">Reset from outside</BitButton>
+</E2ESection>
+
+<E2ESection Id="commands" Title="Commands and the history">
+    <div>
+        <BitButton Id="bke-cmd-undo" OnClick="() => _commands.UndoAsync()">Undo</BitButton>
+        <BitButton Id="bke-cmd-redo" OnClick="() => _commands.RedoAsync()">Redo</BitButton>
+        <BitButton Id="bke-cmd-heading" OnClick="@(() => _commands.ExecuteCommandAsync(BitBlockEditorCommand.TurnInto, "heading:2"))">Heading</BitButton>
+        <BitButton Id="bke-cmd-divider" OnClick="@(() => _commands.ExecuteCommandAsync(BitBlockEditorCommand.InsertBlock, "divider"))">Divider</BitButton>
+    </div>
+    <BitBlockEditor Id="bke-cmd" @ref="_commands" @bind-Value="_commandsDocument" />
+    <pre id="bke-cmd-md">@_commandsDocument?.ToMarkdown()</pre>
+</E2ESection>
+
+<E2ESection Id="custom" Title="An app's atom type and a type nobody registered">
+    <BitBlockEditor Id="bke-custom" @bind-Value="_custom" BlockTypes="CustomTypes" />
+    <pre id="bke-custom-json">@_custom?.ToJson()</pre>
+</E2ESection>
+
+<E2ESection Id="locked" Title="ReadOnly and Disabled">
+    <BitBlockEditor Id="bke-readonly" Value="_locked" ReadOnly />
+    <BitBlockEditor Id="bke-disabled" Value="_locked" Disabled />
+</E2ESection>
+
+<E2ESection Id="rtl" Title="RTL">
+    <div dir="rtl">
+        <BitBlockEditor Id="bke-rtl" Dir="BitDir.Rtl" Value="_rtl" />
+    </div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private const string DocumentMarkdown = "# Title\n\nFirst paragraph\n\nSecond paragraph\n\n- one\n- two\n\n> quoted\n\n```js\nlet x = 1;\n```\n\nLast";
+
+    private BitBlockDocument? _basic;
+    private int _basicChanges;
+    private BitBlockDocument? _doc = BitBlockDocument.FromMarkdown(DocumentMarkdown);
+    private BitBlockEditor _commands = default!;
+    private BitBlockDocument? _commandsDocument = BitBlockDocument.FromMarkdown("alpha\n\nbeta");
+    private BitBlockDocument? _custom = new(
+    [
+        new BitBlock { Id = "st", Type = "status", Props = new Dictionary<string, string> { ["value"] = "Todo" } },
+        new BitBlock { Type = "poll", Text = "kept" },
+        new BitBlock { Type = "paragraph", Text = "after" },
+    ]);
+    private readonly BitBlockDocument _locked = BitBlockDocument.FromMarkdown("Locked text\n\n- [ ] locked task");
+    private readonly BitBlockDocument _rtl = BitBlockDocument.FromMarkdown("یک\n\nدو");
+
+    private BitBlockType[]? _customTypes;
+    private BitBlockType[] CustomTypes => _customTypes ??=
+    [
+        new()
+        {
+            Name = "status",
+            Kind = BitBlockKind.Atom,
+            View = context =>
+                @<button type="button"
+                         class="e2e-status"
+                         disabled="@context.ReadOnly"
+                         @onclick="@(() => context.UpdateAsync(context.Block.WithProp("value", context.Block.GetProp("value") == "Todo" ? "Done" : "Todo")))">@(context.Block.GetProp("value"))</button>
+        }
+    ];
+
+    private void ResetDocument() => _doc = BitBlockDocument.FromMarkdown("Replaced from outside");
+}

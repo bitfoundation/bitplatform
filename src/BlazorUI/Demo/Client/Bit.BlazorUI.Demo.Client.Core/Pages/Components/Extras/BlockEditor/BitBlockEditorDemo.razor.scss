@@ -1,0 +1,40 @@
+﻿// A plain element of the page, which carries the scope attribute itself.
+.example-content {
+    gap: 1rem;
+    display: flex;
+    flex-direction: column;
+}
+
+.buttons {
+    gap: 0.5rem;
+    display: flex;
+    flex-flow: row wrap;
+}
+
+.output {
+    margin: 0;
+    padding: 0.75rem;
+    overflow: auto;
+    max-height: 16rem;
+    white-space: pre-wrap;
+    font-size: 0.8125rem;
+    border-radius: 0.5rem;
+    background: var(--bit-clr-bg-sec);
+}
+
+// Handed to the editors inside an .example-content, the plain element their scoped rules anchor on.
+::deep {
+    .custom-document {
+        border-style: dashed;
+    }
+
+    .custom-text {
+        font-style: italic;
+    }
+
+    .status-block {
+        gap: 0.5rem;
+        display: flex;
+        align-items: center;
+    }
+}
