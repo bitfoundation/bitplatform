@@ -7,7 +7,7 @@
 
 <DemoPage Name="BlockEditor"
           SecondaryNames="@(["DocumentEditor", "BlocksEditor"])"
-          Description="BitBlockEditor edits a document made of blocks, the way Notion-style editors do: each paragraph, heading, list item, quote or code block is edited in place, Enter splits a block and Backspace at its start joins it to the one before, and Markdown shortcuts (# , - , 1. , [] , > , ```, ---) turn a block into another type as you type. Whole blocks are selected, moved, nested and turned into other types from the keyboard or a block menu. The value is a BitBlockDocument, a typed model your app can read, build and store, which converts to and from JSON, Markdown and HTML without the component. The undo history is the editor's own, and an app adds block types of its own with Blazor views."
+          Description="BitBlockEditor edits a document made of blocks, the way Notion-style editors do: each paragraph, heading, list item, quote or code block is edited in place, Enter splits a block and Backspace at its start joins it to the one before, and Markdown shortcuts (# , - , 1. , [] , > , ```, ---) turn a block into another type as you type, and a slash opens a menu of every block type, images included. Whole blocks are selected, moved, nested and turned into other types from the keyboard or a block menu. The value is a BitBlockDocument, a typed model your app can read, build and store, which converts to and from JSON, Markdown and HTML without the component. The undo history is the editor's own, and an app adds block types of its own with Blazor views."
           Parameters="componentParameters"
           PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
@@ -31,8 +31,8 @@
         <BitText>
             The text of a block holds the formatting Markdown can express: bold, italic, strikethrough, inline code,
             links, subscript, superscript, highlight and underline. It is sanitized on every way in, so a document built
-            in code or read from HTML never renders more than that. The slash menu, inserting images and dragging blocks
-            with the pointer arrive in the next releases of this component.
+            in code or read from HTML never renders more than that. Dragging blocks with the pointer arrives in a next
+            release of this component.
         </BitText>
     </NotesTemplate>
     <Examples>
@@ -148,11 +148,31 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Custom blocks" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+        <DemoExample Title="Slash menu and images" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                A slash typed at the start of a block, or after a space, opens a menu of every block type: type to filter it,
+                pick with the arrow keys and Enter (or a click), and Escape leaves the slash as text. A text type turns the
+                block into it; an image or a divider goes after the block, or in its place when the block held nothing else.
+                An image asks for its address, or a file to upload, in a panel that also takes its alternative text, its
+                caption and its width; the block menu's <b>Edit image</b>, Enter on a selected image or a click on an empty
+                one opens it again. An image file pasted or dropped on the editor goes in as an image block.
+                <b>OnImageUpload</b> stores each file (the RichTextEditor's <b>BitRichTextEditorImageUpload</b>) and returns
+                the address to show it from - without one, the image goes into the document as a data URL - and
+                <b>MaxImageSize</b> caps how large a file may be.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitBlockEditor @bind-Value="slashDocument" OnImageUpload="UploadImageAsync" MaxImageSize="2 * 1024 * 1024" />
+                <pre class="output">@slashDocument?.ToMarkdown()</pre>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Custom blocks" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
             <div>
                 <b>BlockTypes</b> adds types of your own. An <b>Atom</b> type is a Blazor view (<b>View</b>), handed the block
                 and a <b>BitBlockContext</b> whose <b>UpdateAsync</b> changes it as one step of the history. Its props are
-                strings, so the document still stores as JSON; <b>ToHtml</b> and <b>ToMarkdown</b> decide how it exports. A
+                strings, so the document still stores as JSON; <b>ToHtml</b> and <b>ToMarkdown</b> decide how it exports, and
+                <b>SlashLabel</b>, <b>SlashKeywords</b> and <b>Icon</b> put it in the slash menu (type / to see it). A
                 block of a type the editor does not know is kept and shown as such.
             </div>
             <br />
@@ -161,7 +181,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="ReadOnly & Disabled" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="ReadOnly & Disabled" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
             <div>
                 A <b>ReadOnly</b> editor shows the document without letting it be changed, and a <b>Disabled</b> one is
                 unavailable altogether.
@@ -173,7 +193,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 <b>Style</b> and <b>Class</b> reach the root, and <b>Styles</b> and <b>Classes</b> its parts. The public
                 <b>--bit-BlockEditor-*</b> variables restyle it from :root, an ancestor or Style.
@@ -187,7 +207,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>Use BitBlockEditor in right-to-left (RTL).</div>
             <br />
             <div dir="rtl" class="example-content">

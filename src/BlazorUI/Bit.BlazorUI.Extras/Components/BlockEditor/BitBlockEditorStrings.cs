@@ -166,4 +166,61 @@ public class BitBlockEditorStrings
 
     /// <summary>What is announced when blocks are deleted, with the blocks ({0}).</summary>
     public string Deleted { get; set; } = "Deleted {0}";
+
+    /// <summary>The name of the slash menu's filter box and of its list of block types.</summary>
+    public string SlashMenu { get; set; } = "Block types";
+
+    /// <summary>What the slash menu's filter box shows while it is empty.</summary>
+    public string SlashPlaceholder { get; set; } = "Filter block types…";
+
+    /// <summary>What the slash menu says when no block type matches its filter.</summary>
+    public string SlashNoResults { get; set; } = "No matching block type";
+
+    /// <summary>What is announced when the slash menu inserts a block, with its type ({0}).</summary>
+    public string Inserted { get; set; } = "Inserted {0}";
+
+    /// <summary>The button an image with no address shows, which opens the image panel.</summary>
+    public string AddImage { get; set; } = "Add an image";
+
+    /// <summary>The block menu's item that opens the image panel on a selected image.</summary>
+    public string EditImage { get; set; } = "Edit image";
+
+    /// <summary>The field of the image panel that takes the image's address.</summary>
+    public string ImageAddress { get; set; } = "Image address";
+
+    /// <summary>The field of the image panel that takes the image's alternative text, which screen readers read out.</summary>
+    public string ImageAlt { get; set; } = "Alternative text";
+
+    /// <summary>The field of the image panel that takes the caption shown under the image.</summary>
+    public string ImageCaption { get; set; } = "Caption";
+
+    /// <summary>The field of the image panel that takes the image's width, in pixels.</summary>
+    public string ImageWidth { get; set; } = "Width in pixels";
+
+    /// <summary>The image panel's button that picks an image file to upload.</summary>
+    public string UploadImage { get; set; } = "Upload an image";
+
+    /// <summary>The image panel's button that applies what it holds to the image.</summary>
+    public string ApplyImage { get; set; } = "Apply";
+
+    /// <summary>What the image panel says of an address the editor would not show.</summary>
+    public string ImageInvalid { get; set; } = "Enter the web address of an image, or upload one.";
+
+    /// <summary>What is said of an image file larger than the editor takes, with its name ({0}) and the limit ({1}).</summary>
+    public string ImageTooLarge { get; set; } = "\"{0}\" is larger than {1}.";
+
+    /// <summary>What is said of a file that is not an image the editor takes, with its name ({0}).</summary>
+    public string ImageUnsupported { get; set; } = "\"{0}\" is not a PNG, JPEG, GIF, WebP or SVG image.";
+
+    /// <summary>What is said when the app's upload of an image failed or gave no address, with its name ({0}).</summary>
+    public string ImageUploadFailed { get; set; } = "Uploading \"{0}\" failed.";
+
+    /// <summary>What is announced as an image starts uploading, with its name ({0}).</summary>
+    public string ImageUploading { get; set; } = "Uploading \"{0}\"…";
+
+    /// <summary>What is announced when an image is added to the document.</summary>
+    public string ImageAdded { get; set; } = "Image added";
+
+    /// <summary>What is announced when the image panel changes an image.</summary>
+    public string ImageUpdated { get; set; } = "Image updated";
 }

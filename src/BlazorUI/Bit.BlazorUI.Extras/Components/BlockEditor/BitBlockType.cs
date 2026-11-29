@@ -33,6 +33,12 @@ public sealed class BitBlockType
     public string? SlashKeywords { get; init; }
 
     /// <summary>
+    /// What the slash menu shows before the type's <see cref="SlashLabel"/>: a small decorative glyph, drawn in the menu's
+    /// text color. Null shows none. The built-in types have their own.
+    /// </summary>
+    public RenderFragment? Icon { get; init; }
+
+    /// <summary>
     /// Writes a block of the type as HTML. The result is sanitized like every other block's. Null for an app's type
     /// writes its text as a paragraph; the built-in types write their own.
     /// </summary>

@@ -1,6 +1,7 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitInputBase<BitBlockDocument?>
 @using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
 
 @{
     CountBlocks();
@@ -65,6 +66,10 @@
                 }
             </div>
             <div class="bit-bke-mns" role="separator"></div>
+            @if (MenuImage is not null)
+            {
+                @MenuItem("image", ActiveStrings.EditImage)
+            }
             @MenuItem("duplicate", ActiveStrings.Duplicate)
             @MenuItem("moveUp", ActiveStrings.MoveUp)
             @MenuItem("moveDown", ActiveStrings.MoveDown)
@@ -141,6 +146,97 @@
                 <div id="@LinkErrorId" class="bit-bke-lne" role="alert">@ActiveStrings.LinkInvalid</div>
             }
         </div>
+    }
+
+    @if (_slashOpen && Editable)
+    {
+        @* Under the slash that opened it. Its filter box takes the focus (the script puts it there as it appears, with what
+           was typed meanwhile) and claims the Escape that closes it, which puts the caret back after the slash. *@
+        <_BitEditorMenu TItem="SlashItem"
+                        @ref="_slashMenu"
+                        Class="@($"bit-bke-sls {Classes?.SlashMenu}")"
+                        Style="@SlashStyle"
+                        Classes="SlashClasses"
+                        Id="@($"{_Id}-sls")"
+                        Label="@ActiveStrings.SlashMenu"
+                        Placeholder="@ActiveStrings.SlashPlaceholder"
+                        EmptyText="@ActiveStrings.SlashNoResults"
+                        Filter="@_slashFilter"
+                        Items="_slashItems"
+                        OnFilterInput="OnSlashFilterInput"
+                        OnPick="PickSlashAsync"
+                        OnClose="OnSlashClose">
+            <ItemTemplate Context="item">
+                @if (item.Icon is not null)
+                {
+                    <span class="bit-bke-sic" aria-hidden="true">@item.Icon</span>
+                }
+                <span class="bit-bke-slt">@item.Label</span>
+            </ItemTemplate>
+        </_BitEditorMenu>
+    }
+
+    @if (_imageFor is not null && Editable)
+    {
+        @* Edits an image, under it (the script places it). Escape closes it, which it claims, and puts the focus back where
+           it came from. A press on one of its buttons keeps the focus where it is, so leaving the editor is what closes it
+           otherwise - except for the file picker, which takes the window's focus while it is open. *@
+        <div class="bit-bke-ipn @Classes?.ImagePanel"
+             style="@Styles?.ImagePanel"
+             role="group"
+             aria-label="@ActiveStrings.Image"
+             aria-busy="@(Uploading ? "true" : null)"
+             data-bit-esc="claim"
+             data-bke-for="@_imageFor"
+             @onkeydown="OnImagePanelKeyDown">
+            <label class="bit-bke-ipl">
+                <span>@ActiveStrings.ImageAddress</span>
+                <input @ref="_imageInputRef"
+                       type="url"
+                       class="bit-bke-ipi"
+                       placeholder="https://"
+                       aria-invalid="@(_imageInvalid ? "true" : null)"
+                       aria-describedby="@(ImageError is null ? null : ImageErrorId)"
+                       @bind="_imageUrl"
+                       @bind:event="oninput"
+                       @onkeydown="OnImageFieldKeyDown" />
+            </label>
+            @* The file input sits inside its label, which draws it as a button: the label's click opens the picker, and the
+               input keeps the focus and the keyboard. *@
+            <label class="bit-bke-ipu">
+                <InputFile class="bit-bke-ipf"
+                           accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+                           disabled="@Uploading"
+                           aria-disabled="@(Uploading ? "true" : null)"
+                           OnChange="OnImageFileChosenAsync" />
+                @BitRichTextEditorIcons.Image<span>@ActiveStrings.UploadImage</span>
+            </label>
+            <label class="bit-bke-ipl">
+                <span>@ActiveStrings.ImageAlt</span>
+                <input type="text" class="bit-bke-ipi" @bind="_imageAlt" @bind:event="oninput" @onkeydown="OnImageFieldKeyDown" />
+            </label>
+            <label class="bit-bke-ipl">
+                <span>@ActiveStrings.ImageCaption</span>
+                <input type="text" class="bit-bke-ipi" @bind="_imageCaption" @bind:event="oninput" @onkeydown="OnImageFieldKeyDown" />
+            </label>
+            <label class="bit-bke-ipl">
+                <span>@ActiveStrings.ImageWidth</span>
+                <input type="text" inputmode="numeric" class="bit-bke-ipi bit-bke-ipw" @bind="_imageWidth" @bind:event="oninput" @onkeydown="OnImageFieldKeyDown" />
+            </label>
+            <div class="bit-bke-ipa">
+                <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="ApplyImageAsync">@ActiveStrings.ApplyImage</button>
+                <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="CancelImage">@ActiveStrings.Cancel</button>
+            </div>
+            @if (ImageError is { } imageError)
+            {
+                <div id="@ImageErrorId" class="bit-bke-lne" role="alert">@imageError</div>
+            }
+        </div>
+    }
+    else if (_error is not null)
+    {
+        @* What went wrong with an image pasted or dropped, until the document changes again. *@
+        <div class="bit-bke-err" role="alert">@_error</div>
     }
 
     <div class="bit-bke-ann" role="status" aria-live="polite">@_announcement</div>
@@ -245,6 +341,14 @@
                             @if (image is not null)
                             {
                                 @((MarkupString)image)
+                            }
+                            else if (locked is false && IsBuiltInImage(block))
+                            {
+                                @* An image with no address yet asks for one. Inert while blocks are selected, as an atom's view is. *@
+                                <button type="button"
+                                        class="bit-bke-iad"
+                                        inert="@selecting"
+                                        @onclick="() => OpenImageFromView(block.Id)">@BitRichTextEditorIcons.Image<span>@ActiveStrings.AddImage</span></button>
                             }
                             @if (string.IsNullOrEmpty(caption) is false)
                             {

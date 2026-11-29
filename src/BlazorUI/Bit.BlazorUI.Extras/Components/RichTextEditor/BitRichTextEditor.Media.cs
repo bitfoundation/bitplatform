@@ -131,11 +131,11 @@ public partial class BitRichTextEditor
 
     // The default of MaxImageSize, the decoded image payload past which a file is refused. Enforced before decoding so
     // an oversized base64 string cannot exhaust memory on the server side.
-    private const long DefaultMaxImageSize = 10 * 1024 * 1024;
+    internal const long DefaultMaxImageSize = 10 * 1024 * 1024;
 
     // How the limit is written in a message, the same way the bridge writes it ("10 MB", "512 KB") - rounding half up,
     // as its Math.round does, so a limit caught on either side reads the same.
-    private static string FormatSize(long bytes)
+    internal static string FormatSize(long bytes)
         => bytes >= 1024 * 1024
             ? $"{Math.Round(bytes / (1024d * 1024), 1, MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture)} MB"
             : $"{Math.Max(1, (long)Math.Round(bytes / 1024d, MidpointRounding.AwayFromZero))} KB";
@@ -154,7 +154,7 @@ public partial class BitRichTextEditor
     // Validates the content type and, on success, exposes the canonical MIME value (parameters
     // stripped, matched against the known set in its canonical casing) so callers can pass the
     // normalized value through instead of reusing the raw client-reported content type.
-    private static bool TryNormalizeImageMimeType(string? contentType, out string normalized)
+    internal static bool TryNormalizeImageMimeType(string? contentType, out string normalized)
     {
         normalized = "";
         var mime = contentType?.Trim();

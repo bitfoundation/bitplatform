@@ -130,7 +130,7 @@ public partial class BitBlockEditor
         return url.Length is > 0 and <= 2048 && BitRichTextEditor.IsAcceptableLinkUrl(url) ? url : null;
     }
 
-    private bool ToolbarShown => _toolbarShown && _linkOpen is false && _menuOpen is false && Editable && Selecting is false;
+    private bool ToolbarShown => _toolbarShown && _linkOpen is false && _menuOpen is false && _slashOpen is false && _imageFor is null && Editable && Selecting is false;
 
     private bool HasMark(string name) => _selectionMarks.Contains(name);
 

@@ -729,6 +729,87 @@ internal static class BitBlockEditing
         => Update(blocks, block.Id, _ => block);
 
     /// <summary>
+    /// A pick of the slash menu (§12): the block's text loses the slash that opened the menu (<paramref name="without"/>
+    /// is the text with it taken out, and <paramref name="at"/> where it was), and the block turns into the type picked,
+    /// with the caret where the slash was. An atom goes after the block instead, or in its place when nothing else is
+    /// left in it, and a paragraph after the atom takes the caret. Returns the edit and the atom inserted, if any.
+    /// </summary>
+    /// <remarks>The host still shows the slash, so the block is always written again.</remarks>
+    public static (BitBlockEdit Edit, BitBlock? Atom) Slash(IReadOnlyList<BitBlock> blocks, Dictionary<string, BitBlockType> registry, string id, string? without, int at, string type, IReadOnlyDictionary<string, string>? props)
+    {
+        if (PathOf(blocks, id) is not { } path) return (BitBlockEdit.None(blocks, null), null);
+
+        var block = At(blocks, path);
+        var kind = KindOf(registry, block);
+        var to = registry.TryGetValue(type, out var target) ? target.Kind : BitBlockKind.Atom;
+        var rewritten = new HashSet<string>(StringComparer.Ordinal) { id };
+
+        if (to != BitBlockKind.Atom)
+        {
+            // The host's markup goes into code as the text it reads as.
+            var rest = to == BitBlockKind.Code && kind == BitBlockKind.Text ? BitBlockInline.PlainText(BitBlockInline.Parse(without)) : without ?? "";
+            var turned = TurnInto(blocks, registry, id, type, props, rest);
+            rewritten.UnionWith(turned.Rewritten);
+            // The canonical text may be shorter than what the host showed (a space before the slash, at the end, goes).
+            var length = Find(turned.Blocks, id) is { } now ? Length(to, now.Text) : 0;
+            return (new(turned.Blocks, new(id, Math.Clamp(at, 0, length)), rewritten), null);
+        }
+
+        var text = TextOf(kind, without);
+        var atom = new BitBlock { Type = type, Props = props ?? new Dictionary<string, string>() };
+        var paragraph = new BitBlock { Type = Paragraph };
+
+        // A block that held only the slash gives its place to the atom.
+        if (text.Length == 0 && block.Children.Count == 0 && kind != BitBlockKind.Atom)
+        {
+            var replaced = Replace(blocks, path, _ => [atom, paragraph]);
+            return (new(replaced, new(paragraph.Id, 0), new HashSet<string>(StringComparer.Ordinal)), atom);
+        }
+
+        var result = Replace(blocks, path, b => [b with { Text = text }, atom, paragraph]);
+        return (new(result, new(paragraph.Id, 0), rewritten), atom);
+    }
+
+    /// <summary>
+    /// Inserts an atom (a pasted or dropped image) after the block of <paramref name="afterId"/>, at its level, or at the
+    /// end when there is none; a block of text or code that holds nothing gives its place to it instead. A block of text
+    /// always follows the atom, a new paragraph when the block after it holds none. Returns the edit, whose caret is
+    /// that block's when the atom took the place of the one the caret was in, and null otherwise.
+    /// </summary>
+    public static BitBlockEdit InsertAtom(IReadOnlyList<BitBlock> blocks, Dictionary<string, BitBlockType> registry, string? afterId, BitBlock atom)
+    {
+        var path = afterId is null ? null : PathOf(blocks, afterId);
+        var replaces = false;
+        IReadOnlyList<BitBlock> result;
+
+        if (path is null)
+        {
+            result = [.. blocks, atom];
+        }
+        else
+        {
+            var block = At(blocks, path);
+            replaces = KindOf(registry, block) != BitBlockKind.Atom && registry.ContainsKey(block.Type)
+                       && block.Text.Length == 0 && block.Children.Count == 0;
+            result = Replace(blocks, path, b => replaces ? [atom] : [b, atom]);
+        }
+
+        // The block after the atom, at its level: the one the caret can go on in.
+        var atomPath = PathOf(result, atom.Id)!;
+        var siblings = atomPath.Length == 1 ? result : At(result, atomPath.AsSpan(0, atomPath.Length - 1)).Children;
+        var next = atomPath[^1] + 1 < siblings.Count ? siblings[atomPath[^1] + 1] : null;
+
+        if (next is null || KindOf(registry, next) == BitBlockKind.Atom || registry.ContainsKey(next.Type) is false)
+        {
+            next = new BitBlock { Type = Paragraph };
+            var after = next;
+            result = Replace(result, atomPath, a => [a, after]);
+        }
+
+        return BitBlockEdit.None(result, replaces ? new(next.Id, 0) : null);
+    }
+
+    /// <summary>
     /// Reads an input rule's or a command's target, <c>type</c> or <c>type:argument</c>, into a type and its props:
     /// <c>heading:2</c>, <c>listItem:ordered</c>, <c>listItem:task</c>, <c>listItem:task-checked</c>,
     /// <c>code:csharp</c>. A type with no argument takes its default (a level-2 heading, a bullet item).

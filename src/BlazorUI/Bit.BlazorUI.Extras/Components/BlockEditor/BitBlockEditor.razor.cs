@@ -9,7 +9,8 @@ namespace Bit.BlazorUI;
 /// from JSON, HTML and Markdown. Each block's text is edited in place by the browser; the structure (Enter splits a
 /// block, Backspace joins two, Markdown shortcuts turn one into another type), the inline formatting (a toolbar over
 /// selected text, the shortcuts, links), whole blocks (selecting them, the block menu, nesting with Tab, moving with
-/// Alt+Shift and the arrows) and the undo history are the editor's.
+/// Alt+Shift and the arrows), the slash menu that inserts blocks, images (an address, an upload, a paste or a drop of a
+/// file) and the undo history are the editor's.
 /// </summary>
 /// <remarks>
 /// Blazor renders the blocks and the editor's script owns the text inside each one (BL-49 §5): an app's atom type is a
@@ -362,6 +363,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                 Show(doc);
                 _caret = null;
                 ForgetSelection();
+                CloseSlash();
+                CloseImagePanel(restoreFocus: false);
                 _needsSync = true;
 
                 var state = new BitBlockEditorHistoryState(_doc, null);
@@ -390,6 +393,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         }
 
         await FocusLinkInputAsync();
+        await FocusSlashAsync();
+        await FocusImagePanelAsync();
 
         if (firstRender is false && _needsSync is false) return;
 
@@ -590,6 +595,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         _doc = state.Document;
         _caret = state.Caret;
         ForgetSelection();
+        CloseSlash();
+        CloseImagePanel(restoreFocus: false);
         _needsSync = true;
 
         StateHasChanged();
@@ -598,6 +605,13 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
     private async Task PublishAsync()
     {
+        // What went wrong with an image is old news once the document changes again; typing, which renders nothing
+        // otherwise, renders it away.
+        if (_error is not null)
+        {
+            _error = null;
+            StateHasChanged();
+        }
         _internalValueChange = true;
         try
         {
