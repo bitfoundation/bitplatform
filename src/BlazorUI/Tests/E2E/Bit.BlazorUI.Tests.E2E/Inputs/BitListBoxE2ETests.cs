@@ -157,12 +157,20 @@ public class BitListBoxE2ETests : E2ETestBase
         await Options("lbx-single").Nth(1).ClickAsync();
         await Options("lbx-multi").Nth(0).ClickAsync();
 
-        // The name is read off the label the list points at, not computed by Playwright: in Firefox 159 a page where
-        // Playwright has computed this list's accessible name crashes once axe runs on it, in either order, while each
-        // alone runs fine (#15521). axe's own rules still fail a list with no accessible name.
-        var labelId = await Page.Locator("#lbx-single [role=listbox]").GetAttributeAsync("aria-labelledby");
-        Assert.IsFalse(string.IsNullOrEmpty(labelId), "The list is labelled by its label.");
-        await Expect(Page.Locator($"#{labelId}")).ToHaveTextAsync("Fruit");
+        var list = Page.Locator("#lbx-single [role=listbox]");
+        if (IsFirefox)
+        {
+            // In Firefox 159 a page where Playwright has computed this list's accessible name crashes once axe runs on
+            // it, in either order, while each alone runs fine (#15521). So there the name is read off the label the list
+            // points at, which has to be this list's own; axe's own rules still fail a list with no accessible name.
+            var labelIds = (await list.GetAttributeAsync("aria-labelledby"))?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+            Assert.AreEqual(1, labelIds.Length, "The list is labelled by its label alone.");
+            await Expect(Page.Locator("#lbx-single").Locator($"[id='{labelIds[0]}']")).ToHaveTextAsync("Fruit");
+        }
+        else
+        {
+            await Expect(list).ToHaveAccessibleNameAsync("Fruit");
+        }
 
         await AssertNoAxeViolationsAsync("#lbx-single");
         await AssertNoAxeViolationsAsync("#lbx-multi");
