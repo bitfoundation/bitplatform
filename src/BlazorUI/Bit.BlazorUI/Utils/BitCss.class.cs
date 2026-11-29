@@ -511,6 +511,12 @@ public static partial class BitCss
         /// render, and it is <c>!important</c>, so no display of a component, a rule or an inline style brings the
         /// element back in the other scheme.
         /// </summary>
+        /// <remarks>
+        /// A selector cannot ask for the nearest ancestor, so the scheme is found by counting alternating dark and
+        /// light themes: four of them are told apart, counted from the outermost dark one - which is the document
+        /// itself on a dark page (<c>html</c> dark &gt; light &gt; dark &gt; light is four) - and a deeper nesting reads
+        /// as the theme that many levels up.
+        /// </remarks>
         public static class ColorScheme
         {
             /// <summary>

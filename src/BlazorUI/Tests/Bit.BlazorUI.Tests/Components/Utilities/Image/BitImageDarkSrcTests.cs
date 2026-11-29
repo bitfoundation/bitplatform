@@ -163,6 +163,37 @@ public class BitImageDarkSrcTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitImageShouldReportThePairOnceWhenTheSecondImageArrivesWhileOnLoadRuns()
+    {
+        var loaded = 0;
+        var firstOnLoad = new TaskCompletionSource();
+
+        var component = RenderPair(parameters => parameters.Add(p => p.OnLoad, () =>
+        {
+            loaded++;
+            return loaded == 1 ? firstOnLoad.Task : Task.CompletedTask;
+        }));
+
+        // The light image claims the report before awaiting it, so the dark one arriving meanwhile is the second.
+        var lightLoad = Light(component).TriggerEventAsync("onload", new ProgressEventArgs());
+
+        await Dark(component).TriggerEventAsync("onload", new ProgressEventArgs());
+
+        firstOnLoad.SetResult();
+        await lightLoad;
+
+        Assert.AreEqual(1, loaded);
+        Assert.AreEqual(BitImageState.Loaded, component.Instance.LoadingState);
+        Assert.IsTrue(Light(component).ClassList.Contains("bit-img-vis"));
+        Assert.IsTrue(Dark(component).ClassList.Contains("bit-img-vis"));
+
+        // A new load of an image already there is reported as ever.
+        Dark(component).TriggerEvent("onload", new ProgressEventArgs());
+
+        Assert.AreEqual(2, loaded);
+    }
+
+    [TestMethod]
     public void BitImageShouldKeepThePlaceholderAndTheTemplateOfTheImageStillOnItsWay()
     {
         var component = RenderPair(parameters =>

@@ -71,7 +71,7 @@ public partial class BitImageDemo
             Name = "DarkSrc",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The src of the image shown in place of Src while the color scheme is dark: a second img the stylesheet picks by the nearest bit-theme (a name ending in dark is the dark scheme), so it is right in prerendered markup and follows every theme change. Every other parameter applies to both images; each loads, falls back to the FallbackSrc, fails and fades in on its own, while LoadingState is loaded once either has arrived and OnLoad is raised once for the pair. An eagerly loaded pair fetches both pictures where a lazy one fetches only the one on screen."
+            Description = "The src of the image shown in place of Src while the color scheme is dark: a second img the stylesheet picks by the nearest bit-theme (a name ending in dark is the dark scheme), so it is right in prerendered markup and follows every theme change (four alternating dark and light themes nested in one another are told apart, a dark document included). The Srcset and the Sources are the Src image's alone (the dark one has its DarkSrcset); every other parameter applies to both images; each loads, falls back to the FallbackSrc, fails and fades in on its own, while LoadingState is loaded once either has arrived and OnLoad is raised once for the pair. An eagerly loaded pair fetches both pictures where a lazy one fetches only the one on screen."
         },
         new()
         {

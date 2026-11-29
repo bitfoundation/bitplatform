@@ -1441,6 +1441,142 @@ public class BitImageTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitImageShouldKeepALoadedImageOfItsOwnSourceWhenTheFallbackSrcChanges()
+    {
+        var component = RenderComponent<BitImage>(parameters =>
+        {
+            parameters.Add(p => p.Src, "image.png");
+            parameters.Add(p => p.FallbackSrc, "fallback.png");
+        });
+
+        component.Find(".bit-img-img").TriggerEvent("onload", new ProgressEventArgs());
+        Assert.AreEqual(BitImageState.Loaded, component.Instance.LoadingState);
+
+        // The img element does not change, so no load event would ever take it out of the loading state again.
+        component.Render(parameters => parameters.Add(p => p.FallbackSrc, "another-fallback.png"));
+
+        Assert.AreEqual(BitImageState.Loaded, component.Instance.LoadingState);
+        Assert.AreEqual("image.png", component.Find(".bit-img-img").GetAttribute("src"));
+    }
+
+    [TestMethod]
+    public void BitImageShouldMoveAFailedOverImageToTheNewFallbackSrc()
+    {
+        var component = RenderComponent<BitImage>(parameters =>
+        {
+            parameters.Add(p => p.Src, "broken.png");
+            parameters.Add(p => p.Srcset, "broken-2x.png 2x");
+            parameters.Add(p => p.FallbackSrc, "fallback.png");
+        });
+
+        component.Find(".bit-img-img").TriggerEvent("onerror", new ErrorEventArgs());
+        component.Find(".bit-img-img").TriggerEvent("onerror", new ErrorEventArgs());
+        Assert.AreEqual(BitImageState.Error, component.Instance.LoadingState);
+
+        component.Render(parameters => parameters.Add(p => p.FallbackSrc, "another-fallback.png"));
+
+        // The failed source is not asked again: the img starts over on the new fallback, alone.
+        var img = component.Find(".bit-img-img");
+        Assert.AreEqual(BitImageState.Loading, component.Instance.LoadingState);
+        Assert.AreEqual("another-fallback.png", img.GetAttribute("src"));
+        Assert.IsFalse(img.HasAttribute("srcset"));
+
+        img.TriggerEvent("onerror", new ErrorEventArgs());
+        Assert.AreEqual(BitImageState.Error, component.Instance.LoadingState);
+    }
+
+    [TestMethod]
+    public void BitImageShouldOfferTheFallbackSrcAloneOnceASrcsetHasFailed()
+    {
+        var component = RenderComponent<BitImage>(parameters =>
+        {
+            parameters.Add(p => p.Src, "broken.png");
+            parameters.Add(p => p.Srcset, "broken-2x.png 2x");
+            parameters.Add(p => p.FallbackSrc, "fallback.png");
+        });
+
+        component.Find(".bit-img-img").TriggerEvent("onerror", new ErrorEventArgs());
+
+        var img = component.Find(".bit-img-img");
+        Assert.AreEqual("fallback.png", img.GetAttribute("src"));
+        Assert.IsFalse(img.HasAttribute("srcset"));
+
+        // Starting the img over brings the configured srcset back.
+        component.InvokeAsync(() => component.Instance.ReloadAsync()).Wait();
+
+        img = component.Find(".bit-img-img");
+        Assert.AreEqual("broken.png", img.GetAttribute("src"));
+        Assert.AreEqual("broken-2x.png 2x", img.GetAttribute("srcset"));
+    }
+
+    [TestMethod]
+    public void BitImageShouldTryTheFallbackSrcWhenAFailedSrcsetStoodAheadOfIt()
+    {
+        var component = RenderComponent<BitImage>(parameters =>
+        {
+            parameters.Add(p => p.Srcset, "broken-2x.png 2x");
+            parameters.Add(p => p.FallbackSrc, "fallback.png");
+        });
+
+        Assert.AreEqual("fallback.png", component.Find(".bit-img-img").GetAttribute("src"));
+
+        component.Find(".bit-img-img").TriggerEvent("onerror", new ErrorEventArgs());
+
+        var img = component.Find(".bit-img-img");
+        Assert.AreEqual(BitImageState.Loading, component.Instance.LoadingState);
+        Assert.AreEqual("fallback.png", img.GetAttribute("src"));
+        Assert.IsFalse(img.HasAttribute("srcset"));
+
+        img.TriggerEvent("onerror", new ErrorEventArgs());
+        Assert.AreEqual(BitImageState.Error, component.Instance.LoadingState);
+    }
+
+    [TestMethod]
+    public async Task BitImageShouldIgnoreAnErrorWhoseSourceChangedWhileOnErrorRan()
+    {
+        var onError = new TaskCompletionSource();
+
+        var component = RenderComponent<BitImage>(parameters =>
+        {
+            parameters.Add(p => p.Src, "broken.png");
+            parameters.Add(p => p.FallbackSrc, "fallback.png");
+            parameters.Add(p => p.OnError, () => onError.Task);
+        });
+
+        var error = component.Find(".bit-img-img").TriggerEventAsync("onerror", new ErrorEventArgs());
+
+        component.Render(parameters => parameters.Add(p => p.Src, "another.png"));
+
+        onError.SetResult();
+        await error;
+
+        Assert.AreEqual("another.png", component.Find(".bit-img-img").GetAttribute("src"));
+        Assert.AreEqual(BitImageState.Loading, component.Instance.LoadingState);
+    }
+
+    [TestMethod]
+    public async Task BitImageShouldIgnoreALoadWhoseSourceChangedWhileOnLoadRan()
+    {
+        var onLoad = new TaskCompletionSource();
+
+        var component = RenderComponent<BitImage>(parameters =>
+        {
+            parameters.Add(p => p.Src, "image.png");
+            parameters.Add(p => p.OnLoad, () => onLoad.Task);
+        });
+
+        var load = component.Find(".bit-img-img").TriggerEventAsync("onload", new ProgressEventArgs());
+
+        component.Render(parameters => parameters.Add(p => p.Src, "another.png"));
+
+        onLoad.SetResult();
+        await load;
+
+        Assert.AreEqual("another.png", component.Find(".bit-img-img").GetAttribute("src"));
+        Assert.AreEqual(BitImageState.Loading, component.Instance.LoadingState);
+    }
+
+    [TestMethod]
     public void BitImageShouldRespectPlaceholderSrc()
     {
         var component = RenderComponent<BitImage>(parameters =>

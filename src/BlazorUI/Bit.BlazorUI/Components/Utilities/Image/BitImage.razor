@@ -73,10 +73,12 @@
         @*  The alternative sources, which the browser walks in order and takes the first of that it is
             satisfied by. The picture is only a grouping element and lays nothing out itself - it is
             given display:contents - so the frame keeps sizing the img exactly as it does without it. *@
+        @*  An img that has failed over to the FallbackSrc is offered no source but that one: a source element
+            would be chosen ahead of it. The picture itself stays, so the img element is not replaced. *@
         <picture class="bit-img-pic">
             @foreach (var source in Sources!)
             {
-                if (source is null || source.Srcset.HasNoValue()) continue;
+                if (_light.FallbackApplied || source is null || source.Srcset.HasNoValue()) continue;
 
                 <source srcset="@source.Srcset"
                         media="@source.Media"

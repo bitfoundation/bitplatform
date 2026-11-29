@@ -348,7 +348,11 @@ public partial class BitImage : BitComponentBase
     /// theme. It is rendered as a second img beside the one of <see cref="Src"/>, and which of the two is on
     /// screen is decided in CSS, off the bit-theme attribute the theme script keeps current: the scheme is the
     /// one of the nearest element carrying it - the document's, or a scoped region's - and a theme whose name
-    /// ends in "dark" is the dark one, the rule every stylesheet of the library classifies a theme by. So a dark
+    /// ends in "dark" is the dark one, the rule every stylesheet of the library classifies a theme by. A selector
+    /// cannot ask for the nearest ancestor, so it counts alternating dark and light themes instead: four of them
+    /// are told apart, counted from the outermost dark one - which is the document itself on a dark page
+    /// (html dark &gt; light &gt; dark &gt; light is four) - and a deeper nesting reads as the theme that many levels
+    /// up. So a dark
     /// theme of an app's own is named that way ("acme-dark", not "midnight"), or it shows the image of
     /// <see cref="Src"/>. It is right in prerendered and statically rendered markup too, and it follows every
     /// change of the theme, the operating system's included, without a render. The img of the other scheme is
@@ -442,8 +446,7 @@ public partial class BitImage : BitComponentBase
     /// A fallback belongs to the page rather than to the network: something already cached or inlined
     /// as a data URI, since whatever kept the first image from arriving may well keep this one away too.
     /// </remarks>
-    [Parameter, CallOnSet(nameof(OnSetFallbackSrc))]
-    public string? FallbackSrc { get; set; }
+    [Parameter] public string? FallbackSrc { get; set; }
 
     /// <summary>
     /// Hints the browser at the priority this image is fetched with, relative to the other resources of the page.
@@ -847,25 +850,16 @@ public partial class BitImage : BitComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        // A FallbackSrc that arrived through the cascade was assigned without the OnSetSrc a parameter gets,
-        // so a change to it is noticed here instead: wherever the fallback is the source on screen - there is
-        // no Src of its own, or the Src has already failed over to it - a new one is a new image, with the
-        // same return to the loading state, and the same report of it, that a new FallbackSrc parameter has.
-        var expectedSrc = _light.FallbackApplied || Src.HasNoValue() ? FallbackSrc : Src;
-
-        if (string.Equals(_light.Src, expectedSrc, StringComparison.Ordinal) is false)
-        {
-            _light.SourceChanged = true;
-        }
+        // A change of the FallbackSrc - a parameter, or one that arrived through the cascade, assigned with no
+        // OnSet of its own - is noticed here, once every parameter is in: wherever the fallback is the source on
+        // screen - there is no Src of its own, or the Src has already failed over to it - a new one is a new image,
+        // with the return to the loading state, and the report of it, that a new source has. An img that never
+        // shows the fallback is left as it is (see ApplyFallbackChange).
+        ApplyFallbackChange(_light, Src);
 
         if (_hasDarkImage)
         {
-            var expectedDarkSrc = _dark.FallbackApplied || DarkSrc.HasNoValue() ? FallbackSrc : DarkSrc;
-
-            if (string.Equals(_dark.Src, expectedDarkSrc, StringComparison.Ordinal) is false)
-            {
-                _dark.SourceChanged = true;
-            }
+            ApplyFallbackChange(_dark, DarkSrc);
         }
         else
         {
@@ -974,15 +968,39 @@ public partial class BitImage : BitComponentBase
 
     // A change of the sources is only noted while the parameters are being assigned, and taken in once they all are
     // (see ApplySourceChanges): the source an img renders depends on the FallbackSrc, which may not have been assigned
-    // yet. The fallback is a source of both.
+    // yet. A new FallbackSrc is no change of the sources of an img that does not show it (see ApplyFallbackChange).
     private void OnSetSrc() => _light.SourceChanged = true;
 
     private void OnSetDarkSrc() => _dark.SourceChanged = true;
 
-    private void OnSetFallbackSrc()
+    /// <summary>
+    /// Renews an img whose source on screen is the <see cref="FallbackSrc"/> - it has no source of its own, or its
+    /// own has failed over to the fallback - once the fallback is another one, whether it came as a parameter or
+    /// through the cascade. An img that shows its own source is left as it is: its img element does not change, so
+    /// no load event would ever take it out of the loading state again.
+    /// </summary>
+    /// <remarks>
+    /// One that had failed over is started on the new fallback and stays on it alone (see
+    /// <see cref="HandleOnErrorAsync"/>), rather than asking its failed source again; with no fallback left it starts
+    /// over on its own source.
+    /// </remarks>
+    private void ApplyFallbackChange(SchemeImage image, string? ownSrc)
     {
-        _light.SourceChanged = true;
-        _dark.SourceChanged = true;
+        // A change of its own sources starts the img over anyway (see ApplySourceChanges).
+        if (image.SourceChanged) return;
+
+        var expectedSrc = image.FallbackApplied || ownSrc.HasNoValue() ? FallbackSrc : ownSrc;
+
+        if (string.Equals(image.Src, expectedSrc, StringComparison.Ordinal)) return;
+
+        if (image.FallbackApplied && FallbackSrc.HasValue())
+        {
+            RenewImage(image, FallbackSrc);
+            image.FallbackApplied = true;
+            return;
+        }
+
+        image.SourceChanged = true;
     }
 
     /// <summary>
@@ -1290,7 +1308,14 @@ public partial class BitImage : BitComponentBase
         // Last, in the order a browser reads them in: the sizes the srcset is chosen against, the srcset,
         // and the src. A parameter wins over what the page put in ImageAttributes, as everywhere above.
         SetOrKeep(attributes, "sizes", Sizes, splattedSizes);
-        SetOrKeep(attributes, "srcset", dark ? DarkSrcset : Srcset, splattedSrcset);
+
+        // An img that has failed over to the FallbackSrc offers the browser that one source alone: a srcset beside
+        // it would be chosen from ahead of the src, and the fallback never shown. Renewing the img brings it back.
+        if ((dark ? _dark : _light).FallbackApplied is false)
+        {
+            SetOrKeep(attributes, "srcset", dark ? DarkSrcset : Srcset, splattedSrcset);
+        }
+
         SetOrKeep(attributes, "src", dark ? _dark.Src : _light.Src, splattedSrc);
 
         return attributes;
@@ -1505,17 +1530,25 @@ public partial class BitImage : BitComponentBase
 
     private async Task HandleOnErrorAsync(bool dark)
     {
+        var image = dark ? _dark : _light;
+
+        // The callback may well start the img over (new parameters, a reload), and the error is then about a
+        // source that is no longer the one there.
+        var version = image.Version;
+
         await OnError.InvokeAsync();
 
-        var image = dark ? _dark : _light;
+        if (image.Version != version) return;
 
         // The fallback is another image being fetched rather than the end of this one, so the img stays
         // at loading and only its source changes. It is tried once: a fallback that fails as well would
         // otherwise be asked for again by its own error, forever. Each img of a DarkSrc falls back on its
-        // own, and the one that has not failed is left as it is.
+        // own, and the one that has not failed is left as it is. An img that was choosing from a srcset or
+        // the Sources is tried on the fallback alone even where its src already is the fallback, since what
+        // failed was the candidate chosen ahead of it (see GetImageAttributes).
         if (image.FallbackApplied is false &&
             FallbackSrc.HasValue() &&
-            string.Equals(FallbackSrc, image.Src, StringComparison.Ordinal) is false)
+            (string.Equals(FallbackSrc, image.Src, StringComparison.Ordinal) is false || HasSourceCandidates(dark)))
         {
             image.FallbackApplied = true;
             image.Src = FallbackSrc;
@@ -1532,6 +1565,12 @@ public partial class BitImage : BitComponentBase
 
         await SetImageStateAsync(image, BitImageState.Error);
     }
+
+    // Whether the browser chooses the img's picture from candidates ahead of its src: a srcset, or for the img of
+    // Src the source elements of its picture.
+    private bool HasSourceCandidates(bool dark) => dark
+        ? DarkSrcset.HasValue()
+        : Srcset.HasValue() || GetImageAttribute("srcset").HasValue() || _hasSources;
 
     // The placeholder of an image that fades in is laid over it, fading out, and would otherwise stay there
     // at no opacity - with its blur and its scale still on it - for as long as the component lives, so it
@@ -1616,12 +1655,31 @@ public partial class BitImage : BitComponentBase
         var image = dark ? _dark : _light;
         var other = dark ? _light : _dark;
 
-        var isSecondArrival = _hasDarkImage && image.State is not BitImageState.Loaded && other.State is BitImageState.Loaded;
+        var version = image.Version;
+        var isArrival = image.State is not BitImageState.Loaded;
+
+        // The other img is reporting its own arrival while its OnLoad is still running, before its state moves on.
+        var isSecondArrival = _hasDarkImage && isArrival && (other.State is BitImageState.Loaded || other.ReportingArrival);
 
         if (isSecondArrival is false)
         {
-            await OnLoad.InvokeAsync();
+            // The arrival claims the report of the pair before awaiting it, so the other img arriving meanwhile
+            // does not take itself for the first. A new load of an img already there claims nothing.
+            image.ReportingArrival = isArrival;
+
+            try
+            {
+                await OnLoad.InvokeAsync();
+            }
+            finally
+            {
+                image.ReportingArrival = false;
+            }
         }
+
+        // The callback may well start the img over (new parameters, a reload), and the load is then about a source
+        // that is no longer the one there.
+        if (image.Version != version) return;
 
         await SetImageStateAsync(image, BitImageState.Loaded);
     }
@@ -1739,6 +1797,12 @@ public partial class BitImage : BitComponentBase
         /// cross-fade with.
         /// </summary>
         public bool ArrivedOnScreen;
+
+        /// <summary>
+        /// Whether the img is reporting its arrival through <see cref="OnLoad"/> - raised once for the pair of a
+        /// <see cref="DarkSrc"/> - and its state has not moved to loaded yet (see <see cref="HandleOnLoadAsync"/>).
+        /// </summary>
+        public bool ReportingArrival;
 
         /// <summary>
         /// Whether the fade of the image has played since it arrived, which takes the fade off it (see
