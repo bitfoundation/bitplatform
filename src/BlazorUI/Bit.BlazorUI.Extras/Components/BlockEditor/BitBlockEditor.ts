@@ -43,12 +43,20 @@
         frame: number;
         // A mark an inline Markdown shortcut just made: the next character typed goes after it, not into it.
         leaveMark: Element | null;
+        // The no-break space the editor itself just wrote behind a mark (typeMarked): the one settleSpace may turn back
+        // into an ordinary space once a word follows it. A no-break space the author wrote is never touched.
+        typedSpace: { node: Text, offset: number } | null;
+        // Keeps the inline toolbar and the link panel inside the root as Blazor places and re-places them.
+        placer: MutationObserver | null;
     }
 
     interface BlockEditorSaved {
         id: string;
         start: number;
         end: number;
+        // The selection itself, a live range the DOM keeps up to date: put back as it was while it still covers the same
+        // text, so a caret right behind a mark stays outside it, which the text offsets cannot tell apart.
+        range: Range;
     }
 
     interface BlockEditorPending {
@@ -112,7 +120,9 @@
                 saved: null,
                 shown: '',
                 frame: 0,
-                leaveMark: null
+                leaveMark: null,
+                typedSpace: null,
+                placer: null
             };
 
             const on = (type: string, handler: (e: any) => void) => {
@@ -129,14 +139,26 @@
             onRoot('keydown', (e: KeyboardEvent) => BlockEditor.onToolbarKeyDown(doc, state, e));
             onRoot('focusout', (e: FocusEvent) => {
                 const to = e.relatedTarget as Node | null;
-                if (to && state.root.contains(to)) return;
+                const fromPanel = !!(e.target as Element | null)?.closest?.('.bit-bke-lnk');
+
+                // The focus going from the link panel into the text (a click in another block, say) dismisses it too: the
+                // panel acts on the selection it was opened for, which the text would otherwise replace.
+                if (to && state.root.contains(to) && !(fromPanel && doc.contains(to))) return;
 
                 // The focus left the editor from the link panel, which goes with it. Its buttons keep the focus where it
                 // is when pressed (WebKit focuses no button it clicks), so a press on one never reads as leaving.
-                if ((e.target as Element | null)?.closest?.('.bit-bke-lnk')) Utils.notifyDotNet(state.dotnet, 'OnLinkDismissed');
+                if (fromPanel) Utils.notifyDotNet(state.dotnet, 'OnLinkDismissed');
                 BlockEditor.scheduleSelection(doc, state);
             });
             document.addEventListener('selectionchange', state.onSelection);
+
+            // Blazor writes where the toolbar and the link panel go; their rendered width decides whether that still fits.
+            if (typeof MutationObserver !== 'undefined') {
+                const placer = new MutationObserver(() => BlockEditor.placePopups(state));
+                placer.observe(state.root, { childList: true });
+                state.placer = placer;
+                BlockEditor.placePopups(state);
+            }
 
             on('beforeinput', (e: InputEvent) => BlockEditor.onBeforeInput(doc, state, e));
             on('input', (e: InputEvent) => BlockEditor.onInput(doc, state, e));
@@ -242,9 +264,20 @@
             if (!host) return null;
 
             host.focus({ preventScroll: true });
+            const own = !!saved && saved.id === BlockEditor.id(host);
+
+            // The selection as it was, while it is still in the host over the same text; the offsets otherwise.
+            const live = own ? saved!.range : null;
+            if (live && host.contains(live.startContainer) && host.contains(live.endContainer)
+                && BlockEditor.offsetOf(host, live.startContainer, live.startOffset) === saved!.start
+                && BlockEditor.offsetOf(host, live.endContainer, live.endOffset) === saved!.end) {
+                BlockEditor.select(live.cloneRange());
+                return host;
+            }
+
             const length = BlockEditor.plain(host).length;
-            const start = saved && saved.id === BlockEditor.id(host) ? Math.min(saved.start, length) : length;
-            const end = saved && saved.id === BlockEditor.id(host) ? Math.min(saved.end, length) : length;
+            const start = own ? Math.min(saved!.start, length) : length;
+            const end = own ? Math.min(saved!.end, length) : length;
             BlockEditor.select(BlockEditor.rangeBetween(host, start, end));
             return host;
         }
@@ -256,6 +289,7 @@
             state.listeners.forEach(([type, handler]) => doc.removeEventListener(type, handler));
             state.rootListeners.forEach(([type, handler]) => state.root.removeEventListener(type, handler));
             document.removeEventListener('selectionchange', state.onSelection);
+            state.placer?.disconnect();
             cancelAnimationFrame(state.frame);
             state.timers.forEach(timer => clearTimeout(timer));
             state.timers.clear();
@@ -365,9 +399,13 @@
 
         // What follows an input in a host: a Markdown shortcut it completes, else the text reported as typing.
         private static typed(state: BlockEditorState, host: HTMLElement, inputType: string, data: string | null) {
+            // Only the input right after the editor wrote a no-break space can settle it.
+            const space = state.typedSpace;
+            state.typedSpace = null;
+
             if (inputType === 'insertText' && data && (BlockEditor.rule(state, host, data) || BlockEditor.inlineRule(state, host, data))) return;
 
-            if (inputType === 'insertText' && data && /\S$/.test(data)) BlockEditor.settleSpace(host, data.length);
+            if (inputType === 'insertText' && data && /\S$/.test(data) && space) BlockEditor.settleSpace(host, data.length, space);
 
             const kind = BlockEditor.kindOf(inputType);
             const closes = kind === 'other'
@@ -817,6 +855,16 @@
                 return true;
             }
 
+            if (range.collapsed) {
+                // At a caret, unlink takes the link the caret is in, as the toolbar and the panel read it (linkOf): never
+                // the one the caret is right behind.
+                if (command === 'unlink' && BlockEditor.linkOf(host, range) === null) return false;
+
+                // A link typed at a caret in inline code would go into the code, which holds no link (BL-49 §3).
+                if (command === 'link' && BlockEditor.linkOf(host, range) === null
+                    && BitRichTextEditorMarks.markOf(host, range.startContainer, 'inlineCode')) return false;
+            }
+
             BlockEditor.commitBefore(state, host, 'other');
             state.leaveMark = null;
 
@@ -833,7 +881,11 @@
 
             if (!next) return false;
 
-            BlockEditor.clearInsideCode(host);
+            // Clearing the marks inside code can take away the element the range covers, which would collapse it: the
+            // selection then goes back over the same text.
+            const start = BlockEditor.offsetOf(host, next.startContainer, next.startOffset);
+            const end = BlockEditor.offsetOf(host, next.endContainer, next.endOffset);
+            if (BlockEditor.clearInsideCode(host)) next = BlockEditor.rangeBetween(host, start, end);
             BlockEditor.select(next);
             BlockEditor.tidy(host);
             BlockEditor.report(state, host, true);
@@ -864,10 +916,16 @@
         }
 
         // The model keeps no mark inside inline code (BL-49 §3), so none is left there to show what the model does not hold.
-        private static clearInsideCode(host: HTMLElement) {
+        // Returns whether it took any away.
+        private static clearInsideCode(host: HTMLElement): boolean {
+            let cleared = false;
             host.querySelectorAll('code *').forEach(el => {
-                if (el.nodeName !== 'BR' && el.isConnected) el.replaceWith(...Array.from(el.childNodes));
+                if (el.nodeName !== 'BR' && el.isConnected) {
+                    el.replaceWith(...Array.from(el.childNodes));
+                    cleared = true;
+                }
             });
+            return cleared;
         }
 
         // Ctrl+K: .NET opens the link panel, with the address of the link the selection is in, and where to show it.
@@ -907,18 +965,26 @@
             if (caret) BlockEditor.select(caret);
             BlockEditor.tidy(host);
             BlockEditor.typed(state, host, 'insertText', e.data);
+
+            // The space just written is a no-break one in a text of its own, which the browser never settles itself.
+            if (e.data === ' ' && caret && caret.startContainer.nodeType === Node.TEXT_NODE && caret.startOffset > 0
+                && caret.startContainer.isConnected) {
+                state.typedSpace = { node: caret.startContainer as Text, offset: caret.startOffset - 1 };
+            }
             return true;
         }
 
         // A space typed at the end of a text is written as a no-break one, so it shows (the browser's, and typeMarked's).
         // Once a word follows it, it is an ordinary space between two words again - the browser does that only within
-        // one text node, and not for the one typed behind a mark.
-        private static settleSpace(host: HTMLElement, typed: number) {
+        // one text node, and not for the one typeMarked wrote (space), which is the only one settled here: a no-break
+        // space the author wrote (10 kg) stays one whatever is typed after it.
+        private static settleSpace(host: HTMLElement, typed: number, space: { node: Text, offset: number }) {
             const range = BlockEditor.range(host);
-            if (!range || !range.collapsed || range.startContainer.nodeType !== Node.TEXT_NODE) return;
+            if (!range || !range.collapsed || range.startContainer !== space.node) return;
 
             const node = range.startContainer as Text;
             const at = range.startOffset - typed - 1;
+            if (at !== space.offset) return;
             if (at < 0 || node.data[at] !== ' ') return;
 
             const probe = document.createRange();
@@ -940,6 +1006,15 @@
             after.setStart(range.startContainer, range.startOffset);
             after.setEnd(el, el.childNodes.length);
             return after.toString().length === 0;
+        }
+
+        // Whether nothing with text, and no line break or image, comes after a node inside an element.
+        private static endsWith(el: Element, node: Node): boolean {
+            const after = document.createRange();
+            after.setStartAfter(node);
+            after.setEnd(el, el.childNodes.length);
+            const fragment = after.cloneContents();
+            return (fragment.textContent || '').length === 0 && fragment.querySelector('br,img') === null;
         }
 
         // An inline Markdown shortcut the character just typed completes: **bold**, __bold__, *italic*, _italic_,
@@ -969,13 +1044,17 @@
                 BitRichTextEditorMarks.apply(host, over, rule.mark, true);
                 BlockEditor.clearInsideCode(host);
 
-                // The mark is finished: what is typed next goes after it (typeMarked).
-                const mark = BitRichTextEditorMarks.markOf(host, run, rule.mark) || run.parentElement!;
+                // The mark is finished: what is typed next goes after it (typeMarked) - when the run ends where the mark
+                // does. A run inside a mark that was already there, with more of it after the run, keeps the caret right
+                // after the run, in that mark.
+                const mark = BitRichTextEditorMarks.markOf(host, run, rule.mark);
                 const caret = document.createRange();
-                caret.setStartAfter(mark);
+                const atEdge = !!mark && run.isConnected && BlockEditor.endsWith(mark, run);
+                if (atEdge) caret.setStartAfter(mark!);
+                else caret.setStart(run, run.length);
                 caret.collapse(true);
                 BlockEditor.select(caret);
-                state.leaveMark = mark;
+                state.leaveMark = atEdge ? mark : null;
 
                 BlockEditor.tidy(host);
                 BlockEditor.report(state, host, true);
@@ -1014,7 +1093,8 @@
             let href: string | null = null;
             let box = { top: 0, left: 0, bottom: 0 };
             if (visible) {
-                marks = BlockEditor.MARKS.filter(m => BitRichTextEditorPendingMarks.isActive(host!, range!, m)).join(',');
+                // A selection, so nothing is pending at a caret: the marks are the markup's, its text read once for all.
+                marks = BitRichTextEditorMarks.activeOf(host!, range!, BlockEditor.MARKS).join(',');
                 href = BlockEditor.linkOf(host!, range!);
                 box = BlockEditor.box(state, range!);
             }
@@ -1050,8 +1130,30 @@
             state.saved = {
                 id: BlockEditor.id(host),
                 start: BlockEditor.offsetOf(host, range.startContainer, range.startOffset),
-                end: BlockEditor.offsetOf(host, range.endContainer, range.endOffset)
+                end: BlockEditor.offsetOf(host, range.endContainer, range.endOffset),
+                range: range.cloneRange()
             };
+        }
+
+        // Keeps the toolbar and the link panel inside the root: Blazor puts each at the start of the selection, and one
+        // that would then run past the root's end edge is moved back by what it overhangs, by its rendered width, never
+        // past the start edge. Blazor writes a style that changed, so each is watched for it.
+        private static placePopups(state: BlockEditorState) {
+            const width = state.root.clientWidth;
+            for (const popup of Array.from(state.root.children) as HTMLElement[]) {
+                if (!popup.matches('.bit-bke-tbr, .bit-bke-lnk')) continue;
+
+                if (!(popup as any)._bkePlaced) {
+                    (popup as any)._bkePlaced = true;
+                    state.placer?.observe(popup, { attributes: true, attributeFilter: ['style'] });
+                }
+
+                const left = parseFloat(popup.style.left);
+                if (isNaN(left)) continue;
+
+                const fitted = Math.max(0, Math.min(left, width - popup.offsetWidth));
+                if (fitted !== left) popup.style.left = `${fitted}px`;
+            }
         }
 
         private static toolbarButtons(state: BlockEditorState): HTMLElement[] {

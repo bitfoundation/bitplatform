@@ -154,6 +154,9 @@ public partial class BitRichTextEditor
 
     internal static bool IsAcceptableLinkUrl(string url)
     {
+        // A browser strips ASCII tabs and line breaks out of a URL before reading it, so "java\tscript:" and "/\t/host"
+        // would pass the prefix checks below and still be read as a script or an external address.
+        if (url.AsSpan().IndexOfAny('\t', '\n', '\r') >= 0) return false;
         // Allow absolute http(s)/mailto/tel and site-relative URLs; reject script vectors.
         if (url.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase)) return false;
         // Protocol-relative URLs (//example.com) are external; require an explicit scheme.

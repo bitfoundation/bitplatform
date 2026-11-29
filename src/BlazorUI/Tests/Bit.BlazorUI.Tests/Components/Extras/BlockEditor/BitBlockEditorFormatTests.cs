@@ -187,6 +187,7 @@ public class BitBlockEditorFormatTests : BunitTestContext
     }
 
     [TestMethod, DataRow("javascript:alert(1)"), DataRow("//evil.example"), DataRow("word"), DataRow("   ")]
+    [DataRow("java\tscript:alert(1)"), DataRow("/\t/evil.example"), DataRow("/\n/evil.example"), DataRow("https://ex\rample.com")]
     public async Task CreateLinkShouldRefuseAnAddressTheEditorWouldNotKeep(string typed)
     {
         var component = Render();

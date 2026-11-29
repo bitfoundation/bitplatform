@@ -80,6 +80,14 @@
             return texts.length > 0 && texts.every(t => !!BitRichTextEditorMarks.markOf(root, t, mark));
         }
 
+        // The marks of a list that are on where the range is, as isActive judges each one, with the range's text read once
+        // for them all.
+        public static activeOf(root: Node, range: Range, marks: BitRichTextEditorMark[]): BitRichTextEditorMark[] {
+            if (range.collapsed) return marks.filter(m => BitRichTextEditorMarks.isActive(root, range, m));
+            const texts = BitRichTextEditorMarks.counted(BitRichTextEditorMarks.textsIn(root, range).map(t => t.node));
+            return texts.length > 0 ? marks.filter(m => texts.every(t => !!BitRichTextEditorMarks.markOf(root, t, m))) : [];
+        }
+
         // Adds the mark to the selection, or takes it off where every text of it already has it. Returns the range
         // the selection should then cover, or null when nothing changed.
         public static toggle(root: Node, range: Range, mark: BitRichTextEditorMark): Range | null {
