@@ -1,10 +1,11 @@
 ﻿namespace BitBlazorUI {
     // bit-trim: on-demand
-    // The inline marks of BitRichTextEditor (BitRichTextEditor.ts): bold, italic, underline, strikethrough, subscript,
-    // superscript and inline code, and clearing them. They used to be document.execCommand's, which writes other markup
-    // in every engine for anything past a plain selection; here they are DOM edits of the editor's own, so the same
-    // command leaves the same markup in Blink, Gecko and WebKit. Everything works on a root element and a Range and
-    // keeps no state: the editor script owns the selection, the history and the marks pending at a caret.
+    // The inline marks of BitRichTextEditor (BitRichTextEditor.ts) and BitBlockEditor: bold, italic, underline,
+    // strikethrough, subscript, superscript, inline code and highlight (the BlockEditor's <mark>), and clearing them.
+    // They used to be document.execCommand's, which writes other markup in every engine for anything past a plain
+    // selection; here they are DOM edits of the editor's own, so the same command leaves the same markup in Blink, Gecko
+    // and WebKit. Everything works on a root element and a Range and keeps no state: the editor script owns the
+    // selection, the history and the marks pending at a caret.
     //
     // A mark is read in every spelling it has (b and strong are both bold), and written in the one the toolbar has
     // always written (b, i, u, strike, sub, sup, code), so content saved by an earlier version keeps its markup. The
@@ -12,18 +13,18 @@
     // link is one anchor per block around what it links.
 
     export type BitRichTextEditorMark =
-        'bold' | 'italic' | 'underline' | 'strikeThrough' | 'subscript' | 'superscript' | 'inlineCode';
+        'bold' | 'italic' | 'underline' | 'strikeThrough' | 'subscript' | 'superscript' | 'inlineCode' | 'highlight';
 
     export class BitRichTextEditorMarks {
         // The tag each mark writes.
         public static readonly WRITES: { [mark: string]: string } = {
-            bold: 'b', italic: 'i', underline: 'u', strikeThrough: 'strike', subscript: 'sub', superscript: 'sup', inlineCode: 'code',
+            bold: 'b', italic: 'i', underline: 'u', strikeThrough: 'strike', subscript: 'sub', superscript: 'sup', inlineCode: 'code', highlight: 'mark',
         };
 
         // Every tag that already counts as the mark.
         public static readonly READS: { [mark: string]: string[] } = {
             bold: ['B', 'STRONG'], italic: ['I', 'EM'], underline: ['U'], strikeThrough: ['S', 'STRIKE', 'DEL'],
-            subscript: ['SUB'], superscript: ['SUP'], inlineCode: ['CODE'],
+            subscript: ['SUB'], superscript: ['SUP'], inlineCode: ['CODE'], highlight: ['MARK'],
         };
 
         // A mark that cannot hold together with another: text is either lowered or raised.
@@ -45,13 +46,15 @@
         }
 
         // The nearest element between node and root that is the mark, or null. Inline code is never the code of a code
-        // block (a <code> in a <pre>), and nothing inside a code block is inline code.
+        // block (a <code> in a <pre>), and nothing inside a code block is inline code. A find highlight (the
+        // RichTextEditor's <mark class="bit-rte-find">) is never the highlight mark.
         public static markOf(root: Node, node: Node, mark: BitRichTextEditorMark): HTMLElement | null {
             const tags = BitRichTextEditorMarks.READS[mark];
             for (let n: Node | null = node.nodeType === 1 ? node : node.parentNode; n && n !== root; n = n.parentNode) {
                 if (n.nodeType !== 1) continue;
                 if (mark === 'inlineCode' && n.nodeName === 'PRE') return null;
                 if (tags.includes(n.nodeName)) {
+                    if (mark === 'highlight' && (n as Element).classList.contains('bit-rte-find')) continue;
                     if (mark === 'inlineCode' && n.parentNode && n.parentNode.nodeName === 'PRE') return null;
                     return n as HTMLElement;
                 }

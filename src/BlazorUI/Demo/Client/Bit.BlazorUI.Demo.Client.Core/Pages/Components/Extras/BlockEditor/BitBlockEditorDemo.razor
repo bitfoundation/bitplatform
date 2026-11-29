@@ -31,8 +31,8 @@
         <BitText>
             The text of a block holds the formatting Markdown can express: bold, italic, strikethrough, inline code,
             links, subscript, superscript, highlight and underline. It is sanitized on every way in, so a document built
-            in code or read from HTML never renders more than that. The inline toolbar, the block menu, block selection,
-            nesting with Tab, the slash menu and images arrive in the next releases of this component.
+            in code or read from HTML never renders more than that. The block menu, block selection, nesting with Tab, the
+            slash menu and images arrive in the next releases of this component.
         </BitText>
     </NotesTemplate>
     <Examples>
@@ -98,7 +98,30 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Custom blocks" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+        <DemoExample Title="Inline formatting" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                Select text to show the inline toolbar: bold, italic, underline, strikethrough, inline code, highlight,
+                subscript, superscript, a link and clearing the formatting. Alt+F10 moves to it, the arrow keys along it, and
+                Escape back to the text. The shortcuts are Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Shift+X, Ctrl+E, Ctrl+K for a link,
+                Ctrl+Shift+K to unlink and Ctrl+\ to clear; pressed at a caret, a mark is set for what you type next.
+                Markdown works inline too: <b>**bold**</b>, <b>_italic_</b>, <b>~~strike~~</b> and <b>`code`</b> become
+                marks as you type the closing delimiter. <b>ExecuteCommandAsync</b> runs the same commands, and
+                <b>CreateLink</b> takes the address (one typed without its scheme is taken as https).
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton OnClick="() => formatEditor.ExecuteCommandAsync(BitBlockEditorCommand.Bold)" Variant="BitVariant.Outline">Bold</BitButton>
+                    <BitButton OnClick="() => formatEditor.ExecuteCommandAsync(BitBlockEditorCommand.Highlight)" Variant="BitVariant.Outline">Highlight</BitButton>
+                    <BitButton OnClick="@(() => formatEditor.ExecuteCommandAsync(BitBlockEditorCommand.CreateLink, "bitplatform.dev"))" Variant="BitVariant.Outline">Link to bitplatform.dev</BitButton>
+                    <BitButton OnClick="() => formatEditor.ExecuteCommandAsync(BitBlockEditorCommand.RemoveFormat)" Variant="BitVariant.Outline">Clear formatting</BitButton>
+                </div>
+                <BitBlockEditor @ref="formatEditor" @bind-Value="formatDocument" />
+                <pre class="output">@formatDocument?.ToMarkdown()</pre>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Custom blocks" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
             <div>
                 <b>BlockTypes</b> adds types of your own. An <b>Atom</b> type is a Blazor view (<b>View</b>), handed the block
                 and a <b>BitBlockContext</b> whose <b>UpdateAsync</b> changes it as one step of the history. Its props are
@@ -111,7 +134,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="ReadOnly & Disabled" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+        <DemoExample Title="ReadOnly & Disabled" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
                 A <b>ReadOnly</b> editor shows the document without letting it be changed, and a <b>Disabled</b> one is
                 unavailable altogether.
@@ -123,7 +146,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
             <div>
                 <b>Style</b> and <b>Class</b> reach the root, and <b>Styles</b> and <b>Classes</b> its parts. The public
                 <b>--bit-BlockEditor-*</b> variables restyle it from :root, an ancestor or Style.
@@ -137,7 +160,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="RTL" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
             <div>Use BitBlockEditor in right-to-left (RTL).</div>
             <br />
             <div dir="rtl" class="example-content">

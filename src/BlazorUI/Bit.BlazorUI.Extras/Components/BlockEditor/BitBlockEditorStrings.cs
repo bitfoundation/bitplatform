@@ -56,4 +56,52 @@ public class BitBlockEditorStrings
 
     /// <summary>What is announced when a block turns into another type, with the type it is now ({0}).</summary>
     public string TurnedInto { get; set; } = "Turned into {0}";
+
+    /// <summary>The name of the toolbar shown over selected text.</summary>
+    public string TextFormatting { get; set; } = "Text formatting";
+
+    /// <summary>The toolbar button that makes text bold.</summary>
+    public string Bold { get; set; } = "Bold";
+
+    /// <summary>The toolbar button that makes text italic.</summary>
+    public string Italic { get; set; } = "Italic";
+
+    /// <summary>The toolbar button that underlines text.</summary>
+    public string Underline { get; set; } = "Underline";
+
+    /// <summary>The toolbar button that strikes text through.</summary>
+    public string StrikeThrough { get; set; } = "Strikethrough";
+
+    /// <summary>The toolbar button that makes text inline code.</summary>
+    public string InlineCode { get; set; } = "Inline code";
+
+    /// <summary>The toolbar button that highlights text.</summary>
+    public string Highlight { get; set; } = "Highlight";
+
+    /// <summary>The toolbar button that lowers text.</summary>
+    public string Subscript { get; set; } = "Subscript";
+
+    /// <summary>The toolbar button that raises text.</summary>
+    public string Superscript { get; set; } = "Superscript";
+
+    /// <summary>The toolbar button that links text, and the name of the panel it opens.</summary>
+    public string Link { get; set; } = "Link";
+
+    /// <summary>The toolbar button that takes every mark off text.</summary>
+    public string ClearFormatting { get; set; } = "Clear formatting";
+
+    /// <summary>The field of the link panel that takes the address.</summary>
+    public string LinkAddress { get; set; } = "Link address";
+
+    /// <summary>What the link panel says of an address the editor would not keep.</summary>
+    public string LinkInvalid { get; set; } = "Enter a web, email or phone address.";
+
+    /// <summary>The link panel's button that links the text.</summary>
+    public string ApplyLink { get; set; } = "Apply";
+
+    /// <summary>The link panel's button that takes the link off.</summary>
+    public string RemoveLink { get; set; } = "Remove link";
+
+    /// <summary>The link panel's button that closes it without a change.</summary>
+    public string Cancel { get; set; } = "Cancel";
 }

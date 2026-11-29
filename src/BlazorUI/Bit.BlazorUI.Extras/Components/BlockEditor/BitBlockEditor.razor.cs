@@ -7,7 +7,8 @@ namespace Bit.BlazorUI;
 /// BitBlockEditor edits a document of typed blocks - paragraphs, headings, list items, quotes, code, dividers, images and
 /// an app's own types - bound to a <see cref="BitBlockDocument"/> the app can read, build and store, and convert to and
 /// from JSON, HTML and Markdown. Each block's text is edited in place by the browser; the structure (Enter splits a
-/// block, Backspace joins two, Markdown shortcuts turn one into another type) and the undo history are the editor's.
+/// block, Backspace joins two, Markdown shortcuts turn one into another type), the inline formatting (a toolbar over
+/// selected text, the shortcuts, links) and the undo history are the editor's.
 /// </summary>
 /// <remarks>
 /// Blazor renders the blocks and the editor's script owns the text inside each one (BL-49 §5): an app's atom type is a
@@ -134,7 +135,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     /// </summary>
     /// <param name="command">The command.</param>
     /// <param name="value">What the command takes: the type for <see cref="BitBlockEditorCommand.TurnInto"/> and
-    /// <see cref="BitBlockEditorCommand.InsertBlock"/>.</param>
+    /// <see cref="BitBlockEditorCommand.InsertBlock"/>, the address for <see cref="BitBlockEditorCommand.CreateLink"/>.</param>
     public async Task ExecuteCommandAsync(BitBlockEditorCommand command, string? value = null)
     {
         if (IsRendered is false || IsDisposing || Editable is false) return;
@@ -149,6 +150,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                 await RedoAsync();
                 return;
         }
+
+        if (await ExecuteFormatAsync(command, value)) return;
 
         var epoch = _epoch;
         var (id, offset, html) = await ReadCaretAsync();
@@ -377,6 +380,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
             _dotnetObj = DotNetObjectReference.Create(this);
             await _js.BitBlockEditorSetup(_docRef, _dotnetObj);
         }
+
+        await FocusLinkInputAsync();
 
         if (firstRender is false && _needsSync is false) return;
 
@@ -646,7 +651,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     {
         if (_seeds.TryGetValue(block.Id, out var seed)) return seed;
 
-        seed = new(kind == BitBlockKind.Text ? block.Text : BitBlockInline.Encode(block.Text));
+        seed = new(kind == BitBlockKind.Text ? HostText(block, kind) : BitBlockInline.Encode(block.Text));
         _seeds[block.Id] = seed;
         return seed;
     }

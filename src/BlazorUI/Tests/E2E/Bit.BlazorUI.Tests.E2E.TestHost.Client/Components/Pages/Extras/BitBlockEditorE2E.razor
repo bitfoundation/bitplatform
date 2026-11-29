@@ -28,6 +28,15 @@
     <pre id="bke-cmd-md">@_commandsDocument?.ToMarkdown()</pre>
 </E2ESection>
 
+<E2ESection Id="format" Title="Inline formatting">
+    <div>
+        <BitButton Id="bke-fmt-bold" OnClick="() => _format.ExecuteCommandAsync(BitBlockEditorCommand.Bold)">Bold</BitButton>
+        <BitButton Id="bke-fmt-link" OnClick="@(() => _format.ExecuteCommandAsync(BitBlockEditorCommand.CreateLink, "example.com"))">Link</BitButton>
+    </div>
+    <BitBlockEditor Id="bke-fmt" @ref="_format" @bind-Value="_formatDocument" />
+    <pre id="bke-fmt-md">@_formatDocument?.ToMarkdown()</pre>
+</E2ESection>
+
 <E2ESection Id="custom" Title="An app's atom type and a type nobody registered">
     <BitBlockEditor Id="bke-custom" @bind-Value="_custom" BlockTypes="CustomTypes" />
     <pre id="bke-custom-json">@_custom?.ToJson()</pre>
@@ -54,6 +63,8 @@
     private BitBlockDocument? _doc = BitBlockDocument.FromMarkdown(DocumentMarkdown);
     private BitBlockEditor _commands = default!;
     private BitBlockDocument? _commandsDocument = BitBlockDocument.FromMarkdown("alpha\n\nbeta");
+    private BitBlockEditor _format = default!;
+    private BitBlockDocument? _formatDocument = BitBlockDocument.FromMarkdown("alpha beta gamma\n\n```\ncode\n```\n\nlast");
     private BitBlockDocument? _custom = new(
     [
         new BitBlock { Id = "st", Type = "status", Props = new Dictionary<string, string> { ["value"] = "Todo" } },

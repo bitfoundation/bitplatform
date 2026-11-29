@@ -41,4 +41,19 @@ public class BitBlockEditorClassStyles
     /// Custom CSS classes/styles for the element holding the children of a nesting block of the BitBlockEditor.
     /// </summary>
     public string? Children { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the toolbar the BitBlockEditor shows over selected text.
+    /// </summary>
+    public string? Toolbar { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for each button of the toolbar of the BitBlockEditor.
+    /// </summary>
+    public string? ToolbarButton { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the panel of the BitBlockEditor that asks for a link's address.
+    /// </summary>
+    public string? LinkPanel { get; set; }
 }

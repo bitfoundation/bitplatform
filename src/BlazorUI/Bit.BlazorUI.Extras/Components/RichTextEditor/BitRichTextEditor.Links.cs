@@ -103,7 +103,7 @@ public partial class BitRichTextEditor
     /// path, so it is promoted to https. Anything that already carries a scheme, or that starts
     /// with '/', '#', or a backslash, is left exactly as typed.
     /// </summary>
-    private static string NormalizeLinkUrl(string url)
+    internal static string NormalizeLinkUrl(string url)
     {
         if (string.IsNullOrEmpty(url)) return url;
         if (url.StartsWith('/') || url.StartsWith('#') || url.StartsWith('\\')) return url;
@@ -152,7 +152,7 @@ public partial class BitRichTextEditor
         return dot > 0 && dot < domain.Length - 1;
     }
 
-    private static bool IsAcceptableLinkUrl(string url)
+    internal static bool IsAcceptableLinkUrl(string url)
     {
         // Allow absolute http(s)/mailto/tel and site-relative URLs; reject script vectors.
         if (url.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase)) return false;
