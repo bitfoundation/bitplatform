@@ -25,6 +25,18 @@ internal static class BitBlockEditorJsRuntimeExtensions
         return jsRuntime.Invoke<string[]?>("BitBlazorUI.BlockEditor.caret", document);
     }
 
+    // Runs a formatting command on the selection of a text host: the one there now, or the last one put back first.
+    public static ValueTask BitBlockEditorFormat(this IJSRuntime jsRuntime, ElementReference document, string command, string? value)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.BlockEditor.format", document, command, value);
+    }
+
+    // Puts the focus back in the text host that last held a selection, with that selection.
+    public static ValueTask BitBlockEditorRestore(this IJSRuntime jsRuntime, ElementReference document)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.BlockEditor.restore", document);
+    }
+
     public static ValueTask BitBlockEditorDispose(this IJSRuntime jsRuntime, ElementReference document)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.BlockEditor.dispose", document);

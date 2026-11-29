@@ -32,10 +32,95 @@
         @RenderBlocks(_doc.Blocks)
     </div>
 
+    @if (ToolbarShown)
+    {
+        @* Over selected text. A press on it keeps the selection where it is, and the script moves along it with the
+           arrows (one tab stop) and goes back to the text on Escape, which it claims. *@
+        <div class="bit-bke-tbr @Classes?.Toolbar"
+             style="@ToolbarStyle"
+             role="toolbar"
+             aria-label="@ActiveStrings.TextFormatting"
+             data-bit-esc="claim"
+             @onmousedown:preventDefault="true">
+            @ToolbarButton(BitBlockEditorCommand.Bold, "bold", ActiveStrings.Bold, "Control+B", BitRichTextEditorIcons.Bold, first: true)
+            @ToolbarButton(BitBlockEditorCommand.Italic, "italic", ActiveStrings.Italic, "Control+I", BitRichTextEditorIcons.Italic)
+            @ToolbarButton(BitBlockEditorCommand.Underline, "underline", ActiveStrings.Underline, "Control+U", BitRichTextEditorIcons.Underline)
+            @ToolbarButton(BitBlockEditorCommand.StrikeThrough, "strikeThrough", ActiveStrings.StrikeThrough, "Control+Shift+X", BitRichTextEditorIcons.Strikethrough)
+            @ToolbarButton(BitBlockEditorCommand.InlineCode, "inlineCode", ActiveStrings.InlineCode, "Control+E", BitRichTextEditorIcons.InlineCode)
+            @ToolbarButton(BitBlockEditorCommand.Highlight, "highlight", ActiveStrings.Highlight, null, BitRichTextEditorIcons.Highlight)
+            @ToolbarButton(BitBlockEditorCommand.Subscript, "subscript", ActiveStrings.Subscript, null, BitRichTextEditorIcons.Subscript)
+            @ToolbarButton(BitBlockEditorCommand.Superscript, "superscript", ActiveStrings.Superscript, null, BitRichTextEditorIcons.Superscript)
+            <button type="button"
+                    class="bit-bke-tbb @Classes?.ToolbarButton"
+                    style="@Styles?.ToolbarButton"
+                    tabindex="-1"
+                    title="@ActiveStrings.Link"
+                    aria-label="@ActiveStrings.Link"
+                    aria-pressed="@(_selectionHref is null ? "false" : "true")"
+                    aria-keyshortcuts="Control+K"
+                    @onclick="() => ExecuteCommandAsync(BitBlockEditorCommand.CreateLink)">@BitRichTextEditorIcons.Link</button>
+            <button type="button"
+                    class="bit-bke-tbb @Classes?.ToolbarButton"
+                    style="@Styles?.ToolbarButton"
+                    tabindex="-1"
+                    title="@ActiveStrings.ClearFormatting"
+                    aria-label="@ActiveStrings.ClearFormatting"
+                    aria-keyshortcuts="Control+\"
+                    @onclick="() => ExecuteCommandAsync(BitBlockEditorCommand.RemoveFormat)">@BitRichTextEditorIcons.ClearFormatting</button>
+        </div>
+    }
+
+    @if (_linkOpen && Editable)
+    {
+        @* Asks for a link's address. Escape closes it, which it claims, and puts the selection back in the text. A press
+           on one of its buttons keeps the focus where it is, so leaving the editor is what closes it otherwise. *@
+        <div class="bit-bke-lnk @Classes?.LinkPanel"
+             style="@LinkPanelStyle"
+             role="group"
+             aria-label="@ActiveStrings.Link"
+             data-bit-esc="claim"
+             @onkeydown="OnLinkPanelKeyDown">
+            <input @ref="_linkInputRef"
+                   type="url"
+                   class="bit-bke-lni"
+                   placeholder="https://"
+                   aria-label="@ActiveStrings.LinkAddress"
+                   aria-invalid="@(_linkInvalid ? "true" : null)"
+                   aria-describedby="@(_linkInvalid ? LinkErrorId : null)"
+                   @bind="_linkUrl"
+                   @bind:event="oninput"
+                   @onkeydown="OnLinkInputKeyDown" />
+            <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="ApplyLinkAsync">@ActiveStrings.ApplyLink</button>
+            @if (_linkHref is not null)
+            {
+                <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="RemoveLinkAsync">@ActiveStrings.RemoveLink</button>
+            }
+            <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="CloseLinkAsync">@ActiveStrings.Cancel</button>
+            @if (_linkInvalid)
+            {
+                <div id="@LinkErrorId" class="bit-bke-lne" role="alert">@ActiveStrings.LinkInvalid</div>
+            }
+        </div>
+    }
+
     <div class="bit-bke-ann" role="status" aria-live="polite">@_announcement</div>
 </div>
 
 @code {
+    private RenderFragment ToolbarButton(BitBlockEditorCommand command, string mark, string label, string? keys, MarkupString icon, bool first = false) => __builder =>
+    {
+        var on = HasMark(mark);
+        <button type="button"
+                class="bit-bke-tbb @Classes?.ToolbarButton"
+                style="@Styles?.ToolbarButton"
+                tabindex="@(first ? "0" : "-1")"
+                title="@label"
+                aria-label="@label"
+                aria-pressed="@(on ? "true" : "false")"
+                aria-keyshortcuts="@keys"
+                @onclick="() => ExecuteCommandAsync(command)">@icon</button>
+    };
+
     private RenderFragment RenderBlocks(IReadOnlyList<BitBlock> blocks) => __builder =>
     {
         var ordinal = 0;
@@ -121,7 +206,7 @@
                              data-bke-host="@block.Id"
                              data-bke-kind="@(kind == BitBlockKind.Code ? "code" : "text")"
                              data-bke-rev="@Rev(block.Id)"
-                             data-bke-text="@block.Text">@Seed(block, kind)</div>
+                             data-bke-text="@HostText(block, kind)">@Seed(block, kind)</div>
                     </div>
                 }
 

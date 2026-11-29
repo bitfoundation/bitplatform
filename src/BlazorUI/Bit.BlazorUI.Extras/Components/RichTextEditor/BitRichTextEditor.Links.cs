@@ -103,7 +103,7 @@ public partial class BitRichTextEditor
     /// path, so it is promoted to https. Anything that already carries a scheme, or that starts
     /// with '/', '#', or a backslash, is left exactly as typed.
     /// </summary>
-    private static string NormalizeLinkUrl(string url)
+    internal static string NormalizeLinkUrl(string url)
     {
         if (string.IsNullOrEmpty(url)) return url;
         if (url.StartsWith('/') || url.StartsWith('#') || url.StartsWith('\\')) return url;
@@ -152,8 +152,11 @@ public partial class BitRichTextEditor
         return dot > 0 && dot < domain.Length - 1;
     }
 
-    private static bool IsAcceptableLinkUrl(string url)
+    internal static bool IsAcceptableLinkUrl(string url)
     {
+        // A browser strips ASCII tabs and line breaks out of a URL before reading it, so "java\tscript:" and "/\t/host"
+        // would pass the prefix checks below and still be read as a script or an external address.
+        if (url.AsSpan().IndexOfAny('\t', '\n', '\r') >= 0) return false;
         // Allow absolute http(s)/mailto/tel and site-relative URLs; reject script vectors.
         if (url.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase)) return false;
         // Protocol-relative URLs (//example.com) are external; require an explicit scheme.

@@ -4,8 +4,50 @@
 /// The commands <see cref="BitBlockEditor.ExecuteCommandAsync(BitBlockEditorCommand, string?)"/> runs on the block that
 /// holds the caret (or the last one that held it).
 /// </summary>
+/// <remarks>
+/// The inline commands act on the text selected in that block, or the last selection it held. On a caret, a mark is set
+/// for the text typed there next. A block of code has no formatting, so they do nothing there.
+/// </remarks>
 public enum BitBlockEditorCommand
 {
+    /// <summary>Makes the selected text bold, or takes the bold off where all of it is bold.</summary>
+    Bold,
+
+    /// <summary>Makes the selected text italic, or takes the italic off where all of it is italic.</summary>
+    Italic,
+
+    /// <summary>Underlines the selected text, or takes the underline off. It is written as <c>ins</c>, Markdown's <c>++x++</c>.</summary>
+    Underline,
+
+    /// <summary>Strikes the selected text through, or takes the line off.</summary>
+    StrikeThrough,
+
+    /// <summary>Makes the selected text inline code, or takes it out of code. Inline code holds no other mark.</summary>
+    InlineCode,
+
+    /// <summary>Lowers the selected text, or takes it back; it is never raised and lowered at once.</summary>
+    Subscript,
+
+    /// <summary>Raises the selected text, or takes it back; it is never raised and lowered at once.</summary>
+    Superscript,
+
+    /// <summary>Highlights the selected text (<c>mark</c>, Markdown's <c>==x==</c>), or takes the highlight off.</summary>
+    Highlight,
+
+    /// <summary>
+    /// Links the selected text to the address the value holds; on a caret in a link, changes its address, and on a
+    /// caret anywhere else, puts the address in as the text it links. An address typed without its scheme
+    /// (<c>example.com</c>) is taken as https, and one the editor would not keep (<c>javascript:</c>) changes nothing.
+    /// With no value, the link panel opens to ask for the address.
+    /// </summary>
+    CreateLink,
+
+    /// <summary>Takes off every link the selection touches, or the one the caret is in, keeping their text.</summary>
+    Unlink,
+
+    /// <summary>Takes every mark off the selected text, keeping its links.</summary>
+    RemoveFormat,
+
     /// <summary>
     /// Turns the block into another type. The value names it, with an argument after a colon: <c>paragraph</c>,
     /// <c>heading:1</c> to <c>heading:6</c>, <c>listItem</c> (a bullet), <c>listItem:ordered</c>, <c>listItem:task</c>,

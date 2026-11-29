@@ -84,7 +84,7 @@ public partial class BitBlockEditorDemo
             Name = "ExecuteCommandAsync",
             Type = "Func<BitBlockEditorCommand, string?, Task>",
             DefaultValue = "",
-            Description = "Runs a command on the block that holds the caret, or the last one that held it: TurnInto and InsertBlock take the type (heading:2, listItem:task, code:csharp, divider, ...), Undo and Redo take nothing.",
+            Description = "Runs a command on the block that holds the caret, or the last one that held it: an inline command (Bold, Italic, Highlight, ...) on the text selected in it, CreateLink with the address, TurnInto and InsertBlock with the type (heading:2, listItem:task, code:csharp, divider, ...), Undo and Redo with nothing.",
             LinkType = LinkType.Link,
             Href = "#command-enum",
         },
@@ -119,6 +119,9 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Text", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the editable text of each text and code block." },
                 new() { Name = "Marker", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the marker before a list item: its bullet, its number or its task checkbox." },
                 new() { Name = "Children", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the element holding the children of a nesting block." },
+                new() { Name = "Toolbar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the toolbar shown over selected text." },
+                new() { Name = "ToolbarButton", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each button of the toolbar." },
+                new() { Name = "LinkPanel", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the panel that asks for a link's address." },
             ]
         },
         new()
@@ -142,6 +145,22 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Divider", Type = "string", DefaultValue = "\"Divider\"", Description = "A divider." },
                 new() { Name = "UnknownBlock", Type = "string", DefaultValue = "\"Unsupported block: {0}\"", Description = "A block whose type the editor does not know ({0}), kept and shown read-only." },
                 new() { Name = "TurnedInto", Type = "string", DefaultValue = "\"Turned into {0}\"", Description = "What is announced when a block turns into another type ({0})." },
+                new() { Name = "TextFormatting", Type = "string", DefaultValue = "\"Text formatting\"", Description = "The name of the toolbar shown over selected text." },
+                new() { Name = "Bold", Type = "string", DefaultValue = "\"Bold\"", Description = "The toolbar button that makes text bold." },
+                new() { Name = "Italic", Type = "string", DefaultValue = "\"Italic\"", Description = "The toolbar button that makes text italic." },
+                new() { Name = "Underline", Type = "string", DefaultValue = "\"Underline\"", Description = "The toolbar button that underlines text." },
+                new() { Name = "StrikeThrough", Type = "string", DefaultValue = "\"Strikethrough\"", Description = "The toolbar button that strikes text through." },
+                new() { Name = "InlineCode", Type = "string", DefaultValue = "\"Inline code\"", Description = "The toolbar button that makes text inline code." },
+                new() { Name = "Highlight", Type = "string", DefaultValue = "\"Highlight\"", Description = "The toolbar button that highlights text." },
+                new() { Name = "Subscript", Type = "string", DefaultValue = "\"Subscript\"", Description = "The toolbar button that lowers text." },
+                new() { Name = "Superscript", Type = "string", DefaultValue = "\"Superscript\"", Description = "The toolbar button that raises text." },
+                new() { Name = "Link", Type = "string", DefaultValue = "\"Link\"", Description = "The toolbar button that links text, and the name of the panel it opens." },
+                new() { Name = "ClearFormatting", Type = "string", DefaultValue = "\"Clear formatting\"", Description = "The toolbar button that takes every mark off text." },
+                new() { Name = "LinkAddress", Type = "string", DefaultValue = "\"Link address\"", Description = "The field of the link panel that takes the address." },
+                new() { Name = "LinkInvalid", Type = "string", DefaultValue = "\"Enter a web, email or phone address.\"", Description = "What the link panel says of an address the editor would not keep." },
+                new() { Name = "ApplyLink", Type = "string", DefaultValue = "\"Apply\"", Description = "The link panel's button that links the text." },
+                new() { Name = "RemoveLink", Type = "string", DefaultValue = "\"Remove link\"", Description = "The link panel's button that takes the link off." },
+                new() { Name = "Cancel", Type = "string", DefaultValue = "\"Cancel\"", Description = "The link panel's button that closes it without a change." },
             ]
         },
         new()
@@ -211,10 +230,21 @@ public partial class BitBlockEditorDemo
             Description = "The commands ExecuteCommandAsync runs on the block that holds the caret.",
             Items =
             [
-                new() { Name = "TurnInto", Value = "0", Description = "Turns the block into the type the value names (paragraph, heading:1-6, listItem, listItem:ordered, listItem:task, quote, code, code:language, divider, or an app's type)." },
-                new() { Name = "InsertBlock", Value = "1", Description = "Inserts a new, empty block of the type the value names after the block, and puts the caret in it." },
-                new() { Name = "Undo", Value = "2", Description = "Takes back the last change." },
-                new() { Name = "Redo", Value = "3", Description = "Puts back the last change taken back." },
+                new() { Name = "Bold", Value = "0", Description = "Makes the selected text bold, or takes the bold off where all of it is bold; at a caret, for what is typed next." },
+                new() { Name = "Italic", Value = "1", Description = "Makes the selected text italic, or takes the italic off." },
+                new() { Name = "Underline", Value = "2", Description = "Underlines the selected text, or takes the underline off (ins, Markdown's ++x++)." },
+                new() { Name = "StrikeThrough", Value = "3", Description = "Strikes the selected text through, or takes the line off." },
+                new() { Name = "InlineCode", Value = "4", Description = "Makes the selected text inline code, or takes it out of code." },
+                new() { Name = "Subscript", Value = "5", Description = "Lowers the selected text, or takes it back." },
+                new() { Name = "Superscript", Value = "6", Description = "Raises the selected text, or takes it back." },
+                new() { Name = "Highlight", Value = "7", Description = "Highlights the selected text (mark, Markdown's ==x==), or takes the highlight off." },
+                new() { Name = "CreateLink", Value = "8", Description = "Links the selected text to the address the value holds (example.com is taken as https); with no value, opens the link panel." },
+                new() { Name = "Unlink", Value = "9", Description = "Takes off every link the selection touches, keeping their text." },
+                new() { Name = "RemoveFormat", Value = "10", Description = "Takes every mark off the selected text, keeping its links." },
+                new() { Name = "TurnInto", Value = "11", Description = "Turns the block into the type the value names (paragraph, heading:1-6, listItem, listItem:ordered, listItem:task, quote, code, code:language, divider, or an app's type)." },
+                new() { Name = "InsertBlock", Value = "12", Description = "Inserts a new, empty block of the type the value names after the block, and puts the caret in it." },
+                new() { Name = "Undo", Value = "13", Description = "Takes back the last change." },
+                new() { Name = "Redo", Value = "14", Description = "Puts back the last change taken back." },
             ]
         },
         new()
@@ -248,6 +278,7 @@ public partial class BitBlockEditorDemo
         new() { Name = "--bit-BlockEditor-code-font-family", DefaultValue = "--bit-tpg-font-family-mono", Description = "Font of a code block and of inline code." },
         new() { Name = "--bit-BlockEditor-divider-color", DefaultValue = "--bit-clr-brd-sec", Description = "The line of a divider." },
         new() { Name = "--bit-BlockEditor-label-color", DefaultValue = "--bit-BlockEditor-color", Description = "Text of the label." },
+        new() { Name = "--bit-BlockEditor-highlight-background", DefaultValue = "--bit-clr-wrn-light", Description = "Background of highlighted text." },
     ];
 
 
@@ -259,6 +290,10 @@ public partial class BitBlockEditorDemo
 
     private BitBlockEditor commandsEditor = default!;
     private BitBlockDocument? commandsDocument = BitBlockDocument.FromMarkdown("Put the caret in a block, then press a button.");
+
+    private BitBlockEditor formatEditor = default!;
+    private BitBlockDocument? formatDocument = BitBlockDocument.FromMarkdown(
+        "Select some of this text to **format** it, or type **bold** with its asterisks.\n\nA [link](https://bitplatform.dev), some `code`, ==a highlight==, ++underline++, H~2~O and x^2^.");
 
     private BitBlockDocument? customDocument = new(
     [

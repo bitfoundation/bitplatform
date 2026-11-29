@@ -17,6 +17,7 @@
 //   --bit-BlockEditor-code-font-family    font of a code block and inline code         (default: $tg-font-family-mono)
 //   --bit-BlockEditor-divider-color       line of a divider                            (default: $clr-brd-sec)
 //   --bit-BlockEditor-label-color         text of the label                            (default: --bit-BlockEditor-color)
+//   --bit-BlockEditor-highlight-background highlighted text                            (default: $clr-wrn-light)
 //
 // Everything is set in the theme's font ($tg-font-family), which the root sets.
 
@@ -103,6 +104,11 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
 
     a {
         color: $clr-pri;
+    }
+
+    mark {
+        color: inherit;
+        background: var(--bit-BlockEditor-highlight-background, #{$clr-wrn-light});
     }
 }
 
@@ -233,4 +239,121 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
 
 .bit-bke-ann {
     @include visually-hidden;
+}
+
+// The toolbar over selected text and the panel asking for a link's address, placed by the C# in the root's coordinates.
+.bit-bke-tbr,
+.bit-bke-lnk {
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    position: absolute;
+    align-items: center;
+    gap: spacing(0.25);
+    padding: spacing(0.25);
+    box-sizing: border-box;
+    box-shadow: $box-shadow-popup;
+    border-radius: $shp-radius-popup;
+    max-width: calc(100% - #{spacing(1)});
+    background: var(--bit-BlockEditor-background, #{$clr-bg-pri});
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+}
+
+.bit-bke-lnk {
+    gap: spacing(0.5);
+    padding: spacing(0.75);
+}
+
+// The states move the variable a button is painted from, so a button an app paints through Classes keeps that paint.
+.bit-bke-tbb {
+    --bit-bke-tbb-bg: initial;
+    margin: 0;
+    padding: 0;
+    border: none;
+    display: flex;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    color: inherit;
+    width: $siz-ctrl-md;
+    height: $siz-ctrl-md;
+    border-radius: $shp-radius-button;
+    background: var(--bit-bke-tbb-bg, transparent);
+
+    > svg {
+        width: $siz-icon-md;
+        height: $siz-icon-md;
+    }
+
+    &[aria-pressed="true"] {
+        color: $clr-pri;
+        background: var(--bit-bke-tbb-bg, #{$clr-bg-sec});
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-tbb-bg: #{$clr-bg-pri-hover};
+        }
+    }
+}
+
+.bit-bke-lni {
+    flex: 1;
+    min-width: spacing(20);
+    color: inherit;
+    font: inherit;
+    box-sizing: border-box;
+    height: $siz-ctrl-md;
+    padding: 0 $siz-ctrl-pad-x-md;
+    border-radius: $shp-radius-control;
+    background: var(--bit-BlockEditor-background, #{$clr-bg-pri});
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+    @include input-placeholder(var(--bit-BlockEditor-placeholder-color, #{$clr-fg-sec}));
+
+    .bit-dis & {
+        @include input-placeholder($clr-fg-dis);
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &[aria-invalid="true"] {
+        border-color: $clr-err;
+    }
+}
+
+.bit-bke-lnb {
+    --bit-bke-lnb-bg: initial;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    height: $siz-ctrl-md;
+    font-size: $tg-fs-sm;
+    padding: 0 $siz-ctrl-pad-x-md;
+    border-radius: $shp-radius-button;
+    letter-spacing: $tg-ctrl-letter-spacing;
+    text-transform: $tg-ctrl-text-transform;
+    background: var(--bit-bke-lnb-bg, transparent);
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-lnb-bg: #{$clr-bg-pri-hover};
+        }
+    }
+}
+
+.bit-bke-lne {
+    width: 100%;
+    color: $clr-err;
+    font-size: $tg-fs-xs;
 }

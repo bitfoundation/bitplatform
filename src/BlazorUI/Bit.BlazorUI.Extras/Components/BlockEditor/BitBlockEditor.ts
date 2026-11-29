@@ -31,6 +31,32 @@
         // A split sent to .NET and not yet rendered: what is typed meanwhile belongs to the new block, so it is held and
         // put into that block once it is there.
         pending: BlockEditorPending | null;
+        // The editor's root, which holds the document, the inline toolbar and the link panel.
+        root: HTMLElement;
+        rootListeners: [string, EventListener][];
+        onSelection: EventListener;
+        // The last selection in a text host, by text offsets: a command from the toolbar, the link panel or the app puts
+        // it back before it acts, since the focus may have gone to them in between.
+        saved: BlockEditorSaved | null;
+        // What the inline toolbar was last told, so the selection is reported only when that changes.
+        shown: string;
+        frame: number;
+        // A mark an inline Markdown shortcut just made: the next character typed goes after it, not into it.
+        leaveMark: Element | null;
+        // The no-break space the editor itself just wrote behind a mark (typeMarked): the one settleSpace may turn back
+        // into an ordinary space once a word follows it. A no-break space the author wrote is never touched.
+        typedSpace: { node: Text, offset: number } | null;
+        // Keeps the inline toolbar and the link panel inside the root as Blazor places and re-places them.
+        placer: MutationObserver | null;
+    }
+
+    interface BlockEditorSaved {
+        id: string;
+        start: number;
+        end: number;
+        // The selection itself, a live range the DOM keeps up to date: put back as it was while it still covers the same
+        // text, so a caret right behind a mark stays outside it, which the text offsets cannot tell apart.
+        range: Range;
     }
 
     interface BlockEditorPending {
@@ -52,6 +78,27 @@
         // Characters that end an undo "word": the step closes after them.
         public static readonly WORD_BOUNDARY = /[\s.,;:!?()\[\]{}'" ]/;
 
+        // The marks of the model's vocabulary (BL-49 §3) that the formatting commands toggle.
+        public static readonly MARKS: BitRichTextEditorMark[] =
+            ['bold', 'italic', 'underline', 'strikeThrough', 'inlineCode', 'highlight', 'subscript', 'superscript'];
+
+        // The browser's own formatting inputs (a context menu, the macOS Touch Bar), run as the editor's commands.
+        public static readonly FORMAT_INPUTS: { [inputType: string]: string } = {
+            formatBold: 'bold', formatItalic: 'italic', formatUnderline: 'underline', formatStrikeThrough: 'strikeThrough',
+            formatSubscript: 'subscript', formatSuperscript: 'superscript', formatRemove: 'removeFormat'
+        };
+
+        // The inline Markdown shortcuts: the delimiter just typed closes a run that becomes a mark. The longest delimiters
+        // come first, so ** is never read as two * runs. They are the RichTextEditor's.
+        public static readonly INLINE_RULES: { rx: RegExp, mark: BitRichTextEditorMark }[] = [
+            { rx: /\*\*([^\s*][^*]*?)\*\*$/, mark: 'bold' },
+            { rx: /__([^\s_][^_]*?)__$/, mark: 'bold' },
+            { rx: /~~([^\s~][^~]*?)~~$/, mark: 'strikeThrough' },
+            { rx: /(?<![\w*])\*([^\s*][^*]*?)\*$/, mark: 'italic' },
+            { rx: /(?<![\w_])_([^\s_][^_]*?)_$/, mark: 'italic' },
+            { rx: /(?<!`)`([^`]+)`$/, mark: 'inlineCode' }
+        ];
+
         public static setup(doc: HTMLElement, dotnet: DotNetObject) {
             BlockEditor.dispose(doc);
 
@@ -66,13 +113,52 @@
                 active: null,
                 focusGen: 0,
                 requestGen: 0,
-                pending: null
+                pending: null,
+                root: doc.parentElement || doc,
+                rootListeners: [],
+                onSelection: () => BlockEditor.scheduleSelection(doc, state),
+                saved: null,
+                shown: '',
+                frame: 0,
+                leaveMark: null,
+                typedSpace: null,
+                placer: null
             };
 
             const on = (type: string, handler: (e: any) => void) => {
                 doc.addEventListener(type, handler);
                 state.listeners.push([type, handler]);
             };
+
+            // The inline toolbar and the link panel sit beside the document, inside the root.
+            const onRoot = (type: string, handler: (e: any) => void) => {
+                state.root.addEventListener(type, handler);
+                state.rootListeners.push([type, handler]);
+            };
+
+            onRoot('keydown', (e: KeyboardEvent) => BlockEditor.onToolbarKeyDown(doc, state, e));
+            onRoot('focusout', (e: FocusEvent) => {
+                const to = e.relatedTarget as Node | null;
+                const fromPanel = !!(e.target as Element | null)?.closest?.('.bit-bke-lnk');
+
+                // The focus going from the link panel into the text (a click in another block, say) dismisses it too: the
+                // panel acts on the selection it was opened for, which the text would otherwise replace.
+                if (to && state.root.contains(to) && !(fromPanel && doc.contains(to))) return;
+
+                // The focus left the editor from the link panel, which goes with it. Its buttons keep the focus where it
+                // is when pressed (WebKit focuses no button it clicks), so a press on one never reads as leaving.
+                if (fromPanel) Utils.notifyDotNet(state.dotnet, 'OnLinkDismissed');
+                BlockEditor.scheduleSelection(doc, state);
+            });
+            document.addEventListener('selectionchange', state.onSelection);
+
+            // Blazor writes where the toolbar and the link panel go; their rendered width decides whether that still fits.
+            if (typeof MutationObserver !== 'undefined') {
+                const placer = new MutationObserver(() => BlockEditor.placePopups(state));
+                placer.observe(state.root, { childList: true });
+                state.placer = placer;
+                BlockEditor.placePopups(state);
+            }
 
             on('beforeinput', (e: InputEvent) => BlockEditor.onBeforeInput(doc, state, e));
             on('input', (e: InputEvent) => BlockEditor.onInput(doc, state, e));
@@ -126,6 +212,7 @@
             }
 
             state.requestGen = state.focusGen;
+            BlockEditor.scheduleSelection(doc, state);
         }
 
         public static focus(doc: HTMLElement, preventScroll: boolean) {
@@ -154,11 +241,56 @@
             return [host.getAttribute('data-bke-host')!, String(BlockEditor.caretOffset(host)), BlockEditor.read(host)];
         }
 
+        // Runs a formatting command (a mark, removeFormat, link with its address, unlink) on the selection in a text host:
+        // the one in it now, or the last one a host held, put back first. Returns whether anything changed.
+        public static format(doc: HTMLElement, command: string, value: string | null): boolean {
+            const state = (doc as any)._bke as BlockEditorState | undefined;
+            if (!state) return false;
+
+            const host = BlockEditor.restore(doc);
+            return !!host && BlockEditor.applyFormat(doc, state, host, command, value);
+        }
+
+        // Puts the focus back in the text host that last held a selection, with that selection. Returns the host.
+        public static restore(doc: HTMLElement): HTMLElement | null {
+            const state = (doc as any)._bke as BlockEditorState | undefined;
+            if (!state) return null;
+
+            const focused = BlockEditor.hostOf(doc, document.activeElement);
+            if (focused && BlockEditor.range(focused)) return focused;
+
+            const saved = state.saved;
+            const host = (saved && BlockEditor.hostById(doc, saved.id)) || (state.active ? BlockEditor.hostById(doc, state.active) : null);
+            if (!host) return null;
+
+            host.focus({ preventScroll: true });
+            const own = !!saved && saved.id === BlockEditor.id(host);
+
+            // The selection as it was, while it is still in the host over the same text; the offsets otherwise.
+            const live = own ? saved!.range : null;
+            if (live && host.contains(live.startContainer) && host.contains(live.endContainer)
+                && BlockEditor.offsetOf(host, live.startContainer, live.startOffset) === saved!.start
+                && BlockEditor.offsetOf(host, live.endContainer, live.endOffset) === saved!.end) {
+                BlockEditor.select(live.cloneRange());
+                return host;
+            }
+
+            const length = BlockEditor.plain(host).length;
+            const start = own ? Math.min(saved!.start, length) : length;
+            const end = own ? Math.min(saved!.end, length) : length;
+            BlockEditor.select(BlockEditor.rangeBetween(host, start, end));
+            return host;
+        }
+
         public static dispose(doc: HTMLElement) {
             const state = (doc as any)?._bke as BlockEditorState | undefined;
             if (!state) return;
 
             state.listeners.forEach(([type, handler]) => doc.removeEventListener(type, handler));
+            state.rootListeners.forEach(([type, handler]) => state.root.removeEventListener(type, handler));
+            document.removeEventListener('selectionchange', state.onSelection);
+            state.placer?.disconnect();
+            cancelAnimationFrame(state.frame);
             state.timers.forEach(timer => clearTimeout(timer));
             state.timers.clear();
             BlockEditor.endPending(state);
@@ -180,10 +312,11 @@
                 return;
             }
 
-            // Formatting is the editor's too, in the vocabulary (staging PR 4); the browser's would write markup the model
-            // does not know.
+            // Formatting is the editor's too, in the vocabulary: the browser's would write markup the model does not know.
             if (type.startsWith('format')) {
                 e.preventDefault();
+                const command = BlockEditor.FORMAT_INPUTS[type];
+                if (command) BlockEditor.applyFormat(doc, state, host, command, null);
                 return;
             }
 
@@ -196,6 +329,10 @@
                 else if (type === 'deleteContentBackward') state.pending.text = state.pending.text.slice(0, -1);
                 return;
             }
+
+            // A character typed right behind a mark an inline shortcut made, or where marks are set for the text typed
+            // next, is written by the editor: the browser would type it into the mark, or without the marks.
+            if ((type === 'insertText' || type === 'insertReplacementText') && e.data && BlockEditor.typeMarked(state, host, e)) return;
 
             if (type === 'insertParagraph') {
                 e.preventDefault();
@@ -257,12 +394,22 @@
             }
 
             BlockEditor.tidy(host);
+            BlockEditor.typed(state, host, e.inputType, e.data);
+        }
 
-            if (e.inputType === 'insertText' && e.data && BlockEditor.rule(state, host, e.data)) return;
+        // What follows an input in a host: a Markdown shortcut it completes, else the text reported as typing.
+        private static typed(state: BlockEditorState, host: HTMLElement, inputType: string, data: string | null) {
+            // Only the input right after the editor wrote a no-break space can settle it.
+            const space = state.typedSpace;
+            state.typedSpace = null;
 
-            const kind = BlockEditor.kindOf(e.inputType);
+            if (inputType === 'insertText' && data && (BlockEditor.rule(state, host, data) || BlockEditor.inlineRule(state, host, data))) return;
+
+            if (inputType === 'insertText' && data && /\S$/.test(data) && space) BlockEditor.settleSpace(host, data.length, space);
+
+            const kind = BlockEditor.kindOf(inputType);
             const closes = kind === 'other'
-                || (kind === 'insert' && !!e.data && BlockEditor.WORD_BOUNDARY.test(e.data[e.data.length - 1]));
+                || (kind === 'insert' && !!data && BlockEditor.WORD_BOUNDARY.test(data[data.length - 1]));
 
             if (closes) {
                 BlockEditor.report(state, host, true);
@@ -277,6 +424,8 @@
             const host = BlockEditor.hostOf(doc, e.target);
             if (host && (state.timers.has(host) || state.uncommitted.has(host))) BlockEditor.report(state, host, true);
 
+            // The marks set at the caret go with the composition, and onto what it writes when it ends.
+            if (host) BitRichTextEditorPendingMarks.startComposition(host, BlockEditor.range(host));
             state.composing = true;
         }
 
@@ -284,6 +433,9 @@
             state.composing = false;
             const host = BlockEditor.hostOf(doc, e.target);
             if (!host) return;
+
+            const caret = BitRichTextEditorPendingMarks.endComposition(host, BlockEditor.range(host));
+            if (caret) BlockEditor.select(caret);
 
             // A composition is a step of its own.
             BlockEditor.tidy(host);
@@ -312,6 +464,28 @@
                     Utils.notifyDotNet(state.dotnet, 'OnExitCode', BlockEditor.id(host), BlockEditor.read(host));
                     return;
                 }
+
+                // The formatting shortcuts are the RichTextEditor's. Code has no formatting, but the keys are still the
+                // editor's there: the browser would open its bookmarks or its address bar.
+                const command = BlockEditor.shortcut(key, e.shiftKey);
+                if (command) {
+                    e.preventDefault();
+                    if (host.getAttribute('data-bke-kind') === 'code') return;
+
+                    if (command === 'link') BlockEditor.requestLink(doc, state, host);
+                    else BlockEditor.applyFormat(doc, state, host, command, null);
+                    return;
+                }
+            }
+
+            // Alt+F10 goes to the inline toolbar while it is shown, as it goes to an editor's toolbar.
+            if (e.altKey && !mod && e.key === 'F10') {
+                const button = BlockEditor.toolbarButtons(state)[0];
+                if (button) {
+                    e.preventDefault();
+                    (BlockEditor.toolbarButtons(state).find(b => b.tabIndex === 0) || button).focus();
+                }
+                return;
             }
 
             // While a split is on its way, these keys would act on the old block: Backspace takes back held typing, and the
@@ -460,9 +634,9 @@
             BlockEditor.tidy(host);
 
             BlockEditor.structure(state, host);
-            Utils.notifyDotNet(state.dotnet, 'OnSplit', id, original, offset, before, after);
 
-            // Until the new block is there, typing is held for it rather than going into this one.
+            // Until the new block is there, typing is held for it rather than going into this one. It is held before .NET
+            // is told: on WebAssembly .NET can render and sync before the call returns, and sync ends what is held.
             BlockEditor.endPending(state);
             const pending: BlockEditorPending = { host, text: '', holding: true, timer: 0 };
             pending.timer = setTimeout(() => {
@@ -473,6 +647,8 @@
                 if (pending.text && host.isConnected) BlockEditor.insertHeld(state, host, pending.text, null);
             }, BlockEditor.PENDING_MS) as unknown as number;
             state.pending = pending;
+
+            Utils.notifyDotNet(state.dotnet, 'OnSplit', id, original, offset, before, after);
         }
 
         private static endPending(state: BlockEditorState) {
@@ -644,6 +820,386 @@
             }
         }
 
+        // ---- inline formatting ----
+
+        private static shortcut(key: string, shift: boolean): string | null {
+            if (shift) {
+                if (key === 'x') return 'strikeThrough';
+                if (key === 'k') return 'unlink';
+                return null;
+            }
+
+            switch (key) {
+                case 'b': return 'bold';
+                case 'i': return 'italic';
+                case 'u': return 'underline';
+                case 'e': return 'inlineCode';
+                case 'k': return 'link';
+                case '\\': return 'removeFormat';
+                default: return null;
+            }
+        }
+
+        // Runs a formatting command on the selection of a text host. A mark toggled at a caret changes no markup: it is set
+        // for the text typed there next. Anything that changes the text is a step of the history of its own.
+        private static applyFormat(doc: HTMLElement, state: BlockEditorState, host: HTMLElement, command: string, value: string | null): boolean {
+            const range = BlockEditor.range(host);
+            if (!range || !host.isContentEditable || host.getAttribute('data-bke-kind') === 'code') return false;
+
+            const mark = BitRichTextEditorMarks.isMark(command) ? command : null;
+
+            if (range.collapsed && (mark || command === 'removeFormat')) {
+                if (mark) BitRichTextEditorPendingMarks.set(host, range, mark, !BitRichTextEditorPendingMarks.isActive(host, range, mark));
+                else BitRichTextEditorPendingMarks.clearAt(host, range);
+                BlockEditor.reportSelection(doc, state);
+                return true;
+            }
+
+            if (range.collapsed) {
+                // At a caret, unlink takes the link the caret is in, as the toolbar and the panel read it (linkOf): never
+                // the one the caret is right behind.
+                if (command === 'unlink' && BlockEditor.linkOf(host, range) === null) return false;
+
+                // A link typed at a caret in inline code would go into the code, which holds no link (BL-49 §3).
+                if (command === 'link' && BlockEditor.linkOf(host, range) === null
+                    && BitRichTextEditorMarks.markOf(host, range.startContainer, 'inlineCode')) return false;
+            }
+
+            BlockEditor.commitBefore(state, host, 'other');
+            state.leaveMark = null;
+
+            let next: Range | null = null;
+            if (mark) {
+                next = BitRichTextEditorMarks.apply(host, range, mark, !BitRichTextEditorPendingMarks.isActive(host, range, mark));
+            } else if (command === 'removeFormat') {
+                next = BitRichTextEditorMarks.removeFormat(host, range);
+            } else if (command === 'unlink') {
+                next = BitRichTextEditorMarks.unlink(host, range);
+            } else if (command === 'link' && value) {
+                next = range.collapsed ? BlockEditor.linkAtCaret(host, range, value) : BitRichTextEditorMarks.link(host, range, value);
+            }
+
+            if (!next) return false;
+
+            // Clearing the marks inside code can take away the element the range covers, which would collapse it: the
+            // selection then goes back over the same text.
+            const start = BlockEditor.offsetOf(host, next.startContainer, next.startOffset);
+            const end = BlockEditor.offsetOf(host, next.endContainer, next.endOffset);
+            if (BlockEditor.clearInsideCode(host)) next = BlockEditor.rangeBetween(host, start, end);
+            BlockEditor.select(next);
+            BlockEditor.tidy(host);
+            BlockEditor.report(state, host, true);
+            BlockEditor.reportSelection(doc, state);
+            return true;
+        }
+
+        // A link at a caret: the address of the link the caret is in changes, and anywhere else the address goes in as the
+        // text it links.
+        private static linkAtCaret(host: HTMLElement, range: Range, href: string): Range {
+            const container = range.startContainer;
+            const anchor = (container.nodeType === Node.ELEMENT_NODE ? container as Element : container.parentElement)?.closest('a');
+            if (anchor && host.contains(anchor)) {
+                anchor.setAttribute('href', href);
+                const over = document.createRange();
+                over.selectNodeContents(anchor);
+                return over;
+            }
+
+            const a = document.createElement('a');
+            a.setAttribute('href', href);
+            a.textContent = href;
+            range.insertNode(a);
+            const caret = document.createRange();
+            caret.setStartAfter(a);
+            caret.collapse(true);
+            return caret;
+        }
+
+        // The model keeps no mark inside inline code (BL-49 §3), so none is left there to show what the model does not hold.
+        // Returns whether it took any away.
+        private static clearInsideCode(host: HTMLElement): boolean {
+            let cleared = false;
+            host.querySelectorAll('code *').forEach(el => {
+                if (el.nodeName !== 'BR' && el.isConnected) {
+                    el.replaceWith(...Array.from(el.childNodes));
+                    cleared = true;
+                }
+            });
+            return cleared;
+        }
+
+        // Ctrl+K: .NET opens the link panel, with the address of the link the selection is in, and where to show it.
+        private static requestLink(doc: HTMLElement, state: BlockEditorState, host: HTMLElement) {
+            const range = BlockEditor.range(host);
+            if (!range || !host.isContentEditable) return;
+
+            BlockEditor.save(state, host, range);
+            const box = BlockEditor.box(state, range);
+            Utils.notifyDotNet(state.dotnet, 'OnLinkRequested', BlockEditor.linkOf(host, range), box.top, box.left, box.bottom);
+        }
+
+        // Writes a typed character where the browser would put it wrong: right behind a mark an inline shortcut made (the
+        // browser types into the mark), or where marks are set for the text typed next. Returns whether it did.
+        private static typeMarked(state: BlockEditorState, host: HTMLElement, e: InputEvent): boolean {
+            const range = BlockEditor.range(host);
+            const mark = state.leaveMark;
+            state.leaveMark = null;
+
+            let caret: Range | null | undefined = undefined;
+            if (mark && mark.isConnected && host.contains(mark) && range && range.collapsed && BlockEditor.behind(mark, range)) {
+                e.preventDefault();
+                BlockEditor.commitBefore(state, host, 'insert');
+                // A lone trailing space collapses away unless it is non-breaking, which is also what the engines write.
+                const text = document.createTextNode(e.data === ' ' ? ' ' : e.data!);
+                mark.after(text);
+                caret = document.createRange();
+                caret.setStart(text, text.length);
+                caret.collapse(true);
+            } else if (BitRichTextEditorPendingMarks.at(host, range)) {
+                BlockEditor.commitBefore(state, host, 'insert');
+                caret = BitRichTextEditorPendingMarks.type(host, range, e);
+            }
+
+            if (caret === undefined) return false;
+
+            if (caret) BlockEditor.select(caret);
+            BlockEditor.tidy(host);
+            BlockEditor.typed(state, host, 'insertText', e.data);
+
+            // The space just written is a no-break one in a text of its own, which the browser never settles itself.
+            if (e.data === ' ' && caret && caret.startContainer.nodeType === Node.TEXT_NODE && caret.startOffset > 0
+                && caret.startContainer.isConnected) {
+                state.typedSpace = { node: caret.startContainer as Text, offset: caret.startOffset - 1 };
+            }
+            return true;
+        }
+
+        // A space typed at the end of a text is written as a no-break one, so it shows (the browser's, and typeMarked's).
+        // Once a word follows it, it is an ordinary space between two words again - the browser does that only within
+        // one text node, and not for the one typeMarked wrote (space), which is the only one settled here: a no-break
+        // space the author wrote (10 kg) stays one whatever is typed after it.
+        private static settleSpace(host: HTMLElement, typed: number, space: { node: Text, offset: number }) {
+            const range = BlockEditor.range(host);
+            if (!range || !range.collapsed || range.startContainer !== space.node) return;
+
+            const node = range.startContainer as Text;
+            const at = range.startOffset - typed - 1;
+            if (at !== space.offset) return;
+            if (at < 0 || node.data[at] !== ' ') return;
+
+            const probe = document.createRange();
+            probe.setStart(host, 0);
+            probe.setEnd(node, at);
+            const before = probe.toString();
+            if (before.length === 0 || /[\s ]$/.test(before)) return;
+
+            node.replaceData(at, 1, ' ');
+        }
+
+        // Whether a caret is right behind an element, or at the end of its last text.
+        private static behind(el: Element, range: Range): boolean {
+            const parent = el.parentNode;
+            if (range.startContainer === parent) return range.startOffset === Array.prototype.indexOf.call(parent!.childNodes, el) + 1;
+
+            if (!el.contains(range.startContainer) || range.startContainer.nodeType !== Node.TEXT_NODE) return false;
+            const after = document.createRange();
+            after.setStart(range.startContainer, range.startOffset);
+            after.setEnd(el, el.childNodes.length);
+            return after.toString().length === 0;
+        }
+
+        // Whether nothing with text, and no line break or image, comes after a node inside an element.
+        private static endsWith(el: Element, node: Node): boolean {
+            const after = document.createRange();
+            after.setStartAfter(node);
+            after.setEnd(el, el.childNodes.length);
+            const fragment = after.cloneContents();
+            return (fragment.textContent || '').length === 0 && fragment.querySelector('br,img') === null;
+        }
+
+        // An inline Markdown shortcut the character just typed completes: **bold**, __bold__, *italic*, _italic_,
+        // ~~strike~~ or `code`. The run with its delimiters is a step of its own first, so one undo brings them back.
+        private static inlineRule(state: BlockEditorState, host: HTMLElement, data: string): boolean {
+            if (!'*_~`'.includes(data) || host.getAttribute('data-bke-kind') === 'code') return false;
+
+            const range = BlockEditor.range(host);
+            if (!range || !range.collapsed || range.startContainer.nodeType !== Node.TEXT_NODE) return false;
+
+            const node = range.startContainer as Text;
+            if (BitRichTextEditorMarks.markOf(host, node, 'inlineCode')) return false;
+
+            const end = range.startOffset;
+            const before = node.data.slice(0, end);
+            for (const rule of BlockEditor.INLINE_RULES) {
+                const match = rule.rx.exec(before);
+                if (!match) continue;
+
+                BlockEditor.report(state, host, true);
+
+                node.splitText(end);
+                const run = node.splitText(match.index);
+                run.data = match[1];
+                const over = document.createRange();
+                over.selectNodeContents(run);
+                BitRichTextEditorMarks.apply(host, over, rule.mark, true);
+                BlockEditor.clearInsideCode(host);
+
+                // The mark is finished: what is typed next goes after it (typeMarked) - when the run ends where the mark
+                // does. A run inside a mark that was already there, with more of it after the run, keeps the caret right
+                // after the run, in that mark.
+                const mark = BitRichTextEditorMarks.markOf(host, run, rule.mark);
+                const caret = document.createRange();
+                const atEdge = !!mark && run.isConnected && BlockEditor.endsWith(mark, run);
+                if (atEdge) caret.setStartAfter(mark!);
+                else caret.setStart(run, run.length);
+                caret.collapse(true);
+                BlockEditor.select(caret);
+                state.leaveMark = atEdge ? mark : null;
+
+                BlockEditor.tidy(host);
+                BlockEditor.report(state, host, true);
+                return true;
+            }
+
+            return false;
+        }
+
+        // ---- the inline toolbar ----
+
+        // Reports the selection to .NET once a frame at most, and only when what the toolbar shows changes: whether a
+        // non-empty selection of formatted text is there, its marks, its link, and where it is.
+        private static scheduleSelection(doc: HTMLElement, state: BlockEditorState) {
+            if (state.frame) return;
+            state.frame = requestAnimationFrame(() => {
+                state.frame = 0;
+                if ((doc as any)._bke === state) BlockEditor.reportSelection(doc, state);
+            });
+        }
+
+        private static reportSelection(doc: HTMLElement, state: BlockEditorState) {
+            const active = document.activeElement;
+            // The focus is in the toolbar or the link panel: what they act on is the selection they were opened for.
+            if (active && state.root.contains(active) && !doc.contains(active)) return;
+
+            const host = BlockEditor.hostOf(doc, active);
+            const range = host ? BlockEditor.range(host) : null;
+            if (host && range) {
+                BlockEditor.save(state, host, range);
+                BitRichTextEditorPendingMarks.follow(host, range);
+            }
+
+            const visible = !!host && !!range && !range.collapsed && host.isContentEditable && host.getAttribute('data-bke-kind') !== 'code';
+            let marks = '';
+            let href: string | null = null;
+            let box = { top: 0, left: 0, bottom: 0 };
+            if (visible) {
+                // A selection, so nothing is pending at a caret: the marks are the markup's, its text read once for all.
+                marks = BitRichTextEditorMarks.activeOf(host!, range!, BlockEditor.MARKS).join(',');
+                href = BlockEditor.linkOf(host!, range!);
+                box = BlockEditor.box(state, range!);
+            }
+
+            const shown = visible ? `${marks}|${href ?? ''}|${box.top}|${box.left}|${box.bottom}` : '';
+            if (shown === state.shown) return;
+
+            state.shown = shown;
+            Utils.notifyDotNet(state.dotnet, 'OnSelection', visible, marks, href, box.top, box.left, box.bottom);
+        }
+
+        // Where a range is, in pixels from the top-left corner of the editor's root.
+        private static box(state: BlockEditorState, range: Range): { top: number, left: number, bottom: number } {
+            const rects = range.getClientRects();
+            const rect = rects.length > 0 ? rects[0] : range.getBoundingClientRect();
+            const whole = range.getBoundingClientRect();
+            const root = state.root.getBoundingClientRect();
+            return {
+                top: Math.round(whole.top - root.top),
+                left: Math.round(rect.left - root.left),
+                bottom: Math.round(whole.bottom - root.top)
+            };
+        }
+
+        // The address of the link the selection starts in, or null.
+        private static linkOf(host: HTMLElement, range: Range): string | null {
+            const container = range.startContainer;
+            const anchor = (container.nodeType === Node.ELEMENT_NODE ? container as Element : container.parentElement)?.closest('a');
+            return anchor && host.contains(anchor) ? anchor.getAttribute('href') : null;
+        }
+
+        private static save(state: BlockEditorState, host: HTMLElement, range: Range) {
+            state.saved = {
+                id: BlockEditor.id(host),
+                start: BlockEditor.offsetOf(host, range.startContainer, range.startOffset),
+                end: BlockEditor.offsetOf(host, range.endContainer, range.endOffset),
+                range: range.cloneRange()
+            };
+        }
+
+        // Keeps the toolbar and the link panel inside the root: Blazor puts each at the start of the selection, and one
+        // that would then run past the root's end edge is moved back by what it overhangs, by its rendered width, never
+        // past the start edge. Blazor writes a style that changed, so each is watched for it.
+        private static placePopups(state: BlockEditorState) {
+            const width = state.root.clientWidth;
+            for (const popup of Array.from(state.root.children) as HTMLElement[]) {
+                if (!popup.matches('.bit-bke-tbr, .bit-bke-lnk')) continue;
+
+                if (!(popup as any)._bkePlaced) {
+                    (popup as any)._bkePlaced = true;
+                    state.placer?.observe(popup, { attributes: true, attributeFilter: ['style'] });
+                }
+
+                const left = parseFloat(popup.style.left);
+                if (isNaN(left)) continue;
+
+                const fitted = Math.max(0, Math.min(left, width - popup.offsetWidth));
+                if (fitted !== left) popup.style.left = `${fitted}px`;
+            }
+        }
+
+        private static toolbarButtons(state: BlockEditorState): HTMLElement[] {
+            const toolbar = state.root.querySelector('.bit-bke-tbr');
+            return toolbar ? Array.from(toolbar.querySelectorAll<HTMLElement>('button')) : [];
+        }
+
+        // The toolbar is one tab stop: the arrows, Home and End move along it, and Escape goes back to the text with its
+        // selection.
+        private static onToolbarKeyDown(doc: HTMLElement, state: BlockEditorState, e: KeyboardEvent) {
+            const target = e.target as HTMLElement | null;
+
+            // Enter in the link panel's field links the text, which puts the focus back in it: on WebAssembly that happens
+            // before the key's default, which would then be an Enter in the text.
+            if (e.key === 'Enter' && target?.closest?.('.bit-bke-lnk') && target.nodeName === 'INPUT') {
+                e.preventDefault();
+                return;
+            }
+
+            const toolbar = target?.closest?.('.bit-bke-tbr');
+            if (!toolbar || !state.root.contains(toolbar) || Utils.isComposingKey(e)) return;
+
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                BlockEditor.restore(doc);
+                return;
+            }
+
+            const buttons = BlockEditor.toolbarButtons(state);
+            let index = buttons.indexOf(target as HTMLElement);
+            if (index < 0) return;
+
+            const rtl = Utils.isRtl(toolbar as HTMLElement);
+            const next = rtl ? 'ArrowLeft' : 'ArrowRight';
+            const previous = rtl ? 'ArrowRight' : 'ArrowLeft';
+            if (e.key === next) index = (index + 1) % buttons.length;
+            else if (e.key === previous) index = (index - 1 + buttons.length) % buttons.length;
+            else if (e.key === 'Home') index = 0;
+            else if (e.key === 'End') index = buttons.length - 1;
+            else return;
+
+            e.preventDefault();
+            buttons.forEach((b, i) => b.tabIndex = i === index ? 0 : -1);
+            buttons[index].focus();
+        }
+
         // ---- the caret between blocks ----
 
         // An arrow key at the first or last line of a block (Up, Down), or at its start or end (Left, Right, read in the
@@ -734,6 +1290,7 @@
         }
 
         private static fill(host: HTMLElement) {
+            BitRichTextEditorPendingMarks.clear(host);
             const text = host.getAttribute('data-bke-text') || '';
             if (host.getAttribute('data-bke-kind') === 'code') {
                 host.textContent = '';
@@ -866,6 +1423,24 @@
 
             range.collapse(true);
             return range;
+        }
+
+        // The range between two offsets of a host.
+        private static rangeBetween(host: HTMLElement, start: number, end: number): Range {
+            const range = BlockEditor.rangeAt(host, start);
+            if (end > start) {
+                const last = BlockEditor.rangeAt(host, end);
+                range.setEnd(last.startContainer, last.startOffset);
+            }
+            return range;
+        }
+
+        private static select(range: Range) {
+            const selection = getSelection();
+            if (!selection) return;
+
+            selection.removeAllRanges();
+            selection.addRange(range);
         }
 
         // A line break at the caret. At the end of the host a second one holds the new, empty last line open.
