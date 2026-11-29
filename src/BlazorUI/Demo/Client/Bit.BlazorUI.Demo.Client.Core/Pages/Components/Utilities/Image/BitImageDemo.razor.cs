@@ -68,6 +68,20 @@ public partial class BitImageDemo
         },
         new()
         {
+            Name = "DarkSrc",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The src of the image shown in place of Src while the color scheme is dark: a second img the stylesheet picks by the nearest bit-theme (a name ending in dark is the dark scheme), so it is right in prerendered markup and follows every theme change (four alternating dark and light themes nested in one another are told apart, a dark document included). The Srcset and the Sources are the Src image's alone (the dark one has its DarkSrcset); every other parameter applies to both images; each loads, falls back to the FallbackSrc, fails and fades in on its own, while LoadingState is loaded once either has arrived and OnLoad is raised once for the pair. An eagerly loaded pair fetches both pictures where a lazy one fetches only the one on screen."
+        },
+        new()
+        {
+            Name = "DarkSrcset",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The srcset of the image of the dark color scheme, chosen against the same Sizes as the Srcset."
+        },
+        new()
+        {
             Name = "Decoding",
             Type = "BitImageDecoding?",
             DefaultValue = "null",
@@ -216,7 +230,7 @@ public partial class BitImageDemo
             DefaultValue = "null",
             Description = "Specifies how much of the address of the current page is sent to whoever serves the image.",
             LinkType = LinkType.Link,
-            Href = "#image-referrer-policy"
+            Href = "#image-referrer-policy-enum"
         },
         new()
         {
@@ -253,7 +267,7 @@ public partial class BitImageDemo
             Name = "Src",
             Type = "string?",
             DefaultValue = "null",
-            Description = "Specifies the src of the image. Changing it returns the component to the Loading state."
+            Description = "Specifies the src of the image. Changing it returns the component to the Loading state - with a DarkSrc, its own image starts over and the state follows both images."
         },
         new()
         {
@@ -617,63 +631,7 @@ public partial class BitImageDemo
                 }
             ]
         },
-        new()
-        {
-            Id = "image-referrer-policy",
-            Name = "BitImageReferrerPolicy",
-            Description = "Represents the img referrerpolicy attribute values explained here: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy",
-            Items =
-            [
-                new()
-                {
-                    Name= "NoReferrer",
-                    Description="Sends no Referer header at all.",
-                    Value="0",
-                },
-                new()
-                {
-                    Name= "NoReferrerWhenDowngrade",
-                    Description="Sends the full URL, except to a less secure destination (HTTPS to HTTP), where nothing is sent.",
-                    Value="1",
-                },
-                new()
-                {
-                    Name= "Origin",
-                    Description="Sends only the origin - the scheme, the host and the port - of the current page.",
-                    Value="2",
-                },
-                new()
-                {
-                    Name= "OriginWhenCrossOrigin",
-                    Description="Sends the full URL to the same origin, and only the origin to any other one.",
-                    Value="3",
-                },
-                new()
-                {
-                    Name= "SameOrigin",
-                    Description="Sends the full URL to the same origin, and nothing at all to any other one.",
-                    Value="4",
-                },
-                new()
-                {
-                    Name= "StrictOrigin",
-                    Description="Sends only the origin, and nothing to a less secure destination (HTTPS to HTTP).",
-                    Value="5",
-                },
-                new()
-                {
-                    Name= "StrictOriginWhenCrossOrigin",
-                    Description="The default behavior: the full URL to the same origin, the origin alone to another secure one, and nothing to a less secure destination.",
-                    Value="6",
-                },
-                new()
-                {
-                    Name= "UnsafeUrl",
-                    Description="Sends the full URL to every destination, secure or not.",
-                    Value="7",
-                }
-            ]
-        }
+        DemoSharedEnums.BitImageReferrerPolicy()
     ];
 
 

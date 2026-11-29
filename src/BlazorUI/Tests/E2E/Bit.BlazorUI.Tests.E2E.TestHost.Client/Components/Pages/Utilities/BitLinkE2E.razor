@@ -157,7 +157,7 @@
 </E2ESection>
 
 <E2ESection Id="css-vars" Title="CSS variables">
-    <div id="css-container" style="--bit-Link-color: rgb(10, 20, 30); --bit-Link-hover-color: rgb(40, 50, 60); --bit-Link-active-color: rgb(70, 80, 90); --bit-Link-font-family: monospace; --bit-Link-font-size: 19px; --bit-Link-font-weight: 600; --bit-Link-underline-color: rgb(200, 0, 0); --bit-Link-underline-thickness: 3px; --bit-Link-underline-offset: 5px; --bit-Link-icon-gap: 9px; --bit-Link-radius: 7px; --bit-Link-focus-color: rgb(0, 150, 0);">
+    <div id="css-container" style="--bit-Link-color: rgb(10, 20, 30); --bit-Link-hover-color: rgb(40, 50, 60); --bit-Link-active-color: rgb(70, 80, 90); --bit-Link-font-family: monospace; --bit-Link-font-size: 19px; --bit-Link-font-weight: 600; --bit-Link-underline-color: rgb(200, 0, 0); --bit-Link-underline-thickness: 3px; --bit-Link-underline-offset: 5px; --bit-Link-icon-gap: 9px; --bit-Link-radius: 7px; --bit-Link-focus-color: rgb(0, 150, 0); --bit-Link-shadow: rgb(9, 8, 7) 0px 1px 2px 0px;">
         <button id="before-css">before</button>
         <BitLink Id="lnk-css" Underlined IconName="@BitIconName.ChevronRight" IconPlacement="BitPlacement.End" Href="/e2e/link">Restyled</BitLink>
         <BitLink Id="lnk-css-button">Button link</BitLink>
@@ -166,6 +166,8 @@
         <BitLink Id="lnk-css-nocolor" NoColor Href="/e2e/link">NoColor wins</BitLink>
         <BitLink Id="lnk-css-disabled" Disabled Href="/e2e/link" Style="--bit-Link-disabled-color: rgb(1, 2, 3);">Disabled color</BitLink>
         <BitLink Id="lnk-css-disabled-default" Disabled Href="/e2e/link">Disabled keeps its color</BitLink>
+        <button id="before-css-disabled-focus">before disabled focus</button>
+        <BitLink Id="lnk-css-disabled-focus" Disabled AllowDisabledFocus Href="/e2e/link">Disabled keeps its shadow under the ring</BitLink>
     </div>
     <div style="--bit-Link-color: rgb(100, 100, 100); --bit-Link-current-color: rgb(5, 6, 7); --bit-Link-current-font-weight: 800;">
         <BitLink Id="lnk-css-current" AriaCurrent="BitNavAriaCurrent.Page" Href="/e2e/link">Current</BitLink>

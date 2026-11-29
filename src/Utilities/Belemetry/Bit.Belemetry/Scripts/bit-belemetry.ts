@@ -7,6 +7,7 @@ import { createAzureExporter } from './exporters/azure';
 import { createConsoleExporter } from './exporters/console';
 import type { Exporter } from './exporters/exporter';
 import { createOtlpExporter } from './exporters/otlp';
+import { SAMPLING_RATIO_ATTRIBUTE } from './exporters/otlp-common';
 import { DotNetCallbacks, relayBatch, type DotNetRef } from './exporters/relay';
 import { createSentryExporter } from './exporters/sentry';
 import { Features } from './features';
@@ -26,6 +27,7 @@ import { onHidden } from './lifecycle';
 import { debug, setDebug } from './log';
 import { Severity, type Attributes, type TelemetryRecord } from './model';
 import { Pipeline, type Processor } from './pipeline';
+import { isBlocked } from './privacy';
 import { createException, createLog, sanitizeAttributes } from './records';
 import { buildResource } from './resource';
 import { SessionManager } from './session';
@@ -69,6 +71,8 @@ interface Bridge {
     relay: boolean;
     unloadDrain: boolean;
     maxRelayBytes: number;
+    /** What attachDotNet returned for it: detachDotNet takes it off only while no other bridge attached since. */
+    id: number;
 }
 
 interface State {
@@ -102,6 +106,7 @@ const INSTRUMENTATIONS: Installer[] = [
 
 let state: State | null = null;
 let bridge: Bridge | null = null;
+let attachments = 0;
 let lastContext = '';
 
 // Module-level, so a page can register them before the script starts (or before .NET starts it).
@@ -125,7 +130,8 @@ function createExporters(config: ResolvedConfig, transport: Transport): Exporter
     const list: Exporter[] = [];
     for (const exporter of config.exporters || []) {
         try {
-            if (exporter.type === 'otlp') list.push(createOtlpExporter(exporter, transport, config.sdkVersion));
+            // The exporter adds the ratio after privacy ran, so a blocked key must keep it from being added at all.
+            if (exporter.type === 'otlp') list.push(createOtlpExporter(exporter, transport, config.sdkVersion, isBlocked(SAMPLING_RATIO_ATTRIBUTE, config.privacy) ? undefined : config.sampling.sessionRatio));
             else if (exporter.type === 'azureMonitor') list.push(createAzureExporter(exporter, transport, config.sdkVersion, config.sampling.sessionRatio));
             else if (exporter.type === 'sentry') list.push(createSentryExporter(exporter, transport, config.sdkVersion));
             else if (exporter.type === 'console') list.push(createConsoleExporter());
@@ -613,20 +619,39 @@ export function getContext(): BelemetryContext {
     return { consent: s.consent.granted(), decided: s.consent.decided, sessionId: s.session.peek(), pseudoId: s.session.pseudoId, userId: s.session.userId };
 }
 
-/** Registers the .NET bridge (BelemetryJsCallbacks). */
-export function attachDotNet(dotNetRef: DotNetRef, options?: AttachOptions | null): void {
+/**
+ * Registers the .NET bridge (BelemetryJsCallbacks). Returns its attachment id for detachDotNet (0 when none was
+ * registered).
+ */
+export function attachDotNet(dotNetRef: DotNetRef, options?: AttachOptions | null): number {
     try {
         const maxRelayBytes = options && typeof options.maxRelayBytes === 'number' && options.maxRelayBytes > 0 ? options.maxRelayBytes : 0;
-        bridge = dotNetRef ? { ref: dotNetRef, relay: !!(options && options.relay), unloadDrain: !!(options && options.unloadDrain), maxRelayBytes } : null;
+        const id = dotNetRef ? ++attachments : 0;
+        bridge = dotNetRef ? { ref: dotNetRef, relay: !!(options && options.relay), unloadDrain: !!(options && options.unloadDrain), maxRelayBytes, id } : null;
         lastContext = '';
         if (state) {
             updateSink(state);
             syncContext();
             state.pipeline.flush();
         }
+        return id;
     } catch (e) {
         debug('attachDotNet failed', e);
+        return 0;
     }
+}
+
+/**
+ * Takes off the .NET bridge attachDotNet returned the id of, as its .NET side is disposed while the page lives on (a
+ * WebAssembly or Hybrid scope, an Auto app's circuit): the page stops calling a released object. A bridge attached
+ * since (an Auto app's WebAssembly runtime after its circuit) stays. Relayed records then wait in the queue, as before
+ * the first attach.
+ */
+export function detachDotNet(id: number): void {
+    if (!bridge || !id || bridge.id !== id) return;
+    bridge = null;
+    lastContext = '';
+    if (state) updateSink(state);
 }
 
 function sendRequestsCore(requests: DotNetRequest[] | null | undefined, unload: boolean): Promise<void> {
@@ -705,7 +730,7 @@ export function _getState(): State | null {
 
 const api = {
     start, isStarted, setConsent, getConsent, isConsentDecided, setUser, trackEvent, trackPageView, trackException, addProcessor, setAttributes, flush, getContext,
-    getStats, attachDotNet, sendRequests, getDiagnostics, getDiagnosticsStream, clearDiagnostics, downloadFile, Features,
+    getStats, attachDotNet, detachDotNet, sendRequests, getDiagnostics, getDiagnosticsStream, clearDiagnostics, downloadFile, Features,
 };
 
 if (typeof window !== 'undefined') {

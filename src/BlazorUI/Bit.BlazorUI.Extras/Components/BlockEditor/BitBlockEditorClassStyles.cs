@@ -1,0 +1,44 @@
+﻿namespace Bit.BlazorUI;
+
+/// <summary>
+/// Custom CSS classes/styles for different parts of the <see cref="BitBlockEditor"/>.
+/// </summary>
+public class BitBlockEditorClassStyles
+{
+    /// <summary>
+    /// Custom CSS classes/styles for the root element of the BitBlockEditor.
+    /// </summary>
+    public string? Root { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the label of the BitBlockEditor.
+    /// </summary>
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the element holding the blocks of the BitBlockEditor.
+    /// </summary>
+    public string? Document { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for each block of the BitBlockEditor: the shell holding its marker, its text or view,
+    /// and its children.
+    /// </summary>
+    public string? Block { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the editable text of each text and code block of the BitBlockEditor.
+    /// </summary>
+    public string? Text { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the marker before a list item of the BitBlockEditor: its bullet, its number or its
+    /// task checkbox.
+    /// </summary>
+    public string? Marker { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the element holding the children of a nesting block of the BitBlockEditor.
+    /// </summary>
+    public string? Children { get; set; }
+}

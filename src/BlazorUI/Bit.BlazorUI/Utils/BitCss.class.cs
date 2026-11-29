@@ -502,5 +502,71 @@ public static partial class BitCss
                 public const string Selection = "bit-css-shp-radius-selection";
             }
         }
+
+        /// <summary>
+        /// Shows an element in one color scheme only: the scheme of the nearest element carrying the
+        /// <c>bit-theme</c> attribute - the document's or a scoped region's, the element itself included - where
+        /// a theme whose name ends in <c>dark</c> is the dark scheme (so a dark theme of an app's own is named that
+        /// way). It is decided in CSS, so it is right in prerendered markup and follows every theme change without a
+        /// render, and it is <c>!important</c>, so no display of a component, a rule or an inline style brings the
+        /// element back in the other scheme.
+        /// </summary>
+        /// <remarks>
+        /// A selector cannot ask for the nearest ancestor, so the scheme is found by counting alternating dark and
+        /// light themes: four of them are told apart, counted from the outermost dark one - which is the document
+        /// itself on a dark page (<c>html</c> dark &gt; light &gt; dark &gt; light is four) - and a deeper nesting reads
+        /// as the theme that many levels up.
+        /// </remarks>
+        public static class ColorScheme
+        {
+            /// <summary>
+            /// Takes the element out of the layout (display: none) unless the scheme is dark.
+            /// </summary>
+            public const string DarkOnly = "bit-css-dark-only";
+
+            /// <summary>
+            /// Takes the element out of the layout (display: none) while the scheme is dark.
+            /// </summary>
+            public const string LightOnly = "bit-css-light-only";
+        }
+
+        /// <summary>
+        /// Hides an element per breakpoint from the stylesheet alone, so a prerendered page shows the right content
+        /// from its first paint. <c>Xs</c> to <c>Xxl</c> hide from that breakpoint upwards, <c>LtSm</c> to <c>LtXxl</c>
+        /// below it, so <see cref="Md"/> on the mobile content and <see cref="LtMd"/> on the desktop one swap the two at
+        /// the medium breakpoint.
+        /// </summary>
+        /// <remarks>
+        /// The classes are built from the default breakpoints (600, 960, 1280, 1920 and 2560px), since a media query
+        /// cannot read a custom property: a theme that changes its <c>Layout.Breakpoints</c> moves the
+        /// <c>--bit-bp-*</c> properties, <see cref="BitMediaQuery"/> and <see cref="BitScreenQuery"/> with it, but never
+        /// these, which then no longer agree with them. Keep the default breakpoints wherever they are mixed.
+        /// </remarks>
+        public static class Hide
+        {
+            /// <summary>Hides the element at every size.</summary>
+            public const string Xs = "bit-css-hide-xs";
+            /// <summary>Hides the element from the small breakpoint (600px) upwards.</summary>
+            public const string Sm = "bit-css-hide-sm";
+            /// <summary>Hides the element from the medium breakpoint (960px) upwards.</summary>
+            public const string Md = "bit-css-hide-md";
+            /// <summary>Hides the element from the large breakpoint (1280px) upwards.</summary>
+            public const string Lg = "bit-css-hide-lg";
+            /// <summary>Hides the element from the extra large breakpoint (1920px) upwards.</summary>
+            public const string Xl = "bit-css-hide-xl";
+            /// <summary>Hides the element from the extra extra large breakpoint (2560px) upwards.</summary>
+            public const string Xxl = "bit-css-hide-xxl";
+
+            /// <summary>Hides the element below the small breakpoint (under 600px).</summary>
+            public const string LtSm = "bit-css-hide-lt-sm";
+            /// <summary>Hides the element below the medium breakpoint (under 960px).</summary>
+            public const string LtMd = "bit-css-hide-lt-md";
+            /// <summary>Hides the element below the large breakpoint (under 1280px).</summary>
+            public const string LtLg = "bit-css-hide-lt-lg";
+            /// <summary>Hides the element below the extra large breakpoint (under 1920px).</summary>
+            public const string LtXl = "bit-css-hide-lt-xl";
+            /// <summary>Hides the element below the extra extra large breakpoint (under 2560px).</summary>
+            public const string LtXxl = "bit-css-hide-lt-xxl";
+        }
     }
 }

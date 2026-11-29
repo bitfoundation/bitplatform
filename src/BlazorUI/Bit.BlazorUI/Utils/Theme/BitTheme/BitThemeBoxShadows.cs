@@ -50,6 +50,12 @@ public class BitThemeBoxShadows
     /// the element a <see cref="BitThemeProvider"/> or <see cref="BitThemeManager.ApplyBitThemeAsync"/> applies a theme to,
     /// both of which re-declare it whenever the theme re-values one of those inputs. App CSS that sets one of them on any
     /// other element has to re-declare <c>--bit-shd-focus-ring</c> there as well for the default ring to follow.
+    /// <para>
+    /// The value is always a list of shadows, never <c>none</c>: a component that keeps a shadow of its own while it is
+    /// focused (<c>BitLink</c>'s <c>--bit-Link-shadow</c>, <c>BitAiPromptInput</c>'s <c>--bit-AiPromptInput-shadow</c>)
+    /// lists it after this ring in one <c>box-shadow</c>, and <c>none</c> as a layer of a list voids the whole
+    /// declaration, that shadow with it. A ring that draws nothing is <c>0 0 transparent</c>.
+    /// </para>
     /// </remarks>
     public string? FocusRing { get; set; }
 

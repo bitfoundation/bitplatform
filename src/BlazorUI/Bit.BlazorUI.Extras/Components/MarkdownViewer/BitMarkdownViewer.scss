@@ -1,5 +1,9 @@
 ﻿@import '../../../Bit.BlazorUI/Styles/functions.scss';
 
+// bit-trim: owners BitMarkdownViewer BitBlockEditor
+// BitBlockEditor's document reads and writes Markdown through the engine whose renderer writes these classes, so a bundle
+// trimmed to the editor keeps them as well.
+
 // Public CSS variables. Read with a fallback and never declared, so they inherit: set them on :root, on an
 // ancestor, or on one viewer's Style.
 //

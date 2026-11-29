@@ -9,6 +9,7 @@
 //   --bit-Link-active-color           text color while pressed                    (default: $clr-pri-active)
 //   --bit-Link-visited-color          text color of a link already visited        (default: the rest color)
 //   --bit-Link-disabled-color         text color when disabled                    (default: $clr-pri-dis-text)
+//   --bit-Link-disabled-icon-opacity  fading of the IconUrl picture when disabled (default: $opa-dis)
 //   --bit-Link-current-color          text color of the current link (aria-current,
 //                                     or a Match on the URL) at rest              (default: the rest color)
 //   --bit-Link-focus-color            color of the keyboard focus ring            (default: $clr-pri-focus)
@@ -20,7 +21,11 @@
 //   --bit-Link-underline-thickness    thickness of the underline                  (default: auto)
 //   --bit-Link-underline-offset       gap between the text and its underline      (default: auto)
 //   --bit-Link-icon-gap               room between the icon and the text          (default: spacing(0.375))
-//   --bit-Link-radius                 corner radius of the focus ring             (default: $shp-radius-control)
+//   --bit-Link-radius                 corner radius of the focus ring and the
+//                                     shadow                                      (default: $shp-radius-control)
+//   --bit-Link-shadow                 box shadow, kept under the focus ring while
+//                                     focused - a list of shadows, never none:
+//                                     cancel an inherited one with initial        (default: unset, no shadow)
 //
 // A parameter written on the link wins over the variable that restyles what it sets: an explicit Color over every
 // color above (the rest, hover, press, visited, current, disabled and focus colors all come from the role it
@@ -53,6 +58,9 @@ $lnk-private-properties: clr, clr-hover, clr-active, clr-focus, clr-dis, fs,
     cursor: pointer;
     background-color: transparent;
     border-radius: var(--bit-Link-radius, #{$shp-radius-control});
+    // None by default; a link made to stand out (a call to action) can cast one. It is left out of the transition
+    // below on purpose: the focus ring is a box-shadow too, and an indicator that fades in arrives late.
+    box-shadow: var(--bit-Link-shadow, none);
     color: var(--bit-lnk-sfg, var(--bit-lnk-clr, var(--bit-Link-color, #{$clr-pri})));
     // A link is a piece of text before it is a control, so it takes the type of the sentence it sits in
     // rather than a size of its own - which is also what the properties below are for. A button brings its
@@ -112,7 +120,12 @@ $lnk-private-properties: clr, clr-hover, clr-active, clr-focus, clr-dis, fs,
     // Only the keyboard focus: a link that stays in its hover color after a mouse click reads as stuck.
     &:focus-visible {
         --bit-lnk-sfg: var(--bit-lnk-clr-hover, var(--bit-Link-hover-color, #{$clr-pri-hover}));
-        @include focus-ring-own(var(--bit-lnk-clr-focus, var(--bit-Link-focus-color)));
+        // The link's own shadow is kept under the ring, as the last layer of one box-shadow list. None is not a valid
+        // layer there (it would void the whole declaration, and the ring with it), so an unset shadow falls back to a
+        // layer that draws nothing instead - and initial, the documented way to cancel an inherited shadow, reads as
+        // unset here and at rest alike. CSS cannot tell a none written into the variable apart from a shadow, which is
+        // why the variable is documented as a list that is never none rather than handled here.
+        @include focus-ring-own(var(--bit-lnk-clr-focus, var(--bit-Link-focus-color)), $also: var(--bit-Link-shadow, 0 0 transparent));
     }
 
     // Declared after the focus, so a link pressed from the keyboard shows the press color inside its ring.
@@ -136,8 +149,9 @@ $lnk-private-properties: clr, clr-hover, clr-active, clr-focus, clr-dis, fs,
         &:focus-visible {
             // AllowDisabledFocus keeps a disabled link in the tab order, so the indicator has to stay
             // visible - but drawn in the disabled color, since the vivid role ring of the enabled state
-            // contradicts the inert look and reads as actionable.
-            @include focus-ring(var(--bit-lnk-clr-dis, var(--bit-Link-disabled-color, #{$clr-pri-dis-text})));
+            // contradicts the inert look and reads as actionable. The link's own shadow stays under it, as it does
+            // under the enabled ring.
+            @include focus-ring(var(--bit-lnk-clr-dis, var(--bit-Link-disabled-color, #{$clr-pri-dis-text})), $also: var(--bit-Link-shadow, 0 0 transparent));
         }
     }
 }
@@ -176,6 +190,21 @@ $lnk-private-properties: clr, clr-hover, clr-active, clr-focus, clr-dis, fs,
     line-height: 1;
     font-size: 1em;
     vertical-align: -0.125em;
+}
+
+// The picture of an IconUrl takes the glyph's place at the glyph's size: a square of the size of the text beside
+// it, lowered the same way, with the picture fitted inside it whatever its own proportions.
+.bit-lnk-icu {
+    width: 1em;
+    height: 1em;
+    object-fit: contain;
+    vertical-align: -0.125em;
+}
+
+// A glyph dims with the text because it is drawn in the disabled color; a picture keeps its own colors, so it is
+// faded instead, for the icon to show the disabled state the way the glyph it stands in for does.
+.bit-lnk.bit-dis > .bit-lnk-icu {
+    opacity: var(--bit-Link-disabled-icon-opacity, #{$opa-dis});
 }
 
 .bit-lnk-sic {

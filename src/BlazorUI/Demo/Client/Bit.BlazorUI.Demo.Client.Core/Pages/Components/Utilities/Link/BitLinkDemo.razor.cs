@@ -73,6 +73,13 @@ public partial class BitLinkDemo
         },
         new()
         {
+            Name = "IconAlt",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text alternative of the IconUrl image. Left unset, the image is decorative and hidden from assistive technologies; set it to name a link made of the image alone.",
+        },
+        new()
+        {
             Name = "IconName",
             Type = "string?",
             DefaultValue = "null",
@@ -86,6 +93,13 @@ public partial class BitLinkDemo
             Description = "Where the icon sits: before the content (default) or after it (End).",
             LinkType = LinkType.Link,
             Href = "#placement-enum",
+        },
+        new()
+        {
+            Name = "IconUrl",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The url of a custom image rendered as the icon beside the content, sized to the text, used when neither Icon nor IconName is set.",
         },
         new()
         {
@@ -221,6 +235,12 @@ public partial class BitLinkDemo
         },
         new()
         {
+            Name = "--bit-Link-disabled-icon-opacity",
+            DefaultValue = "--bit-opa-dis",
+            Description = "Opacity of the IconUrl image of a disabled link, which keeps its own colors and so is faded instead.",
+        },
+        new()
+        {
             Name = "--bit-Link-current-color",
             DefaultValue = "--bit-Link-color",
             Description = "Text color of the current link (aria-current, or a Match on the URL) at rest. The Color parameter wins over it.",
@@ -283,7 +303,13 @@ public partial class BitLinkDemo
         {
             Name = "--bit-Link-radius",
             DefaultValue = "--bit-shp-radius-control",
-            Description = "Corner radius of the focus ring.",
+            Description = "Corner radius of the focus ring and the shadow.",
+        },
+        new()
+        {
+            Name = "--bit-Link-shadow",
+            DefaultValue = "unset (no shadow)",
+            Description = "Box shadow of the link, such as the elevation of a call to action. It stays under the focus ring while the link is focused, as the last layer of one box-shadow list, so it takes a list of shadows and never none, which would void that list and take the focus ring away with it. Leave it unset for no shadow, and cancel one inherited from an ancestor with initial.",
         },
     ];
 
