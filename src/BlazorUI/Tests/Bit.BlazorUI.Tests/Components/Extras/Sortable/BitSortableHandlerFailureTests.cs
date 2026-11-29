@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -343,11 +344,12 @@ public class BitSortableScriptImportTests : BitSortableTestContext
 
         private int _imports;
 
-        public List<string> Calls { get; } = [];
+        // Written on the renderer's queue, which runs on any thread of the pool, while the test reads it.
+        public ConcurrentQueue<string> Calls { get; } = new();
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {
-            Calls.Add(identifier);
+            Calls.Enqueue(identifier);
             if (identifier == "import" && ++_imports == 1) return Pending<TValue>();
             return ValueTask.FromResult(default(TValue)!);
         }
