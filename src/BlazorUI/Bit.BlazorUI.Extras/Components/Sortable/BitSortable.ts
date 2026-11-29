@@ -1219,6 +1219,22 @@ namespace BitBlazorUI {
             return dx || dy ? new DOMRect(r.left - dx, r.top - dy, r.width, r.height) : r;
         }
 
+        /**
+         * Where an item is laid out in its list as the list is seen: its box without the offset of its own FLIP slide. The
+         * pointer finds the list it is over by what is under it (targetAt), so the slide of an item holding that list carries
+         * the list and its items along together and is left in; only the slides a reorder of the list itself starts are taken
+         * out, which keeps a neighbour that is still sliding past the dragged item from sending it back. layoutRect takes the
+         * slides around the item out as well, as the keys compare the items of several lists by where they are laid out.
+         */
+        function inListRect(el: Element): DOMRect {
+            const r = el.getBoundingClientRect();
+            if (!animations.has(el)) return r;
+            const transform = getComputedStyle(el).transform;
+            if (!transform || transform === 'none') return r;
+            const m = new DOMMatrixReadOnly(transform);
+            return m.m41 || m.m42 ? new DOMRect(r.left - m.m41, r.top - m.m42, r.width, r.height) : r;
+        }
+
         const ARROWS: Record<string, [number, number]> = {
             ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
         };
@@ -1691,11 +1707,11 @@ namespace BitBlazorUI {
             for (const child of Array.from(listEl.children)) {
                 if (!child.hasAttribute(ITEM)) continue;
                 if (child.hasAttribute(PLACEHOLDER)) {
-                    slot = { el: child, gap: count, rect: layoutRect(child) };
+                    slot = { el: child, gap: count, rect: inListRect(child) };
                     continue;
                 }
                 const index = count++;
-                const rect = layoutRect(child);
+                const rect = inListRect(child);
                 if (rect.width === 0 && rect.height === 0) continue; // hidden (the original of a cross-list preview)
                 const entry: ItemEntry = { el: child, index, rect };
                 if (child === dragged) slot = entry;
@@ -1920,7 +1936,7 @@ namespace BitBlazorUI {
             for (const child of Array.from(listEl.children)) {
                 if (!child.hasAttribute(ITEM) || child.hasAttribute(PLACEHOLDER)) continue;
                 const index = i++;
-                const r = layoutRect(child);
+                const r = inListRect(child);
                 if (r.width === 0 && r.height === 0) continue;
                 if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return index;
             }
