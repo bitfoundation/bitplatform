@@ -51,7 +51,7 @@
         border-top: rem2(1px) solid $bit-color-border-secondary;
     }
 
-    @include xs {
+    @include demo-xs {
         tbody th {
             white-space: normal;
         }

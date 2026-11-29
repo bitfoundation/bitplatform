@@ -11,7 +11,7 @@
     top: calc(var(--demo-header-height) + #{$doc-space-md});
     max-height: calc(#{$bit-env-window-height} - var(--demo-header-height) - #{$doc-space-xl});
 
-    @include lt-xl {
+    @include demo-lt-xl {
         display: none;
     }
 }
@@ -22,7 +22,7 @@
 .side-rail-fab {
     display: none;
 
-    @include lt-xl {
+    @include demo-lt-xl {
         z-index: 10;
         display: block;
         position: fixed;
@@ -30,7 +30,7 @@
         top: calc(var(--demo-header-height) + #{$doc-space-2xs} + #{$bit-env-inset-top});
     }
 
-    @include lt-md {
+    @include demo-lt-md {
         inset-inline-end: $doc-space-md;
     }
 }

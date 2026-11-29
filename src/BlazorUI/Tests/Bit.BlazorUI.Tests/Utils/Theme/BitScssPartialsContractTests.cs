@@ -22,11 +22,18 @@ public sealed partial class BitScssPartialsContractTests
     [TestMethod]
     public void EveryGlobalTokenShouldHaveItsVariable()
     {
-        // The -steps and -full tokens are the inputs the variables are computed from, not tokens a stylesheet reads: a
-        // density-aware size reads its steps in its own fallback, and a motion variable is what the reduced-motion query
-        // makes of its -full source.
+        // The -steps tokens are inputs the variables are computed from, not tokens a stylesheet reads: a density-aware
+        // size reads its steps in its own fallback. So is a motion -full source the library's own stylesheets read no
+        // $mot-*-full alias of (the duration factor's, which the reduced-motion query turns into the plain factor); every
+        // other one - the unreduced durations a stylesheet reads where motion must survive the preference - has its
+        // variable. A -full token outside the motion tier (the full radius) is a token like any other.
+        var unreducedAliases = ReadDeclarations(SourceFiles.Read("Bit.BlazorUI", "Styles", "theme-variables.scss"))
+                               .Select(d => FirstToken(d.Value))
+                               .OfType<string>()
+                               .ToHashSet(StringComparer.Ordinal);
+
         var tokens = GetGlobalTokens().Where(t => t.EndsWith("-steps", StringComparison.Ordinal) is false &&
-                                                  t.EndsWith("-full", StringComparison.Ordinal) is false);
+                                                  (IsMotionFullSource(t) is false || unreducedAliases.Contains(t)));
 
         var aliased = ReadVariables().Select(v => v.Token).ToHashSet(StringComparer.Ordinal);
 
@@ -253,6 +260,9 @@ public sealed partial class BitScssPartialsContractTests
 
         return [.. declarations.Select(d => new Variable(d.Name, d.Value, FirstToken(d.Value)!))];
     }
+
+    private static bool IsMotionFullSource(string token) => token.StartsWith("--bit-mot-", StringComparison.Ordinal) &&
+                                                            token.EndsWith("-full", StringComparison.Ordinal);
 
     private static string? FirstToken(string value)
     {

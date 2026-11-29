@@ -13,7 +13,7 @@
 
     // The panel is an off-canvas drawer below the md breakpoint, so that is where the button that opens it
     // has anything to do.
-    @include lt-md {
+    @include demo-lt-md {
         display: flex;
     }
 }

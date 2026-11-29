@@ -14,7 +14,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
 
-    @include lt-md {
+    @include demo-lt-md {
         grid-template-columns: 1fr;
     }
 }

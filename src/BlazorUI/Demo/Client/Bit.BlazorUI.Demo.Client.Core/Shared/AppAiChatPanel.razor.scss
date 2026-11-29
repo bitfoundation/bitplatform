@@ -48,7 +48,7 @@
         border-radius: 50%;
         inset-inline-end: 2rem;
 
-        @include lt-md {
+        @include demo-lt-md {
             inset-inline-end: 1rem;
         }
 
@@ -74,7 +74,7 @@
     }
 
     .default-prompt-container {
-        @include gt-xs {
+        @include demo-gt-xs {
             flex-flow: row !important;
         }
     }

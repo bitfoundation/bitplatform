@@ -9,10 +9,14 @@
 //
 // Variables only: importing it writes no CSS.
 //
-// It follows the library: every token of BitCss.Var has its variable here (but the -steps and -full inputs the
-// variables are computed from), every variable reads a token the library declares, and one the library's own
-// stylesheets read through a fallback (a density-aware size, computed from its steps where it is used) is read with
-// the same fallback. BitScssPartialsContractTests pins all three.
+// It follows the library: every token of BitCss.Var has its variable here (but the -steps inputs the sizes are computed
+// from, and the motion duration factor's -full source), every variable reads a token the library declares, and one the
+// library's own stylesheets read through a fallback (a density-aware size, computed from its steps where it is used;
+// an unreduced duration, falling back to the plain one) is read with the same fallback. BitScssPartialsContractTests
+// pins all three.
+//
+// The $bit-env-* variables at the end are the exception to "the library declares": the Bit.BlazorUI.Extras stylesheet
+// and script declare their tokens, so they resolve only on a page that loads the Extras bundle.
 
 //-------- Colors --------
 //primary
@@ -465,6 +469,11 @@ $bit-semantic-focus-color: var(--bit-sem-focus-color);
 $bit-motion-duration: var(--bit-mot-duration);
 $bit-motion-duration-short: var(--bit-mot-duration-short);
 $bit-motion-duration-long: var(--bit-mot-duration-long);
+//the unreduced durations, never collapsed by prefers-reduced-motion: for motion that stays meaningful under the
+//preference (a change of color, not a movement); each falls back to its plain token
+$bit-motion-duration-full: var(--bit-mot-duration-full, var(--bit-mot-duration));
+$bit-motion-duration-short-full: var(--bit-mot-duration-short-full, var(--bit-mot-duration-short));
+$bit-motion-duration-long-full: var(--bit-mot-duration-long-full, var(--bit-mot-duration-long));
 //scales the durations a page sets on a component itself; 0 under reduced motion
 $bit-motion-duration-factor: var(--bit-mot-duration-factor, 1);
 $bit-motion-easing: var(--bit-mot-easing);
@@ -475,6 +484,10 @@ $bit-motion-easing-accelerate: var(--bit-mot-easing-accelerate);
 $bit-motion-duration-spinner: var(--bit-mot-duration-spinner);
 $bit-motion-easing-spinner: var(--bit-mot-easing-spinner);
 $bit-motion-loop-factor: var(--bit-mot-loop-factor, 1);
+//the unreduced looping tokens, which the reduced-motion query never slows
+$bit-motion-duration-spinner-full: var(--bit-mot-duration-spinner-full, var(--bit-mot-duration-spinner));
+$bit-motion-easing-spinner-full: var(--bit-mot-easing-spinner-full, var(--bit-mot-easing-spinner));
+$bit-motion-loop-factor-full: var(--bit-mot-loop-factor-full, var(--bit-mot-loop-factor, 1));
 
 //layout
 $bit-layout-density-scale: var(--bit-layout-density-scale, 1);
