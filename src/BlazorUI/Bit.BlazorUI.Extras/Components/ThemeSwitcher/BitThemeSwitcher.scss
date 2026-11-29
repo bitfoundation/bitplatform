@@ -27,9 +27,20 @@
     min-width: var(--bit-ths-size);
     border-radius: $shp-radius-full;
 
-    .bit-icon {
+    // The glyph (built-in or of an external icon library) and the image of an icon url take the same box.
+    .bit-ths-ico,
+    .bit-ths-img {
         margin: 0 rem2(4px);
+    }
+
+    .bit-ths-ico {
         font-size: $siz-icon-md;
+    }
+
+    .bit-ths-img {
+        object-fit: contain;
+        width: $siz-icon-md;
+        height: $siz-icon-md;
     }
 
     &:focus-visible {
@@ -37,9 +48,9 @@
     }
 }
 
-// The sun glyph sits low and left in its em box next to the crescent's, so the button that carries it
-// gets the optical nudge that centers it in the circle.
-.bit-ths-drk .bit-icon {
+// The built-in Sunny glyph sits low and left in its em box next to the crescent's, so it gets the optical nudge
+// that centers it in the circle - that glyph only, never another built-in one, an external icon or an image.
+.bit-ths-drk .bit-icon--Sunny {
     padding: rem2(2px) 0 0 rem2(1px);
 }
 
@@ -81,6 +92,21 @@
             opacity: 1;
             color: GrayText;
             border-color: GrayText;
+        }
+    }
+
+    // An image keeps its own colors in this mode, so on ButtonFace a pale moon or a yellow sun would all but vanish -
+    // the empty circle again. A button showing one keeps the background the image was drawn for (the palette's
+    // primary role, a system color here too) and only takes the border; a disabled one dims, as GrayText cannot
+    // reach the image.
+    .bit-ths-csb.bit-ths-cim {
+        forced-color-adjust: none;
+        background-color: $clr-pri;
+    }
+
+    .bit-ths.bit-dis {
+        .bit-ths-csb.bit-ths-cim {
+            opacity: $opa-dis;
         }
     }
 }

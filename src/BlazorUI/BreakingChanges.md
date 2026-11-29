@@ -18,6 +18,21 @@ only in this file.
 
 ## 11.0.0
 
+### `BitThemeSwitcher`'s `DarkSchemeIconName` and `LightSchemeIconName` are null unless set ([#15397](https://github.com/bitfoundation/bitplatform/issues/15397))
+
+The two parameters were `string` properties holding their defaults, `"ClearNight"` and `"Sunny"`. They are now `string?`
+and null unless set, and the defaults are applied at render time, so that an unset name leaves the button to the new
+`DarkSchemeIconUrl` / `LightSchemeIconUrl` (and the new `DarkSchemeIcon` / `LightSchemeIcon` win over both). The buttons
+show the same glyphs as before. What an app can notice:
+
+- **Reading the property back** (through a `@ref`, or in a derived component) gives `null` rather than the glyph the
+  button shows. Take `"ClearNight"` / `"Sunny"` (`BitIconName.ClearNight` / `BitIconName.Sunny`) for an unset name.
+- **An empty name** (`DarkSchemeIconName=""`) used to render an empty glyph, and now renders the default one. Pass the
+  glyph wanted, or hide the toggle with `NoColorScheme`.
+- **The optical nudge of the sun glyph** (`.bit-ths-drk .bit-icon`) now applies to the built-in `Sunny` glyph alone
+  (`.bit-ths-drk .bit-icon--Sunny`), so another built-in glyph given to `LightSchemeIconName` is no longer shifted off
+  the circle's center.
+
 ### `BitFullCalendar`'s month view reports the whole grid to `OnDateChange` ([#15511](https://github.com/bitfoundation/bitplatform/issues/15511))
 
 The month grid leads and trails with days of the neighbouring months, and those days show their events like any other.
