@@ -594,8 +594,13 @@ public partial class BitBlockEditor
 
     private bool Nests(BitBlock block) => _registry.TryGetValue(block.Type, out var type) && type.Nests;
 
-    private string? BlockStyle(bool selected)
-        => selected && Styles?.SelectedBlock is { } own ? Styles?.Block + own : Styles?.Block;
+    private string? BlockStyle(bool selected, bool dragged)
+    {
+        var style = Styles?.Block;
+        if (selected && Styles?.SelectedBlock is { } own) style += own;
+        if (dragged && Styles?.DraggedBlock is { } drag) style += drag;
+        return style;
+    }
 
     // Six dots, the grip of a block.
     private static readonly MarkupString HandleIcon = new(

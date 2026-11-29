@@ -7,7 +7,7 @@
 
 <DemoPage Name="BlockEditor"
           SecondaryNames="@(["DocumentEditor", "BlocksEditor"])"
-          Description="BitBlockEditor edits a document made of blocks, the way Notion-style editors do: each paragraph, heading, list item, quote or code block is edited in place, Enter splits a block and Backspace at its start joins it to the one before, and Markdown shortcuts (# , - , 1. , [] , > , ```, ---) turn a block into another type as you type, and a slash opens a menu of every block type, images included. Whole blocks are selected, moved, nested and turned into other types from the keyboard or a block menu. The value is a BitBlockDocument, a typed model your app can read, build and store, which converts to and from JSON, Markdown and HTML without the component. The undo history is the editor's own, and an app adds block types of its own with Blazor views."
+          Description="BitBlockEditor edits a document made of blocks, the way Notion-style editors do: each paragraph, heading, list item, quote or code block is edited in place, Enter splits a block and Backspace at its start joins it to the one before, and Markdown shortcuts (# , - , 1. , [] , > , ```, ---) turn a block into another type as you type, and a slash opens a menu of every block type, images included. Whole blocks are selected, moved, nested and turned into other types from the keyboard or a block menu, and dragged by their grips. The value is a BitBlockDocument, a typed model your app can read, build and store, which converts to and from JSON, Markdown and HTML without the component. The undo history is the editor's own, and an app adds block types of its own with Blazor views."
           Parameters="componentParameters"
           PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
@@ -31,8 +31,7 @@
         <BitText>
             The text of a block holds the formatting Markdown can express: bold, italic, strikethrough, inline code,
             links, subscript, superscript, highlight and underline. It is sanitized on every way in, so a document built
-            in code or read from HTML never renders more than that. Dragging blocks with the pointer arrives in a next
-            release of this component.
+            in code or read from HTML never renders more than that.
         </BitText>
     </NotesTemplate>
     <Examples>
@@ -129,7 +128,9 @@
                 them, Ctrl+C and Ctrl+X copy them as Markdown and HTML, Ctrl+V pastes blocks after them and Enter goes back to
                 editing. The grip beside a block, or Ctrl+/, opens the block menu: turn into another type, duplicate, move up
                 or down, delete. Tab nests a list item under the one before it and Shift+Tab brings it out, and Alt+Shift with
-                Up or Down moves the block (or the selection) with what it holds, announcing where it went.
+                Up or Down moves the block (or the selection) with what it holds, announcing where it went. The pointer, a
+                finger or a pen drags a block by its grip, into a list or out of one, and drops it where it shows: one step
+                Ctrl+Z takes back. Escape, or a release outside the document, puts it back.
                 <b>ExecuteCommandAsync</b> runs <b>MoveUp</b>, <b>MoveDown</b>, <b>Indent</b>, <b>Outdent</b>,
                 <b>Duplicate</b> and <b>Delete</b> on the selected blocks, or on the block of the caret.
             </div>

@@ -17,6 +17,9 @@
     //
     // A slash typed in a text opens .NET's slash menu (BL-49 §12), and image files pasted or dropped go to .NET as streams,
     // one image block each.
+    //
+    // The pointer drags a block by its handle on BitSortable's browser layer (BL-49 §11, BL-51): the document and its lists
+    // of children are registered with it as a handle is pressed, and its calls about them go to .NET's OnBlockDrag*.
 
     type BlockEditorKind = 'insert' | 'delete' | 'compose' | 'other';
 
@@ -66,6 +69,9 @@
         // A slash that opened the slash menu, which .NET has not rendered yet: what is typed meanwhile is held, and goes into
         // the menu's filter box as it appears (BL-49 §12).
         slash: BlockEditorPending | null;
+        // The lists registered with BitSortable's browser layer, and the press listener that registers them.
+        lists: Set<HTMLElement>;
+        onPress: EventListener;
     }
 
     interface BlockEditorSaved {
@@ -93,6 +99,8 @@
         public static readonly PENDING_MS = 3000;
         // A pause longer than this ends a run of typing, so the next one is a step of its own (BitRichTextEditorHistory).
         public static readonly TYPING_PAUSE_MS = 600;
+        // How long the blocks slide aside as a dragged one passes them, before the motion tokens pace it.
+        public static readonly SLIDE_MS = 150;
         // Characters that end an undo "word": the step closes after them.
         public static readonly WORD_BOUNDARY = /[\s.,;:!?()\[\]{}'" ]/;
 
@@ -144,8 +152,14 @@
                 drag: null,
                 selecting: false,
                 moved: null,
-                slash: null
+                slash: null,
+                lists: new Set(),
+                onPress: (e: Event) => BlockEditor.onHandlePress(doc, state, e as PointerEvent)
             };
+
+            // On the window in the capture phase, so the lists are registered before BitSortable's own listener on the
+            // document takes the press.
+            window.addEventListener('pointerdown', state.onPress, true);
 
             const on = (type: string, handler: (e: any) => void) => {
                 doc.addEventListener(type, handler);
@@ -364,7 +378,81 @@
             state.timers.clear();
             BlockEditor.endPending(state);
             BlockEditor.endSlash(state);
+            window.removeEventListener('pointerdown', state.onPress, true);
+            state.lists.forEach(list => Sortable.unregister(list));
+            state.lists.clear();
             delete (doc as any)._bke;
+        }
+
+        // A press on a block's handle may become a drag (BL-49 §11): the lists of the document are registered with
+        // BitSortable's browser layer first, as they are now. A list rendered since is registered, one gone is let go of.
+        private static onHandlePress(doc: HTMLElement, state: BlockEditorState, e: PointerEvent) {
+            const handle = (e.target as Element | null)?.closest?.('.bit-bke-hdl');
+            if (!handle || handle.closest('.bit-bke-doc') !== doc) return;
+
+            for (const list of Array.from(state.lists)) {
+                if (list.isConnected) continue;
+                Sortable.unregister(list);
+                state.lists.delete(list);
+            }
+
+            const lists = [doc, ...Array.from(doc.querySelectorAll<HTMLElement>('.bit-bke-chd'))]
+                .filter(list => list.hasAttribute('data-bit-srt-list') && list.closest('.bit-bke-doc') === doc);
+            // The picture that follows the pointer is drawn on the document's own background.
+            const background = getComputedStyle(doc).backgroundColor;
+            for (const list of lists) {
+                const opts = {
+                    id: list.getAttribute('data-bit-srt-list')!,
+                    handle: '.bit-bke-hdl',
+                    // The side of the block under the pointer decides: before it in its upper half, after it in its lower one.
+                    swapThreshold: 1,
+                    invertSwap: true,
+                    invertedSwapThreshold: 1,
+                    direction: 'vertical' as const,
+                    animation: BlockEditor.SLIDE_MS,
+                    swap: false,
+                    multiDrag: false,
+                    // The keyboard moves blocks with Alt+Shift and the arrows (§11), which is the drag's alternative.
+                    keyboard: false,
+                    delay: 0,
+                    touchDelay: 0,
+                    delayTolerance: 5,
+                    // A picture of the block follows every pointer, the mouse's too: a native drag would carry the text of
+                    // the block into the text it is dropped on.
+                    forceFallback: true,
+                    dragClass: 'bit-bke-prv',
+                    dragStyle: `background-color: ${background}`,
+                    scroll: true,
+                    scrollSensitivity: 40,
+                    scrollSpeed: 16
+                };
+
+                if (state.lists.has(list)) {
+                    Sortable.configure(list, opts);
+                } else {
+                    Sortable.register(list, BlockEditor.sortBridge(state, list), opts);
+                    state.lists.add(list);
+                }
+            }
+        }
+
+        // What BitSortable's browser layer calls a list's component through: the editor's own calls, named by the block
+        // whose children the list holds (null for the document).
+        private static sortBridge(state: BlockEditorState, list: HTMLElement): DotNetObject {
+            const parent = list.getAttribute('data-bke-parent');
+            const methods: { [method: string]: string } = { OnDragStart: 'OnBlockDragStart', OnDragOver: 'OnBlockDragOver', OnDragEnd: 'OnBlockDragEnd' };
+            return {
+                invokeMethod<T>(): T {
+                    throw new Error('BitBlockEditor: a list of blocks takes no synchronous calls.');
+                },
+                invokeMethodAsync<T>(method: string, ...args: any[]): Promise<T> {
+                    const own = methods[method];
+                    return own
+                        ? state.dotnet.invokeMethodAsync<T>(own, parent, ...args)
+                        : Promise.reject(new Error(`BitBlockEditor: a list of blocks takes no ${method}.`));
+                },
+                dispose() { }
+            };
         }
 
         // ---- events ----

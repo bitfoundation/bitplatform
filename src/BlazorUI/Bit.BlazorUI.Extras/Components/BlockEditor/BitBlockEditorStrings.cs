@@ -114,6 +114,9 @@ public class BitBlockEditorStrings
     /// <summary>The name of the block menu.</summary>
     public string BlockMenu { get; set; } = "Block actions";
 
+    /// <summary>The tooltip of the button beside each block, which the pointer drags the block by and clicks for its menu.</summary>
+    public string HandleTip { get; set; } = "Drag to move, click for actions";
+
     /// <summary>The group of the block menu that turns the selected blocks into another type.</summary>
     public string TurnIntoGroup { get; set; } = "Turn into";
 
@@ -166,6 +169,15 @@ public class BitBlockEditorStrings
 
     /// <summary>What is announced when blocks are deleted, with the blocks ({0}).</summary>
     public string Deleted { get; set; } = "Deleted {0}";
+
+    /// <summary>What is announced when the pointer picks a block up by its handle, with the block ({0}).</summary>
+    public string PickedUp { get; set; } = "Picked up {0}";
+
+    /// <summary>
+    /// What is announced when a block dragged by the pointer goes back where it was (Escape, or a release outside the
+    /// document), with the block ({0}).
+    /// </summary>
+    public string PutBack { get; set; } = "{0} put back";
 
     /// <summary>The name of the slash menu's filter box and of its list of block types.</summary>
     public string SlashMenu { get; set; } = "Block types";

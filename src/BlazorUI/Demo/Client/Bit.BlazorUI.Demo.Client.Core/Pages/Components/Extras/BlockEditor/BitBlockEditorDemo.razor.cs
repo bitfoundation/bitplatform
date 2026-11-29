@@ -137,6 +137,7 @@ public partial class BitBlockEditorDemo
                 new() { Name = "ToolbarButton", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each button of the toolbar." },
                 new() { Name = "LinkPanel", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the panel that asks for a link's address." },
                 new() { Name = "SelectedBlock", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each selected block, added to its Block ones." },
+                new() { Name = "DraggedBlock", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the block the pointer drags, added to its Block ones while it is dragged." },
                 new() { Name = "Handle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the button beside each block that selects it and opens the block menu." },
                 new() { Name = "Menu", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the block menu." },
                 new() { Name = "MenuItem", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each item of the block menu." },
@@ -183,6 +184,7 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Cancel", Type = "string", DefaultValue = "\"Cancel\"", Description = "The link panel's button that closes it without a change." },
                 new() { Name = "BlockHandle", Type = "string", DefaultValue = "\"Actions for {0}\"", Description = "The button beside each block that selects it and opens the block menu, with the name of the block's text ({0})." },
                 new() { Name = "BlockMenu", Type = "string", DefaultValue = "\"Block actions\"", Description = "The name of the block menu." },
+                new() { Name = "HandleTip", Type = "string", DefaultValue = "\"Drag to move, click for actions\"", Description = "The tooltip of the button beside each block, which the pointer drags the block by and clicks for its menu." },
                 new() { Name = "TurnIntoGroup", Type = "string", DefaultValue = "\"Turn into\"", Description = "The group of the block menu that turns the selected blocks into another type." },
                 new() { Name = "BulletList", Type = "string", DefaultValue = "\"Bulleted list\"", Description = "The block menu's item that turns blocks into items of a bulleted list." },
                 new() { Name = "NumberedList", Type = "string", DefaultValue = "\"Numbered list\"", Description = "The block menu's item that turns blocks into items of a numbered list." },
@@ -199,6 +201,8 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Outdented", Type = "string", DefaultValue = "\"Outdented {0}\"", Description = "What is announced when blocks come out of their parent ({0})." },
                 new() { Name = "Duplicated", Type = "string", DefaultValue = "\"Duplicated {0}\"", Description = "What is announced when blocks are copied ({0})." },
                 new() { Name = "Deleted", Type = "string", DefaultValue = "\"Deleted {0}\"", Description = "What is announced when blocks are deleted ({0})." },
+                new() { Name = "PickedUp", Type = "string", DefaultValue = "\"Picked up {0}\"", Description = "What is announced when the pointer picks a block up by its handle ({0})." },
+                new() { Name = "PutBack", Type = "string", DefaultValue = "\"{0} put back\"", Description = "What is announced when a block dragged by the pointer goes back where it was: Escape, or a release outside the document ({0})." },
                 new() { Name = "SlashMenu", Type = "string", DefaultValue = "\"Block types\"", Description = "The name of the slash menu's filter box and of its list of block types." },
                 new() { Name = "SlashPlaceholder", Type = "string", DefaultValue = "\"Filter block types…\"", Description = "What the slash menu's filter box shows while it is empty." },
                 new() { Name = "SlashNoResults", Type = "string", DefaultValue = "\"No matching block type\"", Description = "What the slash menu says when no block type matches its filter." },
@@ -344,6 +348,9 @@ public partial class BitBlockEditorDemo
         new() { Name = "--bit-BlockEditor-label-color", DefaultValue = "--bit-BlockEditor-color", Description = "Text of the label." },
         new() { Name = "--bit-BlockEditor-highlight-background", DefaultValue = "--bit-clr-wrn-light", Description = "Background of highlighted text." },
         new() { Name = "--bit-BlockEditor-selection-background", DefaultValue = "--bit-clr-pri-light", Description = "Background of a selected block." },
+        new() { Name = "--bit-BlockEditor-drag-opacity", DefaultValue = "0.4", Description = "Opacity of the block the pointer drags, in the place it would land." },
+        new() { Name = "--bit-BlockEditor-preview-opacity", DefaultValue = "0.92", Description = "Opacity of the picture of that block that follows the pointer. It is placed above the page, so only a value set on :root reaches it." },
+        new() { Name = "--bit-BlockEditor-preview-shadow", DefaultValue = "--bit-shd-popup", Description = "Shadow of the picture that follows the pointer. Only a value set on :root reaches it." },
     ];
 
 
@@ -355,7 +362,7 @@ public partial class BitBlockEditorDemo
 
     private BitBlockEditor blocksEditor = default!;
     private BitBlockDocument? blocksDocument = BitBlockDocument.FromMarkdown(
-        "## Plan\n\nPress Escape to select a block, or use the grip beside it.\n\n- Design\n  - Sketches\n  - Review\n- Build\n- Ship\n\n> Tab nests an item; Alt+Shift+Up and Down move a block.");
+        "## Plan\n\nPress Escape to select a block, or use the grip beside it: click it for the menu, drag it to move the block.\n\n- Design\n  - Sketches\n  - Review\n- Build\n- Ship\n\n> Tab nests an item; Alt+Shift+Up and Down move a block.");
 
     private BitBlockDocument? slashDocument = BitBlockDocument.FromMarkdown(
         "## Trip notes\n\nType / at the start of a line, or after a space, to pick a block type.\n\n![A city street at dusk](_content/Bit.BlazorUI.Demo.Client.Core/images/carousel/img1.jpg \"Select the image and press Enter to edit it\")\n\nPaste or drop an image file here too.");

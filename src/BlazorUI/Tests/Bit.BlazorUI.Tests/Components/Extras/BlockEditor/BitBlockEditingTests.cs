@@ -594,6 +594,80 @@ public class BitBlockEditingTests
     }
 
     [TestMethod]
+    public void MoveToShouldReadTheIndexWithTheDraggedBlockInItsOwnList()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "b"), P("c", "c"), P("d", "d") };
+
+        Assert.AreEqual("paragraph:b | paragraph:c | paragraph:a | paragraph:d", Shape(BitBlockEditing.MoveTo(blocks, "a", null, 3)!),
+            "Down its own list, the block goes before the block at the index, counted with it still in the list.");
+        Assert.AreEqual("paragraph:b | paragraph:c | paragraph:d | paragraph:a", Shape(BitBlockEditing.MoveTo(blocks, "a", null, 4)!), "The index past the last block is the end.");
+        Assert.AreEqual("paragraph:d | paragraph:a | paragraph:b | paragraph:c", Shape(BitBlockEditing.MoveTo(blocks, "d", null, 0)!));
+        Assert.AreEqual("paragraph:b | paragraph:c | paragraph:d | paragraph:a", Shape(BitBlockEditing.MoveTo(blocks, "a", null, 99)!), "An index past the end is the end.");
+    }
+
+    [TestMethod]
+    public void MoveToWhereTheBlockIsShouldDoNothing()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "b"), P("c", "c") };
+
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "b", null, 1), "Before itself.");
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "b", null, 2), "Before the block after it, which is where it is.");
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "gone", null, 0));
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "a", "gone", 0));
+    }
+
+    [TestMethod]
+    public void MoveToShouldCarryTheBlockWithItsChildrenIntoAndOutOfAListOfChildren()
+    {
+        var blocks = new[] { P("a", "a"), Li("b", "b", null, Li("b1", "b1"), Li("b2", "b2")), Li("c", "c", null, Li("c1", "c1")) };
+
+        var into = BitBlockEditing.MoveTo(blocks, "c", "b", 1)!;
+        Assert.AreEqual("paragraph:a | listItem:b [listItem:b1 | listItem:c [listItem:c1] | listItem:b2]", Shape(into));
+
+        var outOf = BitBlockEditing.MoveTo(blocks, "b1", null, 0)!;
+        Assert.AreEqual("listItem:b1 | paragraph:a | listItem:b [listItem:b2] | listItem:c [listItem:c1]", Shape(outOf));
+
+        var across = BitBlockEditing.MoveTo(blocks, "b2", "c", 1)!;
+        Assert.AreEqual("paragraph:a | listItem:b [listItem:b1] | listItem:c [listItem:c1 | listItem:b2]", Shape(across));
+
+        var last = BitBlockEditing.MoveTo([Li("x", "x", null, Li("x1", "x1")), P("y", "y")], "x1", null, 2)!;
+        Assert.AreEqual("listItem:x | paragraph:y | listItem:x1", Shape(last), "The parent of the only child it had holds nothing after it.");
+        Assert.AreEqual(0, last[0].Children.Count);
+    }
+
+    [TestMethod]
+    public void MoveToAListAfterTheBlockShouldFindTheListWhereTheBlockLeftIt()
+    {
+        var blocks = new[] { P("a", "a"), Li("b", "b", null, Li("b1", "b1")) };
+
+        var moved = BitBlockEditing.MoveTo(blocks, "a", "b", 1)!;
+
+        Assert.AreEqual("listItem:b [listItem:b1 | paragraph:a]", Shape(moved), "Taking a out moves b up a place.");
+    }
+
+    [TestMethod]
+    public void MoveToShouldNeverPutABlockInsideItself()
+    {
+        var blocks = new[] { Li("a", "a", null, Li("a1", "a1", null, Li("a2", "a2"))), P("z", "z") };
+
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "a", "a", 0));
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "a", "a1", 0));
+        Assert.IsNotNull(BitBlockEditing.MoveTo(blocks, "a2", "a", 0), "A block goes into a list around it.");
+    }
+
+    [TestMethod]
+    public void MoveToShouldShareTheBlocksItDidNotTouch()
+    {
+        var blocks = new[] { P("a", "a"), Li("b", "b", null, Li("b1", "b1")), P("c", "c") };
+
+        var moved = BitBlockEditing.MoveTo(blocks, "c", null, 0)!;
+
+        Assert.AreSame(blocks[0], moved[1]);
+        Assert.AreSame(blocks[1], moved[2]);
+        Assert.AreSame(blocks[2], moved[0]);
+    }
+
+    [TestMethod]
     public void DeleteShouldTakeTheBlocksWithWhatTheyHoldAndPutTheCaretAtTheEndOfTheTextBefore()
     {
         var blocks = new[] { P("a", "<b>ab</b>"), Hr("hr"), Li("b", "b", null, Li("b1", "b1")), P("c", "c") };

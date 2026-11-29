@@ -29,7 +29,9 @@
 
     @* While blocks are selected the document is a listbox of them and holds the focus (the script sends its keys to
        .NET); it claims Escape then, which clears the selection. It carries the selected blocks as Markdown and HTML,
-       which a copy writes as the key goes down: rendered with the selection, so they are never behind it. *@
+       which a copy writes as the key goes down: rendered with the selection, so they are never behind it. It is the
+       first of the lists the pointer drags blocks in (BitSortable's browser layer reads data-bit-srt-*), and the lists
+       of children are the others. *@
     <div @ref="_docRef"
          class="bit-bke-doc @Classes?.Document"
          style="@Styles?.Document"
@@ -41,7 +43,8 @@
          data-bit-esc="@DocEscapeClaim"
          data-bke-selecting="@(Selecting ? "" : null)"
          data-bke-clip-text="@Clip.Text"
-         data-bke-clip-html="@Clip.Html">
+         data-bke-clip-html="@Clip.Html"
+         data-bit-srt-list="@SortListId(null)">
         @RenderBlocks(_doc.Blocks)
     </div>
 
@@ -280,38 +283,42 @@
             var selecting = Selecting;
             var selected = selecting && IsSelected(block.Id);
             var done = style == "task" && BitBlockTypes.IsChecked(block);
-            var shellClass = "bit-bke-blk" + (style is null ? "" : " bit-bke-" + style) + (done ? " bit-bke-don" : "") + (selected ? " bit-bke-sel" : "");
+            var dragged = IsDragged(block.Id);
+            var shellClass = "bit-bke-blk" + (style is null ? "" : " bit-bke-" + style) + (done ? " bit-bke-don" : "") + (selected ? " bit-bke-sel" : "") + (dragged ? " bit-bke-drg" : "");
 
-            @* An option of the document's listbox while blocks are selected. *@
+            @* An option of the document's listbox while blocks are selected, and an item of its list for the pointer's drag. *@
             <div @key="block.Id"
                  id="@(selecting ? BlockElementId(block.Id) : null)"
-                 class="@shellClass @Classes?.Block @(selected ? Classes?.SelectedBlock : null)"
-                 style="@BlockStyle(selected)"
+                 class="@shellClass @Classes?.Block @(selected ? Classes?.SelectedBlock : null) @(dragged ? Classes?.DraggedBlock : null)"
+                 style="@BlockStyle(selected, dragged)"
                  role="@(selecting ? "option" : null)"
                  aria-selected="@(selecting ? (selected ? "true" : "false") : null)"
                  data-block-id="@block.Id"
                  data-type="@block.Type"
-                 data-nests="@(Nests(block) ? "" : null)">
+                 data-nests="@(Nests(block) ? "" : null)"
+                 data-bit-srt-item="true"
+                 data-bit-srt-key="@block.Id">
                 @if (locked is false && selecting)
                 {
                     @* While blocks are selected each block is an option of the listbox, which holds nothing focusable: the grip
                        is the pointer's alone then, and Ctrl+/ opens the menu from the keyboard. *@
                     <span class="bit-bke-hdl @Classes?.Handle"
                           style="@Styles?.Handle"
-                          title="@ActiveStrings.BlockMenu"
+                          title="@ActiveStrings.HandleTip"
                           aria-hidden="true"
                           data-bke-expanded="@(_menuOpen && _cursor == block.Id ? "true" : null)"
                           @onclick="() => OnHandleClick(block.Id)">@HandleIcon</span>
                 }
                 else if (locked is false)
                 {
-                    @* Selects the block and opens the block menu. It is out of the tab order: Escape selects a block from its
-                       text, and Ctrl+/ opens the menu, so the keyboard needs no stop per block. *@
+                    @* Selects the block and opens the block menu, and the pointer drags the block by it. It is out of the
+                       tab order: Escape selects a block from its text, Ctrl+/ opens the menu and Alt+Shift and the arrows
+                       move it, so the keyboard needs no stop per block. *@
                     <button type="button"
                             class="bit-bke-hdl @Classes?.Handle"
                             style="@Styles?.Handle"
                             tabindex="-1"
-                            title="@ActiveStrings.BlockMenu"
+                            title="@ActiveStrings.HandleTip"
                             aria-label="@string.Format(ActiveStrings.BlockHandle, HostLabel(block))"
                             aria-haspopup="menu"
                             aria-expanded="@(_menuOpen && _cursor == block.Id ? "true" : "false")"
@@ -402,7 +409,11 @@
 
                 @if (block.Children.Count > 0)
                 {
-                    <div class="bit-bke-chd @Classes?.Children" style="@Styles?.Children" role="@(selecting ? "group" : null)">
+                    <div class="bit-bke-chd @Classes?.Children"
+                         style="@Styles?.Children"
+                         role="@(selecting ? "group" : null)"
+                         data-bit-srt-list="@SortListId(block.Id)"
+                         data-bke-parent="@block.Id">
                         @RenderBlocks(block.Children)
                     </div>
                 }

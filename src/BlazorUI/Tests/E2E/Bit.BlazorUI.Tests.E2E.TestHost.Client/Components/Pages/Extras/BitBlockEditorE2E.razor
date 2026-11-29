@@ -46,6 +46,12 @@
     <pre id="bke-blk-md">@_blocksDocument?.ToMarkdown()</pre>
 </E2ESection>
 
+<E2ESection Id="drag" Title="Dragging blocks with the pointer">
+    <BitBlockEditor Id="bke-drg" @bind-Value="_drag" OnChange="() => _dragChanges++" />
+    <div>Changes: <span id="bke-drg-changes">@_dragChanges</span></div>
+    <pre id="bke-drg-md">@_drag?.ToMarkdown()</pre>
+</E2ESection>
+
 <E2ESection Id="slash" Title="The slash menu and images">
     <BitBlockEditor Id="bke-sls" @bind-Value="_slash" OnImageUpload="UploadAsync" />
     <div>Uploads: <span id="bke-sls-uploads">@_uploads</span></div>
@@ -83,6 +89,8 @@
     private BitBlockDocument? _formatDocument = BitBlockDocument.FromMarkdown("alpha beta gamma\n\n```\ncode\n```\n\nlast");
     private BitBlockEditor _blocks = default!;
     private BitBlockDocument? _blocksDocument = BitBlockDocument.FromMarkdown("# Title\n\n- one\n- two\n- three\n\nlast");
+    private BitBlockDocument? _drag = BitBlockDocument.FromMarkdown("# Title\n\n- one\n  - one.a\n- two\n\nlast");
+    private int _dragChanges;
     private BitBlockDocument? _slash = BitBlockDocument.FromMarkdown("hello\n\nlast");
     private int _uploads;
     private BitBlockDocument? _custom = new(
