@@ -56,14 +56,14 @@ public class BitBlockEditorBlocksE2ETests : E2ETestBase
 
         await Expect(Selected).ToHaveCountAsync(1);
         await Expect(Blocks.Nth(1)).ToHaveAttributeAsync("aria-selected", "true");
-        await Expect(Document).ToHaveAttributeAsync("role", "listbox");
+        await Expect(Document).ToHaveAttributeAsync("role", "tree");
         await Expect(Document).ToBeFocusedAsync();
         await Expect(Announcement).ToHaveTextAsync(new Regex("^Bulleted list item selected"));
 
         await Page.Keyboard.PressAsync("Escape");
 
         await Expect(Selected).ToHaveCountAsync(0);
-        await Expect(Document).Not.ToHaveAttributeAsync("role", "listbox");
+        await Expect(Document).Not.ToHaveAttributeAsync("role", "tree");
         await Expect(Document).ToBeFocusedAsync();
 
         // Enter on the document goes back into the text it came from.

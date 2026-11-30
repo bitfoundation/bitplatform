@@ -153,6 +153,7 @@ public partial class BitBlockEditorDemo
             [
                 new() { Name = "Document", Type = "string", DefaultValue = "\"Document\"", Description = "The name of the editor when it has no Label." },
                 new() { Name = "BlockPosition", Type = "string", DefaultValue = "\"{0}, block {1} of {2}\"", Description = "The name of each block's text: its type ({0}), its position ({1}) and how many blocks there are ({2})." },
+                new() { Name = "NestedBlockPosition", Type = "string", DefaultValue = "\"{0}, level {1}, block {2} of {3}\"", Description = "The name of the text of a block nested in another: its type ({0}), how deep it is ({1}), its position ({2}) and how many blocks there are ({3})." },
                 new() { Name = "Paragraph", Type = "string", DefaultValue = "\"Paragraph\"", Description = "A paragraph." },
                 new() { Name = "Heading", Type = "string", DefaultValue = "\"Heading {0}\"", Description = "A heading, with its level ({0}); also the placeholder of an empty heading." },
                 new() { Name = "BulletItem", Type = "string", DefaultValue = "\"Bulleted list item\"", Description = "An item of a bulleted list." },
@@ -348,7 +349,7 @@ public partial class BitBlockEditorDemo
         new() { Name = "--bit-BlockEditor-label-color", DefaultValue = "--bit-BlockEditor-color", Description = "Text of the label." },
         new() { Name = "--bit-BlockEditor-highlight-background", DefaultValue = "--bit-clr-wrn-light", Description = "Background of highlighted text." },
         new() { Name = "--bit-BlockEditor-selection-background", DefaultValue = "--bit-clr-pri-light", Description = "Background of a selected block." },
-        new() { Name = "--bit-BlockEditor-drag-opacity", DefaultValue = "0.4", Description = "Opacity of the block the pointer drags, in the place it would land." },
+        new() { Name = "--bit-BlockEditor-drag-outline-color", DefaultValue = "--bit-clr-pri", Description = "Dashed outline of the block the pointer drags, in the place it would land, on the background of a selected block (--bit-BlockEditor-selection-background)." },
         new() { Name = "--bit-BlockEditor-preview-opacity", DefaultValue = "0.92", Description = "Opacity of the picture of that block that follows the pointer. It is placed above the page, so only a value set on :root reaches it." },
         new() { Name = "--bit-BlockEditor-preview-shadow", DefaultValue = "--bit-shd-popup", Description = "Shadow of the picture that follows the pointer. Only a value set on :root reaches it." },
     ];

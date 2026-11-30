@@ -100,7 +100,7 @@
         new BitBlock { Type = "paragraph", Text = "after" },
     ]);
     private readonly BitBlockDocument _locked = BitBlockDocument.FromMarkdown("Locked text\n\n- [ ] locked task");
-    private readonly BitBlockDocument _rtl = BitBlockDocument.FromMarkdown("یک\n\nدو");
+    private readonly BitBlockDocument _rtl = BitBlockDocument.FromMarkdown("- یک\n  - دو\n\nسه");
 
     private BitBlockType[]? _customTypes;
     private BitBlockType[] CustomTypes => _customTypes ??=

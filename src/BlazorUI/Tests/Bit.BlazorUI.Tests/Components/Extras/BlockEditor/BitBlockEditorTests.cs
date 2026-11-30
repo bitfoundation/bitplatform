@@ -137,7 +137,7 @@ public class BitBlockEditorTests : BunitTestContext
 
         var nested = component.Find(".bit-bke-blk .bit-bke-chd .bit-bke-chd .bit-bke-txt");
         Assert.AreEqual("three", nested.TextContent);
-        Assert.AreEqual("Bulleted list item, block 3 of 3", nested.GetAttribute("aria-label"));
+        Assert.AreEqual("Bulleted list item, level 3, block 3 of 3", nested.GetAttribute("aria-label"));
     }
 
     [TestMethod]

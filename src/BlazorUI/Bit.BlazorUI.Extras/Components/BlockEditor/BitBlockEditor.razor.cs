@@ -43,6 +43,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     private DotNetObjectReference<BitBlockEditor>? _dotnetObj;
     // The position of every block in document order, and how many there are, for the names of the text hosts.
     private readonly Dictionary<string, int> _positions = new(StringComparer.Ordinal);
+    // How deep each block is: 1 at the top, 2 for a child of a block at the top.
+    private readonly Dictionary<string, int> _levels = new(StringComparer.Ordinal);
 
 
 
@@ -697,12 +699,25 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         _announcement = _announceToggle ? text : text + " ";
     }
 
-    // Numbers every block in document order, for the names of the text hosts.
+    // Numbers every block in document order, and notes how deep it is, for the names of the text hosts.
     private void CountBlocks()
     {
         _positions.Clear();
-        foreach (var block in BitBlockEditing.Flatten(_doc.Blocks)) _positions[block.Id] = _positions.Count + 1;
+        _levels.Clear();
+        Count(_doc.Blocks, 1);
+
+        void Count(IReadOnlyList<BitBlock> blocks, int level)
+        {
+            foreach (var block in blocks)
+            {
+                _positions[block.Id] = _positions.Count + 1;
+                _levels[block.Id] = level;
+                Count(block.Children, level + 1);
+            }
+        }
     }
+
+    private int Level(string id) => _levels.TryGetValue(id, out var level) ? level : 1;
 
     private string TypeLabel(BitBlock block)
     {
@@ -731,8 +746,15 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         };
     }
 
+    // A nested block's text says how deep it is: while the texts are edited, nothing else does.
     private string HostLabel(BitBlock block)
-        => string.Format(ActiveStrings.BlockPosition, TypeLabel(block), _positions.TryGetValue(block.Id, out var n) ? n : 0, _positions.Count);
+    {
+        var position = _positions.TryGetValue(block.Id, out var n) ? n : 0;
+        var level = Level(block.Id);
+        return level > 1
+            ? string.Format(ActiveStrings.NestedBlockPosition, TypeLabel(block), level, position, _positions.Count)
+            : string.Format(ActiveStrings.BlockPosition, TypeLabel(block), position, _positions.Count);
+    }
 
     // The class of a text host, by its type: what the stylesheet draws a heading, a quote or code with.
     private static string HostClass(BitBlock block) => block.Type switch

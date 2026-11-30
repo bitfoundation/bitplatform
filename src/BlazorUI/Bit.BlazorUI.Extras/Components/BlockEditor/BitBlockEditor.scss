@@ -19,7 +19,7 @@
 //   --bit-BlockEditor-label-color         text of the label                            (default: --bit-BlockEditor-color)
 //   --bit-BlockEditor-highlight-background highlighted text                            (default: $clr-wrn-light)
 //   --bit-BlockEditor-selection-background a selected block                            (default: $clr-pri-light)
-//   --bit-BlockEditor-drag-opacity        the block the pointer drags, in its place    (default: 0.4)
+//   --bit-BlockEditor-drag-outline-color  outline of the block the pointer drags       (default: $clr-pri)
 //   --bit-BlockEditor-preview-opacity     the picture of it that follows the pointer   (default: 0.92)
 //   --bit-BlockEditor-preview-shadow      that picture's shadow                        (default: $box-shadow-popup)
 //
@@ -146,15 +146,21 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
     opacity: 1;
 }
 
-// The block the pointer drags stays in the document where it would land, faded; a picture of it follows the pointer.
+// The block the pointer drags stays in the document where it would land, outlined on the tint of a selection; a picture
+// of it follows the pointer. Its text is not faded: it is still read, and has to keep its contrast.
 .bit-bke-drg {
-    opacity: var(--bit-BlockEditor-drag-opacity, 0.4);
+    border-radius: $shp-radius-sm;
+    background: var(--bit-BlockEditor-selection-background, #{$clr-pri-light});
+    outline: $shp-border-width-thick dashed var(--bit-BlockEditor-drag-outline-color, #{$clr-pri});
+    outline-offset: calc(-1 * #{$shp-border-width-thick});
 }
 
 // That picture: a copy of the block above the page, on the document's background (the script sets it).
 .bit-bke-prv {
     opacity: var(--bit-BlockEditor-preview-opacity, 0.92);
     box-shadow: var(--bit-BlockEditor-preview-shadow, #{$box-shadow-popup});
+    // A copy of the block, which may carry the outline of the one in the document.
+    outline: none;
 
     > .bit-bke-hdl {
         opacity: 1;

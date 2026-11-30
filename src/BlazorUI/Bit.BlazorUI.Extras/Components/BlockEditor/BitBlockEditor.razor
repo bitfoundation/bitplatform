@@ -27,7 +27,7 @@
              @onclick="() => FocusAsync().AsTask()">@Label</div>
     }
 
-    @* While blocks are selected the document is a listbox of them and holds the focus (the script sends its keys to
+    @* While blocks are selected the document is a tree of them and holds the focus (the script sends its keys to
        .NET); it claims Escape then, which clears the selection. It carries the selected blocks as Markdown and HTML,
        which a copy writes as the key goes down: rendered with the selection, so they are never behind it. It is the
        first of the lists the pointer drags blocks in (BitSortable's browser layer reads data-bit-srt-*), and the lists
@@ -286,12 +286,17 @@
             var dragged = IsDragged(block.Id);
             var shellClass = "bit-bke-blk" + (style is null ? "" : " bit-bke-" + style) + (done ? " bit-bke-don" : "") + (selected ? " bit-bke-sel" : "") + (dragged ? " bit-bke-drg" : "");
 
-            @* An option of the document's listbox while blocks are selected, and an item of its list for the pointer's drag. *@
+            @* An item of the document's tree while blocks are selected, and an item of its list for the pointer's drag. The
+               item is named by its own content (its text, an image's alt text; the group of its children is not part of
+               it), its type is said as what kind of item it is, and its level is written out as well as nested. A name of
+               its own would be one its visible text is not part of: the text of the blocks nested in it shows inside it. *@
             <div @key="block.Id"
                  id="@(selecting ? BlockElementId(block.Id) : null)"
                  class="@shellClass @Classes?.Block @(selected ? Classes?.SelectedBlock : null) @(dragged ? Classes?.DraggedBlock : null)"
                  style="@BlockStyle(selected, dragged)"
-                 role="@(selecting ? "option" : null)"
+                 role="@(selecting ? "treeitem" : null)"
+                 aria-roledescription="@(selecting ? TypeLabel(block) : null)"
+                 aria-level="@(selecting ? Level(block.Id).ToString(CultureInfo.InvariantCulture) : null)"
                  aria-selected="@(selecting ? (selected ? "true" : "false") : null)"
                  data-block-id="@block.Id"
                  data-type="@block.Type"
@@ -300,7 +305,7 @@
                  data-bit-srt-key="@block.Id">
                 @if (locked is false && selecting)
                 {
-                    @* While blocks are selected each block is an option of the listbox, which holds nothing focusable: the grip
+                    @* While blocks are selected each block is an item of the tree, which holds nothing focusable: the grip
                        is the pointer's alone then, and Ctrl+/ opens the menu from the keyboard. *@
                     <span class="bit-bke-hdl @Classes?.Handle"
                           style="@Styles?.Handle"
@@ -333,18 +338,21 @@
                 {
                     @if (type!.View is { } view)
                     {
-                        @* Inert while blocks are selected: an option of the listbox holds nothing focusable. *@
+                        @* Inert while blocks are selected: an item of the tree holds nothing focusable. *@
                         <div class="bit-bke-atm" contenteditable="false" inert="@selecting">@view(new BitBlockContext(block, locked, UpdateBlockAsync))</div>
                     }
                     else if (block.Type == "divider")
                     {
-                        <hr class="bit-bke-hr" aria-label="@HostLabel(block)" />
+                        @* Named as a block while the texts are, and by the item of the tree around it while blocks are selected. *@
+                        <hr class="bit-bke-hr" aria-label="@(selecting ? null : HostLabel(block))" />
                     }
                     else
                     {
                         var image = ImageMarkup(block);
                         var caption = block.GetProp("caption");
-                        <figure class="bit-bke-img" aria-label="@HostLabel(block)">
+                        @* Named as a block while the texts are; while blocks are selected the item of the tree around it is
+                           named by the image's alt text and caption. *@
+                        <figure class="bit-bke-img" aria-label="@(selecting ? null : HostLabel(block))">
                             @if (image is not null)
                             {
                                 @((MarkupString)image)
@@ -387,12 +395,13 @@
 
                         @* The script owns the host's content from the first render on: Blazor renders only what the block
                            held then, never anything after it, and the script writes the text again whenever data-bke-rev
-                           moves. *@
+                           moves. While blocks are selected it is no textbox: nothing is typed into it then, and the item of the
+                           tree around it names the block. *@
                         <div class="bit-bke-txt @HostClass(block) @Classes?.Text"
                              style="@Styles?.Text"
-                             role="textbox"
-                             aria-multiline="true"
-                             aria-label="@HostLabel(block)"
+                             role="@(selecting ? null : "textbox")"
+                             aria-multiline="@(selecting ? null : "true")"
+                             aria-label="@(selecting ? null : HostLabel(block))"
                              aria-readonly="@(ReadOnly ? "true" : null)"
                              aria-disabled="@(Disabled ? "true" : null)"
                              contenteditable="@(locked || selecting ? "false" : "true")"

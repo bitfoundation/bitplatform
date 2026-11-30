@@ -2,7 +2,7 @@
 
 // Blocks as blocks (BL-49 §6, §8, §11): the selection of whole blocks, the block menu, nesting and moving. A selection
 // runs from an anchor block to a cursor block in document order, each with what it holds. While blocks are selected the
-// document is a listbox of them and holds the focus, and the script sends the keys pressed on it here.
+// document is a tree of them and holds the focus, and the script sends the keys pressed on it here.
 public partial class BitBlockEditor
 {
     private string? _anchor;
@@ -108,6 +108,18 @@ public partial class BitBlockEditor
                 Step(key is "up" or "extendUp", key.StartsWith("extend", StringComparison.Ordinal));
                 break;
 
+            case "first":
+            case "last":
+            case "extendFirst":
+            case "extendLast":
+                StepToEnd(key is "first" or "extendFirst", key.StartsWith("extend", StringComparison.Ordinal));
+                break;
+
+            case "parent":
+            case "child":
+                StepInOrOut(key == "child");
+                break;
+
             case "edit":
                 EditSelection();
                 break;
@@ -193,7 +205,7 @@ public partial class BitBlockEditor
 
     private bool Selecting => SelectedIds.Count > 0;
 
-    private string? DocRole => Selecting ? "listbox" : null;
+    private string? DocRole => Selecting ? "tree" : null;
 
     // The document is in the tab order while blocks are selected (the hosts are not), and takes the focus the selection
     // leaves it with otherwise.
@@ -264,6 +276,35 @@ public partial class BitBlockEditor
 
         if (extend) Select(_anchor!, flat[next]);
         else Select(flat[next], flat[next]);
+    }
+
+    // Home and End move the selection to the first or the last block of the document; with Shift they extend it.
+    private void StepToEnd(bool first, bool extend)
+    {
+        var flat = BitBlockEditing.Flatten(_doc.Blocks).ToList();
+        var to = first ? flat[0].Id : flat[^1].Id;
+        if (to == _cursor && (extend || _anchor == _cursor)) return;
+
+        if (extend) Select(_anchor!, to);
+        else Select(to, to);
+    }
+
+    // The arrow that reads forward selects the cursor's first child, the other its parent, as they move in a tree.
+    private void StepInOrOut(bool intoChild)
+    {
+        if (_cursor is null) return;
+
+        string? to;
+        if (intoChild)
+        {
+            to = Find(_cursor) is { Children.Count: > 0 } block ? block.Children[0].Id : null;
+        }
+        else
+        {
+            to = BitBlockEditing.Flatten(_doc.Blocks).FirstOrDefault(b => b.Children.Any(c => c.Id == _cursor))?.Id;
+        }
+
+        if (to is not null) Select(to, to);
     }
 
     // Enter on a selection goes back to editing: the caret at the end of the cursor's text, or the image panel on an image.

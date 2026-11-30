@@ -15,6 +15,12 @@ public class BitBlockEditorStrings
     /// </summary>
     public string BlockPosition { get; set; } = "{0}, block {1} of {2}";
 
+    /// <summary>
+    /// The name of the text of a block nested in another: its type ({0}), how deep it is ({1}, 2 for a child of a block
+    /// at the top), its position in the document ({2}) and how many blocks the document has ({3}).
+    /// </summary>
+    public string NestedBlockPosition { get; set; } = "{0}, level {1}, block {2} of {3}";
+
     /// <summary>A paragraph.</summary>
     public string Paragraph { get; set; } = "Paragraph";
 
