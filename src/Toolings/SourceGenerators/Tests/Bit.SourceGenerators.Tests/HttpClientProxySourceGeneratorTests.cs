@@ -336,7 +336,38 @@ public class HttpClientProxySourceGeneratorTests
                     return null;
             """);
 
-        Assert.AreEqual(Url("api/Price/Find/1.5/?ratio=0.25&when=01%2F02%2F2026%2003%3A04%3A05"), proxy.Request.Uri!.AbsoluteUri);
+        Assert.AreEqual(Url("api/Price/Find/1.5/?ratio=0.25&when=2026-01-02T03%3A04%3A05.0000000"), proxy.Request.Uri!.AbsoluteUri);
+    }
+
+    [TestMethod]
+    public async Task Dates_and_times_keep_their_fractional_seconds_and_offset()
+    {
+        var proxy = await RunAsync("""
+            namespace TestApp;
+
+            [Route("api/v1/[controller]/[action]/")]
+            public interface ICursorController : IAppController
+            {
+                [HttpGet("{at}/{?beforeAt,since,time,day}")]
+                Task Get(DateTimeOffset at, DateTimeOffset? beforeAt, DateTime since, TimeOnly time, DateOnly day, CancellationToken cancellationToken);
+
+                [HttpGet]
+                Task List(CancellationToken cancellationToken);
+            }
+            """, """
+                    var at = new DateTimeOffset(2026, 11, 30, 15, 50, 41, TimeSpan.Zero).AddTicks(1_234_567);
+                    var cursors = sp.GetRequiredService<ICursorController>();
+                    await cursors.Get(at, at.ToOffset(new TimeSpan(3, 30, 0)), at.UtcDateTime, TimeOnly.FromTimeSpan(at.TimeOfDay), DateOnly.FromDateTime(at.UtcDateTime), default);
+                    await cursors.WithQuery("beforeAt", at).List(default);
+                    return null;
+            """);
+
+        Assert.AreEqual(Url("api/v1/Cursor/Get/2026-11-30T15%3A50%3A41.1234567%2B00%3A00/?beforeAt=2026-11-30T19%3A20%3A41.1234567%2B03%3A30&since=2026-11-30T15%3A50%3A41.1234567Z&time=15%3A50%3A41.1234567&day=2026-11-30"), proxy.Requests[0].Uri!.AbsoluteUri);
+        Assert.AreEqual(Url("api/v1/Cursor/List?beforeAt=2026-11-30T15%3A50%3A41.1234567%2B00%3A00"), proxy.Requests[1].Uri!.AbsoluteUri);
+
+        var beforeAt = Uri.UnescapeDataString(proxy.Requests[0].Uri!.Query.Split('&')[0]["?beforeAt=".Length..]);
+        var expected = new DateTimeOffset(2026, 11, 30, 19, 20, 41, new TimeSpan(3, 30, 0)).AddTicks(1_234_567);
+        Assert.IsTrue(DateTimeOffset.Parse(beforeAt, System.Globalization.CultureInfo.InvariantCulture).EqualsExact(expected));
     }
 
     [TestMethod]
