@@ -50,7 +50,7 @@ public class McpController : ControllerBase
         ?? "unknown";
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionOverview))]
+    [McpServerTool(Name = nameof(GetBmotionOverview), Title = "What Bit.Bmotion is and how to use it", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Explains what Bit.Bmotion is, how to install and register it, the one thing that decides whether an animation works on Blazor Server, and the rules that are not visible in any signature. Worth reading once per session; for a specific question, call SearchBmotion instead.")]
     public string GetBmotionOverview()
     {
@@ -127,7 +127,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBmotion))]
+    [McpServerTool(Name = nameof(SearchBmotion), Title = "Search everything about Bit.Bmotion", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Start here. Searches everything known about Bit.Bmotion at once - the guide, every public type and member, the animatable properties, the easing presets, the ready-made recipes and the demo's source files - and returns the best matches, each with the exact follow-up tool call that returns its full text. Call it whenever you do not already know which section, type or recipe holds the answer. Example queries: 'make a list appear one item at a time', 'animate something out before it is removed', 'drag within bounds', 'why does my animation not run on the server'.")]
     public Task<BmotionSearchHitDto[]> SearchBmotion(string query, int limit = 12)
     {
@@ -135,7 +135,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionSetupGuide))]
+    [McpServerTool(Name = nameof(GetBmotionSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring needed to add Bit.Bmotion to a Blazor app in one render mode, as the real files of a working project: 'wasm' (Blazor Web App, InteractiveWebAssembly), 'server' (InteractiveServer), 'auto' (InteractiveAuto) or 'standalone-wasm'. Call this before writing any setup code - which DI containers register the services, and which library features work at all, both differ per render mode. Only a WebAssembly app that lazy loads Bit.Bmotion leaves the registration out of the browser's Program.cs - see GetBmotionGuideSection(heading: \"Lazy loading on WebAssembly\").")]
     public string GetBmotionSetupGuide(string renderMode)
     {
@@ -144,7 +144,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionRecipes))]
+    [McpServerTool(Name = nameof(GetBmotionRecipes), Title = "List the ready-made recipes", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Lists every ready-made Bit.Bmotion pattern this server can hand out complete, with its id, its intent and the terms it covers - entrances, exits, gestures, scroll, layout, drag, text and more. Use it to pick the id to pass to GetBmotionRecipe. A recipe is usually the fastest route from a request to correct code, so this is worth a call before writing an animation by hand.")]
     public BmotionRecipeDto[] GetBmotionRecipes()
     {
@@ -152,7 +152,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionRecipe))]
+    [McpServerTool(Name = nameof(GetBmotionRecipe), Title = "One recipe in full", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one Bit.Bmotion recipe in full: the Razor markup, and the caveat that is not visible in the code - the missing @key, the presence component it needs, the render mode it will not survive. Pass an id from GetBmotionRecipes, e.g. 'staggered-list', 'exit-animation', 'modal-dialog', 'reveal-on-scroll', 'shared-element'.")]
     public BmotionRecipeResultDto GetBmotionRecipe(string id)
     {
@@ -179,7 +179,7 @@ public class McpController : ControllerBase
     public const int MaxListedTransitions = 64;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SimulateBmotionTransition))]
+    [McpServerTool(Name = nameof(SimulateBmotionTransition), Title = "Simulate transitions on the real engine", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Runs one or more transitions on the real Bit.Bmotion engine, off-screen, and reports what the motion actually does: how long it takes to come to rest, how far it overshoots its target, how many times it wobbles, and the shape of the curve. No transition states its own settle time - a spring's falls out of the physics, and a tween's duration says nothing about how the value gets there - so this is the only way to know what one feels like without opening a browser. Pass several, separated by semicolons or newlines, to measure them side by side and choose between them on evidence rather than on the names of the arguments. Accepts 'spring(stiffness: 260, damping: 12)', 'spring(bounce: 0.4, duration: 0.6)', 'tween(0.4, InOut)' or 'inertia(velocity: 500)'.")]
     public async Task<BmotionSimulationDto[]> SimulateBmotionTransition(
         [Description("The transition, e.g. 'spring(stiffness: 260, damping: 12)'. A Bm.Spring(...) call copied out of Razor works verbatim. Several transitions separated by semicolons or newlines are measured side by side, e.g. 'spring(stiffness: 260, damping: 12); spring(bounce: 0.2, duration: 0.4); tween(0.3, BackOut)'.")] string transition,
@@ -228,7 +228,7 @@ public class McpController : ControllerBase
     public const int MaxAnalyzedProperties = 64;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(AnalyzeBmotionAnimation))]
+    [McpServerTool(Name = nameof(AnalyzeBmotionAnimation), Title = "Check where the engine plays an animation", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Starts an animation on the real Bit.Bmotion engine, as Blazor WebAssembly and as Blazor Server, and reports where the engine played it: in the browser as a two-keyframe timeline, in the browser as a recording of the frames its own drivers draw, only on the C# per-frame loop, or at once. Both browser shapes play on Blazor Server; what only the frame loop can play silently collapses into an instant state change there - nothing in the build output or the browser console says which. Call it before finishing any animation for an app that is not WebAssembly-only. It also says why, what it costs - a recording sends more keyframes than a timeline - and what to change.")]
     public Task<BmotionPlaybackDto> AnalyzeBmotionAnimation(
         [Description("The animated properties by their Bm.To(...) argument names, separated by commas, e.g. 'x, opacity' or 'width, backgroundColor'.")] string properties,
@@ -251,7 +251,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(ReviewBmotionCode))]
+    [McpServerTool(Name = nameof(ReviewBmotionCode), Title = "Review code that uses Bit.Bmotion", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Reviews Razor or C# that uses Bit.Bmotion and reports the mistakes that compile cleanly and then do nothing: an Exit with no presence component around it, an animated element in a loop with no @key, a spring whose stiffness the engine discards, a nested-quote attribute that does not parse as intended, the few animations - a path morph, a transition OnUpdate, an endless BmotionRepeat.Reverse - that will snap rather than animate on Blazor Server. Every finding names the line and the correction. Run this on animation code before calling it done - none of these produce a compiler warning, an exception or a console message.")]
     public BmotionReviewDto ReviewBmotionCode(
         [Description("The Razor markup or C# to review. A component, a fragment, or just the <Bmotion> element in question.")] string code)
@@ -285,7 +285,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionAnimatableProperties))]
+    [McpServerTool(Name = nameof(GetBmotionAnimatableProperties), Title = "List the animatable properties", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Lists the properties Bit.Bmotion can animate, with the CSS each one writes, an example value, and - measured by running it through the real engine as Blazor Server - whether the browser plays it, as a two-keyframe timeline or as a recording, and therefore whether it animates or jumps on Blazor Server; plus whether it runs on the browser's compositor, off the main thread. Use it when choosing what to animate, or to find the compositor equivalent of a property that costs layout or paint. Narrow it with 'filter' rather than reading all 48: most questions are about one category, one name, or only about what survives Blazor Server.")]
     public async Task<BmotionPropertyDto[]> GetBmotionAnimatableProperties(
         [Description("Optional. A category ('Transform', 'Visual', 'Layout', 'Typography', 'SVG', 'Motion path', 'Custom'), 'browser' for the properties the browser plays (every runtime), 'timeline' or 'recorded' for one of its two shapes, 'compositor' for the ones it runs off the main thread, 'frame-loop' for only the ones that jump on Blazor Server, or any substring of a property name. Omitted, every property is returned.")] string? filter = null)
@@ -318,7 +318,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionEasings))]
+    [McpServerTool(Name = nameof(GetBmotionEasings), Title = "List the easing presets", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Lists BmotionEase presets with each curve sampled from the library's own easing implementation - eleven points, a text sparkline, and whether the curve leaves the 0-1 range and so makes the element overshoot. Call it when choosing an easing: the names alone do not say how BackOut differs from ExpoOut, or which presets are unusable on an element with a hard edge. Narrow it with 'filter' rather than reading all 32.")]
     public async Task<BmotionEasingDto[]> GetBmotionEasings(
         [Description("Optional. A family ('Back', 'Expo', 'Elastic', 'Bounce', 'Circ', 'Sine', 'Quad', 'Quart', 'Quint', 'Cubic', 'Linear', 'Anticipate'), a direction ('In', 'Out', 'InOut'), 'overshoots' for only the presets that travel past the target, or any substring of a preset name. Omitted, every preset is returned.")] string? filter = null)
@@ -341,7 +341,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionGuideSections))]
+    [McpServerTool(Name = nameof(GetBmotionGuideSections), Title = "List the guide's sections", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Lists every section of the Bit.Bmotion guide (the library README), with its heading and size. Use it to pick the heading to pass to GetBmotionGuideSection.")]
     public BmotionGuideSectionDto[] GetBmotionGuideSections()
     {
@@ -349,7 +349,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionGuideSection))]
+    [McpServerTool(Name = nameof(GetBmotionGuideSection), Title = "Read one guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.Bmotion guide as Markdown, with its code samples - e.g. 'Variants', 'Drag', 'Layout & shared elements', 'Scroll timelines', 'Motion values', 'Accessibility'. Sub-sections are included. Heading matching ignores case and punctuation.")]
     public string GetBmotionGuideSection(string heading)
     {
@@ -366,7 +366,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionApiList))]
+    [McpServerTool(Name = nameof(GetBmotionApiList), Title = "List the public types", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Lists every public type of the Bit.Bmotion library - components, services, transitions, targets, options and enums - with its kind and a one-line summary. Use it to pick the type to pass to GetBmotionApiDetails, which returns that type's full documentation and every member.")]
     public BmotionApiTypeDto[] GetBmotionApiList()
     {
@@ -374,7 +374,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionApiDetails))]
+    [McpServerTool(Name = nameof(GetBmotionApiDetails), Title = "Full reference of one type", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the full reference of one Bit.Bmotion type: its Blazor parameters with types and default values, its properties, methods, events or enum values, each with its documentation - read straight out of the shipped assembly. Call it before using a member you are unsure about, e.g. 'Bmotion', 'Bm', 'BmotionSpring', 'BmotionTween', 'BmotionAnimatePresence', 'BmotionVariants', 'BmotionDrag', 'BmotionScrollTimeline', 'BmotionAnimateService'. In an animation library the default values are the behaviour, so guessing at them produces motion that is subtly wrong rather than code that fails.")]
     public BmotionApiDetailsResultDto GetBmotionApiDetails(string typeName)
     {
@@ -399,7 +399,7 @@ public class McpController : ControllerBase
     // file listing under the same path, so the two answers overlapped by twenty entries and differed
     // only in that one of them knew what the page was about. That knowledge moved here instead.
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionSourceFiles))]
+    [McpServerTool(Name = nameof(GetBmotionSourceFiles), Title = "List the demo source files", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Lists the working Bit.Bmotion source files this server can hand out: every page of the demo site - one per feature area, each a complete working example of the feature it covers - plus the client's wiring, its shared components and the host wiring. Demo pages carry the route they are served at and the terms they cover. Use it to pick the path to pass to GetBmotionSourceFile.")]
     public BmotionSourceFileDto[] GetBmotionSourceFiles(
         [Description("Optional. 'Demo page' for only the feature pages, 'Host' for the server wiring, 'Demo' for the client's wiring and shared components, or any substring of a path, a title or a page's keywords. Omitted, every file is returned.")] string? filter = null)
@@ -417,7 +417,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionSourceFile))]
+    [McpServerTool(Name = nameof(GetBmotionSourceFile), Title = "Read one demo source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one source file listed by GetBmotionSourceFiles, verbatim - e.g. 'Demo/Client/Pages/Springs.razor' for a complete, working page that exercises every form of spring. The longest demo pages run past what one answer carries; pass fromLine and toLine to read such a file a part at a time, using the line count GetBmotionSourceFiles reports for it.")]
     public string GetBmotionSourceFile(
         [Description("The path from GetBmotionSourceFiles, e.g. 'Demo/Client/Pages/Springs.razor'.")] string path,

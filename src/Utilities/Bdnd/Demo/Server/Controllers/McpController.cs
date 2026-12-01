@@ -48,7 +48,7 @@ public class McpController : ControllerBase
     private const int MaxDocumentLength = 60_000;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBdnd), Title = "Search everything about Bit.Bdnd", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(SearchBdnd), Title = "Search everything about Bit.Bdnd", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Searches everything known about Bit.Bdnd at once - the reference guide, every public type and member, the setup guides and the demo's pages and source files - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section or type holds the answer, then call the hit's tool verbatim. Example queries: 'sortable list', 'drop files from desktop', 'custom drag preview', 'drag handle', 'nested drop targets', 'drop result', 'Blazor Server'.")]
     public BdndSearchResultDto SearchBdnd(
         [Description("What you are looking for, in the words you would use for it - a feature, a symptom, or a member name. A few words rank better than a whole sentence.")] string query,
@@ -58,7 +58,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBdndSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBdndSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring needed to add Bit.Bdnd to a Blazor app in one render mode: 'server' (InteractiveServer), 'wasm' (InteractiveWebAssembly, which is how this demo is built and comes with its real files), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - builder.Services.AddBitBdndServices() belongs in every Program.cs that renders the components (in a Blazor Web App both; only a WebAssembly app that lazy loads Bit.Bdnd leaves it out), there is no stylesheet to link, every component must sit inside a BdndProvider, and the page must render interactively.")]
     public string GetBdndSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
@@ -71,7 +71,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBdndGuideSection), Title = "Read a reference-guide section", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBdndGuideSection), Title = "Read a reference-guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.Bdnd reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'The provider', 'Draggables', 'Drop targets', 'Drop results', 'Nesting', 'Custom drag layers', 'Drag handles', 'Sortable lists', 'Native drags', 'The monitor', 'Hosting models', 'Troubleshooting', 'Coming from React DnD'. Sub-sections are included, and heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes.")]
     public string GetBdndGuideSection(
         [Description("The section's heading, e.g. 'Drop results'. Case and punctuation are ignored; a heading the guide uses twice is told apart as 'Parent > Heading', as the index shows. Omit it for the index of sections.")] string? heading = null)
@@ -99,7 +99,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBdndApi), Title = "Public API reference", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBdndApi), Title = "Public API reference", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the public API of Bit.Bdnd as Markdown, read out of the shipped assembly: one type with every Blazor parameter, property, method or constant it has - each with its C# type, its real default value and its documentation. Omit the type name for the index of every public type. Call it before using a member you are unsure about, e.g. 'BdndDraggable', 'BdndDropTarget', 'BdndDragLayer', 'BdndDragHandle', 'BdndProvider', 'BdndDropState', 'BdndDragEndContext', 'BdndDropEventArgs', 'IBdndMonitor', 'BdndNativeTypes', 'BdndInterop'.")]
     public string GetBdndApi(
         [Description("The type's name without its namespace or generic arguments, e.g. 'BdndDropTarget' or 'IBdndMonitor'. Omit it for the index of types.")] string? typeName = null)
@@ -122,7 +122,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBdndDrop), Title = "Inspect a Bdnd drag", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(InspectBdndDrop), Title = "Inspect a Bdnd drag", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Runs one drag through the real BdndProvider, BdndDraggable and BdndDropTarget components and reports what the library does with it: for every drop target its CanDrop, IsOver and IsOverShallow while the item hovers, the order OnDrop runs in across nested targets, the Result each one published and the DidDrop and DropResult the draggable's OnEnd receives - with notes on what to fix (a type the target does not accept, a drop that falls through to an ancestor, an outer result overriding an inner one, near-miss type names). The scenario is JSON: a draggable (type, canDrag, dropEffect), a tree of targets (id, accept, canDrop, result, children) and the id of the hovered target. A native type (BdndNativeTypes.File...) as the draggable's type runs a drag from outside the app through OnNativeDrop. Call it with no json for a sample scenario.")]
     public Task<BdndDropReportDto> InspectBdndDrop(
         [Description("The scenario as JSON (up to 256 KB): { \"draggable\": { \"type\": \"card\" }, \"targets\": [ { \"id\": \"list\", \"accept\": [\"card\"], \"result\": \"list\", \"children\": [ ... ] } ], \"hover\": \"list\" }. 'canDrop': false emulates a CanDropPredicate answering false; 'hover' is the innermost target under the pointer (null for a drop outside every target). Omit it to get a sample scenario instead.")] string? json = null)
@@ -131,7 +131,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBdndSourceFile), Title = "Read a source file", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBdndSourceFile), Title = "Read a source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one working Bit.Bdnd source file verbatim - e.g. 'Demo/Client/Pages/Sortable/SortableCard.razor' (a sortable card that is both a draggable and a drop target), 'Demo/Client/Pages/Nesting/DropTargets.razor' (deep and shallow hover), 'Demo/Client/Pages/Tutorial.razor' (a chessboard with CanDropPredicate), 'Demo/Client/Pages/Other/NativeFiles.razor' (files from the desktop), 'Library/Components/BdndDropTarget.cs' (the component itself) or 'Library/Scripts/bit-bdnd.ts' (the browser layer). Omit the path for the index of files: the demo pages, each a working example, the hosting files of a Blazor Web App and the library's components. These are worked examples - for what a parameter means, GetBdndApi answers in a fraction of the characters.")]
     public string GetBdndSourceFile(
         [Description("The file's path as the index lists it, e.g. 'Demo/Client/Pages/Sortable/Simple.razor'. Omit it for the index of files.")] string? path = null)

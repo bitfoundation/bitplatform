@@ -43,7 +43,7 @@ public class McpController : ControllerBase
     private const int MaxDocumentLength = 40_000;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBlazeDb), Title = "Search everything about Bit.BlazeDb", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(SearchBlazeDb), Title = "Search everything about Bit.BlazeDb", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Searches everything known about Bit.BlazeDb at once - the reference guide, every public type and member of the engine, the browser backends and the EF Core provider, the source generator's diagnostics, the setup guides and the demo's source files - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section or type holds the answer, then call the hit's tool verbatim. Example queries: 'persist to opfs', 'unique index', 'transaction rollback', 'second tab locked', 'linq dbcontext', 'encrypt'.")]
     public BlazeDbSearchResultDto SearchBlazeDb(
         [Description("What you are looking for, in the words you would use for it - a feature, a symptom, or a member name. A few words rank better than a whole sentence.")] string query,
@@ -53,7 +53,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlazeDbSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlazeDbSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring needed to add Bit.BlazeDb to an app for one hosting model: 'wasm' (Blazor Web App, InteractiveWebAssembly - how this demo is built, with its real files), 'standalone-wasm', 'auto' (InteractiveAuto), 'server' (Blazor Server or ASP.NET Core), 'hybrid' (MAUI, WPF, Windows Forms) or 'desktop' (console apps, tools and tests). Call this before writing setup code - the browser backends exist only on WebAssembly and must not be opened while prerendering, and the engine assumes one writer with no concurrent readers, so where the database lives and how it is shared differ per hosting model.")]
     public string GetBlazeDbSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself, where a
@@ -66,7 +66,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlazeDbGuideSection), Title = "Read a reference-guide section", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlazeDbGuideSection), Title = "Read a reference-guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.BlazeDb reference guide (the library's README) as Markdown, with its code samples - e.g. 'Quick start', 'Rows are live objects', 'Threading model', 'Hosting models', 'Encryption at rest', 'Storage quota', 'Multiple tabs', 'EF Core', 'How LINQ is translated', 'Schema evolution', 'Compile-time diagnostics'. Sub-sections are included, and heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes.")]
     public string GetBlazeDbGuideSection(
         [Description("The section's heading, e.g. 'Multiple tabs'. Case and punctuation are ignored; a heading the guide uses twice is told apart as 'Parent > Heading', as the index shows. Omit it for the index of sections.")] string? heading = null)
@@ -90,7 +90,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlazeDbApi), Title = "Public API reference", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlazeDbApi), Title = "Public API reference", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the public API of Bit.BlazeDb as Markdown, read out of the shipped assemblies (Bit.BlazeDb, browser backends included, and Bit.BlazeDb.EntityFrameworkCore): one type with every property, method, event or enum value it has - each with its C# type, its real default value and its documentation. Omit the type name for the index of every public type. Call it before using a member you are unsure about, e.g. 'BlazeDbDatabase', 'BlazeDbDatabaseOptions', 'BlazeDbTable', 'BlazeDbQuery', 'BlazeDbOpfsStorage', 'BlazeDbIndexedDbStorage', 'BlazeDbEncryptedStorage', 'BlazeDbTabSync', 'BlazeDbIndexAttribute', 'BlazeDbDbContextOptionsExtensions'.")]
     public string GetBlazeDbApi(
         [Description("The type's name without its namespace, e.g. 'BlazeDbTable' or 'BlazeDbDatabaseOptions'. Omit it for the index of types.")] string? typeName = null)
@@ -113,7 +113,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlazeDbDiagnostics), Title = "Explain a generator diagnostic", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlazeDbDiagnostics), Title = "Explain a generator diagnostic", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Explains one BLZ diagnostic of the Bit.BlazeDb source generator - its severity, the message a build reports, why the generator rejects the shape, a rejected table type and the fixed one. Omit the code for the table of every diagnostic. Call it whenever a build or InspectBlazeDbTable reports a BLZ id.")]
     public string GetBlazeDbDiagnostics(
         [Description("The diagnostic id, e.g. 'BLZ001' ('blz1' and '1' work too). Omit it for the table of every diagnostic.")] string? code = null)
@@ -128,7 +128,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBlazeDbTable), Title = "Inspect a table type with the real generator", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(InspectBlazeDbTable), Title = "Inspect a table type with the real generator", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Runs the real Bit.BlazeDb source generator over C# source containing one or more [BlazeDbTable] types and reports its verdict: every BLZ diagnostic a build would report, the C# compiler errors in the result, and for each table its stored name, its key, the field number and wire type of every stored property (and whether the number was pinned with [BlazeDbField]), its hash, ordered and compound indexes, and the members the generator adds ('Table', 'Indexes.X'). Check every table type with it before you build on it, and use the generated names it lists rather than guessed ones. The usual usings (System, System.Collections.Generic, Bit.BlazeDb, ...) are implied, so a class on its own is enough. The source is compiled, never run.")]
     public Task<BlazeDbTableInspectionDto> InspectBlazeDbTable(
         [Description("The table source: one or more types marked [BlazeDbTable], as they would be written in a .cs file. At most 50,000 characters.")] string source,
@@ -139,7 +139,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlazeDbSourceFile), Title = "Read a source file", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlazeDbSourceFile), Title = "Read a source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one working Bit.BlazeDb source file verbatim - e.g. 'Demo/Client/Data/DemoModels.cs' (the demo's [BlazeDbTable] types), 'Demo/Client/Data/DemoDbService.cs' (opening OPFS once per tab, with the in-memory fallback), 'Demo/Client/Pages/Todos.razor' (a CRUD app over indexes), 'Demo/Client/Pages/EfCore.razor' (the EF Core provider), 'Demo/Client/Pages/Transactions.razor' or 'Demo/Client/Pages/Durability.razor'. Omit the path for the index of files: the demo pages, each driving a real database, the data files and the hosting files of a Blazor Web App. These are worked examples - for what a member means, GetBlazeDbApi answers in a fraction of the characters.")]
     public string GetBlazeDbSourceFile(
         [Description("The file's path as the index lists it, e.g. 'Demo/Client/Data/DemoModels.cs'. Omit it for the index of files.")] string? path = null)

@@ -56,7 +56,7 @@ public class McpController(HtmlRenderer htmlRenderer, IOptions<BrouterOptions> b
     private const int MaxAnalyzedTemplates = 200;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBrouter), Title = "Search everything about Bit.Brouter", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(SearchBrouter), Title = "Search everything about Bit.Brouter", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Searches everything known about Bit.Brouter at once - the reference guide, the documentation pages, every public type and member, the route constraints and the demo's source files - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section, page or type holds the answer, then call the hit's tool verbatim. Example queries: 'block navigation unsaved changes', 'cache loader data', 'keep component alive', 'query string binding'.")]
     public BrouterSearchResultDto SearchBrouter(
         [Description("What you are looking for, in the words you would use for it - a feature, a symptom, or a member name. A few words rank better than a whole sentence.")] string query,
@@ -66,7 +66,7 @@ public class McpController(HtmlRenderer htmlRenderer, IOptions<BrouterOptions> b
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBrouterSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBrouterSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring needed to add Bit.Brouter to a Blazor app in one render mode, as the real files of a working project: 'server' (Blazor Web App, InteractiveServer), 'wasm' (InteractiveWebAssembly), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (Blazor Hybrid: MAUI, WPF, WinForms). Call this before writing any setup code - which DI container registers the services and where the catch-all host page lives differ per render mode. It stands in for several shorter answers: do not also fetch the getting-started page for the same task.")]
     public string GetBrouterSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
@@ -80,7 +80,7 @@ public class McpController(HtmlRenderer htmlRenderer, IOptions<BrouterOptions> b
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBrouterGuideSection), Title = "Read a reference-guide section", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBrouterGuideSection), Title = "Read a reference-guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.Brouter reference guide (the library's README) as Markdown, with its code samples - e.g. 'Async guards', 'Data loader', 'Keep-alive routes', 'Typed routes (source generator)'. Sub-sections are included, and heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes. This is the finest-grained prose there is: for one feature it costs a fraction of the documentation page covering the same ground.")]
     public string GetBrouterGuideSection(
         [Description("The section's heading, e.g. 'Async guards'. Case and punctuation are ignored. Omit it for the index of sections.")] string? heading = null)
@@ -103,7 +103,7 @@ public class McpController(HtmlRenderer htmlRenderer, IOptions<BrouterOptions> b
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBrouterDocsPage), Title = "Read a documentation page", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBrouterDocsPage), Title = "Read a documentation page", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one page of the Bit.Brouter documentation site as Markdown, code samples included - the narrative behind the guide, and the only place some of the material exists at all: 'faq' (a symptom mapped to its cause), 'recipes' (worked solutions), 'navigation-pipeline' (what runs when, in order), 'migration', 'performance'. The other slugs: overview, getting-started, route-templates, constraints, route-parameters, nested-routes, page-discovery, navigation, guards, scroll-and-focus, data-loading, view-transitions, lifecycle, typed-routes, api, mcp. Omit the slug for the index of pages.")]
     public async Task<string> GetBrouterDocsPage(
         [Description("The page's slug, e.g. 'guards'. Pass 'overview' for the documentation overview; omit it for the index of pages.")] string? slug = null)
@@ -126,7 +126,7 @@ public class McpController(HtmlRenderer htmlRenderer, IOptions<BrouterOptions> b
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBrouterApi), Title = "Public API reference", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBrouterApi), Title = "Public API reference", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the public API of Bit.Brouter as Markdown, read out of the shipped assembly: one type with every Blazor parameter, property, method, event or enum value it has - each with its C# type, its real default value and its documentation. Omit the type name for the index of every public type. Call it before using a member you are unsure about, e.g. 'Broute', 'Brouter', 'BrouterLink', 'IBrouter', 'BrouterOptions', 'BrouterNavigationContext'.")]
     public string GetBrouterApi(
         [Description("The type's name without its namespace, e.g. 'Broute' or 'BrouterOptions'. Omit it for the index of types.")] string? typeName = null)
@@ -149,7 +149,7 @@ public class McpController(HtmlRenderer htmlRenderer, IOptions<BrouterOptions> b
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBrouterRouteConstraints), Title = "List the route constraints", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBrouterRouteConstraints), Title = "List the route constraints", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Lists every route constraint usable inside a Bit.Brouter route template - the built-in type and validation constraints, a custom one, and constraint chaining - each with the rule it enforces plus a passing and a failing example, as one Markdown table.")]
     public string GetBrouterRouteConstraints()
     {
@@ -157,7 +157,7 @@ public class McpController(HtmlRenderer htmlRenderer, IOptions<BrouterOptions> b
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBrouterRouteTemplates), Title = "Inspect route templates", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(InspectBrouterRouteTemplates), Title = "Inspect route templates", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Parses route templates with Bit.Brouter's own parser and reports what they mean. One template comes back in full: its segments, parameter names, constraints, default values, specificity, and notes about behavior that is easy to get wrong. Several - one per line - come back as a ranked set instead: the order the router prefers them in when more than one matches a URL, the ones that are indistinguishable (Brouter throws at registration for those), and the exact error for each invalid one. Check a template with it before you ship it. At most 200 templates are analyzed in one call; send more and the answer comes back with isPartial set, covering only the first 200.")]
     public BrouterRouteAnalysisDto InspectBrouterRouteTemplates(
         [Description("One route template, written exactly as it would be in @page or <Broute Path=\"...\">, e.g. '/users/{id:int}' - or several, one per line. A semicolon separates them too, and so does a top-level comma, but never a comma inside a constraint such as range(1,10).")] string templates)
@@ -196,7 +196,7 @@ public class McpController(HtmlRenderer htmlRenderer, IOptions<BrouterOptions> b
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBrouterSourceFile), Title = "Read a source file", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBrouterSourceFile), Title = "Read a source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one working Bit.Brouter source file verbatim - e.g. 'Demo/Client/AppRouter.razor', the complete route table of this documentation site, which exercises nearly every feature. Omit the path for the index of files: the demo's route table and the pages it routes to, and the minimal hosting samples for each Blazor render mode ('Sample/Wasm/...', 'Sample/Server/...', 'Sample/Auto/...') and for Blazor Hybrid ('Sample/Maui/...'). These are worked examples - for what a parameter means, GetBrouterApi answers in a fraction of the characters.")]
     public string GetBrouterSourceFile(
         [Description("The file's path as the index lists it, e.g. 'Demo/Client/AppRouter.razor'. Omit it for the index of files.")] string? path = null)

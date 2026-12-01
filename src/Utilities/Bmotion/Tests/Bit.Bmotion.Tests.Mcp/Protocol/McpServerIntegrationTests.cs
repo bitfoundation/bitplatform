@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Net.Http.Json;
 using ModelContextProtocol.Protocol;
 using Bit.Bmotion.Tests.Mcp.TestInfra;
@@ -87,6 +87,27 @@ public class McpServerIntegrationTests
 
             Assert.AreEqual(JsonValueKind.Object, schema.ValueKind, $"'{tool.Name}' has no input schema.");
             Assert.AreEqual("object", schema.GetProperty("type").GetString());
+        }
+    }
+
+    /// <summary>
+    /// The annotations decide whether a client runs a tool without asking. Every tool here only reads
+    /// and answers from this build, so each one says so in all five, rather than leaving a client to
+    /// fall back to the spec's defaults: possibly destructive, not idempotent, open-world.
+    /// </summary>
+    [TestMethod]
+    public async Task ListTools_EveryTool_ArrivesWithItsAnnotations_ReadOnlyAndClosedWorld()
+    {
+        foreach (var tool in await Server.Client.ListToolsAsync())
+        {
+            var annotations = tool.ProtocolTool.Annotations;
+
+            Assert.IsNotNull(annotations, $"'{tool.Name}' carries no annotations, so a client has to assume it might write.");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(annotations.Title), $"'{tool.Name}' has no title.");
+            Assert.AreEqual(true, annotations.ReadOnlyHint, $"'{tool.Name}' is not marked read-only; a client will stop and ask before running it.");
+            Assert.AreEqual(false, annotations.DestructiveHint, $"'{tool.Name}' is not marked non-destructive.");
+            Assert.AreEqual(true, annotations.IdempotentHint, $"'{tool.Name}' is not marked idempotent.");
+            Assert.AreEqual(false, annotations.OpenWorldHint, $"'{tool.Name}' is not marked closed-world.");
         }
     }
 

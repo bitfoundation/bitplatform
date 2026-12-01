@@ -119,6 +119,8 @@ public class McpSurfaceTests
             Assert.IsNotNull(annotations, $"'{tool.Name}' has no annotations.");
             Assert.AreEqual(true, annotations.ReadOnlyHint, $"'{tool.Name}' is not marked read-only; a client will stop and ask before running it.");
             Assert.AreEqual(false, annotations.OpenWorldHint, $"'{tool.Name}' is not marked closed-world.");
+            Assert.AreEqual(false, annotations.DestructiveHint, $"'{tool.Name}' is not marked non-destructive.");
+            Assert.AreEqual(true, annotations.IdempotentHint, $"'{tool.Name}' is not marked idempotent.");
         }
     }
 
