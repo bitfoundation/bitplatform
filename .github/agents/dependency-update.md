@@ -69,21 +69,20 @@ for the oldest supported SDK:
 | `Microsoft.Build.Utilities.Core` | 17.7.2 | `Bit.Butil.Build`, `Bit.BlazorUI.Build` |
 | `System.Reflection.Metadata` | 1.6.0 | `Bit.BlazorUI.Build` |
 
-**TFM-conditioned floors — only the highest band moves.** A multi-targeted library pins the `.0` of
-each band it supports, because the pin *is* the consumer's minimum runtime. Raising 10.0.0 to 10.0.x
-raises that minimum for no gain.
+**TFM-conditioned pins — each band moves within itself.** A multi-targeted library pins each band it
+supports separately, and each takes the newest version of its own band: the pin is the lowest version a
+consumer's app restores, so an app gets the newest servicing release of its framework's packages, with their
+security fixes (the maintainer, 2026-12-01: projects on the newest version wherever it works). A band never
+takes the next band's major: `Microsoft.AspNetCore.Components.Web` 11.0.0 ships `net11.0` only, which the
+framework check below skips for the `net10.0` band.
 
 ```xml
 <PackageReference Include="Microsoft.JSInterop" Version="10.0.0" Condition="'$(TargetFramework)' == 'net10.0'" />
 ```
 
 Applies to `Bit.BlazorUI` / `.Assets` / `.Extras` / `.Legacy` / `.AI`, `Bit.Bswup` and `Bit.Butil`
-(Components.Web), and the `BlazorEmpty` template.
-
-The rule keys on the `.0` in a *shipped library*. A TFM-conditioned pin at a concrete patch —
-`Bit.BlazorUI.Tests` on Components.WebView `10.0.x` — is not a floor: nothing
-consumes a test project, so every band takes the newest patch of its own band. Likewise a lone
-`10.0.0` sitting among `10.0.11` siblings is staleness, not intent.
+(Components.Web), `Bit.BlazorUI.AI.ChatClient` (`Microsoft.Extensions.AI.Abstractions`, whose 11.x fails a
+.NET 10 app's build with CS0757), the test projects and the `BlazorEmpty` template.
 
 **Version ranges stay.** `[10.0.0,11.0.0)` is a compatibility contract, not a pin. Its lower bound is the band's
 floor, so once a new major ships, a range that starts at its preview or release candidate moves to its `.0`: a dotted
@@ -94,9 +93,11 @@ EF Core range is the exception, see the EF Core rule below.
 these off nuget.org — the published `latest` is behind the working tree by design, and unrelated
 higher-numbered lines exist there.
 
-**TypeScript is held at 5.9.3 in the libraries.** 7.x is the Go rewrite
-(`microsoft/typescript-go`), not an incremental release. If a bump is wanted, move one library project,
-build it, and only then the rest. Do not move them all at once.
+**TypeScript skips 7.0.2.** 7.x is the Go rewrite (`microsoft/typescript-go`), and 7.0.2 fails
+Bit.Butil's build with `TS5011: The 'rootDir' setting must be explicitly set`, then emits into a new layout
+(https://aka.ms/ts6). The fix is known, an explicit `rootDir` in each library's `tsconfig.json` that keeps
+the old output paths, so the next sweep tries the newest 7.x with that change, one library first, built and
+its JS tests run, then the rest.
 
 **A JavaScript action that vendors `node_modules` must have no symlinks in its tree.** The runner can't stage
 them, so every job using it dies before the action runs (`Could not find file '.../node_modules/.bin/...'`), on
@@ -130,10 +131,11 @@ out.
 `Microsoft.Extensions.*` (the AI ones too), `Microsoft.AspNetCore.*`, `System.*` and `System.CommandLine`, whose
 2.0.x ships with .NET 10 and 3.x with .NET 11. A .NET 11 project takes their new major.
 
-**The `Xamarin.AndroidX.Camera.*` packages of `Bit.BbScanner.Maui` stay on the newest 1.5.x.** 1.6.x's
-`Camera.View` pulls `Xamarin.AndroidX.Fragment` 1.9.0, which absorbed the ktx classes, while the rest of the graph
-still brings `Fragment.Ktx` 1.8.9.x. R8 then fails an app's Android build with
-`Type androidx.fragment.app.FragmentKt is defined multiple times`.
+**The `Xamarin.AndroidX.Camera.*` packages of `Bit.BbScanner.Maui` skip 1.6.2.** Its `Camera.View` pulls
+`Xamarin.AndroidX.Fragment` 1.9.0, which absorbed the ktx classes, while MAUI 11.0.10 still brings
+`Fragment.Ktx` 1.8.9.4 (through `Navigation.Fragment` 2.9.8.1). R8 then fails an app's Android build with
+`Type androidx.fragment.app.FragmentKt is defined multiple times`. Each newer Camera release, or a MAUI that
+brings `Fragment` 1.9.0 itself, is tried again.
 
 **A shipped library's EF Core floor follows bit Boilerplate's EF Core.** bit Boilerplate, in
 [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), keeps its EF Core on the version its PostgreSQL
@@ -145,11 +147,19 @@ defaults to JDK 25 (`(default)` in the image readme's Java table), which .NET fo
 RC2 on (`LatestSupportedJavaVersion` 25.0.99 in `Xamarin.Android.Common.props.in`). .NET for Android 10 accepts up
 to 21, so a job that builds a .NET 10 Android app stays on `ubuntu-24.04`.
 
-Every other package moves to its newest stable release, a patch, a minor or a major alike, and a package on a
-prerelease to its newest prerelease until a stable newer than it is out, then to that stable. A hold stands only on
-evidence: a rule above, or a recorded build or test failure or a known bug's link. Check each one again on every run;
-when its evidence is gone — the oldest supported SDK moved, TS 7 was adopted repo-wide — lift it, move the pin, and say
-so in the report.
+Every other package moves to its newest version, straight there, never a major at a time: a stable pin to the newest
+stable release, a patch, a minor or a major alike (13.0.1, with 13.0.2 and 14.0.0 out, goes to 14.0.0), and a package
+on a prerelease to its newest prerelease until a stable newer than it is out, then to the newest stable (2.0.0-beta.4,
+with 2.0.0 and 2.1.0 out, goes to 2.1.0) (the maintainer, 2026-12-01). Before trying a version, look at the frameworks
+it supports (its nuget.org page, or the `lib` folders and dependency groups of its `.nuspec`): one with nothing for the
+project's or the band's target framework is skipped without a build, and the newest one that has it is tried. A hold
+stands only on evidence: a rule above, or a recorded build or test failure or a known bug's link. A hold for a failure
+skips the one version that failed, named with its error, and the next version is tried again. Check each one again on
+every run; when its evidence is gone — the oldest supported SDK moved — lift it, move the pin, and say so in the report.
+
+**A vulnerable version is always moved past.** A version NuGet audit reports (NU1901 to NU1904, on a direct or a
+transitive package) or `npm audit` reports moves to the lowest version it doesn't report, even where a rule above
+would keep it, and the report lists it as a security fix (the maintainer, 2026-12-01).
 
 ## Finding what is behind
 
