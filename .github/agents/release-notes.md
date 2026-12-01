@@ -1,6 +1,6 @@
 ---
 name: release-notes
-description: Write or update the notes of the next bit platform release in its GitHub Discussion - Key Highlights that say what users get, the dependencies added, removed or moved to a new major version, and every PR since the previous release, sorted by section and importance. Each run picks up where the last one stopped, from the progress comment on that discussion. Use when asked for release notes, to add the latest PRs to them, or to start the notes of a new release.
+description: Write or update the notes of the next bit platform release in its GitHub Discussion - Key Highlights that say what users get, every dependency added, removed or moved to another version, and every PR since the previous release, sorted by section and importance. Each run picks up where the last one stopped, from the progress comment on that discussion. Use when asked for release notes, to add the latest PRs to them, or to start the notes of a new release.
 ---
 
 # Release notes
@@ -67,8 +67,9 @@ update every line of the comment and add one to the log.
 3. After Websites, a general note as a quote: `> **Note:** Everything in bit platform, ... is there to get you to a
    better product with fewer tokens and less time. Nothing limits what you build or what you use.` Keep it in every
    release, with examples from that release.
-4. `### Dependencies`, right after the highlights, for the bit packages: what was added, removed or moved to a new
-   major version since the previous release.
+4. `### Dependencies`, right after the highlights, for the bit packages and the third-party packages they bring: what
+   was added, removed or moved to another version, major, minor or patch, since the previous release (Dependencies,
+   below).
 5. One list per section (Platform, bit BlazorUI, Tooling, Websites) in the format GitHub generates:
    `* <PR title> by @author in <url>`. Titles stay exactly as they are on GitHub.
 6. Leave out "Update project dependencies" and "Prerelease" PRs.
@@ -98,11 +99,19 @@ These came from the maintainer's corrections, so get them right the first time:
 
 ## Dependencies
 
-Compare the package versions of the previous tag with develop. Never take them from release notes. For bit packages,
+List every package that was added, removed or moved to another version, whether major, minor or patch: projects take
+every prerelease, and the stable release comes once a year, so a list of major moves alone would hide most of what a
+project goes through (the maintainer, 2026-12-01).
+
+Compare the package versions of the previous release's tag with develop for the stable release, the previous stable
+one's, and a prerelease's own tag with the previous prerelease's: a prerelease's notes go on its GitHub release, which
+exists only once its tag does, so that tag is always there to read. Never take them from release notes. For bit packages,
 list only what the NuGet publish workflow really packs, read at both revisions: a package the previous tag's workflow
-packed and develop's no longer does is a removal, as when a library moves into another. A whole framework's worth of
-major updates, such as every Microsoft.AspNetCore package moving to a new .NET, is one line, not a list. Only rerun
-the comparison when a PR that touches package files or the NuGet publish workflows merges.
+packed and develop's no longer does is a removal, as when a library moves into another. The bit packages' own move to
+the new version is one line. Their third-party dependencies get an entry each, with the version they moved from and to,
+except a framework's set that moves together, such as every Microsoft.AspNetCore package moving to a new .NET or a new
+servicing release, which is one line with the version it moved to. Only rerun the comparison when a PR that touches
+package files or the NuGet publish workflows merges.
 
 ## Check before claiming
 
