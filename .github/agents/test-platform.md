@@ -9,8 +9,8 @@ Take one build of the repo from its CI run to what is deployed, and hand back a 
 without opening a log.
 
 bit Boilerplate, its demos (AdminPanel, Todo, Sales, the Workbench and the landing page) and bit CLI live in
-[bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric) and are tested there, and the docs MCP server is
-bit Fabric's, at https://api.bitfabric.co/docs-mcp. This skill covers what this repository builds and deploys: the
+[bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric) and are tested there, and the public MCP server is
+bit Fabric's, at https://api.bitfabric.co/public-mcp. This skill covers what this repository builds and deploys: the
 libraries, their demos, the BlazorEmpty template and the websites.
 
 The deploys run on the **demo host**. It serves the library demos and the websites from IIS (`C:\inetpub\<site>`), and

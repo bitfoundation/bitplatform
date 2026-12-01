@@ -44,7 +44,7 @@ public class McpController : ControllerBase
     private const int MaxDocumentLength = 40_000;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBbScanner), Title = "Search everything about Bit.BbScanner", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(SearchBbScanner), Title = "Search everything about Bit.BbScanner", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Searches everything known about Bit.BbScanner at once - the reference guide, every public type and member, the supported symbologies, the setup guides, the stylesheet's classes and custom properties, and the demo's source files - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section or type holds the answer, then call the hit's tool verbatim. Example queries: 'scan qr code', 'torch', 'scan image file', 'duplicate', 'ean13 upc', 'scan region', 'permission denied'.")]
     public BbScannerSearchResultDto SearchBbScanner(
         [Description("What you are looking for, in the words you would use for it - a feature, a symptom, or a member name. A few words rank better than a whole sentence.")] string query,
@@ -54,7 +54,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBbScannerSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBbScannerSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring needed to add Bit.BbScanner to a Blazor app in one render mode: 'wasm' (InteractiveWebAssembly, which is how this demo is built and comes with its real files), 'standalone-wasm', 'auto' (InteractiveAuto), 'server' (InteractiveServer) or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - there are no services to register and the stylesheet injects itself, but although camera scanning works in every interactive render mode, which project the package belongs in, how camera frames reach the decoder and what the host has to allow (HTTPS, a Hybrid platform's camera permission) differ per render mode.")]
     public string GetBbScannerSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
@@ -67,7 +67,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBbScannerGuideSection), Title = "Read a reference-guide section", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBbScannerGuideSection), Title = "Read a reference-guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.BbScanner reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'Symbologies', 'Using the component', 'Using the decoder without Blazor', 'Hosting models', 'Styling', 'Errors and permissions', 'What it reads, and what it does not', 'Performance', 'PDF417 status'. Sub-sections are included, and heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes.")]
     public string GetBbScannerGuideSection(
         [Description("The section's heading, e.g. 'Using the decoder without Blazor'. Case and punctuation are ignored; a heading the guide uses twice is told apart as 'Parent > Heading', as the index shows. Omit it for the index of sections.")] string? heading = null)
@@ -91,7 +91,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBbScannerApi), Title = "Public API reference", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBbScannerApi), Title = "Public API reference", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the public API of Bit.BbScanner as Markdown, read out of the shipped assembly: one type with every Blazor parameter, property, method, event or enum value it has - each with its C# type, its real default value and its documentation. Omit the type name for the index of every public type. Call it before using a member you are unsure about, e.g. 'BbScanner', 'BbScannerOptions', 'BbScannerBarcodeFormat', 'BbScannerBarcodeResult', 'BbScannerBarcodeResultMetadata', 'BbScannerBarcodeDecoder', 'BbScannerScanRegion', 'BbScannerException', 'BbScannerCameraInfo'.")]
     public string GetBbScannerApi(
         [Description("The type's name without its namespace, e.g. 'BbScanner' or 'BbScannerOptions'. Omit it for the index of types.")] string? typeName = null)
@@ -114,7 +114,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBbScannerFormats), Title = "Supported symbologies and their options", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBbScannerFormats), Title = "Supported symbologies and their options", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the symbologies Bit.BbScanner reads - QR Code, Data Matrix, PDF417, Code 128, Code 39, EAN-13, EAN-8, UPC-A, UPC-E, ITF - read out of the library: each one's BbScannerBarcodeFormat flag and its value, what of it is read, whether it is enabled by default and whether the pipeline actually creates its reader, and the BbScannerOptions members that steer it with their real defaults. Omit the format for the table of all of them. Use it to pick the Formats to pass and the options worth changing.")]
     public string GetBbScannerFormats(
         [Description("The symbology, as its BbScannerBarcodeFormat member ('QrCode', 'Ean13') or its usual name ('QR Code', 'EAN-13'). Omit it for the table of every symbology.")] string? format = null)
@@ -126,7 +126,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBbScannerSymbol), Title = "Decode a rendered symbol", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(InspectBbScannerSymbol), Title = "Decode a rendered symbol", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Renders a symbol of one symbology with the given payload, optionally rotated and blurred the way a camera frame is, and runs Bit.BbScanner's own BbScannerBarcodeDecoder over it twice - with the live camera defaults and with BbScannerOptions.ForStillImages() - reporting the BbScannerBarcodeResult each produced: its text, format, raw bytes, corners, bounding box, metadata (error correction level, version, GS1, ECI, structured append) and timings, with notes on what to change when one of them does not read it. Call it with only a format for a sample payload, the quickest way to see what a result looks like. The rendered frame is limited to 4 megapixels and 4096 pixels a side; a larger one is reported, not rendered.")]
     public BbScannerDecodeReportDto InspectBbScannerSymbol(
         [Description("The symbology, e.g. 'QrCode', 'DataMatrix', 'Code128', 'Ean13' or 'Itf'.")] string format = "QrCode",
@@ -139,7 +139,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBbScannerSourceFile), Title = "Read a source file", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBbScannerSourceFile), Title = "Read a source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one working Bit.BbScanner source file verbatim - e.g. 'Demo/Client/Pages/Scan.razor' (every parameter of the component in one playground), 'Demo/Client/Pages/Camera.razor' (camera selection, torch and zoom), 'Demo/Client/Pages/Image.razor' (scanning a file or a buffer), 'Demo/Client/Pages/Customize.razor' (overlays, message templates and theming), 'Demo/Client/Pages/Errors.razor', or 'Library/Styles/bit-bbscanner.css' (the shipped stylesheet). Omit the path for the index of files: the demo pages, each a working scanner, their shared components, and the hosting files of a Blazor Web App. These are worked examples - for what a parameter means, GetBbScannerApi answers in a fraction of the characters.")]
     public string GetBbScannerSourceFile(
         [Description("The file's path as the index lists it, e.g. 'Demo/Client/Pages/Scan.razor'. Omit it for the index of files.")] string? path = null)

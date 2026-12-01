@@ -46,7 +46,7 @@ public class McpController : ControllerBase
     private const int MaxDocumentLength = 40_000;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBonboarding), Title = "Search everything about Bit.Bonboarding", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(SearchBonboarding), Title = "Search everything about Bit.Bonboarding", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Searches everything known about Bit.Bonboarding at once - the reference guide, every public type and member, the theme variables and the demo's source files - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section or type holds the answer, then call the hit's tool verbatim. Example queries: 'advance when the user clicks', 'element not rendered yet', 'branching', 'resume progress', 'dark theme'.")]
     public BonboardingSearchResultDto SearchBonboarding(
         [Description("What you are looking for, in the words you would use for it - a feature, a symptom, or a member name. A few words rank better than a whole sentence.")] string query,
@@ -56,7 +56,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBonboardingSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBonboardingSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring needed to add Bit.Bonboarding to a Blazor app in one render mode: 'server' (Blazor Web App, InteractiveServer), 'wasm' (InteractiveWebAssembly), 'auto' (InteractiveAuto) or 'standalone-wasm'. The Web App modes come with the real files of this demo. Call this before writing any setup code - which DI containers register the services, where the stylesheet and the BonboardingRoot host go, and where tours may start differ per render mode.")]
     public string GetBonboardingSetupGuide(
         // Declared rather than merely described: the four values then sit in the JSON schema itself,
@@ -69,7 +69,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBonboardingGuideSection), Title = "Read a reference-guide section", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBonboardingGuideSection), Title = "Read a reference-guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.Bonboarding reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'Dynamic and async targets', 'Conditional and branching flows', 'Multi-page tours', 'Persistence', 'Headless and custom rendering', 'API reference'. Sub-sections are included, and heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes.")]
     public string GetBonboardingGuideSection(
         [Description("The section's heading, e.g. 'Multi-page tours'. Case and punctuation are ignored. Omit it for the index of sections.")] string? heading = null)
@@ -92,7 +92,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBonboardingApi), Title = "Public API reference", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBonboardingApi), Title = "Public API reference", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the public API of Bit.Bonboarding as Markdown, read out of the shipped assembly: one type with every Blazor parameter, property, method, event or enum value it has - each with its C# type, its real default value and its documentation. Omit the type name for the index of every public type. Call it before using a member you are unsure about, e.g. 'BonboardingTour', 'BonboardingStep', 'BonboardingRoot', 'BonboardingStepDefinition', 'IBonboardingService', 'IBonboardingTourSession', 'BonboardingOptions'.")]
     public string GetBonboardingApi(
         [Description("The type's name without its namespace, e.g. 'BonboardingStep' or 'BonboardingOptions'. Omit it for the index of types.")] string? typeName = null)
@@ -115,7 +115,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBonboardingThemeVariables), Title = "List the theme variables", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBonboardingThemeVariables), Title = "List the theme variables", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Lists every CSS custom property the default Bit.Bonboarding theme is built from - palette, shape, typography, metrics and motion - with its light value and its dark-theme override, read out of the shipped stylesheet, as Markdown tables. Restyle tours by overriding these on .bit-bonboarding-root rather than by overriding the library's selectors.")]
     public string GetBonboardingThemeVariables()
     {
@@ -123,7 +123,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBonboardingPlacement), Title = "Compute where a popover lands", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(InspectBonboardingPlacement), Title = "Compute where a popover lands", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Runs Bit.Bonboarding's own placement engine on a set of measurements and reports where the popover goes: its side, alignment and rectangle, the arrow, whether the requested placement was kept or the engine had to slide or flip, and how much could not fit - with notes on which option to change. Use it to choose a Placement or PlacementFallbacks for a target near an edge, or to explain why a popover did not land where it was asked to. All lengths are CSS pixels in viewport coordinates.")]
     public BonboardingPlacementAnalysisDto InspectBonboardingPlacement(
         [Description("Left edge of the target element, in viewport pixels (getBoundingClientRect().left).")] double targetX,
@@ -181,7 +181,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBonboardingSourceFile), Title = "Read a source file", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBonboardingSourceFile), Title = "Read a source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one working Bit.Bonboarding source file verbatim - e.g. 'Demo/Client/Pages/Flows.razor' (conditional and branching tours), 'Demo/Client/Pages/Dynamic.razor' (late and missing targets), 'Demo/Client/Shared/WorkspaceTour.cs' (a multi-page tour as data) or 'Demo/Client/Pages/Headless.razor' (fully custom popovers). Omit the path for the index of files: the demo pages, each a working tour, and the hosting files of a Blazor Web App. These are worked examples - for what a parameter means, GetBonboardingApi answers in a fraction of the characters.")]
     public string GetBonboardingSourceFile(
         [Description("The file's path as the index lists it, e.g. 'Demo/Client/Pages/Home.razor'. Omit it for the index of files.")] string? path = null)

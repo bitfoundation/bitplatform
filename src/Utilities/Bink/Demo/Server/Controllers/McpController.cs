@@ -46,7 +46,7 @@ public class McpController : ControllerBase
     private const int MaxDocumentLength = 40_000;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBink), Title = "Search everything about Bit.Bink", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(SearchBink), Title = "Search everything about Bit.Bink", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Searches everything known about Bit.Bink at once - the reference guide, every public type and member, the built-in brushes, the setup guides, the stylesheet's classes and the demo's source files - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section or type holds the answer, then call the hit's tool verbatim. Example queries: 'signature pad export png', 'pressure', 'undo', 'save and load json', 'eraser', 'touch scrolling'.")]
     public BinkSearchResultDto SearchBink(
         [Description("What you are looking for, in the words you would use for it - a feature, a symptom, or a member name. A few words rank better than a whole sentence.")] string query,
@@ -56,7 +56,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBinkSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBinkSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring needed to add Bit.Bink to a Blazor app in one render mode: 'server' (InteractiveServer), 'wasm' (InteractiveWebAssembly, which is how this demo is built and comes with its real files), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - there are no services to register and the stylesheet injects itself, but which project the canvas belongs in and what Blazor Server's latency changes differ per render mode.")]
     public string GetBinkSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
@@ -69,7 +69,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBinkGuideSection), Title = "Read a reference-guide section", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBinkGuideSection), Title = "Read a reference-guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.Bink reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'A signature field', 'Drawing, brushes and pressure', 'Erasing', 'Serialization', 'SVG and PNG export', 'Hosting models', 'Mobile, touch and stylus', 'Collaboration', 'Extending Bink'. Sub-sections are included, and heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes.")]
     public string GetBinkGuideSection(
         [Description("The section's heading, e.g. 'Saving and loading'. Case and punctuation are ignored; a heading the guide uses twice is told apart as 'Parent > Heading', as the index shows. Omit it for the index of sections.")] string? heading = null)
@@ -93,7 +93,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBinkApi), Title = "Public API reference", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBinkApi), Title = "Public API reference", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the public API of Bit.Bink as Markdown, read out of the shipped assembly: one type with every Blazor parameter, property, method, event or enum value it has - each with its C# type, its real default value and its documentation. Omit the type name for the index of every public type. Call it before using a member you are unsure about, e.g. 'BinkCanvas', 'BinkDocument', 'BinkStroke', 'BinkBrush', 'BinkSerializer', 'BinkSvgExporter', 'BinkPngExportOptions', 'BinkEraserTool', 'BinkCollaborationSession'.")]
     public string GetBinkApi(
         [Description("The type's name without its namespace, e.g. 'BinkCanvas' or 'BinkSvgExportOptions'. Omit it for the index of types.")] string? typeName = null)
@@ -116,7 +116,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBinkBrushes), Title = "Built-in brushes and their defaults", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBinkBrushes), Title = "Built-in brushes and their defaults", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the brushes Bit.Bink registers by default - pen, pencil, marker, highlighter, pixel-eraser - read out of the library: each brush's real default colour, width, opacity, blend mode, pressure curve, smoothing, spacing and taper, whether it draws a pressure-following outline or a constant-width centerline, and the JSON a stroke stores it as. Omit the kind for the table of all of them. Use it to pick a brush and the `with { ... }` values to change.")]
     public string GetBinkBrushes(
         [Description("The brush's serialized kind, e.g. 'pen' or 'highlighter' (its type name, e.g. 'BinkMarkerBrush', also works). Omit it for the table of every built-in brush.")] string? kind = null)
@@ -128,7 +128,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBinkDocument), Title = "Inspect a Bink document", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(InspectBinkDocument), Title = "Inspect a Bink document", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Runs Bit.Bink's own serializer and exporters on a saved Bink JSON document and reports what the library makes of it: whether BinkSerializer.TryDeserialize accepts it under the untrusted-input limits (and its error when not), its page, layers, element types, brush kinds and point encodings, content bounds, compact and readable sizes, whether a save round trip is stable, what the server-side PNG exporter has to skip, and optionally its SVG - with notes on what to change. Call it with no document for a sample document written by the library, the quickest way to see the format.")]
     public Task<BinkDocumentReportDto> InspectBinkDocument(
         [Description("The document's JSON, as BinkSerializer.Serialize writes it (up to 2 MB). Omit it to get a sample document instead.")] string? json = null,
@@ -140,7 +140,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBinkSourceFile), Title = "Read a source file", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBinkSourceFile), Title = "Read a source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one working Bit.Bink source file verbatim - e.g. 'Demo/Client/Pages/Signature.razor' (a signature field with validation and export), 'Demo/Client/Pages/Whiteboard.razor' (every tool, layers and undo), 'Demo/Client/Pages/SerializationPage.razor' (saving and loading), 'Demo/Client/Pages/Collaboration.razor', or 'Library/Styles/bit-bink.css' (the shipped stylesheet). Omit the path for the index of files: the demo pages, each a working drawing surface, their shared toolbars, and the hosting files of a Blazor Web App. These are worked examples - for what a parameter means, GetBinkApi answers in a fraction of the characters.")]
     public string GetBinkSourceFile(
         [Description("The file's path as the index lists it, e.g. 'Demo/Client/Pages/Signature.razor'. Omit it for the index of files.")] string? path = null)
