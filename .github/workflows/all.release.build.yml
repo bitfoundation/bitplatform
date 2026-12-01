@@ -108,6 +108,24 @@ jobs:
         dotnet build src/Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
         dotnet pack src/Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj --output ${{ github.workspace }}/packages --configuration Release
 
+    # The demo servers, and the MCP tests that host them, install Bit.Belemetry the same way
+    # (src/Websites/Telemetry/Bit.Websites.Telemetry.targets).
+    - name: Pack Belemetry
+      if: ${{ !matrix.tooling }}
+      run: |
+        dotnet build src/Utilities/Belemetry/Bit.Belemetry/Bit.Belemetry.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+        dotnet pack src/Utilities/Belemetry/Bit.Belemetry/Bit.Belemetry.csproj --output ${{ github.workspace }}/packages --configuration Release
+
+    # The BlazorUI demo installs these the same way too.
+    - name: Pack what the BlazorUI demo installs
+      if: matrix.name == 'BlazorUI'
+      run: |
+        for project in src/Toolings/BlazorES2019/Bit.BlazorES2019/Bit.BlazorES2019.csproj src/Toolings/CodeAnalyzers/Bit.CodeAnalyzers/Bit.CodeAnalyzers.csproj src/Bswup/Bit.Bswup/Bit.Bswup.csproj; do
+          dotnet build "$project" -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+          dotnet pack "$project" --output ${{ github.workspace }}/packages --configuration Release
+        done
+        dotnet build src/Toolings/SourceGenerators/Bit.SourceGenerators/Bit.SourceGenerators.csproj --configuration Release -p:PackageOutputPath=${{ github.workspace }}/packages/
+
     - name: InstallNodejsDependencies
       if: ${{ !matrix.tooling }}
       continue-on-error: true # Error MSB4057, not all csproj files have InstallNodejsDependencies target.

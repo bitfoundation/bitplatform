@@ -61,7 +61,7 @@ The projects made from the BlazorEmpty template and the websites take the Bit pa
 - All Apps CD and Support tracking have no concurrency group. The CDs that All Apps CD calls decide for themselves, and each Support tracking run handles another issue.
 - The Copilot entries in Actions are GitHub's own workflows, with no file here.
 - CI Websites skips release pull requests, because its version isn't on nuget.org yet. All Release Build builds the websites on those pull requests instead.
-- The library demos take Bit.Minifier as a package, not a project.
+- The library demos take Bit.Minifier as a package, not a project, and their servers Bit.Belemetry. The BlazorUI demo also takes Bit.BlazorES2019, Bit.Bswup, Bit.CodeAnalyzers and Bit.SourceGenerators that way. All Release Build packs them from the same commit for its build jobs.
 - The release workflows pack the utilities on Windows, the only runner that builds every platform of Bit.BbScanner.Maui. Its CI, on Linux, packs the Android target only.
 - BlazorEmpty builds only after `dotnet new`, so no workflow builds its folder as it is.
 - The Platform and Sales websites pin their own .NET SDK.
