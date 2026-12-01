@@ -112,6 +112,14 @@
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView" Version="11.0.0" />
     </ItemGroup>
 
+    <!-- bitplatform's own telemetry, which the apps cd.blazorui.demo.yml builds send. Sentry's SDK reports the crashes on
+         Android, iOS and macOS; the Windows app sends to Application Insights only. -->
+    <Import Project="..\Telemetry\Bit.BlazorUI.Demo.Client.Telemetry.targets" />
+
+    <ItemGroup Condition="!$(TargetFramework.Contains('-windows'))">
+        <PackageReference Include="Sentry.Maui" Version="7.1.0" />
+    </ItemGroup>
+
     <!-- Build Properties must be defined within these property groups to ensure successful publishing
        to the Mac App Store. See: https://aka.ms/maui-publish-app-store#define-build-properties-in-your-project-file -->
     <PropertyGroup Condition="$(TargetFramework.Contains('-maccatalyst')) and '$(Configuration)' == 'Debug'">

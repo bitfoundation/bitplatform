@@ -48,6 +48,9 @@
     "<PackageReference Include=\"Bit.CodeAnalyzers\" Version=\"{V}\">",
     "<PackageReference Include=\"Bit.SourceGenerators\" Version=\"{V}\">"
   ],
+  "src/BlazorUI/Demo/Client/Telemetry/Bit.BlazorUI.Demo.Client.Telemetry.targets": [
+    "<PackageReference Include=\"Bit.Belemetry\" Version=\"{V}\" />"
+  ],
   "src/Brouter/Demo/Client/Bit.Brouter.Demo.Client.csproj": [
     "<PackageReference Include=\"Bit.Minifier\" Version=\"{V}\" PrivateAssets=\"all\" />"
   ],

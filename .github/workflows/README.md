@@ -12,7 +12,7 @@ Browser and other end-to-end suites live in a separate `ci.<project>.e2e.yml`. T
 
 ## CD
 
-A `cd.<app>.yml` workflow deploys a demo or a website. Each hands its site the `APPLICATION_INSIGHTS_CONNECTION_STRING` secret through the deploy-to-server action, which writes it into the site's web.config, and the site sends its telemetry there (`src/Websites/Telemetry`).
+A `cd.<app>.yml` workflow deploys a demo or a website. Each hands its site the `APPLICATION_INSIGHTS_CONNECTION_STRING` secret through the deploy-to-server action, which writes it into the site's web.config, and the site sends its telemetry there (`src/Websites/Telemetry`). CD BlazorUI Demo also builds the secret into the demo's Windows, Android and iOS apps, with `BLAZORUI_SENTRY_DSN` into the Android and iOS ones (`src/BlazorUI/Demo/Client/Telemetry`).
 
 Two workflows publish the NuGet packages: CD Prerelease nuget packages on a `v-*-pre-*` tag, and CD Nuget packages on a push to `main`. Both pack in three parallel jobs: other, utilities and toolings. The utilities job runs on Windows, the only runner that builds every platform of Bit.BbScanner.Maui. Then one publish job, the only job that can sign and push, signs the bit assemblies, attests the packages and their SBOM, uploads them as the `nupkg-files` artifact and pushes them to nuget.org with trusted publishing. bit Boilerplate, bit CLI and their demos live in [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), whose workflows read the prerelease `nupkg-files` artifact too, to try a library change in them before it is released.
 

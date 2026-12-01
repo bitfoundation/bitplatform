@@ -54,6 +54,9 @@
         <ProjectReference Include="..\Bit.BlazorUI.Demo.Client.Core\Bit.BlazorUI.Demo.Client.Core.csproj" />
     </ItemGroup>
 
+    <!-- bitplatform's own telemetry, which the app cd.blazorui.demo.yml builds sends to Application Insights. -->
+    <Import Project="..\Telemetry\Bit.BlazorUI.Demo.Client.Telemetry.targets" />
+
     <Target Name="RemoveFilesAfterPublish" AfterTargets="Publish">
         <!-- Unneccecary files because of Microsoft.Web.WebView2.Wpf etc. -->
         <ItemGroup>
