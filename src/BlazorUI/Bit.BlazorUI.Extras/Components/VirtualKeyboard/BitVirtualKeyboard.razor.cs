@@ -33,6 +33,10 @@ public partial class BitVirtualKeyboard : BitComponentBase
     private BuiltInLayoutKey? _builtInKey;
     private BitVirtualKeyboardCompileOptions? _builtInOptions;
 
+    // The separators the keys shown were compiled with (the decimal and datesep keys): a culture equals another of its
+    // name whatever separators it was given, so the options alone cannot tell they changed.
+    private (string Decimal, string Date)? _compiledSeparators;
+
     // The language the indicator of the next language was read for, and that indicator.
     private string? _nextIndicatorOf;
     private string? _nextIndicator;
@@ -411,7 +415,11 @@ public partial class BitVirtualKeyboard : BitComponentBase
             ScrambleSeed = Scramble ? _scrambleSeed : null,
         };
 
-        if (builtInKey.HasValue && _compiled is not null && builtInKey == _builtInKey && options == _builtInOptions) return;
+        var culture = options.Culture;
+        (string Decimal, string Date) separators = (culture.NumberFormat.NumberDecimalSeparator, culture.DateTimeFormat.DateSeparator);
+        var sameSeparators = separators == _compiledSeparators;
+
+        if (builtInKey.HasValue && _compiled is not null && builtInKey == _builtInKey && options == _builtInOptions && sameSeparators) return;
 
         var layout = customLayout ?? BuildBuiltInLayout(builtInKey!.Value);
 
@@ -420,7 +428,7 @@ public partial class BitVirtualKeyboard : BitComponentBase
 
         // The compiler caches no scrambled layout, so the one compiled for this seed is kept while nothing it is compiled
         // from changes: a new instance would move the keys' version on and hold the presses back until the script is told.
-        if (options.ScrambleSeed.HasValue && _compiled is not null && options == _scrambledOptions
+        if (options.ScrambleSeed.HasValue && _compiled is not null && options == _scrambledOptions && sameSeparators
             && (ReferenceEquals(layout, _scrambledLayout) || layout.ToJson() == _scrambledLayoutJson))
         {
             _scrambledLayout = layout;
@@ -428,6 +436,7 @@ public partial class BitVirtualKeyboard : BitComponentBase
         }
 
         _compiled = BitVirtualKeyboardLayoutCompiler.Compile(layout, options);
+        _compiledSeparators = separators;
 
         if (options.ScrambleSeed.HasValue)
         {
