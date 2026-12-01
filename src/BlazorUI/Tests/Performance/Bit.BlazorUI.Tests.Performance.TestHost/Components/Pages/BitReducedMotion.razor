@@ -9,6 +9,7 @@
 <div id="test-controls" style="padding: 20px; background: #f0f0f0; margin-bottom: 20px;">
     <h3>Reduced Motion Regression</h3>
     <p>Status: <span id="status">@_status</span></p>
+    <button id="replay-images" type="button" @onclick="ReplayImages">Replay the images' fade</button>
 </div>
 
 <div id="plain">
@@ -59,11 +60,12 @@
         <div data-probe="textfield"><BitTextField ForceAnimation="force" Style="--bit-TextField-transition-duration: 1700ms;" /></div>
         <div data-probe="progress"><BitProgress ForceAnimation="force" Percent="40" Style="--bit-Progress-transition-duration: 1700ms;" /></div>
         <div data-probe="overlay" style="position: relative; height: 10px;"><BitOverlay ForceAnimation="force" Style="--bit-Overlay-transition-duration: 1700ms;" /></div>
-        @* Rendered once the page is interactive, so the image arrives in front of the component and fades in. *@
-        <div data-probe="image">
+        @* Rendered once the page is interactive, so the image arrives in front of the component and fades in. A fade plays
+           once and then leaves the image, so each replay renders a new image, keyed by the round it shows, to fade in again. *@
+        <div data-probe="image" data-round="@_imageRound">
             @if (_interactive)
             {
-                <BitImage ForceAnimation="force" Src="@Image" Alt="probe" Width="10px" Height="10px" FadeIn Style="--bit-Image-fade-duration: 1700ms;" />
+                <BitImage @key="_imageRound" ForceAnimation="force" Src="@Image" Alt="probe" Width="10px" Height="10px" FadeIn Style="--bit-Image-fade-duration: 1700ms;" />
             }
         </div>
         <div data-probe="collapse-param"><BitCollapse ForceAnimation="force" Expanded Duration="1700" Delay="400"><p>Collapse</p></BitCollapse></div>
@@ -109,6 +111,9 @@
     // interactive render moves it on, which is what the test waits for before it drives the page.
     private string _status = "Loading";
     private bool _interactive;
+    private int _imageRound;
+
+    private void ReplayImages() => _imageRound++;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
