@@ -255,6 +255,13 @@ public class BitReducedMotionBrowserTests : PerformanceTestBase
 
         foreach (var probe in Probes)
         {
+            // An image's fade plays once and then leaves it, so a fade that already played - collapsed under reduced
+            // motion, or at the pace before - is not there to measure: a new image fades in, and is measured as it does.
+            if (probe == "image" && pace is not null)
+            {
+                await ReplayImageFade(set);
+            }
+
             var measured = await Measure(set, probe);
 
             if (measured.Unparsed.Length > 0)
@@ -268,6 +275,18 @@ public class BitReducedMotionBrowserTests : PerformanceTestBase
         }
 
         Assert.AreEqual(0, failures.Count, $"Expected {(pace is null ? "collapsed" : $"{pace}ms")} in {set}:\n" + string.Join("\n", failures));
+    }
+
+    // Renders the images again and waits until the one in the set is fading in.
+    private async Task ReplayImageFade(string set)
+    {
+        var round = await Page.EvaluateAsync<int>("() => Number(document.querySelector('[data-probe=image]').dataset.round)");
+
+        await Page.Locator("#replay-images").ClickAsync();
+
+        await Page.WaitForFunctionAsync(@"([set, round]) =>
+            document.querySelector(`${set} [data-probe=image][data-round=""${round}""] .bit-img-fde`) !== null",
+            new object[] { set, round + 1 }, new() { Timeout = DefaultTimeout });
     }
 
     // The longest duration and delay of a transition or a running animation under a probe, as the engine computed them.
