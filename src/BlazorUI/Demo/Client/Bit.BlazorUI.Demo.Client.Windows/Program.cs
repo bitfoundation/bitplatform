@@ -1,5 +1,7 @@
 ﻿using Velopack;
+using Bit.Belemetry;
 using Bit.BlazorUI.Demo.Client.Core;
+using Bit.BlazorUI.Demo.Client.Telemetry;
 using Bit.BlazorUI.Demo.Client.Windows.Configuration;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.AspNetCore.Components.WebView.WindowsForms;
@@ -39,6 +41,8 @@ public partial class Program
             services.AddBlazorWebViewDeveloperTools();
         }
         services.AddWindowsServices();
+        // bitplatform's own telemetry (Client/Telemetry), sent only by the app cd.blazorui.demo.yml builds.
+        services.AddAppTelemetry();
         Services = services.BuildServiceProvider();
 
         // https://github.com/velopack/velopack
@@ -89,6 +93,11 @@ public partial class Program
         blazorWebView.WebView.DefaultBackgroundColor = ColorTranslator.FromHtml("#0D2960");
 
         blazorWebView.RootComponents.Add(new RootComponent("#app-container", typeof(Routes), null));
+        if (AppTelemetry.IsOn)
+        {
+            // Starts Belemetry's script in the web view.
+            blazorWebView.RootComponents.Add(new RootComponent("head::after", typeof(BelemetryInitializer), null));
+        }
 
         blazorWebView.BlazorWebViewInitialized += delegate
         {

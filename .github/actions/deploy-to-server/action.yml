@@ -25,6 +25,10 @@ inputs:
   cloudflare-token:
     description: Cloudflare API token carrying the Zone / Cache Purge permission.
     required: true
+  application-insights-connection-string:
+    description: Connection string of the Application Insights resource the site sends its telemetry to (src/Websites/Telemetry), written into its web.config. Empty leaves the site as it is.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -46,6 +50,36 @@ runs:
           throw "Bundle at $source has no ${{ inputs.sentinel-file }} - refusing to mirror it over ${{ inputs.site-path }}."
         }
         Write-Host "Bundle verified: $((Get-ChildItem $source -Recurse -File).Count) files."
+
+    # Here rather than in the build, so the value stays out of the artifact, which anyone signed in to GitHub can
+    # download from a public repository. appsettings*.json is server-owned and never copied, so it goes in as an
+    # environment variable of the site, which wins over appsettings.json.
+    - name: Hand the site its Application Insights connection string
+      if: inputs.application-insights-connection-string != ''
+      shell: pwsh
+      env:
+        CONNECTION_STRING: ${{ inputs.application-insights-connection-string }}
+      run: |
+        $webConfig = Join-Path '${{ runner.temp }}\${{ inputs.artifact-name }}' 'web.config'
+        if ((Test-Path -LiteralPath $webConfig) -eq $false) { throw "The bundle has no web.config to hand the connection string to." }
+
+        $xml = [xml](Get-Content -LiteralPath $webConfig -Raw)
+        $aspNetCore = $xml.SelectSingleNode('//aspNetCore')
+        if ($null -eq $aspNetCore) { throw "$webConfig has no aspNetCore element." }
+
+        $variables = $aspNetCore.SelectSingleNode('environmentVariables')
+        if ($null -eq $variables) { $variables = $aspNetCore.AppendChild($xml.CreateElement('environmentVariables')) }
+
+        $name = 'ApplicationInsights__ConnectionString'
+        $variable = $variables.SelectSingleNode("environmentVariable[@name='$name']")
+        if ($null -eq $variable) {
+          $variable = $variables.AppendChild($xml.CreateElement('environmentVariable'))
+          $variable.SetAttribute('name', $name)
+        }
+        $variable.SetAttribute('value', $env:CONNECTION_STRING)
+
+        $xml.Save($webConfig)
+        Write-Host "web.config sets $name."
 
     - name: Stop app pool
       shell: pwsh

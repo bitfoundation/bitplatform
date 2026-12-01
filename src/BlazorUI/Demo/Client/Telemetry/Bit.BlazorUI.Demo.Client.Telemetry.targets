@@ -1,0 +1,19 @@
+﻿<Project>
+
+    <!--
+        bitplatform's own telemetry, for the BlazorUI demo's Windows, Android, iOS and macOS apps. Imported by
+        Client.Maui and Client.Windows, it compiles AppTelemetry*.cs into them and builds in AppTelemetry.json, where
+        cd.blazorui.demo.yml writes the Application Insights connection string and, for Android and iOS, the Sentry DSN.
+
+        It sends only from a build that carries them; a build, a test or a local run changes nothing. The settings live
+        here rather than in Client.Core's appsettings.json, which the demo's server reads last, over the connection
+        string its deployment hands it.
+    -->
+
+    <ItemGroup>
+        <Compile Include="$(MSBuildThisFileDirectory)AppTelemetry*.cs" LinkBase="Telemetry" />
+        <EmbeddedResource Include="$(MSBuildThisFileDirectory)AppTelemetry.json" LogicalName="Bit.BlazorUI.Demo.Client.Telemetry.AppTelemetry.json" Link="Telemetry\AppTelemetry.json" />
+        <PackageReference Include="Bit.Belemetry" Version="11.0.0-pre-26" />
+    </ItemGroup>
+
+</Project>

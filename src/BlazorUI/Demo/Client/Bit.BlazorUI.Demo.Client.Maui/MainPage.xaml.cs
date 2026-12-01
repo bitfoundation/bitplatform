@@ -1,4 +1,7 @@
-﻿namespace Bit.BlazorUI.Demo.Client.Maui;
+﻿using Bit.Belemetry;
+using Bit.BlazorUI.Demo.Client.Telemetry;
+
+namespace Bit.BlazorUI.Demo.Client.Maui;
 
 public partial class MainPage
 {
@@ -11,6 +14,12 @@ public partial class MainPage
         this.deviceCoordinator = deviceCoordinator;
 
         InitializeComponent();
+
+        // bitplatform's own telemetry (Client/Telemetry): starts Belemetry's script in the web view.
+        if (AppTelemetry.IsOn)
+        {
+            blazorWebView.RootComponents.Add(new RootComponent { Selector = "head::after", ComponentType = typeof(BelemetryInitializer) });
+        }
     }
 
     protected async override void OnAppearing()

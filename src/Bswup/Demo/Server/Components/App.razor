@@ -126,6 +126,8 @@
     </script>
 
     <HeadOutlet @rendermode="@renderMode" />
+    @* bitplatform's own telemetry (src/Websites/Telemetry), not part of the setup: renders nothing unless the site is deployed. *@
+    <Bit.Websites.Telemetry.SiteTelemetryScript />
 </head>
 
 <body>

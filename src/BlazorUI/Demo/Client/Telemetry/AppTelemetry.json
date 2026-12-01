@@ -1,0 +1,8 @@
+{
+    "ApplicationInsights": {
+        "ConnectionString": ""
+    },
+    "Sentry": {
+        "Dsn": ""
+    }
+}

@@ -192,6 +192,8 @@
         <Link rel="apple-touch-icon" sizes="512x512" Href="images/icons/bit-icon-512.png" />
     }
     <Link rel="icon" Href="_content/Bit.BlazorUI.Demo.Client.Core/favicon.ico" type="image/x-icon" />
+    @* bitplatform's own telemetry (src/Websites/Telemetry), not part of the setup: renders nothing unless the site is deployed. *@
+    <Bit.Websites.Telemetry.SiteTelemetryScript />
 </head>
 
 <body class="@BitCss.Class.Color.Background.Primary.Main @BitCss.Class.Color.Foreground.Primary.Main bit-blazor-web">

@@ -66,4 +66,7 @@
         </EmbeddedResource>
     </ItemGroup>
 
+    <!-- bitplatform's own telemetry, which the deployed site sends to Application Insights. -->
+    <Import Project="..\..\..\..\Websites\Telemetry\Bit.Websites.Telemetry.targets" />
+
 </Project>

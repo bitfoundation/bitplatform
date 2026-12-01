@@ -41,6 +41,8 @@
     <Link rel="stylesheet" Href="_content/Bit.BlazorUI.Assets/styles/bit.blazorui.assets.css" />
     <Link rel="stylesheet" Href="styles/app.css" />
     <Link rel="stylesheet" Href="Bit.Websites.Sales.Client.bundle.scp.css" />
+    @* bitplatform's own telemetry (src/Websites/Telemetry): renders nothing unless the site is deployed. *@
+    <Bit.Websites.Telemetry.SiteTelemetryScript />
 </head>
 
 <body class="bit-blazor-web">

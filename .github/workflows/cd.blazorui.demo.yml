@@ -139,6 +139,7 @@ jobs:
         health-check-url: 'https://blazorui.bitplatform.dev/'
         cloudflare-zone-id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
         cloudflare-token: ${{ secrets.CLOUDFLARE_TOKEN }}
+        application-insights-connection-string: ${{ secrets.APPLICATION_INSIGHTS_CONNECTION_STRING }}
 
   build_blazor_hybrid_windows:
     name: build blazor hybrid (windows)
@@ -167,13 +168,17 @@ jobs:
       with:
         node-version: 24
   
-    - name: Update appsettings.json api server address
+    # Also hands the app its Application Insights connection string (src/BlazorUI/Demo/Client/Telemetry). The app reads no
+    # setting at run time, so the value is built in, as it is in every copy users install: it lets one send telemetry,
+    # nothing more. No Sentry DSN: the Windows app sends to Application Insights only.
+    - name: Update appsettings.json api server address and AppTelemetry.json
       uses: devops-actions/variable-substitution@2344e258b5e8b1bd83b53f14271a410f7a4f5a44 # v3.1.0
       with:
-        files: 'src\BlazorUI\Demo\Client\Bit.BlazorUI.Demo.Client.Core\appsettings.json'
+        files: 'src\BlazorUI\Demo\Client\Bit.BlazorUI.Demo.Client.Core\appsettings.json, src\BlazorUI\Demo\Client\Telemetry\AppTelemetry.json'
       env:
         ApiServerAddress: ${{ env.SERVER_ADDRESS }}
         WindowsUpdateSettings.FilesUrl: https://windows-components.bitplatform.dev
+        ApplicationInsights.ConnectionString: ${{ secrets.APPLICATION_INSIGHTS_CONNECTION_STRING }}
 
     - name: Install vpk
       shell: pwsh
@@ -268,12 +273,17 @@ jobs:
           fileName: 'BitBlazorUIDemo.keystore'
           encodedString: ${{ secrets.ANDROID_RELEASE_KEYSTORE_FILE_BASE64 }}
   
-    - name: Update appsettings.json api server address
+    # Also hands the app its Application Insights connection string and Sentry DSN (src/BlazorUI/Demo/Client/Telemetry).
+    # The app reads no setting at run time, so the values are built in, as they are in every copy users install: they let
+    # one send telemetry, nothing more.
+    - name: Update appsettings.json api server address and AppTelemetry.json
       uses: devops-actions/variable-substitution@2344e258b5e8b1bd83b53f14271a410f7a4f5a44 # v3.1.0
       with:
-        files: 'src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/appsettings.json'
+        files: 'src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/appsettings.json, src/BlazorUI/Demo/Client/Telemetry/AppTelemetry.json'
       env:
         ApiServerAddress: ${{ env.SERVER_ADDRESS }}
+        ApplicationInsights.ConnectionString: ${{ secrets.APPLICATION_INSIGHTS_CONNECTION_STRING }}
+        Sentry.Dsn: ${{ secrets.BLAZORUI_SENTRY_DSN }}
 
     - name: Install maui
       run: cd src && dotnet workload install maui-android
@@ -338,12 +348,17 @@ jobs:
       with:
         node-version: 24
   
-    - name: Update appsettings.json api server address
+    # Also hands the app its Application Insights connection string and Sentry DSN (src/BlazorUI/Demo/Client/Telemetry).
+    # The app reads no setting at run time, so the values are built in, as they are in every copy users install: they let
+    # one send telemetry, nothing more.
+    - name: Update appsettings.json api server address and AppTelemetry.json
       uses: devops-actions/variable-substitution@2344e258b5e8b1bd83b53f14271a410f7a4f5a44 # v3.1.0
       with:
-        files: 'src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/appsettings.json'
+        files: 'src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/appsettings.json, src/BlazorUI/Demo/Client/Telemetry/AppTelemetry.json'
       env:
         ApiServerAddress: ${{ env.SERVER_ADDRESS }}
+        ApplicationInsights.ConnectionString: ${{ secrets.APPLICATION_INSIGHTS_CONNECTION_STRING }}
+        Sentry.Dsn: ${{ secrets.BLAZORUI_SENTRY_DSN }}
 
     - name: Install maui
       run: cd src && dotnet workload install maui
