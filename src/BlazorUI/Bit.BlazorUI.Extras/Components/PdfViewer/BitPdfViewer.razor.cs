@@ -191,7 +191,7 @@ public partial class BitPdfViewer : BitComponentBase
     private ElementReference _passwordInputRef;
     private ElementReference _passwordDialogRef;
     private bool _focusPasswordPending;
-    private bool _passwordTrapped;        // focus is inside the dialog and owed back to its opener
+    private bool _passwordTrapped;        // the dialog is trapped: its opener is owed the focus back if the dialog took it, or the reader lost it there
 
     private DotNetObjectReference<BitPdfViewer>? _dotnetObj;
     private ElementReference _containerRef;
@@ -2599,7 +2599,11 @@ public partial class BitPdfViewer : BitComponentBase
                 // The dialog keeps Tab inside and starts on the password box, not on its
                 // first control (Close). One call, so the trap still sees the opener as
                 // the focused element and can hand focus back to it on close.
-                await _js.BitPdfViewerTrapFocus(_passwordDialogRef, _passwordInputRef);
+                // The document asks for its password as it loads, which the reader may not be looking at: the
+                // box takes the focus only from the viewer or from nobody, never from another control of the page,
+                // and when from nobody without moving the page to itself (taken from the viewer, the page may scroll to
+                // it). Left on another control, the focus may never enter the dialog at all (trapFocus).
+                await _js.BitPdfViewerTrapFocus(_passwordDialogRef, _passwordInputRef, unasked: true);
                 _passwordTrapped = true;
             }
             catch (JSDisconnectedException) { }

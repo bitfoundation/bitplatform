@@ -44,6 +44,9 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     private TValue? _knownValue;
     // What PublishValueAsync last arrived at, which is what a value bound one way - and so never written - moved from.
     private TValue? _publishedValue;
+    // Counts the publications that moved the value, so one still awaiting the app's ValueChanged when a newer one went
+    // out reports nothing more: its value is no longer the input's.
+    private int _publishVersion;
 
     // How many commits are still waiting on the ValueChanged and OnChange of the app, and the value the last one of them
     // to finish reported: a value is only ever left unreported once every commit has settled on it, since the handlers
@@ -648,6 +651,8 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
         if (moved is false) return;
 
+        var version = ++_publishVersion;
+
         if (writable)
         {
             // Recorded before the binding is told, since the app re-renders from inside the callback and the value it
@@ -656,6 +661,8 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             Value = value;
 
             await ValueChanged.InvokeAsync(value);
+
+            if (version != _publishVersion) return;
 
             if (notifyField)
             {

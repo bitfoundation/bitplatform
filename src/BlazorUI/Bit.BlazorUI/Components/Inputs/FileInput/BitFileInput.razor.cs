@@ -485,12 +485,27 @@ public partial class BitFileInput : BitInputBase<string?>
     {
         if (Disabled || ReadOnly) return;
 
-        if (AutoReset)
+        if (AutoReset is false)
         {
-            await Reset();
+            await _js.BitFileInputBrowse(_inputRef);
+            return;
         }
 
-        await _js.BitFileInputBrowse(_inputRef);
+        // The dialog opens first, the native input reset in the same call, and only then is the emptied list published
+        // and rendered: a browser opens a file dialog only while the click that asked for it still counts as the user's
+        // (Firefox), and the page's re-render of the bound value would otherwise stand between the two.
+        // The list is emptied here, before the call, so a selection the dialog delivers never meets the old files.
+        var hadFiles = ClearFiles();
+
+        await _js.BitFileInputBrowse(_inputRef, UniqueId);
+
+        if (IsDisposed) return;
+
+        if (hadFiles) Announce();
+
+        await PublishNamesAsync(byUser: false);
+
+        StateHasChanged();
     }
 
     /// <summary>
@@ -1199,10 +1214,7 @@ public partial class BitFileInput : BitInputBase<string?>
     {
         // clearing what is already empty changes nothing, so it is not worth an announcement - otherwise
         // every AutoReset browse would tell the screen reader that no file is selected before the dialog opens.
-        var hadFiles = _files.Count > 0;
-
-        _files.Clear();
-        _removeRefs.Clear();
+        var hadFiles = ClearFiles();
 
         await _js.BitFileInputReset(UniqueId, _inputRef);
 
@@ -1210,6 +1222,17 @@ public partial class BitFileInput : BitInputBase<string?>
         {
             Announce();
         }
+    }
+
+    // Empties the file list on this side, telling whether it held anything.
+    private bool ClearFiles()
+    {
+        var hadFiles = _files.Count > 0;
+
+        _files.Clear();
+        _removeRefs.Clear();
+
+        return hadFiles;
     }
 
     /// <summary>

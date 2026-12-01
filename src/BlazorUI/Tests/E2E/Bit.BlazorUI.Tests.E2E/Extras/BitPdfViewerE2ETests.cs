@@ -873,6 +873,17 @@ public class BitPdfViewerE2ETests : E2ETestBase
         await Expect(dialog).ToContainTextAsync("This document is protected. Enter its password to open it.");
         var input = dialog.Locator("input[type='password']");
         await Expect(input).ToBeFocusedAsync();
+        // The document asked as it loaded, far down the page: the box takes the focus, but the page is not moved to it
+        // (one that jumped under the reader, or under the pointer of a test driving another viewer, was nobody's doing).
+        // Every box around the dialog is checked, not just the window: WebKit reveals a focused text field by scrolling
+        // whichever ancestor it can.
+        Assert.AreEqual(0, await dialog.EvaluateAsync<double>("""
+            el => {
+                let moved = window.scrollX + window.scrollY;
+                for (let box = el.parentElement; box; box = box.parentElement) moved += box.scrollLeft + box.scrollTop;
+                return moved;
+            }
+            """));
 
         await input.FillAsync("wrong");
         await input.PressAsync("Enter");
@@ -883,6 +894,34 @@ public class BitPdfViewerE2ETests : E2ETestBase
         await dialog.Locator("button", new() { HasTextString = "Open" }).ClickAsync();
         await Expect(dialog).ToHaveCountAsync(0);
         await Expect(PageOf("pdv-encrypted", 1)).ToContainTextAsync("Unlocked secret content.");
+    }
+
+    [TestMethod]
+    public async Task Encrypted_APromptTheReaderDidNotOpen_LeavesTheFocusOfAnotherControlAlone()
+    {
+        await OpenAsync(Route);
+
+        // Pressed from the keyboard, so the button holds the focus in every engine (WebKit does not focus a clicked one).
+        var load = Page.Locator("#btn-load-encrypted-late");
+        await load.FocusAsync();
+        await load.PressAsync("Enter");
+
+        var dialog = Page.Locator("#pdv-encrypted-late [role='dialog']");
+        await Expect(dialog).ToBeVisibleAsync();
+        // The trap runs after the dialog renders, and marks it non-modal when it leaves the focus alone: that is waited
+        // for before the focus is checked (a trap that took the focus would leave the dialog modal, and this times out).
+        await Expect(dialog).ToHaveAttributeAsync("aria-modal", "false");
+        await Expect(load).ToBeFocusedAsync();
+
+        // The reader goes to it when they choose to, and it works as ever from there: modal again once they are in it,
+        // and closing hands the focus back to where they came from rather than dropping it onto <body>.
+        var input = dialog.Locator("input[type='password']");
+        await input.FillAsync("hunter2");
+        await Expect(dialog).ToHaveAttributeAsync("aria-modal", "true");
+        await input.PressAsync("Enter");
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(PageOf("pdv-encrypted-late", 1)).ToContainTextAsync("Unlocked secret content.");
+        await Expect(load).ToBeFocusedAsync();
     }
 
     [TestMethod]
