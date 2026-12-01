@@ -86,3 +86,4 @@ jobs:
         health-check-url: 'https://bbscanner.bitplatform.dev/'
         cloudflare-zone-id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
         cloudflare-token: ${{ secrets.CLOUDFLARE_TOKEN }}
+        application-insights-connection-string: ${{ secrets.APPLICATION_INSIGHTS_CONNECTION_STRING }}

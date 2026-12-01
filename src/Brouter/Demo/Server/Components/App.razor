@@ -33,6 +33,8 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
     <HeadOutlet @rendermode="InteractiveWebAssembly" />
+    @* bitplatform's own telemetry (src/Websites/Telemetry), not part of the setup: renders nothing unless the site is deployed. *@
+    <Bit.Websites.Telemetry.SiteTelemetryScript />
 </head>
 
 <body>

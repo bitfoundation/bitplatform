@@ -116,6 +116,12 @@
             new MutationObserver(sync).observe(head, { childList: true, subtree: true, characterData: true });
         })();
     </script>
+    @* bitplatform's own telemetry (src/Websites/Telemetry), not part of the setup: renders nothing unless the site is deployed. *@
+    @* Not on /strict-csp: its connect-src 'self' refuses the script's calls to Application Insights. *@
+    @if (strictCsp is false)
+    {
+        <Bit.Websites.Telemetry.SiteTelemetryScript />
+    }
 </head>
 
 @* data-enhance-nav="false": a link followed before the WebAssembly runtime has started is a plain

@@ -98,4 +98,7 @@
                Text="%(_BcrdtStaleReleaseVersionLiteral.Identity) does not declare the release version '$(_BcrdtReleaseVersion)' (see ReleaseVersion in Bit.Build.props). Update its version literal." />
     </Target>
 
+    <!-- bitplatform's own telemetry, which the deployed site sends to Application Insights. -->
+    <Import Project="..\..\..\..\Websites\Telemetry\Bit.Websites.Telemetry.targets" />
+
 </Project>

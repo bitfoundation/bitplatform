@@ -1,0 +1,22 @@
+﻿<Project>
+
+    <!--
+        bitplatform's own telemetry, for every site it deploys: the Platform, Sales and Careers websites and each
+        library's demo. Imported by the site's server project, it compiles SiteTelemetry*.cs into it: a hosting startup
+        that sends the server's logs, traces and metrics and the browser's page views, web vitals, errors and calls to
+        Application Insights, and <SiteTelemetryScript /> for the head of the site's App.razor.
+
+        It does so only where ApplicationInsights:ConnectionString is set, which the CD workflows do on the server
+        (deploy-to-server writes it into the site's web.config); a build, a test or a local run changes nothing.
+    -->
+
+    <ItemGroup>
+        <Compile Include="$(MSBuildThisFileDirectory)SiteTelemetry*.cs" LinkBase="Telemetry" />
+    </ItemGroup>
+
+    <!-- The sites that already reference Bit.Belemetry keep their own reference. -->
+    <ItemGroup Condition=" '@(PackageReference->AnyHaveMetadataValue('Identity', 'Bit.Belemetry'))' != 'true' ">
+        <PackageReference Include="Bit.Belemetry" Version="11.0.0-pre-26" />
+    </ItemGroup>
+
+</Project>
