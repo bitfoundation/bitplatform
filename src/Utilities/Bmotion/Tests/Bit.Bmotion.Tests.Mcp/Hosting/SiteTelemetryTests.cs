@@ -84,6 +84,8 @@ public class SiteTelemetryTests
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting(SiteTelemetry.ConnectionStringKey, connectionString);
+            // Without Persistence, so the exports that fail against the dead endpoint are not kept on this machine's disk.
+            builder.UseSetting("Belemetry:Server:Features", "Errors, Logs, Traces, Metrics");
             builder.ConfigureServices(services => services.AddLogging(logging => logging.ClearProviders()));
         });
 
