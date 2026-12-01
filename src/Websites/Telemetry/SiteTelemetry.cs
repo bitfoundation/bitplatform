@@ -83,6 +83,9 @@ internal sealed class SiteTelemetry : IHostingStartup
             options.Traces.Sources.Remove("Microsoft.AspNetCore.Components*");
             options.Metrics.Meters.RemoveAll(meter => meter is "Microsoft.AspNetCore.Components*" or "System.Runtime");
 
+            // The server's records only: the browser exports its own straight to Application Insights, and stays unsampled,
+            // as Browser.SessionSampleRatio would drop a sampled-out session's errors with the rest, until
+            // https://github.com/bitfoundation/bitplatform/issues/15573 lets it keep them.
             options.AddProcessor(new SiteTelemetrySampler(samplingRatio));
 
             // appsettings.json is server-owned, so the Belemetry section there tunes all of the above without a redeploy.
