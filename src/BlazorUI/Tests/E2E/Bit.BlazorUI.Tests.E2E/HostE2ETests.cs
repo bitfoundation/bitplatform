@@ -53,17 +53,30 @@ public partial class HostE2ETests : E2ETestBase
         // by the test, as it sets off (BeginLeavingAsync), as well as by the browser's request for the next page: WebKit
         // stops the loads of the page being left before it reports that request, so a failure it reports first would
         // otherwise be taken for one the page saw while still on screen.
+        //
+        // A request is taken for one cut off when it failed in a later stretch than the one it was issued in (Firefox
+        // reports some only after the next page committed), or when it failed while the page was being left - from the
+        // moment the test set off until the next page committed - whenever it was issued. The page on screen keeps
+        // issuing requests while it is left: a WebAssembly page still loading on a slow runner (the PDF viewer fetching
+        // its samples one after the other) issues one after the test set off, and WebKit cuts it off before it reports
+        // the request for the next page, so it fails in the very stretch it was issued in.
         var navigations = 0;
+        // The stretch of the page on screen: the one its navigation request opened. Once the count has gone past it,
+        // the page is being left; it is moved on only by the commit of the page a navigation request asked for, never by
+        // a same-document navigation (a pushState), which the browser reports as a commit too.
+        var requested = 0;
+        var onScreen = 0;
         var issuedDuring = new Dictionary<IRequest, int>();
         var cutOff = new HashSet<string>(StringComparer.Ordinal);
         Page.Request += (_, request) =>
         {
-            if (request.IsNavigationRequest && request.Frame == Page.MainFrame) Interlocked.Increment(ref navigations);
+            if (request.IsNavigationRequest && request.Frame == Page.MainFrame) Volatile.Write(ref requested, Interlocked.Increment(ref navigations));
             else issuedDuring[request] = Volatile.Read(ref navigations);
         };
         Page.RequestFailed += (_, request) =>
         {
-            if (issuedDuring.Remove(request, out var issued) && issued < Volatile.Read(ref navigations))
+            var now = Volatile.Read(ref navigations);
+            if (issuedDuring.Remove(request, out var issued) && (issued < now || now > Volatile.Read(ref onScreen)))
             {
                 lock (cutOff) cutOff.Add(NormalizeUrl(request.Url));
             }
@@ -77,6 +90,7 @@ public partial class HostE2ETests : E2ETestBase
             if (frame.ParentFrame is null)
             {
                 atCommit = (ConsoleErrors.Count, PageErrors.Count);
+                Volatile.Write(ref onScreen, Volatile.Read(ref requested));
                 Interlocked.Increment(ref commits);
             }
         };
