@@ -10,7 +10,7 @@
     // minmax(0, ...): a bare 1fr never shrinks below its content's min-content width, which for the
     // swipeable strip of rows below is all of them side by side - so the column, and the page, would
     // grow to that width instead of the strip scrolling inside it.
-    @include lt-lg {
+    @include demo-lt-lg {
         gap: $doc-space-md;
         grid-template-columns: minmax(0, 1fr);
     }
@@ -30,7 +30,7 @@
 
     // On a phone the column would push the live preview - the thing worth seeing - a screen and a
     // half down the page, so the same rows become one swipeable strip above it.
-    @include lt-lg {
+    @include demo-lt-lg {
         overflow-x: auto;
         flex-flow: row nowrap;
         scroll-snap-type: x mandatory;
@@ -66,7 +66,7 @@
         background-color: $bit-color-background-primary;
     }
 
-    @include lt-lg {
+    @include demo-lt-lg {
         scroll-snap-align: start;
         width: rem2(240px);
         flex-shrink: 0;
@@ -118,7 +118,7 @@
     gap: $doc-space-sm;
     flex-flow: column nowrap;
 
-    @include gt-md {
+    @include demo-gt-md {
         position: sticky;
         top: calc(var(--demo-header-height) + #{$doc-space-sm});
     }

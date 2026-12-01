@@ -20,11 +20,11 @@
         <Content Remove="appsettings.json" />
         <EmbeddedResource Include="appsettings.json" />
 
-        <PackageReference Include="Bit.CodeAnalyzers" Version="11.0.0-pre-25">
+        <PackageReference Include="Bit.CodeAnalyzers" Version="11.0.0-pre-26">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="11.0.0-pre-25">
+        <PackageReference Include="Bit.SourceGenerators" Version="11.0.0-pre-26">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
@@ -89,6 +89,9 @@
     <ItemGroup>
         <IsolatedScssFiles Include="**\*.razor.scss" />
         <GlobalScssFiles Include="Styles\**\*.scss" />
+        <!-- The Sass partials the Bit.BlazorUI package ships, which Styles/abstracts imports: an input of both scss targets,
+             so an incremental build recompiles what reads them after they change. -->
+        <BitBlazorUIScssFiles Include="..\..\..\Bit.BlazorUI\scss\*.scss" />
         <TypeScriptFiles Include="**\*.ts" />
     </ItemGroup>
 
@@ -111,11 +114,11 @@
         <Exec Condition=" '$(Configuration)' == 'Release' " Command="node_modules/.bin/esbuild wwwroot/scripts/app.js --minify --outfile=wwwroot/scripts/app.js --allow-overwrite" StandardOutputImportance="high" StandardErrorImportance="high" />
     </Target>
 
-    <Target Name="BuildIsolatedScssFiles" Inputs="@(IsolatedScssFiles)" Outputs="@(IsolatedScssFiles-&gt;Replace('.scss', '.css'))">
+    <Target Name="BuildIsolatedScssFiles" Inputs="@(IsolatedScssFiles);@(BitBlazorUIScssFiles)" Outputs="@(IsolatedScssFiles-&gt;Replace('.scss', '.css'))">
         <Exec Command="node_modules/.bin/sass .:. --update --style compressed --load-path=. --silence-deprecation=import" StandardOutputImportance="high" StandardErrorImportance="high" LogStandardErrorAsError="true" />
     </Target>
 
-    <Target Name="BuildGlobalScssFiles" Inputs="@(GlobalScssFiles)" Outputs="wwwroot/styles/app.css">
+    <Target Name="BuildGlobalScssFiles" Inputs="@(GlobalScssFiles);@(BitBlazorUIScssFiles)" Outputs="wwwroot/styles/app.css">
         <Exec Command="node_modules/.bin/sass Styles/app.scss:wwwroot/styles/app.css --style compressed --load-path=. --silence-deprecation=import" StandardOutputImportance="high" StandardErrorImportance="high" LogStandardErrorAsError="true" />
     </Target>
 

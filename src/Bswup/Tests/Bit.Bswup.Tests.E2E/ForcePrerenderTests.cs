@@ -94,11 +94,20 @@ public class ForcePrerenderTests : BswupTest
         AllowConsoleError("status of 500");
         await Session.AddFaultAsync(new { path = "^/counter$", status = 500 });
 
-        // The fault answers with no body, which Chromium shows as its own error page for that status; Playwright
-        // reports it as ERR_HTTP_RESPONSE_CODE_FAILURE. The cached default document would have loaded with 200,
-        // and a failure in the worker would have been ERR_FAILED.
-        var error = await Assert.ThrowsExactlyAsync<PlaywrightException>(() => GotoAsync("counter"));
-        StringAssert.Contains(error.Message, "ERR_HTTP_RESPONSE_CODE_FAILURE");
+        await Session.ClearRequestsAsync();
+
+        // The worker asks the server first and hands the page its 500 as it is. That response comes from the service
+        // worker, so Chromium shows the empty body it carries instead of turning it into its own error page (only a
+        // response from the network becomes ERR_HTTP_RESPONSE_CODE_FAILURE), and the navigation doesn't throw. The
+        // cached default document would have answered with 200 and the counter page, and a failure in the worker would
+        // have been ERR_FAILED.
+        var response = await GotoAsync("counter");
+
+        var served = (await Session.RequestsAsync()).Where(r => r.Path == "/counter").ToArray();
+        Assert.IsTrue(served.Any(r => r.Status == 500), $"The server was not asked for the page: {string.Join(", ", served.Select(r => r.ToString()))}");
+        Assert.IsNotNull(response);
+        Assert.IsTrue(response.FromServiceWorker, "The worker left the navigation to the browser.");
+        Assert.AreEqual(500, response.Status, "The cached default document answered an error the server sent.");
         Assert.AreEqual(0, await Page.Locator("#page-counter").CountAsync(), "The cached default document answered an error the server sent.");
     }
 

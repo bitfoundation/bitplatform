@@ -36,7 +36,7 @@
         max-width: var(--demo-marketing-width);
     }
 
-    @include lt-lg {
+    @include demo-lt-lg {
         padding-inline: rem2(10px);
     }
 }
@@ -65,7 +65,7 @@
     margin-inline-end: $doc-space-sm;
     color: $bit-color-foreground-primary;
 
-    @include lt-lg {
+    @include demo-lt-lg {
         margin-inline-end: $doc-space-2xs;
     }
 }
@@ -91,7 +91,7 @@
     // Below the width where the nav collapses, the bar has to hold the hamburger, the mark, the
     // search box and three controls. The wordmark is the one thing whose job the mark beside it
     // already does.
-    @include lt-lg {
+    @include demo-lt-lg {
         display: none;
     }
 }
@@ -117,7 +117,7 @@
     display: flex;
     align-items: center;
 
-    @include lt-lg {
+    @include demo-lt-lg {
         display: none;
     }
 }
@@ -163,7 +163,7 @@
 .app-nav-compact {
     display: none;
 
-    @include lt-lg {
+    @include demo-lt-lg {
         display: flex;
         align-items: center;
         white-space: nowrap;
@@ -206,7 +206,7 @@
 
 ::deep {
     .menu-btn {
-        @include gt-md {
+        @include demo-gt-md {
             display: none;
         }
     }
@@ -219,7 +219,7 @@
         max-width: 26vw;
         flex-shrink: 1;
 
-        @include lt-lg {
+        @include demo-lt-lg {
             display: none;
         }
     }
@@ -232,7 +232,7 @@
     // A phone has the room for the magnifier alone, and no keyboard to press the keys on; the button keeps its
     // accessible name, which its aria-label carries.
     .app-header-palette-text {
-        @include lt-md {
+        @include demo-lt-md {
             display: none;
         }
     }

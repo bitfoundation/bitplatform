@@ -1,4 +1,4 @@
-// bit version: 11.0.0-pre-25
+// bit version: 11.0.0-pre-26
 // https://github.com/bitfoundation/bitplatform/tree/develop/src/Bswup
 
 self.assetsInclude = [];

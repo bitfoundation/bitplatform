@@ -44,6 +44,36 @@ private BitBlockDocument? formatDocument = BitBlockDocument.FromMarkdown(
     ""Select some of this text to **format** it, or type **bold** with its asterisks.\n\nA [link](https://bitplatform.dev), some `code`, ==a highlight==, ++underline++, H~2~O and x^2^."");";
 
     private readonly string example6RazorCode = @"
+<BitButton OnClick=""() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.MoveUp)"" Variant=""BitVariant.Outline"">Move up</BitButton>
+<BitButton OnClick=""() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.MoveDown)"" Variant=""BitVariant.Outline"">Move down</BitButton>
+<BitButton OnClick=""() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.Indent)"" Variant=""BitVariant.Outline"">Indent</BitButton>
+<BitButton OnClick=""() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.Outdent)"" Variant=""BitVariant.Outline"">Outdent</BitButton>
+<BitButton OnClick=""() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.Duplicate)"" Variant=""BitVariant.Outline"">Duplicate</BitButton>
+<BitButton OnClick=""() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.Delete)"" Variant=""BitVariant.Outline"">Delete</BitButton>
+
+<BitBlockEditor @ref=""blocksEditor"" @bind-Value=""blocksDocument"" />
+<pre>@blocksDocument?.ToMarkdown()</pre>";
+    private readonly string example6CsharpCode = @"
+private BitBlockEditor blocksEditor = default!;
+private BitBlockDocument? blocksDocument = BitBlockDocument.FromMarkdown(
+    ""## Plan\n\nPress Escape to select a block, or use the grip beside it: click it for the menu, drag it to move the block.\n\n- Design\n  - Sketches\n  - Review\n- Build\n- Ship\n\n> Tab nests an item; Alt+Shift+Up and Down move a block."");";
+
+    private readonly string example7RazorCode = @"
+<BitBlockEditor @bind-Value=""slashDocument"" OnImageUpload=""UploadImageAsync"" MaxImageSize=""2 * 1024 * 1024"" />
+<pre>@slashDocument?.ToMarkdown()</pre>";
+    private readonly string example7CsharpCode = @"
+private BitBlockDocument? slashDocument = BitBlockDocument.FromMarkdown(
+    ""## Trip notes\n\nType / at the start of a line, or after a space, to pick a block type.\n\n![A city street at dusk](_content/Bit.BlazorUI.Demo.Client.Core/images/carousel/img1.jpg \""Select the image and press Enter to edit it\"")\n\nPaste or drop an image file here too."");
+
+// A real app stores the file (a blob store, a CDN) and returns its address; this one waits as an upload would, and
+// hands back a data URL.
+private async Task<string?> UploadImageAsync(BitRichTextEditorImageUpload image)
+{
+    await Task.Delay(400);
+    return $""data:{image.ContentType};base64,{Convert.ToBase64String(image.Content)}"";
+}";
+
+    private readonly string example8RazorCode = @"
 <BitBlockEditor @bind-Value=""customDocument"" BlockTypes=""customTypes"" />
 
 @code {
@@ -77,7 +107,7 @@ private BitBlockDocument? formatDocument = BitBlockDocument.FromMarkdown(
     private static string NextStatus(string? status)
         => statuses[(Array.IndexOf(statuses, status ?? ""Todo"") + 1) % statuses.Length];
 }";
-    private readonly string example6CsharpCode = @"
+    private readonly string example8CsharpCode = @"
 private BitBlockDocument? customDocument = new(
 [
     new BitBlock { Type = ""heading"", Text = ""Sprint board"", Props = new Dictionary<string, string> { [""level""] = ""3"" } },
@@ -86,13 +116,13 @@ private BitBlockDocument? customDocument = new(
     new BitBlock { Type = ""poll"", Text = ""No app registered this type."" },
 ]);";
 
-    private readonly string example7RazorCode = @"
+    private readonly string example9RazorCode = @"
 <BitBlockEditor Value=""readOnlyDocument"" ReadOnly />
 <BitBlockEditor Value=""readOnlyDocument"" Disabled />";
-    private readonly string example7CsharpCode = @"
+    private readonly string example9CsharpCode = @"
 private readonly BitBlockDocument readOnlyDocument = BitBlockDocument.FromMarkdown(""# Read me\n\nThis document cannot be changed here.\n\n- [x] Checked\n- [ ] Not checked"");";
 
-    private readonly string example8RazorCode = @"
+    private readonly string example10RazorCode = @"
 <style>
     .custom-document {
         border-style: dashed;
@@ -107,13 +137,13 @@ private readonly BitBlockDocument readOnlyDocument = BitBlockDocument.FromMarkdo
                 Style=""--bit-BlockEditor-background:var(--bit-clr-bg-sec);--bit-BlockEditor-border-radius:1rem;--bit-BlockEditor-quote-border-color:var(--bit-clr-pri)"" />
 <BitBlockEditor Value=""styleDocument""
                 Classes=""@(new() { Document = ""custom-document"", Text = ""custom-text"" })"" />";
-    private readonly string example8CsharpCode = @"
+    private readonly string example10CsharpCode = @"
 private readonly BitBlockDocument styleDocument = BitBlockDocument.FromMarkdown(""### Styled\n\n> A quote with its own bar."");";
 
-    private readonly string example9RazorCode = @"
+    private readonly string example11RazorCode = @"
 <div dir=""rtl"">
     <BitBlockEditor Dir=""BitDir.Rtl"" Value=""rtlDocument"" Placeholder=""چیزی بنویسید..."" />
 </div>";
-    private readonly string example9CsharpCode = @"
+    private readonly string example11CsharpCode = @"
 private readonly BitBlockDocument rtlDocument = BitBlockDocument.FromMarkdown(""## سلام\n\n- یک\n- دو"");";
 }

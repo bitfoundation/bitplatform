@@ -198,11 +198,11 @@ html, body, .site-content, pre, .table-view, .side-rail {
     // the clearance the column has - which a multi-API page raises (below) - and every view in it inherits it.
     --bit-AiMarkdownView-scroll-margin: var(--demo-section-scroll-margin);
 
-    @include lt-lg {
+    @include demo-lt-lg {
         padding: $doc-space-lg $doc-space-md $doc-space-2xl;
     }
 
-    @include sm {
+    @include demo-sm {
         padding: $doc-space-md $doc-space-sm $doc-space-xl;
     }
 }
@@ -249,7 +249,7 @@ html, body, .site-content, pre, .table-view, .side-rail {
         padding-top: 0;
     }
 
-    @include sm {
+    @include demo-sm {
         padding-block: $doc-space-lg;
     }
 }
@@ -271,7 +271,7 @@ html, body, .site-content, pre, .table-view, .side-rail {
     padding-top: $doc-space-xl;
     border-top: rem2(1px) solid $bit-color-border-secondary;
 
-    @include sm {
+    @include demo-sm {
         padding-top: $doc-space-lg;
     }
 }
@@ -297,7 +297,7 @@ html, body, .site-content, pre, .table-view, .side-rail {
     scroll-margin-top: var(--demo-section-scroll-margin);
     padding-top: $doc-space-md;
 
-    @include sm {
+    @include demo-sm {
         padding-top: $doc-space-sm;
     }
 }

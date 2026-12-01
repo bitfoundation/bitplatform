@@ -37,6 +37,28 @@
     <pre id="bke-fmt-md">@_formatDocument?.ToMarkdown()</pre>
 </E2ESection>
 
+<E2ESection Id="blocks" Title="Whole blocks: selection, the block menu, nesting and moves">
+    <div>
+        <BitButton Id="bke-blk-down" OnClick="() => _blocks.ExecuteCommandAsync(BitBlockEditorCommand.MoveDown)">Move down</BitButton>
+        <BitButton Id="bke-blk-indent" OnClick="() => _blocks.ExecuteCommandAsync(BitBlockEditorCommand.Indent)">Indent</BitButton>
+    </div>
+    <BitBlockEditor Id="bke-blk" @ref="_blocks" @bind-Value="_blocksDocument" />
+    <pre id="bke-blk-md">@_blocksDocument?.ToMarkdown()</pre>
+</E2ESection>
+
+<E2ESection Id="drag" Title="Dragging blocks with the pointer">
+    <BitBlockEditor Id="bke-drg" @bind-Value="_drag" OnChange="() => _dragChanges++" />
+    <div>Changes: <span id="bke-drg-changes">@_dragChanges</span></div>
+    <pre id="bke-drg-md">@_drag?.ToMarkdown()</pre>
+</E2ESection>
+
+<E2ESection Id="slash" Title="The slash menu and images">
+    <BitBlockEditor Id="bke-sls" @bind-Value="_slash" OnImageUpload="UploadAsync" />
+    <div>Uploads: <span id="bke-sls-uploads">@_uploads</span></div>
+    <pre id="bke-sls-md">@_slash?.ToMarkdown()</pre>
+    <pre id="bke-sls-json">@_slash?.ToJson()</pre>
+</E2ESection>
+
 <E2ESection Id="custom" Title="An app's atom type and a type nobody registered">
     <BitBlockEditor Id="bke-custom" @bind-Value="_custom" BlockTypes="CustomTypes" />
     <pre id="bke-custom-json">@_custom?.ToJson()</pre>
@@ -65,6 +87,12 @@
     private BitBlockDocument? _commandsDocument = BitBlockDocument.FromMarkdown("alpha\n\nbeta");
     private BitBlockEditor _format = default!;
     private BitBlockDocument? _formatDocument = BitBlockDocument.FromMarkdown("alpha beta gamma\n\n```\ncode\n```\n\nlast");
+    private BitBlockEditor _blocks = default!;
+    private BitBlockDocument? _blocksDocument = BitBlockDocument.FromMarkdown("# Title\n\n- one\n- two\n- three\n\nlast");
+    private BitBlockDocument? _drag = BitBlockDocument.FromMarkdown("# Title\n\n- one\n  - one.a\n- two\n\nlast");
+    private int _dragChanges;
+    private BitBlockDocument? _slash = BitBlockDocument.FromMarkdown("hello\n\nlast");
+    private int _uploads;
     private BitBlockDocument? _custom = new(
     [
         new BitBlock { Id = "st", Type = "status", Props = new Dictionary<string, string> { ["value"] = "Todo" } },
@@ -72,7 +100,7 @@
         new BitBlock { Type = "paragraph", Text = "after" },
     ]);
     private readonly BitBlockDocument _locked = BitBlockDocument.FromMarkdown("Locked text\n\n- [ ] locked task");
-    private readonly BitBlockDocument _rtl = BitBlockDocument.FromMarkdown("یک\n\nدو");
+    private readonly BitBlockDocument _rtl = BitBlockDocument.FromMarkdown("- یک\n  - دو\n\nسه");
 
     private BitBlockType[]? _customTypes;
     private BitBlockType[] CustomTypes => _customTypes ??=
@@ -90,4 +118,11 @@
     ];
 
     private void ResetDocument() => _doc = BitBlockDocument.FromMarkdown("Replaced from outside");
+
+    // Stands in for a server: counts the upload and hands back the address of an image the host serves, naming the file.
+    private Task<string?> UploadAsync(BitRichTextEditorImageUpload image)
+    {
+        _uploads++;
+        return Task.FromResult<string?>($"/samples/fileinput-photo.png?file={image.FileName}");
+    }
 }

@@ -10,6 +10,16 @@
     //
     // Offsets count a host's characters with a line break as one, as .NET counts a block's text. A line break is a <br>;
     // the last <br> of a host only holds its last line open (as in any HTML block) and is not part of the text.
+    //
+    // Whole blocks (BL-49 §6, §8, §11) are .NET's: the keys of a text that act on its block (Escape, Tab, Alt+Shift and the
+    // arrows, Ctrl+/) go there with the text, and while blocks are selected the document holds the focus and its keys go
+    // there as names (OnBlockKey). Only a copy of the selected blocks is written here, from what .NET handed over.
+    //
+    // A slash typed in a text opens .NET's slash menu (BL-49 §12), and image files pasted or dropped go to .NET as streams,
+    // one image block each.
+    //
+    // The pointer drags a block by its handle on BitSortable's browser layer (BL-49 §11, BL-51): the document and its lists
+    // of children are registered with it as a handle is pressed, and its calls about them go to .NET's OnBlockDrag*.
 
     type BlockEditorKind = 'insert' | 'delete' | 'compose' | 'other';
 
@@ -20,6 +30,9 @@
         // The hosts whose typing was reported without being made a step yet.
         uncommitted: Set<HTMLElement>;
         runKind: BlockEditorKind | null;
+        // The caret in that text when the edit was asked: put back as Blazor focuses the moved text again, so a key pressed
+        // before .NET hands the caret back goes where the caret was, not at the start of the text.
+        movedOffset: number;
         lastInputAt: number;
         composing: boolean;
         // The block whose text last held the focus: the one Tab comes back to, and the one a command acts on.
@@ -48,6 +61,20 @@
         typedSpace: { node: Text, offset: number } | null;
         // Keeps the inline toolbar and the link panel inside the root as Blazor places and re-places them.
         placer: MutationObserver | null;
+        // A press in a text that may become a drag across blocks, which selects them (BL-49 §6).
+        drag: { from: string, to: string, host: HTMLElement, started: boolean } | null;
+        // A selection of blocks asked of .NET and not rendered yet: the document already has the focus, and its keys go to
+        // .NET as the keys of a selection, which .NET takes after the selection it asked for.
+        selecting: boolean;
+        // The text a move or a nesting of its block was asked from: the edit moves it in the page, which keeps its focus but
+        // not its caret, so the caret .NET hands back is put in it even though it has the focus.
+        moved: string | null;
+        // A slash that opened the slash menu, which .NET has not rendered yet: what is typed meanwhile is held, and goes into
+        // the menu's filter box as it appears (BL-49 §12).
+        slash: BlockEditorPending | null;
+        // The lists registered with BitSortable's browser layer, and the press listener that registers them.
+        lists: Set<HTMLElement>;
+        onPress: EventListener;
     }
 
     interface BlockEditorSaved {
@@ -75,6 +102,8 @@
         public static readonly PENDING_MS = 3000;
         // A pause longer than this ends a run of typing, so the next one is a step of its own (BitRichTextEditorHistory).
         public static readonly TYPING_PAUSE_MS = 600;
+        // How long the blocks slide aside as a dragged one passes them, before the motion tokens pace it.
+        public static readonly SLIDE_MS = 150;
         // Characters that end an undo "word": the step closes after them.
         public static readonly WORD_BOUNDARY = /[\s.,;:!?()\[\]{}'" ]/;
 
@@ -122,8 +151,19 @@
                 frame: 0,
                 leaveMark: null,
                 typedSpace: null,
-                placer: null
+                placer: null,
+                drag: null,
+                selecting: false,
+                moved: null,
+                movedOffset: 0,
+                slash: null,
+                lists: new Set(),
+                onPress: (e: Event) => BlockEditor.onHandlePress(doc, state, e as PointerEvent)
             };
+
+            // On the window in the capture phase, so the lists are registered before BitSortable's own listener on the
+            // document takes the press.
+            window.addEventListener('pointerdown', state.onPress, true);
 
             const on = (type: string, handler: (e: any) => void) => {
                 doc.addEventListener(type, handler);
@@ -139,15 +179,37 @@
             onRoot('keydown', (e: KeyboardEvent) => BlockEditor.onToolbarKeyDown(doc, state, e));
             onRoot('focusout', (e: FocusEvent) => {
                 const to = e.relatedTarget as Node | null;
-                const fromPanel = !!(e.target as Element | null)?.closest?.('.bit-bke-lnk');
+                const leaving = e.target as Element | null;
 
-                // The focus going from the link panel into the text (a click in another block, say) dismisses it too: the
-                // panel acts on the selection it was opened for, which the text would otherwise replace.
-                if (to && state.root.contains(to) && !(fromPanel && doc.contains(to))) return;
+                // An element that is no longer in the page lost the focus to a render of .NET's that took it out (the
+                // menu or the panel closing), which .NET knows of; and on WebAssembly .NET cannot be called from inside
+                // its own render.
+                if (leaving && !leaving.isConnected) return;
 
-                // The focus left the editor from the link panel, which goes with it. Its buttons keep the focus where it
-                // is when pressed (WebKit focuses no button it clicks), so a press on one never reads as leaving.
+                const fromPanel = !!leaving?.closest?.('.bit-bke-lnk');
+                const fromMenu = !!leaving?.closest?.('.bit-bke-mnu');
+                const fromSlash = !!leaving?.closest?.('.bit-bke-sls');
+                const fromImage = !!leaving?.closest?.('.bit-bke-ipn');
+
+                // The focus going from the link panel, a menu or the image panel into the document (a click in another
+                // block, say) dismisses it too: each acts on the block or the text it was opened for.
+                if (to && state.root.contains(to) && !((fromPanel || fromMenu || fromSlash || fromImage) && doc.contains(to))) return;
+
+                // The focus left the editor from the link panel, a menu or the image panel, which goes with it. A press on
+                // one of their buttons keeps the focus where it is (WebKit focuses no button it clicks), so it never reads as
+                // leaving.
                 if (fromPanel) Utils.notifyDotNet(state.dotnet, 'OnLinkDismissed');
+                // After the task, in case a render of .NET's is what moves the focus on.
+                const alive = () => (doc as any)._bke === state;
+                if (fromMenu) setTimeout(() => alive() && Utils.notifyDotNet(state.dotnet, 'OnBlockKey', 'dismiss'));
+                if (fromSlash) setTimeout(() => alive() && Utils.notifyDotNet(state.dotnet, 'OnSlashDismissed'));
+                // The file picker the panel opens takes the window's focus while it is open, which is not the panel's
+                // focus going anywhere: it comes back to the panel's file field.
+                if (fromImage) {
+                    setTimeout(() => alive() && document.hasFocus()
+                        && !state.root.querySelector('.bit-bke-ipn')?.contains(document.activeElement)
+                        && Utils.notifyDotNet(state.dotnet, 'OnImageDismissed'));
+                }
                 BlockEditor.scheduleSelection(doc, state);
             });
             document.addEventListener('selectionchange', state.onSelection);
@@ -168,15 +230,23 @@
             on('focusout', (e: FocusEvent) => BlockEditor.onFocusOut(doc, state, e));
             on('compositionstart', (e: CompositionEvent) => BlockEditor.onCompositionStart(doc, state, e));
             on('compositionend', (e: CompositionEvent) => BlockEditor.onCompositionEnd(doc, state, e));
+            on('pointerdown', (e: PointerEvent) => BlockEditor.onPointerDown(doc, state, e));
+            on('pointermove', (e: PointerEvent) => BlockEditor.onPointerMove(doc, state, e));
+            on('pointerup', () => { state.drag = null; });
+            on('dragover', (e: DragEvent) => BlockEditor.onDragOver(doc, e));
+            on('drop', (e: DragEvent) => BlockEditor.onDrop(doc, state, e));
 
             (doc as any)._bke = state;
         }
 
         // After a render: writes every host .NET rewrote (and every host rendered for the first time), keeps one host in
-        // the tab order, and puts the caret where .NET said.
-        public static sync(doc: HTMLElement, caretId: string | null, caretOffset: number) {
+        // the tab order, and puts the caret where .NET said - or the focus on the document while blocks are selected, or
+        // on the block menu.
+        public static sync(doc: HTMLElement, caretId: string | null, caretOffset: number, focus?: string | null) {
             const state = (doc as any)._bke as BlockEditorState | undefined;
             if (!state) return;
+
+            state.selecting = false;
 
             const pending = state.pending;
             BlockEditor.endPending(state);
@@ -201,9 +271,13 @@
 
             if (caretId) {
                 // A block that has the focus and was not written again keeps its caret: the user may have typed on in it
-                // while the edit made its round trip (after a shortcut, say), and the caret is already after that.
+                // while the edit made its round trip (after a shortcut, say), and the caret is already after that. One the
+                // edit moved keeps the focus but not the caret, which the move took out of it.
                 const host = BlockEditor.hostById(doc, caretId);
-                if (host && !superseded && (written.has(host) || document.activeElement !== host)) BlockEditor.placeCaret(host, caretOffset);
+                const moved = state.moved === caretId;
+                if (host && !superseded && (written.has(host) || moved || document.activeElement !== host || !BlockEditor.range(host))) {
+                    BlockEditor.placeCaret(host, caretOffset);
+                }
 
                 // What was typed after Enter goes into the block Enter made, after the split .NET applied.
                 if (host && pending && pending.text) BlockEditor.insertHeld(state, host, pending.text, superseded ? caretOffset : null);
@@ -211,12 +285,25 @@
                 BlockEditor.insertHeld(state, pending.host, pending.text, null);
             }
 
+            if (focus === 'doc') {
+                doc.focus({ preventScroll: true });
+                BlockEditor.cursorIntoView(doc);
+            } else if (focus === 'menu') {
+                state.root.querySelector<HTMLElement>('.bit-bke-mnu [role="menuitem"]')?.focus({ preventScroll: true });
+            }
+
+            state.moved = null;
             state.requestGen = state.focusGen;
             BlockEditor.scheduleSelection(doc, state);
         }
 
         public static focus(doc: HTMLElement, preventScroll: boolean) {
             const state = (doc as any)._bke as BlockEditorState | undefined;
+            if (BlockEditor.selecting(doc)) {
+                doc.focus({ preventScroll });
+                return;
+            }
+
             const host = (state?.active && BlockEditor.hostById(doc, state.active)) || BlockEditor.hosts(doc)[0];
             if (!host) return;
 
@@ -294,7 +381,82 @@
             state.timers.forEach(timer => clearTimeout(timer));
             state.timers.clear();
             BlockEditor.endPending(state);
+            BlockEditor.endSlash(state);
+            window.removeEventListener('pointerdown', state.onPress, true);
+            state.lists.forEach(list => Sortable.unregister(list));
+            state.lists.clear();
             delete (doc as any)._bke;
+        }
+
+        // A press on a block's handle may become a drag (BL-49 §11): the lists of the document are registered with
+        // BitSortable's browser layer first, as they are now. A list rendered since is registered, one gone is let go of.
+        private static onHandlePress(doc: HTMLElement, state: BlockEditorState, e: PointerEvent) {
+            const handle = (e.target as Element | null)?.closest?.('.bit-bke-hdl');
+            if (!handle || handle.closest('.bit-bke-doc') !== doc) return;
+
+            for (const list of Array.from(state.lists)) {
+                if (list.isConnected) continue;
+                Sortable.unregister(list);
+                state.lists.delete(list);
+            }
+
+            const lists = [doc, ...Array.from(doc.querySelectorAll<HTMLElement>('.bit-bke-chd'))]
+                .filter(list => list.hasAttribute('data-bit-srt-list') && list.closest('.bit-bke-doc') === doc);
+            // The picture that follows the pointer is drawn on the document's own background.
+            const background = getComputedStyle(doc).backgroundColor;
+            for (const list of lists) {
+                const opts = {
+                    id: list.getAttribute('data-bit-srt-list')!,
+                    handle: '.bit-bke-hdl',
+                    // The side of the block under the pointer decides: before it in its upper half, after it in its lower one.
+                    swapThreshold: 1,
+                    invertSwap: true,
+                    invertedSwapThreshold: 1,
+                    direction: 'vertical' as const,
+                    animation: BlockEditor.SLIDE_MS,
+                    swap: false,
+                    multiDrag: false,
+                    // The keyboard moves blocks with Alt+Shift and the arrows (§11), which is the drag's alternative.
+                    keyboard: false,
+                    delay: 0,
+                    touchDelay: 0,
+                    delayTolerance: 5,
+                    // A picture of the block follows every pointer, the mouse's too: a native drag would carry the text of
+                    // the block into the text it is dropped on.
+                    forceFallback: true,
+                    dragClass: 'bit-bke-prv',
+                    dragStyle: `background-color: ${background}`,
+                    scroll: true,
+                    scrollSensitivity: 40,
+                    scrollSpeed: 16
+                };
+
+                if (state.lists.has(list)) {
+                    Sortable.configure(list, opts);
+                } else {
+                    Sortable.register(list, BlockEditor.sortBridge(state, list), opts);
+                    state.lists.add(list);
+                }
+            }
+        }
+
+        // What BitSortable's browser layer calls a list's component through: the editor's own calls, named by the block
+        // whose children the list holds (null for the document).
+        private static sortBridge(state: BlockEditorState, list: HTMLElement): DotNetObject {
+            const parent = list.getAttribute('data-bke-parent');
+            const methods: { [method: string]: string } = { OnDragStart: 'OnBlockDragStart', OnDragOver: 'OnBlockDragOver', OnDragEnd: 'OnBlockDragEnd' };
+            return {
+                invokeMethod<T>(): T {
+                    throw new Error('BitBlockEditor: a list of blocks takes no synchronous calls.');
+                },
+                invokeMethodAsync<T>(method: string, ...args: any[]): Promise<T> {
+                    const own = methods[method];
+                    return own
+                        ? state.dotnet.invokeMethodAsync<T>(own, parent, ...args)
+                        : Promise.reject(new Error(`BitBlockEditor: a list of blocks takes no ${method}.`));
+                },
+                dispose() { }
+            };
         }
 
         // ---- events ----
@@ -321,6 +483,14 @@
             }
 
             if (Utils.isComposingKey(e) || state.composing) return;
+
+            // Typing after a slash, while .NET opens the slash menu, is held for the menu's filter box.
+            if (state.slash?.host === host) {
+                e.preventDefault();
+                if (type === 'insertText' && e.data) state.slash.text += e.data;
+                else if (type === 'deleteContentBackward') state.slash.text = state.slash.text.slice(0, -1);
+                return;
+            }
 
             // Typing after Enter, while .NET makes the new block, is held for that block.
             if (state.pending?.holding) {
@@ -405,6 +575,8 @@
 
             if (inputType === 'insertText' && data && (BlockEditor.rule(state, host, data) || BlockEditor.inlineRule(state, host, data))) return;
 
+            if (inputType === 'insertText' && data === '/' && BlockEditor.slash(state, host)) return;
+
             if (inputType === 'insertText' && data && /\S$/.test(data) && space) BlockEditor.settleSpace(host, data.length, space);
 
             const kind = BlockEditor.kindOf(inputType);
@@ -445,6 +617,11 @@
         private static onKeyDown(doc: HTMLElement, state: BlockEditorState, e: KeyboardEvent) {
             if (Utils.isComposingKey(e)) return;
 
+            if (e.target === doc) {
+                BlockEditor.onDocKeyDown(doc, state, e);
+                return;
+            }
+
             const host = BlockEditor.hostOf(doc, e.target);
             if (!host) return;
 
@@ -455,6 +632,20 @@
                 if (key === 'z' || (key === 'y' && !e.shiftKey)) {
                     e.preventDefault();
                     BlockEditor.history(state, host, key === 'z' && !e.shiftKey);
+                    return;
+                }
+
+                // Ctrl+A selects the text of the block first, and every block once all of it is selected (BL-49 §6).
+                if (key === 'a' && !e.shiftKey && BlockEditor.wholeTextSelected(host)) {
+                    e.preventDefault();
+                    BlockEditor.blockCommand(state, host, 'all');
+                    return;
+                }
+
+                // Ctrl+/ opens the block menu on the block.
+                if (key === '/' || e.code === 'Slash') {
+                    e.preventDefault();
+                    BlockEditor.blockCommand(state, host, 'menu');
                     return;
                 }
 
@@ -497,6 +688,14 @@
                 return;
             }
 
+            // While the slash menu is on its way, the keys that would act on the text or leave it wait for the menu, which
+            // is what they are meant for.
+            if (state.slash?.host === host && !mod
+                && (e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape' || e.key.startsWith('Arrow'))) {
+                e.preventDefault();
+                return;
+            }
+
             // Enter, Shift+Enter, and Backspace and Delete at an edge are taken as the key goes down, the same in every
             // engine: WebKit fires no beforeinput for a deletion that has nothing to delete.
             if (host.isContentEditable && !mod && !e.altKey && e.key === 'Enter') {
@@ -517,6 +716,8 @@
                 return;
             }
 
+            if (host.isContentEditable && !mod && !state.pending?.holding && BlockEditor.blockKey(doc, state, host, e)) return;
+
             if (mod || e.altKey || e.shiftKey) return;
 
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -525,10 +726,25 @@
         }
 
         private static onPaste(doc: HTMLElement, state: BlockEditorState, e: ClipboardEvent) {
+            // A paste while blocks are selected (or asked for) goes after them, as blocks.
+            if (e.target === doc && (BlockEditor.selecting(doc) || state.selecting) && e.clipboardData) {
+                e.preventDefault();
+                Utils.notifyDotNet(state.dotnet, 'OnPasteBlocks', e.clipboardData.getData('text/html') || null, e.clipboardData.getData('text/plain') || null);
+                return;
+            }
+
             const host = BlockEditor.hostOf(doc, e.target);
             if (!host || !host.isContentEditable || !e.clipboardData) return;
 
             e.preventDefault();
+
+            // Images pasted on their own (a screenshot, a copied file) go in as image blocks after the text. An image copied
+            // from a page comes with its markup, which is read into blocks below with its address.
+            const files = BlockEditor.imageFiles(e.clipboardData);
+            if (files.length > 0 && !e.clipboardData.getData('text/html') && !state.pending?.holding) {
+                BlockEditor.images(doc, state, BlockEditor.id(host), host, files);
+                return;
+            }
 
             const html = e.clipboardData.getData('text/html');
             const text = e.clipboardData.getData('text/plain');
@@ -569,9 +785,15 @@
             const host = BlockEditor.hostOf(doc, e.target);
             if (!host) return;
 
-            state.focusGen++;
+            // Blazor focuses a text again when it moves its block in the page, which is the edit's own doing: the caret the
+            // edit hands back still goes in, and the one it had goes back in now, since the move took it out.
+            if (state.moved !== BlockEditor.id(host)) state.focusGen++;
+            else BlockEditor.placeCaret(host, state.movedOffset, false);
+            state.selecting = false;
             // The user went to another block before the split came back: what they type now is that block's.
             if (state.pending && state.pending.host !== host) state.pending.holding = false;
+            // ...or before the slash menu came: what was typed after the slash goes into its text after all.
+            if (state.slash && state.slash.host !== host) BlockEditor.releaseSlash(state);
 
             state.active = BlockEditor.id(host);
             BlockEditor.rove(doc, state);
@@ -760,6 +982,138 @@
             BlockEditor.insertPlain(host, range, code ? text.replace(/\r\n?/g, '\n') : text.replace(/\s*[\r\n]+\s*/g, ' '));
             BlockEditor.tidy(host);
             BlockEditor.report(state, host, true);
+        }
+
+        // ---- the slash menu ----
+
+        // A slash typed in a text, at its start or after a space, opens the slash menu (BL-49 §12): .NET is sent the text
+        // with the slash and without it, and where the caret is, and what is typed until the menu is there is held for its
+        // filter box. Returns whether it did.
+        private static slash(state: BlockEditorState, host: HTMLElement): boolean {
+            if (host.getAttribute('data-bke-kind') === 'code' || state.pending?.holding) return false;
+
+            const range = BlockEditor.range(host);
+            if (!range || !range.collapsed) return false;
+
+            const typed = BlockEditor.textBefore(host, range);
+            if (!typed.endsWith('/') || (typed.length > 1 && !/\s/.test(typed[typed.length - 2]))) return false;
+
+            const offset = BlockEditor.offsetOf(host, range.startContainer, range.startOffset);
+            const mark = BlockEditor.rangeBetween(host, offset - 1, offset);
+            const without = BlockEditor.half(host, mark, true) + BlockEditor.half(host, mark, false);
+            const box = BlockEditor.caretBox(state, host, range);
+
+            BlockEditor.structure(state, host);
+
+            BlockEditor.endSlash(state);
+            const slash: BlockEditorPending = { host, text: '', holding: true, timer: 0 };
+            slash.timer = setTimeout(() => {
+                // .NET never opened the menu: the typing goes into the text after all.
+                if (state.slash === slash) BlockEditor.releaseSlash(state);
+            }, BlockEditor.PENDING_MS) as unknown as number;
+            state.slash = slash;
+
+            Utils.notifyDotNet(state.dotnet, 'OnSlash', BlockEditor.id(host), BlockEditor.read(host), offset, without, box.left, box.bottom);
+            return true;
+        }
+
+        // Gives what was typed after the slash back to its text, which the menu never came for.
+        private static releaseSlash(state: BlockEditorState) {
+            const slash = state.slash;
+            BlockEditor.endSlash(state);
+            if (slash && slash.text && slash.host.isConnected) BlockEditor.insertHeld(state, slash.host, slash.text, null);
+        }
+
+        private static endSlash(state: BlockEditorState) {
+            if (state.slash) clearTimeout(state.slash.timer);
+            state.slash = null;
+        }
+
+        // The slash menu appeared: its filter box takes the focus, with what was typed since the slash, which Blazor hears
+        // as typed into it.
+        private static slashShown(state: BlockEditorState, menu: HTMLElement) {
+            const input = menu.querySelector<HTMLInputElement>('input');
+            const text = state.slash?.text || '';
+            BlockEditor.endSlash(state);
+            if (!input) return;
+
+            input.focus({ preventScroll: true });
+            if (text) {
+                input.value = text;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+
+        // Where a collapsed caret is, from the top-left corner of the root: an engine gives a caret no box of its own at the
+        // edge of some nodes, and then the text's box stands in for it.
+        private static caretBox(state: BlockEditorState, host: HTMLElement, range: Range): { left: number, bottom: number } {
+            const rects = range.getClientRects();
+            const rect = rects.length > 0 && (rects[0].height > 0 || rects[0].left > 0) ? rects[0] : host.getBoundingClientRect();
+            const root = state.root.getBoundingClientRect();
+            return { left: Math.round(rect.left - root.left), bottom: Math.round(rect.bottom - root.top) };
+        }
+
+        // ---- images ----
+
+        // The image files a paste or a drop holds; .NET decides which of them it takes.
+        private static imageFiles(data: DataTransfer | null): File[] {
+            return data ? Array.from(data.files || []).filter(f => /^image\//i.test(f.type)) : [];
+        }
+
+        private static carriesFiles(e: DragEvent): boolean {
+            return !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+        }
+
+        // Whether the document takes anything: a read-only or disabled editor's texts say so.
+        private static editable(doc: HTMLElement): boolean {
+            return BlockEditor.hosts(doc).some(h => h.getAttribute('aria-readonly') !== 'true' && h.getAttribute('aria-disabled') !== 'true');
+        }
+
+        // Files dragged over the document are the editor's to take, or the page would open them in their place.
+        private static onDragOver(doc: HTMLElement, e: DragEvent) {
+            if (!BlockEditor.carriesFiles(e) || !BlockEditor.editable(doc)) return;
+
+            e.preventDefault();
+            e.dataTransfer!.dropEffect = 'copy';
+        }
+
+        // Image files dropped on the document go in after the block they were dropped on; text dropped on a text is its
+        // own (onBeforeInput).
+        private static onDrop(doc: HTMLElement, state: BlockEditorState, e: DragEvent) {
+            if (!BlockEditor.carriesFiles(e) || !BlockEditor.editable(doc)) return;
+
+            e.preventDefault();
+            const files = BlockEditor.imageFiles(e.dataTransfer);
+            if (files.length === 0) return;
+
+            const target = (e.target as Element | null)?.closest?.('[data-block-id]') as HTMLElement | null;
+            const shell = target && target.closest('.bit-bke-doc') === doc ? target : null;
+            const host = shell ? BlockEditor.hosts(doc).find(h => BlockEditor.shellOf(h) === shell) || null : null;
+            // A text the drop lands in takes its typing with it when it has the focus; any other one has reported it.
+            BlockEditor.images(doc, state, shell ? BlockEditor.shellId(shell) : null, host && document.activeElement === host ? host : null, files);
+        }
+
+        // Sends image files to .NET one after another, each after the image the one before made, with the text of the host
+        // they came from (its typing taken in first). A file reaches .NET as a stream, which it reads up to its limit.
+        private static async images(doc: HTMLElement, state: BlockEditorState, after: string | null, host: HTMLElement | null, files: File[]) {
+            let html = host ? BlockEditor.read(host) : null;
+            const offset = host ? BlockEditor.caretOffset(host) : 0;
+            if (host) BlockEditor.structure(state, host);
+
+            for (const file of files) {
+                if ((doc as any)._bke !== state) return;
+
+                try {
+                    const made = await state.dotnet.invokeMethodAsync<string | null>('OnImageFile', after, html, offset,
+                        file.name || 'image', file.type, file.size, (window as any).DotNet.createJSStreamReference(file));
+                    if (made) after = made;
+                } catch {
+                    // The editor went, or the call failed: nothing more goes in.
+                    return;
+                }
+
+                html = null;
+            }
         }
 
         // ---- reporting the text ----
@@ -1064,6 +1418,379 @@
             return false;
         }
 
+        // ---- whole blocks ----
+
+        // The keys of a text that act on its block (BL-49 §6, §8, §11): Escape selects it; Shift and Up or Down at the edge
+        // of its text select it and the block beside it; Tab nests it and Shift+Tab brings it out, when it can be; Alt+Shift
+        // and Up or Down move it. Returns whether the key was one of them.
+        private static blockKey(doc: HTMLElement, state: BlockEditorState, host: HTMLElement, e: KeyboardEvent): boolean {
+            const shell = BlockEditor.shellOf(host);
+            if (!shell) return false;
+
+            if (e.key === 'Escape' && !e.altKey && !e.shiftKey) {
+                e.preventDefault();
+                const id = BlockEditor.id(host);
+                BlockEditor.askSelection(doc, state, host, id, id);
+                return true;
+            }
+
+            if (e.key === 'Tab' && !e.altKey) {
+                // Tab leaves the document where there is nothing to nest the block under, so the keyboard is never held.
+                if (!BlockEditor.canNest([shell], !e.shiftKey)) return false;
+
+                e.preventDefault();
+                BlockEditor.blockCommand(state, host, e.shiftKey ? 'outdent' : 'indent');
+                return true;
+            }
+
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return false;
+            const up = e.key === 'ArrowUp';
+
+            if (e.altKey && e.shiftKey) {
+                e.preventDefault();
+                BlockEditor.blockCommand(state, host, up ? 'moveUp' : 'moveDown');
+                return true;
+            }
+
+            if (!e.shiftKey || e.altKey) return false;
+
+            // Shift and an arrow go on past the edge of the text into a selection of blocks: where the selection's moving
+            // end is at the start (up) or the end (down) of the text, and a block is there to take.
+            const selection = getSelection();
+            if (!selection || !selection.focusNode || !host.contains(selection.focusNode)) return false;
+
+            const at = BlockEditor.offsetOf(host, selection.focusNode, selection.focusOffset);
+            if (up ? at !== 0 : at < BlockEditor.plain(host).length) return false;
+
+            const shells = BlockEditor.shells(doc);
+            const next = shells[shells.indexOf(shell) + (up ? -1 : 1)];
+            if (!next) return false;
+
+            e.preventDefault();
+            BlockEditor.askSelection(doc, state, host, BlockEditor.shellId(shell), BlockEditor.shellId(next));
+            return true;
+        }
+
+        // Asks .NET to select blocks from a text, with what the text holds and the caret, and gives the document the focus at
+        // once: the keys pressed before .NET renders the selection are the selection's, never the text's.
+        private static askSelection(doc: HTMLElement, state: BlockEditorState, host: HTMLElement | null, anchor: string, cursor: string) {
+            const id = host ? BlockEditor.id(host) : null;
+            const html = host ? BlockEditor.read(host) : null;
+            const offset = host ? BlockEditor.caretOffset(host) : 0;
+            if (host) BlockEditor.structure(state, host);
+
+            state.selecting = true;
+            getSelection()?.removeAllRanges();
+            doc.focus({ preventScroll: true });
+            Utils.notifyDotNet(state.dotnet, 'OnSelectBlocks', id, html, offset, anchor, cursor);
+        }
+
+        // Sends a block command of a text to .NET, with what the text holds and the caret.
+        private static blockCommand(state: BlockEditorState, host: HTMLElement, command: string) {
+            const html = BlockEditor.read(host);
+            const offset = BlockEditor.caretOffset(host);
+            BlockEditor.structure(state, host);
+
+            if (command === 'moveUp' || command === 'moveDown' || command === 'indent' || command === 'outdent') {
+                state.moved = BlockEditor.id(host);
+                state.movedOffset = offset;
+            }
+
+            // Every block gets selected: the document takes the keys from here, as for any selection.
+            if (command === 'all') {
+                const doc = host.closest<HTMLElement>('.bit-bke-doc');
+                state.selecting = true;
+                getSelection()?.removeAllRanges();
+                doc?.focus({ preventScroll: true });
+            }
+
+            Utils.notifyDotNet(state.dotnet, 'OnBlockCommand', BlockEditor.id(host), html, offset, command);
+        }
+
+        // The keys pressed on the document itself: while blocks are selected, the ones acting on them; otherwise Enter goes
+        // back into the text that last had the focus.
+        private static onDocKeyDown(doc: HTMLElement, state: BlockEditorState, e: KeyboardEvent) {
+            const mod = e.ctrlKey || e.metaKey;
+            const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+
+            if (!BlockEditor.selecting(doc) && !state.selecting) {
+                if (e.key === 'Enter' && !mod && !e.altKey && !e.shiftKey) {
+                    e.preventDefault();
+                    BlockEditor.focus(doc, false);
+                }
+                return;
+            }
+
+            let command: string | null = null;
+            if (e.key === 'Escape') {
+                if (!mod && !e.altKey && !e.shiftKey) command = 'clear';
+            } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !mod) {
+                const up = e.key === 'ArrowUp';
+                if (e.altKey) command = e.shiftKey ? (up ? 'moveUp' : 'moveDown') : null;
+                else command = e.shiftKey ? (up ? 'extendUp' : 'extendDown') : (up ? 'up' : 'down');
+            } else if ((e.key === 'Home' || e.key === 'End') && !mod && !e.altKey) {
+                // As in a tree: the first and the last block, and with Shift the selection reaches them.
+                const first = e.key === 'Home';
+                command = e.shiftKey ? (first ? 'extendFirst' : 'extendLast') : (first ? 'first' : 'last');
+            } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !mod && !e.altKey && !e.shiftKey) {
+                // As in a tree: the arrow that reads forward goes to the block's first child, the other to its parent.
+                command = (e.key === 'ArrowRight') !== Utils.isRtl(doc) ? 'child' : 'parent';
+            } else if (e.key === 'Enter') {
+                if (!mod && !e.altKey && !e.shiftKey) command = 'edit';
+            } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                if (!mod && !e.altKey) command = 'delete';
+            } else if (e.key === 'Tab') {
+                // As in a text, Tab leaves the document where the selection cannot be nested.
+                if (!mod && !e.altKey && BlockEditor.canNest(BlockEditor.selectedRoots(doc), !e.shiftKey)) command = e.shiftKey ? 'outdent' : 'indent';
+            } else if (mod && !e.altKey) {
+                if (key === 'a' && !e.shiftKey) command = 'all';
+                else if (key === '/' || e.code === 'Slash') command = 'menu';
+                else if (key === 'z' || (key === 'y' && !e.shiftKey)) command = key === 'z' && !e.shiftKey ? 'undo' : 'redo';
+                else if ((key === 'c' || key === 'x') && !e.shiftKey) {
+                    e.preventDefault();
+                    // A cut deletes only what it could copy: until the selection is rendered there is nothing to keep.
+                    if (!BlockEditor.copy(doc)) return;
+
+                    if (key === 'x') Utils.notifyDotNet(state.dotnet, 'OnBlockKey', 'delete');
+                    return;
+                } else if (key === 'v' && !e.shiftKey) {
+                    BlockEditor.catchPaste(doc, state);
+                    return;
+                }
+            }
+
+            if (!command) return;
+
+            e.preventDefault();
+            Utils.notifyDotNet(state.dotnet, 'OnBlockKey', command);
+        }
+
+        // Writes the selected blocks to the clipboard, as Markdown and HTML, which the document carries while they are
+        // selected: through a copy the editor runs itself on a field holding the Markdown selected (an engine copies nothing
+        // with no text selected, and fires no copy event then), whose event writes both; the field's own text is what is
+        // copied where the event is not heard. Returns whether there was anything to copy.
+        private static copy(doc: HTMLElement): boolean {
+            const text = doc.getAttribute('data-bke-clip-text');
+            if (text === null) return false;
+
+            const clip = { text, html: doc.getAttribute('data-bke-clip-html') || '' };
+            const back = document.activeElement as HTMLElement | null;
+            const field = BlockEditor.field();
+            field.value = clip.text;
+            field.focus({ preventScroll: true });
+            field.select();
+
+            const write = (e: ClipboardEvent) => {
+                if (!e.clipboardData) return;
+
+                e.preventDefault();
+                e.clipboardData.setData('text/plain', clip.text);
+                e.clipboardData.setData('text/html', clip.html);
+            };
+
+            document.addEventListener('copy', write, true);
+            try {
+                document.execCommand('copy');
+            } catch {
+                // Refused: nothing is copied.
+            } finally {
+                document.removeEventListener('copy', write, true);
+                field.remove();
+                back?.focus({ preventScroll: true });
+            }
+
+            return true;
+        }
+
+        // Ctrl+V on selected blocks: an engine fires no paste on what is not editable, so the press goes to a field for the
+        // moment it takes, whose paste event hands the clipboard to .NET; then back to the document.
+        private static catchPaste(doc: HTMLElement, state: BlockEditorState) {
+            const field = BlockEditor.field();
+            field.addEventListener('paste', (e: ClipboardEvent) => {
+                e.preventDefault();
+                const data = e.clipboardData;
+                if (data) Utils.notifyDotNet(state.dotnet, 'OnPasteBlocks', data.getData('text/html') || null, data.getData('text/plain') || null);
+            }, { once: true });
+
+            field.focus({ preventScroll: true });
+            setTimeout(() => {
+                field.remove();
+                if ((doc as any)._bke === state && (document.activeElement === document.body || document.activeElement === null)) doc.focus({ preventScroll: true });
+            });
+        }
+
+        // A field out of sight and out of the accessibility tree, for a copy or a paste of blocks, removed once it is done.
+        private static field(): HTMLTextAreaElement {
+            const field = document.createElement('textarea');
+            field.setAttribute('aria-hidden', 'true');
+            field.tabIndex = -1;
+            field.style.cssText = 'position:fixed;top:0;left:-10000px;width:1px;height:1px;opacity:0;pointer-events:none';
+            document.body.appendChild(field);
+            return field;
+        }
+
+        private static onPointerDown(doc: HTMLElement, state: BlockEditorState, e: PointerEvent) {
+            state.drag = null;
+            if (e.button !== 0) return;
+
+            const target = e.target as Element | null;
+            // The handle is Blazor's: it selects its block and opens the menu.
+            if (!target || target.closest?.('.bit-bke-hdl')) return;
+
+            const shell = target.closest?.('[data-block-id]') as HTMLElement | null;
+            if (!shell || shell.closest('.bit-bke-doc') !== doc) return;
+
+            const host = BlockEditor.hostOf(doc, target);
+
+            if (BlockEditor.selecting(doc)) {
+                // Shift and a press extend the selection to the block pressed.
+                if (e.shiftKey) {
+                    e.preventDefault();
+                    Utils.notifyDotNet(state.dotnet, 'OnSelectBlocks', null, null, 0, null, BlockEditor.shellId(shell));
+                    return;
+                }
+
+                // Any other press ends the selection. One in a text goes back to editing it, with the caret where it was
+                // pressed: the text takes the press as editable already, before .NET renders it so.
+                if (host && host.getAttribute('aria-readonly') !== 'true' && host.getAttribute('aria-disabled') !== 'true') host.contentEditable = 'true';
+                Utils.notifyDotNet(state.dotnet, 'OnBlockKey', 'release');
+                return;
+            }
+
+            if (host && host.isContentEditable && !e.shiftKey) {
+                const id = BlockEditor.id(host);
+                state.drag = { from: id, to: id, host, started: false };
+            }
+        }
+
+        // A press in a text dragged on into another block selects the blocks from the one it started in to the one under
+        // the pointer, as a block selection: a text selection never spans blocks (BL-49 §14, decision 4).
+        private static onPointerMove(doc: HTMLElement, state: BlockEditorState, e: PointerEvent) {
+            const drag = state.drag;
+            if (!drag) return;
+
+            if ((e.buttons & 1) === 0 || !drag.host.isConnected) {
+                state.drag = null;
+                return;
+            }
+
+            // The block under the pointer, read off where it is: while a text selection is dragged an engine may send the
+            // moves to the element the press started in.
+            const under = document.elementFromPoint(e.clientX, e.clientY);
+            const shell = under?.closest?.('[data-block-id]') as HTMLElement | null;
+            if (!shell || shell.closest('.bit-bke-doc') !== doc) return;
+
+            const id = BlockEditor.shellId(shell);
+            if (id === drag.to || (!drag.started && id === drag.from)) return;
+
+            const first = !drag.started;
+            drag.to = id;
+            drag.started = true;
+
+            if (first) {
+                BlockEditor.askSelection(doc, state, drag.host, drag.from, id);
+            } else {
+                getSelection()?.removeAllRanges();
+                Utils.notifyDotNet(state.dotnet, 'OnSelectBlocks', null, null, 0, drag.from, id);
+            }
+        }
+
+        private static selecting(doc: HTMLElement): boolean {
+            return doc.hasAttribute('data-bke-selecting');
+        }
+
+        // Every block of the document in document order: a block, the blocks nested in it, then the next one.
+        private static shells(doc: HTMLElement): HTMLElement[] {
+            return Array.from(doc.querySelectorAll<HTMLElement>('[data-block-id]')).filter(s => s.closest('.bit-bke-doc') === doc);
+        }
+
+        private static shellOf(host: HTMLElement): HTMLElement | null {
+            return host.closest<HTMLElement>('[data-block-id]');
+        }
+
+        private static shellId(shell: HTMLElement): string {
+            return shell.getAttribute('data-block-id')!;
+        }
+
+        // The selected blocks no other selected block holds, in document order.
+        private static selectedRoots(doc: HTMLElement): HTMLElement[] {
+            return BlockEditor.shells(doc).filter(s => s.getAttribute('aria-selected') === 'true'
+                && s.parentElement?.closest('[data-block-id][aria-selected="true"]') == null);
+        }
+
+        // Whether blocks can be nested under the block before them (that one nests) or brought out of their parent: they
+        // have to be a run of siblings, as .NET's Indent and Outdent take them.
+        private static canNest(blocks: HTMLElement[], indent: boolean): boolean {
+            if (blocks.length === 0) return false;
+
+            for (let i = 1; i < blocks.length; i++) {
+                if (blocks[i].previousElementSibling !== blocks[i - 1]) return false;
+            }
+
+            return indent
+                ? !!blocks[0].previousElementSibling?.hasAttribute('data-nests')
+                : !!blocks[0].parentElement?.classList.contains('bit-bke-chd');
+        }
+
+        // Whether all of a text is selected (or it has none), so that Ctrl+A goes on to every block.
+        private static wholeTextSelected(host: HTMLElement): boolean {
+            const length = BlockEditor.plain(host).length;
+            if (length === 0) return true;
+
+            const range = BlockEditor.range(host);
+            return !!range && BlockEditor.offsetOf(host, range.startContainer, range.startOffset) === 0
+                && BlockEditor.offsetOf(host, range.endContainer, range.endOffset) >= length;
+        }
+
+        // Keeps the cursor of a block selection in view as it moves.
+        private static cursorIntoView(doc: HTMLElement) {
+            const id = doc.getAttribute('aria-activedescendant');
+            const cursor = id ? document.getElementById(id) : null;
+            cursor?.scrollIntoView?.({ block: 'nearest' });
+        }
+
+        // The block menu goes under the handle of the block it is for, and the image panel under its image, inside the root.
+        private static placeMenu(state: BlockEditorState, menu: HTMLElement) {
+            const id = menu.getAttribute('data-bke-for');
+            const shell = Array.from(state.root.querySelectorAll<HTMLElement>('[data-block-id]')).find(s => s.getAttribute('data-block-id') === id);
+            if (!shell) return;
+
+            const part = menu.matches('.bit-bke-mnu') ? ':scope > .bit-bke-hdl' : ':scope > .bit-bke-img';
+            const anchor = (shell.querySelector(part) as HTMLElement | null) || shell;
+            const box = anchor.getBoundingClientRect();
+            const root = state.root.getBoundingClientRect();
+            const width = state.root.clientWidth;
+
+            const start = Utils.isRtl(state.root) ? box.right - root.left - menu.offsetWidth : box.left - root.left;
+            const left = `${Math.round(Math.max(0, Math.min(start, width - menu.offsetWidth)))}px`;
+            const top = `${Math.round(box.bottom - root.top + 4)}px`;
+
+            // Written only when it moves: the placer watches the style, and a write of the same value is a change to it.
+            if (menu.style.left !== left) menu.style.left = left;
+            if (menu.style.top !== top) menu.style.top = top;
+        }
+
+        // The block menu's keyboard (the menu pattern): the arrows, Home and End move along its items, and Tab leaves it,
+        // which closes it.
+        private static onMenuKeyDown(state: BlockEditorState, menu: Element, e: KeyboardEvent) {
+            if (e.key === 'Tab') {
+                Utils.notifyDotNet(state.dotnet, 'OnBlockKey', 'dismiss');
+                return;
+            }
+
+            const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+            let index = items.indexOf(document.activeElement as HTMLElement);
+
+            if (e.key === 'ArrowDown') index = (index + 1) % items.length;
+            else if (e.key === 'ArrowUp') index = index <= 0 ? items.length - 1 : index - 1;
+            else if (e.key === 'Home') index = 0;
+            else if (e.key === 'End') index = items.length - 1;
+            else return;
+
+            e.preventDefault();
+            items[index]?.focus();
+        }
+
         // ---- the inline toolbar ----
 
         // Reports the selection to .NET once a frame at most, and only when what the toolbar shows changes: whether a
@@ -1141,12 +1868,30 @@
         private static placePopups(state: BlockEditorState) {
             const width = state.root.clientWidth;
             for (const popup of Array.from(state.root.children) as HTMLElement[]) {
-                if (!popup.matches('.bit-bke-tbr, .bit-bke-lnk')) continue;
+                if (!popup.matches('.bit-bke-tbr, .bit-bke-lnk, .bit-bke-mnu, .bit-bke-sls, .bit-bke-ipn')) continue;
 
-                if (!(popup as any)._bkePlaced) {
+                const appeared = !(popup as any)._bkePlaced;
+                if (appeared) {
                     (popup as any)._bkePlaced = true;
-                    state.placer?.observe(popup, { attributes: true, attributeFilter: ['style'] });
+                    state.placer?.observe(popup, { attributes: true, attributeFilter: ['style', 'data-bke-for'] });
                 }
+
+                if (popup.matches('.bit-bke-mnu')) {
+                    BlockEditor.placeMenu(state, popup);
+                    // The menu takes the focus as it appears, ahead of the sync that says so: a key pressed before that
+                    // would otherwise go to where the menu was opened from.
+                    if (appeared) popup.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+                    continue;
+                }
+
+                // The image panel goes under its image, and takes the focus as it appears, as the menu does.
+                if (popup.matches('.bit-bke-ipn')) {
+                    BlockEditor.placeMenu(state, popup);
+                    if (appeared) popup.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+                    continue;
+                }
+
+                if (appeared && popup.matches('.bit-bke-sls')) BlockEditor.slashShown(state, popup);
 
                 const left = parseFloat(popup.style.left);
                 if (isNaN(left)) continue;
@@ -1168,8 +1913,15 @@
 
             // Enter in the link panel's field links the text, which puts the focus back in it: on WebAssembly that happens
             // before the key's default, which would then be an Enter in the text.
-            if (e.key === 'Enter' && target?.closest?.('.bit-bke-lnk') && target.nodeName === 'INPUT') {
+            // The image panel's fields apply it the same way.
+            if (e.key === 'Enter' && target?.closest?.('.bit-bke-lnk, .bit-bke-ipn') && target.nodeName === 'INPUT' && (target as HTMLInputElement).type !== 'file') {
                 e.preventDefault();
+                return;
+            }
+
+            const menu = target?.closest?.('.bit-bke-mnu');
+            if (menu && state.root.contains(menu) && !Utils.isComposingKey(e)) {
+                BlockEditor.onMenuKeyDown(state, menu, e);
                 return;
             }
 
@@ -1276,12 +2028,14 @@
         }
 
         // Keeps one host in the tab order - the block last in focus, or the first - so Tab enters the document once and
-        // leaves it with the next press. A disabled editor's hosts take no focus.
+        // leaves it with the next press. A disabled editor's hosts take no focus, and neither do the hosts while blocks are
+        // selected: the document holds the focus then, as the tree of the blocks.
         private static rove(doc: HTMLElement, state: BlockEditorState) {
             const hosts = BlockEditor.hosts(doc);
             const current = hosts.find(h => BlockEditor.id(h) === state.active) || hosts[0];
+            const selecting = BlockEditor.selecting(doc);
             for (const host of hosts) {
-                if (host.getAttribute('aria-disabled') === 'true') {
+                if (host.getAttribute('aria-disabled') === 'true' || selecting) {
                     host.removeAttribute('tabindex');
                 } else {
                     host.tabIndex = host === current ? 0 : -1;

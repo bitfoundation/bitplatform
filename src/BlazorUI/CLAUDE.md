@@ -1156,7 +1156,8 @@ and the palette/derivation test `DataRow`s, the demo host pages
 (`Demo/Bit.BlazorUI.Demo.Server/Components/App.razor`, the MAUI `index.html`), `ScssCompilerService`,
 its `theme-overlay` rules for every family alias group it declares, and the ThemingPage docs.
 
-Adding a global token means touching all of: `theme-variables.scss` (the `$` alias), a
+Adding a global token means touching all of: `theme-variables.scss` (the `$` alias), the package's
+`scss/_bit-css-variables.scss` (the `$bit-*` variable an app's own Sass imports, read the way the `$` alias reads it), a
 `Styles/Fluent/*.scss` default (or `family-tokens.scss` for an alias), the `BitTheme` model class,
 `BitCss.var.cs`, `BitThemeMapper` (`MapToCssVariables`, `Merge`, `Normalize*`),
 `BitThemeSerialization.EnsureNestedObjects` for a new branch, and the ThemingPage docs; the theme

@@ -31,6 +31,20 @@ public partial class BitBlockEditorDemo
         },
         new()
         {
+            Name = "MaxImageSize",
+            Type = "long",
+            DefaultValue = "10485760",
+            Description = "The largest image file, in bytes, the editor takes from an upload, a paste or a drop (10 MB by default). Zero or a negative value restores the default.",
+        },
+        new()
+        {
+            Name = "OnImageUpload",
+            Type = "Func<BitRichTextEditorImageUpload, Task<string?>>?",
+            DefaultValue = "null",
+            Description = "Stores an image file the user uploads, pastes or drops (its name, content type and bytes), and returns the address the image block shows it from. Without one, the image goes into the document itself as a data URL. A null or empty address, or an exception, fails the image, which the editor says.",
+        },
+        new()
+        {
             Name = "Placeholder",
             Type = "string?",
             DefaultValue = "null",
@@ -84,7 +98,7 @@ public partial class BitBlockEditorDemo
             Name = "ExecuteCommandAsync",
             Type = "Func<BitBlockEditorCommand, string?, Task>",
             DefaultValue = "",
-            Description = "Runs a command on the block that holds the caret, or the last one that held it: an inline command (Bold, Italic, Highlight, ...) on the text selected in it, CreateLink with the address, TurnInto and InsertBlock with the type (heading:2, listItem:task, code:csharp, divider, ...), Undo and Redo with nothing.",
+            Description = "Runs a command on the block that holds the caret, or the last one that held it: an inline command (Bold, Italic, Highlight, ...) on the text selected in it, CreateLink with the address, TurnInto and InsertBlock with the type (heading:2, listItem:task, code:csharp, divider, ...), MoveUp, MoveDown, Indent, Outdent, Duplicate, Delete, Undo and Redo with nothing. While blocks are selected, the block commands act on them.",
             LinkType = LinkType.Link,
             Href = "#command-enum",
         },
@@ -122,6 +136,13 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Toolbar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the toolbar shown over selected text." },
                 new() { Name = "ToolbarButton", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each button of the toolbar." },
                 new() { Name = "LinkPanel", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the panel that asks for a link's address." },
+                new() { Name = "SelectedBlock", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each selected block, added to its Block ones." },
+                new() { Name = "DraggedBlock", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the block the pointer drags, added to its Block ones while it is dragged." },
+                new() { Name = "Handle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the button beside each block that selects it and opens the block menu." },
+                new() { Name = "Menu", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the block menu." },
+                new() { Name = "MenuItem", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each item of the block menu." },
+                new() { Name = "SlashMenu", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the slash menu: the filter box and the list of block types a slash typed in a text opens." },
+                new() { Name = "ImagePanel", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the panel that edits an image: its address, its upload, its alternative text, its caption and its width." },
             ]
         },
         new()
@@ -132,6 +153,7 @@ public partial class BitBlockEditorDemo
             [
                 new() { Name = "Document", Type = "string", DefaultValue = "\"Document\"", Description = "The name of the editor when it has no Label." },
                 new() { Name = "BlockPosition", Type = "string", DefaultValue = "\"{0}, block {1} of {2}\"", Description = "The name of each block's text: its type ({0}), its position ({1}) and how many blocks there are ({2})." },
+                new() { Name = "NestedBlockPosition", Type = "string", DefaultValue = "\"{0}, level {1}, block {2} of {3}\"", Description = "The name of the text of a block nested in another: its type ({0}), how deep it is ({1}), its position ({2}) and how many blocks there are ({3})." },
                 new() { Name = "Paragraph", Type = "string", DefaultValue = "\"Paragraph\"", Description = "A paragraph." },
                 new() { Name = "Heading", Type = "string", DefaultValue = "\"Heading {0}\"", Description = "A heading, with its level ({0}); also the placeholder of an empty heading." },
                 new() { Name = "BulletItem", Type = "string", DefaultValue = "\"Bulleted list item\"", Description = "An item of a bulleted list." },
@@ -161,6 +183,46 @@ public partial class BitBlockEditorDemo
                 new() { Name = "ApplyLink", Type = "string", DefaultValue = "\"Apply\"", Description = "The link panel's button that links the text." },
                 new() { Name = "RemoveLink", Type = "string", DefaultValue = "\"Remove link\"", Description = "The link panel's button that takes the link off." },
                 new() { Name = "Cancel", Type = "string", DefaultValue = "\"Cancel\"", Description = "The link panel's button that closes it without a change." },
+                new() { Name = "BlockHandle", Type = "string", DefaultValue = "\"Actions for {0}\"", Description = "The button beside each block that selects it and opens the block menu, with the name of the block's text ({0})." },
+                new() { Name = "BlockMenu", Type = "string", DefaultValue = "\"Block actions\"", Description = "The name of the block menu." },
+                new() { Name = "HandleTip", Type = "string", DefaultValue = "\"Drag to move, click for actions\"", Description = "The tooltip of the button beside each block, which the pointer drags the block by and clicks for its menu." },
+                new() { Name = "TurnIntoGroup", Type = "string", DefaultValue = "\"Turn into\"", Description = "The group of the block menu that turns the selected blocks into another type." },
+                new() { Name = "BulletList", Type = "string", DefaultValue = "\"Bulleted list\"", Description = "The block menu's item that turns blocks into items of a bulleted list." },
+                new() { Name = "NumberedList", Type = "string", DefaultValue = "\"Numbered list\"", Description = "The block menu's item that turns blocks into items of a numbered list." },
+                new() { Name = "TaskList", Type = "string", DefaultValue = "\"Task list\"", Description = "The block menu's item that turns blocks into tasks." },
+                new() { Name = "Duplicate", Type = "string", DefaultValue = "\"Duplicate\"", Description = "The block menu's item that copies the selected blocks to right after them." },
+                new() { Name = "MoveUp", Type = "string", DefaultValue = "\"Move up\"", Description = "The block menu's item that moves the selected blocks up." },
+                new() { Name = "MoveDown", Type = "string", DefaultValue = "\"Move down\"", Description = "The block menu's item that moves the selected blocks down." },
+                new() { Name = "Delete", Type = "string", DefaultValue = "\"Delete\"", Description = "The block menu's item that deletes the selected blocks." },
+                new() { Name = "BlockCount", Type = "string", DefaultValue = "\"{0} blocks\"", Description = "How several blocks are named in what is announced, with their number ({0}); one block is named by its type." },
+                new() { Name = "Selected", Type = "string", DefaultValue = "\"{0} selected\"", Description = "What is announced when blocks are selected ({0})." },
+                new() { Name = "SelectionCleared", Type = "string", DefaultValue = "\"Selection cleared\"", Description = "What is announced when the selection of blocks is cleared." },
+                new() { Name = "Moved", Type = "string", DefaultValue = "\"Moved {0} to position {1} of {2}\"", Description = "What is announced when blocks move ({0}), where the first of them is now ({1}) and how many blocks there are ({2})." },
+                new() { Name = "Indented", Type = "string", DefaultValue = "\"Indented {0}\"", Description = "What is announced when blocks are nested under the block before them ({0})." },
+                new() { Name = "Outdented", Type = "string", DefaultValue = "\"Outdented {0}\"", Description = "What is announced when blocks come out of their parent ({0})." },
+                new() { Name = "Duplicated", Type = "string", DefaultValue = "\"Duplicated {0}\"", Description = "What is announced when blocks are copied ({0})." },
+                new() { Name = "Deleted", Type = "string", DefaultValue = "\"Deleted {0}\"", Description = "What is announced when blocks are deleted ({0})." },
+                new() { Name = "PickedUp", Type = "string", DefaultValue = "\"Picked up {0}\"", Description = "What is announced when the pointer picks a block up by its handle ({0})." },
+                new() { Name = "PutBack", Type = "string", DefaultValue = "\"{0} put back\"", Description = "What is announced when a block dragged by the pointer goes back where it was: Escape, or a release outside the document ({0})." },
+                new() { Name = "SlashMenu", Type = "string", DefaultValue = "\"Block types\"", Description = "The name of the slash menu's filter box and of its list of block types." },
+                new() { Name = "SlashPlaceholder", Type = "string", DefaultValue = "\"Filter block types…\"", Description = "What the slash menu's filter box shows while it is empty." },
+                new() { Name = "SlashNoResults", Type = "string", DefaultValue = "\"No matching block type\"", Description = "What the slash menu says when no block type matches its filter." },
+                new() { Name = "Inserted", Type = "string", DefaultValue = "\"Inserted {0}\"", Description = "What is announced when the slash menu inserts a block, with its type ({0})." },
+                new() { Name = "AddImage", Type = "string", DefaultValue = "\"Add an image\"", Description = "The button an image with no address shows, which opens the image panel." },
+                new() { Name = "EditImage", Type = "string", DefaultValue = "\"Edit image\"", Description = "The block menu's item that opens the image panel on a selected image." },
+                new() { Name = "ImageAddress", Type = "string", DefaultValue = "\"Image address\"", Description = "The field of the image panel that takes the image's address." },
+                new() { Name = "ImageAlt", Type = "string", DefaultValue = "\"Alternative text\"", Description = "The field of the image panel that takes the image's alternative text." },
+                new() { Name = "ImageCaption", Type = "string", DefaultValue = "\"Caption\"", Description = "The field of the image panel that takes the caption shown under the image." },
+                new() { Name = "ImageWidth", Type = "string", DefaultValue = "\"Width in pixels\"", Description = "The field of the image panel that takes the image's width." },
+                new() { Name = "UploadImage", Type = "string", DefaultValue = "\"Upload an image\"", Description = "The image panel's button that picks an image file to upload." },
+                new() { Name = "ApplyImage", Type = "string", DefaultValue = "\"Apply\"", Description = "The image panel's button that applies what it holds to the image." },
+                new() { Name = "ImageInvalid", Type = "string", DefaultValue = "\"Enter the web address of an image, or upload one.\"", Description = "What the image panel says of an address the editor would not show." },
+                new() { Name = "ImageTooLarge", Type = "string", DefaultValue = "\"\\\"{0}\\\" is larger than {1}.\"", Description = "What is said of an image file larger than MaxImageSize, with its name ({0}) and the limit ({1})." },
+                new() { Name = "ImageUnsupported", Type = "string", DefaultValue = "\"\\\"{0}\\\" is not a PNG, JPEG, GIF, WebP or SVG image.\"", Description = "What is said of a file that is not an image the editor takes ({0})." },
+                new() { Name = "ImageUploadFailed", Type = "string", DefaultValue = "\"Uploading \\\"{0}\\\" failed.\"", Description = "What is said when OnImageUpload failed or gave no address ({0})." },
+                new() { Name = "ImageUploading", Type = "string", DefaultValue = "\"Uploading \\\"{0}\\\"…\"", Description = "What is announced as an image starts uploading ({0})." },
+                new() { Name = "ImageAdded", Type = "string", DefaultValue = "\"Image added\"", Description = "What is announced when an image is added to the document." },
+                new() { Name = "ImageUpdated", Type = "string", DefaultValue = "\"Image updated\"", Description = "What is announced when the image panel changes an image." },
             ]
         },
         new()
@@ -203,6 +265,7 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Nests", Type = "bool", DefaultValue = "false", Description = "Whether a block of the type may hold children." },
                 new() { Name = "SlashLabel", Type = "string?", DefaultValue = "null", Description = "The words the slash menu offers the type under." },
                 new() { Name = "SlashKeywords", Type = "string?", DefaultValue = "null", Description = "More words the slash menu finds the type by." },
+                new() { Name = "Icon", Type = "RenderFragment?", DefaultValue = "null", Description = "A small decorative glyph the slash menu shows before the type's SlashLabel, drawn in the menu's text color. The built-in types have their own." },
                 new() { Name = "ToHtml", Type = "BitBlockExport?", DefaultValue = "null", Description = "Writes a block of the type as HTML, handed its children already written." },
                 new() { Name = "ToMarkdown", Type = "BitBlockExport?", DefaultValue = "null", Description = "Writes a block of the type as Markdown, handed its children already written." },
                 new() { Name = "View", Type = "RenderFragment<BitBlockContext>?", DefaultValue = "null", Description = "How the editor shows a block of an Atom type: a Blazor view handed the block and the way to change it.", LinkType = LinkType.Link, Href = "#block-context" },
@@ -227,7 +290,7 @@ public partial class BitBlockEditorDemo
         {
             Id = "command-enum",
             Name = "BitBlockEditorCommand",
-            Description = "The commands ExecuteCommandAsync runs on the block that holds the caret.",
+            Description = "The commands ExecuteCommandAsync runs on the block that holds the caret, or on the selected blocks while blocks are selected.",
             Items =
             [
                 new() { Name = "Bold", Value = "0", Description = "Makes the selected text bold, or takes the bold off where all of it is bold; at a caret, for what is typed next." },
@@ -242,9 +305,15 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Unlink", Value = "9", Description = "Takes off every link the selection touches, keeping their text." },
                 new() { Name = "RemoveFormat", Value = "10", Description = "Takes every mark off the selected text, keeping its links." },
                 new() { Name = "TurnInto", Value = "11", Description = "Turns the block into the type the value names (paragraph, heading:1-6, listItem, listItem:ordered, listItem:task, quote, code, code:language, divider, or an app's type)." },
-                new() { Name = "InsertBlock", Value = "12", Description = "Inserts a new, empty block of the type the value names after the block, and puts the caret in it." },
-                new() { Name = "Undo", Value = "13", Description = "Takes back the last change." },
-                new() { Name = "Redo", Value = "14", Description = "Puts back the last change taken back." },
+                new() { Name = "MoveUp", Value = "12", Description = "Moves the block, with what it holds, up past the block before it: into it when that one nests and holds blocks, and out of its parent at the start of a nested list." },
+                new() { Name = "MoveDown", Value = "13", Description = "Moves the block, with what it holds, down past the block after it: into it when that one nests and holds blocks, and out of its parent at the end of a nested list." },
+                new() { Name = "Indent", Value = "14", Description = "Nests the block under the block before it, when that one nests (a list item)." },
+                new() { Name = "Outdent", Value = "15", Description = "Brings a nested block out of its parent one level." },
+                new() { Name = "Duplicate", Value = "16", Description = "Copies the block, with what it holds, to right after it." },
+                new() { Name = "Delete", Value = "17", Description = "Deletes the block, with what it holds." },
+                new() { Name = "InsertBlock", Value = "18", Description = "Inserts a new, empty block of the type the value names after the block, and puts the caret in it." },
+                new() { Name = "Undo", Value = "19", Description = "Takes back the last change." },
+                new() { Name = "Redo", Value = "20", Description = "Puts back the last change taken back." },
             ]
         },
         new()
@@ -279,6 +348,10 @@ public partial class BitBlockEditorDemo
         new() { Name = "--bit-BlockEditor-divider-color", DefaultValue = "--bit-clr-brd-sec", Description = "The line of a divider." },
         new() { Name = "--bit-BlockEditor-label-color", DefaultValue = "--bit-BlockEditor-color", Description = "Text of the label." },
         new() { Name = "--bit-BlockEditor-highlight-background", DefaultValue = "--bit-clr-wrn-light", Description = "Background of highlighted text." },
+        new() { Name = "--bit-BlockEditor-selection-background", DefaultValue = "--bit-clr-pri-light", Description = "Background of a selected block." },
+        new() { Name = "--bit-BlockEditor-drag-outline-color", DefaultValue = "--bit-clr-pri", Description = "Dashed outline of the block the pointer drags, in the place it would land, on the background of a selected block (--bit-BlockEditor-selection-background)." },
+        new() { Name = "--bit-BlockEditor-preview-opacity", DefaultValue = "0.92", Description = "Opacity of the picture of that block that follows the pointer. It is placed above the page, so only a value set on :root reaches it." },
+        new() { Name = "--bit-BlockEditor-preview-shadow", DefaultValue = "--bit-shd-popup", Description = "Shadow of the picture that follows the pointer. Only a value set on :root reaches it." },
     ];
 
 
@@ -287,6 +360,21 @@ public partial class BitBlockEditorDemo
 
     private BitBlockDocument? markdownDocument = BitBlockDocument.FromMarkdown(
         "## Release notes\n\nThe editor reads **Markdown**, ~~HTML~~ and JSON.\n\n- Blocks\n  - nested\n- [x] Shortcuts\n- [ ] Slash menu\n\n> One block at a time.\n\n```csharp\nvar doc = BitBlockDocument.FromMarkdown(text);\n```");
+
+    private BitBlockEditor blocksEditor = default!;
+    private BitBlockDocument? blocksDocument = BitBlockDocument.FromMarkdown(
+        "## Plan\n\nPress Escape to select a block, or use the grip beside it: click it for the menu, drag it to move the block.\n\n- Design\n  - Sketches\n  - Review\n- Build\n- Ship\n\n> Tab nests an item; Alt+Shift+Up and Down move a block.");
+
+    private BitBlockDocument? slashDocument = BitBlockDocument.FromMarkdown(
+        "## Trip notes\n\nType / at the start of a line, or after a space, to pick a block type.\n\n![A city street at dusk](_content/Bit.BlazorUI.Demo.Client.Core/images/carousel/img1.jpg \"Select the image and press Enter to edit it\")\n\nPaste or drop an image file here too.");
+
+    // A real app stores the file (a blob store, a CDN) and returns its address; this one waits as an upload would, and
+    // hands back a data URL.
+    private async Task<string?> UploadImageAsync(BitRichTextEditorImageUpload image)
+    {
+        await Task.Delay(400);
+        return $"data:{image.ContentType};base64,{Convert.ToBase64String(image.Content)}";
+    }
 
     private BitBlockEditor commandsEditor = default!;
     private BitBlockDocument? commandsDocument = BitBlockDocument.FromMarkdown("Put the caret in a block, then press a button.");

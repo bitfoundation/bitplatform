@@ -374,14 +374,26 @@ public class BitImageE2ETests : E2ETestBase
         var force = await HoldAsync("force");
         await OpenHeldAsync(Path);
 
+        // An image drops its fade once the fade has played, and an instant one has played before the page can be asked
+        // about it, so the duration each fade starts with is recorded as it starts.
+        await Page.EvaluateAsync(@"() => {
+            window.__imgFades = {};
+            document.addEventListener('animationstart', e => {
+                const host = e.animationName === 'bit-img-fade-in' && e.target.closest('#img-fade, #img-fade-force');
+                if (host) window.__imgFades[host.id] = getComputedStyle(e.target).animationDuration;
+            }, true);
+        }");
+
         fade.SetResult();
         force.SetResult();
 
-        await Expect(Page.Locator("#img-fade img")).ToHaveClassAsync(HasClass("bit-img-fde"));
-        Assert.IsTrue(Seconds(await ComputedStyleAsync("#img-fade img", "animation-duration")) < 0.001, "Under reduced motion the fade is instant.");
+        await Page.WaitForFunctionAsync("() => window.__imgFades['img-fade'] !== undefined && window.__imgFades['img-fade-force'] !== undefined");
+        var durations = await Page.EvaluateAsync<Dictionary<string, string>>("() => window.__imgFades");
+
+        Assert.IsTrue(Seconds(durations["img-fade"]) < 0.001, "Under reduced motion the fade is instant.");
 
         await Expect(Page.Locator("#img-fade-force")).ToHaveClassAsync(HasClass("bit-fam"));
-        Assert.IsTrue(Seconds(await ComputedStyleAsync("#img-fade-force img", "animation-duration")) > 0.05, "ForceAnimation restores the fade.");
+        Assert.IsTrue(Seconds(durations["img-fade-force"]) > 0.05, "ForceAnimation restores the fade.");
     }
 
     [TestMethod]

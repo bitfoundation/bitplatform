@@ -477,4 +477,330 @@ public class BitBlockEditingTests
         Assert.IsFalse(history.Touched);
         Assert.AreEqual("b", history.Current.Document.Blocks[0].Text);
     }
+
+    // ---- whole blocks (BL-49 §6, §8, §11) ----
+
+    [TestMethod]
+    public void RangeShouldRunInDocumentOrderEitherWayAndTakeWhatABlockHolds()
+    {
+        var blocks = new[] { P("a"), Li("b", "", null, Li("b1", ""), Li("b2", "")), P("c") };
+
+        CollectionAssert.AreEqual(new[] { "a", "b", "b1", "b2" }, BitBlockEditing.Range(blocks, "a", "b"), "A block is selected with the blocks nested in it.");
+        CollectionAssert.AreEqual(new[] { "b1", "b2", "c" }, BitBlockEditing.Range(blocks, "c", "b1"));
+        CollectionAssert.AreEqual(new[] { "b2" }, BitBlockEditing.Range(blocks, "b2", "b2"));
+        Assert.AreEqual(0, BitBlockEditing.Range(blocks, "a", "gone").Count);
+    }
+
+    [TestMethod]
+    public void RootsShouldLeaveOutTheBlocksASelectedBlockHolds()
+    {
+        var blocks = new[] { P("a"), Li("b", "", null, Li("b1", "")), P("c") };
+
+        CollectionAssert.AreEqual(new[] { "b", "c" }, BitBlockEditing.Roots(blocks, ["c", "b1", "b"]).Select(b => b.Id).ToArray());
+    }
+
+    [TestMethod]
+    public void IndentShouldNestTheBlocksUnderTheItemBeforeThemAfterItsChildren()
+    {
+        var blocks = new[] { Li("a", "a", null, Li("a1", "a1")), Li("b", "b", null, Li("b1", "b1")), Li("c", "c"), P("d", "d") };
+
+        var edit = BitBlockEditing.Indent(blocks, Registry, ["b", "c"], new("b", 1))!;
+
+        Assert.AreEqual("listItem:a [listItem:a1 | listItem:b [listItem:b1] | listItem:c] | paragraph:d", Shape(edit.Blocks));
+        Assert.AreEqual(new BitBlockCaret("b", 1), edit.Caret);
+        Assert.AreSame(blocks[3], edit.Blocks[1]);
+    }
+
+    [TestMethod]
+    public void IndentShouldDoNothingWithNothingToNestUnder()
+    {
+        Assert.IsNull(BitBlockEditing.Indent([Li("a", "a"), Li("b", "b")], Registry, ["a"], null), "The first block has no block before it.");
+        Assert.IsNull(BitBlockEditing.Indent([P("a", "a"), Li("b", "b")], Registry, ["b"], null), "A paragraph does not nest.");
+        Assert.IsNull(BitBlockEditing.Indent([Li("a", "a"), Li("b", "b"), Li("c", "c")], Registry, ["a", "c"], null), "Blocks that are not a run of siblings are not nested.");
+    }
+
+    [TestMethod]
+    public void OutdentShouldBringARunOutKeepingTheLaterSiblingsUnderItsLastBlock()
+    {
+        var blocks = new[] { Li("a", "a", null, Li("a1", "a1"), Li("a2", "a2"), Li("a3", "a3")), P("z", "z") };
+
+        var edit = BitBlockEditing.Outdent(blocks, Registry, ["a1", "a2"], null)!;
+
+        Assert.AreEqual("listItem:a | listItem:a1 | listItem:a2 [listItem:a3] | paragraph:z", Shape(edit.Blocks));
+        Assert.IsNull(BitBlockEditing.Outdent(blocks, Registry, ["a"], null), "A top-level block has no parent to come out of.");
+    }
+
+    [TestMethod]
+    public void MoveShouldSwapWithASiblingCarryingTheChildren()
+    {
+        var blocks = new[] { P("a", "a"), Li("b", "b", null, Li("b1", "b1")), P("c", "c") };
+
+        var up = BitBlockEditing.Move(blocks, Registry, ["c"], up: true, new("c", 1))!;
+        Assert.AreEqual("paragraph:a | listItem:b [listItem:b1 | paragraph:c]", Shape(up.Blocks), "Moving c up past b, which holds a block, goes into b.");
+        Assert.AreEqual(new BitBlockCaret("c", 1), up.Caret);
+
+        var down = BitBlockEditing.Move(blocks, Registry, ["a"], up: false, null)!;
+        Assert.AreEqual("listItem:b [paragraph:a | listItem:b1] | paragraph:c", Shape(down.Blocks), "Down past a nesting block that holds blocks goes in before them.");
+
+        var swap = BitBlockEditing.Move([P("a", "a"), Li("b", "b", null, Li("b1", "b1")), P("c", "c")], Registry, ["b"], up: true, null)!;
+        Assert.AreEqual("listItem:b [listItem:b1] | paragraph:a | paragraph:c", Shape(swap.Blocks), "A block moves with its children.");
+    }
+
+    [TestMethod]
+    public void MoveUpPastANestingBlockShouldGoInAfterItsChildren()
+    {
+        var blocks = new[] { Li("a", "a", null, Li("a1", "a1")), P("c", "c") };
+
+        var edit = BitBlockEditing.Move(blocks, Registry, ["c"], up: true, null)!;
+
+        Assert.AreEqual("listItem:a [listItem:a1 | paragraph:c]", Shape(edit.Blocks));
+    }
+
+    [TestMethod]
+    public void MoveShouldStepOutOfTheParentAtTheEndsAndBeUndoneByTheMoveBack()
+    {
+        var blocks = new[] { Li("a", "a", null, Li("a1", "a1"), Li("a2", "a2")), P("z", "z") };
+
+        var first = BitBlockEditing.Move(blocks, Registry, ["a1"], up: true, null)!;
+        Assert.AreEqual("listItem:a1 | listItem:a [listItem:a2] | paragraph:z", Shape(first.Blocks), "The first child steps out before its parent.");
+
+        var back = BitBlockEditing.Move(first.Blocks, Registry, ["a1"], up: false, null)!;
+        Assert.AreEqual(Shape(blocks), Shape(back.Blocks), "Down past the parent goes back in before its children.");
+
+        var last = BitBlockEditing.Move(blocks, Registry, ["a2"], up: false, null)!;
+        Assert.AreEqual("listItem:a [listItem:a1] | listItem:a2 | paragraph:z", Shape(last.Blocks), "The last child steps out after its parent.");
+
+        var again = BitBlockEditing.Move(last.Blocks, Registry, ["a2"], up: true, null)!;
+        Assert.AreEqual(Shape(blocks), Shape(again.Blocks));
+    }
+
+    [TestMethod]
+    public void MoveShouldDoNothingAtTheEdgesOfTheDocument()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "b") };
+
+        Assert.IsNull(BitBlockEditing.Move(blocks, Registry, ["a"], up: true, null));
+        Assert.IsNull(BitBlockEditing.Move(blocks, Registry, ["b"], up: false, null));
+    }
+
+    [TestMethod]
+    public void MoveShouldTakeARunOfSiblingsTogether()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "b"), P("c", "c"), P("d", "d") };
+
+        var edit = BitBlockEditing.Move(blocks, Registry, ["b", "c"], up: false, null)!;
+
+        Assert.AreEqual("paragraph:a | paragraph:d | paragraph:b | paragraph:c", Shape(edit.Blocks));
+    }
+
+    [TestMethod]
+    public void MoveToShouldReadTheIndexWithTheDraggedBlockInItsOwnList()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "b"), P("c", "c"), P("d", "d") };
+
+        Assert.AreEqual("paragraph:b | paragraph:c | paragraph:a | paragraph:d", Shape(BitBlockEditing.MoveTo(blocks, "a", null, 3)!),
+            "Down its own list, the block goes before the block at the index, counted with it still in the list.");
+        Assert.AreEqual("paragraph:b | paragraph:c | paragraph:d | paragraph:a", Shape(BitBlockEditing.MoveTo(blocks, "a", null, 4)!), "The index past the last block is the end.");
+        Assert.AreEqual("paragraph:d | paragraph:a | paragraph:b | paragraph:c", Shape(BitBlockEditing.MoveTo(blocks, "d", null, 0)!));
+        Assert.AreEqual("paragraph:b | paragraph:c | paragraph:d | paragraph:a", Shape(BitBlockEditing.MoveTo(blocks, "a", null, 99)!), "An index past the end is the end.");
+    }
+
+    [TestMethod]
+    public void MoveToWhereTheBlockIsShouldDoNothing()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "b"), P("c", "c") };
+
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "b", null, 1), "Before itself.");
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "b", null, 2), "Before the block after it, which is where it is.");
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "gone", null, 0));
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "a", "gone", 0));
+    }
+
+    [TestMethod]
+    public void MoveToShouldCarryTheBlockWithItsChildrenIntoAndOutOfAListOfChildren()
+    {
+        var blocks = new[] { P("a", "a"), Li("b", "b", null, Li("b1", "b1"), Li("b2", "b2")), Li("c", "c", null, Li("c1", "c1")) };
+
+        var into = BitBlockEditing.MoveTo(blocks, "c", "b", 1)!;
+        Assert.AreEqual("paragraph:a | listItem:b [listItem:b1 | listItem:c [listItem:c1] | listItem:b2]", Shape(into));
+
+        var outOf = BitBlockEditing.MoveTo(blocks, "b1", null, 0)!;
+        Assert.AreEqual("listItem:b1 | paragraph:a | listItem:b [listItem:b2] | listItem:c [listItem:c1]", Shape(outOf));
+
+        var across = BitBlockEditing.MoveTo(blocks, "b2", "c", 1)!;
+        Assert.AreEqual("paragraph:a | listItem:b [listItem:b1] | listItem:c [listItem:c1 | listItem:b2]", Shape(across));
+
+        var last = BitBlockEditing.MoveTo([Li("x", "x", null, Li("x1", "x1")), P("y", "y")], "x1", null, 2)!;
+        Assert.AreEqual("listItem:x | paragraph:y | listItem:x1", Shape(last), "The parent of the only child it had holds nothing after it.");
+        Assert.AreEqual(0, last[0].Children.Count);
+    }
+
+    [TestMethod]
+    public void MoveToAListAfterTheBlockShouldFindTheListWhereTheBlockLeftIt()
+    {
+        var blocks = new[] { P("a", "a"), Li("b", "b", null, Li("b1", "b1")) };
+
+        var moved = BitBlockEditing.MoveTo(blocks, "a", "b", 1)!;
+
+        Assert.AreEqual("listItem:b [listItem:b1 | paragraph:a]", Shape(moved), "Taking a out moves b up a place.");
+    }
+
+    [TestMethod]
+    public void MoveToShouldNeverPutABlockInsideItself()
+    {
+        var blocks = new[] { Li("a", "a", null, Li("a1", "a1", null, Li("a2", "a2"))), P("z", "z") };
+
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "a", "a", 0));
+        Assert.IsNull(BitBlockEditing.MoveTo(blocks, "a", "a1", 0));
+        Assert.IsNotNull(BitBlockEditing.MoveTo(blocks, "a2", "a", 0), "A block goes into a list around it.");
+    }
+
+    [TestMethod]
+    public void MoveToShouldShareTheBlocksItDidNotTouch()
+    {
+        var blocks = new[] { P("a", "a"), Li("b", "b", null, Li("b1", "b1")), P("c", "c") };
+
+        var moved = BitBlockEditing.MoveTo(blocks, "c", null, 0)!;
+
+        Assert.AreSame(blocks[0], moved[1]);
+        Assert.AreSame(blocks[1], moved[2]);
+        Assert.AreSame(blocks[2], moved[0]);
+    }
+
+    [TestMethod]
+    public void DeleteShouldTakeTheBlocksWithWhatTheyHoldAndPutTheCaretAtTheEndOfTheTextBefore()
+    {
+        var blocks = new[] { P("a", "<b>ab</b>"), Hr("hr"), Li("b", "b", null, Li("b1", "b1")), P("c", "c") };
+
+        var edit = BitBlockEditing.Delete(blocks, Registry, ["b"])!;
+
+        Assert.AreEqual("paragraph:<b>ab</b> | divider: | paragraph:c", Shape(edit.Blocks));
+        Assert.AreEqual(new BitBlockCaret("a", 2), edit.Caret, "The divider has no text, so the caret goes past it to the paragraph.");
+        Assert.AreSame(blocks[0], edit.Blocks[0]);
+    }
+
+    [TestMethod]
+    public void DeleteAtTheStartShouldPutTheCaretAtTheStartOfTheTextAfter()
+    {
+        var edit = BitBlockEditing.Delete([P("a", "a"), P("b", "b")], Registry, ["a"])!;
+
+        Assert.AreEqual(new BitBlockCaret("b", 0), edit.Caret);
+        Assert.IsNull(BitBlockEditing.Delete([P("a", "a")], Registry, ["a"])!.Caret, "With no text left there is no caret; the editor adds a paragraph.");
+        Assert.IsNull(BitBlockEditing.Delete([P("a", "a")], Registry, []));
+    }
+
+    [TestMethod]
+    public void DuplicateShouldCopyTheBlocksUnderNewIdsAfterTheLastOfThem()
+    {
+        var blocks = new[] { P("a", "a"), Li("b", "b", null, Li("b1", "b1")), P("c", "c") };
+
+        var (edit, copies) = BitBlockEditing.Duplicate(blocks, ["a", "b"], null)!.Value;
+
+        Assert.AreEqual("paragraph:a | listItem:b [listItem:b1] | paragraph:a | listItem:b [listItem:b1] | paragraph:c", Shape(edit.Blocks));
+        Assert.AreEqual(2, copies.Count);
+        var ids = BitBlockEditing.Flatten(edit.Blocks).Select(b => b.Id).ToList();
+        Assert.AreEqual(ids.Count, ids.Distinct().Count(), "Every copy, nested ones included, has an id of its own.");
+    }
+
+    [TestMethod]
+    public void WithTailShouldAddAParagraphAfterABlockWithNoText()
+    {
+        Assert.AreEqual("paragraph:", Shape(BitBlockEditing.WithTail([], Registry)));
+        Assert.AreEqual("divider: | paragraph:", Shape(BitBlockEditing.WithTail([Hr("hr")], Registry)));
+
+        IReadOnlyList<BitBlock> text = [P("a", "a")];
+        Assert.AreSame(text, BitBlockEditing.WithTail(text, Registry));
+    }
+
+    [TestMethod]
+    public void ASlashPickOfATextTypeShouldTurnTheBlockWithoutTheSlash()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "<b>bold</b> /") };
+
+        var (edit, atom) = BitBlockEditing.Slash(blocks, Registry, "b", "<b>bold</b> ", 5, "heading", new Dictionary<string, string> { ["level"] = "1" });
+
+        Assert.IsNull(atom);
+        Assert.AreEqual("paragraph:a | heading:<b>bold</b>", Shape(edit.Blocks));
+        Assert.AreEqual("1", edit.Blocks[1].GetProp("level"));
+        Assert.AreEqual(new BitBlockCaret("b", 4), edit.Caret, "The caret goes where the slash was, within the text the block has now.");
+        CollectionAssert.AreEquivalent(new[] { "b" }, edit.Rewritten.ToArray(), "The host still shows the slash, so it is written again.");
+        Assert.AreSame(blocks[0], edit.Blocks[0]);
+    }
+
+    [TestMethod]
+    public void ASlashPickOfCodeShouldKeepTheTextAsPlainText()
+    {
+        var (edit, _) = BitBlockEditing.Slash([P("a", "x <b>y</b> /")], Registry, "a", "x <b>y</b> ", 4, "code", null);
+
+        Assert.AreEqual("code:x y", Shape(edit.Blocks));
+        Assert.AreEqual(new BitBlockCaret("a", 3), edit.Caret);
+    }
+
+    [TestMethod]
+    public void ASlashPickOfAnAtomShouldTakeTheBlockLeftEmptyAndOpenAParagraphAfterIt()
+    {
+        var blocks = new[] { P("a", "a"), P("b", "/"), P("c", "c") };
+
+        var (edit, atom) = BitBlockEditing.Slash(blocks, Registry, "b", "", 0, "divider", null);
+
+        Assert.IsNotNull(atom);
+        Assert.AreEqual("paragraph:a | divider: | paragraph: | paragraph:c", Shape(edit.Blocks));
+        Assert.AreEqual(atom.Id, edit.Blocks[1].Id);
+        Assert.AreEqual(new BitBlockCaret(edit.Blocks[2].Id, 0), edit.Caret);
+        Assert.AreEqual(0, edit.Rewritten.Count, "The block that held the slash is gone.");
+    }
+
+    [TestMethod]
+    public void ASlashPickOfAnAtomAfterTextShouldGoAfterTheBlock()
+    {
+        var blocks = new[] { Li("a", "one /", null, Li("a1", "nested")) };
+
+        var (edit, atom) = BitBlockEditing.Slash(blocks, Registry, "a", "one ", 4, "image", null);
+
+        Assert.AreEqual("listItem:one [listItem:nested] | image: | paragraph:", Shape(edit.Blocks));
+        Assert.AreEqual(atom!.Id, edit.Blocks[1].Id);
+        Assert.AreEqual(new BitBlockCaret(edit.Blocks[2].Id, 0), edit.Caret);
+        CollectionAssert.AreEquivalent(new[] { "a" }, edit.Rewritten.ToArray());
+    }
+
+    [TestMethod]
+    public void ASlashPickInABlockThatIsGoneShouldChangeNothing()
+    {
+        IReadOnlyList<BitBlock> blocks = [P("a", "a")];
+
+        var (edit, atom) = BitBlockEditing.Slash(blocks, Registry, "gone", "", 0, "divider", null);
+
+        Assert.AreSame(blocks, edit.Blocks);
+        Assert.IsNull(atom);
+    }
+
+    [TestMethod]
+    public void AnInsertedAtomShouldGoAfterItsBlockWithTextAfterIt()
+    {
+        var image = new BitBlock { Id = "img", Type = "image" };
+
+        var beforeText = BitBlockEditing.InsertAtom([P("a", "a"), P("b", "b")], Registry, "a", image);
+        Assert.AreEqual("paragraph:a | image: | paragraph:b", Shape(beforeText.Blocks), "Text already follows it.");
+        Assert.IsNull(beforeText.Caret, "The caret stays in the text it was in.");
+
+        var atTheEnd = BitBlockEditing.InsertAtom([P("a", "a"), Hr("hr")], Registry, "hr", image);
+        Assert.AreEqual("paragraph:a | divider: | image: | paragraph:", Shape(atTheEnd.Blocks), "A paragraph follows it to type on in.");
+
+        var nowhere = BitBlockEditing.InsertAtom([P("a", "a")], Registry, null, image);
+        Assert.AreEqual("paragraph:a | image: | paragraph:", Shape(nowhere.Blocks));
+    }
+
+    [TestMethod]
+    public void AnInsertedAtomShouldTakeThePlaceOfAnEmptyText()
+    {
+        var image = new BitBlock { Id = "img", Type = "image" };
+
+        var edit = BitBlockEditing.InsertAtom([P("a", "a"), P("e"), P("b", "b")], Registry, "e", image);
+
+        Assert.AreEqual("paragraph:a | image: | paragraph:b", Shape(edit.Blocks));
+        Assert.AreEqual(new BitBlockCaret("b", 0), edit.Caret, "The caret was in the block that went: it goes on after the image.");
+
+        var nested = BitBlockEditing.InsertAtom([Li("l", "one", null, Li("e", ""))], Registry, "e", image);
+        Assert.AreEqual("listItem:one [image: | paragraph:]", Shape(nested.Blocks), "It stays at the level of the block it took the place of.");
+    }
 }

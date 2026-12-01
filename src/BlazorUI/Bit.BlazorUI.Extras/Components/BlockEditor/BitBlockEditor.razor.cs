@@ -8,7 +8,9 @@ namespace Bit.BlazorUI;
 /// an app's own types - bound to a <see cref="BitBlockDocument"/> the app can read, build and store, and convert to and
 /// from JSON, HTML and Markdown. Each block's text is edited in place by the browser; the structure (Enter splits a
 /// block, Backspace joins two, Markdown shortcuts turn one into another type), the inline formatting (a toolbar over
-/// selected text, the shortcuts, links) and the undo history are the editor's.
+/// selected text, the shortcuts, links), whole blocks (selecting them, the block menu, nesting with Tab, moving with
+/// Alt+Shift and the arrows, or dragging them by their handles), the slash menu that inserts blocks, images (an address,
+/// an upload, a paste or a drop of a file) and the undo history are the editor's.
 /// </summary>
 /// <remarks>
 /// Blazor renders the blocks and the editor's script owns the text inside each one (BL-49 §5): an app's atom type is a
@@ -41,6 +43,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     private DotNetObjectReference<BitBlockEditor>? _dotnetObj;
     // The position of every block in document order, and how many there are, for the names of the text hosts.
     private readonly Dictionary<string, int> _positions = new(StringComparer.Ordinal);
+    // How deep each block is: 1 at the top, 2 for a child of a block at the top.
+    private readonly Dictionary<string, int> _levels = new(StringComparer.Ordinal);
 
 
 
@@ -151,6 +155,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                 return;
         }
 
+        if (Selecting && await ExecuteOnSelectionAsync(command, value)) return;
+
         if (await ExecuteFormatAsync(command, value)) return;
 
         var epoch = _epoch;
@@ -183,6 +189,10 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                     });
                     break;
                 }
+
+            default:
+                if (BlockCommandName(command) is { } name) await BlockEditAsync(name, id, html, offset);
+                break;
         }
     }
 
@@ -354,6 +364,10 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                 _revs.Clear();
                 Show(doc);
                 _caret = null;
+                ForgetSelection();
+                ForgetDrag();
+                CloseSlash();
+                CloseImagePanel(restoreFocus: false);
                 _needsSync = true;
 
                 var state = new BitBlockEditorHistoryState(_doc, null);
@@ -382,17 +396,21 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         }
 
         await FocusLinkInputAsync();
+        await FocusSlashAsync();
+        await FocusImagePanelAsync();
 
         if (firstRender is false && _needsSync is false) return;
 
         _needsSync = false;
         var caret = _caret;
         _caret = null;
+        var focus = _focusTarget;
+        _focusTarget = null;
         PruneSeeds();
 
         try
         {
-            await _js.BitBlockEditorSync(_docRef, caret?.Id, caret?.Offset ?? 0);
+            await _js.BitBlockEditorSync(_docRef, caret?.Id, caret?.Offset ?? 0, focus);
         }
         catch (JSDisconnectedException) { } // the circuit dropped; the page goes with it
     }
@@ -579,6 +597,10 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
         _doc = state.Document;
         _caret = state.Caret;
+        ForgetSelection();
+        ForgetDrag();
+        CloseSlash();
+        CloseImagePanel(restoreFocus: false);
         _needsSync = true;
 
         StateHasChanged();
@@ -587,6 +609,13 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
     private async Task PublishAsync()
     {
+        // What went wrong with an image is old news once the document changes again; typing, which renders nothing
+        // otherwise, renders it away.
+        if (_error is not null)
+        {
+            _error = null;
+            StateHasChanged();
+        }
         _internalValueChange = true;
         try
         {
@@ -670,12 +699,25 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         _announcement = _announceToggle ? text : text + " ";
     }
 
-    // Numbers every block in document order, for the names of the text hosts.
+    // Numbers every block in document order, and notes how deep it is, for the names of the text hosts.
     private void CountBlocks()
     {
         _positions.Clear();
-        foreach (var block in BitBlockEditing.Flatten(_doc.Blocks)) _positions[block.Id] = _positions.Count + 1;
+        _levels.Clear();
+        Count(_doc.Blocks, 1);
+
+        void Count(IReadOnlyList<BitBlock> blocks, int level)
+        {
+            foreach (var block in blocks)
+            {
+                _positions[block.Id] = _positions.Count + 1;
+                _levels[block.Id] = level;
+                Count(block.Children, level + 1);
+            }
+        }
     }
+
+    private int Level(string id) => _levels.TryGetValue(id, out var level) ? level : 1;
 
     private string TypeLabel(BitBlock block)
     {
@@ -704,8 +746,15 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         };
     }
 
+    // A nested block's text says how deep it is: while the texts are edited, nothing else does.
     private string HostLabel(BitBlock block)
-        => string.Format(ActiveStrings.BlockPosition, TypeLabel(block), _positions.TryGetValue(block.Id, out var n) ? n : 0, _positions.Count);
+    {
+        var position = _positions.TryGetValue(block.Id, out var n) ? n : 0;
+        var level = Level(block.Id);
+        return level > 1
+            ? string.Format(ActiveStrings.NestedBlockPosition, TypeLabel(block), level, position, _positions.Count)
+            : string.Format(ActiveStrings.BlockPosition, TypeLabel(block), position, _positions.Count);
+    }
 
     // The class of a text host, by its type: what the stylesheet draws a heading, a quote or code with.
     private static string HostClass(BitBlock block) => block.Type switch

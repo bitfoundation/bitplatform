@@ -21,7 +21,7 @@
     background-repeat: no-repeat;
     background-image: url('images/404.svg');
 
-    @include sm {
+    @include demo-sm {
         width: rem2(160px);
         height: rem2(110px);
     }

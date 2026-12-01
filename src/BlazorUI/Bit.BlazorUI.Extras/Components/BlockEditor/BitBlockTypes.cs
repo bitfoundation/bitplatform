@@ -11,7 +11,8 @@ public static class BitBlockTypes
         Name = "paragraph",
         Kind = BitBlockKind.Text,
         SlashLabel = "Text",
-        SlashKeywords = "paragraph plain"
+        SlashKeywords = "paragraph plain",
+        Icon = Glyph(BitRichTextEditorIcons.Paragraph)
     };
 
     /// <summary>
@@ -22,7 +23,8 @@ public static class BitBlockTypes
         Name = "heading",
         Kind = BitBlockKind.Text,
         SlashLabel = "Heading",
-        SlashKeywords = "title h1 h2 h3 h4 h5 h6"
+        SlashKeywords = "title h1 h2 h3 h4 h5 h6",
+        Icon = Glyph(BitRichTextEditorIcons.Heading)
     };
 
     /// <summary>
@@ -36,7 +38,8 @@ public static class BitBlockTypes
         Kind = BitBlockKind.Text,
         Nests = true,
         SlashLabel = "List",
-        SlashKeywords = "bullet ordered numbered task todo checklist"
+        SlashKeywords = "bullet ordered numbered task todo checklist",
+        Icon = Glyph(BitRichTextEditorIcons.UnorderedList)
     };
 
     /// <summary>A quoted paragraph. No props.</summary>
@@ -45,7 +48,8 @@ public static class BitBlockTypes
         Name = "quote",
         Kind = BitBlockKind.Text,
         SlashLabel = "Quote",
-        SlashKeywords = "blockquote citation"
+        SlashKeywords = "blockquote citation",
+        Icon = Glyph(BitRichTextEditorIcons.Quote)
     };
 
     /// <summary>A block of code, as plain text. Prop <c>language</c>: the language it is written in, if any.</summary>
@@ -54,7 +58,8 @@ public static class BitBlockTypes
         Name = "code",
         Kind = BitBlockKind.Code,
         SlashLabel = "Code",
-        SlashKeywords = "pre snippet fence"
+        SlashKeywords = "pre snippet fence",
+        Icon = Glyph(BitRichTextEditorIcons.CodeBlock)
     };
 
     /// <summary>
@@ -66,7 +71,8 @@ public static class BitBlockTypes
         Name = "image",
         Kind = BitBlockKind.Atom,
         SlashLabel = "Image",
-        SlashKeywords = "picture photo"
+        SlashKeywords = "picture photo",
+        Icon = Glyph(BitRichTextEditorIcons.Image)
     };
 
     /// <summary>A horizontal rule between sections. No props.</summary>
@@ -75,7 +81,8 @@ public static class BitBlockTypes
         Name = "divider",
         Kind = BitBlockKind.Atom,
         SlashLabel = "Divider",
-        SlashKeywords = "separator rule hr line"
+        SlashKeywords = "separator rule hr line",
+        Icon = Glyph(BitRichTextEditorIcons.HorizontalRule)
     };
 
     /// <summary>Every built-in type, in the order the slash menu offers them.</summary>
@@ -130,4 +137,7 @@ public static class BitBlockTypes
         };
 
     internal static bool IsChecked(BitBlock block) => block.GetProp("checked") == "true";
+
+    // A glyph of the editor's icons as the fragment a type's Icon is.
+    internal static RenderFragment Glyph(MarkupString svg) => builder => builder.AddMarkupContent(0, svg.Value);
 }

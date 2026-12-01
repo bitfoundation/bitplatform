@@ -11,11 +11,11 @@
     border-radius: $bit-shape-radius-surface;
     border: rem2(1px) solid $bit-color-border-secondary;
 
-    @include lt-lg {
+    @include demo-lt-lg {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    @include xs {
+    @include demo-xs {
         grid-template-columns: 1fr;
     }
 }
@@ -51,7 +51,7 @@
     gap: $doc-space-2xs;
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
-    @include lt-lg {
+    @include demo-lt-lg {
         grid-template-columns: 1fr;
     }
 }
@@ -168,7 +168,7 @@
     counter-reset: principle;
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
-    @include lt-lg {
+    @include demo-lt-lg {
         grid-template-columns: 1fr;
     }
 }
@@ -248,7 +248,7 @@
     gap: $doc-space-sm;
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
-    @include lt-lg {
+    @include demo-lt-lg {
         grid-template-columns: 1fr;
     }
 }
@@ -279,7 +279,7 @@
     gap: $doc-space-lg;
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
-    @include lt-lg {
+    @include demo-lt-lg {
         gap: $doc-space-md;
         grid-template-columns: 1fr;
     }

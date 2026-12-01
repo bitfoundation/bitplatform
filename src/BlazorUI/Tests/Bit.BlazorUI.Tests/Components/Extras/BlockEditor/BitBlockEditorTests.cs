@@ -137,7 +137,7 @@ public class BitBlockEditorTests : BunitTestContext
 
         var nested = component.Find(".bit-bke-blk .bit-bke-chd .bit-bke-chd .bit-bke-txt");
         Assert.AreEqual("three", nested.TextContent);
-        Assert.AreEqual("Bulleted list item, block 3 of 3", nested.GetAttribute("aria-label"));
+        Assert.AreEqual("Bulleted list item, level 3, block 3 of 3", nested.GetAttribute("aria-label"));
     }
 
     [TestMethod]
@@ -407,14 +407,16 @@ public class BitBlockEditorTests : BunitTestContext
     [TestMethod]
     public async Task ACommandShouldRunOnTheBlockOfTheCaret()
     {
-        Context.JSInterop.Setup<string[]?>("BitBlazorUI.BlockEditor.caret").SetResult(["b", "2", "two"]);
-        var component = Render(Doc(P("a", "one"), P("b", "two")));
+        // Matched whatever the call's arguments: the caret is read off the document element.
+        Context.JSInterop.Setup<string[]?>("BitBlazorUI.BlockEditor.caret", _ => true).SetResult(["b", "2", "two"]);
+        var component = Render(Doc(P("a", "one"), P("b", "two"), P("c", "three")));
 
         await component.InvokeAsync(() => component.Instance.ExecuteCommandAsync(BitBlockEditorCommand.TurnInto, "heading:3"));
         await component.InvokeAsync(() => component.Instance.ExecuteCommandAsync(BitBlockEditorCommand.InsertBlock, "divider"));
 
         var blocks = component.Instance.Value!.Blocks;
-        CollectionAssert.AreEqual(new[] { "paragraph", "heading", "divider", "paragraph" }, blocks.Select(b => b.Type).ToArray());
+        CollectionAssert.AreEqual(new[] { "paragraph", "heading", "divider", "paragraph", "paragraph" }, blocks.Select(b => b.Type).ToArray(),
+                                  "The commands run on the caret's block, not the last one.");
         Assert.AreEqual("3", blocks[1].GetProp("level"));
         Assert.AreEqual(blocks[3].Id, LastCaretId());
     }

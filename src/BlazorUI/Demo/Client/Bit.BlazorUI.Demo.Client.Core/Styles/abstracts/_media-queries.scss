@@ -2,6 +2,11 @@
 
 /// https://github.com/Necromancerx/media-queries-scss-mixins
 
+// The docs site's own breakpoints (400/600/960/1200px), which are NOT the library's: the Bit.BlazorUI package ships
+// those as mixins of the same shape (Bit.BlazorUI/scss/_bit-media-queries.scss, at 600/960/1280/1920px). So these are
+// prefixed demo- (demo-lt-md, demo-sm, ...), and a sample copied out of a .razor.scss cannot be mistaken for the
+// shipped lt-md, sm, ... that switch where the components do.
+
 // media aliases and breakpoints
 $screen-xl-max: rem2(1920px);
 $screen-xl-min: rem2(1201px);
@@ -18,87 +23,87 @@ $screen-sm-min: rem2(401px);
 $screen-xs-max: rem2(400px);
 
 // media devices
-@mixin xs {
+@mixin demo-xs {
     @media screen and (max-width: #{$screen-xs-max}) {
         @content;
     }
 }
 
-@mixin sm {
+@mixin demo-sm {
     @media screen and (max-width: #{$screen-sm-max}) {
         @content;
     }
 }
 
-@mixin md {
+@mixin demo-md {
     @media screen and (min-width: #{$screen-md-min}) and (max-width: #{$screen-md-max}) {
         @content;
     }
 }
 
-@mixin lg {
+@mixin demo-lg {
     @media screen and (min-width: #{$screen-lg-min}) and (max-width: #{$screen-lg-max}) {
         @content;
     }
 }
 
-@mixin xl {
+@mixin demo-xl {
     @media screen and (min-width: #{$screen-xl-min}) and (max-width: #{$screen-xl-max}) {
         @content;
     }
 }
 
 // media lt queries
-@mixin lt-sm {
+@mixin demo-lt-sm {
     @media screen and (max-width: #{$screen-xs-max}) {
         @content;
     }
 }
 
-@mixin lt-md {
+@mixin demo-lt-md {
     @media screen and (max-width: #{$screen-sm-max}) {
         @content;
     }
 }
 
-@mixin lt-lg {
+@mixin demo-lt-lg {
     @media screen and (max-width: #{$screen-md-max}) {
         @content;
     }
 }
 
-@mixin lt-xl {
+@mixin demo-lt-xl {
     @media screen and (max-width: #{$screen-lg-max}) {
         @content;
     }
 }
 
 // media gt queries
-@mixin gt-xs {
+@mixin demo-gt-xs {
     @media screen and (min-width: #{$screen-sm-min}) {
         @content;
     }
 }
 
-@mixin gt-sm {
+@mixin demo-gt-sm {
     @media screen and (min-width: #{$screen-md-min}) {
         @content;
     }
 }
 
-@mixin gt-md {
+@mixin demo-gt-md {
     @media screen and (min-width: #{$screen-lg-min}) {
         @content;
     }
 }
 
-@mixin gt-lg {
+@mixin demo-gt-lg {
     @media screen and (min-width: #{$screen-xl-min}) {
         @content;
     }
 }
 
-@mixin gt-xl {
+@mixin demo-gt-xl {
     @media screen and (min-width: #{$screen-xl-max}) {
         @content;
     }

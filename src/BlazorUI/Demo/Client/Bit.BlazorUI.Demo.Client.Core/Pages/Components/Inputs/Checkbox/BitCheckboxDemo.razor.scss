@@ -8,7 +8,7 @@
     width: fit-content;
     align-items: center;
 
-    @include sm {
+    @include demo-sm {
         flex-direction: column;
     }
 }
