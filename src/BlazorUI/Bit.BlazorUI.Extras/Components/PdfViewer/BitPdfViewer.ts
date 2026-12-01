@@ -1027,15 +1027,25 @@
         // out of is a modal in name only: focus lands behind it, on controls the dialog
         // is covering. The listener lives on the dialog element, which .NET removes from
         // the DOM when the dialog closes, so it needs no separate teardown. `initial`,
-        // when given, is the control focus starts on instead of the first one.
-        public static trapFocus(dialog: HTMLElement, initial?: HTMLElement) {
+        // when given, is the control focus starts on instead of the first one. `unasked` marks a dialog the reader did
+        // not open (the password a document asks for as it loads), which the reader may be anywhere on the page by then,
+        // away from: it takes the focus only from the viewer itself or from nobody, and when from nobody without moving
+        // the page to itself. Focus taken from another control of the page, or the page moved under the reader (or under
+        // the pointer mid-click), is a change of context the reader did not ask for and is not theirs to undo.
+        public static trapFocus(dialog: HTMLElement, initial?: HTMLElement | null, unasked?: boolean) {
             if (!dialog) {
                 return;
             }
+            const opener = document.activeElement as HTMLElement | null;
+            const root = dialog.closest(".bit-pdv");
+            const inViewer = !!opener && !!root && root.contains(opener);
+            const nobody = !opener || opener === document.body || opener === document.documentElement;
+            const takeFocus = !unasked || inViewer || nobody;
+
             // Remember where focus was, so releaseFocus can put it back: a modal that
             // closes leaving focus on <body> drops a keyboard reader out of the viewer.
-            const opener = document.activeElement as HTMLElement | null;
-            if (opener && opener !== dialog && !dialog.contains(opener)) {
+            // Focus left where it is is not handed back either.
+            if (takeFocus && opener && opener !== dialog && !dialog.contains(opener)) {
                 PdfViewer._focusReturn.push(opener);
             } else {
                 PdfViewer._focusReturn.push(null as any);
@@ -1049,7 +1059,17 @@
             const start = initial && dialog.contains(initial) && !(initial as any).disabled
                 ? initial
                 : focusables()[0];
-            (start || dialog).focus();
+            if (takeFocus) {
+                const preventScroll = !!unasked && !inViewer;
+                // WebKit still reveals a text field it focuses, preventScroll or not, so the boxes that scroll are put back.
+                const kept = preventScroll ? PdfViewer.scrollPositions(dialog) : [];
+                (start || dialog).focus({ preventScroll });
+                for (const [box, top, left] of kept) {
+                    if (box.scrollTop !== top || box.scrollLeft !== left) {
+                        box.scrollTo({ top, left, behavior: "instant" as ScrollBehavior });
+                    }
+                }
+            }
 
             const onKeyDown = (e: KeyboardEvent) => {
                 if (e.key !== "Tab") {
@@ -1072,6 +1092,21 @@
                 }
             };
             dialog.addEventListener("keydown", onKeyDown);
+        }
+
+        // Where every box around an element that can scroll stands, the page's own scrolling element included.
+        private static scrollPositions(element: HTMLElement): [Element, number, number][] {
+            const positions: [Element, number, number][] = [];
+            for (let box = element.parentElement; box; box = box.parentElement) {
+                if (box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth) {
+                    positions.push([box, box.scrollTop, box.scrollLeft]);
+                }
+            }
+            const page = document.scrollingElement;
+            if (page && positions.every(([box]) => box !== page)) {
+                positions.push([page, page.scrollTop, page.scrollLeft]);
+            }
+            return positions;
         }
 
         // The other half of trapFocus: called once the dialog has left the DOM, it

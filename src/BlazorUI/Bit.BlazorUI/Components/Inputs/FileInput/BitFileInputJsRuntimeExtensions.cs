@@ -49,11 +49,12 @@ internal static class BitFileInputJsRuntimeExtensions
     }
 
     /// <summary>
-    /// Programmatically triggers a click on the file input element to open the file browser dialog.
+    /// Programmatically triggers a click on the file input element to open the file browser dialog, resetting the
+    /// component's files (as <see cref="BitFileInputReset"/> does) first when a <paramref name="resetId"/> is given.
     /// </summary>
-    internal static ValueTask BitFileInputBrowse(this IJSRuntime jsRuntime, ElementReference inputFileElement)
+    internal static ValueTask BitFileInputBrowse(this IJSRuntime jsRuntime, ElementReference inputFileElement, string? resetId = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.FileInput.browse", inputFileElement);
+        return jsRuntime.InvokeVoid("BitBlazorUI.FileInput.browse", inputFileElement, resetId);
     }
 
     /// <summary>

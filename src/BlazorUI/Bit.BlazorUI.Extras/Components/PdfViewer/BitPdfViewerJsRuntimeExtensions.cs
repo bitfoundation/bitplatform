@@ -112,9 +112,10 @@ internal static class BitPdfViewerJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.trapFocus", dialog);
     }
 
-    public static ValueTask BitPdfViewerTrapFocus(this IJSRuntime jsRuntime, ElementReference dialog, ElementReference initial)
+    // unasked: a dialog the reader did not open, which takes the focus without moving the page to it (see trapFocus).
+    public static ValueTask BitPdfViewerTrapFocus(this IJSRuntime jsRuntime, ElementReference dialog, ElementReference initial, bool unasked)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.trapFocus", dialog, initial);
+        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.trapFocus", dialog, initial, unasked);
     }
 
     public static ValueTask BitPdfViewerReleaseFocus(this IJSRuntime jsRuntime)

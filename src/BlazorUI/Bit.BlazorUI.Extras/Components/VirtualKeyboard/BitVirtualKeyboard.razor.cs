@@ -27,6 +27,16 @@ public partial class BitVirtualKeyboard : BitComponentBase
     private BitVirtualKeyboardLayout? _scrambledLayout;
     private string? _scrambledLayoutJson;
 
+    // The built-in layout the keys shown were compiled from, and what with. A built-in layout is built afresh on every
+    // read, so a render that changes neither (every render of the page around the keyboard, a keystroke of an @bind
+    // input among them) keeps the keys as they are, rather than build, serialize and look up the same layout again.
+    private BuiltInLayoutKey? _builtInKey;
+    private BitVirtualKeyboardCompileOptions? _builtInOptions;
+
+    // The language the indicator of the next language was read for, and that indicator.
+    private string? _nextIndicatorOf;
+    private string? _nextIndicator;
+
     // The form an Auto form shows, as the script measures the keyboard's width (Compact until it has).
     private bool _compact = true;
 
@@ -371,14 +381,21 @@ public partial class BitVirtualKeyboard : BitComponentBase
     {
         _purpose = ResolvePurpose();
 
-        var layout = ResolveLayout();
+        var form = EffectiveForm;
+        var customLayout = ResolveCustomLayout(form);
+        BuiltInLayoutKey? builtInKey = customLayout is null ? ResolveBuiltInLayoutKey(form) : null;
 
         var languagesCount = Languages?.Count ?? 0;
         string? nextIndicator = null;
         if (languagesCount > 1)
         {
             var next = Languages![(_languageIndex + 1) % languagesCount];
-            nextIndicator = BitVirtualKeyboardLayouts.Get(next)?.Indicator ?? next.ToUpperInvariant();
+            if (next != _nextIndicatorOf)
+            {
+                _nextIndicatorOf = next;
+                _nextIndicator = BitVirtualKeyboardLayouts.Get(next)?.Indicator ?? next.ToUpperInvariant();
+            }
+            nextIndicator = _nextIndicator;
         }
 
         BitVirtualKeyboardCompileOptions options = new()
@@ -393,6 +410,13 @@ public partial class BitVirtualKeyboard : BitComponentBase
             NumberTarget = IsNumberTarget,
             ScrambleSeed = Scramble ? _scrambleSeed : null,
         };
+
+        if (builtInKey.HasValue && _compiled is not null && builtInKey == _builtInKey && options == _builtInOptions) return;
+
+        var layout = customLayout ?? BuildBuiltInLayout(builtInKey!.Value);
+
+        _builtInKey = builtInKey;
+        _builtInOptions = builtInKey.HasValue ? options : null;
 
         // The compiler caches no scrambled layout, so the one compiled for this seed is kept while nothing it is compiled
         // from changes: a new instance would move the keys' version on and hold the presses back until the script is told.
@@ -419,30 +443,33 @@ public partial class BitVirtualKeyboard : BitComponentBase
         }
     }
 
-    private BitVirtualKeyboardLayout ResolveLayout()
+    // The layout the page gives (Layout, or the one LayoutSelector picks), or null for a built-in one.
+    private BitVirtualKeyboardLayout? ResolveCustomLayout(BitVirtualKeyboardForm form)
     {
         if (Layout is not null) return Layout;
 
-        var form = EffectiveForm;
+        return LayoutSelector?.Invoke(new() { Purpose = _purpose, Culture = EffectiveCulture, Form = form });
+    }
 
-        if (LayoutSelector is not null)
-        {
-            var selected = LayoutSelector(new() { Purpose = _purpose, Culture = EffectiveCulture, Form = form });
-            if (selected is not null) return selected;
-        }
-
-        if (BitVirtualKeyboardLayouts.IsLanguagePurpose(_purpose) is false) return BitVirtualKeyboardLayouts.ForPurpose(_purpose);
+    // Which built-in layout is shown, told without building it: the pad of a purpose, else a layout of an id.
+    private BuiltInLayoutKey ResolveBuiltInLayoutKey(BitVirtualKeyboardForm form)
+    {
+        if (BitVirtualKeyboardLayouts.IsLanguagePurpose(_purpose) is false) return new(_purpose, null);
 
         var suffix = form is BitVirtualKeyboardForm.Compact ? "-compact" : "";
 
-        if (CurrentLanguage is { Length: > 0 } language && BitVirtualKeyboardLayouts.Get(language + suffix) is { } named)
+        if (CurrentLanguage is { Length: > 0 } language && BitVirtualKeyboardLayouts.Has(language + suffix))
         {
-            return named;
+            return new(null, language + suffix);
         }
 
-        return BitVirtualKeyboardLayouts.ForCulture(EffectiveCulture, form)
-               ?? (form is BitVirtualKeyboardForm.Compact ? BitVirtualKeyboardLayouts.EnglishCompact : BitVirtualKeyboardLayouts.English);
+        return new(null, BitVirtualKeyboardLayouts.CultureLayoutId(EffectiveCulture, form) ?? "en" + suffix);
     }
+
+    private static BitVirtualKeyboardLayout BuildBuiltInLayout(BuiltInLayoutKey key) =>
+        key.Purpose is { } purpose ? BitVirtualKeyboardLayouts.ForPurpose(purpose) : BitVirtualKeyboardLayouts.Get(key.Id!)!;
+
+    private readonly record struct BuiltInLayoutKey(BitVirtualKeyboardPurpose? Purpose, string? Id);
 
     private string GetLayerName(BitVirtualKeyboardCompiledLayer layer) => layer.Name ?? GetLayerName(layer.Id);
 

@@ -56,11 +56,28 @@ public static partial class BitVirtualKeyboardLayouts
     {
         ArgumentNullException.ThrowIfNull(culture);
 
+        return CultureLayoutId(culture, form) is { } id ? Get(id) : null;
+    }
+
+
+
+    // Whether Get answers an id with a layout, told without building it.
+    internal static bool Has(string id)
+    {
+        var compact = id.EndsWith(CompactSuffix, StringComparison.OrdinalIgnoreCase);
+        var languageId = compact ? id[..^CompactSuffix.Length] : id;
+
+        return Languages.ContainsKey(languageId) || (compact is false && Pads.ContainsKey(id));
+    }
+
+    // The id of the layout ForCulture answers with, or null, told without building it.
+    internal static string? CultureLayoutId(CultureInfo culture, BitVirtualKeyboardForm form)
+    {
         var suffix = form is BitVirtualKeyboardForm.Compact ? CompactSuffix : "";
 
-        if (culture.Name.Length > 0 && Languages.ContainsKey(culture.Name)) return Get(culture.Name + suffix);
-        if (culture.TwoLetterISOLanguageName == "fr") return Get("fr-t-k0-windows" + suffix);
-        if (Languages.ContainsKey(culture.TwoLetterISOLanguageName)) return Get(culture.TwoLetterISOLanguageName + suffix);
+        if (culture.Name.Length > 0 && Languages.ContainsKey(culture.Name)) return culture.Name + suffix;
+        if (culture.TwoLetterISOLanguageName == "fr") return "fr-t-k0-windows" + suffix;
+        if (Languages.ContainsKey(culture.TwoLetterISOLanguageName)) return culture.TwoLetterISOLanguageName + suffix;
 
         return null;
     }

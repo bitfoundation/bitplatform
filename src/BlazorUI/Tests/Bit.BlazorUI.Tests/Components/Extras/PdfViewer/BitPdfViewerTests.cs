@@ -3203,11 +3203,13 @@ public class BitPdfViewerTests : BunitTestContext
         component.WaitForAssertion(() => Assert.AreEqual(1, component.FindAll(".bit-pdv-password").Count));
 
         // The trap is told which control to start on: its first one is Close, and a
-        // separate focus call before it would also hide the opener from the trap.
+        // separate focus call before it would also hide the opener from the trap. The dialog is one the reader did not
+        // open, so the trap is told so, and keeps the page where it is.
         component.WaitForAssertion(() =>
         {
             var call = Context.InvocationsOf("BitBlazorUI.PdfViewer.trapFocus").Last();
-            Assert.AreEqual(2, call.Arguments.Count);
+            Assert.AreEqual(3, call.Arguments.Count);
+            Assert.AreEqual(true, call.Arguments[2]);
         });
         Assert.AreEqual(0, Context.InvocationsOf("BitBlazorUI.PdfViewer.focus").Count);
     }
