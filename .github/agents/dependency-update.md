@@ -145,8 +145,11 @@ defaults to JDK 25 (`(default)` in the image readme's Java table), which .NET fo
 RC2 on (`LatestSupportedJavaVersion` 25.0.99 in `Xamarin.Android.Common.props.in`). .NET for Android 10 accepts up
 to 21, so a job that builds a .NET 10 Android app stays on `ubuntu-24.04`.
 
-When a held pin's rationale no longer holds — the oldest supported SDK moved, TS 7 was adopted
-repo-wide — say so in the report rather than acting on it.
+Every other package moves to its newest stable release, a patch, a minor or a major alike, and a package on a
+prerelease to its newest prerelease until a stable newer than it is out, then to that stable. A hold stands only on
+evidence: a rule above, or a recorded build or test failure or a known bug's link. Check each one again on every run;
+when its evidence is gone — the oldest supported SDK moved, TS 7 was adopted repo-wide — lift it, move the pin, and say
+so in the report.
 
 ## Finding what is behind
 
@@ -173,8 +176,8 @@ Then per package (`https://api.nuget.org/v3-flatcontainer/<lowercased-id>/index.
 versions ascending):
 
 - latest stable = last entry with no `-`
-- target = latest stable, **except** a package whose newest release is a prerelease with no stable
-  above it, which takes the prerelease, such as the `OpenTelemetry.*` packages on beta and rc.
+- target = latest stable, whatever its major, **except** a package on a prerelease with no stable above it, which
+  takes the newest prerelease until that stable is out, such as the `OpenTelemetry.*` packages on beta and rc.
 
 Run the lookups with `xargs -P 12`; one at a time takes minutes.
 
