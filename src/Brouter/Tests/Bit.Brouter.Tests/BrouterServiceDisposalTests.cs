@@ -62,13 +62,13 @@ public class BrouterServiceDisposalTests
     {
         public TaskCompletionSource<IJSObjectReference> Import { get; } = new();
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
-            => ImportAsync<TValue>(identifier);
+        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            Assert.AreEqual("import", identifier);
+            return (TValue)await Import.Task;
+        }
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
-            => ImportAsync<TValue>(identifier);
-
-        private async ValueTask<TValue> ImportAsync<TValue>(string identifier)
+        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
         {
             Assert.AreEqual("import", identifier);
             return (TValue)await Import.Task;
