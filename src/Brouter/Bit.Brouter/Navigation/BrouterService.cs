@@ -764,15 +764,20 @@ internal sealed class BrouterService : IBrouter, IAsyncDisposable
     {
         var task = _moduleTask;
         _moduleTask = null;
-        if (task is not null)
+        if (task is null) return;
+
+        // If the import itself failed, awaiting it rethrows one of the four expected
+        // interop failures, which SafeJsCallAsync swallows.
+        var disposeModule = SafeJsCallAsync(async () =>
         {
-            // If the import itself failed, awaiting it rethrows one of the four expected
-            // interop failures, which SafeJsCallAsync swallows.
-            await SafeJsCallAsync(async () =>
-            {
-                var module = await task;
-                await module.DisposeAsync();
-            });
-        }
+            var module = await task;
+            await module.DisposeAsync();
+        }).AsTask();
+
+        // An import still in flight disposes its module once it lands, and is never waited for here:
+        // its answer may never come. A BlazorWebView that loads a new page leaves the calls of the page
+        // it left unanswered, and gives the new page its root components only after disposing the old
+        // page's scope, so waiting here would keep the new page on its loading screen.
+        if (task.IsCompleted) await disposeModule;
     }
 }
