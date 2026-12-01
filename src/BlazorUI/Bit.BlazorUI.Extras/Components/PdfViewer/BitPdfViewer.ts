@@ -6,7 +6,9 @@
         private static _canvasScales = new WeakMap<HTMLElement, number>();
         // The controls that opened the currently trapped dialogs, innermost last, so
         // closing one hands focus back to whatever the reader was on when it opened.
-        private static readonly _focusReturn: HTMLElement[] = [];
+        // `ifLost` marks a dialog that left the focus where it was (see trapFocus): its opener only gets the focus
+        // back once the reader went into the dialog on their own (`entered`) and its closing dropped them onto <body>.
+        private static readonly _focusReturn: ({ opener: HTMLElement; ifLost: boolean; entered: boolean } | null)[] = [];
         private static readonly _CAPS: CanvasLineCap[] = ["butt", "round", "square"];
         private static readonly _JOINS: CanvasLineJoin[] = ["miter", "round", "bevel"];
 
@@ -1044,11 +1046,25 @@
 
             // Remember where focus was, so releaseFocus can put it back: a modal that
             // closes leaving focus on <body> drops a keyboard reader out of the viewer.
-            // Focus left where it is is not handed back either.
-            if (takeFocus && opener && opener !== dialog && !dialog.contains(opener)) {
-                PdfViewer._focusReturn.push(opener);
-            } else {
-                PdfViewer._focusReturn.push(null as any);
+            // Focus left where it is is remembered too, but only handed back when the reader went into the dialog
+            // on their own and its closing lost them the focus.
+            // The record of focus left where it is stays inactive until the reader goes into the dialog.
+            const record = opener && opener !== dialog && !dialog.contains(opener)
+                ? { opener, ifLost: !takeFocus, entered: takeFocus }
+                : null;
+            PdfViewer._focusReturn.push(record);
+
+            // A dialog that leaves the focus on another control of the page is not modal to assistive tech until
+            // the reader goes into it: aria-modal would hide the rest of the page, the focused control included,
+            // from a screen reader. Blazor only re-emits an attribute whose value changed, so a render keeps this.
+            if (!takeFocus) {
+                dialog.setAttribute("aria-modal", "false");
+                dialog.addEventListener("focusin", () => {
+                    dialog.setAttribute("aria-modal", "true");
+                    if (record) {
+                        record.entered = true;
+                    }
+                }, { once: true });
             }
 
             const focusables = () => Utils.getFocusables(dialog);
@@ -1112,8 +1128,17 @@
         // The other half of trapFocus: called once the dialog has left the DOM, it
         // returns focus to the control that opened it.
         public static releaseFocus() {
-            const opener = PdfViewer._focusReturn.pop();
-            if (opener && opener.isConnected && opener.focus) {
+            const entry = PdfViewer._focusReturn.pop();
+            if (!entry) {
+                return;
+            }
+            const { opener, ifLost, entered } = entry;
+            if (!entered) {
+                return;
+            }
+            const active = document.activeElement;
+            const lost = !active || active === document.body || active === document.documentElement;
+            if ((!ifLost || lost) && opener.isConnected && opener.focus) {
                 opener.focus();
             }
         }

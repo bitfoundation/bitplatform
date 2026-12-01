@@ -302,7 +302,8 @@ public class BitVirtualKeyboardE2ETests : E2ETestBase
         // A held key repeats once per interval, but never faster than the page handles each keystroke, and every one
         // here re-renders the page through the input's @bind (each slower in WebAssembly, and slower still on a loaded
         // machine), so the repeats are waited for rather than counted within a fixed time.
-        await Page.WaitForFunctionAsync("() => document.getElementById('tgt').value.length <= 22");
+        // Not for long, though: a repeat that slowed to seconds is a regression, not a slow machine.
+        await Page.WaitForFunctionAsync("() => document.getElementById('tgt').value.length <= 22", null, new() { Timeout = 5000 });
         await Page.Mouse.UpAsync();
 
         var length = (await ValueAsync("tgt")).Length;
