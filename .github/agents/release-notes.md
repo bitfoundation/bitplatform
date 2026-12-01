@@ -104,7 +104,8 @@ every prerelease, and the stable release comes once a year, so a list of major m
 project goes through (the maintainer, 2026-12-01).
 
 Compare the package versions of the previous release's tag with develop for the stable release, the previous stable
-one's, and a prerelease's own tag with the previous prerelease's. Never take them from release notes. For bit packages,
+one's, and a prerelease's own tag with the previous prerelease's: a prerelease's notes go on its GitHub release, which
+exists only once its tag does, so that tag is always there to read. Never take them from release notes. For bit packages,
 list only what the NuGet publish workflow really packs, read at both revisions: a package the previous tag's workflow
 packed and develop's no longer does is a removal, as when a library moves into another. The bit packages' own move to
 the new version is one line. Their third-party dependencies get an entry each, with the version they moved from and to,
