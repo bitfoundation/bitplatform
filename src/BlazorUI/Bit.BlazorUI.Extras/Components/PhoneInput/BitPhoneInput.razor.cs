@@ -722,6 +722,10 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             {
                 builder.Append(c);
             }
+            else if (char.IsDigit(c))
+            {
+                builder.Append(ToAsciiDigit(c));
+            }
             else if (keepLeadingPlus && c == '+' && builder.Length == 0)
             {
                 builder.Append(c);
@@ -730,6 +734,35 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
         return builder.ToString();
     }
+
+    // A Persian or Arabic keyboard types its own digits (U+06F0-U+06F9, U+0660-U+0669), and so does a number pasted
+    // from a text written in them: every decimal digit of Unicode (char.IsDigit) is read as the ASCII digit it stands for,
+    // so it is formatted, parsed and composed into the Value like the ASCII one.
+    private static string? ToAsciiDigits(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+
+        StringBuilder? builder = null;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+
+            if (char.IsAsciiDigit(c) is false && char.IsDigit(c))
+            {
+                builder ??= new StringBuilder(text, 0, i, text.Length);
+                builder.Append(ToAsciiDigit(c));
+            }
+            else
+            {
+                builder?.Append(c);
+            }
+        }
+
+        return builder?.ToString() ?? text;
+    }
+
+    private static char ToAsciiDigit(char digit) => (char)('0' + (int)char.GetNumericValue(digit));
 
     // The pattern the local number is currently formatted with, or null when it is left alone.
     private string? CurrentMask => MaskSelector?.Invoke(Country) ?? Mask;
@@ -1992,6 +2025,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     // attribute of the input caps what the user types, not what a pattern inserts around it.
     private string? NormalizeTyped(string? typed)
     {
+        typed = ToAsciiDigits(typed);
+
         var text = Strict ? KeepDigits(typed, keepLeadingPlus: true) : typed;
 
         text = FormatNumber(text);

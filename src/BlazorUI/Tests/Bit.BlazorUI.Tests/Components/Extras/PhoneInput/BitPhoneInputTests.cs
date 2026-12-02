@@ -468,6 +468,87 @@ public class BitPhoneInputTests : BunitTestContext
         Assert.AreEqual("+14155", value);
     }
 
+    // Persian (Extended Arabic-Indic, U+06F0-U+06F9) and Arabic (Arabic-Indic, U+0660-U+0669) digits, as a Persian or
+    // Arabic keyboard types them or a text written in them is pasted, count as the digits they stand for.
+    [TestMethod,
+        DataRow("IR", "\u06F0\u06F9\u06F1\u06F2\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7", "+989121234567"),
+        DataRow("IR", "\u0660\u0669\u0661\u0662\u0661\u0662\u0663\u0664\u0665\u0666\u0667", "+989121234567"),
+        DataRow("IR", "\u06F0\u06F9\u06F1\u06F2 \u06F1\u06F2\u06F3 \u06F4\u06F5\u06F6\u06F7", "+989121234567"),
+        DataRow("IR", "09\u06F1\u06F2\u0661\u0662345\u06F6\u0667", "+989121234567"),
+        DataRow("US", "(\u0664\u0661\u0665) \u0665\u0665\u0665-\u0660\u0661\u0662\u0663", "+14155550123")]
+    public void BitPhoneInputShouldReadPersianAndArabicDigits(string iso2, string typed, string expected)
+    {
+        string? value = null;
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.DefaultCountry, BitCountries.FindByIso2(iso2));
+            parameters.Add(p => p.ValueChanged, v => value = v);
+        });
+
+        component.Find("input.bit-phi-inp").Change(typed);
+
+        Assert.AreEqual(expected, value);
+    }
+
+    [TestMethod]
+    public void BitPhoneInputShouldSwitchTheCountryOfAnInternationalNumberTypedInPersianDigits()
+    {
+        string? value = null;
+        BitCountry? country = null;
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.ValueChanged, v => value = v);
+            parameters.Add(p => p.CountryChanged, c => country = c);
+        });
+
+        component.Find("input.bit-phi-inp").Change("+\u06F4\u06F9 \u06F3\u06F0 \u06F1\u06F2\u06F3\u06F4\u06F5\u06F6");
+
+        Assert.AreEqual("DE", country?.Iso2);
+        Assert.AreEqual("+4930123456", value);
+    }
+
+    [TestMethod]
+    public void BitPhoneInputShouldFormatArabicDigitsTypedWithAMask()
+    {
+        string? value = null;
+        string? number = null;
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Mask, "(###) ###-####");
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.ValueChanged, v => value = v);
+            parameters.Add(p => p.NumberChanged, n => number = n);
+        });
+
+        component.Find("input.bit-phi-inp").Input("\u0664\u0661\u0665\u0665\u0665\u0665\u0660\u0661\u0662\u0663");
+
+        Assert.AreEqual("(415) 555-0123", number);
+        Assert.AreEqual("+14155550123", value);
+    }
+
+    [TestMethod]
+    public void BitPhoneInputWithStrictShouldKeepPersianDigits()
+    {
+        string? value = null;
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Strict, true);
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.ValueChanged, v => value = v);
+        });
+
+        component.Find("input.bit-phi-inp").Input("\u06F4\u06F1a\u06F5b\u06F5");
+
+        Assert.AreEqual("+14155", value);
+    }
+
     [TestMethod]
     public void BitPhoneInputShouldFormatTheNumberWithAMask()
     {
