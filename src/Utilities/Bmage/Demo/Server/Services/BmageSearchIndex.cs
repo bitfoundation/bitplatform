@@ -23,6 +23,17 @@ namespace Bit.Bmage.Demo.Server.Services;
 public static class BmageSearchIndex
 {
     /// <summary>
+    /// The words a byte limit is said in, and what Bmage calls one. "Under 200 KB" is a MaxFileSize on the export
+    /// options; left to themselves, "KB" and "MB" are two-letter words the search drops, and the limit the request
+    /// is about would go unsearched. Declared ahead of the search, which reads it as the class is initialised.
+    /// </summary>
+    private static readonly (string Word, string Means)[] _synonyms =
+    [
+        ("kb", "maxfilesize"), ("kilobyte", "maxfilesize"),
+        ("mb", "maxfilesize"), ("megabyte", "maxfilesize"),
+    ];
+
+    /// <summary>
     /// The words that separate nothing here. Every entry is about images in Bmage, so a query saying so
     /// matches everything and ranks nothing; and the words a problem is reported in ("why does it NOT
     /// WORK", "can I USE") outrank the answer when they are left in. They are dropped when the query says
@@ -35,7 +46,7 @@ public static class BmageSearchIndex
         "bmage", "blazor", "image", "images", "picture", "pictures",
         "not", "use", "using", "can", "will", "wont", "isnt", "doesnt", "instead", "still", "just", "only", "even",
         "work", "works", "working",
-    ], searchAmbientAlone: false);
+    ], synonyms: _synonyms, searchAmbientAlone: false);
 
     /// <summary>The best matches for a query, each with the call that returns it in full - or, when there are none, why, and what to try instead.</summary>
     public static BmageSearchResultDto Search(string? query, int limit)

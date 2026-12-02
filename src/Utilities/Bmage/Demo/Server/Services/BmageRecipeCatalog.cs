@@ -78,7 +78,7 @@ public static class BmageRecipeCatalog
             Id = "upload-optimise",
             Title = "Shrink an upload before it is sent",
             Intent = "Resize and re-encode a photo on the user's device so the server never receives the full-size original.",
-            Keywords = "upload optimise optimize compress shrink reduce smaller photo file size reencode before send httpclient multipart webp jpeg bandwidth maxsize strip metadata",
+            Keywords = "upload optimise optimize compress shrink reduce smaller photo file size reencode before send httpclient multipart webp jpeg bandwidth maxsize maxfilesize byte limit kb mb strip metadata",
             RunsIn = "Browser",
             SeeAlso = "/optimize",
             Code = """
@@ -122,8 +122,11 @@ public static class BmageRecipeCatalog
                 """,
             Notes = "The server has to accept whichever format came back: EncodeWithFallbackAsync reports the one it " +
                     "used on encoded.Format, and the file name above carries the matching extension. Leave metadata on " +
-                    "Remove for uploads - the phone wrote GPS into the original. Use RunBmagePipeline with maxFileSize " +
-                    "or a list of qualities to choose the quality on measured bytes rather than habit."
+                    "Remove for uploads - the phone wrote GPS into the original. MaxSize limits the width and height, not " +
+                    "the bytes: when the upload has a byte limit (\"under 200 KB\"), set MaxFileSize on the same " +
+                    "BmageImageExportOptions and catch BmageImageEncodeException for the image that cannot reach it - the " +
+                    "size-budget recipe shows the search and its MinQuality and MaxFileSizeStrategy. RunBmagePipeline with " +
+                    "maxFileSize only measures that search on a test image, to pick the limits before you ship them."
         },
         new()
         {
@@ -819,7 +822,7 @@ public static class BmageRecipeCatalog
             Id = "size-budget",
             Title = "Hit a file-size budget",
             Intent = "Encode an image so the file is no larger than a given number of bytes, at the best quality that fits.",
-            Keywords = "size budget maxfilesize kb limit bytes quality bisect minquality strategy qualitythendimensions qualityonly dimensionsonly imageencodeexception",
+            Keywords = "size budget maxfilesize kb mb kilobyte megabyte limit bytes shrink compress smaller reduce quality bisect minquality strategy qualitythendimensions qualityonly dimensionsonly imageencodeexception",
             RunsIn = "Anywhere",
             SeeAlso = "/formats",
             Code = """
