@@ -52,10 +52,18 @@ public class BitBlockEditorDragE2ETests : E2ETestBase
     private Task SettledAsync() => Page.WaitForFunctionAsync(@"() => Array.from(document.querySelectorAll('#bke-drg .bit-bke-blk'))
         .every(b => { const t = getComputedStyle(b).translate; return !t || t === 'none' || /^0px( 0px)?$/.test(t); })");
 
+    // Scrolls the editor to the middle of the viewport, so every block of it is on screen. The pointer goes from block to
+    // block by where they are on screen, and the editor finds the block under it the same way (elementFromPoint): a block
+    // measured below the bottom of the viewport has nothing under the pointer that reaches it. Where the page stands
+    // otherwise depends on how the hover or the click before scrolled to its block, which leaves the editor's lower blocks
+    // past the bottom of the viewport in some runs.
+    private Task CenterEditorAsync() => Editor.EvaluateAsync("e => e.scrollIntoView({ block: 'center' })");
+
     // Presses the grip of a block and moves the pointer a little, which picks the block up.
     private async Task PickUpAsync(string text)
     {
         await SettledAsync();
+        await CenterEditorAsync();
         await Block(text).HoverAsync(new() { Position = new() { X = 20, Y = 4 } });
         var grip = Block(text).Locator("> .bit-bke-hdl");
         var box = (await grip.BoundingBoxAsync())!;
@@ -180,6 +188,7 @@ public class BitBlockEditorDragE2ETests : E2ETestBase
         await Host("Title").ClickAsync();
         await Expect(Selected).ToHaveCountAsync(0);
         await SettledAsync();
+        await CenterEditorAsync();
 
         var from = (await Host("Title").BoundingBoxAsync())!;
         var to = (await Host("two").BoundingBoxAsync())!;
