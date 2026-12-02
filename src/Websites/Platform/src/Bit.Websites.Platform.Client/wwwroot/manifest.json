@@ -35,12 +35,8 @@
             "url": "/demos"
         },
         {
-            "name": "bit Templates",
-            "url": "/templates"
-        },
-        {
-            "name": "bit Besql",
-            "url": "/besql"
+            "name": "Products",
+            "url": "/products"
         }
     ]
 }

@@ -15,6 +15,7 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// disabled and read-only contracts, Escape inside a modal, reduced motion and the lifecycle.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitCircularTimePickerE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/circular-time-picker";
@@ -45,6 +46,16 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
 
     private static ILocator Action(ILocator callout, string text) => callout.Locator(".bit-ctp-abn", new() { HasTextString = text });
 
+    // Picks a number and waits for the dial to move on to the view after it. The numbers of the next view stand where the
+    // ones of this view stood, and several are in both (the hour 20 and the minute 20): a number clicked before that
+    // render arrives is found on the face being left, and the click lands where it stood on the new one - the 20th hour
+    // sits where the 40th minute does, so the minute picked is 40.
+    private static async Task PickAndMoveOnAsync(ILocator callout, string number, ILocator nextView)
+    {
+        await Number(callout, number).ClickAsync();
+        await Expect(nextView).ToHaveAttributeAsync("aria-pressed", "true");
+    }
+
     private async Task<ILocator> CalloutOfAsync(string scope)
     {
         var field = Field(scope);
@@ -59,11 +70,20 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
         return callout;
     }
 
+    // Opens the picker with a click on its field and waits for the focus the opening hands over, which arrives a round
+    // trip after the callout shows: a key pressed before it lands is answered by the field instead (WebKit gets there
+    // first often enough). The focus goes to the dial, or stays on the field where it is editable (AllowTextInput).
     private async Task<ILocator> OpenCalloutAsync(string scope)
     {
-        await Field(scope).ClickAsync();
+        var field = Field(scope);
+        await field.ClickAsync();
 
-        return await CalloutOfAsync(scope);
+        var callout = await CalloutOfAsync(scope);
+
+        var editable = await field.EvaluateAsync<bool>("el => el.classList.contains('bit-ctp-ein')");
+        await Expect(editable ? field : Dial(callout)).ToBeFocusedAsync();
+
+        return callout;
     }
 
     // The callout fades and slides in; its box is read once that entry has run out. A transition a render replaces
@@ -133,10 +153,10 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
         await Expect(Page.Locator("#lifecycle .bit-ctp-lbl")).ToHaveTextAsync("Relabelled");
 
         await Page.ClickAsync("#btn-twelve");
-        await Expect(Field("lifecycle")).ToHaveValueAsync("03:20 PM");
+        await Expect(Field("lifecycle")).ToHaveValueAsync(TwelveHour("03:20 PM"));
 
         await Page.ClickAsync("#btn-seconds");
-        await Expect(Field("lifecycle")).ToHaveValueAsync("03:20:10 PM");
+        await Expect(Field("lifecycle")).ToHaveValueAsync(TwelveHour("03:20:10 PM"));
 
         var callout = await OpenCalloutAsync("lifecycle");
         await Expect(SecondButton(callout)).ToHaveTextAsync("10");
@@ -156,7 +176,7 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
         await Expect(Page.Locator($"[id='{calloutId}']")).ToHaveCountAsync(0);
 
         await Page.ClickAsync("#btn-toggle-mounted");
-        var callout = await OpenCalloutAsync("lifecycle");
+        await OpenCalloutAsync("lifecycle");
         await Page.Keyboard.PressAsync("ArrowUp");
         await Expect(Out("lifecycle-value")).ToHaveTextAsync("16:20:10");
 
@@ -222,6 +242,7 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
 
         await HourButton(callout).ClickAsync();
         await Expect(HourButton(callout)).ToHaveAttributeAsync("aria-pressed", "true");
+        // The hand of 15 comes to rest right across the 03 of the inner ring, and lets the press through to it.
         await Number(callout, "03").ClickAsync();
         await Expect(Out("basic-value")).ToHaveTextAsync("03:45:00");
 
@@ -313,9 +334,7 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
         await root.DispatchEventAsync("click");
         await Expect(Out("disabled-click-count")).ToHaveTextAsync("1");
 
-        var callout = await OpenCalloutAsync("disabled");
-        // The dial takes the focus through a round trip; the key waits for it.
-        await Expect(callout.Locator(":focus")).ToHaveCountAsync(1);
+        await OpenCalloutAsync("disabled");
         await Page.Keyboard.PressAsync("ArrowUp");
         await Expect(Out("disabled-value")).ToHaveTextAsync("11:10:00");
     }
@@ -577,8 +596,8 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
         await OpenAsync(Url);
 
         var callout = await OpenCalloutAsync("seconds-field");
-        await Number(callout, "08").ClickAsync();
-        await Number(callout, "15").ClickAsync();
+        await PickAndMoveOnAsync(callout, "08", MinuteButton(callout));
+        await PickAndMoveOnAsync(callout, "15", SecondButton(callout));
         await Number(callout, "30").ClickAsync();
         await Expect(Out("seconds-field-value")).ToHaveTextAsync("08:15:30");
 
@@ -864,7 +883,7 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
         await OpenAsync(Url);
 
         var callout = await OpenCalloutAsync("autoclose");
-        await Number(callout, "16").ClickAsync();
+        await PickAndMoveOnAsync(callout, "16", MinuteButton(callout));
         await Expect(callout).ToBeVisibleAsync();
         await Number(callout, "20").ClickAsync();
 
@@ -880,7 +899,7 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
         await OpenAsync(Url);
 
         var callout = await OpenCalloutAsync("autoclose-delay");
-        await Number(callout, "16").ClickAsync();
+        await PickAndMoveOnAsync(callout, "16", MinuteButton(callout));
         await Number(callout, "20").ClickAsync();
         await Expect(Out("autoclose-delay-value")).ToHaveTextAsync("16:20:00");
 
@@ -1388,7 +1407,7 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
         await Expect(callout).ToBeVisibleAsync();
 
         await Page.Keyboard.PressAsync("Escape");
-        await Expect(Field("keyboard")).ToHaveValueAsync("03:59:00 AM");
+        await Expect(Field("keyboard")).ToHaveValueAsync(TwelveHour("03:59:00 AM"));
     }
 
     [TestMethod]

@@ -40,7 +40,7 @@ public static class SiteInfo
         "GS1 DataBar, from the camera or from still images, with no barcode SDK and no JavaScript scanner " +
         "library. This site is itself a Blazor WebAssembly app built on it.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["qr", "torch", "region", "image", "options"];
@@ -92,8 +92,8 @@ public static class DocsCatalog
         new("Introduction",
         [
             new("/getting-started", "Getting started",
-                "Install the package, add the namespace and put a working scanner on a WebAssembly page - there is nothing to register.",
-                "install setup nuget package quick start using namespace rendermode InteractiveWebAssembly first scanner pipeline how it works",
+                "Install the package, add the namespace and put a working scanner on any interactive page - WebAssembly, Server, Auto or Hybrid; there is nothing to register.",
+                "install setup nuget package quick start using namespace rendermode InteractiveWebAssembly InteractiveServer InteractiveAuto blazor server hybrid maui webview android ios windows camera permission first scanner pipeline how it works lazy load lazyassemblyloader blazorwebassemblylazyload aot",
                 typeof(GettingStarted)),
             new("/samples", "Sample barcodes",
                 "One scannable example of every supported symbology, drawn as SVG and decoded in place without a camera.",
@@ -112,11 +112,11 @@ public static class DocsCatalog
                 typeof(Lifecycle)),
             new("/camera", "Camera, torch & zoom",
                 "Enumerate the cameras, switch between them, turn the torch and the zoom on where the hardware offers them, and capture a full resolution frame.",
-                "camera device DeviceId switch GetCamerasAsync SwitchCameraAsync OnCameraChanged BbCameraInfo torch flashlight SetTorchAsync zoom SetZoomAsync facing front rear mirrored ScanCurrentFrameAsync capture full frame",
+                "camera device DeviceId switch GetCamerasAsync SwitchCameraAsync OnCameraChanged BbScannerCameraInfo torch flashlight SetTorchAsync zoom SetZoomAsync facing front rear mirrored ScanCurrentFrameAsync capture full frame",
                 typeof(Camera)),
             new("/region", "Scan region",
-                "Aim the decoder at part of the frame with a normalized BbScanRegion; corner points still come back in frame pixels.",
-                "region BbScanRegion CenteredSquare KeepSquare ForFrame crop aim mask corners bounding box normalized",
+                "Aim the decoder at part of the frame with a normalized BbScannerScanRegion; corner points still come back in frame pixels.",
+                "region BbScannerScanRegion CenteredSquare KeepSquare ForFrame crop aim mask corners bounding box normalized",
                 typeof(Region)),
             new("/image", "Image & file scanning",
                 "Scan a picked or dropped photo, an InputFile upload with ScanImageAsync, or pixels the application already has with DecodeImage and DecodeAllInImage.",
@@ -135,11 +135,11 @@ public static class DocsCatalog
                 typeof(Customize)),
             new("/errors", "Errors & permissions",
                 "Permission denied, no camera, camera in use, an image refused: every failure classified as a BbScannerErrorKind, with how to handle it, and the permission checked before asking.",
-                "errors permissions denied NotSupported NoCamera CameraUnavailable ConstraintsUnsatisfied InvalidImage BbScannerException OnError GetCameraPermissionAsync BbCameraPermission https secure context iframe",
+                "errors permissions denied NotSupported NoCamera CameraUnavailable ConstraintsUnsatisfied InvalidImage BbScannerException OnError GetCameraPermissionAsync BbScannerCameraPermission https secure context iframe webview",
                 typeof(Errors)),
             new("/api", "API reference",
                 "Every parameter, event, method and property of BbScanner, its result, option, region, camera and diagnostics types, its enums and the headless decoder.",
-                "api reference parameters events methods properties BbBarcodeResult BbBarcodeResultMetadata BbScannerOptions BbScanRegion BbCameraInfo BbScanDiagnostics BbScannerTexts BbBarcodeDecoder enums IBbRowDecoder IBbMatrixDecoder headless",
+                "api reference parameters events methods properties BbScannerBarcodeResult BbScannerBarcodeResultMetadata BbScannerOptions BbScannerScanRegion BbScannerCameraInfo BbScannerScanDiagnostics BbScannerTexts BbScannerBarcodeDecoder enums IBbScannerRowDecoder IBbScannerMatrixDecoder headless",
                 typeof(Api)),
         ]),
         new("Tooling",

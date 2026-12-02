@@ -200,24 +200,24 @@ public partial class _BitMenuButtonOptionDemo
 </BitMenuButton>
 
 
-<BitMenuButton Text=""DefaultIsToggled"" TItem=""BitMenuButtonOption"" Split Toggle DefaultIsToggled=""true"">
+<BitMenuButton Text=""DefaultToggled"" TItem=""BitMenuButtonOption"" Split Toggle DefaultToggled=""true"">
     <BitMenuButtonOption Text=""Option A"" Key=""A"" />
     <BitMenuButtonOption Text=""Option B"" Key=""B"" IsDisabled />
     <BitMenuButtonOption Text=""Option C"" Key=""C"" />
 </BitMenuButton>
 
 
-<BitMenuButton Text=""Fill"" TItem=""BitMenuButtonOption"" Split Toggle Variant=""BitVariant.Fill"" DefaultIsToggled=""true"">
+<BitMenuButton Text=""Fill"" TItem=""BitMenuButtonOption"" Split Toggle Variant=""BitVariant.Fill"" DefaultToggled=""true"">
     <BitMenuButtonOption Text=""Option A"" Key=""A"" />
     <BitMenuButtonOption Text=""Option B"" Key=""B"" IsDisabled />
     <BitMenuButtonOption Text=""Option C"" Key=""C"" />
 </BitMenuButton>
-<BitMenuButton Text=""Outline"" TItem=""BitMenuButtonOption"" Split Toggle Variant=""BitVariant.Outline"" DefaultIsToggled=""true"">
+<BitMenuButton Text=""Outline"" TItem=""BitMenuButtonOption"" Split Toggle Variant=""BitVariant.Outline"" DefaultToggled=""true"">
     <BitMenuButtonOption Text=""Option A"" Key=""A"" />
     <BitMenuButtonOption Text=""Option B"" Key=""B"" IsDisabled />
     <BitMenuButtonOption Text=""Option C"" Key=""C"" />
 </BitMenuButton>
-<BitMenuButton Text=""Text"" TItem=""BitMenuButtonOption"" Split Toggle Variant=""BitVariant.Text"" DefaultIsToggled=""true"">
+<BitMenuButton Text=""Text"" TItem=""BitMenuButtonOption"" Split Toggle Variant=""BitVariant.Text"" DefaultToggled=""true"">
     <BitMenuButtonOption Text=""Option A"" Key=""A"" />
     <BitMenuButtonOption Text=""Option B"" Key=""B"" IsDisabled />
     <BitMenuButtonOption Text=""Option C"" Key=""C"" />
@@ -240,12 +240,12 @@ public partial class _BitMenuButtonOptionDemo
 </BitMenuButton>
 
 
-<BitMenuButton Text=""Two-way"" TItem=""BitMenuButtonOption"" Split Toggle @bind-IsToggled=""optionIsToggled"">
+<BitMenuButton Text=""Two-way"" TItem=""BitMenuButtonOption"" Split Toggle @bind-Toggled=""optionToggled"">
     <BitMenuButtonOption Text=""Option A"" Key=""A"" />
     <BitMenuButtonOption Text=""Option B"" Key=""B"" IsDisabled />
     <BitMenuButtonOption Text=""Option C"" Key=""C"" />
 </BitMenuButton>
-<BitCheckbox Label=""IsToggled"" @bind-Value=""optionIsToggled"" />
+<BitCheckbox Label=""Toggled"" @bind-Value=""optionToggled"" />
 
 
 <BitMenuButton Text=""OnToggleChange"" TItem=""BitMenuButtonOption"" Split Toggle OnToggleChange=""v => optionToggledValue = v"">
@@ -514,12 +514,12 @@ protected override void OnAfterRender(bool firstRender)
     <BitMenuButtonOption Text=""Option C"" Key=""C"" IconName=""@BitIconName.Emoji2"" />
 </BitMenuButton>
 
-<BitMenuButton Text=""Loading"" IsLoading=""optionIsLoading"" TItem=""BitMenuButtonOption"">
+<BitMenuButton Text=""Loading"" Loading=""optionLoading"" TItem=""BitMenuButtonOption"">
     <BitMenuButtonOption Text=""Option A"" Key=""A"" IconName=""@BitIconName.Emoji"" />
     <BitMenuButtonOption Text=""Option B"" Key=""B"" IconName=""@BitIconName.Emoji"" IsDisabled />
     <BitMenuButtonOption Text=""Option C"" Key=""C"" IconName=""@BitIconName.Emoji2"" />
 </BitMenuButton>
-<BitCheckbox Label=""IsLoading"" @bind-Value=""optionIsLoading"" />
+<BitCheckbox Label=""Loading"" @bind-Value=""optionLoading"" />
 
 <BitMenuButton Split Text=""Upload"" IconName=""@BitIconName.Upload"" AutoLoading
                OnClick=""(BitMenuButtonOption _) => HandleOnSaveClick()"" TItem=""BitMenuButtonOption"">
@@ -534,7 +534,7 @@ protected override void OnAfterRender(bool firstRender)
 </BitMenuButton>";
 
     private readonly string example15CsharpCode = @"
-private bool optionIsLoading;
+private bool optionLoading;
 
 private async Task HandleOnSaveClick() => await Task.Delay(2000);
 
@@ -652,6 +652,72 @@ private readonly BitMenuButtonParams[] menuButtonParams =
 ];";
 
     private readonly string example20RazorCode = @"
+<BitMenuButton Text=""Share"" IconName=""@BitIconName.Share"" Responsive TItem=""BitMenuButtonOption"">
+    <BitMenuButtonOption Text=""Copy link"" Key=""copy"" IconName=""@BitIconName.Link"" />
+    <BitMenuButtonOption Text=""Email"" Key=""email"" IconName=""@BitIconName.Mail"" />
+    <BitMenuButtonOption Text=""Download"" Key=""download"" IconName=""@BitIconName.Download"" />
+    <BitMenuButtonOption IsSeparator />
+    <BitMenuButtonOption Text=""Report"" Key=""report"" IconName=""@BitIconName.Flag"" />
+</BitMenuButton>
+
+<BitMenuButton Text=""Share"" Responsive Split TItem=""BitMenuButtonOption"">
+    <BitMenuButtonOption Text=""Copy link"" Key=""copy"" IconName=""@BitIconName.Link"" />
+    <BitMenuButtonOption Text=""Email"" Key=""email"" IconName=""@BitIconName.Mail"" />
+    <BitMenuButtonOption Text=""Download"" Key=""download"" IconName=""@BitIconName.Download"" />
+    <BitMenuButtonOption IsSeparator />
+    <BitMenuButtonOption Text=""Report"" Key=""report"" IconName=""@BitIconName.Flag"" />
+</BitMenuButton>";
+
+    private readonly string example21RazorCode = @"
+<div class=""context-area"" tabindex=""0""
+     @oncontextmenu=""e => contextMenuButton.OpenAt(e)"" @oncontextmenu:preventDefault>
+    Right-click here
+</div>
+<BitMenuButton @ref=""contextMenuButton"" NoOverlay Text=""Edit"" TItem=""BitMenuButtonOption""
+               OnClick=""(BitMenuButtonOption? item) => contextClickedOption = item?.Text ?? contextClickedOption"">
+    <BitMenuButtonOption Text=""Cut"" Key=""cut"" IconName=""@BitIconName.Cut"" />
+    <BitMenuButtonOption Text=""Copy"" Key=""copy"" IconName=""@BitIconName.Copy"" />
+    <BitMenuButtonOption Text=""Paste"" Key=""paste"" IconName=""@BitIconName.Paste"" />
+    <BitMenuButtonOption IsSeparator />
+    <BitMenuButtonOption Text=""Delete"" Key=""delete"" IconName=""@BitIconName.Delete"" />
+</BitMenuButton>
+
+<div>Clicked item: <b>@contextClickedOption</b></div>";
+
+    private readonly string example21CsharpCode = @"
+private string? contextClickedOption;
+private BitMenuButton<BitMenuButtonOption> contextMenuButton = default!;";
+
+    private readonly string example22RazorCode = @"
+<BitMenuButton Text=""Components"" TItem=""BitMenuButtonOption"" Variant=""BitVariant.Text"" OpenOnHover>
+    <BitMenuButtonOption Text=""MenuButton"" Key=""menubutton"" IconName=""@BitIconName.ContextMenu""
+                         Description=""A button that opens a menu of actions or links""
+                         Href=""/components/menubutton"" Match=""BitNavMatch.Exact"" />
+    <BitMenuButtonOption Text=""DropMenu"" Key=""dropmenu"" IconName=""@BitIconName.Dropdown""
+                         Description=""A button that opens any content""
+                         Href=""/components/dropmenu"" Match=""BitNavMatch.Exact"" />
+    <BitMenuButtonOption Text=""Navs"" Key=""navs"" IconName=""@BitIconName.Nav2DMapView"" Description=""The ways around an app"">
+        <BitMenuButtonOption Text=""Nav"" Key=""nav"" Description=""A tree of links"" Href=""/components/nav"" Match=""BitNavMatch.Exact"" />
+        <BitMenuButtonOption Text=""NavBar"" Key=""navbar"" Description=""A bar of links"" Href=""/components/navbar"" Match=""BitNavMatch.Exact"" />
+        <BitMenuButtonOption Text=""Breadcrumb"" Key=""breadcrumb"" Description=""The path to the current page"" Href=""/components/breadcrumb"" Match=""BitNavMatch.Exact"" />
+    </BitMenuButtonOption>
+</BitMenuButton>
+<BitMenuButton Text=""With delays"" TItem=""BitMenuButtonOption"" Variant=""BitVariant.Text"" OpenOnHover
+               HoverOpenDelay=""400"" HoverCloseDelay=""600"">
+    <BitMenuButtonOption Text=""MenuButton"" Key=""menubutton"" IconName=""@BitIconName.ContextMenu""
+                         Description=""A button that opens a menu of actions or links""
+                         Href=""/components/menubutton"" Match=""BitNavMatch.Exact"" />
+    <BitMenuButtonOption Text=""DropMenu"" Key=""dropmenu"" IconName=""@BitIconName.Dropdown""
+                         Description=""A button that opens any content""
+                         Href=""/components/dropmenu"" Match=""BitNavMatch.Exact"" />
+    <BitMenuButtonOption Text=""Navs"" Key=""navs"" IconName=""@BitIconName.Nav2DMapView"" Description=""The ways around an app"">
+        <BitMenuButtonOption Text=""Nav"" Key=""nav"" Description=""A tree of links"" Href=""/components/nav"" Match=""BitNavMatch.Exact"" />
+        <BitMenuButtonOption Text=""NavBar"" Key=""navbar"" Description=""A bar of links"" Href=""/components/navbar"" Match=""BitNavMatch.Exact"" />
+        <BitMenuButtonOption Text=""Breadcrumb"" Key=""breadcrumb"" Description=""The path to the current page"" Href=""/components/breadcrumb"" Match=""BitNavMatch.Exact"" />
+    </BitMenuButtonOption>
+</BitMenuButton>";
+
+    private readonly string example23RazorCode = @"
 <BitMenuButton Text=""Primary"" TItem=""BitMenuButtonOption"" Variant=""BitVariant.Fill"" Color=""BitColor.Primary"">
     <BitMenuButtonOption Text=""Option A"" Key=""A"" />
     <BitMenuButtonOption Text=""Option B"" Key=""B"" IsDisabled />
@@ -1811,7 +1877,7 @@ private readonly BitMenuButtonParams[] menuButtonParams =
     <BitMenuButtonOption Text=""Option C"" Key=""C"" />
 </BitMenuButton>";
 
-    private readonly string example21RazorCode = @"
+    private readonly string example24RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
 <BitMenuButton Text=""Actions"" 
@@ -1878,7 +1944,7 @@ private readonly BitMenuButtonParams[] menuButtonParams =
     <BitMenuButtonOption Text=""Delete"" Icon=""@BitIconInfo.Fa(""solid trash"")"" />
 </BitMenuButton>";
 
-    private readonly string example22RazorCode = @"
+    private readonly string example25RazorCode = @"
 <BitMenuButton Text=""Small"" TItem=""BitMenuButtonOption"" Variant=""BitVariant.Fill"" Size=""BitSize.Small"">
     <BitMenuButtonOption Text=""Option A"" Key=""A"" />
     <BitMenuButtonOption Text=""Option B"" Key=""B"" IsDisabled />
@@ -1927,7 +1993,7 @@ private readonly BitMenuButtonParams[] menuButtonParams =
     <BitMenuButtonOption Text=""Option C"" Key=""C"" />
 </BitMenuButton>";
 
-    private readonly string example23RazorCode = @"
+    private readonly string example26RazorCode = @"
 <style>
     .custom-class {
         margin-inline: 1rem;
@@ -2053,7 +2119,7 @@ private readonly BitMenuButtonParams[] menuButtonParams =
     <BitMenuButtonOption Text=""Delete"" Key=""delete"" IconName=""@BitIconName.Delete"" Style=""--bit-MenuButton-item-color: var(--bit-clr-err);"" />
 </BitMenuButton>";
 
-    private readonly string example24RazorCode = @"
+    private readonly string example27RazorCode = @"
 <BitMenuButton Text=""گزینه ها"" Dir=""BitDir.Rtl"" TItem=""BitMenuButtonOption"" IconName=""@BitIconName.Edit"">
     <BitMenuButtonOption Text=""گزینه الف"" Key=""A"" IconName=""@BitIconName.Emoji"" />
     <BitMenuButtonOption Text=""گزینه ب"" Key=""B"" IconName=""@BitIconName.Emoji"" />

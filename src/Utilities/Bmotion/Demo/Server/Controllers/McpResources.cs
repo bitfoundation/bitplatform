@@ -66,7 +66,7 @@ public static class McpResources
     }
 
     [McpServerResource(UriTemplate = "bmotion://api/{typeName}", Name = "Type reference", MimeType = "text/markdown")]
-    [Description("The full reference of one Bit.Bmotion type, e.g. bmotion://api/BmSpring.")]
+    [Description("The full reference of one Bit.Bmotion type, e.g. bmotion://api/BmotionSpring.")]
     public static string ApiType(string typeName)
     {
         var details = BmotionApiCatalog.GetTypeDetails(typeName);
@@ -100,7 +100,7 @@ public static class McpResources
     }
 
     [McpServerResource(UriTemplate = "bmotion://properties", Name = "Animatable properties", MimeType = "text/markdown")]
-    [Description("Every property Bit.Bmotion can animate, and whether it survives on Blazor Server.")]
+    [Description("Every property Bit.Bmotion can animate, how the browser plays it, and whether it survives on Blazor Server.")]
     public static async Task<string> Properties()
     {
         var properties = await BmotionPropertyCatalog.GetAsync();
@@ -108,12 +108,13 @@ public static class McpResources
         var builder = new StringBuilder();
 
         builder.AppendLine("# Animatable properties").AppendLine();
-        builder.AppendLine("| Property | Category | CSS | Compositor | On Blazor Server |");
-        builder.AppendLine("|---|---|---|---|---|");
+        builder.AppendLine("| Property | Category | CSS | Browser plays it as | Compositor | On Blazor Server |");
+        builder.AppendLine("|---|---|---|---|---|---|");
 
         foreach (var property in properties)
         {
             builder.AppendLine($"| `{property.Name}` | {property.Category} | `{property.Css}` | " +
+                               $"{property.BrowserPlayback?.ToLowerInvariant() ?? "- (frame loop only)"} | " +
                                $"{(property.CompositorEligible ? "yes" : "no")} | {property.OnBlazorServer} |");
         }
 
@@ -121,20 +122,20 @@ public static class McpResources
     }
 
     [McpServerResource(UriTemplate = "bmotion://easings", Name = "Easing presets", MimeType = "text/markdown")]
-    [Description("Every BmEase preset with its curve sampled from the library's own easing implementation.")]
+    [Description("Every BmotionEase preset with its curve sampled from the library's own easing implementation.")]
     public static async Task<string> Easings()
     {
         var easings = await BmotionEasingCatalog.GetAsync();
 
         var builder = new StringBuilder();
 
-        builder.AppendLine("# BmEase presets").AppendLine();
+        builder.AppendLine("# BmotionEase presets").AppendLine();
         builder.AppendLine("| Preset | Family | Curve | Overshoots |");
         builder.AppendLine("|---|---|---|---|");
 
         foreach (var easing in easings)
         {
-            builder.AppendLine($"| `BmEase.{easing.Name}` | {easing.Family} | `{easing.Sparkline}` | " +
+            builder.AppendLine($"| `BmotionEase.{easing.Name}` | {easing.Family} | `{easing.Sparkline}` | " +
                                $"{(easing.Overshoots ? "yes" : "no")} |");
         }
 

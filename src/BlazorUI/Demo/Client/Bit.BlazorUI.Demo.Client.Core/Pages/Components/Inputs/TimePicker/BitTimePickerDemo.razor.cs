@@ -6,13 +6,6 @@ public partial class BitTimePickerDemo
     [
         new()
         {
-            Name = "AllowTextInput",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "Whether the TimePicker allows input a time string directly or not.",
-        },
-        new()
-        {
             Name = "AllowedHours",
             Type = "Func<int, bool>?",
             DefaultValue = "null",
@@ -31,6 +24,13 @@ public partial class BitTimePickerDemo
             Type = "Func<int, bool>?",
             DefaultValue = "null",
             Description = "The seconds that can be selected, on top of what MinTime and MaxTime already allow. The predicate receives a second of the minute (0-59); the spin buttons skip over the seconds it rejects, a typed one snaps to the nearest it accepts, and a time entered as text that lands on one fails validation.",
+        },
+        new()
+        {
+            Name = "AllowTextInput",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether the TimePicker allows input a time string directly or not.",
         },
         new()
         {
@@ -271,13 +271,6 @@ public partial class BitTimePickerDemo
         },
         new()
         {
-            Name = "DisallowedTimeErrorMessage",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "The custom validation error message for a time entered as text that AllowedHours, AllowedMinutes or AllowedSeconds rejects.",
-        },
-        new()
-        {
             Name = "DisableFuture",
             Type = "bool",
             DefaultValue = "false",
@@ -289,6 +282,13 @@ public partial class BitTimePickerDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Disables every time of day before the current time, exactly as a MinTime of now would. When both are set, the later of the two bounds wins.",
+        },
+        new()
+        {
+            Name = "DisallowedTimeErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The custom validation error message for a time entered as text that AllowedHours, AllowedMinutes or AllowedSeconds rejects.",
         },
         new()
         {
@@ -308,10 +308,17 @@ public partial class BitTimePickerDemo
         },
         new()
         {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection that has no text of its own: an ErrorMessageTemplate, which is free to render anything at all, or the forced Invalid state. It is announced through the live region the moment the rejection shows up - in place of the default \"Invalid input\" for a template, and only when it is set for the forced state - and the input references it through aria-describedby, so the same reason is read out on every later focus too. A plain ErrorMessage is its own text and never uses it. Give it the reason the template shows, in the language of the page: a template switching to another reason is only announced again when this text switches along with it. Cascaded through BitParams it reaches every TimePicker under it, so set it there only as a generic replacement for \"Invalid input\".",
+        },
+        new()
+        {
             Name = "ErrorMessageTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "The custom content of the error message, which replaces the plain ErrorMessage text and marks the picker invalid in the same way.",
+            Description = "The custom content of the error message, which replaces the plain ErrorMessage text and marks the picker invalid in the same way. It replaces the message for a screen reader as well: a template is free to render anything at all, so the live region announces ErrorMessageAriaLabel for it, or a bare \"Invalid input\" when that is not set.",
         },
         new()
         {
@@ -448,7 +455,7 @@ public partial class BitTimePickerDemo
             Name = "Invalid",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Marks the TimePicker as invalid without an EditContext having said so, giving it the same look and the same aria-invalid attribute an invalid bound value does. Setting ErrorMessage implies it.",
+            Description = "Marks the TimePicker as invalid without an EditContext having said so, giving it the same look and the same aria-invalid attribute an invalid bound value does. Setting ErrorMessage implies it. It says nothing more to a screen reader unless ErrorMessageAriaLabel gives it a reason to announce.",
         },
         new()
         {
@@ -668,21 +675,19 @@ public partial class BitTimePickerDemo
         },
         new()
         {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field (the InvalidErrorMessage, OutOfRangeErrorMessage or DisallowedTimeErrorMessage of a typed time among them) under the picker, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside it. The input references them through aria-describedby, so they are read out when it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set."
+        },
+        new()
+        {
             Name = "Size",
             Type = "BitSize?",
             DefaultValue = "null",
             Description = "The size of the TimePicker, which scales the input, the label, the time inputs and the spin buttons. An explicit value wins over the --bit-TimePicker-* size variables (height, font size, icon size, label and description font sizes, cell size, and the cell, separator, spin, meridiem and action font sizes); left unset, the TimePicker is medium unless they say otherwise.",
             LinkType = LinkType.Link,
             Href = "#size-enum",
-        },
-        new()
-        {
-            Name = "Styles",
-            Type = "BitTimePickerClassStyles",
-            DefaultValue = "null",
-            Description = "Custom CSS styles for different parts of the TimePicker.",
-            Href = "#timepicker-class-styles",
-            LinkType = LinkType.Link
         },
         new()
         {
@@ -697,6 +702,15 @@ public partial class BitTimePickerDemo
             Type = "TimeSpan?",
             DefaultValue = "null",
             Description = "The time an empty TimePicker starts from, instead of midnight. It is not a value: the picker stays empty until something is picked, but the first change made to it lands around the given time.",
+        },
+        new()
+        {
+            Name = "Styles",
+            Type = "BitTimePickerClassStyles",
+            DefaultValue = "null",
+            Description = "Custom CSS styles for different parts of the TimePicker.",
+            Href = "#timepicker-class-styles",
+            LinkType = LinkType.Link
         },
         new()
         {

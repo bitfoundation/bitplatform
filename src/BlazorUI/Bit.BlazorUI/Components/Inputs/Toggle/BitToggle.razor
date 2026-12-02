@@ -71,7 +71,7 @@
                 aria-readonly="@(ReadOnly ? "true" : null)"
                 aria-required="@(Required ? "true" : null)"
                 aria-labelledby="@(_labelledById.HasValue() ? _labelledById : null)"
-                aria-describedby="@(_describedById.HasValue() ? _describedById : null)"
+                aria-describedby="@DescribedBy"
                 aria-invalid="@(IsInvalid ? "true" : null)"
                 aria-disabled="@(Disabled || IsLoading ? "true" : null)">
 
@@ -109,6 +109,20 @@
             }
         </button>
 
+        @if (IsCard)
+        {
+            @* The hit area of a card: a label of the switch laid over the whole card, under everything in it, so a click
+               anywhere on the card that nothing in it answers itself - the description and the error line included - is
+               handed to the switch the way a click on the label is. It carries no text, so it adds nothing to the name
+               the switch takes from aria-labelledby, and it is hidden from assistive technologies, which already reach
+               the switch itself. Its empty title keeps the Title of the row it sits in from popping up wherever the
+               hit area lies - over the description, the error line and the links inside them - so the tooltip answers
+               the label, the switch and the state text alone, as it does on the bare toggle. It follows the switch, so
+               its focus ring - drawn around the card instead of around the track - is styled through a sibling
+               selector. *@
+            <label for="@_buttonId" title="" aria-hidden="true" class="bit-tgl-hit"></label>
+        }
+
         @if (_stateText.HasValue())
         {
             <label id="@_stateTextId" style="@Styles?.Text" class="bit-tgl-stx @Classes?.Text" for="@_buttonId">
@@ -121,8 +135,10 @@
        thing to read under the switch, while the description only says what the switch is for. It is written
        before the description here as well, so that the markup order, the order the two lines are painted in
        and the order they are announced in all say the same thing. It carries no live role of its own - the
-       region at the end of the component is what announces it, so it is never read out twice. *@
-    @if (HasErrorMessage)
+       region at the end of the component is what announces the app's message, so it is never read out twice.
+       The messages of the EditContext (ShowValidationMessage) take the same line while the app has none of its
+       own. *@
+    @if (HasErrorLine)
     {
         <div id="@_errorId" style="@Styles?.ErrorMessageContainer" class="bit-tgl-erm @Classes?.ErrorMessageContainer">
             @if (ErrorMessageTemplate is not null)
@@ -131,9 +147,16 @@
             }
             else
             {
-                <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@ErrorMessage</span>
+                <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(HasErrorMessage ? ErrorMessage : ShownValidationMessage)</span>
             }
         </div>
+    }
+
+    @if (HasErrorAriaLabel)
+    {
+        @* The text a template (or the forced state) is described by on focus, which the template itself may
+           not have at all. It is visually hidden: the template is what is seen, this is what is read. *@
+        <span id="@_errorLabelId" class="bit-tgl-dsc">@ErrorMessageAriaLabel</span>
     }
 
     @* A line of its own under the toggle: rendered outside the button, so it describes the switch through

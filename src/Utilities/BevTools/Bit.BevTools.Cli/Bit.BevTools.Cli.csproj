@@ -4,7 +4,7 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFrameworks>net10.0;net9.0;net8.0</TargetFrameworks>
+        <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
         <RollForward>Major</RollForward>
         <RootNamespace>Bit.BevTools</RootNamespace>
         <AssemblyName>bevtools</AssemblyName>
@@ -25,6 +25,11 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Bit.BevTools\Bit.BevTools.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- `bevtools mcp` only: nothing in check or compare names a type of it, so those commands never load it. -->
+        <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
     </ItemGroup>
 
     <ItemGroup>

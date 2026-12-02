@@ -76,12 +76,13 @@ public abstract class BdndTest
 
     private readonly List<IBrowserContext> _contexts = [];
     private readonly List<List<string>> _problems = [];
+    private readonly List<Func<string, bool>> _tolerated = [];
     private PlaywrightSession.Session? _session;
 
     public TestContext TestContext { get; set; } = default!;
 
-    /// <summary>The origin the demo is served from, without a trailing slash.</summary>
-    protected string BaseUrl => Session.Host!.BaseUrl;
+    /// <summary>The origin the app under test is served from - the demo's, unless a suite drives another - without a trailing slash.</summary>
+    protected virtual string BaseUrl => Session.Host!.BaseUrl;
 
     protected IBrowser Browser => Session.Browser!;
 
@@ -124,7 +125,7 @@ public abstract class BdndTest
             // that failed already keeps its own message.
             if (TestContext.CurrentTestOutcome == UnitTestOutcome.Passed)
             {
-                string[] found = [.. _problems.SelectMany(p => { lock (p) return p.ToArray(); })];
+                string[] found = [.. _problems.SelectMany(p => { lock (p) return p.ToArray(); }).Where(p => _tolerated.Any(t => t(p)) is false)];
                 Assert.IsEmpty(found, "the page reported:" + Environment.NewLine + string.Join(Environment.NewLine, found));
             }
         }
@@ -137,8 +138,15 @@ public abstract class BdndTest
             }
             _contexts.Clear();
             _problems.Clear();
+            _tolerated.Clear();
         }
     }
+
+    /// <summary>
+    /// Lets the problems <paramref name="problem"/> matches through: what a test brings about on purpose - a connection
+    /// it drops, say - and the framework reports as an error.
+    /// </summary>
+    protected void Tolerate(Func<string, bool> problem) => _tolerated.Add(problem);
 
     /// <summary>
     /// A fresh page in a browser context of its own, closed when the test ends, whose console errors, unhandled
@@ -459,7 +467,11 @@ public abstract class BdndTest
         var problems = new List<string>();
         void Add(string problem) { lock (problems) problems.Add(problem); }
 
-        page.Console += (_, message) => { if (message.Type == "error") Add($"console error: {message.Text} ({message.Location})"); };
+        page.Console += (_, message) =>
+        {
+            if (message.Text.StartsWith("Fetch API cannot load ", StringComparison.Ordinal) && message.Text.Contains("/_framework/", StringComparison.Ordinal)) return;
+            if (message.Type == "error") Add($"console error: {message.Text} ({message.Location})");
+        };
         page.PageError += (_, error) =>
         {
             // Firefox: blazor.web.js, sending on the circuit's socket as a Blazor Server page unloads (a forced load
@@ -469,6 +481,7 @@ public abstract class BdndTest
         };
         page.RequestFailed += (_, request) =>
         {
+            if (request.Failure == "net::ERR_ABORTED" && request.Url.Contains("/_framework/", StringComparison.Ordinal)) return;
             if (request.Url.StartsWith(origin, StringComparison.OrdinalIgnoreCase)) Add($"request failed: {request.Url} ({request.Failure})");
         };
         page.Response += (_, response) =>

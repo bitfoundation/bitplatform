@@ -7,6 +7,7 @@
 /// show and hide buttons; StartingValue; every title and accessible name; the disabled and the read-only time pickers.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitDateRangePickerTimeE2ETests : BitDatePickersE2ETestBase
 {
     private const string Route = "/e2e/date-range-picker/time";
@@ -125,7 +126,7 @@ public class BitDateRangePickerTimeE2ETests : BitDatePickersE2ETestBase
         await Expect(endAm).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(endPm).ToHaveAttributeAsync("aria-pressed", "false");
         await Expect(Page.Locator("#twelve-value")).ToHaveTextAsync("2024-06-10 12:00 / 2024-06-14 11:59");
-        await Expect(Input("drp-12h")).ToHaveValueAsync("Start: 6/10/2024 12:00 PM - End: 6/14/2024 11:59 AM");
+        await Expect(Input("drp-12h")).ToHaveValueAsync(TwelveHour("Start: 6/10/2024 12:00 PM - End: 6/14/2024 11:59 AM"));
     }
 
     [TestMethod]
@@ -197,6 +198,27 @@ public class BitDateRangePickerTimeE2ETests : BitDatePickersE2ETestBase
         await Page.WaitForTimeoutAsync(500);
 
         Assert.AreEqual(released, await hour.InputValueAsync(), "The spin stopped when the button was released.");
+    }
+
+    [TestMethod]
+    public async Task Time_AClickOnAPageSlowToRenderStepsOnce()
+    {
+        await OpenAsync(Route);
+
+        await Page.ClickAsync("#slow-page-on");
+
+        var pid = await OpenPickerAsync("drp-slow-page");
+
+        // The render of the step outlasts the press-and-hold delay, so on WebAssembly a delay counted from the press
+        // has run out before the release of the click is handled - and Firefox runs it first, stepping again.
+        await Spin(pid, "Increase start hour").ClickAsync();
+
+        const string stepped = "2024-06-10 11:00 / 2024-06-14 17:00";
+        await Expect(Page.Locator("#slow-page-value")).ToHaveTextAsync(stepped);
+        // The page settles only once it has gone past the delay without rendering again, so a spin that had started
+        // would have moved the hour (and kept the page from settling) by then.
+        await Expect(Page.Locator("#slow-page-settled")).ToHaveTextAsync("settled", new() { Timeout = 30_000 });
+        await Expect(Page.Locator("#slow-page-value")).ToHaveTextAsync(stepped);
     }
 
     [TestMethod]

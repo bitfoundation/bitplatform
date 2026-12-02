@@ -119,6 +119,85 @@ public class BelemetryHttpSenderTests
     }
 
     [TestMethod]
+    public async Task AWithdrawnRequest_IsNotRetried()
+    {
+        var revocations = new BelemetryRevocations();
+        var handler = new FakeHttpMessageHandler { Fallback = HttpStatusCode.BadGateway };
+        handler.Enqueue(HttpStatusCode.BadGateway, _ => revocations.Revoke(BelemetryFeatures.Logs));
+        using var sender = CreateSender(handler);
+        var exporter = Otlp();
+
+        var result = await sender.SendWithResultAsync(exporter, LogsRequest(exporter), retry: true, revocations.Mark(BelemetryFeatures.Logs), CancellationToken.None);
+
+        Assert.AreEqual(BelemetrySendOutcome.Withdrawn, result.Outcome);
+        Assert.HasCount(1, handler.Requests, "Consent was revoked while it waited: it may hold records of the revoked feature.");
+
+        handler.Requests.Clear();
+        var mark = revocations.Mark(BelemetryFeatures.Logs);
+        revocations.Revoke(BelemetryFeatures.Logs);
+        result = await sender.SendWithResultAsync(exporter, LogsRequest(exporter), retry: true, mark, CancellationToken.None);
+
+        Assert.AreEqual(BelemetrySendOutcome.Withdrawn, result.Outcome);
+        Assert.IsEmpty(handler.Requests, "Revoked before its first attempt (it waited for another export): never sent.");
+    }
+
+    [TestMethod]
+    public async Task ARevokeOfAnotherFeature_LeavesARequestAlone()
+    {
+        var revocations = new BelemetryRevocations();
+        var handler = new FakeHttpMessageHandler();
+        handler.Enqueue(HttpStatusCode.BadGateway, _ => revocations.Revoke(BelemetryFeatures.Interactions | BelemetryFeatures.Persistence | BelemetryFeatures.Sessions));
+        using var sender = CreateSender(handler);
+        var exporter = Otlp();
+
+        var result = await sender.SendWithResultAsync(exporter, LogsRequest(exporter), retry: true, revocations.Mark(BelemetryFeatures.Errors | BelemetryFeatures.Logs), CancellationToken.None);
+
+        Assert.AreEqual(BelemetrySendOutcome.Delivered, result.Outcome);
+        Assert.HasCount(2, handler.Requests);
+    }
+
+    [TestMethod]
+    public async Task ARevoke_CutsTheWaitForARetryShort()
+    {
+        var revocations = new BelemetryRevocations();
+        var handler = new FakeHttpMessageHandler();
+        handler.Enqueue(HttpStatusCode.ServiceUnavailable, r =>
+        {
+            r.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
+            _ = Task.Delay(100).ContinueWith(_ => revocations.Revoke(BelemetryFeatures.Logs), TaskScheduler.Default);
+        });
+        using var sender = CreateSender(handler);
+        var exporter = Otlp();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var result = await sender.SendWithResultAsync(exporter, LogsRequest(exporter), retry: true, revocations.Mark(BelemetryFeatures.Logs), CancellationToken.None);
+
+        Assert.AreEqual(BelemetrySendOutcome.Withdrawn, result.Outcome);
+        Assert.IsLessThan(TimeSpan.FromSeconds(10), watch.Elapsed, "A withdrawn request must not hold the export lock for its Retry-After.");
+        Assert.HasCount(1, handler.Requests);
+    }
+
+    [TestMethod]
+    public async Task ARevokeOfAnotherFeature_DoesNotCutTheWaitShort()
+    {
+        var revocations = new BelemetryRevocations();
+        var handler = new FakeHttpMessageHandler();
+        handler.Enqueue(HttpStatusCode.ServiceUnavailable, r =>
+        {
+            r.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(1));
+            _ = Task.Delay(100).ContinueWith(_ => revocations.Revoke(BelemetryFeatures.Interactions), TaskScheduler.Default);
+        });
+        using var sender = CreateSender(handler);
+        var exporter = Otlp();
+
+        var result = await sender.SendWithResultAsync(exporter, LogsRequest(exporter), retry: true, revocations.Mark(BelemetryFeatures.Logs), CancellationToken.None);
+
+        Assert.AreEqual(BelemetrySendOutcome.Delivered, result.Outcome);
+        Assert.HasCount(2, handler.Requests);
+        Assert.IsGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(900), handler.Requests[1].Time - handler.Requests[0].Time, "Woken up by the revoke, it waits for the rest of the Retry-After.");
+    }
+
+    [TestMethod]
     [DataRow(HttpStatusCode.BadRequest)]
     [DataRow(HttpStatusCode.Unauthorized)]
     [DataRow(HttpStatusCode.NotFound)]
@@ -180,6 +259,60 @@ public class BelemetryHttpSenderTests
         Assert.AreEqual(BelemetrySendOutcome.Rejected, await sender.SendAsync(exporter, LogsRequest(exporter), retry: true, CancellationToken.None));
         Assert.HasCount(1, handler.Requests);
         StringAssert.Contains(warnings.Single(), "rejected the request with 500", "Data loss the app's owner can act on is a warning.");
+    }
+
+    [TestMethod]
+    public async Task Messages_NameTheUrlWithoutItsUserInfo()
+    {
+        // The endpoint's user info is a credential, and the warnings and diagnostics go to every log sink.
+        var handler = new FakeHttpMessageHandler { Fallback = HttpStatusCode.BadRequest }.Enqueue(HttpStatusCode.ServiceUnavailable);
+        var warnings = new List<string>();
+        using var sender = new BelemetryHttpSender(handler, (_, m) => _diagnostics.Add(m), (_, m) => warnings.Add(m)) { Backoff = [TimeSpan.Zero, TimeSpan.Zero] };
+        var exporter = Otlp(o => o.Endpoint = new Uri("http://user:pw-7f3a@collector.test:4318"));
+
+        Assert.AreEqual(BelemetrySendOutcome.Rejected, await sender.SendAsync(exporter, LogsRequest(exporter), retry: true, CancellationToken.None));
+
+        StringAssert.Contains(_diagnostics.Single(), "otlp: http://collector.test:4318/v1/logs answered 503; will retry.");
+        StringAssert.Contains(warnings.Single(), "otlp: http://collector.test:4318/v1/logs rejected the request with 400");
+        Assert.IsFalse(_diagnostics.Concat(warnings).Any(m => m.Contains("pw-7f3a", StringComparison.Ordinal)), string.Join(" | ", _diagnostics.Concat(warnings)));
+    }
+
+    [TestMethod]
+    [DataRow("https://user:pw-7f3a@collector.test:4318/v1/logs?a=b", "https://collector.test:4318/v1/logs?a=b")]
+    [DataRow("https://:pw-7f3a@collector.test/", "https://collector.test/")]
+    [DataRow("https://pw-7f3a@[::1]:443/otlp", "https://[::1]/otlp")]
+    [DataRow("https://collector.test/v1/logs?email=a@b.test", "https://collector.test/v1/logs?email=a@b.test")]
+    [DataRow("/otlp/v1/logs", "/otlp/v1/logs")]
+    [DataRow("not a url @ all", "not a url @ all")]
+    public void UserInfo_IsRemoved_AndAnythingElseKept(string url, string expected)
+    {
+        Assert.AreEqual(expected, BelemetryUserInfo.Remove(url));
+
+        var uri = new Uri(url, UriKind.RelativeOrAbsolute);
+        Assert.AreEqual(url.Contains("pw-7f3a", StringComparison.Ordinal), BelemetryUserInfo.Has(uri));
+        Assert.AreEqual(expected, BelemetryUserInfo.Remove(uri)!.ToString());
+    }
+
+    [TestMethod]
+    [DataRow("https://user:pw-7f3a@collector.test:99999/v1/logs", "https://collector.test:99999/v1/logs")]
+    [DataRow("https://user:pw-7f3a@collector test/v1/logs?a=b@c", "https://collector test/v1/logs?a=b@c")]
+    [DataRow("https://a@b:pw-7f3a@collector test#x", "https://collector test#x")]
+    [DataRow("//user:pw-7f3a@collector test/v1/logs", "//collector test/v1/logs")]
+    public void UserInfo_IsRemoved_FromAUrlNoUriParses(string url, string expected)
+    {
+        // A malformed URL can hold a credential as well: a message never repeats it verbatim.
+        Assert.IsFalse(Uri.TryCreate(url, UriKind.Absolute, out _), url);
+        Assert.AreEqual(expected, BelemetryUserInfo.Remove(url));
+    }
+
+    [TestMethod]
+    [DataRow(@"^https://user:pw-7f3a@collector\.test(:\d+)?/", @"^https://collector\.test(:\d+)?/")]
+    [DataRow(@"https?://pw-7f3a@a\.test/|https?://u:pw-7f3a@b\.test/x\?mail=a@b", @"https?://a\.test/|https?://b\.test/x\?mail=a@b")]
+    [DataRow(@"/api/users/\w+@example\.com", @"/api/users/\w+@example\.com")]
+    [DataRow("/_framework/", "/_framework/")]
+    public void UserInfo_IsRemovedAsText_KeepingTheRestOfAPattern(string pattern, string expected)
+    {
+        Assert.AreEqual(expected, BelemetryUserInfo.RemoveFromText(pattern));
     }
 
     [TestMethod]
@@ -343,6 +476,27 @@ public class BelemetryHttpSenderTests
 
         Assert.AreEqual(BelemetrySendOutcome.Failed, outcome);
         Assert.HasCount(1, handler.Requests, "A request that does not shrink gets no extra attempt.");
+    }
+
+    [TestMethod]
+    public async Task AzurePartialSuccess_ThatShrinksByOneItemAtATime_GetsOneExtraAttemptAtMost()
+    {
+        var exporter = new BelemetryAzureMonitorExporter(new BelemetryAzureMonitorExporterOptions { ConnectionString = "InstrumentationKey=00000000-0000-0000-0000-000000000001" }, "azuremonitor");
+        var request = exporter.CreateRequests(new BelemetryBatch(Records.Resource(), logs: [.. Enumerable.Range(0, 10).Select(i => Records.Log("m" + i))])).Single();
+        var handler = new FakeHttpMessageHandler();
+        for (var items = 10; items > 1; items--)
+        {
+            var errors = string.Join(",", Enumerable.Range(1, items - 1).Select(i => $$"""{"index":{{i}},"statusCode":500}"""));
+            var body = $$"""{"itemsReceived":{{items}},"itemsAccepted":1,"errors":[{{errors}}]}""";
+            handler.Enqueue((HttpStatusCode)206, r => r.Content = new StringContent(body));
+        }
+        using var sender = CreateSender(handler);
+
+        var result = await sender.SendWithResultAsync(exporter, request, retry: false, CancellationToken.None);
+
+        Assert.AreEqual(BelemetrySendOutcome.Failed, result.Outcome);
+        Assert.HasCount(2, handler.Requests, "A backend that accepts one item per answer cannot keep the delivery going.");
+        Assert.AreEqual(8, result.Remaining.Count);
     }
 
     [TestMethod]

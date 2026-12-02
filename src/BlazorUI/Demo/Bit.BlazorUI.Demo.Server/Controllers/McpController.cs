@@ -17,7 +17,7 @@ namespace Bit.BlazorUI.Demo.Server.Controllers;
 /// plain HTTP GET endpoints under /api/mcp/..., which makes each of them inspectable from a browser.
 /// </para>
 /// <para>
-/// There are seven of them, and the count is the design rather than what was left over. A tool's
+/// There are eight of them, and the count is the design rather than what was left over. A tool's
 /// description is paid for in every request of every session a client has this server connected,
 /// and it is paid for again in the model's attention every time it chooses between two tools that
 /// sound alike. So a listing is not a tool - it is what a retrieval tool answers when it is asked
@@ -62,15 +62,16 @@ public partial class McpController : AppControllerBase
     [HttpGet]
     [McpServerTool(Name = nameof(GetBitBlazorUIComponent), Title = "Full API of one component",
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets the full reference of one bit BlazorUI component: which package it ships in and what that package needs wired up, every parameter with its type, its default and what it does, its public members, the classes and child components it owns (its per-part Classes/Styles bag, its item class), the library types its parameters take, the parameters it inherits, which of them are two-way bindable and what constrains its type arguments, the public --bit-* CSS variables it reads off its root with their defaults, and the titles of its worked examples. Accepts the type name, the name without the Bit prefix, the demo page's route or one of the aliases ('Select', 'Toast', 'Skeleton'). Omit the name to get the catalog of every component instead, grouped by category with its package and a line on what it is for.")]
+    [Description("Gets the full reference of one bit BlazorUI component: which package it ships in and what that package needs wired up, every parameter with its type, its default and what it does, its public members as the C# signatures they are called with, the classes and child components it owns (its per-part Classes/Styles bag, its item class), the library types its parameters take, the parameters it inherits, which of them are two-way bindable and what constrains its type arguments, the public --bit-* CSS variables it reads off its root with their defaults, and the titles of its worked examples. Accepts the type name, the name without the Bit prefix, the demo page's route or one of the aliases ('Select', 'Toast', 'Skeleton'). The largest run to tens of thousands of characters, so narrow it with 'section' when only part of it is wanted. Omit the name to get the catalog of every component instead, grouped by category with its package and a line on what it is for.")]
     public string GetBitBlazorUIComponent(
-        [Description("The component, e.g. 'BitDropdown', 'DatePicker', 'Toast'. Omitted, the whole catalog is returned. 'BitComponentBase', 'BitInputBase' and 'BitTextInputBase' are the inherited parameter sets each component's answer names.")] string? name = null)
+        [Description("The component, e.g. 'BitDropdown', 'DatePicker', 'Toast'. Omitted, the whole catalog is returned. 'BitComponentBase', 'BitInputBase' and 'BitTextInputBase' are the inherited parameter sets each component's answer names.")] string? name = null,
+        [Description("Optional. One part of the reference rather than all of it: a section ('Parameters', 'Public members', 'Inherited parameters', 'CSS variables', 'Worked examples', or one of the component's own types), or the name of one parameter, member or CSS variable ('Items', 'PanTo') for its row alone. Several, separated by commas. Omitted, the whole reference is returned.")] string? section = null)
     {
         if (string.IsNullOrWhiteSpace(name)) return BlazorUIMarkdown.ComponentCatalog();
 
         var component = BlazorUIComponentCatalog.Find(name);
 
-        if (component is not null) return BlazorUIMarkdown.Component(component);
+        if (component is not null) return BlazorUIMarkdown.Component(component, section);
 
         // A near miss is answered with the neighbours rather than with a refusal: the name an agent
         // guessed is usually one edit away from the one this library chose, and a listing of ten
@@ -151,4 +152,13 @@ public partial class McpController : AppControllerBase
         [Description("What the glyph shows, e.g. 'save', 'chevron down', 'shopping cart', 'calendar'.")] string query,
         [Description("How many names to return.")] int limit = 40)
         => BlazorUIIconCatalog.Search(query, limit);
+
+    [HttpGet]
+    [McpServerTool(Name = nameof(GetBitBlazorUIBreakingChanges), Title = "What to change after upgrading",
+                   ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
+    [Description("Lists the parameters, members, components and types of bit BlazorUI that were removed or renamed after a version, each with what to write instead and how (some renames invert the value) - the fixes to apply to an app after upgrading its bit BlazorUI packages, and the same ones the build errors BITBC001 and BITBC002 name. Many of these are not compile errors on their own: a removed parameter written on a component renders as an HTML attribute and silently does nothing. Pass the version the app was on; pass names to look up particular ones, such as the name in a build error or a parameter that stopped working.")]
+    public string GetBitBlazorUIBreakingChanges(
+        [Description("The version of the bit BlazorUI packages the app was on before upgrading, e.g. '10.5.0' or '10.7.0' (a 'v-' prefix or a '-pre-NN' suffix is fine). Omitted, every change since 10.5.0 is listed.")] string? fromVersion = null,
+        [Description("Optional. Old names to look up, separated by commas: 'IsEnabled', 'BitButton.IsLoading', 'BitPanelPosition', 'IsCheckedChanged'. Omitted, every change after fromVersion is listed.")] string? names = null)
+        => BlazorUIBreakingChanges.Get(fromVersion, names);
 }

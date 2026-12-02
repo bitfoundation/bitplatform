@@ -48,7 +48,7 @@ public class McpController : ControllerBase
     private const int MaxDocumentLength = 60_000;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBlow), Title = "Search everything about Bit.Blow", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(SearchBlow), Title = "Search everything about Bit.Blow", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Searches everything known about Bit.Blow at once - the reference guide, every public type and member, the setup guides, the theme's custom properties and the stylesheet's classes, and the demo's source files and examples gallery - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section or type holds the answer, then call the hit's tool verbatim. Example queries: 'custom node handles', 'sub-flows', 'drag and drop from a sidebar', 'undo redo', 'save and restore', 'auto layout', 'dark mode'.")]
     public BlowSearchResultDto SearchBlow(
         [Description("What you are looking for, in the words you would use for it - a feature, a symptom, or a member name. A few words rank better than a whole sentence.")] string query,
@@ -58,7 +58,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlowSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlowSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring needed to add Bit.Blow to a Blazor app in one render mode: 'server' (InteractiveServer), 'wasm' (InteractiveWebAssembly, which is how this demo is built and comes with its real files), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - there are no services to register, but the stylesheet link is required, the canvas needs a container with a height, and which project the pages belong in differs per render mode.")]
     public string GetBlowSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
@@ -71,7 +71,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlowGuideSection), Title = "Read a reference-guide section", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlowGuideSection), Title = "Read a reference-guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.Blow reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'Custom nodes', 'Handles and connections', 'Sub-flows and grouping', 'Edges', 'Interaction', 'The viewport', 'Auto-layout', 'Saving and restoring', 'Undo and redo', 'Theming', 'Hosting models', 'Coming from React Flow'. Sub-sections are included, and heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes.")]
     public string GetBlowGuideSection(
         [Description("The section's heading, e.g. 'Custom nodes'. Case and punctuation are ignored; a heading the guide uses twice is told apart as 'Parent > Heading', as the index shows. Omit it for the index of sections.")] string? heading = null)
@@ -95,7 +95,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlowApi), Title = "Public API reference", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlowApi), Title = "Public API reference", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the public API of Bit.Blow as Markdown, read out of the shipped assembly: one type with every Blazor parameter, property, method, event or enum value it has - each with its C# type, its real default value and its documentation. Omit the type name for the index of every public type. Call it before using a member you are unsure about, e.g. 'BlowCanvas', 'BlowNode', 'BlowEdge', 'BlowHandle', 'BlowNodeResizer', 'BlowMiniMap', 'BlowLayout', 'BlowLayeredLayoutOptions', 'BlowGraphUtils', 'BlowHistory', 'BlowClipboard'.")]
     public string GetBlowApi(
         [Description("The type's name without its namespace, e.g. 'BlowCanvas' or 'BlowEdgePathOptions'. Omit it for the index of types.")] string? typeName = null)
@@ -118,7 +118,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlowTheme), Title = "Theme custom properties", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlowTheme), Title = "Theme custom properties", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the CSS custom properties Bit.Blow's look is built from, read out of the shipped stylesheet: every --bit-blow-* property with its light value, its dark value and the --bit-blow-dark-* property dark mode copies it from, and what it paints. Pass one property for it in full - every rule that paints with it, the component parameters that default to it, and the override to write. Restyle a flow by overriding these on .bit-blow rather than by overriding the library's selectors; restyle dark mode through the --bit-blow-dark-* ones.")]
     public string GetBlowTheme(
         [Description("The custom property, e.g. '--bit-blow-node-selected' (or just 'node-selected'). Omit it for the table of every property.")] string? property = null)
@@ -143,8 +143,8 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBlowFlow), Title = "Inspect a Blow flow", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Renders a flow - its nodes and edges as JSON, in the shape System.Text.Json gives BlowCanvas.ToObject() (a BlowSnapshot) - through the real BlowCanvas and reports what the library makes of it: whether it deserializes, what OnError raises (duplicate node, edge and handle ids, edges to missing nodes, missing parents), node and edge types, bounds from BlowGraphUtils.GetNodesBounds, the sub-flow structure, and what the canvas does not report itself (parent cycles, edges naming a handle the node lacks) - with notes on what to fix. Optionally runs BlowLayout and returns every node's new position. Call it with no json for a sample flow, the quickest way to see the format.")]
+    [McpServerTool(Name = nameof(InspectBlowFlow), Title = "Inspect a Blow flow", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Renders a flow - its nodes and edges as JSON, in the shape System.Text.Json gives BlowCanvas.ToObject() (a BlowSnapshot) - through the real BlowCanvas and reports what the library makes of it: whether it deserializes, what OnError raises (duplicate node, edge and handle ids, edges to missing nodes, missing parents), node and edge types, bounds from BlowGraphUtils.GetNodesBounds, the sub-flow structure, and what the canvas does not report itself (parent cycles, edges naming a handle the node lacks) - and how BlowRunner would run it: whether it can (cycles refuse a run), the order, how many stages the longest chain takes and how many nodes could run at once, roots and leaves, and the default validator's issues (required inputs, port limits, data types) - with notes on what to fix. Optionally runs BlowLayout and returns every node's new position. Call it with no json for a sample flow, the quickest way to see the format.")]
     public Task<BlowFlowReportDto> InspectBlowFlow(
         [Description("The flow's JSON: an object with 'nodes' and 'edges' arrays and optionally a 'viewport' (up to 2 MB). camelCase or PascalCase names; enums as names or numbers. A node's 'measured' size and 'handles', as JsonSerializer writes them, are honoured. Omit it to get a sample flow instead.")] string? json = null,
         [AllowedValues("none", "layered", "layered-left-to-right", "layered-bottom-to-top", "layered-right-to-left", "tree", "tree-left-to-right", "radial", "force", "grid", "circle")]
@@ -154,7 +154,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlowSourceFile), Title = "Read a source file", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBlowSourceFile), Title = "Read a source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one working Bit.Blow source file verbatim - e.g. 'Demo/Client/Pages/CustomNodes.razor' (a custom node template with several handles), 'Demo/Client/Pages/Advanced.razor' (groups and resizing), 'Demo/Client/Pages/Examples/SaveRestoreExample.razor', 'Demo/Client/Pages/Examples/DragNDropExample.razor', 'Demo/Client/Examples/ExampleCatalog.cs' (the examples gallery), or 'Library/Styles/bit-blow.css' (the shipped stylesheet). Omit the path for the index of files: the demo pages and the examples gallery, each a working flow, and the hosting files of a Blazor Web App. These are worked examples - for what a parameter means, GetBlowApi answers in a fraction of the characters.")]
     public string GetBlowSourceFile(
         [Description("The file's path as the index lists it, e.g. 'Demo/Client/Pages/CustomNodes.razor'. Omit it for the index of files.")] string? path = null)

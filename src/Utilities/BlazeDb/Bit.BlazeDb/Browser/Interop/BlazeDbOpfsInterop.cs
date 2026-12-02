@@ -1,7 +1,7 @@
 ﻿using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 
-namespace Bit.BlazeDb.Browser;
+namespace Bit.BlazeDb;
 
 /// <summary>Generated bindings to the bit-blazedb-opfs.js ES module.</summary>
 [SupportedOSPlatform("browser")]
@@ -22,6 +22,9 @@ internal static partial class BlazeDbOpfsInterop
 
     [JSImport("isLockHeld", ModuleName)]
     public static partial bool IsLockHeld(string lockName);
+
+    [JSImport("watchPageHide", ModuleName)]
+    public static partial void WatchPageHide([JSMarshalAs<JSType.Function>] Action onPageHide);
 
     [JSImport("openDatabaseDirectory", ModuleName)]
     public static partial Task<JSObject> OpenDatabaseDirectory(string databaseName);
@@ -45,6 +48,9 @@ internal static partial class BlazeDbOpfsInterop
 
     [JSImport("deleteFile", ModuleName)]
     public static partial Task DeleteFile(JSObject directory, string name);
+
+    [JSImport("listFiles", ModuleName)]
+    public static partial Task<string> ListFiles(JSObject directory);
 
     [JSImport("storageEstimate", ModuleName)]
     public static partial Task<JSObject?> StorageEstimate();

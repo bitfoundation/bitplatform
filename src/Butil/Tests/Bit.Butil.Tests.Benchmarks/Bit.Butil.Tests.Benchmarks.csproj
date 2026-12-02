@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>preview</LangVersion>
@@ -22,7 +22,7 @@
          taken inside a real browser against a deployed sample app, and this project's own namespace
          would otherwise sit in the shadow of Butil's Console/Window/Screen services. The weight half
          reads the build artifacts off disk, which needs no reference either. -->
-    <PackageReference Include="Microsoft.Playwright" Version="1.64.1" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.65.1" />
   </ItemGroup>
 
   <ItemGroup>

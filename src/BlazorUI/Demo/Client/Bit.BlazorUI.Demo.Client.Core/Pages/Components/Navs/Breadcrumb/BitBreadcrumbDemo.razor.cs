@@ -166,13 +166,6 @@ public partial class BitBreadcrumbDemo
         },
         new()
         {
-            Name = "OverflowIndex",
-            Type = "uint",
-            DefaultValue = "0",
-            Description = "Where the overflow button sits among the displayed items; the collapsed items start there. 0 collapses from the root, 1 keeps the root and collapses the middle."
-        },
-        new()
-        {
             Name = "OverflowIcon",
             Type = "BitIconInfo?",
             DefaultValue = "null",
@@ -196,10 +189,24 @@ public partial class BitBreadcrumbDemo
         },
         new()
         {
+            Name = "OverflowIndex",
+            Type = "uint",
+            DefaultValue = "0",
+            Description = "Where the overflow button sits among the displayed items; the collapsed items start there. 0 collapses from the root, 1 keeps the root and collapses the middle."
+        },
+        new()
+        {
             Name = "OverflowTemplate",
             Type = "RenderFragment<TItem>?",
             DefaultValue= "null",
             Description = "The custom template content to render each item in overflow list."
+        },
+        new()
+        {
+            Name = "Responsive",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the overflow menu as a sheet that slides up from the bottom edge of the screen on screens narrower than 600px, instead of the callout under the overflow button. The sheet runs the full width of the screen, grows with the collapsed steps up to the height of the screen, where the steps that do not fit scroll, and closes the ways the callout does. It has nothing to do with ExpandOverflow, which opens no menu."
         },
         new()
         {

@@ -49,7 +49,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     private bool _showMonthPickerAsOverlayInternal;
     private TimeZoneInfo _timeZone = TimeZoneInfo.Local;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
-    private CancellationTokenSource _cancellationTokenSource = new();
+    private readonly BitSpinPress _spinPress = new();
     private DotNetObjectReference<BitDatePicker>? _dotnetObj;
     private DateTime?[][,] _daysOfMonths = [new DateTime?[DEFAULT_WEEK_COUNT, DEFAULT_DAY_COUNT_PER_WEEK]];
 
@@ -74,6 +74,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     private string _footerId = string.Empty;
     private string _datePickerId = string.Empty;
     private string _errorId = string.Empty;
+    private string _errorLabelId = string.Empty;
     private string _descriptionId = string.Empty;
     private readonly BitPublicCssVariables _standaloneCssVariables = new("--bit-DatePicker-");
     private string _ariaDescriptionId = string.Empty;
@@ -443,15 +444,33 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     /// by the input through aria-describedby and announced by a live region the moment it shows up.
     /// </summary>
     /// <remarks>
-    /// A DatePicker inside an <c>EditForm</c> already gets its messages from the cascading EditContext
-    /// through the <c>ValidationMessage</c> component.
+    /// A DatePicker inside an <c>EditForm</c> already gets its messages from the cascading EditContext,
+    /// which <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it
+    /// is set - or the <c>ValidationMessage</c> component shows wherever the page puts it.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public string? ErrorMessage { get; set; }
 
     /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the DatePicker the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for
+    /// the forced state, whose reason is usually explained (and announced) elsewhere - and the input
+    /// references it through its aria-describedby attribute, so the same reason is read out on every later
+    /// focus too. A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a
+    /// template switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text and
-    /// marks the DatePicker invalid in the same way. Only the plain text is announced by the live region.
+    /// marks the DatePicker invalid in the same way. It replaces the message for a screen reader as well: a template
+    /// is free to render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for
+    /// it, or a bare "Invalid input" when that is not set.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public RenderFragment? ErrorMessageTemplate { get; set; }
@@ -553,11 +572,6 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     [Parameter] public bool HighlightCurrentMonth { get; set; }
 
     /// <summary>
-    /// The list of dates that are highlighted (marked) in the day picker.
-    /// </summary>
-    [Parameter] public IEnumerable<DateTimeOffset>? HighlightedDates { get; set; }
-
-    /// <summary>
     /// The accessible name of a day of <see cref="HighlightedDates"/>, which its full date is formatted into.
     /// Setting it to an empty string leaves a highlighted day named like any other.
     /// </summary>
@@ -567,6 +581,11 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     /// the day as well.
     /// </remarks>
     [Parameter] public string HighlightedDateAriaLabel { get; set; } = "{0}, highlighted";
+
+    /// <summary>
+    /// The list of dates that are highlighted (marked) in the day picker.
+    /// </summary>
+    [Parameter] public IEnumerable<DateTimeOffset>? HighlightedDates { get; set; }
 
     /// <summary>
     /// Whether the month picker should highlight the selected month.
@@ -606,6 +625,15 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     [Parameter] public BitIconInfo? Icon { get; set; }
 
     /// <summary>
+    /// The name of the DatePicker's icon from the built-in Fluent UI icon set.
+    /// </summary>
+    /// <remarks>
+    /// The icon name should be from the Fluent UI icon set (e.g., <c>BitIconName.CalendarMirrored</c>).
+    /// For external icon libraries, use <see cref="Icon"/> instead.
+    /// </remarks>
+    [Parameter] public string? IconName { get; set; }
+
+    /// <summary>
     /// Determines the side of the input the DatePicker's icon is rendered on (default is the end side).
     /// </summary>
     /// <remarks>
@@ -617,15 +645,6 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     public BitPlacement IconPlacement { get; set; } = BitPlacement.End;
 
     /// <summary>
-    /// The name of the DatePicker's icon from the built-in Fluent UI icon set.
-    /// </summary>
-    /// <remarks>
-    /// The icon name should be from the Fluent UI icon set (e.g., <c>BitIconName.CalendarMirrored</c>).
-    /// For external icon libraries, use <see cref="Icon"/> instead.
-    /// </remarks>
-    [Parameter] public string? IconName { get; set; }
-
-    /// <summary>
     /// Custom template for the DatePicker's icon.
     /// </summary>
     [Parameter] public RenderFragment? IconTemplate { get; set; }
@@ -633,7 +652,8 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     /// <summary>
     /// Marks the DatePicker as invalid without an <c>EditContext</c> having said so, giving it the same look
     /// and the same aria-invalid attribute an invalid bound value does. Setting <see cref="ErrorMessage"/>
-    /// implies it.
+    /// implies it. It says nothing more to a screen reader unless
+    /// <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool Invalid { get; set; }
@@ -647,14 +667,6 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     /// Custom function to determine if a specific date is disabled (not selectable) in the DatePicker.
     /// </summary>
     [Parameter] public Func<DateTimeOffset, bool>? IsDateDisabled { get; set; }
-
-    /// <summary>
-    /// Whether the month picker is shown next to the day picker or hidden.
-    /// It has no effect in the MonthPicker and YearPicker modes, where the month or the year picker is the only view.
-    /// </summary>
-    [Parameter]
-    [CallOnSet(nameof(OnSetParameters))]
-    public bool IsMonthPickerVisible { get; set; } = true;
 
     /// <summary>
     /// Whether or not the DatePicker's callout is open
@@ -712,21 +724,6 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     [Parameter] public TimeSpan? MinTime { get; set; }
 
     /// <summary>
-    /// The number of consecutive months rendered side by side in the day picker (1 to 3), which opens the
-    /// picker on a whole season at once - the arrow keys and the selection carry on across the months of it.
-    /// </summary>
-    /// <remarks>
-    /// A strip of months always draws six week rows and never draws the days of the adjacent months (each
-    /// of them is a day of the pane beside it). A picker that opens a callout falls back to fewer months on
-    /// a viewport too narrow to hold them - the same width that decides whether the month and time pickers
-    /// collapse into overlays - while a <see cref="Standalone"/> one renders what it is asked for, since
-    /// the room it has is the page's business rather than the viewport's.
-    /// </remarks>
-    [Parameter]
-    [CallOnSet(nameof(OnSetParameters))]
-    public int MonthCount { get; set; } = 1;
-
-    /// <summary>
     /// The step, in minutes, the spin buttons of the time picker move the minute by.
     /// </summary>
     /// <remarks>
@@ -753,6 +750,21 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     /// Custom template to render the month cells of the DatePicker.
     /// </summary>
     [Parameter] public RenderFragment<DateTimeOffset>? MonthCellTemplate { get; set; }
+
+    /// <summary>
+    /// The number of consecutive months rendered side by side in the day picker (1 to 3), which opens the
+    /// picker on a whole season at once - the arrow keys and the selection carry on across the months of it.
+    /// </summary>
+    /// <remarks>
+    /// A strip of months always draws six week rows and never draws the days of the adjacent months (each
+    /// of them is a day of the pane beside it). A picker that opens a callout falls back to fewer months on
+    /// a viewport too narrow to hold them - the same width that decides whether the month and time pickers
+    /// collapse into overlays - while a <see cref="Standalone"/> one renders what it is asked for, since
+    /// the room it has is the page's business rather than the viewport's.
+    /// </remarks>
+    [Parameter]
+    [CallOnSet(nameof(OnSetParameters))]
+    public int MonthCount { get; set; } = 1;
 
     /// <summary>
     /// The title of the month picker's toggle (tooltip).
@@ -945,6 +957,14 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     [Parameter] public bool ShowGoToToday { get; set; } = true;
 
     /// <summary>
+    /// Whether the month picker is shown next to the day picker or hidden.
+    /// It has no effect in the MonthPicker and YearPicker modes, where the month or the year picker is the only view.
+    /// </summary>
+    [Parameter]
+    [CallOnSet(nameof(OnSetParameters))]
+    public bool ShowMonthPicker { get; set; } = true;
+
+    /// <summary>
     /// Show month picker on top of date picker when visible.
     /// </summary>
     [Parameter]
@@ -1000,6 +1020,23 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     /// The title of the ShowTimePicker button (tooltip).
     /// </summary>
     [Parameter] public string ShowTimePickerTitle { get; set; } = "Show time picker";
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations, the
+    /// one the DatePicker gives a typed text it refuses (<see cref="InvalidErrorMessage"/>,
+    /// <see cref="OutOfRangeErrorMessage"/> and the like), or those of any other validator of the form - under the
+    /// DatePicker, where <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no
+    /// <c>ValidationMessage</c> component beside the field. The input (the calendar, with <see cref="Standalone"/>)
+    /// references them through its aria-describedby attribute, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the DatePicker: a
+    /// submit validates every field of the form at once, and a message from each of them read out in a row would bury
+    /// the form under its own errors - the field that takes the focus says what is wrong with it. A DatePicker that
+    /// validates nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Whether the week number (weeks 1 to 53) should be shown before each week row.
@@ -1178,7 +1215,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     [Parameter] public CalendarWeekRule? WeekNumberRule { get; set; }
 
     /// <summary>
-    /// The accessible name of the empty column header above the week numbers.
+    /// The accessible name of the column header above the week numbers, which shows a number sign (#).
     /// </summary>
     [Parameter] public string WeekNumbersHeaderTitle { get; set; } = "Week";
 
@@ -1313,6 +1350,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         _headerId = $"{_datePickerId}-header";
         _footerId = $"{_datePickerId}-footer";
         _errorId = $"{_datePickerId}-error";
+        _errorLabelId = $"{_datePickerId}-error-label";
         _descriptionId = $"{_datePickerId}-description";
         _ariaDescriptionId = $"{_datePickerId}-aria-description";
         _inputId = $"{_datePickerId}-input";
@@ -1573,9 +1611,31 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     private bool HasErrorMessage => ErrorMessage.HasValue() || ErrorMessageTemplate is not null;
 
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the field is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
     // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one:
     // a field that says what is wrong with its value is a field saying the value is wrong.
     protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain
+    // message (see the markup) and is free to render anything at all, or the forced state without a message.
+    // A whitespace label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own
+    // text, while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than
+    // left in silence. The forced state is the one rejection only announced with a label of its own, its reason
+    // being explained - and announced - elsewhere.
+    private string? ErrorLiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
 
     // Every piece of text that describes the field rather than names it, in reading order: what is wrong with
     // the value first, then the visible helper text, the text written for a screen reader alone, and last the
@@ -1584,7 +1644,12 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     {
         var ids = string.Join(' ', new[]
         {
-            HasErrorMessage ? _errorId : null,
+            // A label stands in for the template on focus as well, which may well be a bare icon with no
+            // text to describe the field with at all. The forced state's label gives way to a message of the
+            // EditContext on screen, which is the text the reader can see.
+            HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
+                : HasErrorLine ? _errorId
+                : null,
             HasDescription ? _descriptionId : null,
             AriaDescription.HasValue() ? _ariaDescriptionId : null,
             formatDescription.HasValue() ? _formatHintId : GetSplattedInputAttribute("aria-describedby")
@@ -2648,11 +2713,11 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
             _focusedDate = GetFocusableDay();
             _focusElementIdAfterRender = GetDayButtonId(_focusedDate.Value);
         }
-        else if (ShowMonthPicker() && ShowMonthGrid)
+        else if (MonthPickerIsVisible() && ShowMonthGrid)
         {
             FocusMonthCell(GetFocusableMonth());
         }
-        else if (ShowMonthPicker())
+        else if (MonthPickerIsVisible())
         {
             FocusYearCell(GetFocusableYear());
         }
@@ -3065,6 +3130,16 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     private string GetMonthButtonId(int month)
     {
         return FormattableString.Invariant($"{_datePickerId}-month-{month:D2}");
+    }
+
+    // The id of the title of the month shown at the given index, which names the days grid of that month - or null
+    // where the title is the button that toggles the month picker, which the markup renders in its place: see
+    // BitCalendar.GetMonthTitleId.
+    private string? GetMonthTitleId(int monthIndex)
+    {
+        if (monthIndex == 0 && ShowMonthPicker && (_showMonthPickerAsOverlayInternal || (ShowTimePicker && ShowTimePickerAsOverlay is false))) return null;
+
+        return FormattableString.Invariant($"{_datePickerId}-title-{monthIndex}");
     }
 
     private string GetYearButtonId(int year)
@@ -3540,17 +3615,15 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         if (ReadOnly) return;
         if (Disabled) return;
 
+        // Recorded before the step is taken, so a release handled while the step is pending keeps the hold
+        // below from starting (see BitSpinPress).
+        _spinPress.Press();
+
         await ChangeTime(isNext, unit);
 
         if (IsDisposed) return;
 
-        ResetCts();
-
-        // The press-and-hold spin is deliberately not awaited: it lives as long as the button is held, so
-        // awaiting it would leave the pointerdown event handler (and the render it drives) pending for the
-        // whole duration of the press. Its lifetime is owned by the cancellation token source instead, which
-        // HandleOnPointerUpOrOut and DisposeAsync cancel.
-        _ = ContinuousChangeTimeAfterDelay(isNext, unit, _cancellationTokenSource);
+        _spinPress.Hold(ContinuousSpinDelay, token => InvokeAsync(() => ContinuousChangeTime(isNext, unit, token)));
     }
 
     // A press of a spin button that came from the keyboard rather than from a pointer: Enter and the space bar
@@ -3566,34 +3639,18 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         await ChangeTime(isNext, unit);
     }
 
-    /// <summary>
-    /// Waits out the <see cref="ContinuousSpinDelay"/> and then starts the continuous spin, unless the
-    /// button was released (or the component went away) in the meantime.
-    /// </summary>
-    private async Task ContinuousChangeTimeAfterDelay(bool isNext, TimeUnit unit, CancellationTokenSource cts)
-    {
-        try
-        {
-            await Task.Delay(Math.Max(1, ContinuousSpinDelay), cts.Token);
-
-            await InvokeAsync(() => ContinuousChangeTime(isNext, unit, cts));
-        }
-        catch (OperationCanceledException) { } // the button was released before the continuous spin started
-        catch (ObjectDisposedException) { } // the component was disposed while the delay was pending
-    }
-
     // A loop rather than a call that ends in another one of itself: a button held for a few seconds is
     // hundreds of ticks, and every one of them would otherwise leave a frame of its own alive until the whole
     // chain unwinds at the end of the press.
-    private async Task ContinuousChangeTime(bool isNext, TimeUnit unit, CancellationTokenSource cts)
+    private async Task ContinuousChangeTime(bool isNext, TimeUnit unit, CancellationToken token)
     {
-        while (cts.IsCancellationRequested is false && IsDisposed is false)
+        while (token.IsCancellationRequested is false && IsDisposed is false)
         {
             var partBeforeStep = GetTimePart(unit);
 
             await ChangeTime(isNext, unit);
 
-            if (cts.IsCancellationRequested || IsDisposed) return;
+            if (token.IsCancellationRequested || IsDisposed) return;
 
             // A tick that moved nothing will not move anything on the next one either - a step of a whole
             // range leaves a single value on the grid - so the held button has run out of room. Without this
@@ -3604,7 +3661,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
             try
             {
-                await Task.Delay(Math.Max(1, ContinuousSpinInterval), cts.Token);
+                await Task.Delay(Math.Max(1, ContinuousSpinInterval), token);
             }
             catch (OperationCanceledException)
             {
@@ -3640,16 +3697,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     private void HandleOnPointerUpOrOut()
     {
-        ResetCts();
-    }
-
-    private void ResetCts()
-    {
-        if (IsDisposed) return;
-
-        _cancellationTokenSource?.Cancel();
-        _cancellationTokenSource?.Dispose();
-        _cancellationTokenSource = new();
+        _spinPress.Release();
     }
 
     // The step lays a grid over the day rather than adding itself to whatever the hour happens to be, so every
@@ -3943,14 +3991,14 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
             _focusedDate = GetFocusableDay();
             _focusElementIdAfterRender = GetDayButtonId(_focusedDate.Value);
         }
-        else if (ShowMonthPicker() && ShowMonthGrid)
+        else if (MonthPickerIsVisible() && ShowMonthGrid)
         {
             // With no day picker on screen (the MonthPicker mode, or the month picker as an overlay)
             // the month grid is what the callout opens onto.
             _focusedMonthCell = GetFocusableMonth();
             _focusElementIdAfterRender = GetMonthButtonId(_focusedMonthCell.Value);
         }
-        else if (ShowMonthPicker())
+        else if (MonthPickerIsVisible())
         {
             // The YearPicker opens onto its year grid.
             FocusYearCell(GetFocusableYear());
@@ -4043,13 +4091,13 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         }
     }
 
-    private bool ShowMonthPicker()
+    private bool MonthPickerIsVisible()
     {
         if (Mode != BitDatePickerMode.DatePicker) return true;
 
         // The month picker of the MonthPicker mode is the whole component, so only the one that sits
         // next to (or on top of) the day picker can be turned off.
-        if (IsMonthPickerVisible is false) return false;
+        if (ShowMonthPicker is false) return false;
 
         if (ShowTimePicker)
         {
@@ -4082,7 +4130,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         // A hidden month picker must not take the day picker's place as an overlay either, so the
         // overlay mode is only entered while the month picker is actually rendered.
         _showMonthPickerAsOverlayInternal = Mode != BitDatePickerMode.DatePicker ||
-                                            (ShowMonthPickerAsOverlay && IsMonthPickerVisible);
+                                            (ShowMonthPickerAsOverlay && ShowMonthPicker);
         _isTimePickerOverlayOnTop = false;
         _showTimePickerAsOverlayInternal = ShowTimePickerAsOverlay;
         _focusedYearCell = null;
@@ -4183,7 +4231,11 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
             classes.Add("bit-dtp-sta");
         }
 
-        if (Responsive)
+        // The responsive class hides the callout off the top of a small screen until the JS that opens it slides
+        // it in. A standalone picker never goes through that - it has no callout to open - so carrying the class
+        // would leave the calendar out of sight, out of the accessibility tree and out of the tab order on a
+        // narrow viewport.
+        if (Responsive && Standalone is false)
         {
             classes.Add("bit-dtp-res");
         }
@@ -4236,8 +4288,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
         await base.DisposeAsync(disposing);
 
-        _cancellationTokenSource?.Cancel();
-        _cancellationTokenSource?.Dispose();
+        _spinPress.Dispose();
         OnValueChanged -= HandleOnValueChanged;
 
         try

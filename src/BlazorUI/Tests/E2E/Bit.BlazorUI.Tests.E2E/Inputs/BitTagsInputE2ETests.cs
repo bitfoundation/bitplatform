@@ -17,6 +17,7 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// runtime re-renders, prerendering, unmounting and reduced motion.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitTagsInputE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/tags-input";
@@ -34,6 +35,13 @@ public class BitTagsInputE2ETests : E2ETestBase
     private ILocator InvalidMessage(string id) => Page.Locator($"#{id} .bit-tgi-ivm");
 
     private Task ExpectTextAsync(string id, string text) => Expect(Page.Locator($"#{id}")).ToHaveTextAsync(text);
+
+    // Replaces the text of a correction that was handed back in one go, in the page. FillAsync selects the text and types
+    // over it in two steps, and the caret the field puts at the end of a handed-back correction (a round trip after the
+    // refusal, on a circuit) can land between them and collapse the selection: the typing then joined the old text, and
+    // emptying it deleted nothing.
+    private static Task ReplaceHandedBackTextAsync(ILocator editor, string text)
+        => editor.EvaluateAsync("(el, text) => { el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); }", text);
 
     private async Task AddAsync(string id, string text)
     {
@@ -403,10 +411,14 @@ public class BitTagsInputE2ETests : E2ETestBase
         await Expect(Live("tgi-sep")).ToHaveTextAsync("3 tags added.");
 
         // A column copied out of a spreadsheet: its line breaks are joined over the first separator.
+        // The data is handed to the event as its own clipboardData: an event constructed with it gets an empty one
+        // of its own in Firefox.
         await Input("tgi-sep").EvaluateAsync(@"el => {
             const data = new DataTransfer();
             data.setData('text/plain', 'x1\r\ny2\nz3');
-            el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+            const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+            Object.defineProperty(e, 'clipboardData', { value: data });
+            el.dispatchEvent(e);
         }");
         await ExpectTextAsync("sep-value", "red|green|blue|x1|y2|z3");
     }
@@ -494,6 +506,9 @@ public class BitTagsInputE2ETests : E2ETestBase
         await Expect(spinner).ToHaveAttributeAsync("aria-label", "Fetching countries");
         await Expect(spinner).ToHaveClassAsync(HasClass("bit-tgi-spn"));
 
+        // The fetch lasts until it is finished here, so the indicator above is seen whatever the load of the machine. The
+        // click is dispatched rather than made with the mouse, so the focus stays in the input as the suggestions come.
+        await Page.Locator("#btn-async-release").DispatchEventAsync("click");
         await Expect(spinner).ToHaveCountAsync(0);
         await Expect(Root("tgi-async").Locator("datalist option")).ToHaveCountAsync(1);
         await Expect(Root("tgi-async").Locator("datalist option").First).ToHaveAttributeAsync("value", "Germany");
@@ -647,12 +662,12 @@ public class BitTagsInputE2ETests : E2ETestBase
         await Expect(editor).ToHaveValueAsync("ab");
 
         // A duplicate is refused the same way.
-        await editor.FillAsync("web");
+        await ReplaceHandedBackTextAsync(editor, "web");
         await editor.PressAsync("Enter");
         await Expect(InvalidMessage("tgi-edit")).ToHaveTextAsync("web was not added. It is already in the list.");
 
         // Emptied, the edit removes the tag.
-        await editor.FillAsync("");
+        await ReplaceHandedBackTextAsync(editor, "");
         await editor.PressAsync("Enter");
         await ExpectTextAsync("edit-value", "dotnet|web");
     }

@@ -1,94 +1,9 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 namespace Bit.Bink;
-
-/// <summary>Which canvas layer a command buffer is drawn onto.</summary>
-public enum BinkCanvasLayer
-{
-    /// <summary>The document surface: committed elements. Redrawn only when the document or viewport changes.</summary>
-    Document,
-    /// <summary>The overlay surface: the live stroke, selection handles and tool previews. Redrawn every frame of a gesture.</summary>
-    Overlay,
-}
-
-/// <summary>Options passed to the browser layer when a canvas is attached.</summary>
-internal sealed record BinkInteropOptions
-{
-    public bool LowLatency { get; init; }
-    public bool RejectTouchWhilePen { get; init; } = true;
-    public bool SuppressContextMenu { get; init; } = true;
-    public bool TrackHover { get; init; }
-    public bool PreventDefaultOnDown { get; init; } = true;
-    public bool WetInk { get; init; }
-    public bool HandleKeyboard { get; init; } = true;
-    public int WheelMode { get; init; }
-    public bool Clipboard { get; init; }
-    public bool Predict { get; init; }
-    public bool DropFiles { get; init; }
-    public string[]? DisabledShortcuts { get; init; }
-}
-
-/// <summary>Size and capability information reported by the browser.</summary>
-internal sealed record BinkAttachResult
-{
-    public double Width { get; init; }
-    public double Height { get; init; }
-    public double DevicePixelRatio { get; init; } = 1;
-    public int MaxTouchPoints { get; init; }
-    public bool CoalescedEvents { get; init; }
-    public bool PredictedEvents { get; init; }
-    public bool PointerEvents { get; init; }
-    public bool Tilt { get; init; }
-    public bool Twist { get; init; }
-    public bool OffscreenCanvas { get; init; }
-    public bool LowLatency { get; init; }
-
-    public BinkInputCapabilities ToCapabilities() => new()
-    {
-        PointerEvents = PointerEvents,
-        CoalescedEvents = CoalescedEvents,
-        PredictedEvents = PredictedEvents,
-        Tilt = Tilt,
-        Twist = Twist,
-        MaxTouchPoints = MaxTouchPoints,
-        DevicePixelRatio = DevicePixelRatio <= 0 ? 1 : DevicePixelRatio,
-        OffscreenCanvas = OffscreenCanvas,
-        LowLatencyCanvas = LowLatency,
-    };
-}
-
-/// <summary>Measured text dimensions returned by the browser.</summary>
-internal sealed record BinkTextMetrics
-{
-    public double Width { get; init; }
-    public int Lines { get; init; } = 1;
-}
-
-/// <summary>Natural size of a loaded image.</summary>
-internal sealed record BinkImageMetrics
-{
-    public int Width { get; init; }
-    public int Height { get; init; }
-}
-
-/// <summary>Receives events from the browser layer.</summary>
-internal interface IBinkInteropClient
-{
-    void OnSamples(ReadOnlySpan<double> data, int count);
-    void OnResized(double width, double height, double devicePixelRatio);
-    void OnKey(string key, bool ctrl, bool shift, bool alt);
-    /// <summary>The element the inline text editor is open for, or null while it is closed.</summary>
-    Guid? TextEditorElementId { get; }
-    /// <summary>A commit or cancel from the editor that was open for <paramref name="elementId"/> when it was sent.</summary>
-    void OnTextEditorKey(string key, string value, Guid elementId);
-    void OnRedrawRequested();
-    void OnResourcesLost();
-    void OnWheel(float panX, float panY, float zoom, float x, float y);
-    Task OnPasteAsync(string kind, string? text, IJSStreamReference? data, string? mediaType);
-    Task OnDropAsync(string kind, IJSStreamReference data, string? mediaType, float x, float y);
-}
 
 /// <summary>
 /// The bridge between the C# engine and the browser layer. One instance per canvas.
@@ -231,13 +146,16 @@ internal sealed class BinkInterop : IAsyncDisposable
     public ValueTask SetWetInkStyleAsync(BinkColor? color, float width, float opacity)
         => InvokeVoidAsync("setWetInkStyle", _id, color?.ToCss(), width, opacity);
 
-    /// <summary>Loads an image in the browser and returns its natural size.</summary>
-    public async Task<BinkImageMetrics?> LoadImageAsync(string uri, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Loads an image in the browser and returns its natural size. One newly loaded with more than
+    /// <paramref name="maxPixels"/> pixels is not kept, so nothing draws it until it is loaded again.
+    /// </summary>
+    public async Task<BinkImageMetrics?> LoadImageAsync(string uri, long? maxPixels = null, CancellationToken cancellationToken = default)
     {
         if (_module is null || _disposed) return null;
         try
         {
-            return await _module.InvokeAsync<BinkImageMetrics>("loadImage", cancellationToken, _id, uri).ConfigureAwait(false);
+            return await _module.InvokeAsync<BinkImageMetrics>("loadImage", cancellationToken, _id, uri, maxPixels).ConfigureAwait(false);
         }
         catch (JSException)
         {
@@ -463,46 +381,59 @@ internal sealed class BinkInterop : IAsyncDisposable
             if (!string.IsNullOrEmpty(key)) client.OnKey(key, ctrl, shift, alt);
         }
 
+        // The start of a long editor text, sent in parts ahead of the key that ends the edit, and the element the editor
+        // was open for when the first part arrived.
+        private StringBuilder? _textParts;
+        private bool _textPartsRefused;
+        private Guid? _textPartsElementId;
+
+        /// <summary>
+        /// Receives part of the inline text editor's value ahead of <see cref="OnTextEditorKey"/>, for a value too long
+        /// for one message, which a Blazor Server circuit refuses above 32 KB. The parts and the key are sent together
+        /// and handled in order, so the whole text reaches the canvas before anything the user did after ending the
+        /// edit, as a short one does. Read as a stream it arrived after the click that ended the edit, by when that
+        /// click could have made the canvas read-only or changed its tool, which cancelled the edit.
+        /// </summary>
+        [JSInvokable]
+        public void OnTextEditorTextPart(string part)
+        {
+            if (string.IsNullOrEmpty(part) || _textPartsRefused) return;
+            if (_textParts is null)
+            {
+                // The parts belong to the editor that sent them, even if another one is open by the time their key is
+                // handled.
+                _textParts = new StringBuilder();
+                _textPartsElementId = client.TextEditorElementId;
+            }
+            // More than an element holds is dropped rather than collected, so parts never followed by a key cannot
+            // grow without end.
+            if (part.Length > BinkTextElement.MaxLength - _textParts.Length)
+            {
+                _textParts = null;
+                _textPartsRefused = true;
+                return;
+            }
+            _textParts.Append(part);
+        }
+
         /// <summary>Reports a commit or cancel from the inline text editor, with its current value.</summary>
         [JSInvokable]
         public void OnTextEditorKey(string key, string value)
         {
-            if (!string.IsNullOrEmpty(key) && client.TextEditorElementId is { } elementId) client.OnTextEditorKey(key, value ?? string.Empty, elementId);
-        }
-
-        /// <summary>
-        /// Reports a commit or cancel from the inline text editor whose value is too long for one message, which a
-        /// Blazor Server circuit refuses above 32 KB, so it arrives as a stream.
-        /// </summary>
-        [JSInvokable]
-        public async Task OnTextEditorKeyStream(string key, IJSStreamReference value)
-        {
-            if (value is null) return;
-            // Which editor the text came from is fixed now. While it is read, the click that ended the edit is
-            // processed, and it can already have opened the editor on another text element.
-            Guid? editor = string.IsNullOrEmpty(key) ? null : client.TextEditorElementId;
-            if (editor is not { } elementId || key == "Escape")
-            {
-                // A cancel does not need the text, so it is applied at once, before anything else can happen.
-                if (editor is { } cancelled) client.OnTextEditorKey(key, string.Empty, cancelled);
-                await value.DisposeAsync().ConfigureAwait(true);
-                return;
-            }
-            string text;
-            try
-            {
-                // UTF-8 needs at most three bytes for each UTF-16 character.
-                text = await ReadTextAsync(value, BinkTextElement.MaxLength * 3L).ConfigureAwait(true);
-            }
-            catch (IOException)
-            {
-                return;
-            }
-            catch (JSDisconnectedException)
-            {
-                return;
-            }
-            client.OnTextEditorKey(key, text, elementId);
+            StringBuilder? parts = _textParts;
+            bool refused = _textPartsRefused;
+            Guid? partsElementId = _textPartsElementId;
+            _textParts = null;
+            _textPartsRefused = false;
+            _textPartsElementId = null;
+            Guid? editor = parts is not null || refused ? partsElementId : client.TextEditorElementId;
+            if (string.IsNullOrEmpty(key) || editor is not { } elementId) return;
+            // A cancel does not need the text. A text longer than an element holds is not committed, and the editor
+            // stays open with it.
+            if (key == "Escape") value = string.Empty;
+            else if (refused) return;
+            else if (parts is not null) value = parts.Append(value).ToString();
+            client.OnTextEditorKey(key, value ?? string.Empty, elementId);
         }
 
         /// <summary>

@@ -39,7 +39,7 @@ public static class SiteInfo
         "why a component rendered, a timeline, state, forms, routing, network, JS interop, errors, DI and circuit diagnostics. " +
         "This site is a Blazor app with BevTools switched on - press Ctrl+Shift+D to open it.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["render", "state", "network", "routing", "extension"];
@@ -95,7 +95,7 @@ public static class DocsCatalog
                 "install setup nuget package AddBitBevToolsServices AddBitBevToolsServerServices BevToolsPanel program.cs MetricsSupport interactive auto enabled development shortcut options panels tabs tour loader lazy load on demand production ValueAccess security",
                 typeof(GettingStarted)),
             new("/problems", "Problems to diagnose",
-                "Twenty-four real problems planted in this app, each with the panels and the steps that lead from the symptom to its cause.",
+                "Twenty-six real problems planted in this app, each with the panels and the steps that lead from the symptom to its cause.",
                 "problems index scenarios exercises planted bugs walkthrough diagnose symptoms causes",
                 typeof(Problems)),
         ]),
@@ -122,7 +122,7 @@ public static class DocsCatalog
                 typeof(Orders)),
             new("/checkout", "Checkout",
                 "A cart and two forms: named state changes with before/after diffs, what validates each form, and an accessibility problem to find.",
-                "state CartState AppState IBevStateProvider AddBevToolsStateProvider diff history form validation EditForm DataAnnotationsValidator forms accessibility a11y label",
+                "state CartState AppState IBevToolsStateProvider AddBevToolsStateProvider diff history form validation EditForm DataAnnotationsValidator forms accessibility a11y label",
                 typeof(Checkout)),
             new("/routing", "Routing & sign-in",
                 "Route values, a query string with a token in it, a sign-in, a navigation guard and a redirect loop: the Routing panel and the authentication state.",
@@ -152,7 +152,7 @@ public static class DocsCatalog
                 typeof(Share)),
             new("/extending", "Extending",
                 "Panels, state providers, rules, commands, value formatters and timeline events of your own - shown by the extension this site registers.",
-                "extension IBevToolsExtension panel state provider adapter diagnostic rule command value formatter IBevToolsTimeline custom events BevToolsSensitive BevToolsIgnore",
+                "extension IBevToolsExtension panel AddPanel custom tab own api state provider adapter diagnostic rule command value formatter IBevToolsTimeline custom events BevToolsSensitive BevToolsIgnore",
                 typeof(Extending)),
         ]),
     ];

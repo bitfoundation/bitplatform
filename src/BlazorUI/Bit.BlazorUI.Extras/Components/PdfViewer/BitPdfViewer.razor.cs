@@ -191,7 +191,7 @@ public partial class BitPdfViewer : BitComponentBase
     private ElementReference _passwordInputRef;
     private ElementReference _passwordDialogRef;
     private bool _focusPasswordPending;
-    private bool _passwordTrapped;        // focus is inside the dialog and owed back to its opener
+    private bool _passwordTrapped;        // the dialog is trapped: its opener is owed the focus back if the dialog took it, or the reader lost it there
 
     private DotNetObjectReference<BitPdfViewer>? _dotnetObj;
     private ElementReference _containerRef;
@@ -224,7 +224,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// <remarks>
     /// This property receives its value from an ancestor component via Blazor's cascading parameter mechanism.
     /// <br />
-    /// The intended use is to allow shared configuration or settings (the texts of a localized app, its toolbar and
+    /// The intended use is to allow shared configuration or settings (the strings of a localized app, its toolbar and
     /// its size, above all) to be applied to multiple viewers through the <see cref="BitParams"/> component.
     /// </remarks>
     [CascadingParameter(Name = BitPdfViewerParams.ParamName)]
@@ -233,93 +233,32 @@ public partial class BitPdfViewer : BitComponentBase
 
 
     /// <summary>
-    /// The document to display.
+    /// Whether a pdf dropped onto the viewer opens in it. The dropped file goes
+    /// through the same path as the toolbar's open-file button, so
+    /// <see cref="OnFileOpened"/> and <see cref="MaxOpenFileSize"/> apply to it too.
+    /// Default is <c>false</c>.
     /// </summary>
-    [Parameter] public BitPdfSource? Source { get; set; }
+    [Parameter] public bool AllowDropFile { get; set; }
+
+    /// <summary>
+    /// Offloads document parsing and page rendering to a background thread instead of
+    /// running them on the UI thread, so scrolling and navigation stay responsive
+    /// while a complex page is being rendered. This only has an effect when the
+    /// runtime actually provides a spare thread - Blazor Server, or a Blazor
+    /// WebAssembly app built with multi-threading enabled
+    /// (<c>&lt;WasmEnableThreads&gt;true&lt;/WasmEnableThreads&gt;</c>). On the default
+    /// single-threaded WebAssembly runtime it is a safe no-op: the work still runs on
+    /// the one available thread (renders are serialized, so results stay correct).
+    /// Default is <c>false</c>. Seekable stream sources always perform server
+    /// parsing, page/thumbnail builds, search and print work off the circuit.
+    /// </summary>
+    [Parameter] public bool BackgroundRendering { get; set; }
 
     /// <summary>
     /// Custom CSS classes for the different parts of the viewer.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public BitPdfViewerClassStyles? Classes { get; set; }
-
-    /// <summary>
-    /// Custom CSS styles for the different parts of the viewer.
-    /// </summary>
-    [Parameter, ResetStyleBuilder]
-    public BitPdfViewerClassStyles? Styles { get; set; }
-
-    /// <summary>
-    /// The texts of the viewer UI. Defaults to English; assign a
-    /// <see cref="BitPdfViewerTexts"/> with the properties you want to override
-    /// to localize the toolbar, the sidebars and the status messages.
-    /// </summary>
-    [Parameter] public BitPdfViewerTexts? Texts { get; set; }
-
-    /// <summary>
-    /// The CSS height of the viewer container. When not set, the viewer height is
-    /// responsive: capped at 780px and shrinking to fit the viewport on small screens.
-    /// </summary>
-    [Parameter, ResetStyleBuilder]
-    public string? Height { get; set; }
-
-    /// <summary>
-    /// The CSS width of the viewer container. When not set, the viewer fills the
-    /// width its host gives it.
-    /// </summary>
-    [Parameter, ResetStyleBuilder]
-    public string? Width { get; set; }
-
-    /// <summary>
-    /// Whether the toolbar is shown.
-    /// </summary>
-    [Parameter] public bool ShowToolbar { get; set; } = true;
-
-    /// <summary>
-    /// Which controls the toolbar offers. Combine the flags to build a reduced
-    /// toolbar (e.g. navigation and zoom only). Default is
-    /// <see cref="BitPdfToolbarItems.All"/>.
-    /// </summary>
-    [Parameter] public BitPdfToolbarItems ToolbarItems { get; set; } = BitPdfToolbarItems.All;
-
-    /// <summary>
-    /// Custom content rendered at the start of the toolbar, before the built-in controls - an app's own
-    /// actions (share, annotate, sign) beside the viewer's. The context is the viewer itself, so the content
-    /// can drive it through its public API.
-    /// </summary>
-    [Parameter] public RenderFragment<BitPdfViewer>? ToolbarStartTemplate { get; set; }
-
-    /// <summary>
-    /// Custom content rendered at the end of the toolbar, after the built-in controls. The context is the
-    /// viewer itself, so the content can drive it through its public API.
-    /// </summary>
-    [Parameter] public RenderFragment<BitPdfViewer>? ToolbarEndTemplate { get; set; }
-
-    /// <summary>
-    /// The side panel open when a document first loads. Default is
-    /// <see cref="BitPdfSidebar.None"/>. The panel can be changed afterwards from
-    /// the toolbar or through <see cref="ShowSidebar"/>.
-    /// </summary>
-    [Parameter] public BitPdfSidebar DefaultSidebar { get; set; } = BitPdfSidebar.None;
-
-    /// <summary>
-    /// Custom content shown in place of the pages while no document is loaded - a hint that a file can be
-    /// dropped or picked, say. Defaults to the <see cref="BitPdfViewerTexts.NoDocument"/> text.
-    /// </summary>
-    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
-
-    /// <summary>
-    /// Custom content shown in place of the pages when a document fails to load, with the same message
-    /// <see cref="OnError"/> receives. It is announced to assistive technology as an alert, as the default
-    /// message is.
-    /// </summary>
-    [Parameter] public RenderFragment<string>? ErrorTemplate { get; set; }
-
-    /// <summary>
-    /// Custom content shown in place of the pages while a document is being fetched and parsed, before its first page
-    /// is laid out. Defaults to a page-shaped placeholder; the loading bar above it shows either way.
-    /// </summary>
-    [Parameter] public RenderFragment? LoadingTemplate { get; set; }
 
     /// <summary>
     /// The focused page (1-based), two-way bindable. Reading it gives the page the
@@ -332,17 +271,49 @@ public partial class BitPdfViewer : BitComponentBase
     [Parameter, TwoWayBound] public int CurrentPage { get; set; } = 1;
 
     /// <summary>
-    /// The zoom factor (1 means 100%), two-way bindable. Assigning it switches the
-    /// viewer to <see cref="BitPdfZoomMode.Custom"/> and clamps the value to
-    /// <see cref="MinZoom"/>..<see cref="MaxZoom"/>.
+    /// What dragging on the document surface does: select text (the default) or pan
+    /// the document, as the hand tool of a desktop viewer does.
     /// </summary>
-    [Parameter, TwoWayBound] public double Zoom { get; set; } = 1;
+    [Parameter] public BitPdfCursorTool CursorTool { get; set; } = BitPdfCursorTool.Select;
 
     /// <summary>
-    /// The rotation applied to every page, in degrees, two-way bindable. Assigned
-    /// values are normalized to the nearest quarter turn (0, 90, 180 or 270).
+    /// The side panel open when a document first loads. Default is
+    /// <see cref="BitPdfSidebar.None"/>. The panel can be changed afterwards from
+    /// the toolbar or through <see cref="ShowSidebar"/>.
     /// </summary>
-    [Parameter, TwoWayBound] public int Rotation { get; set; }
+    [Parameter] public BitPdfSidebar DefaultSidebar { get; set; } = BitPdfSidebar.None;
+
+    /// <summary>
+    /// Custom content shown in place of the pages while no document is loaded - a hint that a file can be
+    /// dropped or picked, say. Defaults to the <see cref="BitPdfViewerStrings.NoDocument"/> text.
+    /// </summary>
+    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
+
+    /// <summary>
+    /// Whether the viewer handles keyboard shortcuts while it has focus:
+    /// page navigation (<c>n</c>/<c>j</c>, <c>p</c>/<c>k</c>, Home/End), zoom
+    /// (<c>Ctrl +</c>, <c>Ctrl -</c>, <c>Ctrl 0</c>), rotation (<c>r</c>,
+    /// <c>Shift+r</c>), find (<c>Ctrl+F</c>, <c>Ctrl+G</c>, <c>Shift+Ctrl+G</c>),
+    /// print (<c>Ctrl+P</c>), download (<c>Ctrl+S</c>), presentation mode (<c>Ctrl+Alt+P</c>)
+    /// and the sidebar (<c>F4</c>). Find, print and download follow <see cref="ToolbarItems"/>: leaving
+    /// their control out of the toolbar leaves their shortcut out too.
+    /// Default is <c>true</c>.
+    /// </summary>
+    [Parameter] public bool EnableKeyboardShortcuts { get; set; } = true;
+
+    /// <summary>
+    /// Custom content shown in place of the pages when a document fails to load, with the same message
+    /// <see cref="OnError"/> receives. It is announced to assistive technology as an alert, as the default
+    /// message is.
+    /// </summary>
+    [Parameter] public RenderFragment<string>? ErrorTemplate { get; set; }
+
+    /// <summary>
+    /// The CSS height of the viewer container. When not set, the viewer height is
+    /// responsive: capped at 780px and shrinking to fit the viewport on small screens.
+    /// </summary>
+    [Parameter, ResetStyleBuilder]
+    public string? Height { get; set; }
 
     /// <summary>
     /// The initial zoom behavior.
@@ -350,46 +321,18 @@ public partial class BitPdfViewer : BitComponentBase
     [Parameter] public BitPdfZoomMode InitialZoomMode { get; set; } = BitPdfZoomMode.FitWidth;
 
     /// <summary>
-    /// How the pages are laid out on the scrollable surface: stacked vertically
-    /// (the default), side by side on one horizontally scrolling row, wrapped into
-    /// rows that fill the width, or one page (or spread) at a time.
+    /// Custom content shown in place of the pages while a document is being fetched and parsed, before its first page
+    /// is laid out. Defaults to a page-shaped placeholder; the loading bar above it shows either way.
     /// </summary>
-    [Parameter] public BitPdfScrollMode ScrollMode { get; set; } = BitPdfScrollMode.Vertical;
+    [Parameter] public RenderFragment? LoadingTemplate { get; set; }
 
     /// <summary>
-    /// How pages are paired into spreads, the way a printed book falls open.
-    /// Default is <see cref="BitPdfSpreadMode.None"/>.
+    /// The largest file the toolbar's open-file button - and a drop, when
+    /// <see cref="AllowDropFile"/> allows one - accepts, in bytes. Default is
+    /// <c>64</c> MB; the whole file is read into memory, and on Blazor Server it also
+    /// travels the circuit.
     /// </summary>
-    [Parameter] public BitPdfSpreadMode SpreadMode { get; set; } = BitPdfSpreadMode.None;
-
-    /// <summary>
-    /// What dragging on the document surface does: select text (the default) or pan
-    /// the document, as the hand tool of a desktop viewer does.
-    /// </summary>
-    [Parameter] public BitPdfCursorTool CursorTool { get; set; } = BitPdfCursorTool.Select;
-
-    /// <summary>
-    /// The smallest zoom factor the viewer allows (1 means 100%). Default is <c>0.1</c>.
-    /// </summary>
-    [Parameter] public double MinZoom { get; set; } = 0.1;
-
-    /// <summary>
-    /// The largest zoom factor the viewer allows (1 means 100%). Default is <c>8</c>.
-    /// </summary>
-    [Parameter] public double MaxZoom { get; set; } = 8;
-
-    /// <summary>
-    /// The multiplier applied by <see cref="ZoomIn"/> and <see cref="ZoomOut"/>
-    /// (and by the toolbar's zoom buttons). Default is <c>1.2</c>, i.e. 20% a step.
-    /// </summary>
-    [Parameter] public double ZoomStep { get; set; } = 1.2;
-
-    /// <summary>
-    /// The explicit zoom factors the toolbar's zoom dropdown offers (1 means 100%).
-    /// Values outside <see cref="MinZoom"/>..<see cref="MaxZoom"/> are dropped.
-    /// Defaults to 50%, 75%, 100%, 125%, 150%, 200%, 300% and 400%.
-    /// </summary>
-    [Parameter] public IEnumerable<double>? ZoomPresets { get; set; }
+    [Parameter] public long MaxOpenFileSize { get; set; } = 64L * 1024 * 1024;
 
     /// <summary>
     /// How many pages stay materialized in the DOM at once. Pages outside the window
@@ -409,59 +352,22 @@ public partial class BitPdfViewer : BitComponentBase
     [Parameter] public int MaxRenderedThumbnailCount { get; set; } = 40;
 
     /// <summary>
-    /// Whether the viewer handles keyboard shortcuts while it has focus:
-    /// page navigation (<c>n</c>/<c>j</c>, <c>p</c>/<c>k</c>, Home/End), zoom
-    /// (<c>Ctrl +</c>, <c>Ctrl -</c>, <c>Ctrl 0</c>), rotation (<c>r</c>,
-    /// <c>Shift+r</c>), find (<c>Ctrl+F</c>, <c>Ctrl+G</c>, <c>Shift+Ctrl+G</c>),
-    /// print (<c>Ctrl+P</c>), download (<c>Ctrl+S</c>), presentation mode (<c>Ctrl+Alt+P</c>)
-    /// and the sidebar (<c>F4</c>). Find, print and download follow <see cref="ToolbarItems"/>: leaving
-    /// their control out of the toolbar leaves their shortcut out too.
-    /// Default is <c>true</c>.
+    /// The largest zoom factor the viewer allows (1 means 100%). Default is <c>8</c>.
     /// </summary>
-    [Parameter] public bool EnableKeyboardShortcuts { get; set; } = true;
+    [Parameter] public double MaxZoom { get; set; } = 8;
 
     /// <summary>
-    /// How painted text is emitted. <see cref="BitPdfTextCoalescing.Compact"/> merges
-    /// same-line, same-style runs into one span per visual line - far fewer DOM
-    /// nodes on per-glyph PDFs, with small intra-line position drift (explicit
-    /// kerning between runs is approximated). Rotated text always stays exact.
-    /// Default is <see cref="BitPdfTextCoalescing.Exact"/>.
+    /// The smallest zoom factor the viewer allows (1 means 100%). Default is <c>0.1</c>.
     /// </summary>
-    [Parameter] public BitPdfTextCoalescing TextCoalescing { get; set; } = BitPdfTextCoalescing.Exact;
-
-    /// <summary>
-    /// How page content is painted. <see cref="BitPdfRenderMode.Canvas"/> replays a
-    /// display list onto a per-page <c>&lt;canvas&gt;</c> (far fewer DOM nodes;
-    /// selection/search/links stay DOM), while <see cref="BitPdfRenderMode.Html"/>
-    /// (the default) renders prerenderable positioned DOM.
-    /// </summary>
-    [Parameter] public BitPdfRenderMode RenderMode { get; set; } = BitPdfRenderMode.Html;
-
-    /// <summary>
-    /// Offloads document parsing and page rendering to a background thread instead of
-    /// running them on the UI thread, so scrolling and navigation stay responsive
-    /// while a complex page is being rendered. This only has an effect when the
-    /// runtime actually provides a spare thread - Blazor Server, or a Blazor
-    /// WebAssembly app built with multi-threading enabled
-    /// (<c>&lt;WasmEnableThreads&gt;true&lt;/WasmEnableThreads&gt;</c>). On the default
-    /// single-threaded WebAssembly runtime it is a safe no-op: the work still runs on
-    /// the one available thread (renders are serialized, so results stay correct).
-    /// Default is <c>false</c>. Seekable stream sources always perform server
-    /// parsing, page/thumbnail builds, search and print work off the circuit.
-    /// </summary>
-    [Parameter] public bool BackgroundRendering { get; set; }
+    [Parameter] public double MinZoom { get; set; } = 0.1;
 
     /// <summary>
     /// The callback for when a document has finished loading.
     /// </summary>
+    /// <remarks>Loading has cleared and the document is open. A page that cannot render
+    /// reports <see cref="OnError"/> separately. In Range mode optional details can remain
+    /// deferred. Await <see cref="LoadDocumentDetailsAsync"/> when those are required.</remarks>
     [Parameter] public EventCallback OnDocumentLoaded { get; set; }
-
-    /// <summary>
-    /// The callback for when a page has been rendered into the document surface,
-    /// with its 1-based page number. Lazy rendering means this is raised as the
-    /// reader reaches a page, not once per page up front.
-    /// </summary>
-    [Parameter] public EventCallback<int> OnPageRendered { get; set; }
 
     /// <summary>
     /// The callback raised before the document is downloaded - from the toolbar, the <c>Ctrl+S</c> shortcut or
@@ -470,10 +376,9 @@ public partial class BitPdfViewer : BitComponentBase
     [Parameter] public EventCallback<BitPdfDownloadArgs> OnDownloading { get; set; }
 
     /// <summary>
-    /// The callback raised before the document is printed - from the toolbar, the <c>Ctrl+P</c> shortcut or one of
-    /// the Print methods - with the page range, to cancel the print.
+    /// The callback for when loading or rendering fails, with the error message.
     /// </summary>
-    [Parameter] public EventCallback<BitPdfPrintArgs> OnPrinting { get; set; }
+    [Parameter] public EventCallback<string> OnError { get; set; }
 
     /// <summary>
     /// The callback for when the reader picks a file with the toolbar's open-file
@@ -488,10 +393,33 @@ public partial class BitPdfViewer : BitComponentBase
     [Parameter] public EventCallback<int> OnPageChanged { get; set; }
 
     /// <summary>
-    /// The callback for when the zoom factor changes (1 means 100%), whatever
-    /// caused it: the toolbar, a fit mode, Ctrl+wheel or the public API.
+    /// The callback for when a page has been rendered into the document surface,
+    /// with its 1-based page number. Lazy rendering means this is raised as the
+    /// reader reaches a page, not once per page up front.
     /// </summary>
-    [Parameter] public EventCallback<double> OnZoomChanged { get; set; }
+    [Parameter] public EventCallback<int> OnPageRendered { get; set; }
+
+    /// <summary>
+    /// Invoked when an encrypted document needs a password. Return the password to
+    /// retry, or <c>null</c>/empty to cancel. When unset, the viewer's own password
+    /// dialog asks instead (see <see cref="ShowPasswordPrompt"/>).
+    /// </summary>
+    [Parameter] public Func<Task<string?>>? OnPasswordRequested { get; set; }
+
+    /// <summary>
+    /// The callback raised before the document is printed - from the toolbar, the <c>Ctrl+P</c> shortcut or one of
+    /// the Print methods - with the page range, to cancel the print.
+    /// </summary>
+    [Parameter] public EventCallback<BitPdfPrintArgs> OnPrinting { get; set; }
+
+    /// <summary>
+    /// The callback for the download progress of a URL source, as a fraction from
+    /// <c>0</c> to <c>1</c>. Only raised when the server declares a content length;
+    /// a chunked response has no total to report against.
+    /// </summary>
+    /// <remarks>Range mode uses an indeterminate loading bar and raises this event only
+    /// when falling back to the existing full download.</remarks>
+    [Parameter] public EventCallback<double> OnProgress { get; set; }
 
     /// <summary>
     /// The callback for when the page rotation changes, with the new angle in
@@ -505,29 +433,24 @@ public partial class BitPdfViewer : BitComponentBase
     [Parameter] public EventCallback<BitPdfSidebar> OnSidebarChanged { get; set; }
 
     /// <summary>
-    /// The callback for the download progress of a URL source, as a fraction from
-    /// <c>0</c> to <c>1</c>. Only raised when the server declares a content length;
-    /// a chunked response has no total to report against.
-    /// </summary>
-    [Parameter] public EventCallback<double> OnProgress { get; set; }
-
-    /// <summary>
-    /// The callback for when loading or rendering fails, with the error message.
-    /// </summary>
-    [Parameter] public EventCallback<string> OnError { get; set; }
-
-    /// <summary>
     /// The callback raised after a document loads with any non-fatal diagnostics (e.g. the
     /// file was damaged and its cross-reference table had to be rebuilt).
     /// </summary>
     [Parameter] public EventCallback<IReadOnlyList<string>> OnWarnings { get; set; }
 
     /// <summary>
-    /// Invoked when an encrypted document needs a password. Return the password to
-    /// retry, or <c>null</c>/empty to cancel. When unset, the viewer's own password
-    /// dialog asks instead (see <see cref="ShowPasswordPrompt"/>).
+    /// The callback for when the zoom factor changes (1 means 100%), whatever
+    /// caused it: the toolbar, a fit mode, Ctrl+wheel or the public API.
     /// </summary>
-    [Parameter] public Func<Task<string?>>? OnPasswordRequested { get; set; }
+    [Parameter] public EventCallback<double> OnZoomChanged { get; set; }
+
+    /// <summary>
+    /// How page content is painted. <see cref="BitPdfRenderMode.Canvas"/> replays a
+    /// display list onto a per-page <c>&lt;canvas&gt;</c> (far fewer DOM nodes;
+    /// selection/search/links stay DOM), while <see cref="BitPdfRenderMode.Html"/>
+    /// (the default) renders prerenderable positioned DOM.
+    /// </summary>
+    [Parameter] public BitPdfRenderMode RenderMode { get; set; } = BitPdfRenderMode.Html;
 
     /// <summary>
     /// Whether the document's own user access permissions are enforced. With it set,
@@ -540,20 +463,17 @@ public partial class BitPdfViewer : BitComponentBase
     [Parameter] public bool RespectPermissions { get; set; }
 
     /// <summary>
-    /// Whether a pdf dropped onto the viewer opens in it. The dropped file goes
-    /// through the same path as the toolbar's open-file button, so
-    /// <see cref="OnFileOpened"/> and <see cref="MaxOpenFileSize"/> apply to it too.
-    /// Default is <c>false</c>.
+    /// The rotation applied to every page, in degrees, two-way bindable. Assigned
+    /// values are normalized to the nearest quarter turn (0, 90, 180 or 270).
     /// </summary>
-    [Parameter] public bool AllowDropFile { get; set; }
+    [Parameter, TwoWayBound] public int Rotation { get; set; }
 
     /// <summary>
-    /// The largest file the toolbar's open-file button - and a drop, when
-    /// <see cref="AllowDropFile"/> allows one - accepts, in bytes. Default is
-    /// <c>64</c> MB; the whole file is read into memory, and on Blazor Server it also
-    /// travels the circuit.
+    /// How the pages are laid out on the scrollable surface: stacked vertically
+    /// (the default), side by side on one horizontally scrolling row, wrapped into
+    /// rows that fill the width, or one page (or spread) at a time.
     /// </summary>
-    [Parameter] public long MaxOpenFileSize { get; set; } = 64L * 1024 * 1024;
+    [Parameter] public BitPdfScrollMode ScrollMode { get; set; } = BitPdfScrollMode.Vertical;
 
     /// <summary>
     /// Whether the viewer asks for the password of an encrypted document with a
@@ -562,6 +482,91 @@ public partial class BitPdfViewer : BitComponentBase
     /// surface through <see cref="OnError"/> instead. Default is <c>true</c>.
     /// </summary>
     [Parameter] public bool ShowPasswordPrompt { get; set; } = true;
+
+    /// <summary>
+    /// Whether the toolbar is shown.
+    /// </summary>
+    [Parameter] public bool ShowToolbar { get; set; } = true;
+
+    /// <summary>
+    /// The document to display.
+    /// </summary>
+    [Parameter] public BitPdfSource? Source { get; set; }
+
+    /// <summary>
+    /// How pages are paired into spreads, the way a printed book falls open.
+    /// Default is <see cref="BitPdfSpreadMode.None"/>.
+    /// </summary>
+    [Parameter] public BitPdfSpreadMode SpreadMode { get; set; } = BitPdfSpreadMode.None;
+
+    /// <summary>
+    /// The strings of the viewer UI. Defaults to English; assign a
+    /// <see cref="BitPdfViewerStrings"/> with the properties you want to override
+    /// to localize the toolbar, the sidebars and the status messages.
+    /// </summary>
+    [Parameter] public BitPdfViewerStrings? Strings { get; set; }
+
+    /// <summary>
+    /// Custom CSS styles for the different parts of the viewer.
+    /// </summary>
+    [Parameter, ResetStyleBuilder]
+    public BitPdfViewerClassStyles? Styles { get; set; }
+
+    /// <summary>
+    /// How painted text is emitted. <see cref="BitPdfTextCoalescing.Compact"/> merges
+    /// same-line, same-style runs into one span per visual line - far fewer DOM
+    /// nodes on per-glyph PDFs, with small intra-line position drift (explicit
+    /// kerning between runs is approximated). Rotated text always stays exact.
+    /// Default is <see cref="BitPdfTextCoalescing.Exact"/>.
+    /// </summary>
+    [Parameter] public BitPdfTextCoalescing TextCoalescing { get; set; } = BitPdfTextCoalescing.Exact;
+
+    /// <summary>
+    /// Custom content rendered at the end of the toolbar, after the built-in controls. The context is the
+    /// viewer itself, so the content can drive it through its public API.
+    /// </summary>
+    [Parameter] public RenderFragment<BitPdfViewer>? ToolbarEndTemplate { get; set; }
+
+    /// <summary>
+    /// Which controls the toolbar offers. Combine the flags to build a reduced
+    /// toolbar (e.g. navigation and zoom only). Default is
+    /// <see cref="BitPdfToolbarItems.All"/>.
+    /// </summary>
+    [Parameter] public BitPdfToolbarItems ToolbarItems { get; set; } = BitPdfToolbarItems.All;
+
+    /// <summary>
+    /// Custom content rendered at the start of the toolbar, before the built-in controls - an app's own
+    /// actions (share, annotate, sign) beside the viewer's. The context is the viewer itself, so the content
+    /// can drive it through its public API.
+    /// </summary>
+    [Parameter] public RenderFragment<BitPdfViewer>? ToolbarStartTemplate { get; set; }
+
+    /// <summary>
+    /// The CSS width of the viewer container. When not set, the viewer fills the
+    /// width its host gives it.
+    /// </summary>
+    [Parameter, ResetStyleBuilder]
+    public string? Width { get; set; }
+
+    /// <summary>
+    /// The zoom factor (1 means 100%), two-way bindable. Assigning it switches the
+    /// viewer to <see cref="BitPdfZoomMode.Custom"/> and clamps the value to
+    /// <see cref="MinZoom"/>..<see cref="MaxZoom"/>.
+    /// </summary>
+    [Parameter, TwoWayBound] public double Zoom { get; set; } = 1;
+
+    /// <summary>
+    /// The explicit zoom factors the toolbar's zoom dropdown offers (1 means 100%).
+    /// Values outside <see cref="MinZoom"/>..<see cref="MaxZoom"/> are dropped.
+    /// Defaults to 50%, 75%, 100%, 125%, 150%, 200%, 300% and 400%.
+    /// </summary>
+    [Parameter] public IEnumerable<double>? ZoomPresets { get; set; }
+
+    /// <summary>
+    /// The multiplier applied by <see cref="ZoomIn"/> and <see cref="ZoomOut"/>
+    /// (and by the toolbar's zoom buttons). Default is <c>1.2</c>, i.e. 20% a step.
+    /// </summary>
+    [Parameter] public double ZoomStep { get; set; } = 1.2;
 
 
 
@@ -609,33 +614,47 @@ public partial class BitPdfViewer : BitComponentBase
     /// <summary>
     /// Whether the document exposes any bookmarks.
     /// </summary>
+    /// <remarks>Deferred Range information returns its empty/null value until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
     public bool HasOutline => _outline.Count > 0;
 
     /// <summary>
     /// The document outline (bookmarks) as a tree, empty when the document has none.
     /// </summary>
+    /// <remarks>Deferred Range information returns its empty/null value until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
     public IReadOnlyList<BitPdfOutlineItem> Outline => _outline;
 
     /// <summary>
     /// Whether the document carries any embedded file.
     /// </summary>
+    /// <remarks>Deferred Range information returns its empty/null value until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
     public bool HasAttachments => _attachments.Count > 0;
 
     /// <summary>
     /// The files embedded in the document (the <c>/EmbeddedFiles</c> name tree plus
     /// any <c>/FileAttachment</c> annotation), empty when it carries none.
+    /// In Range mode, a file whose raw body exceeds the cache budget is omitted
+    /// so other attachments remain available.
     /// </summary>
+    /// <remarks>Deferred Range information returns its empty/null value until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
     public IReadOnlyList<BitPdfAttachment> Attachments => _attachments;
 
     /// <summary>
     /// Whether the document declares any optional-content group (layer).
     /// </summary>
+    /// <remarks>Deferred Range information returns its empty/null value until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
     public bool HasLayers => _layers.Count > 0;
 
     /// <summary>
     /// The optional-content groups (layers) the document declares, empty when it
     /// declares none.
     /// </summary>
+    /// <remarks>Deferred Range information returns its empty/null value until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
     public IReadOnlyList<BitPdfLayer> Layers => _layers;
 
     /// <summary>
@@ -693,14 +712,20 @@ public partial class BitPdfViewer : BitComponentBase
     /// </summary>
     /// <remarks>For a stream source, the model, XRef and raw-file streams are valid only
     /// during this viewer load. Released access throws ObjectDisposedException. Use
-    /// the asynchronous viewer helpers for rendering and text extraction on a server.</remarks>
+    /// the asynchronous viewer helpers for rendering and text extraction on a server.
+    /// For Range sources, cached synchronous members work; uncached reads throw
+    /// <see cref="BitPdfMissingDataException"/> without starting HTTP. Use async viewer helpers.
+    /// Retained document/raw-stream references expire with this load. The engine
+    /// model is not thread-safe; do not overlap direct access with viewer work.</remarks>
     public BitPdfDocument? Document => _document;
 
     /// <summary>
     /// The document metadata (<c>/Info</c> fields plus the raw XMP packet), or
     /// <c>null</c> when nothing is loaded.
     /// </summary>
-    public BitPdfMetadata? Metadata => _streamPreparation is { } stream ? stream.Metadata : _document?.Metadata;
+    /// <remarks>Deferred Range information returns its empty/null value until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
+    public BitPdfMetadata? Metadata => _rangeSource is not null ? _rangeMetadata : _streamPreparation is { } stream ? stream.Metadata : _document?.Metadata;
 
     /// <summary>
     /// The user access permissions of the loaded document. Every permission is
@@ -712,19 +737,25 @@ public partial class BitPdfViewer : BitComponentBase
     /// The document-defined page labels (e.g. "i", "ii", "1", "A-1"), one per page
     /// in document order, or an empty list when nothing is loaded.
     /// </summary>
-    public IReadOnlyList<string> PageLabels => _streamPreparation is { } stream ? stream.PageLabels : _document?.PageLabels ?? [];
+    /// <remarks>Deferred Range information returns its empty/null value until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
+    public IReadOnlyList<string> PageLabels => _rangeSource is not null ? _rangeLabels : _streamPreparation is { } stream ? stream.PageLabels : _document?.PageLabels ?? [];
 
     /// <summary>
     /// The interactive form fields (<c>/AcroForm</c>) of the loaded document as a
     /// flat list of name/type/value, or an empty list when there is no form.
     /// </summary>
-    public IReadOnlyList<BitPdfFormField> FormFields => _streamPreparation is { } stream ? stream.FormFields : _document?.FormFields ?? [];
+    /// <remarks>Deferred stream or Range form fields return an empty list until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
+    public IReadOnlyList<BitPdfFormField> FormFields => _rangeSource is not null ? _rangeForms : _streamPreparation is { } stream ? stream.FormFields : _document?.FormFields ?? [];
 
     /// <summary>
     /// The tagged-PDF logical structure tree of the loaded document, or an empty
     /// list when the document is untagged.
     /// </summary>
-    public IReadOnlyList<BitPdfStructElement> StructureTree => _streamPreparation is { } stream ? stream.StructureTree : _document?.StructureTree ?? [];
+    /// <remarks>Deferred stream or Range structure returns an empty list until loaded.
+    /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
+    public IReadOnlyList<BitPdfStructElement> StructureTree => _rangeSource is not null ? _rangeStructure : _streamPreparation is { } stream ? stream.StructureTree : _document?.StructureTree ?? [];
 
     /// <summary>
     /// The PDF version the loaded document declares (e.g. "1.7"), or <c>null</c>.
@@ -739,7 +770,8 @@ public partial class BitPdfViewer : BitComponentBase
     /// <summary>
     /// The size in bytes of the loaded document, or <c>0</c> when nothing is loaded.
     /// </summary>
-    public long FileSize => _document is not null && _streamSource is not null ? _streamSource.Length : _bytes?.LongLength ?? 0;
+    public long FileSize => _document is not null && _rangeSource is not null ? _rangeSource.Length
+        : _document is not null && _streamSource is not null ? _streamSource.Length : _bytes?.LongLength ?? 0;
 
     /// <summary>
     /// The non-fatal diagnostics collected while the current document was parsed
@@ -787,7 +819,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// The raw bytes of the loaded document (fetched ones included), or <c>null</c>
     /// when nothing is loaded.
     /// </summary>
-    /// <remarks>Returns null for stream-backed documents. Use <see cref="GetBytesAsync"/> for an explicit, unretained copy.</remarks>
+    /// <remarks>Returns null for non-buffered stream or Range documents. Use <see cref="GetBytesAsync"/> for an explicit, unretained copy.</remarks>
     public byte[]? GetBytes() => _bytes;
 
     // The conditions the toolbar's controls are disabled by, each read by both the disabled and the aria-disabled
@@ -800,7 +832,9 @@ public partial class BitPdfViewer : BitComponentBase
 
     private bool NoSearchMatches => _searchTotal <= 0;
 
-    private bool DownloadDisabled => (_bytes is null && (_document is null || _streamSource is null)) || CanDownload is false;
+    private bool AttachmentsDisabled => !HasAttachments && !HasDeferredAttachments;
+
+    private bool DownloadDisabled => (_bytes is null && (_document is null || !IsNonBuffered)) || CanDownload is false;
 
     private bool PrintDisabled => _pages.Count == 0 || CanPrint is false;
 
@@ -990,7 +1024,7 @@ public partial class BitPdfViewer : BitComponentBase
         BitPdfDestination? destination = null;
         try
         {
-            destination = _streamSource is not null
+            destination = IsNonBuffered
                 ? await RunDocumentWorkAsync(document => document.ResolveDestination(name), default)
                 : _document.ResolveDestination(name);
         }
@@ -1057,6 +1091,7 @@ public partial class BitPdfViewer : BitComponentBase
             _zoomAnchorPending = true;
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) when (IsDisposed) { } // a circuit going down cancels the calls in flight
     }
 
     /// <summary>
@@ -1214,9 +1249,9 @@ public partial class BitPdfViewer : BitComponentBase
         }
         AnnouncePage();
 
-        // Only now is the load over in every respect: the loading state is cleared and
-        // the requested page is in place, so a handler acting on the viewer - its pages,
-        // its toolbar, its current page - sees the loaded document, never the loading one.
+        // The loading state is cleared and the initial render was attempted. A page
+        // that could not build reports OnError separately; the opened document and
+        // its toolbar remain available to the host.
         // Owed only by the load that published its document and has not been superseded
         // (by a newer Source, possibly one the GoToPage above awaited long enough for).
         if (IsDisposed || _loadedVersion != version || _loadVersion != version) return;
@@ -1256,7 +1291,7 @@ public partial class BitPdfViewer : BitComponentBase
         {
             if (IsDisposed) return;
 
-            _status = string.Format(ActiveTexts.ErrorFormat, ex.Message);
+            _status = string.Format(ActiveStrings.ErrorFormat, ex.Message);
             // With no document on screen the failure takes its place, as a load's does. With
             // one - or with a load still on its way (a URL Source downloading, say), which owns
             // the surface and its progress bar - only the live region says the pick went wrong.
@@ -1296,6 +1331,7 @@ public partial class BitPdfViewer : BitComponentBase
     {
         // A Ctrl+S (or a toolbar click) while the host's OnDownloading is still deciding
         // - an async rename prompt, say - is not a second download.
+        if (_rangeSource is not null) { await DownloadRangeAsync(); return; }
         if (CanDownload is false || _downloading) return;
 
         // _bytes holds whatever the current document was parsed from, whether it
@@ -1436,7 +1472,7 @@ public partial class BitPdfViewer : BitComponentBase
                     {
                         _loading = true;
                         _progress = 0;
-                        Announce(ActiveTexts.PreparingPrint);
+                        Announce(ActiveStrings.PreparingPrint);
                         StateHasChanged();
                         await Task.Delay(1);
                         if (IsDisposed || version != _loadVersion || epoch != _renderEpoch) return;
@@ -1455,7 +1491,7 @@ public partial class BitPdfViewer : BitComponentBase
                     // lazy pump is fine - only a still-empty slot means a real failure.
                     if (!ok && _pages[i] is null)
                     {
-                        Announce(ActiveTexts.PrintAborted);
+                        Announce(ActiveStrings.PrintAborted);
                         return;
                     }
                     _progress = (i - from + 2) / (double)(to - from + 1);
@@ -1611,7 +1647,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// Renders a single page (1-based) to self-contained HTML, or an
     /// empty string when no document is loaded or the number is out of range.
     /// </summary>
-    /// <exception cref="InvalidOperationException">An active stream source requires <see cref="RenderPageHtmlAsync"/>.</exception>
+    /// <exception cref="InvalidOperationException">An active non-buffered source requires <see cref="RenderPageHtmlAsync"/>.</exception>
     public string RenderPageHtml(int pageNumber)
     {
         RequireBufferedHelper(nameof(RenderPageHtmlAsync));
@@ -1662,7 +1698,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// Extracts the visible text of a single page (1-based) for search or
     /// copy, or an empty string when unavailable.
     /// </summary>
-    /// <exception cref="InvalidOperationException">An active stream source requires <see cref="ExtractPageTextAsync"/>.</exception>
+    /// <exception cref="InvalidOperationException">An active non-buffered source requires <see cref="ExtractPageTextAsync"/>.</exception>
     public string ExtractPageText(int pageNumber)
     {
         RequireBufferedHelper(nameof(ExtractPageTextAsync));
@@ -1678,7 +1714,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// returned sequence joined by <paramref name="pageSeparator"/>. Reuses the
     /// index the find box builds, so a second call after a search is free.
     /// </summary>
-    /// <exception cref="InvalidOperationException">An active stream source requires <see cref="ExtractTextAsync"/>.</exception>
+    /// <exception cref="InvalidOperationException">An active non-buffered source requires <see cref="ExtractTextAsync"/>.</exception>
     public string ExtractText(string pageSeparator = "\n\n")
     {
         RequireBufferedHelper(nameof(ExtractTextAsync));
@@ -1706,9 +1742,9 @@ public partial class BitPdfViewer : BitComponentBase
     public async Task ShowSidebar(BitPdfSidebar sidebar)
     {
         // A panel with nothing to show closes the sidebar rather than opening empty.
-        if ((sidebar == BitPdfSidebar.Bookmarks && HasOutline is false)
-            || (sidebar == BitPdfSidebar.Attachments && HasAttachments is false)
-            || (sidebar == BitPdfSidebar.Layers && HasLayers is false))
+        if ((sidebar == BitPdfSidebar.Bookmarks && HasOutline is false && !HasDeferredEssentials)
+            || (sidebar == BitPdfSidebar.Attachments && HasAttachments is false && !HasDeferredAttachments)
+            || (sidebar == BitPdfSidebar.Layers && HasLayers is false && !HasDeferredEssentials))
         {
             sidebar = BitPdfSidebar.None;
         }
@@ -1747,6 +1783,7 @@ public partial class BitPdfViewer : BitComponentBase
 
         Repaint();
         await OnSidebarChanged.InvokeAsync(sidebar);
+        if (_showAttachments && HasDeferredAttachments) await LoadRangeAttachmentsForPanelAsync();
     }
 
     /// <summary>
@@ -1904,6 +1941,7 @@ public partial class BitPdfViewer : BitComponentBase
         // A dialog opens with focus inside it, or a keyboard reader is left behind in
         // the toolbar with a modal they cannot reach (and Escape cannot close).
         _focusPropertiesPending = _showProperties;
+        if (_showProperties && IsNonBuffered) _ = LoadDetailsForPropertiesAsync();
         Repaint();
     }
 
@@ -1919,7 +1957,7 @@ public partial class BitPdfViewer : BitComponentBase
     [JSInvokable]
     public async Task EnsurePagesRendered(int[] pageNumbers)
     {
-        if (_document is null || pageNumbers is null || IsDisposed) return;
+        if (IsDisposing || _document is null || pageNumbers is null) return;
 
         // Insert this batch ahead of older pending work (preserving its own order):
         // it reflects what is near the viewport now, so it must not wait behind
@@ -2009,7 +2047,7 @@ public partial class BitPdfViewer : BitComponentBase
     [JSInvokable]
     public async Task EnsureThumbsRendered(int[] pageNumbers)
     {
-        if (_document is null || pageNumbers is null || IsDisposed) return;
+        if (IsDisposing || _document is null || pageNumbers is null) return;
 
         // Newest sidebar batch first, promoting already-queued thumbnails, mirroring
         // EnsurePagesRendered's prioritization.
@@ -2087,6 +2125,11 @@ public partial class BitPdfViewer : BitComponentBase
     [JSInvokable]
     public async Task OnPageVisible(int pageNumber)
     {
+        // The scroll spy reports until its teardown reaches the script, and a report it sent before
+        // that (or one already queued behind the disposal of the circuit) arrives at a viewer that is
+        // going away: it moves no page, raises no event and measures nothing.
+        if (IsDisposing || IsDisposed) return;
+
         // One page (or spread) at a time: what is on screen is the current page by
         // construction, so a report can only be late - the page just left, arriving
         // while the key that moves on from it is already navigating - and acting on it
@@ -2111,6 +2154,9 @@ public partial class BitPdfViewer : BitComponentBase
             if (_showThumbnails)
             {
                 await ScrollActiveThumbIntoViewAsync();
+                // A round trip: a viewer disposed meanwhile has no viewport left to measure,
+                // and over a circuit on its way down the measurement throws.
+                if (IsDisposed) return;
             }
             // A document whose pages differ in size re-fits as the reader reaches one
             // of another size; a uniform document never pays for the check.
@@ -2128,7 +2174,8 @@ public partial class BitPdfViewer : BitComponentBase
     /// </summary>
     [JSInvokable]
     public Task OnLinkNavigate(int pageNumber, double? top)
-        => GoToDestination(new BitPdfDestination { PageNumber = pageNumber, Top = top });
+        => IsDisposing || IsDisposed ? Task.CompletedTask
+            : GoToDestination(new BitPdfDestination { PageNumber = pageNumber, Top = top });
 
     /// <summary>
     /// Invoked from JavaScript when the viewport size changes.
@@ -2136,12 +2183,18 @@ public partial class BitPdfViewer : BitComponentBase
     [JSInvokable]
     public async Task OnViewportResized()
     {
+        // A box taken off the page resizes as well, and its report can reach a viewer that is going away.
+        if (IsDisposing || IsDisposed) return;
+
         if (_zoomMode != BitPdfZoomMode.Custom)
         {
             // A fit re-sizes every page when the box changes (leaving fullscreen, a
             // sidebar opening, the window resizing), which moves the reader just as a
             // zoom does.
             await KeepReadingPositionAsync();
+            // Measuring the box is the next round trip, which a viewer disposed during
+            // this one (its circuit going down with it, say) has no business making.
+            if (IsDisposed) return;
             await ApplyFitAsync();
             StateHasChanged();
         }
@@ -2153,6 +2206,8 @@ public partial class BitPdfViewer : BitComponentBase
     [JSInvokable]
     public async Task OnWheelZoom(double deltaY)
     {
+        if (IsDisposing || IsDisposed) return;
+
         // The point under the cursor is stashed on the JS side before this call; the
         // render pass below puts it back where it was once the pages have re-sized.
         _zoomAnchorPending = true;
@@ -2168,7 +2223,7 @@ public partial class BitPdfViewer : BitComponentBase
     [JSInvokable]
     public async Task OnFullscreenChanged(bool isFullscreen)
     {
-        if (IsDisposed) return;
+        if (IsDisposing) return;
 
         _fullscreen = isFullscreen;
         if (isFullscreen is false && _presenting)
@@ -2198,7 +2253,7 @@ public partial class BitPdfViewer : BitComponentBase
     [JSInvokable]
     public async Task OnShortcut(string command)
     {
-        if (IsDisposed || Disabled) return;
+        if (IsDisposing || Disabled) return;
 
         switch (command)
         {
@@ -2263,10 +2318,10 @@ public partial class BitPdfViewer : BitComponentBase
 
     // One shared instance backs every viewer that does not localize, so the
     // default strings are not re-allocated per component.
-    private static readonly BitPdfViewerTexts _defaultTexts = new();
+    private static readonly BitPdfViewerStrings _defaultStrings = new();
 
-    /// <summary>The texts in effect: the host's, or the shared English defaults.</summary>
-    private BitPdfViewerTexts ActiveTexts => Texts ?? _defaultTexts;
+    /// <summary>The strings in effect: the host's, or the shared English defaults.</summary>
+    private BitPdfViewerStrings ActiveStrings => Strings ?? _defaultStrings;
 
     /// <summary>Puts the focused page into the polite live region. The page box is an
     /// <c>&lt;input&gt;</c>, and moving its value announces nothing, so scrolling or
@@ -2278,7 +2333,7 @@ public partial class BitPdfViewer : BitComponentBase
             _announcement = string.Empty;
             return;
         }
-        _announcement = string.Format(ActiveTexts.PageAnnouncementFormat, CurrentPage, _pages.Count);
+        _announcement = string.Format(ActiveStrings.PageAnnouncementFormat, CurrentPage, _pages.Count);
     }
 
     /// <summary>Puts a message into the polite live region. The region speaks only when its
@@ -2442,6 +2497,7 @@ public partial class BitPdfViewer : BitComponentBase
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitPdfViewerViewport))]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        int rangeRenderVersion = _loadVersion;
         await base.OnAfterRenderAsync(firstRender);
 
         if (firstRender)
@@ -2543,7 +2599,11 @@ public partial class BitPdfViewer : BitComponentBase
                 // The dialog keeps Tab inside and starts on the password box, not on its
                 // first control (Close). One call, so the trap still sees the opener as
                 // the focused element and can hand focus back to it on close.
-                await _js.BitPdfViewerTrapFocus(_passwordDialogRef, _passwordInputRef);
+                // The document asks for its password as it loads, which the reader may not be looking at: the
+                // box takes the focus only from the viewer or from nobody, never from another control of the page,
+                // and when from nobody without moving the page to itself (taken from the viewer, the page may scroll to
+                // it). Left on another control, the focus may never enter the dialog at all (trapFocus).
+                await _js.BitPdfViewerTrapFocus(_passwordDialogRef, _passwordInputRef, unasked: true);
                 _passwordTrapped = true;
             }
             catch (JSDisconnectedException) { }
@@ -2739,6 +2799,13 @@ public partial class BitPdfViewer : BitComponentBase
             _canvasPaintSignal = null;
             paintSignal.TrySetResult();
         }
+        if (rangeRenderVersion == _loadVersion && _rangeEssentialsPending && _rangePublished && !_loading
+            && (RenderMode != BitPdfRenderMode.Canvas || _canvasPaintedGen >= _canvasDirtyGen))
+        {
+            _rangeEssentialsPending = false;
+            _rangeBackgroundTask = LoadRangeBackgroundAsync();
+        }
+
     }
 
 
@@ -2758,8 +2825,14 @@ public partial class BitPdfViewer : BitComponentBase
     /// mid-transfer, so the caller drops it rather than parsing a document nobody
     /// asked for any more.
     /// </summary>
-    private async Task<byte[]?> FetchAsync(HttpClient http, BitPdfSource source, int version)
+    private async Task<byte[]?> FetchAsync(HttpClient http, BitPdfSource source, int version,
+        HttpResponseMessage? initialResponse = null, long? maxSize = null, CancellationToken cancellationToken = default)
     {
+        if (maxSize == 0)
+        {
+            initialResponse?.Dispose();
+            throw new BitPdfByteSourceIOException("Buffered PDF fallback is disabled by MaxFallbackSize.");
+        }
         using var request = new HttpRequestMessage(HttpMethod.Get, source.Url);
         if (source.Headers is { Count: > 0 } headers)
         {
@@ -2773,18 +2846,21 @@ public partial class BitPdfViewer : BitComponentBase
 
         // ResponseHeadersRead lets the body be read in chunks, which is what makes a
         // progress report possible at all; without it the whole file arrives at once.
-        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        using var response = initialResponse ?? await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         long? length = response.Content.Headers.ContentLength;
-        if (length is not > 0)
+        if (maxSize is long limit && length > limit)
+            throw new BitPdfByteSourceIOException("The buffered PDF fallback exceeds MaxFallbackSize.");
+        bool reportProgress = length is > 0;
+        if (!reportProgress && maxSize is null)
         {
             // Nothing to report against (a chunked response declares no length), so
             // take the simple path.
-            return await response.Content.ReadAsByteArrayAsync();
+            return await response.Content.ReadAsByteArrayAsync(cancellationToken);
         }
 
-        using var body = await response.Content.ReadAsStreamAsync();
+        using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
         // 64 KB is small enough that progress moves visibly on a slow link and large
         // enough that the reports don't become the cost of the download.
         const int chunk = 64 * 1024;
@@ -2794,12 +2870,19 @@ public partial class BitPdfViewer : BitComponentBase
         // NOT what is allocated: a server (or a proxy) is free to declare a gigabyte
         // it never sends, and taking that at its word would allocate it all before the
         // first byte arrives - fatal on WebAssembly. Grow with the bytes instead.
-        long declared = Math.Min(length.Value, int.MaxValue);
-        var buffer = new byte[(int)Math.Min(declared, initialCap)];
+        long declared = Math.Min(length is > 0 ? length.Value : int.MaxValue, int.MaxValue);
+        var buffer = new byte[(int)Math.Min(Math.Min(declared, initialCap), maxSize ?? long.MaxValue)];
         int read = 0;
         long lastPaint = 0;
         while (true)
         {
+            if (maxSize is long cap && read == cap)
+            {
+                var extra = new byte[1];
+                if (await body.ReadAsync(extra, cancellationToken) != 0)
+                    throw new BitPdfByteSourceIOException("The buffered PDF fallback exceeds MaxFallbackSize.");
+                break;
+            }
             if (read == buffer.Length)
             {
                 // Doubling, but never past the declared length while the body is still short
@@ -2812,18 +2895,19 @@ public partial class BitPdfViewer : BitComponentBase
                 {
                     target = Math.Min(target, declared);
                 }
-                int grown = (int)Math.Min(Math.Max(target, chunk), Array.MaxLength);
+                int grown = (int)Math.Min(Math.Min(Math.Max(target, chunk), Array.MaxLength), maxSize ?? long.MaxValue);
                 if (grown <= buffer.Length) break; // a PDF that no array can hold
 
                 Array.Resize(ref buffer, grown);
             }
 
-            int got = await body.ReadAsync(buffer.AsMemory(read, Math.Min(chunk, buffer.Length - read)));
+            int got = await body.ReadAsync(buffer.AsMemory(read, Math.Min(chunk, buffer.Length - read)), cancellationToken);
             if (got <= 0) break; // the body ended; take what came
 
             read += got;
             if (IsDisposed || version != _loadVersion) return null;
             // A body longer than it declared must not report past 100%.
+            if (!reportProgress) continue;
             double fraction = Math.Min(1d, read / (double)declared);
             // The bar moves a whole percent at a time, at most every 100 ms: a render per
             // chunk would cost more than the chunk did on a fast link, and on Blazor Server
@@ -2896,6 +2980,7 @@ public partial class BitPdfViewer : BitComponentBase
             _streamPreparation = null;
             _streamLoadCancellation = null;
             previousDocument?.ReleaseByteWindows();
+            await RetireRangeSourceAsync();
             if (previousStream is not null)
             {
                 await previousStream.DisposeAsync();
@@ -2935,7 +3020,7 @@ public partial class BitPdfViewer : BitComponentBase
         if (IsDisposed || version != _loadVersion) return;
         if (source is null)
         {
-            _status = ActiveTexts.NoDocument;
+            _status = ActiveStrings.NoDocument;
             return;
         }
 
@@ -2957,6 +3042,7 @@ public partial class BitPdfViewer : BitComponentBase
         }
 
         // Resolve the bytes: an in-memory buffer, or a URL fetched via HttpClient.
+        string? loadPassword = source.Password;
         byte[]? bytes = source.Bytes;
         if (bytes is null && source.Url is not null)
         {
@@ -2969,7 +3055,7 @@ public partial class BitPdfViewer : BitComponentBase
                     _loadDeferred = true;
                     return;
                 }
-                _status = ActiveTexts.HttpClientRequired;
+                _status = ActiveStrings.HttpClientRequired;
                 _errorMessage = _status;
                 _loading = false;
                 await OnError.InvokeAsync(_status);
@@ -2977,7 +3063,14 @@ public partial class BitPdfViewer : BitComponentBase
             }
             try
             {
-                bytes = await FetchAsync(http, source, version);
+                if (source.RangeLoading is not null)
+                {
+                    var loaded = await TryLoadRangeDocumentAsync(http, source, version);
+                    if (loaded.Handled) return;
+                    bytes = loaded.Bytes;
+                    loadPassword = loaded.Password; // reuse a password accepted before a load-time fallback
+                }
+                else bytes = await FetchAsync(http, source, version);
                 if (bytes is null) return; // superseded while fetching
                 _progress = null; // the parse that follows has no measure of its own
             }
@@ -2996,7 +3089,7 @@ public partial class BitPdfViewer : BitComponentBase
                     _progress = null;
                     return;
                 }
-                _status = string.Format(ActiveTexts.FetchFailedFormat, ex.Message);
+                _status = string.Format(ActiveStrings.FetchFailedFormat, ex.Message);
                 _errorMessage = _status;
                 _loading = false;
                 _progress = null;
@@ -3007,7 +3100,7 @@ public partial class BitPdfViewer : BitComponentBase
         }
         if (bytes is null)
         {
-            _status = ActiveTexts.NoDocument;
+            _status = ActiveStrings.NoDocument;
             _loading = false;
             return;
         }
@@ -3015,7 +3108,7 @@ public partial class BitPdfViewer : BitComponentBase
         try
         {
             BitPdfDocument document;
-            string? password = source.Password;
+            string? password = loadPassword;
             // Retry as long as a password keeps arriving: a reader who mistypes gets
             // another try instead of one shot and an error. Cancelling (an empty
             // answer, or no prompt at all) rethrows into the outer catch, which is
@@ -3112,7 +3205,7 @@ public partial class BitPdfViewer : BitComponentBase
                 _hiddenLayers = null;
                 _hiddenLayersView = null;
             }
-            _status = string.Format(ActiveTexts.PageCountFormat, _document.PageCount);
+            _status = string.Format(ActiveStrings.PageCountFormat, _document.PageCount);
             _spyPending = true;
             if (_document.Warnings.Count > 0 && OnWarnings.HasDelegate)
             {
@@ -3130,7 +3223,7 @@ public partial class BitPdfViewer : BitComponentBase
             // A superseded load's failure is not this document's failure: don't
             // publish a stale error over the newer load's state.
             if (version != _loadVersion) return;
-            _status = string.Format(ActiveTexts.ErrorFormat, ex.Message);
+            _status = string.Format(ActiveStrings.ErrorFormat, ex.Message);
             _errorMessage = ex.Message;
             await OnError.InvokeAsync(ex.Message);
         }
@@ -3173,6 +3266,7 @@ public partial class BitPdfViewer : BitComponentBase
         _fitPageIndex = -1;   // the page the current fit was measured against is gone
         _hasPageLabels = null; // the page count changed under the label scan
         if (_document is null) return;
+        if (_rangeSource is not null) { PrepareRangeSlots(); return; }
 
         bool swap = Rotation % 180 == 90;
         foreach (var page in _document.Pages)
@@ -3217,7 +3311,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// passed in as a UI-thread snapshot so a background build reads a consistent set
     /// even if the component's state changes while it runs.
     /// </summary>
-    private BitPdfPageBuild BuildPage(int index, int rotation, BitPdfTextCoalescing textCoalescing, BitPdfRenderMode renderMode, bool thumbnail = false)
+    private BitPdfPageBuild BuildPage(int index, int rotation, BitPdfTextCoalescing textCoalescing, BitPdfRenderMode renderMode, bool thumbnail = false, BitPdfFontStore? fontStore = null)
     {
         var doc = _document;
         if (doc is null || index < 0 || index >= doc.Pages.Count)
@@ -3226,7 +3320,7 @@ public partial class BitPdfViewer : BitComponentBase
             // return an empty, discardable result - the caller's guard drops it.
             return new BitPdfPageBuild(string.Empty, null);
         }
-        var store = _fontStore ??= new BitPdfFontStore();
+        var store = fontStore ?? (_fontStore ??= new BitPdfFontStore());
         var page = doc.Pages[index];
         var renderer = new BitPdfHtmlRenderer(page, doc.XRef, store, rotation)
         {
@@ -3238,7 +3332,7 @@ public partial class BitPdfViewer : BitComponentBase
             EmitCanvasOps = renderMode == BitPdfRenderMode.Canvas,
             // A thumbnail is one option of a listbox: a link inside it would be a tab stop nobody can see.
             EmitLinks = thumbnail is false,
-            InternalLinkLabelFormat = ActiveTexts.LinkAriaLabelFormat,
+            InternalLinkLabelFormat = ActiveStrings.LinkAriaLabelFormat,
             // The frozen snapshot, never the live set: a background build must not read
             // it while the UI thread is switching a layer.
             HiddenLayers = _hiddenLayersView,
@@ -3285,6 +3379,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// </summary>
     private async Task<bool> RenderPageAsync(int index)
     {
+        if (_rangeSource is not null) return await RenderRangePageAsync(index, thumbnail: false);
         if (index < 0 || index >= _pages.Count || _pages[index] is not null || IsDisposed) return false;
 
         try
@@ -3375,6 +3470,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// </summary>
     private async Task<bool> RenderThumbAsync(int index)
     {
+        if (_rangeSource is not null) return await RenderRangePageAsync(index, thumbnail: true);
         if (index < 0 || index >= _thumbs.Count || _thumbs[index] is not null || IsDisposed) return false;
 
         try
@@ -3454,11 +3550,11 @@ public partial class BitPdfViewer : BitComponentBase
     /// after a load, rotation or mode change instead of a placeholder. Completes
     /// synchronously in the default foreground mode; with <see cref="BackgroundRendering"/>
     /// the loading shimmer covers the brief hop to a worker thread.</summary>
-    private Task RenderCurrentPageEagerlyAsync()
+    private Task RenderCurrentPageEagerlyAsync(bool throwRangeFailures = false)
     {
         if (_pages.Count == 0) return Task.CompletedTask;
         int center = Math.Clamp(CurrentPage - 1, 0, _pages.Count - 1);
-        return RenderPageAsync(center);
+        return _rangeSource is not null ? RenderRangePageAsync(center, thumbnail: false, throwRangeFailures) : RenderPageAsync(center);
     }
 
     // Cap how many pages stay materialized so a large document does not grow the
@@ -3510,11 +3606,11 @@ public partial class BitPdfViewer : BitComponentBase
     /// placeholder - the JS paint targets the MAIN surface only, so a placeholder
     /// would show a blank thumbnail (Compact text keeps the tiny fragments light).
     /// </summary>
-    private BitPdfPageBuild BuildThumb(int index, int rotation, BitPdfTextCoalescing textCoalescing, BitPdfRenderMode renderMode)
+    private BitPdfPageBuild BuildThumb(int index, int rotation, BitPdfTextCoalescing textCoalescing, BitPdfRenderMode renderMode, BitPdfFontStore? fontStore = null)
     {
         if (renderMode != BitPdfRenderMode.Canvas)
         {
-            return BuildPage(index, rotation, textCoalescing, renderMode, thumbnail: true);
+            return BuildPage(index, rotation, textCoalescing, renderMode, thumbnail: true, fontStore);
         }
 
         var doc = _document;
@@ -3522,7 +3618,7 @@ public partial class BitPdfViewer : BitComponentBase
         {
             return new BitPdfPageBuild(string.Empty, null);
         }
-        var store = _fontStore ??= new BitPdfFontStore();
+        var store = fontStore ?? (_fontStore ??= new BitPdfFontStore());
         var renderer = new BitPdfHtmlRenderer(doc.Pages[index], doc.XRef, store, rotation)
         {
             TextCoalescing = BitPdfTextCoalescing.Compact,
@@ -3569,7 +3665,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// already reduced to text (an absent value becomes the "unknown" placeholder).</summary>
     private IEnumerable<(string Label, string Value)> PropertyRows()
     {
-        var texts = ActiveTexts;
+        var strings = ActiveStrings;
         BitPdfMetadata? meta = null;
         try
         {
@@ -3577,23 +3673,23 @@ public partial class BitPdfViewer : BitComponentBase
         }
         catch { /* a damaged /Info dictionary must not break the dialog */ }
 
-        yield return (texts.PropertyFileName, Text(_source?.FileName));
-        yield return (texts.PropertyFileSize, _document is null ? texts.PropertyUnknown : FormatFileSize(FileSize));
-        yield return (texts.PropertyTitle, Text(meta?.Title));
-        yield return (texts.PropertyAuthor, Text(meta?.Author));
-        yield return (texts.PropertySubject, Text(meta?.Subject));
-        yield return (texts.PropertyKeywords, Text(meta?.Keywords));
-        yield return (texts.PropertyCreationDate, Text(FormatDate(meta?.CreationDate)));
-        yield return (texts.PropertyModificationDate, Text(FormatDate(meta?.ModificationDate)));
-        yield return (texts.PropertyCreator, Text(meta?.Creator));
-        yield return (texts.PropertyProducer, Text(meta?.Producer));
-        yield return (texts.PropertyVersion, Text(_document?.Version));
-        yield return (texts.PropertyPageCount, _pages.Count > 0
+        yield return (strings.PropertyFileName, Text(_source?.FileName));
+        yield return (strings.PropertyFileSize, _document is null ? strings.PropertyUnknown : FormatFileSize(FileSize));
+        yield return (strings.PropertyTitle, Text(meta?.Title));
+        yield return (strings.PropertyAuthor, Text(meta?.Author));
+        yield return (strings.PropertySubject, Text(meta?.Subject));
+        yield return (strings.PropertyKeywords, Text(meta?.Keywords));
+        yield return (strings.PropertyCreationDate, Text(FormatDate(meta?.CreationDate)));
+        yield return (strings.PropertyModificationDate, Text(FormatDate(meta?.ModificationDate)));
+        yield return (strings.PropertyCreator, Text(meta?.Creator));
+        yield return (strings.PropertyProducer, Text(meta?.Producer));
+        yield return (strings.PropertyVersion, Text(_document?.Version));
+        yield return (strings.PropertyPageCount, _pages.Count > 0
             ? _pages.Count.ToString(System.Globalization.CultureInfo.CurrentCulture)
-            : texts.PropertyUnknown);
-        yield return (texts.PropertyPageSize, Text(CurrentPageSize));
+            : strings.PropertyUnknown);
+        yield return (strings.PropertyPageSize, Text(CurrentPageSize));
 
-        string Text(string? value) => string.IsNullOrWhiteSpace(value) ? texts.PropertyUnknown : value;
+        string Text(string? value) => string.IsNullOrWhiteSpace(value) ? strings.PropertyUnknown : value;
     }
 
     private static string? FormatDate(DateTimeOffset? value)
@@ -3664,6 +3760,7 @@ public partial class BitPdfViewer : BitComponentBase
             await _js.BitPdfViewerScrollThumbIntoView(_thumbsRef, CurrentPage);
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) when (IsDisposed) { } // a circuit going down cancels the calls in flight
     }
 
     private ElementReference _pageInputRef;
@@ -3802,7 +3899,17 @@ public partial class BitPdfViewer : BitComponentBase
         var mode = _zoomMode;
         if (_pages.Count == 0 || mode is BitPdfZoomMode.Custom or BitPdfZoomMode.ActualSize) return;
 
-        var vp = await _js.BitPdfViewerGetViewport(_containerRef);
+        BitPdfViewerViewport vp;
+        try
+        {
+            vp = await _js.BitPdfViewerGetViewport(_containerRef);
+        }
+        // A viewer disposed while it measures has nothing left to fit: a circuit going down cancels the
+        // measurement in flight, and refuses it once gone.
+        catch (Exception ex) when (IsDisposed && ex is (JSDisconnectedException or OperationCanceledException))
+        {
+            return;
+        }
         // The measurement is a JS round-trip: a zoom the reader picked meanwhile (or a
         // newer fit) owns the value now, and this stale fit must not overwrite it.
         if (vp.Width <= 0 || IsDisposed || _zoomMode != mode) return;
@@ -3879,8 +3986,8 @@ public partial class BitPdfViewer : BitComponentBase
     {
         // A query that matches nothing says so in words: "0/0" reads as a counter
         // that has not run yet, which is exactly the wrong thing to tell a reader.
-        <= 0 => string.IsNullOrEmpty(_searchQuery) ? "" : ActiveTexts.PhraseNotFound,
-        _ => string.Format(ActiveTexts.MatchCountFormat, _searchIndex + 1, _searchTotal),
+        <= 0 => string.IsNullOrEmpty(_searchQuery) ? "" : ActiveStrings.PhraseNotFound,
+        _ => string.Format(ActiveStrings.MatchCountFormat, _searchIndex + 1, _searchTotal),
     };
 
     private async Task ToggleSearch()
@@ -4167,7 +4274,7 @@ public partial class BitPdfViewer : BitComponentBase
                 string text;
                 try
                 {
-                    text = _streamSource is not null
+                    text = IsNonBuffered
                         ? await ExtractPageTextAsync(i + 1)
                         : _document.Pages[i].ExtractText();
                 }
@@ -4599,10 +4706,10 @@ public partial class BitPdfViewer : BitComponentBase
     }
 
     /// <summary>The accessible name of a thumbnail: "Page iv", not a bare "iv" a screen reader cannot place.</summary>
-    private string ThumbAriaLabel(int index) => string.Format(ActiveTexts.ThumbnailAriaLabelFormat, ThumbLabel(index));
+    private string ThumbAriaLabel(int index) => string.Format(ActiveStrings.ThumbnailAriaLabelFormat, ThumbLabel(index));
 
     /// <summary>The accessible name of a page on the surface: "Page iv", by the label the document gives it.</summary>
-    private string PageAriaLabel(int index) => string.Format(ActiveTexts.PageAriaLabelFormat, ThumbLabel(index));
+    private string PageAriaLabel(int index) => string.Format(ActiveStrings.PageAriaLabelFormat, ThumbLabel(index));
 
     /// <summary>The loading bar's position as a whole percent, or null while it is indeterminate.</summary>
     private string? ProgressPercent => _progress is double p
@@ -4615,7 +4722,7 @@ public partial class BitPdfViewer : BitComponentBase
         : null;
 
     /// <summary>The accessible name of the document surface: the host's, then the document's, then a generic one.</summary>
-    private string SurfaceAriaLabel => AriaLabel.HasValue() ? AriaLabel! : DocumentTitle ?? ActiveTexts.DocumentAriaLabel;
+    private string SurfaceAriaLabel => AriaLabel.HasValue() ? AriaLabel! : DocumentTitle ?? ActiveStrings.DocumentAriaLabel;
 
     /// <summary>What the document is called: its file name, or - for a source that carries none (a buffer,
     /// a stream) - the title its own metadata declares.</summary>
@@ -4694,15 +4801,21 @@ public partial class BitPdfViewer : BitComponentBase
 
         var previousDocument = _document;
         var previousStream = _streamSource;
-        if (previousStream is not null) _document = null;
+        // Non-buffered models expire with their source; public getters must not
+        // fall back to one whose bytes are retired while JS teardown is pending.
+        if (previousStream is not null || _rangeSource is not null) _document = null;
         _streamSource = null;
         _streamPreparation = null;
         previousDocument?.ReleaseByteWindows();
+        await RetireRangeSourceAsync();
         if (previousStream is not null) await previousStream.DisposeAsync();
         _streamLoadCancellation?.Dispose();
         _streamLoadCancellation = null;
 
-        try
+        // The spies and listeners still call back through the reference until they are removed, so it is
+        // released only once they are (every [JSInvokable] of the viewer ignores a call arriving meanwhile).
+        // A circuit already gone, or a teardown that raced an in-flight interop call, has nothing to clean up.
+        await _dotnetObj.DisposeAfterAsync(async () =>
         {
             await _js.BitPdfViewerDisposeScrollSpy(_containerRef);
             await _js.BitPdfViewerDisposeThumbSpy(_thumbsRef);
@@ -4710,11 +4823,8 @@ public partial class BitPdfViewer : BitComponentBase
             await _js.BitPdfViewerDisposeDropZone(RootElement);
             await _js.BitPdfViewerDisposeFullscreenSpy(RootElement);
             await _js.BitPdfViewerDisposeFocusTracker(RootElement);
-        }
-        catch (JSDisconnectedException) { } // Circuit already gone; nothing to clean up.
-        catch (TaskCanceledException) { } // Disposal raced an in-flight interop call; safe to ignore.
+        });
 
-        _dotnetObj?.Dispose();
         _renderGate.Dispose();
 
         await base.DisposeAsync(disposing);

@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFrameworks>net10.0;net9.0;net8.0</TargetFrameworks>
+        <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <LangVersion>preview</LangVersion>
@@ -18,8 +18,11 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="MSTest" Version="4.5.1" />
-        <PackageReference Include="bunit" Version="2.12.5" />
+        <PackageReference Include="MSTest" Version="4.5.3" />
+        <PackageReference Include="bunit" Version="2.15.2" />
+        <!-- DbCommandsTests: what Entity Framework Core really logs for its commands, against an in-memory SQLite database. -->
+        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
     </ItemGroup>
 
     <ItemGroup>
@@ -27,6 +30,10 @@
         <ProjectReference Include="..\..\Bit.BevTools.Loader\Bit.BevTools.Loader.csproj" />
         <ProjectReference Include="..\..\Bit.BevTools.Server\Bit.BevTools.Server.csproj" />
         <ProjectReference Include="..\..\Bit.BevTools.Cli\Bit.BevTools.Cli.csproj" />
+        <ProjectReference Include="..\..\Bit.BevTools.Blex\Bit.BevTools.Blex.csproj" />
+        <ProjectReference Include="..\..\Bit.BevTools.Belemetry\Bit.BevTools.Belemetry.csproj" />
+        <!-- BlexIntegrationTests define a Blex store the way an app does: through Blex's source generator. -->
+        <ProjectReference Include="..\..\..\Blex\Bit.Blex.Generators\Bit.Blex.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
 </Project>

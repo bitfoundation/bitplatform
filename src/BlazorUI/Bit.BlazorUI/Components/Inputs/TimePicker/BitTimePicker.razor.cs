@@ -22,6 +22,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     private string _hourInputId = string.Empty;
     private string _timePickerId = string.Empty;
     private string _errorId = string.Empty;
+    private string _errorLabelId = string.Empty;
     private string _descriptionId = string.Empty;
     private string _ariaDescriptionId = string.Empty;
     private string _prefixId = string.Empty;
@@ -31,7 +32,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     private ElementReference _inputMinuteRef = default!;
     private ElementReference _inputSecondRef = default!;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
-    private CancellationTokenSource _cancellationTokenSource = new();
+    private readonly BitSpinPress _spinPress = new();
     private DotNetObjectReference<BitTimePicker> _dotnetObj = default!;
     private int? _typedDigit;
     private int _typedDigitCount;
@@ -181,11 +182,6 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
 
     /// <summary>
-    /// Whether the TimePicker allows input a time string directly or not
-    /// </summary>
-    [Parameter] public bool AllowTextInput { get; set; }
-
-    /// <summary>
     /// The hours that can be selected, on top of what <see cref="MinTime"/> and <see cref="MaxTime"/> already allow.
     /// </summary>
     /// <remarks>
@@ -215,6 +211,11 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     /// that lands on one fails validation. The bounds are applied after it, so where the two disagree the bounds win.
     /// </remarks>
     [Parameter] public Func<int, bool>? AllowedSeconds { get; set; }
+
+    /// <summary>
+    /// Whether the TimePicker allows input a time string directly or not
+    /// </summary>
+    [Parameter] public bool AllowTextInput { get; set; }
 
     /// <summary>
     /// The text tied to the TimePicker as its accessible description without being shown on the screen,
@@ -266,11 +267,6 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     /// Capture and render additional attributes in addition to the main callout's parameters
     /// </summary>
     [Parameter] public Dictionary<string, object> CalloutHtmlAttributes { get; set; } = [];
-
-    // The callout attributes the BitTimePickerParams of this pass cascades, which those of CalloutHtmlAttributes win
-    // over. Held apart from that dictionary, which is the app's own and never written into, and dropped on every pass
-    // so a params object that stops supplying one leaves nothing of it behind.
-    internal Dictionary<string, object>? CascadedCalloutHtmlAttributes { get; set; }
 
     /// <summary>
     /// Custom CSS classes for different parts of the BitTimePicker component.
@@ -408,12 +404,6 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     [Parameter] public RenderFragment? DescriptionTemplate { get; set; }
 
     /// <summary>
-    /// The custom validation error message for a time entered as text that
-    /// <see cref="AllowedHours"/>, <see cref="AllowedMinutes"/> or <see cref="AllowedSeconds"/> rejects.
-    /// </summary>
-    [Parameter] public string? DisallowedTimeErrorMessage { get; set; }
-
-    /// <summary>
     /// Disables every time of day after the current time, exactly as a <see cref="MaxTime"/> of now would.
     /// When both are set, the earlier of the two bounds wins.
     /// </summary>
@@ -431,6 +421,12 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     [Parameter] public bool DisablePast { get; set; }
 
     /// <summary>
+    /// The custom validation error message for a time entered as text that
+    /// <see cref="AllowedHours"/>, <see cref="AllowedMinutes"/> or <see cref="AllowedSeconds"/> rejects.
+    /// </summary>
+    [Parameter] public string? DisallowedTimeErrorMessage { get; set; }
+
+    /// <summary>
     /// Determines the allowed drop directions of the callout.
     /// </summary>
     [Parameter] public BitDropDirection DropDirection { get; set; } = BitDropDirection.TopAndBottom;
@@ -441,14 +437,34 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     /// <remarks>
     /// It is meant for a rejection the app itself knows about (a server response, a rule spanning two
     /// fields). A picker inside an <c>EditForm</c> already gets its messages from the cascading
-    /// EditContext through the <c>ValidationMessage</c> component.
+    /// EditContext, which <see cref="ShowValidationMessage"/> shows in this same place - giving way to this
+    /// message while it is set - or the <c>ValidationMessage</c> component shows wherever the page puts it.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public string? ErrorMessage { get; set; }
 
     /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the picker the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for
+    /// the forced state, whose reason is usually explained (and announced) elsewhere - and the input
+    /// references it through its aria-describedby attribute, so the same reason is read out on every later
+    /// focus too. A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a
+    /// template switching to another reason is only announced again when this text switches along with it.
+    /// Cascaded through <see cref="BitParams"/> it reaches every picker under it, whatever its template says,
+    /// so set it there only as a generic replacement for "Invalid input" in the language of the page.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text
-    /// and marks the picker invalid in the same way.
+    /// and marks the picker invalid in the same way. It replaces the message for a screen reader as well: a template
+    /// is free to render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for
+    /// it, or a bare "Invalid input" when that is not set.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public RenderFragment? ErrorMessageTemplate { get; set; }
@@ -575,7 +591,8 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     /// Marks the TimePicker as invalid without an <c>EditContext</c> having said so, which is what a
     /// rejection the app decided on its own (a server response, a rule spanning two fields) needs. It
     /// gives the picker the same look and the same aria-invalid attribute an invalid bound value does.
-    /// Setting <see cref="ErrorMessage"/> implies it.
+    /// Setting <see cref="ErrorMessage"/> implies it. It says nothing more to a screen reader unless
+    /// <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool Invalid { get; set; }
@@ -772,6 +789,23 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     [Parameter] public bool ShowSeconds { get; set; }
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations, the
+    /// one the picker gives a typed text it refuses (<see cref="InvalidErrorMessage"/>,
+    /// <see cref="OutOfRangeErrorMessage"/> or <see cref="DisallowedTimeErrorMessage"/>), or those of any other
+    /// validator of the form - under the picker, where <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no
+    /// <c>ValidationMessage</c> component beside the field. The input (the hour input, with <see cref="Standalone"/>)
+    /// references them through its aria-describedby attribute, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the picker: a submit
+    /// validates every field of the form at once, and a message from each of them read out in a row would bury the
+    /// form under its own errors - the field that takes the focus says what is wrong with it. A picker that validates
+    /// nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// The size of the TimePicker, which scales the input, the label, the time inputs and the spin buttons.
     /// </summary>
     /// <remarks>
@@ -781,11 +815,6 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitSize? Size { get; set; }
-
-    /// <summary>
-    /// Custom CSS styles for different parts of the BitTimePicker component.
-    /// </summary>
-    [Parameter, ResetStyleBuilder] public BitTimePickerClassStyles? Styles { get; set; }
 
     /// <summary>
     /// Whether the BitTimePicker is rendered standalone or with the input component and callout.
@@ -803,6 +832,11 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     /// to be stepped there from midnight every time.
     /// </remarks>
     [Parameter] public TimeSpan? StartingValue { get; set; }
+
+    /// <summary>
+    /// Custom CSS styles for different parts of the BitTimePicker component.
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public BitTimePickerClassStyles? Styles { get; set; }
 
     /// <summary>
     /// The text displayed flush with the end of the field, after the icon. It is not part of the value.
@@ -836,6 +870,11 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     /// The format of the time in the time-picker
     /// </summary>
     [Parameter] public string? ValueFormat { get; set; }
+
+    // The callout attributes the BitTimePickerParams of this pass cascades, which those of CalloutHtmlAttributes win
+    // over. Held apart from that dictionary, which is the app's own and never written into, and dropped on every pass
+    // so a params object that stops supplying one leaves nothing of it behind.
+    internal Dictionary<string, object>? CascadedCalloutHtmlAttributes { get; set; }
 
 
 
@@ -1005,6 +1044,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         _overlayId = $"{_timePickerId}-overlay";
         _hourInputId = $"{_timePickerId}-hour-input";
         _errorId = $"{_timePickerId}-error";
+        _errorLabelId = $"{_timePickerId}-error-label";
         _descriptionId = $"{_timePickerId}-description";
         _ariaDescriptionId = $"{_timePickerId}-aria-description";
         _prefixId = $"{_timePickerId}-prefix";
@@ -1943,33 +1983,15 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     {
         if (IsInteractive is false) return;
 
+        // Recorded before the step is taken: the step awaits the OnSelectTime of the consumer, and a release
+        // handled while that is pending has to keep the hold below from starting (see BitSpinPress).
+        _spinPress.Press();
+
         await ChangeTime(isNext, unit);
 
         if (IsDisposed) return;
 
-        ResetCts();
-
-        // The press-and-hold spin is deliberately not awaited: it lives as long as the button is held, so
-        // awaiting it would leave the pointerdown event handler (and the render it drives) pending for the
-        // whole duration of the press. Its lifetime is owned by the cancellation token source instead, which
-        // HandleOnPointerUpOrOut and DisposeAsync cancel.
-        _ = ContinuousChangeTimeAfterDelay(isNext, unit, _cancellationTokenSource);
-    }
-
-    /// <summary>
-    /// Waits out the <see cref="ContinuousSpinDelay"/> and then starts the continuous spin, unless the
-    /// button was released (or the component went away) in the meantime.
-    /// </summary>
-    private async Task ContinuousChangeTimeAfterDelay(bool isNext, TimeUnit unit, CancellationTokenSource cts)
-    {
-        try
-        {
-            await Task.Delay(Math.Max(1, ContinuousSpinDelay), cts.Token);
-
-            await InvokeAsync(() => ContinuousChangeTime(isNext, unit, cts));
-        }
-        catch (OperationCanceledException) { } // the button was released before the continuous spin started
-        catch (ObjectDisposedException) { } // the component was disposed while the delay was pending
+        _spinPress.Hold(ContinuousSpinDelay, token => InvokeAsync(() => ContinuousChangeTime(isNext, unit, token)));
     }
 
     // The keyboard fires no pointer events on a button, only the click - which a pointer press also fires
@@ -1986,9 +2008,9 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // A loop rather than a call that ends in another one of itself: a button held for a few seconds is
     // hundreds of ticks, and every one of them would otherwise leave a frame of its own alive until the whole
     // chain unwinds at the end of the press.
-    private async Task ContinuousChangeTime(bool isNext, TimeUnit unit, CancellationTokenSource cts)
+    private async Task ContinuousChangeTime(bool isNext, TimeUnit unit, CancellationToken token)
     {
-        while (cts.IsCancellationRequested is false && IsDisposed is false)
+        while (token.IsCancellationRequested is false && IsDisposed is false)
         {
             if (IsInteractive is false) return;
 
@@ -1996,7 +2018,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
             await ChangeTime(isNext, unit);
 
-            if (cts.IsCancellationRequested || IsDisposed) return;
+            if (token.IsCancellationRequested || IsDisposed) return;
 
             // A tick that moved nothing will not move anything on the next one either - the constraints of
             // the picker can leave a part with a single selectable value, or with none - so the held button
@@ -2008,7 +2030,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
             try
             {
-                await Task.Delay(Math.Max(1, ContinuousSpinInterval), cts.Token);
+                await Task.Delay(Math.Max(1, ContinuousSpinInterval), token);
             }
             catch (OperationCanceledException)
             {
@@ -2028,16 +2050,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
     private void HandleOnPointerUpOrOut()
     {
-        ResetCts();
-    }
-
-    private void ResetCts()
-    {
-        if (IsDisposed) return;
-
-        _cancellationTokenSource?.Cancel();
-        _cancellationTokenSource?.Dispose();
-        _cancellationTokenSource = new();
+        _spinPress.Release();
     }
 
     // Whether the picker currently accepts a change, which is what every pointer, keyboard and button path is
@@ -2055,9 +2068,31 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // The same, for the element carrying _errorId.
     private bool HasErrorMessage => ErrorMessage.HasValue() || ErrorMessageTemplate is not null;
 
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the field is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
     // A rejection the app decided on its own, which the EditContext knows nothing about. A message is
     // one: a field that says what is wrong with its value is a field saying the value is wrong.
     protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain
+    // message (see the markup) and is free to render anything at all, or the forced state without a message.
+    // A whitespace label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own
+    // text, while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than
+    // left in silence. The forced state is the one rejection only announced with a label of its own, its reason
+    // being explained - and announced - elsewhere.
+    private string? ErrorLiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
 
     // Every piece of text that describes the field rather than names it, in reading order: what is wrong
     // with the value first, then the visible helper text, then the one written for a screen reader alone.
@@ -2072,7 +2107,12 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
             var ids = string.Join(' ', new[]
             {
-                HasErrorMessage ? _errorId : null,
+                // A label stands in for the template on focus as well, which may well be a bare icon with
+                // no text to describe the field with at all. The forced state's label gives way to a message of
+                // the EditContext on screen, which is the text the reader can see.
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
+                    : HasErrorLine ? _errorId
+                    : null,
                 HasDescription ? _descriptionId : null,
                 AriaDescription.HasValue() ? _ariaDescriptionId : null,
                 hasField && PrefixTemplate is null && Prefix.HasValue() ? _prefixId : null,
@@ -2323,8 +2363,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
         await base.DisposeAsync(disposing);
 
-        _cancellationTokenSource?.Cancel();
-        _cancellationTokenSource?.Dispose();
+        _spinPress.Dispose();
         OnValueChanged -= HandleOnValueChanged;
 
         try

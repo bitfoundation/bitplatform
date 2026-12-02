@@ -32,7 +32,7 @@
                 @ToolbarTemplate
                 @if (Editable && NewItemFactory is not null)
                 {
-                    <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="bit-dtg-btn bit-dtg-btn-primary" @onclick="AddNewRowAsync">@Strings.AddRowText</button>
+                    RenderToolbarItem(__builder, _addRowButton!);
                 }
                 @if (SearchActive)
                 {
@@ -42,17 +42,10 @@
                         @* type="search" already carries the searchbox role, so none is declared here. *@
                         @* The term is applied as the user types, debounced by SearchDebounce, so the
                            grid answers a keystroke instead of waiting for Enter or a blur - while a
-                           burst of typing still issues a single search. It is a binding rather than a value
-                           and an oninput handler (see RenderFilterInput): a binding is what has Blazor take
-                           what the box held when each keystroke was sent as what it last rendered, so a
-                           render that arrives while later keystrokes are on their way never writes an older
-                           text back over them. *@
-                        <input disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="search" class="bit-dtg-search-input"
-                               placeholder="@Strings.SearchPlaceholder"
-                               aria-label="@Strings.SearchLabel"
-                               @bind:get="_searchBoxText ?? _search"
-                               @bind:set="DebouncedSearchAsync"
-                               @bind:event="oninput" />
+                           burst of typing still issues a single search. It is a typed box (see
+                           RenderTypedBox), so a render that arrives while later keystrokes are on their way
+                           never writes an older text back over them. *@
+                        @RenderTypedBox(_searchBoxText ?? _search, SearchBoxInput, null, "search", "bit-dtg-search-input", Strings.SearchPlaceholder, Strings.SearchLabel)
                         @if (!string.IsNullOrEmpty(_search))
                         {
                             <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="bit-dtg-icon-btn bit-dtg-search-clear"
@@ -66,26 +59,19 @@
             <div class="bit-dtg-toolbar-end">
                 @if (_filters.Count > 0)
                 {
-                    <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="bit-dtg-btn" @onclick="ClearFiltersFromToolbarAsync">@Strings.ClearFiltersText</button>
+                    RenderToolbarItem(__builder, _clearFiltersButton!);
                 }
                 @if (ShowCsvExport)
                 {
-                    <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="bit-dtg-btn" @onclick="() => ExportCsvAsync()">@Strings.ExportCsvText</button>
+                    RenderToolbarItem(__builder, _csvExportButton!);
                 }
                 @if (ShowExcelExport)
                 {
-                    <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="bit-dtg-btn" @onclick="() => ExportExcelAsync()">@Strings.ExportExcelText</button>
+                    RenderToolbarItem(__builder, _excelExportButton!);
                 }
                 @if (ShowColumnChooser)
                 {
-                    @* A disclosure, not a popup: the panel it shows is a group of checkboxes inline with the grid, so
-                       aria-expanded/aria-controls describe it and aria-haspopup (a menu, a listbox) would not. The
-                       dropdown arrow is decorative; aria-label keeps it out of the accessible name. *@
-                    <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="bit-dtg-btn" @onclick="ToggleColumnChooser"
-                            @ref="_columnChooserButton"
-                            aria-expanded="@(_showColumnChooserPanel ? "true" : "false")"
-                            aria-controls="@_columnChooserPanelId"
-                            aria-label="@Strings.ColumnsText">@Strings.ColumnsText <span aria-hidden="true">▾</span></button>
+                    RenderToolbarItem(__builder, _columnChooserButton!);
                 }
             </div>
         </div>
@@ -145,20 +131,22 @@
     <div class="bit-dtg-viewport @Classes?.Viewport" style="@ViewportStyle" @ref="_infiniteViewport">
         @* aria-multiselectable tells assistive tech that rows carry a meaningful aria-selected state
            (only true for Multiple - Single selection is the default single-select behavior), and
-           aria-busy marks the grid as still updating while a load is in flight. *@
+           aria-busy marks the grid as still updating while a load is in flight. A table may not carry
+           aria-multiselectable; the checkbox of each row tells its state there. *@
         @* A hierarchical grid is a treegrid, not a grid: that is what tells assistive tech the rows
-           nest, and what makes the per-row aria-level/aria-expanded meaningful. *@
+           nest, and what makes the per-row aria-level/aria-expanded meaningful. A grid none of whose
+           cells can take the focus is a table (IsStaticTable): the grid role promises a keyboard it has not. *@
         @* A grid needs an accessible name for assistive tech to announce it (and to tell several grids
            on one page apart); AriaLabel names this one, falling back to the generic localized default. *@
         @* AriaLabelledBy names it after an element on the page instead, so the generic default steps aside for it. *@
         @* The row count also numbers a grouped view's rows, so it is read before any row renders. *@
-        <div class="bit-dtg-table" role="@(IsTreeMode ? "treegrid" : "grid")"
+        <div class="bit-dtg-table" role="@(IsTreeMode ? "treegrid" : IsStaticTable ? "table" : "grid")"
              aria-label="@(string.IsNullOrWhiteSpace(AriaLabel) ? (string.IsNullOrWhiteSpace(AriaLabelledBy) ? Strings.GridLabel : null) : AriaLabel)"
              aria-labelledby="@AriaLabelledBy"
              aria-describedby="@AriaDescribedBy"
              aria-rowcount="@(ComputeAriaRowCount().ToString(System.Globalization.CultureInfo.InvariantCulture))" aria-colcount="@TotalColumnSpan"
-             aria-multiselectable="@(SelectionMode == BitSelectionMode.Multiple ? "true" : null)"
-             aria-busy="@(Loading || InfiniteLoading ? "true" : null)"
+             aria-multiselectable="@(SelectionMode == BitSelectionMode.Multiple && IsStaticTable is false ? "true" : null)"
+             aria-busy="@(Loading || InfiniteLoading || IsReading ? "true" : null)"
              aria-disabled="@(Disabled ? "true" : null)"
              style="--bit-dtg-template:@BuildGridTemplate();">
 
@@ -167,15 +155,18 @@
                 <div class="bit-dtg-header" role="rowgroup">
                     @if (HasColumnGroups)
                     {
+                        @* Only a named banner heads the columns under it. Every header cell of a column is read out with
+                           its cells, and a column header with no name is announced as an unnamed one, so the cells left
+                           blank here (over the leading, ungrouped and command columns) are plain cells. *@
                         <div class="bit-dtg-row bit-dtg-group-header-row" role="row" aria-rowindex="1" style="grid-template-columns:var(--bit-dtg-template);">
-                            @RenderSpecialCells("bit-dtg-hcell", "columnheader")
+                            @RenderSpecialCells("bit-dtg-hcell")
                             @{ var groupColIndex = SpecialColumnCount + 1; }
                             @foreach (var span in ColumnGroupSpans())
                             {
                                 @* A banner covers several columns, which only aria-colspan tells assistive tech: without it, every
                                    header after the first banner would be mapped onto the wrong column. *@
                                 <div class="bit-dtg-hcell bit-dtg-center bit-dtg-group-header@(span.Name is null ? " bit-dtg-group-header-empty" : "")"
-                                     role="columnheader" aria-colindex="@groupColIndex" aria-colspan="@(span.Span > 1 ? span.Span : (int?)null)"
+                                     role="@(span.Name is null ? CellRole : "columnheader")" aria-colindex="@groupColIndex" aria-colspan="@(span.Span > 1 ? span.Span : (int?)null)"
                                      style="grid-column:span @span.Span;">
                                     @span.Name
                                 </div>
@@ -183,7 +174,7 @@
                             }
                             @if (HasCommandColumn)
                             {
-                                <div class="bit-dtg-hcell" role="columnheader" aria-colindex="@AriaCommandColIndex"></div>
+                                <div class="bit-dtg-hcell" role="@CellRole" aria-colindex="@AriaCommandColIndex"></div>
                             }
                         </div>
                     }
@@ -259,7 +250,9 @@
                                         }
                                         else
                                         {
-                                            @column.DisplayTitle
+                                            @* An element of its own, so a wrapped header can let the title shrink and
+                                               break without a HeaderTemplate's content inheriting the same. *@
+                                            <span class="bit-dtg-htitle">@column.DisplayTitle</span>
                                         }
                                         @if (sort is not null)
                                         {
@@ -342,17 +335,20 @@
                     @if (HasFilterRow)
                     {
                         @* The filter row is always the last header row, so its aria-rowindex is HeaderRowCount. *@
+                        @* Its cells hold controls, not names: the header row names the columns, and a column header here
+                           would be read out as a second header of every cell under it - the value of its editor, or no
+                           name at all where it has none. So, like the footer's, every cell of it is a plain cell. *@
                         <div class="bit-dtg-row bit-dtg-filter-row @Classes?.FilterRow" role="row" aria-rowindex="@HeaderRowCount" style="grid-template-columns:var(--bit-dtg-template);@Styles?.FilterRow">
-                            @RenderSpecialCells("bit-dtg-hcell", "columnheader")
+                            @RenderSpecialCells("bit-dtg-hcell")
                             @foreach (var slot in ColumnSlots)
                             {
                                 if (slot.Column is null)
                                 {
-                                    @PlaceholderCell("bit-dtg-hcell", "columnheader")
+                                    @PlaceholderCell("bit-dtg-hcell", CellRole)
                                     continue;
                                 }
                                 var column = slot.Column;
-                                <div class="bit-dtg-hcell@(FrozenClass(column))" role="columnheader" aria-colindex="@AriaColIndex(slot.ColIndex)" style="@FrozenStyle(column)">
+                                <div class="bit-dtg-hcell@(FrozenClass(column))" role="@CellRole" aria-colindex="@AriaColIndex(slot.ColIndex)" style="@FrozenStyle(column)">
                                     @if (ColumnFilterable(column))
                                     {
                                         @RenderFilterEditor(column)
@@ -361,7 +357,7 @@
                             }
                             @if (HasCommandColumn)
                             {
-                                <div class="bit-dtg-hcell" role="columnheader" aria-colindex="@AriaCommandColIndex"></div>
+                                <div class="bit-dtg-hcell" role="@CellRole" aria-colindex="@AriaCommandColIndex"></div>
                             }
                         </div>
                     }
@@ -372,34 +368,41 @@
                contain only row elements, so when virtualizing (client or server mode) we drop the
                rowgroup role here (the rows stay valid grid descendants) to keep the Virtualize host
                free of non-row ARIA children. *@
-            <div class="bit-dtg-body" role="@(UseVirtualization || UseServerVirtualization ? null : "rowgroup")">
+            <div class="bit-dtg-body" role="@(UseVirtualization || UseGroupedVirtualization || UseServerVirtualization ? null : "rowgroup")">
                 @if (PendingNewItem is not null)
                 {
-                    <BitDataGridRow TItem="TItem" Grid="this" Item="PendingNewItem" />
+                    <_BitDataGridRow TItem="TItem" Grid="this" Item="PendingNewItem" />
                 }
                 @if (Loading)
                 {
-                    <div class="bit-dtg-row bit-dtg-message-row" role="row" style="grid-template-columns:var(--bit-dtg-template);">
-                        <div class="bit-dtg-cell bit-dtg-loading @Classes?.Loading" role="gridcell" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;@Styles?.Loading">
-                            @if (LoadingTemplate is not null)
-                            {
-                                @LoadingTemplate
-                            }
-                            else
-                            {
-                                <span class="bit-dtg-spinner"></span>
-                                <span>@Strings.LoadingText</span>
-                            }
-                        </div>
-                    </div>
+                    @RenderLoadingMessage
+                }
+                else if (ReadErrorShown)
+                {
+                    @RenderReadError
                 }
                 else if (TotalCount == 0 && PendingNewItem is null && !IsInfiniteMode && !UseServerVirtualization)
                 {
-                    @RenderEmptyMessage
+                    @* A server grid with no rows yet that is reading them says so, rather than that there are none. *@
+                    @if (IsReading)
+                    {
+                        @RenderLoadingMessage
+                    }
+                    else
+                    {
+                        @RenderEmptyMessage
+                    }
                 }
                 else if (_viewGroups is not null)
                 {
-                    @RenderGroupList(_viewGroups)
+                    @if (UseGroupedVirtualization)
+                    {
+                        RenderVirtualGroupedRows(__builder, CurrentGroupedLayout()!.Entries);
+                    }
+                    else
+                    {
+                        @RenderGroupList(_viewGroups)
+                    }
                 }
                 else if (IsInfiniteMode)
                 {
@@ -414,21 +417,21 @@
                             @* Virtualizing the accumulated batches keeps the DOM bounded no matter how
                                far the user scrolls (previously every loaded row stayed in the DOM).
                                The JS near-end watcher keeps working unchanged: Virtualize's spacer
-                               elements preserve the viewport's real scrollHeight. *@
+                               elements keep the sentinel after the body at the real end of the rows. *@
                             RenderVirtualRows(__builder, _infiniteItems);
                         }
                         else
                         {
                             @foreach (var item in InfiniteItems)
                             {
-                                <BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
+                                <_BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
                             }
                         }
                         @if (InfiniteLoading)
                         {
                             <div class="bit-dtg-row bit-dtg-placeholder-row" role="row"
-                                 style="grid-template-columns:var(--bit-dtg-template);min-height:@RowHeight.ToString(System.Globalization.CultureInfo.InvariantCulture)px;">
-                                <div class="bit-dtg-cell bit-dtg-placeholder-cell" role="gridcell" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;">
+                                 style="grid-template-columns:var(--bit-dtg-template);@RowHeightStyle(RowHeight)">
+                                <div class="bit-dtg-cell bit-dtg-placeholder-cell" role="@CellRole" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;">
                                     <span class="bit-dtg-skeleton"></span>
                                 </div>
                             </div>
@@ -436,7 +439,7 @@
                         else if (!InfiniteHasMore)
                         {
                             <div class="bit-dtg-row bit-dtg-infinite-end" role="row" style="grid-template-columns:var(--bit-dtg-template);">
-                                <div class="bit-dtg-cell" role="gridcell" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;">
+                                <div class="bit-dtg-cell" role="@CellRole" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;">
                                     <span>@Strings.EndOfResultsText</span>
                                 </div>
                             </div>
@@ -454,7 +457,7 @@
                     }
                     <Virtualize @ref="_serverVirtualize" TItem="TItem" ItemsProvider="ProvideVirtualizedRowsAsync" ItemSize="RowHeight" Context="item">
                         <ItemContent>
-                            <BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
+                            <_BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
                         </ItemContent>
                         <Placeholder>
                             @PlaceholderRow
@@ -473,7 +476,7 @@
                         {
                             @foreach (var item in head.Items)
                             {
-                                <BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
+                                <_BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
                             }
                             <div style="height: @(SpacerHeight(head.TotalCount - head.Items.Count))px; flex-shrink: 0;" aria-hidden="true"></div>
                         }
@@ -494,10 +497,18 @@
                 {
                     @foreach (var item in _pageItems)
                     {
-                        <BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
+                        <_BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
                     }
                 }
             </div>
+
+            @if (IsInfiniteMode)
+            {
+                @* What the infinite-scroll watcher observes for the end of the rows coming into reach (see BitDataGrid.ts).
+                   Outside the body, so it stays the same element however the body's content changes, and marked once the
+                   data has ended, so the watcher asks for nothing more. *@
+                <div class="bit-dtg-infinite-sentinel" aria-hidden="true" data-bit-dtg-end="@(InfiniteHasMore ? null : "true")" @ref="_infiniteSentinel"></div>
+            }
 
             @if (HasFooterRow)
             {
@@ -505,17 +516,17 @@
                     @* The footer keeps the pinned columns pinned like every other row: its totals stay under the columns
                        they add up while the rest scrolls. *@
                     <div class="bit-dtg-row bit-dtg-footer-row @Classes?.FooterRow" role="row" aria-rowindex="@FooterAriaRowIndex" style="grid-template-columns:var(--bit-dtg-template);@Styles?.FooterRow">
-                        @RenderSpecialCells("bit-dtg-cell", "gridcell")
+                        @RenderSpecialCells("bit-dtg-cell")
                         @foreach (var slot in ColumnSlots)
                         {
                             if (slot.Column is null)
                             {
-                                @PlaceholderCell("bit-dtg-cell", "gridcell")
+                                @PlaceholderCell("bit-dtg-cell", CellRole)
                                 continue;
                             }
                             var column = slot.Column;
                             var agg = _footerAggregates.FirstOrDefault(a => a.ColumnId == column.Id);
-                            <div class="@($"bit-dtg-cell {AlignClass(column.Align)}{FrozenClass(column)}")" role="gridcell" aria-colindex="@AriaColIndex(slot.ColIndex)" style="@FrozenStyle(column)">
+                            <div class="@($"bit-dtg-cell {AlignClass(column.Align)}{FrozenClass(column)}")" role="@CellRole" aria-colindex="@AriaColIndex(slot.ColIndex)" style="@FrozenStyle(column)">
                                 @if (column.FooterTemplate is not null && agg is not null)
                                 {
                                     @column.FooterTemplate(agg)
@@ -528,7 +539,7 @@
                         }
                         @if (HasCommandColumn)
                         {
-                            <div class="bit-dtg-cell" role="gridcell" aria-colindex="@AriaCommandColIndex"></div>
+                            <div class="bit-dtg-cell" role="@CellRole" aria-colindex="@AriaCommandColIndex"></div>
                         }
                     </div>
                 </div>
@@ -545,14 +556,19 @@
 @* --------------------------------------------- Resize tracking overlay (zero-JS) *@
 @if (IsResizing)
 {
+    @* The second press of a double click on a handle can land here rather than on the handle (OnResizeOverlayMouseDownAsync). *@
     <div class="bit-dtg-resize-overlay"
          @onpointermove="e => OnResizeMove(e.ClientX)"
          @onpointerup="EndResize"
-         @onpointerleave="EndResize"></div>
+         @onpointerleave="EndResize"
+         @onmousedown="OnResizeOverlayMouseDownAsync"></div>
 }
 
 @code {
     private bool UseVirtualization => Virtualize && _viewGroups is null && !IsServerMode;
+
+    // A grouped view is client-side (see GroupByAsync), virtualized as one list of group rows and data rows.
+    private bool UseGroupedVirtualization => Virtualize && _viewGroups is not null && !IsServerMode;
 
     // The rows of a client-side virtualized view: the current page slice (so paging is honored when Pageable and
     // Virtualize are both on; with paging off it is the full view) or the accumulated infinite-scroll batches.
@@ -570,13 +586,13 @@
         for (var i = 0; i < head; i++)
         {
             var item = rows[i];
-            <BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
+            <_BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
         }
         @* Virtualize's own leading spacer comes next: this one evens it out, so the stripes run on unbroken across
            the seam between these rows and Virtualize's. *@
         <div style="height: 0px; flex-shrink: 0;" aria-hidden="true"></div>
         <Virtualize Items="GetRowsAfter(rows, head)" ItemSize="RowHeight" Context="item" TItem="TItem">
-            <BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
+            <_BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
         </Virtualize>
         if (rows.Count > head)
         {
@@ -589,6 +605,87 @@
         }
     }
 
+    // The body of a virtualized grouped view: its group rows and the rows of its open groups, in the order they are
+    // shown and numbered (CurrentGroupedLayout), virtualized as one list the way RenderVirtualRows does the rows of a
+    // flat view - the first window ahead of Virtualize, with the same spacers around it. Every entry is RowHeight tall,
+    // a group row too, so Virtualize, the spacers and revealRow can place each one by its index.
+    private void RenderVirtualGroupedRows(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder, IReadOnlyList<GroupedEntry> entries)
+    {
+        var head = Math.Min(entries.Count, EstimatedRowWindow);
+        <div style="height: 0px; flex-shrink: 0;" aria-hidden="true"></div>
+        for (var i = 0; i < head; i++)
+        {
+            RenderGroupedEntry(__builder, entries[i]);
+        }
+        <div style="height: 0px; flex-shrink: 0;" aria-hidden="true"></div>
+        @* ItemContent is invoked on Virtualize's own builder, so each entry's @key sits among its siblings' as a row's
+           does in RenderVirtualRows. *@
+        <Virtualize Items="GetEntriesAfter(entries, head)" ItemSize="RowHeight" TItem="GroupedEntry" ItemContent="GroupedEntryContent" />
+        if (entries.Count > head)
+        {
+            <div class="bit-dtg-vsp" style="height: @(SpacerHeight(entries.Count - head))px;" aria-hidden="true"></div>
+        }
+    }
+
+    private RenderFragment<GroupedEntry>? _groupedEntryContent;
+    private RenderFragment<GroupedEntry> GroupedEntryContent => _groupedEntryContent ??= entry => builder => RenderGroupedEntry(builder, entry);
+
+    private void RenderGroupedEntry(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder, GroupedEntry entry)
+    {
+        if (entry.Group is { } group)
+        {
+            <div @key="entry.Key" class="bit-dtg-row bit-dtg-group-row bit-dtg-group-row-fix" role="row" aria-rowindex="@GroupAriaRowIndex(group)" style="grid-template-columns:var(--bit-dtg-template);--bit-dtg-group-level:@group.Level;@RowHeightStyle(RowHeight)">
+                @RenderGroupCell(group)
+            </div>
+        }
+        else
+        {
+            <_BitDataGridRow TItem="TItem" Grid="this" Item="entry.Item!" @key="entry.Key" />
+        }
+    }
+
+    // A button of the toolbar (see UpdateToolbarButtons). With ToolbarIconOnly it is its icon alone, and its text - still
+    // its accessible name - is shown by a tooltip on hover, on keyboard focus and on a touch, where a title would show
+    // to the mouse alone. The tooltip leaves itself out of the accessibility tree, which has the name already.
+    private void RenderToolbarItem(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder, ToolbarButton button)
+    {
+        if (ToolbarIconOnly)
+        {
+            <BitTooltip Text="@button.Text(Strings)" Relationship="BitTooltipRelationship.None" Anchor="@button.Anchor" />
+        }
+        else
+        {
+            RenderToolbarButton(__builder, button);
+        }
+    }
+
+    // The Columns button is a disclosure, not a popup: the panel it shows is a group of checkboxes inline with the grid,
+    // so aria-expanded/aria-controls describe it and aria-haspopup (a menu, a listbox) would not. Its dropdown arrow is
+    // decorative; aria-label keeps it out of the accessible name.
+    private void RenderToolbarButton(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder, ToolbarButton button)
+    {
+        var text = button.Text(Strings);
+        <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="@button.CssClass"
+                aria-label="@(ToolbarIconOnly || button.Disclosure ? text : null)"
+                aria-expanded="@(button.Disclosure ? (_showColumnChooserPanel ? "true" : "false") : null)"
+                aria-controls="@(button.Disclosure ? _columnChooserPanelId : null)"
+                @ref="button.Element"
+                @onclick="button.OnClick">
+            @if (button.IconClass is not null)
+            {
+                <i class="@button.IconClass" aria-hidden="true">@button.IconContent</i>
+            }
+            @if (ToolbarIconOnly is false)
+            {
+                @text
+            }
+            @if (button.Disclosure)
+            {
+                <span aria-hidden="true">▾</span>
+            }
+        </button>
+    }
+
     // The skeleton row standing in for a row still being read, cached: it is rendered once per row of a window.
     private RenderFragment? _placeholderRow;
     private RenderFragment PlaceholderRow => _placeholderRow ??= RenderPlaceholderRow;
@@ -596,8 +693,8 @@
     private void RenderPlaceholderRow(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder)
     {
         <div class="bit-dtg-row bit-dtg-placeholder-row" role="row"
-             style="grid-template-columns:var(--bit-dtg-template);min-height:@RowHeight.ToString(System.Globalization.CultureInfo.InvariantCulture)px;">
-            <div class="bit-dtg-cell bit-dtg-placeholder-cell" role="gridcell" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;">
+             style="grid-template-columns:var(--bit-dtg-template);@RowHeightStyle(RowHeight)">
+            <div class="bit-dtg-cell bit-dtg-placeholder-cell" role="@CellRole" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;">
                 <span class="bit-dtg-skeleton"></span>
             </div>
         </div>
@@ -605,24 +702,25 @@
 
     // The empty cells a row with nothing to say under the row-number, reorder, detail and selection columns (the
     // header banners, the filter row, the footer) still owes them: pinned like those columns' own cells, and numbered.
-    private RenderFragment RenderSpecialCells(string cssClass, string role) => __builder =>
+    // They are plain cells in every row, a header one too: a column header with no name is announced as an unnamed one.
+    private RenderFragment RenderSpecialCells(string cssClass) => __builder =>
     {
         var index = 0;
         if (HasRowNumberColumn)
         {
-            <div class="@cssClass bit-dtg-sticky" style="@RowNumberStickyStyle" role="@role" aria-colindex="@(++index)"></div>
+            <div class="@cssClass bit-dtg-sticky" style="@RowNumberStickyStyle" role="@CellRole" aria-colindex="@(++index)"></div>
         }
         if (HasReorderColumn)
         {
-            <div class="@cssClass bit-dtg-sticky" style="@ReorderStickyStyle" role="@role" aria-colindex="@(++index)"></div>
+            <div class="@cssClass bit-dtg-sticky" style="@ReorderStickyStyle" role="@CellRole" aria-colindex="@(++index)"></div>
         }
         if (HasDetailColumn)
         {
-            <div class="@cssClass bit-dtg-sticky" style="@DetailStickyStyle" role="@role" aria-colindex="@(++index)"></div>
+            <div class="@cssClass bit-dtg-sticky" style="@DetailStickyStyle" role="@CellRole" aria-colindex="@(++index)"></div>
         }
         if (HasSelectColumn)
         {
-            <div class="@cssClass bit-dtg-sticky" style="@SelectStickyStyle" role="@role" aria-colindex="@(++index)"></div>
+            <div class="@cssClass bit-dtg-sticky" style="@SelectStickyStyle" role="@CellRole" aria-colindex="@(++index)"></div>
         }
     };
 
@@ -640,25 +738,35 @@
         }
     };
 
-    private RenderFragment RenderGroup(BitDataGridGroup<TItem> group) => __builder =>
+    // The one cell of a group's row: its toggle, its title, its count and its aggregates.
+    private RenderFragment RenderGroupCell(BitDataGridGroup<TItem> group) => __builder =>
     {
         var groupCol = _columnsById.GetValueOrDefault(group.ColumnId);
         var collapsed = IsGroupCollapsed(group);
+        // Written on every render, like the cells, rather than read off the KeyText the view was built with: a new
+        // ValueText or a new UI culture for a translated enum name reaches the header together with the cells.
+        var keyText = groupCol is null ? group.KeyText : groupCol.FormatValue(group.Key);
+        <div class="bit-dtg-group-cell @Classes?.GroupRow" role="@CellRole" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;@Styles?.GroupRow">
+            <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="bit-dtg-icon-btn"
+                    aria-label="@(string.Format(collapsed ? Strings.ExpandGroupFormat : Strings.CollapseGroupFormat, groupCol?.DisplayTitle, keyText))"
+                    aria-expanded="@(collapsed ? "false" : "true")"
+                    @onclick="() => ToggleGroup(group)">
+                <span class="@(collapsed ? "bit-dtg-dir-glyph" : null)" aria-hidden="true">@(collapsed ? "▸" : "▾")</span>
+            </button>
+            <strong class="bit-dtg-group-title">@(groupCol?.DisplayTitle): @keyText</strong>
+            <span class="bit-dtg-group-count">(@group.Count)</span>
+            @foreach (var agg in group.Aggregates)
+            {
+                <span class="bit-dtg-group-agg">@(_columnsById.GetValueOrDefault(agg.ColumnId)?.DisplayTitle): @AggregateLabel(agg)</span>
+            }
+        </div>
+    };
+
+    private RenderFragment RenderGroup(BitDataGridGroup<TItem> group) => __builder =>
+    {
+        var collapsed = IsGroupCollapsed(group);
         <div class="bit-dtg-row bit-dtg-group-row" role="row" aria-rowindex="@GroupAriaRowIndex(group)" style="grid-template-columns:var(--bit-dtg-template);--bit-dtg-group-level:@group.Level;">
-            <div class="bit-dtg-group-cell @Classes?.GroupRow" role="gridcell" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;@Styles?.GroupRow">
-                <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="bit-dtg-icon-btn"
-                        aria-label="@(string.Format(collapsed ? Strings.ExpandGroupFormat : Strings.CollapseGroupFormat, groupCol?.DisplayTitle, group.KeyText))"
-                        aria-expanded="@(collapsed ? "false" : "true")"
-                        @onclick="() => ToggleGroup(group)">
-                    <span class="@(collapsed ? "bit-dtg-dir-glyph" : null)" aria-hidden="true">@(collapsed ? "▸" : "▾")</span>
-                </button>
-                <strong class="bit-dtg-group-title">@(groupCol?.DisplayTitle): @group.KeyText</strong>
-                <span class="bit-dtg-group-count">(@group.Count)</span>
-                @foreach (var agg in group.Aggregates)
-                {
-                    <span class="bit-dtg-group-agg">@(_columnsById.GetValueOrDefault(agg.ColumnId)?.DisplayTitle): @AggregateLabel(agg)</span>
-                }
-            </div>
+            @RenderGroupCell(group)
         </div>
         @if (!collapsed)
         {
@@ -670,7 +778,7 @@
             {
                 foreach (var item in group.Items)
                 {
-                    <BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
+                    <_BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
                 }
             }
         }
@@ -821,30 +929,22 @@
         // it targets (placeholders and bare selects are not exposed as accessible names).
         var filterLabel = string.Format(Strings.FilterByFormat, column.DisplayTitle);
 
-        @* The typed boxes bind their text rather than write a value and listen to oninput: only a binding has Blazor
-           take what a box held when each keystroke was sent as what it last rendered there. With a value and a
-           handler of its own, every render writes the text of the last keystroke the server has handled back into
-           the box - and on a slow link, or with FilterDebounce at 0 and a server-side grid that renders as its
-           request comes and goes, the keystrokes typed since are lost under it. *@
+        @* The boxes typed into are typed boxes (see RenderTypedBox): a box that wrote a value and listened to oninput
+           would have every render write the text of the last keystroke the server has handled back into it - and on a
+           slow link, or with FilterDebounce at 0 and a server-side grid that renders as its request comes and goes, the
+           keystrokes typed since would be lost under it. *@
 
         if (type is BitDataGridColumnDataType.Text or BitDataGridColumnDataType.Number && IsSetOperator(EffectiveFilterOperator(column)))
         {
-            <input disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-filter-input" placeholder="@Strings.FilterListPlaceholder" aria-label="@filterLabel"
-                   inputmode="@(type is BitDataGridColumnDataType.Number ? "decimal" : null)"
-                   @bind:get="EditorText(column, FormatFilterRaw(current))"
-                   @bind:set="raw => OnFilterInputAsync(column, raw)"
-                   @bind:event="oninput"
-                   @onchange="e => OnFilterCommitAsync(column, (string?)e.Value)" />
+            var handlers = FilterBoxHandlers(column);
+            @RenderTypedBox(EditorText(column, FormatFilterRaw(current)), handlers.Input, handlers.Commit, null, "bit-dtg-filter-input", Strings.FilterListPlaceholder, filterLabel, inputMode: type is BitDataGridColumnDataType.Number ? "decimal" : null)
         }
         else if (type is BitDataGridColumnDataType.Number)
         {
             @* A text box, not type="number": a number input reports what it cannot parse yet ("-", "12.") as an empty
                value, and the render that follows a keystroke would write that empty value back over the typing. *@
-            <input disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-filter-input" type="text" inputmode="decimal" autocomplete="off" placeholder="=" aria-label="@filterLabel"
-                   @bind:get="EditorText(column, FormatFilterNumber(current))"
-                   @bind:set="raw => OnFilterInputAsync(column, raw)"
-                   @bind:event="oninput"
-                   @onchange="e => OnFilterCommitAsync(column, (string?)e.Value)" />
+            var handlers = FilterBoxHandlers(column);
+            @RenderTypedBox(EditorText(column, FormatFilterNumber(current)), handlers.Input, handlers.Commit, "text", "bit-dtg-filter-input", "=", filterLabel, inputMode: "decimal", autocomplete: "off")
         }
         else if (type is BitDataGridColumnDataType.Date or BitDataGridColumnDataType.DateTime or BitDataGridColumnDataType.DateTimeOffset)
         {
@@ -857,8 +957,8 @@
             <select disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-filter-input" aria-label="@filterLabel" value="@(current?.ToString()?.ToLowerInvariant())"
                     @onchange="e => SetTypedFilterAsync(column, (string?)e.Value)">
                 <option value="">@Strings.FilterAllText</option>
-                <option value="true">@Strings.BooleanTrueText</option>
-                <option value="false">@Strings.BooleanFalseText</option>
+                <option value="true">@(column.BooleanText(true) ?? Strings.BooleanTrueText)</option>
+                <option value="false">@(column.BooleanText(false) ?? Strings.BooleanFalseText)</option>
             </select>
         }
         else if (type is BitDataGridColumnDataType.Enum)
@@ -866,19 +966,16 @@
             <select disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-filter-input" aria-label="@filterLabel" value="@(current?.ToString())"
                     @onchange="e => SetTypedFilterAsync(column, (string?)e.Value)">
                 <option value="">@Strings.FilterAllText</option>
-                @foreach (var name in EnumNames(column))
+                @foreach (var (name, text) in column.EnumOptions())
                 {
-                    <option value="@name">@name</option>
+                    <option value="@name">@text</option>
                 }
             </select>
         }
         else
         {
-            <input disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-filter-input" placeholder="@Strings.FilterPlaceholder" aria-label="@filterLabel"
-                   @bind:get="EditorText(column, current?.ToString())"
-                   @bind:set="raw => OnFilterInputAsync(column, raw)"
-                   @bind:event="oninput"
-                   @onchange="e => OnFilterCommitAsync(column, (string?)e.Value)" />
+            var handlers = FilterBoxHandlers(column);
+            @RenderTypedBox(EditorText(column, current?.ToString()), handlers.Input, handlers.Commit, null, "bit-dtg-filter-input", Strings.FilterPlaceholder, filterLabel)
         }
     };
 
@@ -1016,12 +1113,6 @@
                (from, toExclusive) => SetRangeFilterAsync(column, from, toExclusive),
                () => ClearFilterAsync(column.Id));
 
-    private static IEnumerable<string> EnumNames(BitDataGridColumn<TItem> column)
-    {
-        var t = column.Accessor?.UnderlyingType;
-        return t is { IsEnum: true } ? Enum.GetNames(t) : Enumerable.Empty<string>();
-    }
-
     private static string? FormatFilterNumber(object? value)
         => value is IFormattable f ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : value?.ToString();
 
@@ -1053,7 +1144,7 @@
 
         CloseColumnChooser();
 
-        try { await _columnChooserButton.FocusAsync(); }
+        try { if (_columnChooserButton is { } button) await button.Element.FocusAsync(); }
         catch (JSException) { }
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
@@ -1072,7 +1163,7 @@
     private RenderFragment RenderEmptyMessage => __builder =>
     {
         <div class="bit-dtg-row bit-dtg-message-row" role="row" style="grid-template-columns:var(--bit-dtg-template);">
-            <div class="bit-dtg-cell bit-dtg-empty @Classes?.Empty" role="gridcell" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;@Styles?.Empty">
+            <div class="bit-dtg-cell bit-dtg-empty @Classes?.Empty" role="@CellRole" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;@Styles?.Empty">
                 @if (EmptyTemplate is not null)
                 {
                     @EmptyTemplate
@@ -1081,6 +1172,49 @@
                 {
                     <span>@(_filters.Count > 0 || _search is not null ? Strings.NoMatchesText : Strings.EmptyText)</span>
                 }
+            </div>
+        </div>
+    };
+
+    // The message row of a body whose rows are loading: Loading set, or a server grid reading its first rows.
+    private RenderFragment RenderLoadingMessage => __builder =>
+    {
+        <div class="bit-dtg-row bit-dtg-message-row" role="row" style="grid-template-columns:var(--bit-dtg-template);">
+            <div class="bit-dtg-cell bit-dtg-loading @Classes?.Loading" role="@CellRole" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;@Styles?.Loading">
+                @if (LoadingTemplate is not null)
+                {
+                    @LoadingTemplate
+                }
+                else
+                {
+                    <span class="bit-dtg-spinner"></span>
+                    <span>@Strings.LoadingText</span>
+                }
+            </div>
+        </div>
+    };
+
+    // The message row of a server grid whose last read failed, when the app handles that (OnReadError): the error, and
+    // a Retry that reads the rows again. While a read is on its way the row says so, and the button stays where it is,
+    // marked busy rather than disabled: a disabled button drops the focus it holds, which it keeps this way through a
+    // read that fails again too.
+    private RenderFragment RenderReadError => __builder =>
+    {
+        <div class="bit-dtg-row bit-dtg-message-row" role="row" style="grid-template-columns:var(--bit-dtg-template);">
+            <div class="bit-dtg-cell bit-dtg-read-error @Classes?.ReadError" role="@CellRole" aria-colindex="1" aria-colspan="@TotalColumnSpan" style="grid-column:1 / -1;@Styles?.ReadError">
+                @if (IsReading)
+                {
+                    <span class="bit-dtg-spinner"></span>
+                    <span>@Strings.LoadingText</span>
+                }
+                else
+                {
+                    <span>@Strings.ReadErrorText</span>
+                }
+                <button type="button" class="bit-dtg-btn bit-dtg-retry" disabled="@(Disabled)"
+                        aria-disabled="@(Disabled || IsReading ? "true" : null)"
+                        aria-busy="@(IsReading ? "true" : null)"
+                        @onclick="RetryReadAsync">@Strings.RetryText</button>
             </div>
         </div>
     };

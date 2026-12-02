@@ -8,7 +8,7 @@ using Bit.BlazorUI.Build;
 namespace Bit.BlazorUI.Tests.Trimming.Infrastructure;
 
 /// <summary>What a publish produced: its folder, how it ended and what it said.</summary>
-public sealed class PublishResult(string directory, int exitCode, string output)
+public sealed partial class PublishResult(string directory, int exitCode, string output)
 {
     private static readonly Dictionary<string, PackageAssets> Assets = [];
 
@@ -43,7 +43,7 @@ public sealed class PublishResult(string directory, int exitCode, string output)
         {
             if (Assets.TryGetValue(package, out var assets)) return assets;
 
-            var folder = Path.Combine(Publisher.Root, package, "obj", "bit-assets");
+            var folder = Path.Combine(Publisher.PackageFolder(package), "obj", "bit-assets");
             Assert.IsTrue(System.IO.Directory.Exists(folder), $"Missing {folder}: the publish should have built {package}.");
             return Assets[package] = PackageAssets.Load(folder);
         }
@@ -116,6 +116,54 @@ public sealed class PublishResult(string directory, int exitCode, string output)
             : [];
     }
 
+    /// <summary>
+    /// The path of an assembly a WebAssembly publish holds (<c>_framework/&lt;name&gt;.&lt;fingerprint&gt;.wasm</c>), or null
+    /// where it has none: <c>Bit.BlazorUI.AI</c> is never taken for <c>Bit.BlazorUI.AI.Core</c>.
+    /// </summary>
+    public string? FindFrameworkAssembly(string assembly)
+    {
+        var folder = Path.Combine(WebRoot, "_framework");
+        if (System.IO.Directory.Exists(folder) is false) return null;
+
+        var pattern = new Regex($@"^{Regex.Escape(assembly)}(\.[a-z0-9]+)?\.wasm$");
+        return System.IO.Directory.EnumerateFiles(folder, "*.wasm").SingleOrDefault(f => pattern.IsMatch(Path.GetFileName(f)));
+    }
+
+    /// <summary>
+    /// The virtual paths (<c>Bit.BlazorUI.AI.wasm</c>) of a resource list of a WebAssembly publish's boot configuration -
+    /// <c>assembly</c>, the ones the app starts with, or <c>lazyAssembly</c>, the ones it loads through
+    /// <c>LazyAssemblyLoader</c> - which the .NET 10 SDK and later write into <c>_framework/dotnet.js</c>.
+    /// </summary>
+    public List<string> BootResources(string list)
+    {
+        var bootFiles = new[] { "dotnet.js", "blazor.boot.json" }.Select(f => Path.Combine(WebRoot, "_framework", f)).Where(File.Exists).ToList();
+        Assert.AreNotEqual(0, bootFiles.Count, "The publish has no boot configuration (_framework/dotnet.js or blazor.boot.json).");
+
+        foreach (var file in bootFiles)
+        {
+            var block = Regex.Match(File.ReadAllText(file), $@"""{Regex.Escape(list)}""\s*:\s*\[(?<body>[^\]]*)\]");
+            if (block.Success is false) continue;
+
+            return [.. Regex.Matches(block.Groups["body"].Value, @"""virtualPath""\s*:\s*""(?<path>[^""]+)""").Select(m => m.Groups["path"].Value)];
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// The JavaScript initializers a WebAssembly publish's boot configuration lists for Blazor to import as it starts
+    /// (<c>libraryInitializers</c>), by their paths - the counterpart of <see cref="ListedInitializers"/>, a Blazor Web
+    /// App's.
+    /// </summary>
+    public List<string> BootInitializers()
+    {
+        var dotnet = Path.Combine(WebRoot, "_framework", "dotnet.js");
+        if (File.Exists(dotnet) is false) return [];
+
+        var block = Regex.Match(File.ReadAllText(dotnet), @"""libraryInitializers""\s*:\s*\[(?<body>[^\]]*)\]");
+        return block.Success ? [.. Regex.Matches(block.Groups["body"].Value, @"""name""\s*:\s*""(?<name>[^""]+)""").Select(m => m.Groups["name"].Value)] : [];
+    }
+
     /// <summary>Whether the publish holds a file of a package's static web assets.</summary>
     public bool HasAsset(string package, string relativePath) => File.Exists(GetAssetPath(package, relativePath));
 
@@ -126,7 +174,7 @@ public sealed class PublishResult(string directory, int exitCode, string output)
     public AssemblyMetadata ReadTrimmedAssembly(string package) => AssemblyMetadata.Read(Path.Combine(Directory, "trimmed", package + ".dll"));
 
     /// <summary>A package's assembly as its Release build wrote it - the one a publish of the source tree trims.</summary>
-    public static AssemblyMetadata ReadUntrimmedAssembly(string package) => AssemblyMetadata.Read(Path.Combine(Publisher.Root, package, "bin", "Release", "net10.0", package + ".dll"));
+    public static AssemblyMetadata ReadUntrimmedAssembly(string package) => AssemblyMetadata.Read(Path.Combine(Publisher.PackageFolder(package), "bin", "Release", "net11.0", package + ".dll"));
 
     /// <summary>
     /// The JavaScript initializers a Blazor Web App's publish lists for Blazor to import as it starts (its modules manifest),
@@ -187,6 +235,8 @@ public sealed class PublishResult(string directory, int exitCode, string output)
         {
             var served = packages is not null && url.StartsWith(packages, StringComparison.Ordinal) ? url[(clientBasePath.Length + 1)..] : url;
             var path = Path.Combine(WebRoot, served.Replace('/', Path.DirectorySeparatorChar));
+            // A .NET 11 Blazor Web App lists blazor.webassembly.js in its service worker manifest but never publishes it.
+            if (File.Exists(path) is false && Path.GetFileName(url).StartsWith("blazor.webassembly.js", StringComparison.Ordinal)) continue;
             if (File.Exists(path) is false) wrong.Add($"{url} is listed but not published");
             else if ($"sha256-{Sha256(path)}" != hash) wrong.Add($"{url} is listed under another file's hash");
         }
@@ -210,6 +260,40 @@ public sealed class PublishResult(string directory, int exitCode, string output)
                 : null;
         }
     }
+
+    /// <summary>
+    /// Every bundle the trimming put back together, in the order of the lines it wrote to the build output. A line the
+    /// trimming wrote for a bundle that no longer reads the way it is parsed here fails, rather than drop out of what is
+    /// recorded of the publish.
+    /// </summary>
+    public IReadOnlyList<TrimmedBundle> TrimmedBundles
+    {
+        get
+        {
+            var bundles = new List<TrimmedBundle>();
+
+            foreach (var line in Output.Split('\n'))
+            {
+                if (line.Contains("Bit.BlazorUI: ", StringComparison.Ordinal) is false || line.Contains(" pieces, ", StringComparison.Ordinal) is false) continue;
+
+                var match = TrimmedBundleLine().Match(line);
+                Assert.IsTrue(match.Success, $"A line of the trimming's report this suite does not read: {line.Trim()}");
+
+                bundles.Add(new(match.Groups["package"].Value, match.Groups["bundle"].Value,
+                                int.Parse(match.Groups["kept"].Value, NumberStyles.AllowThousands, CultureInfo.InvariantCulture),
+                                int.Parse(match.Groups["all"].Value, NumberStyles.AllowThousands, CultureInfo.InvariantCulture),
+                                long.Parse(match.Groups["trimmed"].Value, NumberStyles.AllowThousands, CultureInfo.InvariantCulture),
+                                long.Parse(match.Groups["full"].Value, NumberStyles.AllowThousands, CultureInfo.InvariantCulture)));
+            }
+
+            return bundles;
+        }
+    }
+
+    // "Bit.BlazorUI: Bit.BlazorUI/scripts/bit.blazorui.js -> 12 of 53 pieces, 101,234 of 977,000 bytes (-90%)." - the
+    // numbers in the invariant culture, the share "-" for an empty full bundle.
+    [GeneratedRegex(@"Bit\.BlazorUI: (?<package>[^/\s]+)/(?<bundle>\S+) -> (?<kept>[\d,]+) of (?<all>[\d,]+) pieces, (?<trimmed>[\d,]+) of (?<full>[\d,]+) bytes \((?:-\d+%|-)\)\.")]
+    private static partial Regex TrimmedBundleLine();
 
     private static readonly Dictionary<string, string> Hashes = [];
 

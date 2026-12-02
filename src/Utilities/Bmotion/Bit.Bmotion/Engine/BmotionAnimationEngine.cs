@@ -23,7 +23,7 @@ namespace Bit.Bmotion;
 /// this library: the engine has no synchronization and concurrent access would corrupt its state.
 /// </para>
 /// </remarks>
-public sealed class BmotionAnimationEngine : IAsyncDisposable
+public sealed partial class BmotionAnimationEngine : IAsyncDisposable
 {
     private readonly IBmotionInterop _interop;
     private readonly ILogger<BmotionAnimationEngine>? _logger;
@@ -44,10 +44,28 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
     private readonly List<KeyValuePair<string, BmotionElementAnimationState>> _tickBuffer = new();
 
     public BmotionAnimationEngine(IBmotionInterop interop, ILogger<BmotionAnimationEngine>? logger = null)
+        : this(interop, logger, new BmotionOptions())
     {
+    }
+
+    /// <summary>
+    /// The engine with the library-wide options - the constructor dependency injection uses. A
+    /// <see cref="BmotionAnimateService"/> created on this engine alone
+    /// (<see cref="BmotionAnimateService(BmotionAnimationEngine, IBmotionInterop)"/>) follows them.
+    /// </summary>
+    public BmotionAnimationEngine(IBmotionInterop interop, ILogger<BmotionAnimationEngine>? logger, BmotionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         _interop = interop;
         _logger = logger;
+        Options = options;
     }
+
+    /// <summary>The library-wide options this engine was created with: the defaults when it was given none.</summary>
+    internal BmotionOptions Options { get; }
+
+    /// <summary>This engine's logger, for a service created on the engine alone.</summary>
+    internal ILogger? Logger => _logger;
 
     // ═══════════════════════════════════════════════════════════════════════════
     // Reduced-motion (accessibility)
@@ -145,6 +163,11 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
                     // Without synchronous interop (Blazor Server) there is no rAF loop: animations
                     // either offload to the browser compositor (WAAPI) or collapse to instant sets.
                     ForceInstant = !_interop.IsInProcess,
+                    // With it, an offloaded animation's clock follows the browser's until the browser's start is
+                    // final (WaapiPlan.PlayedMs). Without it, the animation that takes over starts from what the
+                    // page shows instead (TryBuildTimelineAsync); a stop or a drag lands on the engine's clock,
+                    // ahead of the browser by however long the start took to reach it.
+                    ReadBrowserPlayhead = _interop.IsInProcess ? token => _interop.GetWaapiPlayhead(elementId, token) : null,
                 };
             }
             _elements[elementId] = state;
@@ -157,6 +180,12 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
             state.SetInstant(initialValues);
     }
 
+    /// <summary>
+    /// Drops the values kept for <paramref name="elementId"/> (see <see cref="_retained"/>): the element that answers to
+    /// it now is another one, which shows none of them.
+    /// </summary>
+    internal void ForgetRetained(string elementId) => _retained.Remove(elementId);
+
     /// <summary>Release one owner; cancels animations and removes the element only when the last owner releases it.</summary>
     public void UnregisterElement(string elementId)
     {
@@ -168,6 +197,7 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
             if (state.RefCount > 0) return;
             state.CancelAll();
             _elements.Remove(elementId);
+            EndRunningParts(elementId);
             if (!state.OwnedByComponent)
             {
                 // Oldest first: a dictionary's own order is not insertion order once entries were removed.
@@ -201,6 +231,9 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
     /// <paramref name="onSettled"/> runs once the animation is over however it ended - completed,
     /// superseded or stopped - where <paramref name="onComplete"/> runs only on a natural finish.
     /// </para>
+    /// <para>
+    /// <paramref name="owner"/> names the animation for <see cref="StopOwned(string, IEnumerable{string}, object)"/>.
+    /// </para>
     /// </summary>
     internal async ValueTask AnimateToAsync(
         string elementId,
@@ -209,16 +242,11 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         Func<Task>? onComplete = null,
         bool setAsBase = false,
         BmotionTransitionConfig? baseTransition = null,
-        Action? onSettled = null)
+        Action? onSettled = null,
+        object? owner = null)
     {
         if (!_elements.TryGetValue(elementId, out var state)) { onSettled?.Invoke(); return; }
         if (setAsBase) state.SetBaseAnimation(values, baseTransition ?? transition);
-
-        // Fold any compositor animation touching the same properties back into state first,
-        // so whichever path runs next starts from the element's live values.
-        await InterruptWaapiOverlapsAsync(elementId, state, values.Keys);
-
-        var offload = await TryBuildWaapiOffloadAsync(state, values, transition);
 
         TaskCompletionSource<bool>? tcs = null;
         if (onComplete != null || onSettled != null)
@@ -237,27 +265,7 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
             });
         }
 
-        if (offload != null)
-        {
-            offload.Plan.Completion = tcs;
-            RegisterWaapiPlan(elementId, state, offload.Plan);
-            // Compositor playback is supervised in the background; this method stays fire-and-forget.
-            _ = SuperviseOffloadAsync(elementId, state, values, transition, offload, tcs);
-            return;
-        }
-
-        // No compositor offload was possible: on Blazor Server (no frame loop) this animation
-        // collapses to an instant change. Warn once so the degradation is diagnosable instead of
-        // silent - see BmotionCapabilities.SupportsFrameLoop.
-        WarnIfDegradingOnServer(elementId, values, transition);
-
-        // The awaits above can interleave with a concurrent caller that registered a compositor
-        // plan on the same keys after this call's interrupt pass (see RegisterWaapiPlan, which
-        // closes the same race for the WAAPI branch). Sweep again synchronously so the rAF
-        // drivers started below are the properties' only owner.
-        InterruptWaapiOverlapsSync(elementId, state, values.Keys);
-        state.AnimateTo(values, transition, tcs);
-        await EnsureTickingAsync(elementId, state);
+        await PlayAsync(elementId, state, values, transition, tcs, owner: owner);
     }
 
     /// <summary>Animate to the given values and await animation completion.</summary>
@@ -270,27 +278,8 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         if (!_elements.TryGetValue(elementId, out var state)) return;
         if (setAsBase) state.SetBaseAnimation(values, transition);
 
-        await InterruptWaapiOverlapsAsync(elementId, state, values.Keys);
-
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var offload = await TryBuildWaapiOffloadAsync(state, values, transition);
-        if (offload != null)
-        {
-            offload.Plan.Completion = tcs;
-            RegisterWaapiPlan(elementId, state, offload.Plan);
-            await SuperviseOffloadAsync(elementId, state, values, transition, offload, tcs);
-            await tcs.Task;
-            return;
-        }
-
-        // No compositor offload: on Blazor Server this collapses to an instant change. Warn once
-        // so the degradation is diagnosable instead of silent (matches AnimateToAsync).
-        WarnIfDegradingOnServer(elementId, values, transition);
-
-        // Same concurrent-plan sweep as AnimateToAsync's rAF branch (see comment there).
-        InterruptWaapiOverlapsSync(elementId, state, values.Keys);
-        state.AnimateTo(values, transition, tcs);
-        await EnsureTickingAsync(elementId, state);
+        await PlayAsync(elementId, state, values, transition, tcs);
         await tcs.Task;
     }
 
@@ -304,6 +293,8 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
             var tokens = state.RealizeWaapiPlans(values.Keys, continueOthers: true);
             if (tokens != null) CancelWaapiTokens(elementId, tokens, commit: false);
 
+            // What it writes is where those keys rest now, not an origin a gesture's way back was still taking them to.
+            state.ForgetReturningOrigins(values.Where(kv => kv.Value is not null).Select(kv => kv.Key));
             state.SetInstant(values);
             // Kick the loop for a single frame so the change is flushed to the DOM even when
             // the element is otherwise at rest (an instant Set has dirty values but no active
@@ -355,15 +346,19 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         var list = new List<BmotionElementDiagnostics>(_elements.Count);
         foreach (var (id, state) in _elements)
         {
+            var browser = state.WaapiPlanKeys.ToArray();
             list.Add(new BmotionElementDiagnostics(
                 id,
                 state.ActiveDriverCount,
-                state.HasActiveAnimations,
+                state.HasActiveAnimations || browser.Length > 0,
                 state.IsDragging,
                 state.ActiveDriverKeys.ToArray(),
                 new Dictionary<string, double>(state.Transforms),
                 new Dictionary<string, double>(state.NumericValues),
-                new Dictionary<string, string>(state.StringValues)));
+                new Dictionary<string, string>(state.StringValues))
+            {
+                BrowserProperties = browser,
+            });
         }
         return list;
     }
@@ -404,6 +399,60 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         }
     }
 
+    // ── Seeking (BmotionAnimationControls) ─────────────────────────────────────────
+
+    /// <summary>
+    /// The element's values for <paramref name="keys"/> as an animation about to start on them would start from -
+    /// reading off the page any it has never seen - which is where a seek puts the element back to before it plays the
+    /// animation again from part-way in.
+    /// </summary>
+    internal async ValueTask<Dictionary<string, object?>> CaptureStartAsync(string elementId, IReadOnlyCollection<string> keys)
+    {
+        if (!_elements.TryGetValue(elementId, out var state)) return new();
+        // A browser animation still playing on these keys is where the new one starts from: folded in now (as the
+        // start would do a moment later anyway) rather than read as the value it set out from.
+        InterruptWaapiOverlaps(elementId, state, keys);
+        if (state.UnknownKeys(keys) is { } unknown)
+            await ReadStylesheetAsync(elementId, state, new Dictionary<string, object?>(), unknown, null, null, null);
+        return CaptureValues(elementId, keys);
+    }
+
+    /// <summary>
+    /// Puts the element back to <paramref name="start"/> so an animation can be played again from part-way in: what
+    /// plays on it is cancelled without committing, and leaves no velocity behind for the replay to inherit.
+    /// </summary>
+    internal void ResetForSeek(string elementId, Dictionary<string, object?> start)
+    {
+        if (!_elements.TryGetValue(elementId, out var state)) return;
+        // A browser animation on nothing but keys start puts back is dropped without working out where it had got to.
+        var tokens = state.RealizeWaapiPlans(null, overwritten: start);
+        if (tokens != null) CancelWaapiTokens(elementId, tokens, commit: false);
+        state.CancelAll();
+        state.ForgetReturningOrigins(start.Where(kv => kv.Value is not null).Select(kv => kv.Key));
+        state.SetInstant(start);
+        state.ForgetVelocity();
+        KickFlush(elementId, state);
+    }
+
+    /// <summary>
+    /// Moves the browser animations playing on the element to <paramref name="playedMs"/> of animation time (delay
+    /// included) - in place and exact, cheap enough to scrub with. False when the element has anything else playing (a
+    /// frame-loop driver) or nothing at all: the seek then plays the animation again from there instead.
+    /// </summary>
+    internal bool TrySeekBrowserAnimations(string elementId, double playedMs)
+    {
+        if (!_elements.TryGetValue(elementId, out var state) || !state.HasWaapiPlans || state.HasActiveAnimations) return false;
+        state.SeekWaapiPlans(Environment.TickCount64, playedMs);
+        _ = SeekAsync();
+        return true;
+
+        async Task SeekAsync()
+        {
+            try { await _interop.SeekWaapiAnimationsAsync(elementId, playedMs); }
+            catch { /* the element may be gone */ }
+        }
+    }
+
     /// <summary>Stop animations on specific properties (or all when <paramref name="properties"/> is null/empty).</summary>
     public void Stop(string elementId, string[]? properties)
     {
@@ -424,9 +473,21 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
     }
 
     /// <summary>
-    /// Sets (or clears) the element's transform-string rewrite - see <see cref="BmTransformTemplate"/>.
+    /// Stops what of <paramref name="keys"/> still plays the animation <paramref name="owner"/> started (see
+    /// <see cref="AnimateToAsync"/>): not a key another start has taken since, nor one that has come to rest - a
+    /// cancellation reaching an animation after it lost them leaves whatever took them over alone.
     /// </summary>
-    internal void SetTransformTemplate(string elementId, BmTransformTemplate? template)
+    internal void StopOwned(string elementId, IEnumerable<string> keys, object owner)
+    {
+        if (!_elements.TryGetValue(elementId, out var state)) return;
+        var own = keys.Where(key => state.StillPlays(key, owner)).ToArray();
+        if (own.Length > 0) Stop(elementId, own);
+    }
+
+    /// <summary>
+    /// Sets (or clears) the element's transform-string rewrite - see <see cref="BmotionTransformTemplate"/>.
+    /// </summary>
+    internal void SetTransformTemplate(string elementId, BmotionTransformTemplate? template)
     {
         if (_elements.TryGetValue(elementId, out var state))
             state.TransformTemplate = template;
@@ -463,21 +524,76 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         Dictionary<string, object?> values, BmotionTransitionConfig? transition)
     {
         if (!_elements.TryGetValue(elementId, out var state)) return;
-        // Gesture layers animate through the rAF engine; take back any compositor animation
-        // touching the same properties so the layer starts from live values.
-        await InterruptWaapiOverlapsAsync(elementId, state, values.Keys);
-        state.ActivateGestureLayer(gesture, values, transition);
-        await EnsureTickingAsync(elementId, state);
+        // The layer is registered before anything is awaited: a pointerleave arriving while this
+        // activation is still reading or interrupting must find the layer to remove, or the overlay
+        // would apply after the gesture already ended and stay on.
+        if (state.ActivateGestureLayer(gesture, values, transition) is not { } activation) return;
+        // While the element plays its exit, the exit has priority over the gestures for the properties it animates:
+        // the layer is recorded and plays the rest, and what it sets those is kept for a re-entry (see EndExit).
+        if (state.WithoutExitKeys(activation) is not { } request) return;
+        var generation = ++_gestureGeneration;
+        _gestureGenerations[(elementId, gesture)] = generation;
+        // A gesture's target is not the element's own: what it borrows from the stylesheet stays borrowed.
+        await PlayAsync(elementId, state, request.Values, request.Transition, tcs: null, claim: false,
+            isCurrent: () => _gestureGenerations.TryGetValue((elementId, gesture), out var g) && g == generation,
+            yieldsToExit: true);
     }
 
     public async ValueTask DeactivateGestureLayerAsync(string elementId, string gesture)
     {
         if (!_elements.TryGetValue(elementId, out var state)) return;
-        // Deactivation animates back toward the base target, which may overlap any plan.
-        await InterruptWaapiOverlapsAsync(elementId, state, null);
-        state.DeactivateGestureLayer(gesture);
-        await EnsureTickingAsync(elementId, state);
+        // The way back is a start of the gesture of its own: it overtakes an activation still reading, and an
+        // activation that comes while it reads overtakes it - it must not then play the gesture's keys back over it.
+        var generation = ++_gestureGeneration;
+        _gestureGenerations[(elementId, gesture)] = generation;
+        if (state.DeactivateGestureLayer(gesture) is not { } deactivation)
+        {
+            _gestureGenerations.Remove((elementId, gesture));
+            return;
+        }
+        var revert = deactivation.Owner!;
+        try
+        {
+            // Nor while it exits for the properties the exit animates (see ActivateGestureLayerAsync): going back to the
+            // Animate target would cancel the exit for them. The rest go back now.
+            if (state.WithoutExitKeys(deactivation) is not { } request) return;
+            // Named, so a gesture that takes a key again while it is still on its way back keeps the origin it goes back
+            // to, rather than the value it shows part-way (see BmotionElementAnimationState.ActivateGestureLayer).
+            await PlayAsync(elementId, state, request.Values, request.Transition, tcs: null, claim: false,
+                stylesheetKeys: request.StylesheetKeys,
+                isCurrent: () => _gestureGenerations.TryGetValue((elementId, gesture), out var g) && g == generation,
+                yieldsToExit: true, owner: revert);
+        }
+        finally
+        {
+            // Done with the generation, unless a later start of the gesture has taken it over.
+            if (_gestureGenerations.TryGetValue((elementId, gesture), out var g) && g == generation)
+                _gestureGenerations.Remove((elementId, gesture));
+            // What it didn't start, nothing takes back to the origin it recorded: the next gesture reads where it rests.
+            state.ForgetUnstartedReturns(revert);
+        }
     }
+
+    /// <summary>
+    /// Marks an element as playing its exit, which animates <paramref name="exitKeys"/>: while it plays, the exit has
+    /// priority over the gesture layers for those properties - see <see cref="ActivateGestureLayerAsync"/>.
+    /// </summary>
+    internal void BeginExit(string elementId, IEnumerable<string> exitKeys)
+    {
+        if (_elements.TryGetValue(elementId, out var state)) state.BeginExit(exitKeys);
+    }
+
+    /// <summary>
+    /// Marks an element as back from its exit (a presence that re-entered). Returns what the gestures that changed
+    /// while it exited set the properties the exit kept from them, for the re-entry to play; null when none did.
+    /// </summary>
+    internal Dictionary<string, object?>? EndExit(string elementId)
+        => _elements.TryGetValue(elementId, out var state) ? state.EndExit() : null;
+
+    // Which activation of a gesture on an element is the live one: an activation that resumes after its gesture
+    // was deactivated (or activated again) must not play.
+    private readonly Dictionary<(string ElementId, string Gesture), long> _gestureGenerations = new();
+    private long _gestureGeneration;
 
     // ═══════════════════════════════════════════════════════════════════════════
     // Drag position (called synchronously from JS - Blazor WASM only)
@@ -488,6 +604,18 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
     /// synchronous JS pointer-move call. The position will be included in the
     /// next <see cref="ComputeFrame"/> output.
     /// </summary>
+    /// <summary>
+    /// A drag starts. On WebAssembly the drag owns the element's transform from the press, not only from its first
+    /// move: an overlay it starts with (<c>WhileDrag</c>) then plays on the frame loop, composed with the drag, rather
+    /// than in the browser - whose transform keyframes would hold the element at its starting place, the drag's moves
+    /// hidden underneath, until they ended. On Blazor Server the frame loop has nothing to animate with, and the bridge
+    /// shows the drag on top of a browser-played overlay anyway (the CSS translate property), so nothing changes there.
+    /// </summary>
+    internal void BeginDrag(string elementId)
+    {
+        if (_interop.IsInProcess && _elements.TryGetValue(elementId, out var state)) state.BeginDrag();
+    }
+
     public void SetDragPosition(string elementId, double x, double y)
     {
         if (!_elements.TryGetValue(elementId, out var state)) return;
@@ -511,26 +639,115 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         return captured;
     }
 
-    /// <summary>Returns the current transform x/y for an element (used at drag start).</summary>
+    /// <summary>
+    /// The element's current transform x/y, compositor animations still moving it included, for a reader that takes
+    /// nothing over (a popLayout exit pinning the element, a reorder group measuring its items): unlike
+    /// <see cref="GetCurrentXY(string)"/> it leaves every animation playing, browser and frame loop alike.
+    /// </summary>
+    internal (double x, double y) PeekCurrentXY(string elementId)
+        => _elements.TryGetValue(elementId, out var state) ? state.PeekCurrentXY() : (0, 0);
+
+    /// <summary>
+    /// Returns the current transform x/y for an element at drag start - only then: it takes the compositor
+    /// animations on the transform over, which the JS bridge has cancelled just before. Elsewhere use
+    /// <see cref="PeekCurrentXY(string)"/>.
+    /// </summary>
     public (double x, double y) GetCurrentXY(string elementId)
     {
         if (!_elements.TryGetValue(elementId, out var state)) return (0, 0);
-        // Drag start: the JS bridge has just committed+cancelled any compositor animations on
-        // this element, so fold their current values (from the mirrored plans) into state.
-        state.RealizeWaapiPlans(null);
+        // Drag start: the JS bridge has just committed+cancelled the compositor animations that move
+        // this element's transform, so fold their current values (from the mirrored plans) into state.
+        // The rest - a fade, a colour, a scroll-linked animation - play on: a drag takes the transform
+        // over and nothing else, and what a cancelled plan animated besides it carries on from where it was.
+        // Without a frame loop (Blazor Server) nothing here can carry it on: the browser plays the rest of it again.
+        var replays = _interop.IsInProcess ? null : new List<BmotionElementAnimationState.PlanReplay>();
+        if (state.RealizeWaapiPlans(DragKeys, continueOthers: true, replays: replays) != null) KickFlush(elementId, state);
+        if (replays is not null)
+            foreach (var replay in replays) _ = ReplayInBrowserAsync(elementId, state, replay);
         return state.GetCurrentXY();
     }
+
+    // How finely a replay samples the curve it plays the rest of, and at most how many frames it sends.
+    private const double ReplayFrameMs = 1000.0 / 60;
+    private const int MaxReplayFrames = 300;
+
+    /// <summary>
+    /// Plays the rest of the keys an interrupted browser animation still had to play (<paramref name="replay"/>) in the
+    /// browser again: the same curve, sampled from where it had got to, as keyframes. The animation's completion settles
+    /// once the replay is over - as superseded, as when a frame-loop driver carries an interrupted one on.
+    /// </summary>
+    private async Task ReplayInBrowserAsync(string elementId, BmotionElementAnimationState state, BmotionElementAnimationState.PlanReplay replay)
+    {
+        var plan = replay.Plan;
+        bool forever = double.IsInfinity(plan.TotalMs);
+        // A delay not yet over stays a delay; what repeats forever loops one period on from here - an iteration, or
+        // the way out and back of a mirrored one.
+        double from = Math.Max(replay.PlayedMs, plan.DelayMs);
+        double end = forever ? from + (Math.Max(plan.DurationMs, 1) * (plan.Mirror ? 2 : 1)) : plan.TotalMs;
+        int frames = Math.Clamp((int)Math.Ceiling((end - from) / ReplayFrameMs) + 1, 2, MaxReplayFrames);
+
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var key in replay.Keys)
+        {
+            if (plan.Strings?.ContainsKey(key) == true)
+            {
+                var track = new string[frames];
+                for (int i = 0; i < frames; i++) track[i] = plan.StringAt(key, At(i));
+                values[key] = track;
+            }
+            else
+            {
+                var track = new double[frames];
+                for (int i = 0; i < frames; i++) track[i] = plan.ValueAt(key, At(i));
+                values[key] = track;
+            }
+        }
+
+        var transition = new BmotionTransitionConfig
+        {
+            Type = BmotionTransitionType.Tween,
+            Duration = (end - from) / 1000,
+            Delay = (from - replay.PlayedMs) / 1000,
+            Ease = BmotionEase.Linear,
+            RepeatInfinite = forever,
+        };
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            // Still the animations that were interrupted: whoever started each key can still stop it. One plan may carry
+            // keys several starts gave it (a gesture's way back and an AnimateTo), so each key keeps its own owner.
+            var owners = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var key in replay.Keys) owners[key] = state.StartedBy(key);
+            await PlayAsync(elementId, state, values, transition, tcs, claim: false, owners: owners);
+        }
+        catch
+        {
+            tcs.TrySetResult(false);
+        }
+        await tcs.Task;
+        plan.Completion?.TrySetResult(false);
+
+        double At(int i) => from + ((end - from) * i / (frames - 1));
+    }
+
+    /// <summary>The keys a drag takes over; see <see cref="GetCurrentXY(string)"/>.</summary>
+    private static readonly string[] DragKeys = ["x", "y"];
 
     /// <summary>
     /// Completes a drag and optionally starts inertia animations.
     /// </summary>
+    // The spring that brings a drag back inside its constraints - a slow release out of bounds, or a throw at a bound.
+    private const double DragSnapStiffness = 400;
+    private const double DragSnapDamping = 35;
+
     internal async ValueTask EndDragAsync(
         string elementId,
         double velX, double velY,
         bool momentum,
-        BmDragConstraints? constraints,
+        BmotionDragConstraints? constraints,
         string? axis,
-        BmotionTransitionConfig? snapTransition)
+        BmotionTransitionConfig? snapTransition,
+        bool reducedMotion = false)
     {
         if (!_elements.TryGetValue(elementId, out var state)) return;
 
@@ -545,6 +762,11 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         var inertiaTemplate = snapTransition?.Type == BmotionTransitionType.Inertia ? snapTransition : null;
         // The snap-back branch below needs a spring; an inertia template is not one.
         if (inertiaTemplate != null) snapTransition = null;
+
+        // Both axes play as one animation with a transition per axis: the transform is one CSS property, so two
+        // separate animations of it (inertia on x, a snap-back on y) would cancel each other in the browser.
+        var target = new Dictionary<string, object?>();
+        var perAxis = new Dictionary<string, BmotionTransitionConfig>(StringComparer.Ordinal);
 
         bool inertiaXStarted = false, inertiaYStarted = false;
         // Momentum with a snap target must run even for a slow release: without it a gentle drag
@@ -567,20 +789,37 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
                 // always win over any Min/Max authored on the template.
                 c.InertiaMin = min;
                 c.InertiaMax = max;
+                // A throw that reaches a bound bounces off it with the spring a slow release out of bounds snaps
+                // back with (below), unless the DragTransition says otherwise - one feel for both.
+                c.BounceStiffness ??= DragSnapStiffness;
+                c.BounceDamping ??= DragSnapDamping;
                 return c;
             }
 
-            if (axis != "y" && (Math.Abs(velX) > 0.5 || alwaysCoast))
+            // Under reduced motion there is no coast, as in Motion: the element stays where it was let go - unless the
+            // throw snaps to a target (a slider's stops), where it lands on that target at once.
+            bool Coasts(double velocity) => reducedMotion ? alwaysCoast : Math.Abs(velocity) > 0.5 || alwaysCoast;
+            void Coast(string key, double from, BmotionTransitionConfig inertia)
             {
-                var valuesX = new Dictionary<string, object?> { ["x"] = posX };
-                state.AnimateTo(valuesX, BuildInertia(velX, constraints?.Left, constraints?.Right));
+                if (reducedMotion)
+                {
+                    target[key] = BmotionInertiaDriver.ProjectRest(from, inertia);
+                    perAxis[key] = Bmotion.InstantTransition();
+                    return;
+                }
+                target[key] = from;
+                perAxis[key] = inertia;
+            }
+
+            if (axis != "y" && Coasts(velX))
+            {
+                Coast("x", posX, BuildInertia(velX, constraints?.Left, constraints?.Right));
                 inertiaXStarted = true;
             }
 
-            if (axis != "x" && (Math.Abs(velY) > 0.5 || alwaysCoast))
+            if (axis != "x" && Coasts(velY))
             {
-                var valuesY = new Dictionary<string, object?> { ["y"] = posY };
-                state.AnimateTo(valuesY, BuildInertia(velY, constraints?.Top, constraints?.Bottom));
+                Coast("y", posY, BuildInertia(velY, constraints?.Top, constraints?.Bottom));
                 inertiaYStarted = true;
             }
         }
@@ -593,8 +832,8 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
             // Snap to constraint bounds
             double cx = posX, cy = posY;
             bool snap = false;
-            var snapT = snapTransition ?? new BmotionTransitionConfig
-                { Type = BmotionTransitionType.Spring, Stiffness = 400, Damping = 35 };
+            var snapT = reducedMotion ? Bmotion.InstantTransition() : snapTransition ?? new BmotionTransitionConfig
+                { Type = BmotionTransitionType.Spring, Stiffness = DragSnapStiffness, Damping = DragSnapDamping };
 
             if (axis != "y" && !inertiaXStarted)
             {
@@ -609,15 +848,15 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
 
             if (snap)
             {
-                var snapValues = new Dictionary<string, object?>();
-                if (axis != "y" && !inertiaXStarted) snapValues["x"] = cx;
-                if (axis != "x" && !inertiaYStarted) snapValues["y"] = cy;
-                state.AnimateTo(snapValues, snapT);
+                if (axis != "y" && !inertiaXStarted) { target["x"] = cx; perAxis["x"] = snapT; }
+                if (axis != "x" && !inertiaYStarted) { target["y"] = cy; perAxis["y"] = snapT; }
             }
         }
 
-        if (state.HasActiveAnimations)
-            await EnsureTickingAsync(elementId, state);
+        if (target.Count == 0) return;
+        // Every key carries its own transition; the base only stands in for keys that have none (there are none).
+        var release = new BmotionTransitionConfig { Properties = perAxis };
+        await PlayAsync(elementId, state, target, release, tcs: null);
     }
 
     /// <summary>Returns the current CSS transform string for the element (used by FLIP).</summary>
@@ -649,14 +888,15 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         => _elements.GetValueOrDefault(elementId);
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // WAAPI compositor offload
+    // Browser playback (Web Animations)
     //
-    // Eligible animations (transform/opacity, tween or zero-velocity spring, single-value
-    // targets) are pre-sampled in C# and handed to the browser as a ready-made Web Animation:
-    // playback runs on the compositor with zero per-frame interop, and - because only async
-    // interop is needed - these animations also work on Blazor Server. The engine keeps a
-    // mirrored "plan" (the same sampled curve) so interruptions can compute the element's
-    // current values without reading the DOM.
+    // Whatever the browser can reproduce exactly is handed to it as a ready-made Web Animation
+    // (IMPROVEMENT_PLAN.md, AD-1): a two-keyframe timeline with the curve as its easing when every
+    // key shares one tween or zero-velocity spring, otherwise the frame loop's own output recorded
+    // frame by frame. Playback needs no per-frame interop - transforms and opacity even run on the
+    // compositor - and only async interop, so it works on Blazor Server too. The engine keeps a
+    // mirrored "plan" (the same samples) so interruptions can compute the element's current
+    // values, and velocities, without reading the DOM.
     // ═══════════════════════════════════════════════════════════════════════════
 
     private int _waapiTokenSeq;
@@ -665,16 +905,20 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
     private sealed record WaapiOffload(
         BmotionElementAnimationState.WaapiPlan Plan,
         object[] Keyframes,
-        Dictionary<string, object?> Timing);
+        Dictionary<string, object?> Timing)
+    {
+        /// <summary>Frames recorded off the drivers, rather than the two-keyframe timeline shape.</summary>
+        public bool Recorded { get; init; }
+    }
 
     /// <summary>Whether this environment can run the per-frame rAF loop (Blazor WebAssembly).</summary>
     internal bool SupportsFrameLoop => _interop.IsInProcess;
 
     private bool _serverDegradationWarned;
 
-    // Warns once (per engine) when a non-offloadable animation degrades to an instant change on
-    // Blazor Server. Skips genuinely-instant transitions (duration-0 tweens) so a set()-like call
-    // doesn't produce a false positive.
+    // Warns once (per engine) when an animation only the frame loop can play degrades to an
+    // instant change on Blazor Server. Skips genuinely-instant transitions (duration-0 tweens) so a
+    // set()-like call doesn't produce a false positive.
     private void WarnIfDegradingOnServer(
         string elementId, Dictionary<string, object?> values, BmotionTransitionConfig? transition)
     {
@@ -684,8 +928,8 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         _serverDegradationWarned = true;
         _logger.LogWarning(
             "Bit.Bmotion: an animation on '{ElementId}' collapsed to an instant change on Blazor Server "
-            + "(no per-frame loop; properties {Properties} are not compositor-eligible). Inject "
-            + "BmotionCapabilities to detect this - SupportsFrameLoop is false here.",
+            + "(no per-frame loop; {Properties} need it - a per-frame callback, or an SVG d/points morph). "
+            + "Inject BmotionCapabilities to detect this - SupportsFrameLoop is false here.",
             elementId, string.Join(", ", values.Keys));
     }
 
@@ -742,19 +986,6 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         await EnsureTickingAsync(elementId, state);
     }
 
-    /// <summary>
-    /// Synchronous variant of <see cref="InterruptWaapiOverlapsAsync"/> for callers that must not
-    /// yield between the sweep and taking ownership of the properties: realizes overlapping plans
-    /// into state inline and cancels them on the JS side fire-and-forget (commit-first, so the
-    /// element holds its current values until the new owner's first write lands).
-    /// </summary>
-    private void InterruptWaapiOverlapsSync(
-        string elementId, BmotionElementAnimationState state, IReadOnlyCollection<string>? keys)
-    {
-        var tokens = state.RealizeWaapiPlans(keys, continueOthers: true);
-        if (tokens != null) CancelWaapiTokens(elementId, tokens, commit: true);
-    }
-
     private async ValueTask<bool> LinearEasingSupportedAsync()
     {
         if (_linearEasingSupported is null)
@@ -765,71 +996,522 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         return _linearEasingSupported.Value;
     }
 
+    private bool? _oklabSupported;
+
+    private async ValueTask<bool> OklabSupportedAsync()
+    {
+        if (_oklabSupported is null)
+        {
+            try { _oklabSupported = await _interop.SupportsOklabColorAsync(); }
+            catch { _oklabSupported = false; }
+        }
+        return _oklabSupported.Value;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // Playing an animation
+    //
+    // Every start - Animate, a gesture overlay or its release, a drag release, an exit, a programmatic call -
+    // comes through PlayAsync, so they all read unseen starting values the same way, hand velocity over the
+    // same way, and reach the browser on the same terms. See IMPROVEMENT_PLAN.md, AD-1.
+    // ═══════════════════════════════════════════════════════════════════════════
+
     /// <summary>
-    /// Builds a compositor offload for the animation when it is eligible, otherwise null
-    /// (the caller then uses the rAF path / instant fallback).
+    /// Starts animating <paramref name="values"/>: folds the browser animations it overlaps back into the state,
+    /// reads the starting values the engine has never seen off the computed style, lands zero-length keys at once,
+    /// hands what the browser can reproduce exactly to it as a Web Animation, and runs the rest on the frame loop
+    /// (or, without one, lands it at once). Returns once the animation has started; <paramref name="tcs"/>
+    /// resolves when it is over - <c>true</c> only for a natural finish.
     /// </summary>
-    private async ValueTask<WaapiOffload?> TryBuildWaapiOffloadAsync(
-        BmotionElementAnimationState state,
-        Dictionary<string, object?> values,
-        BmotionTransitionConfig? transition)
+    /// <param name="elementId">The element's id.</param>
+    /// <param name="state">The element's state (the engine's entry for <paramref name="elementId"/>).</param>
+    /// <param name="values">What to animate: engine keys to single values or keyframe sequences.</param>
+    /// <param name="transition">How; <c>null</c> for the engine's default tween.</param>
+    /// <param name="tcs">Resolved when the animation is over; <c>null</c> when nobody is waiting.</param>
+    /// <param name="claim">
+    /// The values are the element's own (an <c>Animate</c>, a programmatic call) rather than a gesture's, so
+    /// nothing they set goes back to the stylesheet.
+    /// </param>
+    /// <param name="stylesheetKeys">
+    /// Keys going back to the stylesheet: their target is re-read from it now, and once the animation finishes
+    /// their inline declaration is removed.
+    /// </param>
+    /// <param name="isCurrent">
+    /// Whether this start still stands - checked after the reads, which a later start may have overtaken.
+    /// </param>
+    /// <param name="yieldsToExit">
+    /// A gesture's start, which leaves the properties of an exit alone (see <see cref="ActivateGestureLayerAsync"/>):
+    /// checked again after the reads, as the element may have begun its exit meanwhile.
+    /// </param>
+    /// <param name="owner">
+    /// Names this start, so what can stop it later stops only what is still its own
+    /// (<see cref="StopOwned(string, IEnumerable{string}, object)"/>); <c>null</c> when nothing will ask.
+    /// </param>
+    /// <param name="owners">
+    /// In place of <paramref name="owner"/>, the owner of each key, for a start that carries on what several starts
+    /// played (see <see cref="ReplayInBrowserAsync"/>).
+    /// </param>
+    private async ValueTask PlayAsync(
+        string elementId, BmotionElementAnimationState state,
+        Dictionary<string, object?> values, BmotionTransitionConfig? transition,
+        TaskCompletionSource<bool>? tcs, bool claim = true,
+        IReadOnlyCollection<string>? stylesheetKeys = null, Func<bool>? isCurrent = null,
+        bool yieldsToExit = false, object? owner = null, IReadOnlyDictionary<string, object?>? owners = null)
+    {
+        if (claim) state.Claim(values.Keys);
+
+        // Reported parts need an end to watch, even when the caller doesn't wait for one.
+        bool observed = IsObserved;
+        if (observed) tcs ??= new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The browser animations this one overlaps stop where they are, handing their values and velocities over.
+        // When that happened is when this animation starts from (see the hand-off below).
+        long interruptedAt = InterruptWaapiOverlaps(elementId, state, values.Keys) ? Environment.TickCount64 : 0;
+
+        // What the engine has never seen is read off the page rather than guessed, and a size that is "auto" now, or
+        // is to become it, is measured: it plays from and to pixels, and lands on "auto" itself.
+        var unknown = state.UnknownKeys(values.Keys);
+        var fromAuto = state.AutoKeys(values.Keys);
+        var toAuto = AutoTargets(values);
+        List<string>? landsOnAuto = null;
+        if (unknown is not null || fromAuto is not null || toAuto is not null || stylesheetKeys is { Count: > 0 })
+        {
+            // The read writes the measured targets into what it is given: a copy, as the caller's may be stored - a
+            // base or gesture-layer target, which must keep its "auto" for the next time it plays.
+            var requested = values;
+            values = new Dictionary<string, object?>(values, values.Comparer);
+            landsOnAuto = await ReadStylesheetAsync(elementId, state, values, unknown, stylesheetKeys, fromAuto, toAuto);
+            if ((isCurrent is not null && !isCurrent()) || !IsLive(elementId, state))
+            {
+                tcs?.TrySetResult(false);
+                return;
+            }
+            // The element may have begun its exit while this read: a gesture leaves the properties the exit took
+            // alone from now on (what it sets them to is kept for a re-entry), and plays the rest.
+            if (yieldsToExit && state.Exiting)
+            {
+                if (state.WithoutExitKeys(new(requested, transition, stylesheetKeys)) is not { } kept)
+                {
+                    tcs?.TrySetResult(false);
+                    return;
+                }
+                foreach (var key in requested.Keys)
+                    if (!kept.Values.ContainsKey(key)) values.Remove(key);
+                landsOnAuto?.RemoveAll(key => !values.ContainsKey(key));
+                stylesheetKeys = kept.StylesheetKeys;
+            }
+            // The read can interleave with another start on the same keys, which may have handed them to the
+            // browser since: take them back, so this one is their only owner.
+            if (InterruptWaapiOverlaps(elementId, state, values.Keys)) interruptedAt = Environment.TickCount64;
+        }
+
+        // From here the keys play this start: whoever named an earlier one no longer stops them.
+        if (owners is not null) state.NoteStartedEach(values.Keys, owners);
+        else state.NoteStarted(values.Keys, owner);
+
+        var (loopValues, instantValues, browserValues, loopReason) = Partition(state, values, transition, explain: observed);
+
+        // Zero-length keys land now - before any browser animation is built, so one that also writes the
+        // transform composes them in. A size that lands on "auto" without playing is simply "auto".
+        if (instantValues is not null)
+        {
+            if (landsOnAuto is not null)
+                foreach (var key in landsOnAuto)
+                    if (instantValues.ContainsKey(key)) instantValues[key] = "auto";
+            state.SetInstant(instantValues);
+            // A handler of the start may unregister the element: nothing more is started for it then.
+            if (observed && !ReportPart(elementId, instantValues.Keys, BmotionPlaybackStrategy.Instant, null, Task.FromResult(true)))
+            {
+                tcs?.TrySetResult(false);
+                return;
+            }
+        }
+
+        WaapiOffload? offload = null;
+        bool browserDeclined = false;
+        if (browserValues is not null)
+        {
+            offload = await TryBuildBrowserPlanAsync(state, browserValues, transition);
+            if (!IsLive(elementId, state))
+            {
+                tcs?.TrySetResult(false);
+                return;
+            }
+            if (offload is null)
+            {
+                browserDeclined = true;
+                loopValues ??= new Dictionary<string, object?>();
+                foreach (var (key, value) in browserValues) loopValues[key] = value;
+                browserValues = null;
+            }
+        }
+
+        // One path and nothing to hand back: the caller's completion is the path's own. Otherwise each path settles
+        // a part, and the caller hears once all of them have (and the stylesheet gets its keys back after).
+        bool release = stylesheetKeys is { Count: > 0 };
+        bool split = release || (offload is not null && loopValues is not null);
+        var parts = split ? new List<Task<bool>>(2) : null;
+        TaskCompletionSource<bool>? Part()
+        {
+            if (!split) return tcs;
+            var part = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            parts!.Add(part.Task);
+            return part;
+        }
+
+        if (offload is not null)
+        {
+            if (interruptedAt != 0 && _interop.IsInProcess)
+            {
+                // It takes over from animations frozen at the instant they were interrupted, and starts from the
+                // values they had then: playing from that same instant (the bridge noted it when it cancelled them),
+                // rather than from whenever building this one let it start, keeps the time spent here - recording a
+                // spring, say - from showing as a stall. Without a frame loop the browser starts from the value on
+                // screen instead (the implicit first keyframe), so there is no instant to go back to.
+                offload.Timing["continues"] = true;
+                offload.Plan.StartMs = interruptedAt;
+            }
+            offload.Plan.Completion = Part();
+            if (observed)
+            {
+                if (!ReportPart(elementId, browserValues!.Keys,
+                        offload.Recorded ? BmotionPlaybackStrategy.BrowserRecorded : BmotionPlaybackStrategy.BrowserTimeline,
+                        null, offload.Plan.Completion?.Task))
+                {
+                    offload.Plan.Completion?.TrySetResult(false);
+                    tcs?.TrySetResult(false);
+                    return;
+                }
+                // An interruption of some of its keys hands the rest to frame-loop drivers: from then on they are a
+                // frame-loop part (which ends the browser part, as interrupted).
+                offload.Plan.HandOff = (keys, carried) =>
+                    ReportPart(elementId, keys, BmotionPlaybackStrategy.FrameLoop, HandOffReason, carried);
+            }
+            RegisterWaapiPlan(elementId, state, offload.Plan);
+            foreach (var key in offload.Plan.Keys) state.StartWritten(key);
+            _ = SuperviseOffloadAsync(elementId, state, browserValues!, transition, offload, offload.Plan.Completion);
+        }
+
+        if (loopValues is not null)
+        {
+            // Without a frame loop this collapses to an instant change: warned once, so it is diagnosable.
+            WarnIfDegradingOnServer(elementId, loopValues, transition);
+            var loopPart = Part();
+            if (observed && !ReportPart(elementId, loopValues.Keys,
+                    _interop.IsInProcess ? BmotionPlaybackStrategy.FrameLoop : BmotionPlaybackStrategy.InstantWithoutFrameLoop,
+                    loopReason ?? (browserDeclined ? BrowserDeclinedReason : "it needs the frame loop"), loopPart?.Task))
+            {
+                loopPart?.TrySetResult(false);
+                tcs?.TrySetResult(false);
+                return;
+            }
+            state.AnimateTo(loopValues, transition, loopPart);
+        }
+
+        // Noted once whatever plays them is running (starting it forgets an earlier landing on the same keys).
+        if (landsOnAuto is not null)
+            foreach (var key in landsOnAuto)
+                if (instantValues?.ContainsKey(key) != true) state.LandOnAuto(key);
+
+        if (loopValues is not null || instantValues is not null) await EnsureTickingAsync(elementId, state);
+
+        if (!split)
+        {
+            // Nothing was started at all (every key landed at once): that is a finish.
+            if (offload is null && loopValues is null) tcs?.TrySetResult(true);
+            return;
+        }
+        _ = SettleAsync();
+
+        async Task SettleAsync()
+        {
+            bool finished = true;
+            foreach (var part in parts!) finished &= await part;
+            if (finished && release && IsLive(elementId, state) && state.ReleaseToStylesheet(stylesheetKeys!))
+                KickFlush(elementId, state);
+            tcs?.TrySetResult(finished);
+        }
+    }
+
+    private bool IsLive(string elementId, BmotionElementAnimationState state)
+        => _elements.TryGetValue(elementId, out var live) && ReferenceEquals(live, state);
+
+    /// <summary>
+    /// Folds every browser animation overlapping <paramref name="keys"/> back into the state - value and velocity
+    /// - and cancels it, committing what it shows inline first so nothing flashes before the new owner's first
+    /// write. The cancels are not awaited: interop calls reach the browser in order, so whatever this call sends
+    /// next lands after them.
+    /// </summary>
+    private bool InterruptWaapiOverlaps(string elementId, BmotionElementAnimationState state, IReadOnlyCollection<string> keys)
+    {
+        if (!state.HasWaapiPlans) return false;
+        var tokens = state.RealizeWaapiPlans(keys, continueOthers: true);
+        if (tokens is null) return false;
+        CancelWaapiTokens(elementId, tokens, commit: true);
+        // Keys of an interrupted plan this call doesn't take carry on on the frame loop.
+        if (_interop.IsInProcess && state.HasActiveAnimations) KickFlush(elementId, state);
+        return true;
+    }
+
+    /// <summary>
+    /// Reads, in one interop call, the computed values of <paramref name="unknown"/> keys (seeded into the state as
+    /// borrowed from the stylesheet) and of the <paramref name="fromAuto"/> sizes (where an animation from
+    /// <c>"auto"</c> starts), the values the stylesheet gives <paramref name="stylesheetKeys"/> with their inline
+    /// declarations lifted (written into <paramref name="values"/> as their targets), and the natural size of the
+    /// <paramref name="toAuto"/> sizes (written into <paramref name="values"/> in place of <c>"auto"</c>). Returns the
+    /// sizes whose animation, now playing to a measured size, lands on <c>"auto"</c>. A failed read leaves the state
+    /// as it was: the animation then starts from the engine's defaults (and a size snaps to <c>"auto"</c>), as it
+    /// always did.
+    /// </summary>
+    private async ValueTask<List<string>?> ReadStylesheetAsync(
+        string elementId, BmotionElementAnimationState state, Dictionary<string, object?> values,
+        List<string>? unknown, IReadOnlyCollection<string>? stylesheetKeys, List<string>? fromAuto, List<string>? toAuto)
+    {
+        var current = fromAuto is null ? unknown : [.. unknown ?? [], .. fromAuto];
+        BmotionStyleRead? read;
+        try
+        {
+            read = toAuto is null
+                ? await _interop.ReadStylesAsync(elementId, current?.ToArray() ?? [], stylesheetKeys?.ToArray() ?? [])
+                : await _interop.ReadStylesAsync(elementId, current?.ToArray() ?? [], stylesheetKeys?.ToArray() ?? [], [.. toAuto]);
+        }
+        catch { read = null; }
+
+        if (read?.Current is { } computed)
+        {
+            if (unknown is not null)
+                foreach (var key in unknown)
+                    if (computed.TryGetValue(key, out var value)) state.SeedFromStylesheet(key, value);
+            if (fromAuto is not null)
+                foreach (var key in fromAuto)
+                    if (computed.TryGetValue(key, out var value)) state.SeedMeasured(key, value);
+        }
+
+        if (stylesheetKeys is not null)
+            foreach (var key in stylesheetKeys)
+            {
+                if (read?.Stylesheet is not { } sheet || !sheet.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
+                    continue; // the captured origin (or nothing) stays the target
+                values[key] = key == "opacity" && BmotionCssFormat.TryParse(value, out double number) ? number : value.Trim();
+            }
+
+        List<string>? landsOnAuto = null;
+        if (toAuto is not null && read?.Auto is { } natural)
+            foreach (var key in toAuto)
+            {
+                if (!natural.TryGetValue(key, out var size) || !BmotionElementAnimationState.TryParseCssDimension(size.Trim(), out _, out _))
+                    continue; // not laid out (display: none): nothing to play to
+                switch (values[key])
+                {
+                    case string:
+                        values[key] = size.Trim();
+                        (landsOnAuto ??= []).Add(key);
+                        break;
+                    case string[] frames:
+                        var measured = Array.ConvertAll(frames, f => BmotionElementAnimationState.IsAuto(f) ? size.Trim() : f);
+                        values[key] = measured;
+                        if (BmotionElementAnimationState.IsAuto(frames[^1])) (landsOnAuto ??= []).Add(key);
+                        break;
+                }
+            }
+        return landsOnAuto;
+    }
+
+    /// <summary>The sizes among <paramref name="values"/> that animate to (or through) <c>"auto"</c>.</summary>
+    private static List<string>? AutoTargets(Dictionary<string, object?> values)
+    {
+        List<string>? auto = null;
+        foreach (var (key, value) in values)
+        {
+            if (!BmotionElementAnimationState.IsAutoSizeKey(key)) continue;
+            bool isAuto = value switch
+            {
+                string s => BmotionElementAnimationState.IsAuto(s),
+                string[] frames => Array.Exists(frames, BmotionElementAnimationState.IsAuto),
+                _ => false,
+            };
+            if (isAuto) (auto ??= []).Add(key);
+        }
+        return auto;
+    }
+
+    /// <summary>
+    /// Splits an animation into the keys only the frame loop can play, the zero-length keys that land at once
+    /// (at their resting value), and the keys the browser may play. With <paramref name="explain"/>, it also says why
+    /// the first loop key went there (for the reported part).
+    /// </summary>
+    private (Dictionary<string, object?>? Loop, Dictionary<string, object?>? Instant, Dictionary<string, object?>? Browser, string? LoopReason)
+        Partition(BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig? transition,
+            bool explain = false)
     {
         var config = transition ?? new BmotionTransitionConfig();
+        bool inProcess = _interop.IsInProcess;
+        // A per-frame callback has frames to report only on the frame loop (as motion.dev runs an animation with
+        // an onUpdate there); a paused or re-timed element plays new animations at its rate there too. Without a
+        // frame loop the browser is the only way to animate at all, and plays them at the element's rate.
+        bool onUpdate = HasOnUpdate(config, values.Keys);
+        bool allOnLoop = onUpdate || (inProcess && (state.OnFrame is not null || state.PlaybackRate != 1));
+        // The transform is one CSS property: while a drag writes it, or a frame-loop driver animates a component of
+        // it, the browser can't own it.
+        bool transformOnLoop = state.IsDragging || (inProcess && state.HasActiveTransformDriver());
 
-        // Features the compositor path can't express - stay on the rAF engine.
-        if (config.OnUpdate != null) return null;
-        // A paused or re-timed element plays new animations at its rate; the frame loop honours it.
-        if (state.PlaybackRate != 1 && _interop.IsInProcess) return null;
-        // A component's OnUpdate is a per-frame callback: a compositor animation has no frames to
-        // report, so on a runtime with a frame loop it runs there instead (as motion.dev does when an
-        // onUpdate is attached). Without a frame loop the offload is the only way to animate at all.
-        if (state.OnFrame != null && _interop.IsInProcess) return null;
-        // An arc couples x and y along a curve; pre-sampling each key independently would sample
-        // the straight line between the endpoints and quietly discard the bend. Only stand down
-        // when the arc actually applies (both axes present as single values), so a path left on a
-        // shared transition doesn't cost every other animation its compositor offload.
-        if (config.Path != null && BmotionArcTargets.Applies(values)) return null;
-        if (config.Properties is { Count: > 0 }) return null;
-        // Repeat delays, reversing repeats, uneven keyframe times, inertia, a spring with initial
-        // velocity, a zero-length tween - shared with the prerendered CSS animations.
+        Dictionary<string, object?>? loop = null, instant = null, browser = null;
+        string? reason = null;
+        foreach (var (key, value) in values)
+        {
+            if (value is null) continue;
+            var perKey = config.Properties?.GetValueOrDefault(key) ?? config;
+            if (IsInstant(perKey))
+            {
+                if (BmotionElementAnimationState.RestingValueOf(value) is { } resting) (instant ??= new())[key] = resting;
+                continue;
+            }
+            // SVG geometry is an attribute, which Web Animations can't animate.
+            bool onLoop = allOnLoop || key is "d" or "points"
+                || (transformOnLoop && BmotionTransformComposer.IsTransformProp(key));
+            if (onLoop)
+            {
+                if (explain && reason is null) reason = Why(key);
+                (loop ??= new())[key] = value;
+            }
+            else (browser ??= new())[key] = value;
+        }
+        return (loop, instant, browser, reason);
+
+        // The condition above that put the key on the loop, checked in the same order.
+        string Why(string key)
+        {
+            if (onUpdate) return OnUpdateReason;
+            if (allOnLoop) return state.OnFrame is not null ? OnFrameReason : PlaybackRateReason(state.PlaybackRate);
+            if (key is "d" or "points") return SvgAttributeReason(key);
+            return state.IsDragging ? DragReason : TransformDriverReason;
+        }
+
+        static bool IsInstant(BmotionTransitionConfig c)
+            => c is { Type: BmotionTransitionType.Tween, Duration: <= 0, Delay: <= 0, Repeat: 0, RepeatInfinite: false, OnUpdate: null };
+
+        static bool HasOnUpdate(BmotionTransitionConfig c, IEnumerable<string> keys)
+        {
+            if (c.OnUpdate is not null) return true;
+            if (c.Properties is null) return false;
+            foreach (var key in keys)
+                if (c.Properties.TryGetValue(key, out var perKey) && perKey.OnUpdate is not null) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Builds the Web Animation that plays <paramref name="values"/> exactly as the frame loop would: the compact
+    /// timeline shape when one exact curve covers every key, otherwise a recording. Null when neither applies; the
+    /// caller then runs the animation on the frame loop.
+    /// </summary>
+    private async ValueTask<WaapiOffload?> TryBuildBrowserPlanAsync(
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig? transition)
+    {
+        var config = transition ?? new BmotionTransitionConfig();
+        // Per-property transitions that all resolve to one (a reduced-motion fade keeps only opacity, with its
+        // normal transition) are just that one transition.
+        config = SharedTransition(values, config) ?? config;
+        return await TryBuildTimelineAsync(state, values, config) ?? TryBuildSampled(state, values, config);
+    }
+
+    /// <summary>
+    /// The one transition every key of <paramref name="values"/> plays with - its own per-property override, or the
+    /// base - or <c>null</c> when they differ.
+    /// </summary>
+    private static BmotionTransitionConfig? SharedTransition(Dictionary<string, object?> values, BmotionTransitionConfig config)
+    {
+        if (config.Properties is not { Count: > 0 } perKey) return config;
+        BmotionTransitionConfig? shared = null;
+        foreach (var (key, value) in values)
+        {
+            if (value is null) continue;
+            var own = perKey.GetValueOrDefault(key) ?? config;
+            if (shared is null) shared = own;
+            else if (!ReferenceEquals(shared, own)) return null;
+        }
+        return shared;
+    }
+
+    // The keys the engine keeps as numbers: transform components, opacity, and the path-drawing trio.
+    private static bool IsNumericKey(string key)
+        => BmotionTransformComposer.IsTransformProp(key) || key is "opacity" or "pathLength" or "pathOffset" or "pathSpacing";
+
+    /// <summary>
+    /// The timeline shape: two keyframes per key and the curve as the timing easing - so a tween or a spring at
+    /// rest costs two keyframes whatever its length. It applies when every key shares one tween (or zero-velocity
+    /// spring) that loops, if it repeats at all, and every value is one the browser interpolates exactly as the
+    /// engine does.
+    /// </summary>
+    private async ValueTask<WaapiOffload?> TryBuildTimelineAsync(
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config)
+    {
+        if (config.Properties is { Count: > 0 } perKey && values.Keys.Any(perKey.ContainsKey)) return null;
+        if (config.Eases is not null) return null;
+        if (config.Path is not null && BmotionArcTargets.Applies(values)) return null;
+        // Repeat delays, reversing repeats, uneven keyframe times, inertia, a spring with initial velocity, a
+        // zero-length tween - shared with the prerendered CSS animations.
         if (!BmotionBrowserTiming.CanPlay(config)) return null;
+        // A mirrored repeat plays its way back with the same curve (B→A eased forwards); the browser's alternate
+        // direction would play the way out backwards instead - a different curve unless it is symmetric.
+        if (config.RepeatType == BmotionRepeatType.Mirror && (config.IsInfiniteRepeat || config.Repeat > 0)) return null;
 
-        // Every animated property must be a transform component or opacity with finite numeric
-        // frames; anything else stays on the rAF path.
-        if (!TryCollectFrameArrays(state, values, out var frameArrays, out var targets,
-                out bool touchesTransform, out int keyframeLen))
-            return null;
+        var numeric = new Dictionary<string, (double From, double To)>(StringComparer.OrdinalIgnoreCase);
+        var strings = new Dictionary<string, (string FromCss, string ToCss, BmotionElementAnimationState.WaapiPlan.StringTrack Track)>(StringComparer.Ordinal);
+        bool fromIsCurrent = true;
+        foreach (var (key, raw) in values)
+        {
+            if (raw is null) continue;
+            if (IsNumericKey(key))
+            {
+                if (!TryNumericEndpoints(state, key, raw, out double from, out double to, out bool current)) return null;
+                // A spring that inherits velocity plays a curve of its own on every key.
+                if (config.Type == BmotionTransitionType.Spring && state.HandoffVelocity(key) != 0) return null;
+                numeric[key] = (from, to);
+                fromIsCurrent &= current;
+            }
+            else if (raw is string to)
+            {
+                if (await TryStringEndpointsAsync(state, key, to, config.ColorSpace) is not { } track) return null;
+                strings[key] = track;
+            }
+            else return null;
+        }
+        if (numeric.Count == 0 && strings.Count == 0) return null;
 
-        // Per-segment eases can't be expressed by a single WAAPI timeline easing.
-        if (keyframeLen > 0 && config.Eases is { Length: > 0 }) return null;
+        // transform is a single CSS property: the browser can't own it while a frame-loop driver animates a
+        // component of it (Partition keeps such animations on the loop; this guards the race).
+        bool touchesTransform = numeric.Keys.Any(BmotionTransformComposer.IsTransformProp);
+        if (touchesTransform && (state.HasActiveTransformDriver() || state.IsDragging)) return null;
 
-        // Resample every key onto a common uniform grid of N frames (identity for keys already at N;
-        // scalars/2-frame keys expand linearly). N stays 2 for a plain tween (the fast endpoint path).
-        int frameCount = Math.Max(2, keyframeLen);
-        if (frameCount > 2)
-            foreach (var key in frameArrays.Keys.ToArray())
-                frameArrays[key] = ResampleUniform(frameArrays[key], frameCount);
-
-        // transform is a single CSS property: the compositor can't own it while rAF drivers
-        // are animating other transform components on the same element.
-        if (touchesTransform && state.HasActiveTransformDriver()) return null;
-
-        // Sample the curve. Springs need linear() easing support; tweens prefer it but can
-        // fall back to their exact CSS easing.
         bool linearSupported = await LinearEasingSupportedAsync();
         if (config.Type == BmotionTransitionType.Spring && !linearSupported) return null;
         if (BmotionBrowserTiming.SampleProgress(config) is not { } sampled) return null;
         var (samples, durationMs) = sampled;
-        // Without linear() support, a curve CSS can't express (elastic/bounce) runs exactly on the
-        // rAF engine instead of shipping a wrong easing.
+        // The frame loop holds a colour between its two ends while a spring overshoots them (CreateColorDriver); the
+        // browser would carry it along the curve, past the target. Colours alone play the curve held within its ends.
+        // Beside values that do overshoot, one timing easing can't serve both, and the recording plays what the frame
+        // loop draws for each.
+        if (config.Type == BmotionTransitionType.Spring && BmotionBrowserTiming.Overshoots(samples)
+            && strings.Keys.Any(BmotionElementAnimationState.IsColorProp))
+        {
+            if (numeric.Count > 0 || !strings.Keys.All(BmotionElementAnimationState.IsColorProp)) return null;
+            samples = BmotionBrowserTiming.HeldWithinEnds(samples);
+        }
+        // Without linear() support, a curve CSS can't express (elastic/bounce) runs exactly on the frame loop
+        // instead of shipping a wrong easing.
         if (BmotionBrowserTiming.ChooseEasing(config, samples, linearSupported, preferKeyword: false) is not { } easing) return null;
 
-        var frameStyles = BuildFrameStyles(state, frameArrays, targets, touchesTransform, frameCount);
+        var fromFrame = ComposeFrame(state, numeric, k => numeric[k].From, touchesTransform);
+        var toFrame = ComposeFrame(state, numeric, k => numeric[k].To, touchesTransform);
+        foreach (var (key, (fromCss, toCss, _)) in strings)
+        {
+            fromFrame[key] = fromCss;
+            toFrame[key] = toCss;
+        }
 
         bool infinite = config.IsInfiniteRepeat;
-        string direction = config.RepeatType == BmRepeatType.Mirror ? "alternate" : "normal";
         double delayMs = config.Delay * 1000;
-
         var plan = new BmotionElementAnimationState.WaapiPlan
         {
             Token = ++_waapiTokenSeq,
@@ -837,10 +1519,11 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
             DelayMs = delayMs,
             DurationMs = durationMs,
             Progress = samples,
-            Values = targets,
-            Frames = frameCount > 2 ? frameArrays : null,
+            Ease = config.Type != BmotionTransitionType.Spring && config.StepCount > 0 ? BmotionEaseFunctions.Get(config) : null,
+            Values = numeric,
+            Strings = strings.Count == 0 ? null : strings.ToDictionary(kv => kv.Key, kv => kv.Value.Track, StringComparer.Ordinal),
             Iterations = infinite ? -1 : config.Repeat,
-            Mirror = direction == "alternate",
+            Mirror = false,
         };
 
         var timing = new Dictionary<string, object?>
@@ -849,16 +1532,274 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
             ["delay"] = delayMs,
             ["easing"] = easing,
             ["iterations"] = infinite ? -1 : config.Repeat + 1,
-            ["direction"] = direction,
+            ["direction"] = "normal",
         };
-        // Only reachable without a frame loop (see above): the browser plays it at the element's rate.
-        if (state.PlaybackRate != 1)
+        ApplyRate(state, plan, timing);
+
+        // Without synchronous interop the browser runs a network hop behind the C# clock, so the engine's idea of
+        // "now" is ahead of what is on screen: starting from the value actually showing (the implicit first
+        // keyframe) keeps that hop from ever showing as a jump. With the engine's own starting values only - an
+        // explicit first keyframe ([0, 100]) is the author's and is kept - and not where the page shows "auto",
+        // which doesn't interpolate: those keys alone get their measured start.
+        Dictionary<string, object>[] keyframes = _interop.IsInProcess || !fromIsCurrent ? [fromFrame, toFrame]
+            : ShownAutoFrame(state, fromFrame) is { } autoFrame ? [autoFrame, toFrame] : [toFrame];
+        return new WaapiOffload(plan, keyframes, timing);
+    }
+
+    // The part of a first keyframe the page can't start from on its own: the sizes it shows as "auto".
+    private static Dictionary<string, object>? ShownAutoFrame(BmotionElementAnimationState state, IReadOnlyDictionary<string, object> first)
+    {
+        Dictionary<string, object>? frame = null;
+        foreach (var (property, value) in first)
+            if (state.ShowsAuto(property)) (frame ??= new Dictionary<string, object>(StringComparer.Ordinal))[property] = value;
+        if (frame is not null && first.TryGetValue("offset", out var offset)) frame["offset"] = offset;
+        return frame;
+    }
+
+    /// <summary>
+    /// A numeric key's two endpoints: from the element's current value to a single target, or a two-frame
+    /// sequence (whose <see cref="Bm.Current"/> wildcard is the current value). <paramref name="fromIsCurrent"/>
+    /// tells whether the start is the element's current value rather than one the author gave.
+    /// </summary>
+    private static bool TryNumericEndpoints(
+        BmotionElementAnimationState state, string key, object raw, out double from, out double to, out bool fromIsCurrent)
+    {
+        double current = state.CurrentValue(key) as double? ?? (key is "opacity" or "pathLength" ? 1.0 : 0.0);
+        from = current;
+        to = 0;
+        fromIsCurrent = true;
+        switch (raw)
         {
-            timing["playbackRate"] = state.PlaybackRate;
-            plan.SetRate(plan.StartMs, state.PlaybackRate);
+            case double d: to = d; break;
+            case int i: to = i; break;
+            case float f: to = f; break;
+            case long l: to = l; break;
+            case double[] { Length: 1 } one: to = one[0]; break;
+            case double[] { Length: 2 } two:
+                fromIsCurrent = double.IsNaN(two[0]);
+                from = fromIsCurrent ? current : two[0];
+                to = two[1];
+                break;
+            default: return false;
+        }
+        return double.IsFinite(from) && double.IsFinite(to);
+    }
+
+    /// <summary>
+    /// A string key's two endpoints when the browser interpolates them exactly as the engine does: a colour
+    /// (re-encoded as <c>rgba()</c>, or as <c>oklab()</c> for an OKLab transition, which the browser then mixes in
+    /// that space), a length in the same unit at both ends, or a complex value of the same shape on a property the
+    /// browser interpolates (filters, shadows, clip paths, ...). Null otherwise.
+    /// </summary>
+    private async ValueTask<(string FromCss, string ToCss, BmotionElementAnimationState.WaapiPlan.StringTrack Track)?> TryStringEndpointsAsync(
+        BmotionElementAnimationState state, string key, string to, BmotionColorSpace space)
+    {
+        if (state.CurrentValue(key) is not string from) return null;
+        // An unregistered custom property interpolates discretely: only a recording reproduces the engine there.
+        if (key.StartsWith("--", StringComparison.Ordinal)) return null;
+
+        if (BmotionElementAnimationState.IsColorProp(key))
+        {
+            if (BmotionColorInterpolator.Parse(from) is not { } a || BmotionColorInterpolator.Parse(to) is not { } b) return null;
+            string fromCss, toCss;
+            if (space == BmotionColorSpace.Oklab)
+            {
+                if (!await OklabSupportedAsync()) return null;
+                fromCss = BmotionColorInterpolator.ToOklabCss(a);
+                toCss = BmotionColorInterpolator.ToOklabCss(b);
+            }
+            else
+            {
+                fromCss = BmotionColorInterpolator.ToRgbaCss(a);
+                toCss = BmotionColorInterpolator.ToRgbaCss(b);
+            }
+            var colour = new BmotionElementAnimationState.WaapiPlan.StringTrack(p => BmotionColorInterpolator.Lerp(a, b, p, space), to)
+            {
+                RewriteFinal = true,
+            };
+            return (fromCss, toCss, colour);
         }
 
-        return new WaapiOffload(plan, frameStyles, timing);
+        if (BmotionElementAnimationState.TryParseCssDimension(from, out double f, out string fromUnit) &&
+            BmotionElementAnimationState.TryParseCssDimension(to, out double t, out string toUnit) &&
+            string.Equals(fromUnit, toUnit, StringComparison.OrdinalIgnoreCase))
+        {
+            // commitStyles writes the computed value (rem/em become px), so the authored one is written back after.
+            var length = new BmotionElementAnimationState.WaapiPlan.StringTrack(p => BmotionCssFormat.Num(f + (t - f) * p) + toUnit, to)
+            {
+                RewriteFinal = true,
+            };
+            return (from, to, length);
+        }
+
+        // Different units: the browser interpolates the two ends as calc() of both, as the mirror does.
+        if (IsInterpolableProperty(key) && BmotionElementAnimationState.MixedLengthMix(from, to) is { } lengths)
+            return (from, to, new BmotionElementAnimationState.WaapiPlan.StringTrack(lengths, to) { RewriteFinal = true });
+
+        // A "none" end plays as the other end's neutral values, sent explicitly so the browser and the mirror agree;
+        // the authored "none" is written once it is over.
+        var (mixFrom, mixTo) = BmotionStringMixer.MixEnds(key, from, to);
+        if (IsInterpolableProperty(key) && BmotionStringMixer.TryCreateMix(mixFrom, mixTo, key) is { } mix)
+        {
+            var mixed = new BmotionElementAnimationState.WaapiPlan.StringTrack(p => p >= 1 ? to : mix(p), to) { RewriteFinal = true };
+            return (mixFrom, mixTo, mixed);
+        }
+        return null;
+    }
+
+    // Properties whose value lists the browser interpolates component by component, the way the C# string mixer does.
+    // Anything else (gradients, keywords, custom properties) is recorded instead.
+    private static readonly HashSet<string> _interpolableProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "filter", "backdropFilter", "boxShadow", "textShadow", "clipPath", "transformOrigin", "perspectiveOrigin",
+        "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomLeftRadius", "borderBottomRightRadius",
+        "backgroundPosition", "backgroundSize", "objectPosition", "maskPosition", "maskSize",
+        "offsetDistance", "offsetRotate", "offsetAnchor", "offsetPosition", "strokeDasharray", "strokeDashoffset", "strokeWidth",
+        "width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "top", "left", "right", "bottom", "inset",
+        "margin", "marginTop", "marginRight", "marginBottom", "marginLeft",
+        "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+        "gap", "rowGap", "columnGap", "fontSize", "letterSpacing", "wordSpacing", "lineHeight", "textIndent",
+        "borderWidth", "outlineWidth", "outlineOffset", "flexBasis", "fontWeight", "translate", "rotate", "scale",
+    };
+
+    private static bool IsInterpolableProperty(string key) => _interpolableProperties.Contains(key);
+
+    /// <summary>
+    /// One timeline keyframe: the full transform (every component the element has, the animated ones at
+    /// <paramref name="valueOf"/>, so untouched components persist and every frame lists the same functions), the
+    /// opacity, and the stroke dash pair path drawing composes.
+    /// </summary>
+    private static Dictionary<string, object> ComposeFrame(
+        BmotionElementAnimationState state, Dictionary<string, (double From, double To)> numeric,
+        Func<string, double> valueOf, bool touchesTransform)
+    {
+        var frame = new Dictionary<string, object>(StringComparer.Ordinal);
+        if (touchesTransform)
+        {
+            var transforms = new Dictionary<string, double>(state.Transforms, StringComparer.OrdinalIgnoreCase);
+            foreach (var key in numeric.Keys)
+                if (BmotionTransformComposer.IsTransformProp(key)) transforms[key] = valueOf(key);
+            var composed = state.ComposeTransform(transforms);
+            frame["transform"] = string.IsNullOrEmpty(composed) ? "none" : composed;
+        }
+        if (numeric.ContainsKey("opacity")) frame["opacity"] = BmotionCssFormat.Num(valueOf("opacity"));
+        if (numeric.ContainsKey("pathLength") || numeric.ContainsKey("pathOffset") || numeric.ContainsKey("pathSpacing"))
+        {
+            double Path(string key, double fallback)
+                => numeric.ContainsKey(key) ? valueOf(key) : state.NumericValues.GetValueOrDefault(key, fallback);
+            double len = Math.Clamp(Path("pathLength", 1), 0, 1);
+            frame["strokeDasharray"] = BmotionCssFormat.Num(len) + " " + BmotionCssFormat.Num(Path("pathSpacing", 1));
+            frame["strokeDashoffset"] = BmotionCssFormat.Num(1 - len - Path("pathOffset", 0));
+        }
+        return frame;
+    }
+
+    /// <summary>
+    /// The sampled shape: the animation recorded frame by frame on a fork of the element's state (see
+    /// <see cref="BmotionFrameRecorder"/>) and played linearly - whatever the frame loop can play, played exactly as
+    /// it would. A uniform delay plays as the animation's delay rather than as recorded frames, and an endless loop
+    /// (or mirror) records one cycle that repeats. Null when it can't be recorded: an endlessly reversing
+    /// repeat, per-property transitions that repeat forever, or more than <see cref="BmotionFrameRecorder.MaxMs"/>.
+    /// </summary>
+    private WaapiOffload? TryBuildSampled(
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config)
+    {
+        bool perKey = config.Properties is { Count: > 0 } properties && values.Keys.Any(properties.ContainsKey);
+        if (perKey && values.Keys.Any(k => config.Properties!.TryGetValue(k, out var c) && c.IsInfiniteRepeat)) return null;
+
+        var record = config.Clone();
+        double delayMs = 0, holdMs = 0;
+        int iterations = 1;
+        if (!perKey)
+        {
+            delayMs = config.Delay * 1000; // a negative delay starts the recording that far in, as it does a timeline
+            record.Delay = 0;
+        }
+        if (config.IsInfiniteRepeat)
+        {
+            if (perKey || config.RepeatType == BmotionRepeatType.Reverse) return null;
+            // One cycle - a mirror's is the way out and the way back - followed by its repeat delay, on a loop.
+            record.RepeatInfinite = false;
+            record.Repeat = config.RepeatType == BmotionRepeatType.Mirror ? 1 : 0;
+            holdMs = Math.Max(0, config.RepeatDelay * 1000);
+            iterations = -1;
+        }
+
+        BmotionFrameRecorder.Recording? recording;
+        try { recording = BmotionFrameRecorder.Record(state, values, record, holdMs); }
+        catch { return null; } // a value the drivers reject (non-finite config) - the frame loop reports it
+        if (recording is null || recording.FrameCount < 2) return null;
+
+        int n = recording.FrameCount;
+        var numeric = new Dictionary<string, (double From, double To)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, frames) in recording.Numeric) numeric[key] = (frames[0], frames[^1]);
+        var strings = new Dictionary<string, BmotionElementAnimationState.WaapiPlan.StringTrack>(StringComparer.Ordinal);
+        foreach (var (key, frames) in recording.Strings)
+        {
+            var f = frames;
+            strings[key] = new BmotionElementAnimationState.WaapiPlan.StringTrack(
+                p => f[Math.Clamp((int)Math.Round(p * (f.Length - 1)), 0, f.Length - 1)], f[^1])
+            {
+                RewriteFinal = true,
+            };
+        }
+
+        var plan = new BmotionElementAnimationState.WaapiPlan
+        {
+            Token = ++_waapiTokenSeq,
+            StartMs = Environment.TickCount64,
+            DelayMs = delayMs,
+            DurationMs = Math.Max(recording.DurationMs, 1),
+            Progress = [0, 1],
+            Values = numeric,
+            Frames = recording.Numeric,
+            Strings = strings.Count == 0 ? null : strings,
+            // A plan counts repeats; the timing counts plays.
+            Iterations = iterations < 0 ? -1 : 0,
+            Mirror = false,
+        };
+
+        // The browser interpolates linearly between keyframes, so only the frames it couldn't reproduce that way need
+        // sending (each with its offset): a settling spring is mostly gentle curve, and this is what keeps a
+        // recording's interop payload - and the main-thread time to marshal it - small. The mirror keeps every frame.
+        var kept = BmotionFrameRecorder.Simplify(recording);
+        var keyframes = new List<Dictionary<string, object>>(kept.Count);
+        // Without synchronous interop the first frame is the browser's current value (see TryBuildTimelineAsync).
+        foreach (int i in kept)
+        {
+            var frame = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var (property, value) in recording.CssAt(i))
+                // An identity transform composes to "", which is no keyframe value; "none" is.
+                frame[property] = property == "transform" && value.Length == 0 ? "none" : value;
+            frame["offset"] = (double)i / (n - 1);
+            if (i == 0 && !_interop.IsInProcess)
+            {
+                // Only what the page can't start from itself (a size it shows as "auto") is sent.
+                if (ShownAutoFrame(state, frame) is { } autoFrame) keyframes.Add(autoFrame);
+                continue;
+            }
+            keyframes.Add(frame);
+        }
+
+        var timing = new Dictionary<string, object?>
+        {
+            ["duration"] = plan.DurationMs,
+            ["delay"] = delayMs,
+            ["easing"] = "linear",
+            ["iterations"] = iterations,
+            ["direction"] = "normal",
+        };
+        ApplyRate(state, plan, timing);
+        return new WaapiOffload(plan, keyframes.ToArray(), timing) { Recorded = true };
+    }
+
+    // Only reachable without a frame loop (see Partition): the browser plays it at the element's rate.
+    private static void ApplyRate(
+        BmotionElementAnimationState state, BmotionElementAnimationState.WaapiPlan plan, Dictionary<string, object?> timing)
+    {
+        if (state.PlaybackRate == 1) return;
+        timing["playbackRate"] = state.PlaybackRate;
+        plan.SetRate(plan.StartMs, state.PlaybackRate);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -876,7 +1817,7 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
     /// so anything else has to stay on the time-based engine.
     /// </summary>
     internal async ValueTask<int> AttachScrollTimelineAsync(
-        string elementId, Dictionary<string, object?> values, BmScrollTimeline timeline)
+        string elementId, Dictionary<string, object?> values, BmotionScrollTimeline timeline)
     {
         if (!_elements.TryGetValue(elementId, out var state)) return 0;
         if (!TryCollectFrameArrays(state, values, out var frameArrays, out var targets,
@@ -908,7 +1849,7 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         }
         if (native is null) return 0;
 
-        if (native == false)
+        if (native == false && timeline.Smoothing is null) // a smoothed one is always scrubbed
             _logger?.LogDebug(
                 "Bit.Bmotion: element '{ElementId}' is scroll-driven through the scroll-scrub fallback; "
                 + "this browser has no native ScrollTimeline/ViewTimeline.", elementId);
@@ -1064,19 +2005,40 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
 
         if (finished)
         {
-            state.TryCompleteWaapiPlan(offload.Plan.Token);
+            // The browser committed what it interpolated; an authored final value it re-encoded (an oklch()
+            // colour, a rem length) is written back over it, and a size played to its natural size becomes "auto".
+            if (state.TryCompleteWaapiPlan(offload.Plan.Token, out bool rewrite) && rewrite)
+                KickFlush(elementId, state);
             tcs?.TrySetResult(true);
             return;
         }
 
         // Not finished: either an interruption already realized+removed the plan (a newer owner
         // has the element), or playback never started (element missing / easing rejected).
-        bool wasStillRegistered = state.TryRealizeWaapiPlan(offload.Plan.Token, out double elapsedMs);
-        if (wasStillRegistered && elapsedMs < 50)
+        const double neverStartedWithinMs = 50;
+        bool wasStillRegistered = state.TryRealizeWaapiPlan(offload.Plan.Token, out double elapsedMs, neverStartedWithinMs);
+
+        // Dropped without the browser saying it ended - the call failed, or the circuit gave up waiting for it: the
+        // browser may still be playing it (forever, for one that repeats forever), where nothing would ever stop it
+        // again now that no plan names it. It is ended here, at the values it had got to, which the state now holds.
+        // Sent, not awaited: nothing may yield between realizing the plan and the replay below - an animation started
+        // on these keys in the meantime would be cancelled by a replay of the old target. Interop calls reach the
+        // browser in order, so this cancel lands before anything the replay plays.
+        if (wasStillRegistered) CancelWaapiTokens(elementId, [offload.Plan.Token], commit: true);
+
+        if (wasStillRegistered && elapsedMs < neverStartedWithinMs)
         {
-            // Playback never started - replay through the regular path so the animation isn't lost.
+            // Playback never started - replay through the regular path so the animation isn't lost. It is a frame-loop
+            // part from now on (which ends the browser part, as interrupted).
             try
             {
+                if (IsObserved && !ReportPart(elementId, values.Keys,
+                        _interop.IsInProcess ? BmotionPlaybackStrategy.FrameLoop : BmotionPlaybackStrategy.InstantWithoutFrameLoop,
+                        NeverStartedReason, tcs?.Task))
+                {
+                    tcs?.TrySetResult(false);
+                    return;
+                }
                 state.AnimateTo(values, transition, tcs);
                 await EnsureTickingAsync(elementId, state);
             }
@@ -1087,6 +2049,7 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
             return;
         }
 
+        if (wasStillRegistered) KickFlush(elementId, state);
         tcs?.TrySetResult(false);
     }
 
@@ -1106,21 +2069,22 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // Detached value animations (drive BmValue instances - no DOM element)
+    // Detached value animations (drive BmotionValue instances - no DOM element)
     // ═══════════════════════════════════════════════════════════════════════════
 
     private sealed record DetachedAnim(IBmotionAnimationDriver Driver, TaskCompletionSource<bool>? Tcs);
 
-    // Keyed by an owner object (typically the BmValue being driven) so a new animation on
+    // Keyed by an owner object (typically the BmotionValue being driven) so a new animation on
     // the same value supersedes the previous one, mirroring per-property element animations.
     private readonly Dictionary<object, DetachedAnim> _detachedAnims = new();
 
     /// <summary>
     /// Starts a driver that isn't attached to a DOM element; <paramref name="apply"/> receives
-    /// each interpolated value (typically forwarding into a <see cref="BmValue{T}"/>).
-    /// Supersedes any detached animation already running for <paramref name="key"/>.
+    /// each interpolated value (typically forwarding into a <see cref="BmotionValue{T}"/>).
+    /// Supersedes any detached animation already running for <paramref name="key"/>. Returns the driver started,
+    /// which <see cref="TryRetargetDetached"/> takes to tell it from one someone else started on the same key since.
     /// </summary>
-    internal void StartDetached(
+    internal IBmotionAnimationDriver StartDetached(
         object key, double from, double to, BmotionTransitionConfig config,
         Action<double> apply, TaskCompletionSource<bool>? tcs = null)
     {
@@ -1132,10 +2096,11 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
             _ => new BmotionTweenDriver(from, to, config, apply),
         };
         _detachedAnims[key] = new DetachedAnim(driver, tcs);
+        return driver;
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // Timeline schedulers (BmSequence segment starts)
+    // Timeline schedulers (BmotionSequence segment starts)
     // ═══════════════════════════════════════════════════════════════════════════
 
     // Sequences schedule their segment starts here rather than on wall-clock timers, so a
@@ -1152,6 +2117,18 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         scheduler.Cancel();
         _schedulers.Remove(scheduler);
     }
+
+    /// <summary>
+    /// Moves the target of <paramref name="started"/>, the detached spring the caller started for <paramref name="key"/>,
+    /// to <paramref name="to"/>, keeping its position, velocity and clock (<see cref="BmotionSpringDriver.TryRetarget"/>).
+    /// False when that spring is no longer running - it has settled, or something else has taken the key since (an
+    /// animation of its own, with a caller awaiting where it lands) - or it is no spring, or repeats; the caller starts
+    /// a new one instead.
+    /// </summary>
+    internal bool TryRetargetDetached(object key, IBmotionAnimationDriver? started, double to)
+        => started is BmotionSpringDriver spring
+            && _detachedAnims.TryGetValue(key, out var anim) && ReferenceEquals(anim.Driver, spring)
+            && spring.TryRetarget(to);
 
     /// <summary>Cancels the detached animation for <paramref name="key"/>, if any (resolves its task with false).</summary>
     internal void CancelDetached(object key)
@@ -1196,7 +2173,7 @@ public sealed class BmotionAnimationEngine : IAsyncDisposable
         }
 
         // Detached value animations tick BEFORE the elements: their apply callbacks typically set
-        // BmValues whose subscribers mark element properties dirty, and ticking them first
+        // BmotionValues whose subscribers mark element properties dirty, and ticking them first
         // lets those changes flush to the DOM in this same frame instead of lagging one behind.
         if (_detachedAnims.Count > 0)
         {

@@ -19,7 +19,7 @@ namespace Bit.BlazorUI;
 /// <see cref="BitInputBaseParams{TValue}"/> gives: the first is a dictionary the field writes into, and the second
 /// is read while the parameters are still being set, before any cascade has been applied.
 /// </remarks>
-public class BitTextFieldParams : BitInputBaseParams<string?>, IBitComponentParams
+public partial class BitTextFieldParams : BitInputBaseParams<string?>, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitTextField"/> cascading parameters within <see cref="BitParams"/>.
@@ -157,6 +157,17 @@ public class BitTextFieldParams : BitInputBaseParams<string?>, IBitComponentPara
     public string? EnterKeyHint { get; set; }
 
     /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every text field the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// fields announce it too. A reason that fits one field alone belongs on that field.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// Forces the text field fill 100% of its container width.
     /// </summary>
     public bool? FullWidth { get; set; }
@@ -231,6 +242,16 @@ public class BitTextFieldParams : BitInputBaseParams<string?>, IBitComponentPara
     /// The custom content of the busy indicator, which replaces the default spinner.
     /// </summary>
     public RenderFragment? LoadingTemplate { get; set; }
+
+    /// <summary>
+    /// The pattern the text is laid out over as the user types ('#' a digit, 'A' a letter, '*' either).
+    /// </summary>
+    public string? Mask { get; set; }
+
+    /// <summary>
+    /// Makes the value of a masked field hold only the characters that went into the slots of its mask.
+    /// </summary>
+    public bool? MaskRawValue { get; set; }
 
     /// <summary>
     /// Specifies the maximum number of characters allowed in the input.
@@ -334,6 +355,12 @@ public class BitTextFieldParams : BitInputBaseParams<string?>, IBitComponentPara
     /// Shows the number of characters that were typed under the text field.
     /// </summary>
     public bool? ShowCount { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the text field, where its
+    /// ErrorMessage goes, so the fields of an <c>EditForm</c> need no <c>ValidationMessage</c> component beside them.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the text field.
@@ -520,6 +547,11 @@ public class BitTextFieldParams : BitInputBaseParams<string?>, IBitComponentPara
             bitTextField.TakeFromCascade(nameof(EnterKeyHint), EnterKeyHint, static t => t.EnterKeyHint, static (t, v) => t.EnterKeyHint = v);
         }
 
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitTextField.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static t => t.ErrorMessageAriaLabel, static (t, v) => t.ErrorMessageAriaLabel = v);
+        }
+
         if (FullWidth.HasValue)
         {
             bitTextField.TakeFromCascade(nameof(FullWidth), FullWidth.Value, static t => t.FullWidth, static (t, v) => t.FullWidth = v);
@@ -595,6 +627,16 @@ public class BitTextFieldParams : BitInputBaseParams<string?>, IBitComponentPara
         if (LoadingTemplate is not null)
         {
             bitTextField.TakeFromCascade(nameof(LoadingTemplate), LoadingTemplate, static t => t.LoadingTemplate, static (t, v) => t.LoadingTemplate = v);
+        }
+
+        if (Mask is not null)
+        {
+            bitTextField.TakeFromCascade(nameof(Mask), Mask, static t => t.Mask, static (t, v) => t.Mask = v);
+        }
+
+        if (MaskRawValue.HasValue)
+        {
+            bitTextField.TakeFromCascade(nameof(MaskRawValue), MaskRawValue.Value, static t => t.MaskRawValue, static (t, v) => t.MaskRawValue = v);
         }
 
         if (MaxLength.HasValue)
@@ -696,6 +738,11 @@ public class BitTextFieldParams : BitInputBaseParams<string?>, IBitComponentPara
         if (ShowCount.HasValue)
         {
             bitTextField.TakeFromCascade(nameof(ShowCount), ShowCount.Value, static t => t.ShowCount, static (t, v) => t.ShowCount = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitTextField.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static t => t.ShowValidationMessage, static (t, v) => t.ShowValidationMessage = v);
         }
 
         if (Size.HasValue)

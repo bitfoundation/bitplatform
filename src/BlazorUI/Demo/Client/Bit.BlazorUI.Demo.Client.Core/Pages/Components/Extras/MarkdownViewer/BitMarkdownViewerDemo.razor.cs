@@ -2,6 +2,9 @@
 
 public partial class BitMarkdownViewerDemo
 {
+    /// <summary>The topic the address names (/components/markdownviewer/{Topic}); null for the overview.</summary>
+    [Parameter] public string? Topic { get; set; }
+
     private readonly List<ComponentParameter> componentParameters =
     [
         new()
@@ -13,17 +16,17 @@ public partial class BitMarkdownViewerDemo
         },
         new()
         {
-           Name = "HeadingLevelOffset",
-           Type = "int",
-           DefaultValue = "0",
-           Description = "Shifts every heading down by this many levels (with 1, # renders as h2), clamped to h1-h6, so the document's outline nests under the page it is placed in.",
-        },
-        new()
-        {
            Name = "HeadingIdPrefix",
            Type = "string?",
            DefaultValue = "null",
            Description = "Prepended to every heading id and to the in-page links that point at one, so documents sharing a page (chat messages, comments) never repeat an id, and untrusted {#id} headings cannot take one the page uses.",
+        },
+        new()
+        {
+           Name = "HeadingLevelOffset",
+           Type = "int",
+           DefaultValue = "0",
+           Description = "Shifts every heading down by this many levels (with 1, # renders as h2), clamped to h1-h6, so the document's outline nests under the page it is placed in.",
         },
         new()
         {
@@ -295,12 +298,12 @@ public partial class BitMarkdownViewerDemo
                 },
                 new()
                 {
-                    Name = "UseTexts",
-                    Type = "BitMarkdownPipelineBuilder UseTexts(BitMarkdownTexts texts)",
+                    Name = "UseStrings",
+                    Type = "BitMarkdownPipelineBuilder UseStrings(BitMarkdownStrings strings)",
                     DefaultValue = "",
                     Description = "Sets the words the renderers write themselves - alert titles, footnote back-links, the accessible names of the regions and controls the markup adds - so a rendered document can be in a language other than English.",
                     LinkType = LinkType.Link,
-                    Href = "#markdown-viewer-texts",
+                    Href = "#markdown-viewer-strings",
                 },
                 new()
                 {
@@ -542,8 +545,8 @@ public partial class BitMarkdownViewerDemo
         },
         new()
         {
-            Id = "markdown-viewer-texts",
-            Title = "BitMarkdownTexts",
+            Id = "markdown-viewer-strings",
+            Title = "BitMarkdownStrings",
             Description = "The words the renderers write into a document themselves, rather than taking them from the source. All strings default to English. The numbered ones take their number through {0}; FootnoteBackReferenceOccurrence takes the footnote's number and the citation's through {0} and {1}.",
             Parameters =
             [
@@ -602,12 +605,12 @@ public partial class BitMarkdownViewerDemo
             [
                 new()
                 {
-                    Name = "Texts",
-                    Type = "BitMarkdownTexts",
+                    Name = "Strings",
+                    Type = "BitMarkdownStrings",
                     DefaultValue = "",
                     Description = "The words the renderers write themselves.",
                     LinkType = LinkType.Link,
-                    Href = "#markdown-viewer-texts",
+                    Href = "#markdown-viewer-strings",
                 },
                 new()
                 {
@@ -1066,7 +1069,7 @@ And every link, like [the bit platform](https://bitplatform.dev), is a BitLink.
 
     private readonly BitMarkdownPipeline localizedPipeline = new BitMarkdownPipelineBuilder()
         .UseGitHubFlavored()
-        .UseTexts(new BitMarkdownTexts
+        .UseStrings(new BitMarkdownStrings
         {
             AlertNote = "Hinweis",
             AlertTip = "Tipp",

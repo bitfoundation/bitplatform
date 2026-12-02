@@ -195,6 +195,7 @@ public class BitTimePickerParamsTests : BunitTestContext
             DisallowedTimeErrorMessage = "Cascaded disallowed",
             DisableFuture = true,
             DropDirection = BitDropDirection.All,
+            ErrorMessageAriaLabel = "Cascaded error",
             HasBorder = false,
             HourInputAriaLabel = "Cascaded hour",
             HourStep = 2,
@@ -221,6 +222,7 @@ public class BitTimePickerParamsTests : BunitTestContext
             ShowInputClearButton = true,
             ShowNowButton = true,
             ShowSeconds = true,
+            ShowValidationMessage = true,
             Size = BitSize.Small,
             StartingValue = new TimeSpan(9, 30, 0),
             Suffix = "Cascaded suffix",
@@ -256,6 +258,7 @@ public class BitTimePickerParamsTests : BunitTestContext
         Assert.AreEqual("Cascaded disallowed", instance.DisallowedTimeErrorMessage);
         Assert.IsTrue(instance.DisableFuture);
         Assert.AreEqual(BitDropDirection.All, instance.DropDirection);
+        Assert.AreEqual("Cascaded error", instance.ErrorMessageAriaLabel);
         Assert.IsFalse(instance.HasBorder);
         Assert.AreEqual("Cascaded hour", instance.HourInputAriaLabel);
         Assert.AreEqual(2, instance.HourStep);
@@ -284,6 +287,7 @@ public class BitTimePickerParamsTests : BunitTestContext
         Assert.IsTrue(instance.ShowInputClearButton);
         Assert.IsTrue(instance.ShowNowButton);
         Assert.IsTrue(instance.ShowSeconds);
+        Assert.IsTrue(instance.ShowValidationMessage);
         Assert.AreEqual(BitSize.Small, instance.Size);
         Assert.AreEqual(new TimeSpan(9, 30, 0), instance.StartingValue);
         Assert.AreEqual(BitTimeFormat.TwelveHours, instance.TimeFormat);

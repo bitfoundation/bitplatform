@@ -29,6 +29,7 @@ internal sealed class BelemetryHttpSender : IDisposable
 
     private readonly HttpClient _client;
     private readonly bool _ownsClient;
+    // Both name a request's URL without its user info (BelemetryUserInfo): their messages go to every log sink.
     private readonly Action<Exception?, string> _diagnostic;
     private readonly Action<Exception?, string> _warning;
     private HttpClient? _grpcClient;
@@ -78,9 +79,18 @@ internal sealed class BelemetryHttpSender : IDisposable
     /// Delivers <paramref name="request"/>, retrying transient failures in-process a couple of times, and says what
     /// became of it: the outcome, what is still undelivered, and the records accepted and refused for good.
     /// </summary>
-    public async Task<BelemetrySendResult> SendWithResultAsync(IBelemetryHttpExporter exporter, BelemetryHttpRequest request, bool retry, CancellationToken cancellationToken)
+    public Task<BelemetrySendResult> SendWithResultAsync(IBelemetryHttpExporter exporter, BelemetryHttpRequest request, bool retry, CancellationToken cancellationToken) =>
+        SendWithResultAsync(exporter, request, retry, mark: null, cancellationToken);
+
+    /// <summary>
+    /// Delivers <paramref name="request"/> as <see cref="SendWithResultAsync(IBelemetryHttpExporter, BelemetryHttpRequest, bool, CancellationToken)"/>
+    /// does, and gives it up as <see cref="BelemetrySendOutcome.Withdrawn"/> once <paramref name="mark"/> is withdrawn:
+    /// before any attempt, the first included, and as soon as it happens during the wait for a retry.
+    /// </summary>
+    public async Task<BelemetrySendResult> SendWithResultAsync(IBelemetryHttpExporter exporter, BelemetryHttpRequest request, bool retry, BelemetryConsentMark? mark, CancellationToken cancellationToken)
     {
         var attempts = retry ? Backoff.Length + 1 : 1;
+        var extended = false;
         var grpc = IsGrpc(request);
 
         // What the partial successes settled before the request was narrowed to the rest.
@@ -89,6 +99,8 @@ internal sealed class BelemetryHttpSender : IDisposable
 
         for (var attempt = 0; attempt < attempts; attempt++)
         {
+            if (mark?.IsWithdrawn is true) return new(BelemetrySendOutcome.Withdrawn, request, delivered, rejected);
+
             TimeSpan? retryAfter = null;
 
             try
@@ -97,6 +109,9 @@ internal sealed class BelemetryHttpSender : IDisposable
                 timeout.CancelAfter(exporter.Timeout > TimeSpan.Zero ? exporter.Timeout : TimeSpan.FromSeconds(10));
 
                 using var message = await CreateMessageAsync(exporter, request, timeout.Token);
+                // The exporter may have awaited its credentials (PrepareAsync), and a revoke may have landed meanwhile.
+                if (mark?.IsWithdrawn is true) return new(BelemetrySendOutcome.Withdrawn, request, delivered, rejected);
+
                 // The headers only: a body is read by ReadBodyAsync, within MaxResponseBytes, instead of whole by HttpClient.
                 using var response = await Client(grpc).SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
                 var status = (int)response.StatusCode;
@@ -116,11 +131,11 @@ internal sealed class BelemetryHttpSender : IDisposable
 
                     if (grpcStatus is null || _retryableGrpc.Contains(grpcStatus.Value))
                     {
-                        _diagnostic(null, $"{exporter.Name}: {request.Url} answered grpc-status {grpcStatus?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "(none)"}; will retry.");
+                        _diagnostic(null, $"{exporter.Name}: {BelemetryUserInfo.Remove(request.Url)} answered grpc-status {grpcStatus?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "(none)"}; will retry.");
                     }
                     else
                     {
-                        _warning(null, $"{exporter.Name}: {request.Url} rejected the request with grpc-status {grpcStatus} ({GetGrpcMessage(response)}); it is dropped.");
+                        _warning(null, $"{exporter.Name}: {BelemetryUserInfo.Remove(request.Url)} rejected the request with grpc-status {grpcStatus} ({GetGrpcMessage(response)}); it is dropped.");
                         return new(BelemetrySendOutcome.Rejected, request, delivered, rejected + request.Count);
                     }
                 }
@@ -133,7 +148,7 @@ internal sealed class BelemetryHttpSender : IDisposable
                     refused = Math.Clamp(refused, 0, request.Count > 0 ? request.Count : int.MaxValue);
                     if (refused > 0)
                     {
-                        _warning(null, $"{exporter.Name}: {request.Url} accepted the request but rejected {refused.ToString(CultureInfo.InvariantCulture)} of its items for good; they are dropped.");
+                        _warning(null, $"{exporter.Name}: {BelemetryUserInfo.Remove(request.Url)} accepted the request but rejected {refused.ToString(CultureInfo.InvariantCulture)} of its items for good; they are dropped.");
                     }
 
                     if (partial is not null)
@@ -143,7 +158,11 @@ internal sealed class BelemetryHttpSender : IDisposable
                         // Retried right away, even on what would have been the last attempt: the accepted items are in,
                         // and what is left is a smaller request that has not failed yet. Only while it shrinks, so a
                         // server that keeps rejecting the same items cannot keep it going.
-                        if (attempt + 1 >= attempts && partial.Body.Length < request.Body.Length) attempts++;
+                        if (attempt + 1 >= attempts && partial.Body.Length < request.Body.Length && extended is false)
+                        {
+                            attempts++;
+                            extended = true;
+                        }
                         delivered += Math.Max(0, request.Count - partial.Count - refused);
                         rejected += refused;
                         request = partial;
@@ -156,13 +175,13 @@ internal sealed class BelemetryHttpSender : IDisposable
                 else if (exporter.IsRetryable(status) is false)
                 {
                     // Data loss with a cause the app's owner can fix (a key, an endpoint, a quota): a warning.
-                    _warning(null, $"{exporter.Name}: {request.Url} rejected the request with {status}; it is dropped.");
+                    _warning(null, $"{exporter.Name}: {BelemetryUserInfo.Remove(request.Url)} rejected the request with {status}; it is dropped.");
                     return new(BelemetrySendOutcome.Rejected, request, delivered, rejected + request.Count);
                 }
                 else
                 {
                     retryAfter = GetRetryAfter(response);
-                    _diagnostic(null, $"{exporter.Name}: {request.Url} answered {status}; will retry.");
+                    _diagnostic(null, $"{exporter.Name}: {BelemetryUserInfo.Remove(request.Url)} answered {status}; will retry.");
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -172,7 +191,7 @@ internal sealed class BelemetryHttpSender : IDisposable
             catch (Exception ex)
             {
                 // Network failure, DNS, CORS (in the browser), or timeout: all transient from our point of view.
-                _diagnostic(ex, $"{exporter.Name}: sending to {request.Url} failed.");
+                _diagnostic(ex, $"{exporter.Name}: sending to {BelemetryUserInfo.Remove(request.Url)} failed.");
             }
 
             if (attempt + 1 < attempts)
@@ -181,7 +200,8 @@ internal sealed class BelemetryHttpSender : IDisposable
                           : Backoff.Length == 0 ? TimeSpan.Zero : Backoff[Math.Min(attempt, Backoff.Length - 1)];
                 try
                 {
-                    await Task.Delay(delay, cancellationToken);
+                    // Cut short by a revoke that withdraws the request: it must not hold the export lock for nothing.
+                    await (mark is { } m ? m.DelayAsync(delay, cancellationToken) : Task.Delay(delay, cancellationToken));
                 }
                 catch (OperationCanceledException)
                 {
@@ -392,7 +412,7 @@ internal sealed class BelemetryHttpSender : IDisposable
         try
         {
             if (body is null || exporter.DescribePartialSuccess(mediaType, body, out var rejected) is not { } rejection) return 0;
-            _warning(null, $"{exporter.Name}: {request.Url} accepted the request but {rejection}.");
+            _warning(null, $"{exporter.Name}: {BelemetryUserInfo.Remove(request.Url)} accepted the request but {rejection}.");
             return (int)Math.Clamp(rejected, 0, request.Count > 0 ? request.Count : int.MaxValue);
         }
         catch

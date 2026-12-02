@@ -698,7 +698,7 @@ internal class AppControllerBase(global::System.Net.Http.HttpClient httpClient, 
 
     protected static string EscapeRouteValue(string? value)
     {{
-        return global::System.Uri.EscapeDataString(global::System.Uri.UnescapeDataString(value ?? string.Empty));
+        return global::System.Uri.EscapeDataString(value ?? string.Empty);
     }}
 
     protected static string EscapeRouteValue<T>(T value)
@@ -716,11 +716,20 @@ internal class AppControllerBase(global::System.Net.Http.HttpClient httpClient, 
         return string.Join(""/"", segments);
     }}
 
+    /// <summary>Dates and times use the round-trip format, which keeps their fractional seconds and offset; the default format drops them.</summary>
     private static string FormatValue(object? value)
     {{
-        return value is global::System.IFormattable formattable
-            ? formattable.ToString(null, global::System.Globalization.CultureInfo.InvariantCulture)
-            : value?.ToString() ?? string.Empty;
+        var culture = global::System.Globalization.CultureInfo.InvariantCulture;
+
+        return value switch
+        {{
+            global::System.DateTimeOffset dateTimeOffset => dateTimeOffset.ToString(""O"", culture),
+            global::System.DateTime dateTime => dateTime.ToString(""O"", culture),
+            global::System.DateOnly dateOnly => dateOnly.ToString(""O"", culture),
+            global::System.TimeOnly timeOnly => timeOnly.ToString(""O"", culture),
+            global::System.IFormattable formattable => formattable.ToString(null, culture),
+            _ => value?.ToString() ?? string.Empty
+        }};
     }}
 
     /// <summary>Disposes <paramref name=""response""/> after the JSON stream is fully consumed, faulted, canceled, or the enumerator is disposed.</summary>

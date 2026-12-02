@@ -68,14 +68,14 @@ public partial class BitActionButton : BitComponentBase
     [Parameter] public bool AutoLoading { get; set; }
 
     /// <summary>
-    /// The type of the button element; defaults to <c>submit</c> inside an <see cref="EditForm"/> otherwise <c>button</c>.
-    /// </summary>
-    [Parameter] public BitButtonType? ButtonType { get; set; }
-
-    /// <summary>
     /// Alias for <see cref="ChildContent"/>, the custom body of the action button (text and/or any render fragment).
     /// </summary>
     [Parameter] public RenderFragment? Body { get; set; }
+
+    /// <summary>
+    /// The type of the button element; defaults to <c>submit</c> inside an <see cref="EditForm"/> otherwise <c>button</c>.
+    /// </summary>
+    [Parameter] public BitButtonType? ButtonType { get; set; }
 
     /// <summary>
     /// The custom body of the action button (text and/or any render fragment).
@@ -183,6 +183,24 @@ public partial class BitActionButton : BitComponentBase
     public BitPlacement? IconPlacement { get; set; }
 
     /// <summary>
+    /// The custom template to render in place of the icon of the action button, which takes precedence over
+    /// <see cref="Icon"/>, <see cref="IconName"/> and <see cref="IconUrl"/>.
+    /// </summary>
+    /// <remarks>
+    /// Use it for an icon an icon font cannot carry, an inline SVG most of the time. It renders in the icon's own slot,
+    /// so it keeps the icon's place, color, <see cref="IconPlacement"/> and <see cref="IconOnly"/> shape, gets the
+    /// <c>Icon</c> class/style of <see cref="Classes"/> and <see cref="Styles"/>, and is hidden from assistive
+    /// technologies just as the icon is while the button has a name of its own (content that renders something, an
+    /// <see cref="BitComponentBase.AriaLabel"/>, an aria-label or an aria-labelledby). With none of them the template is
+    /// left exposed, so an SVG with <c>role="img"</c> and an <c>aria-label</c> (or a <c>&lt;title&gt;</c>) names the
+    /// button. Its font size is the icon size, so an SVG sized <c>1em</c> (or with no size of its own) is drawn as big as
+    /// the icon it replaces, and <c>currentColor</c> follows the icon's color through every state. The spinner takes its
+    /// slot while the button is loading, as it does the icon's; a template that names the button is then kept as
+    /// screen-reader-only text, so the button does not lose its name while it works.
+    /// </remarks>
+    [Parameter] public RenderFragment? IconTemplate { get; set; }
+
+    /// <summary>
     /// The url of a custom image to render as the icon of the action button, used when neither <see cref="Icon"/> nor <see cref="IconName"/> is set.
     /// </summary>
     [Parameter] public string? IconUrl { get; set; }
@@ -191,7 +209,7 @@ public partial class BitActionButton : BitComponentBase
     /// Determines whether the action button is in loading mode or not.
     /// </summary>
     [Parameter, ResetClassBuilder, TwoWayBound]
-    public bool IsLoading { get; set; }
+    public bool Loading { get; set; }
 
     /// <summary>
     /// The delay in milliseconds before the loading indicator appears after entering the loading state.
@@ -333,12 +351,12 @@ public partial class BitActionButton : BitComponentBase
 
         ClassBuilder.Register(() => IconOnly ? "bit-acb-ion" : string.Empty);
 
-        ClassBuilder.Register(() => IsLoading ? "bit-acb-lod" : string.Empty);
+        ClassBuilder.Register(() => Loading ? "bit-acb-lod" : string.Empty);
 
         // The pointer is taken away from a loading button only while it refuses the click: a Reclickable one is
         // still there to be clicked, and a rule keyed on the loading state alone would block the very re-click
         // Reclickable exists for.
-        ClassBuilder.Register(() => IsLoading && Reclickable is false ? "bit-acb-lnc" : string.Empty);
+        ClassBuilder.Register(() => Loading && Reclickable is false ? "bit-acb-lnc" : string.Empty);
 
         ClassBuilder.Register(() => NoWrap ? "bit-acb-nwr" : string.Empty);
 
@@ -370,9 +388,9 @@ public partial class BitActionButton : BitComponentBase
     protected virtual async Task HandleOnClick(MouseEventArgs e)
     {
         if (Disabled) return;
-        if (IsLoading && Reclickable is false) return;
+        if (Loading && Reclickable is false) return;
 
-        var isLoading = IsLoading;
+        var isLoading = Loading;
 
         // The loading state belongs to the latest click alone. A Reclickable button's re-click arrives while
         // that state is already on, so it only raises the event: entering it again would be a no-op, and
@@ -383,7 +401,7 @@ public partial class BitActionButton : BitComponentBase
 
         if (AutoLoading && isLoading is false)
         {
-            if (await AssignIsLoading(true) is false) return;
+            if (await AssignLoading(true) is false) return;
 
             UpdateLoadingVisuals();
         }
@@ -398,7 +416,7 @@ public partial class BitActionButton : BitComponentBase
             // stranding it in a loading state that nothing will ever clear.
             if (AutoLoading && clickId == _clickId)
             {
-                await AssignIsLoading(false);
+                await AssignLoading(false);
 
                 UpdateLoadingVisuals();
             }
@@ -447,14 +465,14 @@ public partial class BitActionButton : BitComponentBase
 
         // The href is dropped while loading, so the anchor needs an explicit tabindex to keep the focus a keyboard
         // user gave it - otherwise it jumps to the document the moment the click starts the loading state.
-        if (IsLoading && Href.HasValue()) return TabIndex ?? "0";
+        if (Loading && Href.HasValue()) return TabIndex ?? "0";
 
         return TabIndex;
     }
 
     private void UpdateLoadingVisuals()
     {
-        if (IsLoading)
+        if (Loading)
         {
             if (_showLoading || _loadingDelayCts is not null) return;
 
@@ -485,7 +503,7 @@ public partial class BitActionButton : BitComponentBase
             return;
         }
 
-        if (IsDisposed || IsLoading is false || token.IsCancellationRequested) return;
+        if (IsDisposed || Loading is false || token.IsCancellationRequested) return;
 
         _showLoading = true;
 

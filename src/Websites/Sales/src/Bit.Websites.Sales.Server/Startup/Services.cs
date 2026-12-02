@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using Bit.Websites.Sales.Server.Services;
 using Microsoft.AspNetCore.Antiforgery;
-using Azure.Monitor.OpenTelemetry.AspNetCore;
+using Bit.Belemetry;
 
 namespace Bit.Websites.Sales.Server.Startup;
 
@@ -51,19 +51,9 @@ public static class Services
 
         services.AddTransient(sp => sp.GetRequiredService<IOptionsSnapshot<AppSettings>>().Value);
 
-        // Add Azure Application Insights using OpenTelemetry if connection string is configured in appsettings.json
-        var appInsightsConnectionString = configuration["ApplicationInsights:ConnectionString"];
-        if (string.IsNullOrWhiteSpace(appInsightsConnectionString) is false)
-        {
-            services.AddOpenTelemetry().UseAzureMonitor(options =>
-            {
-                options.ConnectionString = appInsightsConnectionString;
-            }).WithLogging(configureBuilder: null, configureOptions: options =>
-            {
-                options.IncludeScopes = true;
-                options.IncludeFormattedMessage = true;
-            });
-        }
+        // The site's telemetry is bitplatform's own (src/Websites/Telemetry), sent once it is deployed. The Telegram
+        // bot's token is in the url of the bot's calls, where Belemetry's privacy rules never look.
+        services.Configure<BelemetryOptions>(options => options.AddProcessor(new TelegramBotTokenRedactor()));
 
         services.AddEndpointsApiExplorer();
 

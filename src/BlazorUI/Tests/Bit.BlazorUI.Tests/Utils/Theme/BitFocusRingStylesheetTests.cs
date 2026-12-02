@@ -197,7 +197,7 @@ public sealed class BitFocusRingStylesheetTests
     }
 
     [TestMethod]
-    [DataRow("Lists/Carousel/BitCarousel.scss", "\n.bit-csl-lbt,\n.bit-csl-rbt {\n    top: 0;", "var(--bit-csl-focus, #{$clr-pri-focus})")]
+    [DataRow("Lists/Carousel/BitCarousel.scss", "\n:where(.bit-csl-cnt) > .bit-csl-nbt,\n:where(.bit-csl-cnt) > .bit-csl-pbt {\n    top: 0;", "var(--bit-csl-focus, #{$clr-pri-focus})")]
     [DataRow("Lists/Swiper/BitSwiper.scss", "\n.bit-swp-rbt,\n.bit-swp-lbt {\n    top: 0;", "var(--bit-swp-focus, #{$clr-pri-focus})")]
     public void TheSlideArrowsShouldDrawABandedRingInsideTheContainerThatClipsThem(string path, string rule, string color)
     {
@@ -312,7 +312,7 @@ public sealed class BitFocusRingStylesheetTests
     }
 
     private static IEnumerable<(string File, string Stylesheet)> ReadComponentStylesheets()
-        => new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras" }
+        => new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
             .SelectMany(project => Directory.EnumerateFiles(SourceFiles.GetDirectory(project, "Components"), "*.scss", SearchOption.AllDirectories))
             .Select(file => (file, SourceFiles.StripScssComments(SourceFiles.ReadFullPath(file)).Replace("\r\n", "\n")));
 }

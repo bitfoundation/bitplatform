@@ -3,51 +3,6 @@ using System.Numerics;
 
 namespace Bit.Bink;
 
-/// <summary>Options for raster export.</summary>
-public sealed record BinkPngExportOptions : BinkExportOptions
-{
-    /// <summary>Default options: one pixel per document unit.</summary>
-    public static readonly BinkPngExportOptions Default = new();
-
-    /// <summary>
-    /// Output pixels per document unit. 2 or 3 produces a crisp image on high-DPI screens and in print. The
-    /// result does not depend on the display the drawing was made on.
-    /// </summary>
-    public float Scale { get; init; } = 1f;
-
-    /// <summary>
-    /// Maximum output pixels; export fails rather than allocating more. Guards against absurd scales. Embedded
-    /// images are held to the same limit: each one, and all of them together, may decode to at most this many
-    /// pixels, and an image that would go past it is skipped and reported in
-    /// <see cref="BinkPngExportResult.SkippedImages"/> rather than failing the export.
-    /// </summary>
-    public long MaxPixels { get; init; } = 80_000_000;
-
-    /// <summary>PNG compression level.</summary>
-    public CompressionLevel Compression { get; init; } = CompressionLevel.Optimal;
-
-    /// <summary>Physical resolution written into the file, in pixels per metre (0 omits it). 11811 is 300 DPI.</summary>
-    public int PixelsPerMeter { get; init; }
-
-    /// <summary>Optional text renderer; without one, text elements are not drawn by the .NET rasterizer.</summary>
-    public IBinkTextRasterizer? TextRasterizer { get; init; }
-}
-
-/// <summary>The outcome of a raster export.</summary>
-/// <param name="Bytes">The encoded PNG.</param>
-/// <param name="Width">Width in pixels.</param>
-/// <param name="Height">Height in pixels.</param>
-/// <param name="SkippedTextElements">Text elements that were not drawn because no text renderer was supplied.</param>
-/// <param name="SkippedImages">
-/// Images that could not be decoded by the built-in decoder, or that were left out because decoding them would
-/// have gone past <see cref="BinkPngExportOptions.MaxPixels"/> or was far larger than where they are drawn.
-/// </param>
-public readonly record struct BinkPngExportResult(byte[] Bytes, int Width, int Height, int SkippedTextElements, int SkippedImages)
-{
-    /// <summary>True when everything in the document was drawn.</summary>
-    public bool IsComplete => SkippedTextElements == 0 && SkippedImages == 0;
-}
-
 /// <summary>
 /// Renders documents to PNG with the built-in .NET rasterizer. Works on a server, in tests and in WebAssembly
 /// with no native dependencies, and produces byte-identical output for identical input.
@@ -109,6 +64,7 @@ public static class BinkPngExporter
             TextRasterizer = options.TextRasterizer,
             MaxImagePixels = options.MaxPixels,
             ImagePixelBudget = options.MaxPixels,
+            RasterWorkBudget = options.MaxRasterWork,
         };
 
         var renderOptions = new BinkRenderOptions

@@ -40,6 +40,12 @@ public partial class BitChart : BitComponentBase
     /// </summary>
     [Parameter] public string? Description { get; set; }
 
+    /// <summary>Custom content shown in place of the plot when there is nothing to draw, which takes the place of <see cref="EmptyText"/>.</summary>
+    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
+
+    /// <summary>Message shown in place of the plot when there is nothing to draw. Default: <see cref="BitStrings.NoItemsFound"/>.</summary>
+    [Parameter] public string? EmptyText { get; set; }
+
     /// <summary>Render a visually-hidden data table for screen readers (default true).</summary>
     [Parameter] public bool GenerateTable { get; set; } = true;
 
@@ -52,12 +58,12 @@ public partial class BitChart : BitComponentBase
     /// <see cref="LoadingTemplate"/> - marks the chart <c>aria-busy</c>, and holds back the empty state, so a chart
     /// still waiting for its data does not claim it has none.
     /// </summary>
-    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public bool Loading { get; set; }
 
-    /// <summary>The text shown under the spinner, and announced, while <see cref="IsLoading"/> is set.</summary>
+    /// <summary>The text shown under the spinner, and announced, while <see cref="Loading"/> is set.</summary>
     [Parameter] public string? LoadingLabel { get; set; } = "Loading";
 
-    /// <summary>Custom content shown in place of the default spinner while <see cref="IsLoading"/> is set.</summary>
+    /// <summary>Custom content shown in place of the default spinner while <see cref="Loading"/> is set.</summary>
     [Parameter] public RenderFragment? LoadingTemplate { get; set; }
 
     /// <summary>
@@ -86,19 +92,6 @@ public partial class BitChart : BitComponentBase
         + "the up and down arrow keys to move between series, Home and End for the first and last value, "
         + "Enter to select, and Escape to leave.";
 
-    /// <summary>Custom content shown in place of the plot when there is nothing to draw.</summary>
-    [Parameter] public RenderFragment? NoDataTemplate { get; set; }
-
-    /// <summary>
-    /// The sentence added to the <see cref="NavigationHint"/> while zoom is enabled, telling a keyboard user that the
-    /// plus and minus keys zoom and 0 resets it - the keyboard's way to everything the wheel, the drag and the pinch
-    /// do. Set it to null or an empty string to leave it out.
-    /// </summary>
-    [Parameter] public string? ZoomHint { get; set; } = "Press plus or minus to zoom, and 0 to reset the zoom.";
-
-    /// <summary>Message shown in place of the plot when there is nothing to draw.</summary>
-    [Parameter] public string NoDataText { get; set; } = "No data to display";
-
     /// <summary>Raised when a data element is clicked: (datasetIndex, dataIndex).</summary>
     [Parameter] public EventCallback<(int DatasetIndex, int DataIndex)> OnElementClick { get; set; }
 
@@ -116,18 +109,18 @@ public partial class BitChart : BitComponentBase
     [Parameter] public BitChartOptions? Options { get; set; }
 
     /// <summary>
+    /// The strings the chart writes for assistive technologies and into its CSV export: the default accessible name,
+    /// the legend's name, the keyboard announcements, the screen-reader table's headers and captions, and the name
+    /// of an unlabeled dataset. Defaults to English; assign a <see cref="BitChartStrings"/> with the properties you
+    /// want to override to localize them.
+    /// </summary>
+    [Parameter] public BitChartStrings? Strings { get; set; }
+
+    /// <summary>
     /// Custom CSS styles for different parts of the chart.
     /// </summary>
     [Parameter, ResetStyleBuilder]
     public BitChartClassStyles? Styles { get; set; }
-
-    /// <summary>
-    /// The texts the chart writes for assistive technologies and into its CSV export: the default accessible name,
-    /// the legend's name, the keyboard announcements, the screen-reader table's headers and captions, and the name
-    /// of an unlabeled dataset. Defaults to English; assign a <see cref="BitChartTexts"/> with the properties you
-    /// want to override to localize them.
-    /// </summary>
-    [Parameter] public BitChartTexts? Texts { get; set; }
 
     /// <summary>Optional custom tooltip template. When set it replaces the default tooltip body.</summary>
     [Parameter] public RenderFragment<BitChartTooltipContext>? TooltipTemplate { get; set; }
@@ -138,6 +131,13 @@ public partial class BitChart : BitComponentBase
     /// <summary>CSS width of the chart container.</summary>
     [Parameter, ResetStyleBuilder]
     public string Width { get; set; } = "100%";
+
+    /// <summary>
+    /// The sentence added to the <see cref="NavigationHint"/> while zoom is enabled, telling a keyboard user that the
+    /// plus and minus keys zoom and 0 resets it - the keyboard's way to everything the wheel, the drag and the pinch
+    /// do. Set it to null or an empty string to leave it out.
+    /// </summary>
+    [Parameter] public string? ZoomHint { get; set; } = "Press plus or minus to zoom, and 0 to reset the zoom.";
 
     private readonly BitChartRenderState _state = new();
     private BitChartConfig _config = new();
@@ -214,7 +214,7 @@ public partial class BitChart : BitComponentBase
         _config = Config ?? new BitChartConfig(Type, Data ?? new BitChartData(), Options ?? new BitChartOptions());
 
         // A disabled or loading chart takes no input, so whatever was hovered or walked by the keyboard is let go of.
-        if ((Disabled || IsLoading) && (_hoverAnchor is not null || _focusKey is not null || _legendHighlight is not null))
+        if ((Disabled || Loading) && (_hoverAnchor is not null || _focusKey is not null || _legendHighlight is not null))
         {
             _focusIndex = -1;
             _focusKey = null;
@@ -258,7 +258,7 @@ public partial class BitChart : BitComponentBase
         // switching between panning and drag-to-zoom) at runtime tears the old listeners down instead
         // of leaving the chart reacting to gestures it no longer offers.
         var z = _config.Options.Zoom;
-        bool wantZoom = z.Enabled && Disabled is false && !IsLoading && !_scene.IsRadialOrCircular;
+        bool wantZoom = z.Enabled && Disabled is false && !Loading && !_scene.IsRadialOrCircular;
         bool pan = z.Pan && !z.DragZoom;
         string signature = wantZoom ? $"{z.Wheel}|{pan}|{z.DragZoom}" : "";
         if (_zoomSignature == signature) return;
@@ -605,7 +605,7 @@ public partial class BitChart : BitComponentBase
         else
             _vh = responsive && _measuredHeight is { } mh && mh > 0 ? mh : basis / aspect;
 
-        _scene = new BitChartRenderer(_config, _state, _vw, _vh, _instanceId, ActiveTexts).Render();
+        _scene = new BitChartRenderer(_config, _state, _vw, _vh, _instanceId, ActiveStrings).Render();
         _notes = _scene.PluginContext is { } pctx
             ? _config.Options.Plugins.Custom.SelectMany(p => p.Describe(pctx)).Where(n => n.HasValue()).ToList()
             : [];
@@ -698,7 +698,7 @@ public partial class BitChart : BitComponentBase
 
     private void OnEnter(BitChartDataElement e)
     {
-        if (Disabled || IsLoading) return;
+        if (Disabled || Loading) return;
         BuildHover(e);
         NotifyHover();
     }
@@ -709,7 +709,7 @@ public partial class BitChart : BitComponentBase
     /// </summary>
     private void OnEnterBand(BitChartHitBand band)
     {
-        if (Disabled || IsLoading || RepresentativeOf(band) is not { } rep) return;
+        if (Disabled || Loading || RepresentativeOf(band) is not { } rep) return;
         BuildHover(rep, forceIndexGroup: true);
         NotifyHover();
     }
@@ -1149,11 +1149,11 @@ public partial class BitChart : BitComponentBase
 
         var series = _scene.Elements.Where(x => x.DatasetIndex == el.DatasetIndex).ToList();
         int at = series.IndexOf(el);
-        parts.Add(BitChartTexts.Format(Culture, ActiveTexts.PositionFormat, at < 0 ? 1 : at + 1, series.Count));
+        parts.Add(BitChartStrings.Format(Culture, ActiveStrings.PositionFormat, at < 0 ? 1 : at + 1, series.Count));
 
         var datasets = _scene.Elements.Select(x => x.DatasetIndex).Distinct().OrderBy(i => i).ToList();
         if (datasets.Count > 1)
-            parts.Add(BitChartTexts.Format(Culture, ActiveTexts.SeriesPositionFormat, datasets.IndexOf(el.DatasetIndex) + 1, datasets.Count));
+            parts.Add(BitChartStrings.Format(Culture, ActiveStrings.SeriesPositionFormat, datasets.IndexOf(el.DatasetIndex) + 1, datasets.Count));
 
         return string.Join(", ", parts);
     }
@@ -1188,7 +1188,7 @@ public partial class BitChart : BitComponentBase
     private string NotesId => $"{_instanceId}-notes";
 
     /// <summary>The hidden sentence naming what the plugins drew: annotations, labeled trend lines, a center text.</summary>
-    private string? NotesText => _notes.Count == 0 ? null : BitChartTexts.Format(Culture, ActiveTexts.NotesFormat, string.Join("; ", _notes));
+    private string? NotesText => _notes.Count == 0 ? null : BitChartStrings.Format(Culture, ActiveStrings.NotesFormat, string.Join("; ", _notes));
 
     /// <summary>True when the keyboard hint is worth rendering: there is data to walk and text to say it with.</summary>
     private bool ShowNavigationHint => !string.IsNullOrWhiteSpace(NavigationHint) && IsNavigable;
@@ -1223,13 +1223,13 @@ public partial class BitChart : BitComponentBase
     private string SvgRole => IsNavigable ? "application" : "img";
 
     /// <summary>Whether the plot is a tab stop the arrow keys can walk: it has data and it takes input.</summary>
-    private bool IsNavigable => _scene.Elements.Count > 0 && Disabled is false && IsLoading is false;
+    private bool IsNavigable => _scene.Elements.Count > 0 && Disabled is false && Loading is false;
 
-    /// <summary>The texts in use: the ones given, or the English defaults.</summary>
-    private BitChartTexts ActiveTexts => Texts ?? BitChartTexts.Default;
+    /// <summary>The strings in use: the ones given, or the English defaults.</summary>
+    private BitChartStrings ActiveStrings => Strings ?? BitChartStrings.Default;
 
     /// <summary>Whether the empty state is shown: there is nothing to draw and nothing is still on its way.</summary>
-    private bool ShowNoData => _scene.IsEmpty && IsLoading is false;
+    private bool ShowEmpty => _scene.IsEmpty && Loading is false;
 
     private string? ClipId => _scene.PlotArea is null ? null : $"{_instanceId}-clip";
     private string? ClipRef => ClipId is null ? null : $"url(#{ClipId})";
@@ -1333,7 +1333,7 @@ public partial class BitChart : BitComponentBase
 
     private void HighlightLegendItem(BitChartLegendItemModel item)
     {
-        if (Disabled || IsLoading || _scene.Legend is not { HighlightOnHover: true } || item.Hidden) return;
+        if (Disabled || Loading || _scene.Legend is not { HighlightOnHover: true } || item.Hidden) return;
         _legendHighlight = (item.IsDataIndex, item.Index);
     }
 
@@ -1508,7 +1508,7 @@ public partial class BitChart : BitComponentBase
         {
             if (!string.IsNullOrEmpty(AriaLabel)) return AriaLabel;
             if (_config.Options.Plugins.Title is { Display: true, Text.Length: > 0 } t) return t.Text;
-            return BitChartTexts.Format(Culture, ActiveTexts.DefaultAriaLabelFormat, ActiveTexts.TypeName(_config.Type), _config.Data.Datasets.Count);
+            return BitChartStrings.Format(Culture, ActiveStrings.DefaultAriaLabelFormat, ActiveStrings.TypeName(_config.Type), _config.Data.Datasets.Count);
         }
     }
 
@@ -1518,7 +1518,7 @@ public partial class BitChart : BitComponentBase
     private bool HasRadiusData => _config.Data.Datasets.Any(d => d.Points?.Any(p => p.R is not null) is true);
 
     /// <summary>The name of a dataset: its label, or the localized "Dataset N" the legend shows for it.</summary>
-    private string DatasetName(BitChartDataset ds, int index) => ds.Label ?? ActiveTexts.DatasetLabel(index, Culture);
+    private string DatasetName(BitChartDataset ds, int index) => ds.Label ?? ActiveStrings.DatasetLabel(index, Culture);
 
     /// <summary>
     /// The header of a point column: the title of the axis every point dataset is plotted on, which says what the
@@ -1561,9 +1561,9 @@ public partial class BitChart : BitComponentBase
         {
             var caption = ChartAriaLabel;
             if (TableTruncated)
-                caption += " " + BitChartTexts.Format(Culture, ActiveTexts.RowsTruncatedFormat, MaxTableRows.ToString("N0", Culture), TableRowCount.ToString("N0", Culture));
+                caption += " " + BitChartStrings.Format(Culture, ActiveStrings.RowsTruncatedFormat, MaxTableRows.ToString("N0", Culture), TableRowCount.ToString("N0", Culture));
             if (TableColumnsTruncated)
-                caption += " " + BitChartTexts.Format(Culture, ActiveTexts.ColumnsTruncatedFormat, MaxTableColumns.ToString("N0", Culture), TableColumnCount.ToString("N0", Culture));
+                caption += " " + BitChartStrings.Format(Culture, ActiveStrings.ColumnsTruncatedFormat, MaxTableColumns.ToString("N0", Culture), TableColumnCount.ToString("N0", Culture));
             return caption;
         }
     }

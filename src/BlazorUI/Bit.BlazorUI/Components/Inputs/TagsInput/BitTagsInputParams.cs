@@ -12,7 +12,7 @@ namespace Bit.BlazorUI;
 /// stay on the component itself, since a list of tags, the form field it is posted as and the handler that
 /// watches it are never shared between two fields.
 /// </remarks>
-public class BitTagsInputParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitTagsInputParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitTagsInput"/> cascading parameters within <see cref="BitParams"/>.
@@ -219,7 +219,7 @@ public class BitTagsInputParams : BitComponentBaseParams, IBitComponentParams
     /// <summary>
     /// Draws a spinner at the end of the field, for the wait the field itself is the cause of.
     /// </summary>
-    public bool? IsLoading { get; set; }
+    public bool? Loading { get; set; }
 
     /// <summary>
     /// The format of the message announced by screen readers when a tag is rejected, where {0} is the tag.
@@ -237,7 +237,7 @@ public class BitTagsInputParams : BitComponentBaseParams, IBitComponentParams
     public string? LessTagsText { get; set; }
 
     /// <summary>
-    /// The accessible name of the spinner IsLoading draws.
+    /// The accessible name of the spinner Loading draws.
     /// </summary>
     public string? LoadingAriaLabel { get; set; }
 
@@ -670,9 +670,9 @@ public class BitTagsInputParams : BitComponentBaseParams, IBitComponentParams
             bitTagsInput.TakeFromCascade(nameof(InvalidAnnouncementFormat), InvalidAnnouncementFormat, static t => t.InvalidAnnouncementFormat, static (t, v) => t.InvalidAnnouncementFormat = v);
         }
 
-        if (IsLoading.HasValue)
+        if (Loading.HasValue)
         {
-            bitTagsInput.TakeFromCascade(nameof(IsLoading), IsLoading.Value, static t => t.IsLoading, static (t, v) => t.IsLoading = v);
+            bitTagsInput.TakeFromCascade(nameof(Loading), Loading.Value, static t => t.Loading, static (t, v) => t.Loading = v);
         }
 
         if (Label.HasValue())

@@ -36,10 +36,10 @@
 </E2ESection>
 
 <E2ESection Id="toggle" Title="Toggle">
-    <BitMenuButton Id="mnb-toggle" Split Toggle Text="Bold" Items="_toggle" @bind-IsToggled="_isToggled" OnToggleChange="v => _toggleChanges.Add(v.ToString())" />
+    <BitMenuButton Id="mnb-toggle" Split Toggle Text="Bold" Items="_toggle" @bind-Toggled="_isToggled" OnToggleChange="v => _toggleChanges.Add(v.ToString())" />
     <span id="toggle-value">@_isToggled</span>
     <span id="toggle-changes">@string.Join(",", _toggleChanges)</span>
-    <BitMenuButton Id="mnb-toggle-default" Split Toggle DefaultIsToggled="true" Text="Italic" Items="_toggleDefault" />
+    <BitMenuButton Id="mnb-toggle-default" Split Toggle DefaultToggled="true" Text="Italic" Items="_toggleDefault" />
 </E2ESection>
 
 <E2ESection Id="checkable" Title="Checkable">
@@ -81,15 +81,15 @@
 
 <E2ESection Id="loading" Title="Loading">
     <BitMenuButton Id="mnb-loading" Split Text="Save" IconName="@BitIconName.Save" Items="_loadingItems" AutoLoading LoadingLabel="Saving..."
-                   OnClick="(BitMenuButtonItem? i) => LoadingClick()" @bind-IsLoading="_loadingValue" />
+                   OnClick="(BitMenuButtonItem? i) => LoadingClick()" @bind-Loading="_loadingValue" />
     <span id="loading-clicks">@_loadingClicks</span>
     <span id="loading-value">@_loadingValue</span>
     <button id="btn-release-loading" type="button" @onclick="() => _loadingTcs.TrySetResult()">Release</button>
-    <BitMenuButton Id="mnb-loading-plain" Text="Busy" Items="_loadingPlain" IsLoading LoadingLabel="Working..." />
-    <BitMenuButton Id="mnb-loading-template" Text="Template" Items="_loadingTemplate" IsLoading>
+    <BitMenuButton Id="mnb-loading-plain" Text="Busy" Items="_loadingPlain" Loading LoadingLabel="Working..." />
+    <BitMenuButton Id="mnb-loading-template" Text="Template" Items="_loadingTemplate" Loading>
         <LoadingTemplate><span class="tpl-loading">Please wait</span></LoadingTemplate>
     </BitMenuButton>
-    <BitMenuButton Id="mnb-loading-reclickable" Split Text="Again" Items="_loadingReclick" IsLoading Reclickable OnClick="(BitMenuButtonItem? i) => _reclicks++" />
+    <BitMenuButton Id="mnb-loading-reclickable" Split Text="Again" Items="_loadingReclick" Loading Reclickable OnClick="(BitMenuButtonItem? i) => _reclicks++" />
     <span id="reclicks">@_reclicks</span>
 </E2ESection>
 
@@ -109,6 +109,10 @@
     <BitMenuButton Id="mnb-keys" Text="Fruits" Items="_fruits" OnClick="(BitMenuButtonItem? i) => KeysClick(i)" />
     <span id="keys-clicked">@_keysClicked</span>
     <input id="kbd-after" aria-label="after" />
+</E2ESection>
+
+<E2ESection Id="typeahead" Title="Typeahead">
+    <BitMenuButton Id="mnb-typeahead" Text="Desserts" Items="_desserts" />
 </E2ESection>
 
 <E2ESection Id="submenu" Title="Submenu">
@@ -149,7 +153,7 @@
     {
         <BitMenuButton Id="@($"mnb-color-{color}")" Color="color" Text="@color.ToString()" Items="@(L($"color-{color}"))" />
         <BitMenuButton Id="@($"mnb-color-outline-{color}")" Color="color" Variant="BitVariant.Outline" Text="@color.ToString()" Items="@(L($"color-outline-{color}"))" />
-        <BitMenuButton Id="@($"mnb-color-toggle-{color}")" Color="color" Split Toggle DefaultIsToggled="true" Text="@color.ToString()" Items="@(L($"color-toggle-{color}"))" />
+        <BitMenuButton Id="@($"mnb-color-toggle-{color}")" Color="color" Split Toggle DefaultToggled="true" Text="@color.ToString()" Items="@(L($"color-toggle-{color}"))" />
         <BitMenuButton Id="@($"mnb-color-dis-{color}")" Color="color" Disabled Text="@color.ToString()" Items="@(L($"color-dis-{color}"))" />
     }
 </E2ESection>
@@ -167,6 +171,30 @@
     <div id="fw-container" style="width: 420px;">
         <BitMenuButton Id="mnb-fullwidth" FullWidth Text="Full width" Items="@(L("fullwidth"))" />
     </div>
+    @* A full-width button a fraction of a pixel wider than a whole one, which offsetWidth rounds down. *@
+    <div style="width: 200.4px;">
+        <BitMenuButton Id="mnb-fullwidth-fraction" FullWidth Text="Full width" Items="@(L("fullwidth-fraction"))" />
+    </div>
+    @NarrowRow(@<BitMenuButton Id="mnb-narrow-icononly" IconOnly Variant="BitVariant.Text" Size="BitSize.Small" AriaLabel="More" IconName="@BitIconName.More" Items="@(L("narrow-icononly"))" />)
+    @NarrowRow(@<BitMenuButton Id="mnb-narrow-split" Split Text="Save" Items="@(L("narrow-split"))" />)
+    @NarrowRow(@<BitMenuButton Id="mnb-narrow-text" Text="Options" IconName="@BitIconName.Add" Items="@(L("narrow-text"))" />)
+    @NarrowRow(@<BitMenuButton Id="mnb-narrow-rtl" Dir="BitDir.Rtl" Split Text="Save" IconName="@BitIconName.Add" Items="@(L("narrow-rtl"))" />)
+    @* A row narrower than the label but wide enough for the rest: the button takes the row and ellipsizes its label. *@
+    <div style="display: flex; width: 150px;">
+        <BitMenuButton Id="mnb-long-label" Text="A rather long label for the action" IconName="@BitIconName.Add" Items="@(L("long-label"))" />
+    </div>
+    @* A full-width one takes its grid track, or what its sibling leaves of a flex row, and ellipsizes its label there. *@
+    <div style="display: grid; grid-template-columns: 1fr 1fr; width: 200px;">
+        <BitMenuButton Id="mnb-fullwidth-grid" FullWidth Text="A rather long label for the action" Items="@(L("fullwidth-grid"))" />
+    </div>
+    <div style="display: flex; width: 200px;">
+        <span style="flex-shrink: 0; width: 60px;"></span>
+        <BitMenuButton Id="mnb-fullwidth-flex" FullWidth Text="A rather long label for the action" Items="@(L("fullwidth-flex"))" />
+    </div>
+    @* A row narrower than even the icon and the chevron, which the variable lets shrink the button past them. *@
+    <div style="display: flex; width: 40px;">
+        <BitMenuButton Id="mnb-min-width-zero" Style="--bit-MenuButton-min-width: 0;" Text="Options" IconName="@BitIconName.Add" Items="@(L("min-width-zero"))" />
+    </div>
     <BitMenuButton Id="mnb-chevron" Split Text="Chevron" Items="@(L("chevron"))" ChevronDownIconName="@BitIconName.ChevronDownMed" ChevronDownAriaLabel="Show the save options" ChevronDownTitle="More save options" />
     <BitMenuButton Id="mnb-icons-custom" Text="Custom marks" Items="_customMarks" CloseOnItemClick="false"
                    CheckIconName="@BitIconName.CheckboxComposite" RadioIconName="@BitIconName.RadioBtnOn" SubmenuIconName="@BitIconName.ChevronRightMed" />
@@ -175,6 +203,8 @@
         <BitMenuButton Id="@($"mnb-background-{kind}")" Text="@kind.ToString()" Items="@(L($"background-{kind}"))" Background="kind" />
     }
     <BitMenuButton Id="mnb-maxheight" Text="Scrolling" Items="_long" MaxHeight="10rem" />
+    @* A menu whose widest item the test pads to a fraction of a pixel above a whole one, which offsetWidth rounds down. *@
+    <BitMenuButton Id="mnb-fraction-width" IconOnly Size="BitSize.Small" AriaLabel="Languages" IconName="@BitIconName.World" Items="_fractionWidth" />
     <BitMenuButton Id="mnb-stays-open" Text="Stays open" Items="@(L("stays-open"))" CloseOnItemClick="false" />
 </E2ESection>
 
@@ -216,13 +246,13 @@
 
 <E2ESection Id="style-class" Title="Style &amp; Class">
     <BitMenuButton Id="sc-style" Style="margin-left: 11px;" Class="e2e-custom-class" Text="Styled" Items="@(L("sc-style"))" data-e2e="custom-attribute" />
-    <BitMenuButton Id="sc-styles" Split Toggle DefaultIsToggled="true" Text="Styles" IconName="@BitIconName.Add" Items="_stylesItems" CloseOnItemClick="false"
+    <BitMenuButton Id="sc-styles" Split Toggle DefaultToggled="true" Text="Styles" IconName="@BitIconName.Add" Items="_stylesItems" CloseOnItemClick="false"
                    Styles="@(new() { Root = "outline: 3px dotted rgb(9, 9, 9);", Toggled = "border-color: rgb(0, 0, 255);", Opened = "margin-top: 3px;", OperatorButton = "letter-spacing: 2px;", Icon = "color: rgb(255, 0, 0);", Text = "text-decoration: underline;", ChevronDownButton = "padding-left: 9px;", ChevronDown = "color: rgb(0, 128, 0);", Separator = "width: 5px;", Callout = "border: 2px solid rgb(255, 0, 255);", CalloutContainer = "padding-top: 6px;", ItemWrapper = "margin-left: 4px;", ItemButton = "letter-spacing: 3px;", ItemIcon = "color: rgb(128, 0, 128);", ItemText = "text-decoration: underline;", ItemSecondaryText = "color: rgb(0, 0, 255);", ItemCheckIcon = "color: rgb(255, 165, 0);", ItemHeader = "color: rgb(0, 100, 0);", ItemSeparator = "height: 4px;", ItemChevron = "color: rgb(10, 10, 10);", Submenu = "padding-top: 7px;" })" />
-    <BitMenuButton Id="sc-classes" Split Toggle DefaultIsToggled="true" Text="Classes" IconName="@BitIconName.Add" Items="_classesItems" CloseOnItemClick="false"
+    <BitMenuButton Id="sc-classes" Split Toggle DefaultToggled="true" Text="Classes" IconName="@BitIconName.Add" Items="_classesItems" CloseOnItemClick="false"
                    Classes="@(new() { Root = "c-root", Toggled = "c-toggled", Opened = "c-opened", OperatorButton = "c-opb", Icon = "c-icon", Text = "c-text", ChevronDownButton = "c-chb", ChevronDown = "c-chv", Separator = "c-spb", Callout = "c-callout", CalloutContainer = "c-cul", ItemWrapper = "c-iwr", ItemButton = "c-itm", ItemIcon = "c-iic", ItemText = "c-itx", ItemSecondaryText = "c-isc", ItemCheckIcon = "c-ick", ItemHeader = "c-ihd", ItemSeparator = "c-isp", ItemChevron = "c-sch", Submenu = "c-sub", Overlay = "c-ovl" })" />
     <BitMenuButton Id="sc-sticky" Sticky Items="_stickyStyles" Styles="@(new() { OperatorButtonIcon = "color: rgb(255, 0, 0);", OperatorButtonText = "color: rgb(0, 128, 0);" })"
                    Classes="@(new() { OperatorButtonIcon = "c-obi", OperatorButtonText = "c-obt" })" />
-    <BitMenuButton Id="sc-spinner" Text="Spinner" IsLoading Items="@(L("sc-spinner"))" Styles="@(new() { Spinner = "border-top-color: rgb(218, 165, 32);" })" Classes="@(new() { Spinner = "c-spinner" })" />
+    <BitMenuButton Id="sc-spinner" Text="Spinner" Loading Items="@(L("sc-spinner"))" Styles="@(new() { Spinner = "border-top-color: rgb(218, 165, 32);" })" Classes="@(new() { Spinner = "c-spinner" })" />
 </E2ESection>
 
 <E2ESection Id="css-vars" Title="CSS variables">
@@ -230,7 +260,7 @@
         <BitMenuButton Id="vars-default" Text="Restyled" IconName="@BitIconName.Add" Items="@(L("vars-default"))" />
         <BitMenuButton Id="vars-color" Color="BitColor.Error" Text="Explicit color" Items="@(L("vars-color"))" />
         <BitMenuButton Id="vars-size" Size="BitSize.Small" Text="Explicit size" Items="@(L("vars-size"))" />
-        <BitMenuButton Id="vars-toggled" Split Toggle DefaultIsToggled="true" Text="Toggled" Items="@(L("vars-toggled"))" />
+        <BitMenuButton Id="vars-toggled" Split Toggle DefaultToggled="true" Text="Toggled" Items="@(L("vars-toggled"))" />
         <BitMenuButton Id="vars-disabled" Disabled Text="Disabled" Items="@(L("vars-disabled"))" />
         <BitMenuButton Id="vars-background" Background="BitColorKind.Tertiary" Text="Explicit background" Items="@(L("vars-background"))" />
     </div>
@@ -245,6 +275,10 @@
     @* Kept to the right of the page, so its submenu has the room to open on the left the way RTL asks for. *@
     <div style="display: flex; justify-content: flex-end;">
         <BitMenuButton Id="mnb-rtl" Dir="BitDir.Rtl" Text="درج" IconName="@BitIconName.Add" Items="_rtlSubmenu" />
+    </div>
+    @* A submenu a fraction of a pixel wider than a whole one, which its width places on the left of its row. *@
+    <div style="display: flex; justify-content: flex-end;">
+        <BitMenuButton Id="mnb-rtl-fraction" Dir="BitDir.Rtl" Text="زبان" Items="_rtlFractionSubmenu" />
     </div>
     <div dir="rtl">
         <BitMenuButton Id="mnb-rtl-inherited" Text="درج" IconName="@BitIconName.Add" Items="_rtlInheritedSubmenu" />
@@ -405,6 +439,13 @@
         new() { Key = "blueberry", Text = "Blueberry" },
         new() { Key = "cherry", Text = "Cherry" }
     ];
+    private readonly List<BitMenuButtonItem> _desserts =
+    [
+        new() { Key = "apple-pie", Text = "Apple pie" },
+        new() { Key = "brownie", Text = "Brownie" },
+        new() { Key = "eclair", Text = "Éclair" },
+        new() { Key = "fudge", Text = "Fudge" }
+    ];
     private readonly List<BitMenuButtonItem> _submenu;
     private readonly List<BitMenuButtonItem> _itemStyles =
     [
@@ -412,6 +453,23 @@
         new() { Key = "styled", Text = "Styled", Style = "color: rgb(255, 0, 255);" }
     ];
     private List<BitMenuButtonItem> _dynamic = [new() { Key = "a", Text = "A" }];
+    private readonly List<BitMenuButtonItem> _fractionWidth =
+    [
+        new() { Key = "en", Text = "English" },
+        new() { Key = "nl", Text = "Nederlands", Style = "padding-inline-end: 10.25px;" }
+    ];
+    private readonly List<BitMenuButtonItem> _rtlFractionSubmenu =
+    [
+        new()
+        {
+            Key = "lang", Text = "Language",
+            ChildItems =
+            [
+                new() { Key = "en", Text = "English" },
+                new() { Key = "nl", Text = "Nederlands", Style = "width: 120.25px;" }
+            ]
+        }
+    ];
     private readonly List<BitMenuButtonItem> _mountedItems = Basic();
     private readonly List<BitMenuButtonItem> _customMarks =
     [
@@ -466,6 +524,14 @@
 
         return list;
     }
+
+    // A flex row too narrow for the menu button it holds, beside a title that gives up its room the way a card
+    // header's does, and clipping what overflows it the way such a header does.
+    private static RenderFragment NarrowRow(RenderFragment button) =>
+        @<div style="display: flex; overflow: hidden; width: 100px;">
+            <span style="min-width: 0; overflow: hidden; white-space: nowrap;">A title far longer than the row it shares</span>
+            @button
+        </div>;
 
     private static List<BitMenuButtonItem> Basic() =>
     [

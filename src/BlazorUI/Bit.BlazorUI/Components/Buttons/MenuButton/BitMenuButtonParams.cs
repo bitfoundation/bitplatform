@@ -12,7 +12,7 @@ namespace Bit.BlazorUI;
 /// templates and the callbacks) belong to a single menu button rather than to a section of a page, and are left
 /// to the markup of each one.
 /// </remarks>
-public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitMenuButton{TItem}"/> cascading parameters within <see cref="BitParams"/>.
@@ -116,9 +116,9 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
     public BitColor? Color { get; set; }
 
     /// <summary>
-    /// Default value of the IsToggled parameter in toggle mode.
+    /// Default value of the Toggled parameter in toggle mode.
     /// </summary>
-    public bool? DefaultIsToggled { get; set; }
+    public bool? DefaultToggled { get; set; }
 
     /// <summary>
     /// Keeps a disabled menu button, and the disabled items of any menu button, focusable: the disabled state is
@@ -142,6 +142,17 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
     /// Expands the menu button width to 100% of the available width.
     /// </summary>
     public bool? FullWidth { get; set; }
+
+    /// <summary>
+    /// The delay in milliseconds before the menu closes once the pointer leaves the menu button and its menus in the
+    /// OpenOnHover mode.
+    /// </summary>
+    public int? HoverCloseDelay { get; set; }
+
+    /// <summary>
+    /// The delay in milliseconds before the menu opens once the pointer enters the menu button in the OpenOnHover mode.
+    /// </summary>
+    public int? HoverOpenDelay { get; set; }
 
     /// <summary>
     /// Gets or sets the icon to display using custom CSS classes for external icon libraries.
@@ -173,7 +184,7 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
     /// <summary>
     /// Determines whether the menu button is in the loading state.
     /// </summary>
-    public bool? IsLoading { get; set; }
+    public bool? Loading { get; set; }
 
     /// <summary>
     /// The delay in milliseconds before the spinner appears after the menu button enters the loading state.
@@ -208,6 +219,18 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
     public bool? NoNewTabHint { get; set; }
 
     /// <summary>
+    /// Leaves the page its own clicks while the menu is open, by not rendering the overlay that otherwise covers
+    /// it. A click or a right-click outside of the menu and its button dismisses it.
+    /// </summary>
+    public bool? NoOverlay { get; set; }
+
+    /// <summary>
+    /// Opens the menu when the pointer enters the menu button and closes it when the pointer leaves both the button
+    /// and the menu.
+    /// </summary>
+    public bool? OpenOnHover { get; set; }
+
+    /// <summary>
     /// The icon of the bullet shown on a checked single-choice item, using custom CSS classes for external
     /// icon libraries. Takes precedence over <see cref="RadioIconName"/> when both are set.
     /// </summary>
@@ -222,6 +245,12 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
     /// Enables re-clicking the header button while the menu button is in the loading state.
     /// </summary>
     public bool? Reclickable { get; set; }
+
+    /// <summary>
+    /// Shows the menu as a sheet that slides up from the bottom edge of the screen on small screens (an action
+    /// sheet), instead of the callout under the button.
+    /// </summary>
+    public bool? Responsive { get; set; }
 
     /// <summary>
     /// The size of the menu button.
@@ -375,9 +404,9 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
             bitMenuButton.TakeFromCascade(nameof(Color), Color.Value, static m => m.Color, static (m, v) => m.Color = v);
         }
 
-        if (DefaultIsToggled.HasValue)
+        if (DefaultToggled.HasValue)
         {
-            bitMenuButton.TakeFromCascade(nameof(DefaultIsToggled), DefaultIsToggled.Value, static m => m.DefaultIsToggled, static (m, v) => m.DefaultIsToggled = v);
+            bitMenuButton.TakeFromCascade(nameof(DefaultToggled), DefaultToggled.Value, static m => m.DefaultToggled, static (m, v) => m.DefaultToggled = v);
         }
 
         if (DisabledInteractive.HasValue)
@@ -400,6 +429,16 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
             bitMenuButton.TakeFromCascade(nameof(FullWidth), FullWidth.Value, static m => m.FullWidth, static (m, v) => m.FullWidth = v);
         }
 
+        if (HoverCloseDelay.HasValue)
+        {
+            bitMenuButton.TakeFromCascade(nameof(HoverCloseDelay), HoverCloseDelay.Value, static m => m.HoverCloseDelay, static (m, v) => m.HoverCloseDelay = v);
+        }
+
+        if (HoverOpenDelay.HasValue)
+        {
+            bitMenuButton.TakeFromCascade(nameof(HoverOpenDelay), HoverOpenDelay.Value, static m => m.HoverOpenDelay, static (m, v) => m.HoverOpenDelay = v);
+        }
+
 
         if (Icon is not null)
         {
@@ -416,9 +455,9 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
             bitMenuButton.TakeFromCascade(nameof(IconOnly), IconOnly.Value, static m => m.IconOnly, static (m, v) => m.IconOnly = v);
         }
 
-        if (IsLoading.HasValue)
+        if (Loading.HasValue)
         {
-            bitMenuButton.TakeFromCascade(nameof(IsLoading), IsLoading.Value, static m => m.IsLoading, static (m, v) => m.IsLoading = v);
+            bitMenuButton.TakeFromCascade(nameof(Loading), Loading.Value, static m => m.Loading, static (m, v) => m.Loading = v);
         }
 
         if (LoadingDelay.HasValue)
@@ -453,6 +492,16 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
             bitMenuButton.TakeFromCascade(nameof(NoIcon), NoIcon.Value, static m => m.NoIcon, static (m, v) => m.NoIcon = v);
         }
 
+        if (NoOverlay.HasValue)
+        {
+            bitMenuButton.TakeFromCascade(nameof(NoOverlay), NoOverlay.Value, static m => m.NoOverlay, static (m, v) => m.NoOverlay = v);
+        }
+
+        if (OpenOnHover.HasValue)
+        {
+            bitMenuButton.TakeFromCascade(nameof(OpenOnHover), OpenOnHover.Value, static m => m.OpenOnHover, static (m, v) => m.OpenOnHover = v);
+        }
+
 
         if (RadioIcon is not null)
         {
@@ -467,6 +516,11 @@ public class BitMenuButtonParams : BitComponentBaseParams, IBitComponentParams
         if (Reclickable.HasValue)
         {
             bitMenuButton.TakeFromCascade(nameof(Reclickable), Reclickable.Value, static m => m.Reclickable, static (m, v) => m.Reclickable = v);
+        }
+
+        if (Responsive.HasValue)
+        {
+            bitMenuButton.TakeFromCascade(nameof(Responsive), Responsive.Value, static m => m.Responsive, static (m, v) => m.Responsive = v);
         }
 
         if (Size.HasValue)

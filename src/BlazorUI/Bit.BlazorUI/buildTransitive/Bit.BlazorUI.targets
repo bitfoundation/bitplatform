@@ -8,7 +8,7 @@
     https://blazorui.bitplatform.dev/trimming
 
     The packages ship their JavaScript and CSS as bundles an app links once - bit.blazorui.js, bit.blazorui.css (and its
-    Fluent variants), bit.blazorui.extras.js / .css, bit.blazorui.legacy.js / .css, bit.blazorui.icons.css - and, beside
+    Fluent variants), bit.blazorui.extras.js / .css, bit.blazorui.ai.js / .css, bit.blazorui.legacy.js / .css, bit.blazorui.icons.css - and, beside
     them, the pieces those bundles are made of: one per TypeScript file and one per component stylesheet. A trimmed
     publish puts each bundle back together from only the pieces the app can use, under the same name and URL, so the
     <script> and <link> tags stay exactly as they are. A build - and dotnet run and dotnet watch, which run on one - is
@@ -182,6 +182,80 @@
         <_BitBlazorUITargetsImported>true</_BitBlazorUITargetsImported>
     </PropertyGroup>
 
+    <!--
+    The Sass partials, for the stylesheets of an app. The package carries them in its scss folder:
+
+      _bit-css-variables.scss    every global token as a Sass variable ($bit-color-primary, $bit-shape-radius-control, ...)
+      _bit-media-queries.scss    the breakpoints of the library as media-query mixins: xs to xxl, lt-sm to lt-xxl, gt-xs
+                                 to gt-xl
+
+      BitBlazorUIScssPath        The full path of that folder, with no trailing separator. Hand it to the app's Sass
+                                 compiler as a load path (Dart Sass: its load-path option, quoted, since the path may hold
+                                 spaces), and import the partials by name: @use 'bit-css-variables' as *; or
+                                 @import 'bit-css-variables';. Like every property of this file it is set after the
+                                 project's own properties are read, so read it inside a target (the Exec running the Sass
+                                 compiler), never in a property of the project itself.
+
+    In a props file rather than here, it would be readable everywhere, but the package's props are the ones the static web
+    assets SDK writes for it. The same, for app authors: https://blazorui.bitplatform.dev/theming#scss-partials
+    -->
+    <PropertyGroup>
+        <BitBlazorUIScssPath Condition="'$(BitBlazorUIScssPath)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\scss'))</BitBlazorUIScssPath>
+    </PropertyGroup>
+
+    <!--
+    The breaking-change analyzer (Bit.BlazorUI.Analyzers, BITBC001 / BITBC002): fails the build on a name of the packages
+    that was removed or renamed since 10.5.0 and is still used - a parameter written on a component, a component's tag, a
+    type or a member in C# - and says what to write instead. Most of these do not fail a build on their own: a component
+    passes an attribute it does not take on to its element, so a removed parameter compiles and does nothing, and a
+    removed component's tag renders as an unknown HTML element with only the warning RZ10012. The list of changes is the
+    analyzer's BreakingChanges.json (and BreakingChanges.md for the prose).
+
+      BitBlazorUIBreakingChangeAnalyzer  true   (default) The analyzer runs in every build of a project referencing the
+                                                packages, directly or through another package.
+                                         false  It is not added to the compilation.
+
+    A single rule is turned down in a .globalconfig instead (is_global = true, then dotnet_diagnostic.BITBC001.severity =
+    warning), or off with <NoWarn>$(NoWarn);BITBC001</NoWarn>. Not in an .editorconfig: the errors of the markup are
+    located in the .razor file, which is no C# file of the compilation, so only the global options reach them.
+
+    The analyzer ships in the package's bit-analyzers\ folder rather than analyzers\, which NuGet would hand the compiler
+    by itself, so that this switch can leave it out - and under a name that does not start with "analyzers" either: the
+    .NET SDK takes any package file whose path starts with that word for an analyzer of the package.
+
+    Found and added as the compile is about to run, never while the project is evaluated: the build that restores the
+    package for the first time evaluates the project before the package is extracted, and MSBuild may answer an Exists
+    of the evaluation from what it saw then. A project referencing the source tree (this repository's own) gets the build
+    of it that its ProjectReferences have just made.
+    -->
+    <PropertyGroup>
+        <BitBlazorUIBreakingChangeAnalyzer Condition="'$(BitBlazorUIBreakingChangeAnalyzer)' == ''">true</BitBlazorUIBreakingChangeAnalyzer>
+    </PropertyGroup>
+
+    <!-- The analyzers are not among what tells the SDK a compile is up to date, so the switch is: turned on or off from
+         the command line (-p:), the next build compiles again rather than keeping what the other setting produced. -->
+    <ItemGroup>
+        <CoreCompileCache Remove="BitBlazorUIBreakingChangeAnalyzer=true;BitBlazorUIBreakingChangeAnalyzer=false" />
+        <CoreCompileCache Include="BitBlazorUIBreakingChangeAnalyzer=$(BitBlazorUIBreakingChangeAnalyzer)" />
+    </ItemGroup>
+
+    <Target Name="_BitBlazorUIAddBreakingChangeAnalyzer" BeforeTargets="CoreCompile" Condition="'$(BitBlazorUIBreakingChangeAnalyzer)' == 'true' and '$(Language)' == 'C#'">
+        <PropertyGroup>
+            <_BitBlazorUIAnalyzerAssembly>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\bit-analyzers\Bit.BlazorUI.Analyzers.dll'))</_BitBlazorUIAnalyzerAssembly>
+            <_BitBlazorUIAnalyzerProject>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\Bit.BlazorUI.Analyzers\Bit.BlazorUI.Analyzers.csproj'))</_BitBlazorUIAnalyzerProject>
+        </PropertyGroup>
+        <!-- The source tree: wherever the analyzer project builds to, asked of the project as the package's pack asks it. -->
+        <MSBuild Condition="!Exists('$(_BitBlazorUIAnalyzerAssembly)') and Exists('$(_BitBlazorUIAnalyzerProject)')"
+                 Projects="$(_BitBlazorUIAnalyzerProject)" Targets="GetTargetPath" Properties="Configuration=$(Configuration)"
+                 RemoveProperties="TargetFramework;TargetFrameworks;RuntimeIdentifier">
+            <Output TaskParameter="TargetOutputs" PropertyName="_BitBlazorUIAnalyzerAssembly" />
+        </MSBuild>
+        <ItemGroup Condition="Exists('$(_BitBlazorUIAnalyzerAssembly)')">
+            <Analyzer Remove="$(_BitBlazorUIAnalyzerAssembly)" />
+            <Analyzer Include="$(_BitBlazorUIAnalyzerAssembly)" />
+        </ItemGroup>
+    </Target>
+
     <PropertyGroup Condition="'$(_BitBlazorUITargetsAlreadyImported)' != 'true'">
         <_BitBlazorUIIsWebAssembly Condition="'$(UsingMicrosoftNETSdkBlazorWebAssembly)' == 'true' or '$(UsingMicrosoftNETSdkWebAssembly)' == 'true'">true</_BitBlazorUIIsWebAssembly>
 
@@ -214,7 +288,7 @@
              and its own copies of the packages' bundles are the ones published, so a trimming of the client's here would be
              work thrown away and a second, misleading line per bundle in the build output. The WebAssembly SDK makes that
              request with these two global properties (StaticWebAssetsAdditionalPublishProperties, Microsoft.NET.Sdk.WebAssembly
-             .Browser.props, on 8, 9 and 10 alike), read here while only a global property can have set them: the second
+             .Browser.props, on 10 and 11 alike), read here while only a global property can have set them: the second
              is given a default inside a target, as the references are resolved. -->
         <_BitBlazorUIPublishedByHost Condition="'$(_BitBlazorUIIsWebAssembly)' == 'true' and '$(BuildProjectReferences)' == 'false' and '$(ResolveAssemblyReferencesFindRelatedSatellites)' == 'true'">true</_BitBlazorUIPublishedByHost>
 
@@ -243,20 +317,16 @@
              describes what the trimming left. -->
         <ResolvePublishStaticWebAssetsDependsOn>$(ResolvePublishStaticWebAssetsDependsOn);_BitBlazorUIResolveAssetTrimming;BitBlazorUISelectPublishScriptAssets;BitBlazorUITrimAssets;BitBlazorUIUpdateServiceWorker</ResolvePublishStaticWebAssetsDependsOn>
 
-        <!-- On the .NET 9 SDK and later, the publish lists the JavaScript initializers Blazor imports as it starts before
-             the stage above, right after it gathered the assets of every source (ResolveCorePublishStaticWebAssets): an
-             initializer of the lazy scripts dropped any later would still be listed, and fail to load in a bundle-mode app
-             that references the packages as projects (a package's are dropped from its build already). So the shape is
-             chosen at the end of that stage there. -->
+        <!-- The publish lists the JavaScript initializers Blazor imports as it starts before the stage above, right after
+             it gathered the assets of every source (ResolveCorePublishStaticWebAssets): an initializer of the lazy scripts
+             dropped any later would still be listed, and fail to load in a bundle-mode app that references the packages as
+             projects (a package's are dropped from its build already). So the shape is chosen at the end of that stage. -->
         <ResolveCorePublishStaticWebAssetsDependsOn>$(ResolveCorePublishStaticWebAssetsDependsOn);BitBlazorUISelectPublishScriptAssets</ResolveCorePublishStaticWebAssetsDependsOn>
 
         <!-- The build's assets are gathered from three places in a fixed order - the packages', this project's own, then
-             the referenced projects' - named in the dependency list of one target: ResolveCoreStaticWebAssets on the .NET 9
-             SDK and later, ResolveStaticWebAssetsInputs on .NET 8. Appended to both, so the shape is chosen once every
-             source has contributed and before the initializers are listed, whichever SDK is in play; the second to be
-             reached finds the target built already. -->
+             the referenced projects' - named in the dependency list of ResolveCoreStaticWebAssets. Appended to it, so the
+             shape is chosen once every source has contributed and before the initializers are listed. -->
         <ResolveCoreStaticWebAssetsDependsOn>$(ResolveCoreStaticWebAssetsDependsOn);BitBlazorUISelectScriptAssets</ResolveCoreStaticWebAssetsDependsOn>
-        <ResolveStaticWebAssetsInputsDependsOn>$(ResolveStaticWebAssetsInputsDependsOn);BitBlazorUISelectScriptAssets</ResolveStaticWebAssetsInputsDependsOn>
     </PropertyGroup>
 
     <!-- Where this package keeps its pieces: buildTransitive\bit-assets in the package, obj\bit-assets in the source tree.
@@ -456,16 +526,12 @@
     </Target>
 
     <PropertyGroup>
-        <!-- Evaluation time, because the Import at the foot of this file conditions on it. -->
-        <_BitBlazorUISdkHasEndpoints>false</_BitBlazorUISdkHasEndpoints>
-        <_BitBlazorUISdkHasEndpoints Condition="'$(NETCoreSdkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(NETCoreSdkVersion)', '9.0'))">true</_BitBlazorUISdkHasEndpoints>
-
         <!-- Only the project that publishes an app. ResolvePublishStaticWebAssets is not the publish-only stage it looks
              like: the SDK runs it on REFERENCED projects too, and a hybrid head that packages its wwwroot reaches it in a
              plain build. A Razor class library asked for its publish assets that way would trim against its own
              references, which are not the app's. The SDK a project loaded says which it is - the Web SDK or one of the
              two WebAssembly ones names every project shape that publishes an app rather than contributing to one, on
-             8, 9 and 10 alike; a Razor class library (Sdk.Razor) and a MAUI hybrid head (the plain SDK with UseMaui)
+             10 and 11 alike; a Razor class library (Sdk.Razor) and a MAUI hybrid head (the plain SDK with UseMaui)
              match none of them. -->
         <_BitBlazorUIIsTrimmingHead>false</_BitBlazorUIIsTrimmingHead>
         <_BitBlazorUIIsTrimmingHead Condition="'$(UsingMicrosoftNETSdkWeb)' == 'true' or '$(UsingMicrosoftNETSdkBlazorWebAssembly)' == 'true' or '$(UsingMicrosoftNETSdkWebAssembly)' == 'true'">true</_BitBlazorUIIsTrimmingHead>
@@ -645,14 +711,6 @@
         </ItemGroup>
     </Target>
 
-    <!-- .NET 8 SDK: no fingerprinting, no endpoints. The .NET 9+ counterpart is in Bit.BlazorUI.Endpoints.targets. -->
-    <Target Name="_BitBlazorUIDefineTrimmedAssets" AfterTargets="_BitBlazorUIAssembleTrimmedAssets"
-            Condition="'$(_BitBlazorUISdkHasEndpoints)' != 'true' and '@(_BitBlazorUITrimmedCandidate)' != ''">
-        <DefineStaticWebAssets CandidateAssets="@(_BitBlazorUITrimmedCandidate)">
-            <Output TaskParameter="Assets" ItemName="_BitBlazorUITrimmedAsset" />
-        </DefineStaticWebAssets>
-    </Target>
-
     <!-- The swap itself: the packages' bundles, what was derived from them and the endpoints that served either leave;
          the trimmed bundles, defined from their own content, take their place at the same URLs. -->
     <Target Name="BitBlazorUITrimAssets" DependsOnTargets="_BitBlazorUIAssembleTrimmedAssets" Condition="'$(_BitBlazorUIPublishTrimming)' == 'true'">
@@ -697,12 +755,13 @@
     So the manifest is rewritten here - the dropped files out of the list, the trimmed bundles under their own hashes, a new
     version - and so is the service worker script that names that version, which is what makes the browser install the
     update. The new files are defined as fresh assets in place of the client's, exactly as the trimmed bundles are, so
-    integrity, endpoints and the compressed copies are all computed from the rewritten content. Three targets for the same
-    reason as the bundles': the .NET 9+ definition is in Bit.BlazorUI.Endpoints.targets.
+    integrity, endpoints and the compressed copies are all computed from the rewritten content. Three targets, the
+    definition in Bit.BlazorUI.Endpoints.targets like the bundles'.
 
-      _BitBlazorUIRewriteServiceWorker   rewrites the files (UpdateBitBlazorUIServiceWorker) and lists what they replace
-      _BitBlazorUIDefineServiceWorker    defines the new assets (plain form here, with endpoints in the 9+ file)
-      BitBlazorUIUpdateServiceWorker     swaps the assets and endpoints in the static web asset lists
+      _BitBlazorUIRewriteServiceWorker               rewrites the files (UpdateBitBlazorUIServiceWorker) and lists what
+                                                     they replace
+      _BitBlazorUIDefineServiceWorkerWithEndpoints   defines the new assets, with endpoints
+      BitBlazorUIUpdateServiceWorker                 swaps the assets and endpoints in the static web asset lists
 
     @(_BitBlazorUITrimmedAsset) is read as it is, not handed over in an item of its own: it outlives the swap anyway, for
     BitBlazorUIRestoreTrimmedAssetLabels.
@@ -722,14 +781,6 @@
         </ItemGroup>
     </Target>
 
-    <!-- .NET 8 SDK: no endpoints. The .NET 9+ counterpart is in Bit.BlazorUI.Endpoints.targets. -->
-    <Target Name="_BitBlazorUIDefineServiceWorker" AfterTargets="_BitBlazorUIRewriteServiceWorker"
-            Condition="'$(_BitBlazorUISdkHasEndpoints)' != 'true' and '@(_BitBlazorUIServiceWorkerCandidate)' != ''">
-        <DefineStaticWebAssets CandidateAssets="@(_BitBlazorUIServiceWorkerCandidate)">
-            <Output TaskParameter="Assets" ItemName="_BitBlazorUIServiceWorkerAsset" />
-        </DefineStaticWebAssets>
-    </Target>
-
     <Target Name="BitBlazorUIUpdateServiceWorker" DependsOnTargets="_BitBlazorUIRewriteServiceWorker" Condition="'$(_BitBlazorUIPublishTrimming)' == 'true'">
         <ItemGroup Condition="'@(_BitBlazorUIServiceWorkerAsset)' != ''">
             <StaticWebAssetEndpoint Remove="@(_BitBlazorUIServiceWorkerStale)" MatchOnMetadata="AssetFile" MatchOnMetadataOptions="PathLike" Condition="'@(StaticWebAssetEndpoint)' != ''" />
@@ -747,6 +798,6 @@
         </ItemGroup>
     </Target>
 
-    <Import Project="Bit.BlazorUI.Endpoints.targets" Condition="'$(_BitBlazorUISdkHasEndpoints)' == 'true'" />
+    <Import Project="Bit.BlazorUI.Endpoints.targets" />
 
 </Project>

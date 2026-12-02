@@ -8,12 +8,13 @@ namespace Bit.BlazorUI.Tests.E2E.Navs;
 /// click, keyboard and hover (with its delays), the callout really relocated, positioned (Placement, Alignment, Gap,
 /// DropDirection), sized (Width, MinWidth, MaxWidth, MaxHeight, MatchWidth) and painted (Background, Border, NoShadow),
 /// the responsive panel and its swipe at a phone width, the two-way IsOpen, DefaultIsOpen and the Open/Close/Toggle
-/// methods, OnClick/OnOpen/OnDismiss, AutoClose, LazyRender, IsLoading, AutoFocus and TrapFocus, Tab out, Escape inside a
+/// methods, OnClick/OnOpen/OnDismiss, AutoClose, LazyRender, Loading, AutoFocus and TrapFocus, Tab out, Escape inside a
 /// dialog, the disabled contract, every Color, Variant and Size, the external icons, Style/Class/Styles/Classes,
 /// Visibility, HtmlAttributes, the BitParams cascade, the public css variables, RTL (explicit and inherited), reduced
 /// motion and ForceAnimation, a page scroll dismissing it and an unmount while open.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitDropMenuE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/drop-menu";
@@ -317,7 +318,7 @@ public class BitDropMenuE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsLoading_ShowsASpinner_KeepsTheFocus_AndKeepsTheCalloutClosed()
+    public async Task Loading_ShowsASpinner_KeepsTheFocus_AndKeepsTheCalloutClosed()
     {
         await OpenAsync(Url);
 
@@ -353,7 +354,7 @@ public class BitDropMenuE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsLoading_SetWhileOpen_ClosesTheCallout()
+    public async Task Loading_SetWhileOpen_ClosesTheCallout()
     {
         await OpenAsync(Url);
 
@@ -1033,9 +1034,12 @@ public class BitDropMenuE2ETests : E2ETestBase
             await Expect(root).ToHaveCSSAsync("background-color", await ResolveColorAsync($"var({main})"));
             await Expect(root).ToHaveCSSAsync("color", await ResolveColorAsync($"var({on})"));
 
+            // An outlined drop menu writes its label on the page, so it is drawn in the role's text color (role-text); the
+            // outline keeps the main.
             var outline = Root($"dm-color-outline-{color}");
             await Expect(outline).ToHaveClassAsync(HasClass($"bit-drm-{suffix}"));
             await Expect(outline).ToHaveCSSAsync("border-top-color", await ResolveColorAsync($"var({main})"));
+            await Expect(outline).ToHaveCSSAsync("color", await ResolveColorAsync($"var(--bit-clr-{E2EColors.TextToken(suffix)})"));
             await Expect(outline).ToHaveCSSAsync("background-color", Transparent);
         }
     }
@@ -1316,8 +1320,6 @@ public class BitDropMenuE2ETests : E2ETestBase
     [TestMethod]
     public async Task Responsive_AtAPhoneWidth_TheCalloutIsAPanelPinnedToTheEnd_AndASwipeDismissesIt()
     {
-        if (IsWebKit) Assert.Inconclusive("Playwright's WebKit reports a screenX of 0 on the pointer events of a synthesized mouse drag, and screenX is what the swipe measures.");
-
         await Page.SetViewportSizeAsync(400, 800);
         await OpenAsync(Url);
 

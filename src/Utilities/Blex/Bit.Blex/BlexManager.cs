@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -99,7 +100,7 @@ public sealed class BlexManager
     /// Whether anything observes dispatched actions (middleware, DevTools or subscribers).
     /// Lets hot paths skip payload capture when nobody is listening.
     /// </summary>
-    internal bool HasObservers => _middleware.Count > 0 || _connected || ActionDispatched is not null;
+    internal bool HasObservers => _middleware.Count > 0 || _connected || ActionDispatched is not null || ActionRecorded is not null;
 
     /// <summary>
     /// Whether generated wrappers should capture action arguments: whenever anything observes actions,
@@ -303,7 +304,7 @@ public sealed class BlexManager
         var handler = OnError;
         if (handler is null)
         {
-            Console.Error.WriteLine($"[Blex] {source} failed{(detail is null ? "" : $" ({detail})")}: {exception.Message}");
+            Console.Error.WriteLine(EscapeControlCharacters($"[Blex] {source} failed{(detail is null ? "" : $" ({detail})")}: {exception.Message}"));
             return;
         }
 
@@ -315,6 +316,23 @@ public sealed class BlexManager
         {
             // The error handler is the last line of defense; nothing left to do.
         }
+    }
+
+    internal static string EscapeControlCharacters(string text)
+    {
+        var escaped = new StringBuilder(text.Length);
+        foreach (var c in text)
+        {
+            // Line breaks would forge a line of their own; bidirectional controls reorder what a terminal shows.
+            if (char.IsControl(c)
+                || char.GetUnicodeCategory(c) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+                || c is '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069'))
+                escaped.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+            else
+                escaped.Append(c);
+        }
+
+        return escaped.ToString();
     }
 
     /// <summary>
@@ -360,6 +378,14 @@ public sealed class BlexManager
     public event Action<BlexActionContext>? ActionDispatched;
 
     /// <summary>
+    /// Raised for each recorded action after DevTools and before <see cref="ActionDispatched"/>: for the library's own
+    /// timeline observers (undo/redo), which must see an action before any subscriber reacts to it. A reactor's
+    /// follow-up action re-enters the pipeline and would otherwise be seen first -- with the cause's change already in
+    /// the state it captures, folding both into one undo step depending on who subscribed first.
+    /// </summary>
+    internal event Action<BlexActionContext>? ActionRecorded;
+
+    /// <summary>
     /// Invokes a multicast event one handler at a time, containing and reporting any exception, so
     /// that one misbehaving observer cannot starve the rest of the pipeline.
     /// </summary>
@@ -398,8 +424,14 @@ public sealed class BlexManager
     public IDisposable Subscribe(Action<BlexActionContext> handler, Func<BlexActionContext, bool>? filter = null)
     {
         ArgumentNullException.ThrowIfNull(handler);
+        BlexSubscription? subscription = null;
         void Wrapped(BlexActionContext ctx)
         {
+            // A dispatch runs a snapshot of its handlers: one disposed by a handler before it, for this very action,
+            // must not run anyway -- against a store its owner has just closed, say.
+            if (subscription!.IsDisposed)
+                return;
+
             try
             {
                 // The filter is user code too, and it runs on the dispatch path: a throwing
@@ -415,8 +447,9 @@ public sealed class BlexManager
             }
         }
 
+        subscription = new BlexSubscription(() => ActionDispatched -= Wrapped);
         ActionDispatched += Wrapped;
-        return new BlexSubscription(() => ActionDispatched -= Wrapped);
+        return subscription;
     }
 
     /// <summary>Subscribes to actions originating from a specific store type.</summary>
@@ -509,9 +542,14 @@ public sealed class BlexManager
         ArgumentNullException.ThrowIfNull(onChanged);
         var equality = comparer ?? EqualityComparer<T>.Default;
         var last = selector();
+        var disposed = false;
 
         void Evaluate()
         {
+            // Disposed by a handler that ran before it for the same change: it is no longer anyone's subscription.
+            if (disposed)
+                return;
+
             var current = selector();
             if (equality.Equals(current, last))
                 return;
@@ -542,6 +580,7 @@ public sealed class BlexManager
         UnannouncedChange += OnUnannounced;
         var subscription = new BlexSubscription(() =>
         {
+            disposed = true;
             StateRestored -= OnRestored;
             UnannouncedChange -= OnUnannounced;
             actions.Dispose();
@@ -841,10 +880,13 @@ public sealed class BlexManager
     {
         private Action? _dispose = dispose;
 
+        public bool IsDisposed => _dispose is null;
+
         public void Dispose()
         {
-            _dispose?.Invoke();
+            var dispose = _dispose;
             _dispose = null;
+            dispose?.Invoke();
         }
     }
 
@@ -934,7 +976,9 @@ public sealed class BlexManager
     /// finds its saved state. When omitted, a key unique within this manager is assigned -- and since
     /// nothing could ever find state saved under it again (the next session, or another tab, counts its
     /// keys from the start too), an instance keyed that way is never persisted, whatever its store says.
+    /// Assigned keys start with <c>#</c>, which a key given here therefore must not.
     /// </param>
+    /// <exception cref="ArgumentException"><paramref name="key"/> is empty, or starts with <c>#</c>.</exception>
     /// <remarks>
     /// Stores are otherwise one per DI scope, keyed by their generated name, so a second instance --
     /// the form inside one of two open dialogs, one of several editor tabs -- would collide with the
@@ -953,8 +997,15 @@ public sealed class BlexManager
         if (key is not null && string.IsNullOrWhiteSpace(key))
             throw new ArgumentException("An instance key must not be empty.", nameof(key));
 
+        // Reserved for the keys assigned below: a given "#1" would share one name -- one slice, one DevTools entry --
+        // with the instance the manager keys "#1".
+        if (key is not null && key.StartsWith('#'))
+            throw new ArgumentException("An instance key must not start with '#': the manager assigns those.", nameof(key));
+
         var generated = key is null;
-        key ??= Interlocked.Increment(ref _scopeSequence).ToString(CultureInfo.InvariantCulture);
+        // "#n" rather than "n": keys given are usually ids, and a generated "1" next to document 1's would make two
+        // instances one name -- one slice that undo, time-travel and storage would write into either.
+        key ??= "#" + Interlocked.Increment(ref _scopeSequence).ToString(CultureInfo.InvariantCulture);
 
         var unkeyed = store.Name;
         store.AssignInstanceKey(key, generated);
@@ -1060,6 +1111,17 @@ public sealed class BlexManager
         SetDevToolsStatus(paused: false, locked: false);
     }
 
+    /// <summary>
+    /// Detaches <paramref name="devTools"/> if it is the sink connected now, and does nothing otherwise: a bridge that
+    /// is going away must not take down one connected after it (another provider in the same scope, say).
+    /// </summary>
+    public void DisconnectDevTools(IBlexDevTools devTools)
+    {
+        ArgumentNullException.ThrowIfNull(devTools);
+        if (ReferenceEquals(_devTools, devTools))
+            DisconnectDevTools();
+    }
+
     /// <summary>Builds the global state tree: <c>{ "&lt;StoreName&gt;": &lt;state&gt;, ... }</c>.</summary>
     public JsonObject CaptureGlobalState()
     {
@@ -1096,6 +1158,13 @@ public sealed class BlexManager
         public BlexManager Manager { get; } = manager;
 
         public ActionFrame? Outer { get; } = outer;
+
+        /// <summary>
+        /// The failure an action nested in this one already reported on its way out: this frame re-throws it silently.
+        /// Kept per frame -- not per manager -- so two unrelated actions failing with one exception instance (two effects
+        /// awaiting one faulted task) are both reported.
+        /// </summary>
+        public Exception? ReportedError { get; set; }
     }
 
     /// <summary>
@@ -1104,7 +1173,8 @@ public sealed class BlexManager
     /// </summary>
     internal ActionBodyScope EnterActionBody()
     {
-        if (!HasObservers)
+        // An ActionFailed handler alone needs the frames too: they are how a nested failure is reported once.
+        if (!CapturesArgs)
             return default;
 
         var outer = RunningActions.Value;
@@ -1243,6 +1313,7 @@ public sealed class BlexManager
                 _devTools.Send(SanitizeAction(context.QualifiedName), SanitizeState(global), BuildDevToolsPayload(context.Args));
             }
 
+            InvokeIsolated(ActionRecorded, context, "subscriber", context.QualifiedName);
             InvokeIsolated(ActionDispatched, context, "subscriber", context.QualifiedName);
         }
         finally
@@ -1264,12 +1335,6 @@ public sealed class BlexManager
     /// </remarks>
     public event Action<BlexActionErrorContext>? ActionFailed;
 
-    // The exception most recently reported, so one failure travelling out through nested actions
-    // is reported once rather than once per frame. Held weakly: the reference exists only to
-    // compare against the next report, and keeping a strong one would pin an exception (and its
-    // whole captured stack) alive for the lifetime of the manager.
-    private readonly WeakReference<Exception> _lastReportedError = new(null!);
-
     /// <summary>
     /// Reports that an action body threw. Runs the middleware error hooks and raises
     /// <see cref="ActionFailed"/>, both isolated: reporting a failure must never replace it with a
@@ -1285,11 +1350,25 @@ public sealed class BlexManager
         // An action calling another action -- or an effect body calling one -- means the same
         // exception passes through several dispatch frames on its way out. Report the innermost
         // one, which names the action that actually threw, and let the outer frames re-throw
-        // silently. A reporter that fired once per frame would multiply every nested failure.
-        if (_lastReportedError.TryGetTarget(out var previous) && ReferenceEquals(previous, exception))
-            return;
+        // silently. A reporter that fired once per frame would multiply every nested failure. The frame of the
+        // action reporting is the flow's current one (its body is still entered); the action around it of this same
+        // manager learns of it. Frames are shared by every manager in the flow, but each reports to its own
+        // middleware and ActionFailed: a failure that passes through another manager's action is reported there too.
+        var frame = RunningActions.Value;
+        if (frame is not null && ReferenceEquals(frame.Manager, this))
+        {
+            for (var outer = frame.Outer; outer is not null; outer = outer.Outer)
+            {
+                if (ReferenceEquals(outer.Manager, this))
+                {
+                    outer.ReportedError = exception;
+                    break;
+                }
+            }
 
-        _lastReportedError.SetTarget(exception);
+            if (ReferenceEquals(frame.ReportedError, exception))
+                return;
+        }
 
         if (_middleware.Count == 0 && ActionFailed is null)
             return;
@@ -1739,6 +1818,47 @@ public sealed class BlexManager
     /// <see cref="OnError"/>.
     /// </summary>
     public event Action<IBlexStore>? StoreRestored;
+
+    // The store persistence is applying its stored state to for the first time, and the state keys that state set (see
+    // ApplyStoredState); null outside that apply.
+    private (IBlexStore Store, IReadOnlyCollection<string> Keys)? _storedStateArriving;
+
+    /// <summary>
+    /// Applies the state persistence read for <paramref name="store"/> the first time it read it: the state the store
+    /// would have held all along, had storage answered at once. <paramref name="keys"/> are the state keys it set -- not
+    /// a field kept out of storage, nor one a merge hook kept the live value of. A <see cref="StoreRestored"/> handler
+    /// tells it from any other restore with <see cref="IsStoredStateArriving"/>: undo/redo takes it into its baseline
+    /// rather than treating it as a move away from the steps it holds.
+    /// </summary>
+    internal void ApplyStoredState(BlexStoreBase store, JsonObject state, IReadOnlyCollection<string> keys)
+    {
+        var outer = _storedStateArriving;
+        _storedStateArriving = (store, keys);
+        try
+        {
+            store.ApplyRestoredState(state);
+        }
+        finally
+        {
+            _storedStateArriving = outer;
+        }
+    }
+
+    /// <summary>
+    /// Whether the restore of <paramref name="store"/> being announced is its stored state arriving (see
+    /// <see cref="ApplyStoredState"/>), with the state keys that state set.
+    /// </summary>
+    internal bool IsStoredStateArriving(IBlexStore store, out IReadOnlyCollection<string> keys)
+    {
+        if (_storedStateArriving is { } arriving && ReferenceEquals(arriving.Store, store))
+        {
+            keys = arriving.Keys;
+            return true;
+        }
+
+        keys = [];
+        return false;
+    }
 
     /// <summary>Pins in-flight snapshots before a single store's state is restored.</summary>
     internal void PrepareForRestore()

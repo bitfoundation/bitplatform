@@ -12,12 +12,21 @@ internal sealed class BitPdfOutlineBuilder
     private readonly IBitPdfXRef _xref;
     private readonly BitPdfDict _catalog;
     private readonly IReadOnlyDictionary<BitPdfDict, int> _pageIndex;
+    private readonly Func<BitPdfDict, int?>? _resolvePageIndex;
+    private readonly int? _pageCount;
+    private readonly BitPdfBudget _nameTreeWork;
+    private readonly Dictionary<BitPdfDict, Dictionary<string, object?>> _nameTreeLeaves = new();
+    private const long MaxNameTreeWork = 1L << 25;
 
-    public BitPdfOutlineBuilder(IBitPdfXRef xref, BitPdfDict catalog, IReadOnlyDictionary<BitPdfDict, int> pageIndex)
+    public BitPdfOutlineBuilder(IBitPdfXRef xref, BitPdfDict catalog, IReadOnlyDictionary<BitPdfDict, int> pageIndex,
+        Func<BitPdfDict, int?>? resolvePageIndex = null, int? pageCount = null)
     {
         _xref = xref;
         _catalog = catalog;
+        _nameTreeWork = BitPdfBudget.ForRetry(MaxNameTreeWork, catalog, "outline-names");
         _pageIndex = pageIndex;
+        _resolvePageIndex = resolvePageIndex;
+        _pageCount = pageCount;
     }
 
     public IReadOnlyList<BitPdfOutlineItem> Build()
@@ -26,7 +35,14 @@ internal sealed class BitPdfOutlineBuilder
         {
             return Array.Empty<BitPdfOutlineItem>();
         }
-        return BuildSiblings(outlines.GetRaw("First"), new HashSet<int>(), depth: 0);
+
+        // In a Range pass, a bookmark or sibling chain whose bytes are missing is
+        // deferred so the rest of the tree is still walked and every missing range
+        // is acquired at once; the incomplete tree itself is never returned.
+        int mark = BitPdfMissingDataBatch.Mark(_xref);
+        var items = BuildSiblings(outlines.GetRaw("First"), new HashSet<int>(), depth: 0);
+        BitPdfMissingDataBatch.ThrowIfDeferred(_xref, mark);
+        return items;
     }
 
     private List<BitPdfOutlineItem> BuildSiblings(object? firstRaw, HashSet<int> visited, int depth)
@@ -47,26 +63,47 @@ internal sealed class BitPdfOutlineBuilder
         while (current is not null && guard++ < 8192)
         {
             BitPdfDict? node;
-            if (current is BitPdfRef r)
+            string title;
+            object? first;
+            try
             {
-                if (!visited.Add(r.Num))
+                if (current is BitPdfRef r)
+                {
+                    if (!visited.Add(r.Num))
+                    {
+                        break;
+                    }
+                    node = _xref.Fetch(r) as BitPdfDict;
+                }
+                else
+                {
+                    node = current as BitPdfDict;
+                }
+                if (node is null)
                 {
                     break;
                 }
-                node = _xref.Fetch(r) as BitPdfDict;
+
+                title = (node.Get("Title") as BitPdfString)?.AsText() ?? "";
+                first = node.GetRaw("First");
             }
-            else
+            catch (BitPdfMissingDataException missing) when (BitPdfMissingDataBatch.Defer(_xref, missing))
             {
-                node = current as BitPdfDict;
-            }
-            if (node is null)
-            {
+                // The rest of this chain hangs off the missing node's /Next.
                 break;
             }
 
-            string title = (node.Get("Title") as BitPdfString)?.AsText() ?? "";
-            BitPdfDestination? dest = ResolveDestinationInfo(node);
-            var children = BuildSiblings(node.GetRaw("First"), visited, depth + 1);
+            BitPdfDestination? dest;
+            try
+            {
+                dest = ResolveDestinationInfo(node);
+            }
+            catch (BitPdfMissingDataException missing) when (BitPdfMissingDataBatch.Defer(_xref, missing))
+            {
+                dest = null; // independent of the walk; the pass is discarded anyway
+            }
+
+            var children = BuildSiblings(first, visited, depth + 1);
 
             items.Add(new BitPdfOutlineItem
             {
@@ -131,16 +168,16 @@ internal sealed class BitPdfOutlineBuilder
 
     private int? ResolvePageOfTarget(object? target)
     {
-        if (target is BitPdfRef pageRef && _xref.Fetch(pageRef) is BitPdfDict pageDict
-            && _pageIndex.TryGetValue(pageDict, out int idx))
+        if (target is BitPdfRef pageRef && _xref.Fetch(pageRef) is BitPdfDict pageDict)
         {
-            return idx + 1;
+            if (_pageIndex.TryGetValue(pageDict, out int idx)) return idx + 1;
+            if (_resolvePageIndex?.Invoke(pageDict) is int resolved) return resolved + 1;
         }
         // Some destinations encode a 0-based page index directly. Clamp it to the
         // valid range so a corrupt/out-of-range index can't point past the document.
         if (target is double d)
         {
-            int count = _pageIndex.Count;
+            int count = _pageCount ?? _pageIndex.Count;
             if (count <= 0)
             {
                 return (int)d + 1;
@@ -161,14 +198,14 @@ internal sealed class BitPdfOutlineBuilder
         if (_xref.FetchIfRef(_catalog.Get("Names")) is BitPdfDict names
             && _xref.FetchIfRef(names.Get("Dests")) is BitPdfDict destsTree)
         {
-            return SearchNameTree(destsTree, name, depth: 0);
+            return SearchNameTree(destsTree, name, new HashSet<object>(ReferenceEqualityComparer.Instance), depth: 0);
         }
         return null;
     }
 
-    private object? SearchNameTree(BitPdfDict node, string key, int depth)
+    private object? SearchNameTree(BitPdfDict node, string key, HashSet<object> visited, int depth)
     {
-        if (depth > 32)
+        if (depth > 32 || visited.Add(node) is false || _nameTreeWork.TrySpend(1) is false)
         {
             return null;
         }
@@ -176,12 +213,21 @@ internal sealed class BitPdfOutlineBuilder
         // Leaf: /Names is a flat [key1 value1 key2 value2 ...] array.
         if (_xref.FetchIfRef(node.Get("Names")) is List<object?> pairs)
         {
-            for (int i = 0; i + 1 < pairs.Count; i += 2)
+            if (_nameTreeLeaves.TryGetValue(node, out var leaf) is false)
             {
-                if (_xref.FetchIfRef(pairs[i]) is BitPdfString s && s.AsLatin1() == key)
+                leaf = new Dictionary<string, object?>(StringComparer.Ordinal);
+                for (int i = 0; i + 1 < pairs.Count; i += 2)
                 {
-                    return pairs[i + 1];
+                    if (_xref.FetchIfRef(pairs[i]) is BitPdfString s)
+                    {
+                        leaf.TryAdd(s.AsLatin1(), pairs[i + 1]);
+                    }
                 }
+                _nameTreeLeaves[node] = leaf;
+            }
+            if (leaf.TryGetValue(key, out var value))
+            {
+                return value;
             }
         }
 
@@ -203,7 +249,7 @@ internal sealed class BitPdfOutlineBuilder
                         continue;
                     }
                 }
-                object? found = SearchNameTree(kid, key, depth + 1);
+                object? found = SearchNameTree(kid, key, visited, depth + 1);
                 if (found is not null)
                 {
                     return found;

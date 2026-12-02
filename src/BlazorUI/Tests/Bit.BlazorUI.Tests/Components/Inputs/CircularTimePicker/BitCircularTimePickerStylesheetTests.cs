@@ -30,7 +30,10 @@ public class BitCircularTimePickerStylesheetTests
         StringAssert.Contains(stylesheet, "var(--bit-ctp-rl-text, var(--bit-CircularTimePicker-selected-number-color, ");
         StringAssert.Contains(stylesheet, "var(--bit-ctp-rl-clr, var(--bit-CircularTimePicker-selected-ampm-background, ");
         StringAssert.Contains(stylesheet, "var(--bit-ctp-rl-text, var(--bit-CircularTimePicker-selected-ampm-color, ");
-        StringAssert.Contains(stylesheet, "var(--bit-ctp-rl-clr, var(--bit-CircularTimePicker-action-color, ");
+        // The label of an action button is read on the callout rather than over the role's fill, so it takes the role's
+        // text color - a secondary or a warning main is picked to fill a surface and is under 3:1 as text on white.
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-ctp-abn {"), "color: var(--bit-ctp-rl-fg, var(--bit-CircularTimePicker-action-color, var(--bit-ctp-clr)));");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    .bit-ctp-#{$role} {"), "--bit-ctp-rl-fg: #{role-text($role, $tokens)};");
         Assert.IsFalse(SourceFiles.GetScssBlock(stylesheet, "\n    .bit-ctp-#{$role} {").Contains("--bit-CircularTimePicker-"), "A role class reads a public variable ahead of its own color.");
 
         // So does an explicit Size, for every size a variable restyles.
@@ -60,7 +63,7 @@ public class BitCircularTimePickerStylesheetTests
         // and the callout - a sibling of the root, so it carries the classes itself - each start the values those
         // classes publish out unset, and the classes, declared further down at the same weight, still win on the
         // element carrying them.
-        foreach (var property in new[] { "--bit-ctp-rl-clr", "--bit-ctp-rl-text", "--bit-ctp-rl-focus", "--bit-ctp-inp-h", "--bit-ctp-inp-fs",
+        foreach (var property in new[] { "--bit-ctp-rl-clr", "--bit-ctp-rl-fg", "--bit-ctp-rl-text", "--bit-ctp-rl-focus", "--bit-ctp-inp-h", "--bit-ctp-inp-fs",
                                          "--bit-ctp-lbl-fs", "--bit-ctp-clk-size", "--bit-ctp-num-size", "--bit-ctp-txt-fontsize",
                                          "--bit-ctp-apb-fontsize", "--bit-ctp-apk-fontsize", "--bit-ctp-num-fontsize", "--bit-ctp-thb-size",
                                          "--bit-ctp-thb-size-min" })
@@ -71,5 +74,26 @@ public class BitCircularTimePickerStylesheetTests
         var rootIndex = stylesheet.IndexOf("\n.bit-ctp,\n.bit-ctp-cal {", System.StringComparison.Ordinal);
         Assert.IsTrue(rootIndex < stylesheet.IndexOf("\n    .bit-ctp-#{$role} {", System.StringComparison.Ordinal), "The role classes come before the root that resets what they publish.");
         Assert.IsTrue(rootIndex < stylesheet.IndexOf("\n.bit-ctp-sm {", System.StringComparison.Ordinal), "The size classes come before the root that resets what they publish.");
+    }
+
+    [TestMethod]
+    public void BitCircularTimePickerShouldLetThePointerThroughItsHand()
+    {
+        // The hand is drawn over the numbers - the hand of an outer-ring hour across the inner-ring hour at its angle -
+        // so it takes no pointer of its own: a press, the hover and the cursor are those of the number underneath. Its
+        // thumb inherits that.
+        StringAssert.Contains(SourceFiles.StripScssComments(SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-ctp-ptr {")), "pointer-events: none;");
+    }
+
+    [TestMethod]
+    public void BitCircularTimePickerShouldReachOutUnderAThumbLargerThanTheDial()
+    {
+        // A thumb larger than the gap a number leaves inside the rim reaches past it, and it takes no pointer of its own:
+        // the face reaches out under it by as much, so a press on the part outside the dial is still the face's - and
+        // reaches nowhere while the thumb fits.
+        var reach = SourceFiles.StripScssComments(SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-ctp-clf::before {"));
+
+        StringAssert.Contains(reach, "position: absolute;");
+        StringAssert.Contains(reach, "inset: min(0px, calc(var(--bit-ctp-num) / 2 + var(--bit-ctp-num-gap) - max(var(--bit-ctp-thb), var(--bit-ctp-thb-min)) / 2));");
     }
 }

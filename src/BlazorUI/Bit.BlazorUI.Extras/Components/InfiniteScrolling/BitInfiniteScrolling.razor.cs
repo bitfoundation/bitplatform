@@ -99,6 +99,21 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
                              || GetSplattedAttribute("aria-label").HasValue()
                              || GetSplattedAttribute("aria-labelledby").HasValue() ? "group" : null;
 
+    // The tab index the page gave the list - its TabIndex, or a tabindex written as a plain attribute, which the one
+    // written after the splatted attributes would otherwise replace - and none otherwise.
+    private string? _TabIndex => TabIndex ?? GetSplattedAttribute("tabindex");
+
+    // Who decides whether the root is a tab stop. A list that scrolls its own content is one of its own while that
+    // content overflows it, unless the page says otherwise: a keyboard can scroll a box only once it is in it
+    // (WCAG 2.1.1), and items of plain text bring no focusable element in for it to start from. Whether it overflows
+    // is a measurement, so the script makes it a tab stop ("auto") - a list of no height grows with its items, the
+    // page scrolls it, and it would be a silent stop that scrolls nothing. A tab index of the page's own is the
+    // page's ("page"). A feed is reached through its articles, each a tab stop already, and a list that hands its
+    // scrolling to another element (ScrollerSelector) has nothing of its own to scroll ("none").
+    private string _tabStopMode => TabIndex is not null || HasSplattedAttribute("tabindex") ? "page"
+                                   : ScrollerSelector.HasNoValue() && Feed is false ? "auto"
+                                   : "none";
+
     // The size of the set the articles of a feed belong to: what the provider reported, the loaded items once
     // nothing more can arrive, and -1 (unknown) until then.
     private int _feedSetSize => _totalCount ?? (_hasMore ? -1 : _items.Count);
@@ -150,14 +165,15 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     [Parameter, ResetClassBuilder] public BitInfiniteScrollingClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// The message to render when there is no item available and no EmptyTemplate is provided.
-    /// </summary>
-    [Parameter] public string EmptyMessage { get; set; } = "There is no item";
-
-    /// <summary>
     /// The custom template to render when there is no item available.
     /// </summary>
     [Parameter] public RenderFragment? EmptyTemplate { get; set; }
+
+    /// <summary>
+    /// The message to render when there is no item available and no EmptyTemplate is provided. Default:
+    /// <see cref="BitStrings.NoItemsFound"/>.
+    /// </summary>
+    [Parameter] public string? EmptyText { get; set; }
 
     /// <summary>
     /// The message to render after the last page, when there is no more item to fetch.
@@ -209,6 +225,15 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     [Parameter, ResetClassBuilder] public bool Horizontal { get; set; }
 
     /// <summary>
+    /// The function that returns the accessible name of the article of each item in the Feed mode, which is what
+    /// a screen reader announces as the focus lands on it (the title of a post, the name of a product).
+    /// </summary>
+    /// <remarks>
+    /// Without one an article is announced by its whole content. It has no effect outside the Feed mode.
+    /// </remarks>
+    [Parameter] public Func<TItem, string?>? ItemAriaLabel { get; set; }
+
+    /// <summary>
     /// The function that returns a stable key for each item, which is rendered as the @key of that item.
     /// A keyed item is matched by its key instead of by its position, so a page prepended above the rendered
     /// items inserts new nodes rather than rewriting the content of every node below it.
@@ -218,15 +243,6 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// nothing to the layout. The keys have to be unique among the loaded items.
     /// </remarks>
     [Parameter] public Func<TItem, object>? ItemKey { get; set; }
-
-    /// <summary>
-    /// The function that returns the accessible name of the article of each item in the Feed mode, which is what
-    /// a screen reader announces as the focus lands on it (the title of a post, the name of a product).
-    /// </summary>
-    /// <remarks>
-    /// Without one an article is announced by its whole content. It has no effect outside the Feed mode.
-    /// </remarks>
-    [Parameter] public Func<TItem, string?>? ItemAriaLabel { get; set; }
 
     /// <summary>
     /// The item provider function that will be called when scrolling ends.
@@ -340,6 +356,11 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     [Parameter] public object? ResetKey { get; set; }
 
     /// <summary>
+    /// The text of the button that retries the failed load.
+    /// </summary>
+    [Parameter] public string RetryText { get; set; } = "Retry";
+
+    /// <summary>
     /// Prepends each loaded page before the already rendered items and moves the sentinel element to the top of
     /// the list, so scrolling up loads the older items of a chat or a log while the scroll position stays put.
     /// </summary>
@@ -355,11 +376,6 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// pixels before the end of the list becomes visible.
     /// </summary>
     [Parameter] public string? RootMargin { get; set; }
-
-    /// <summary>
-    /// The text of the button that retries the failed load.
-    /// </summary>
-    [Parameter] public string RetryText { get; set; } = "Retry";
 
     /// <summary>
     /// The CSS selector of the scroll container, by default the root element of the component is selected for this purpose.
@@ -659,7 +675,7 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         _itemsProvider = ItemsProvider;
 
-        _awaitsTakeOver = BitPrerender.IsHandOver(_services, _js);
+        _awaitsTakeOver = BitPrerender.IsHandOver(_services, IsStaticRender(_js));
 
         if (Preload)
         {
@@ -1034,18 +1050,20 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         _items.RemoveRange(fromStart ? 0 : _items.Count - surplus, surplus);
     }
 
-    private string BuildJsSetupKey() => $"{ScrollerSelector}|{Threshold}|{RootMargin}|{Reversed}|{Horizontal}|{_isManual}|{Disabled}|{Feed}";
+    private string BuildJsSetupKey() => $"{ScrollerSelector}|{Threshold}|{RootMargin}|{Reversed}|{Horizontal}|{_isManual}|{Disabled}|{Feed}|{_tabStopMode}";
 
     private async Task SetupJsAsync()
     {
-        if (IsDisposed || _dotnetObj is null) return;
+        // IsDisposing rather than IsDisposed: the reference stays alive until the script is disposed, and a render
+        // still finishing then must not set the observer up again behind the disposal's back.
+        if (IsDisposing || _dotnetObj is null) return;
 
         // A pending scroll correction observes the sentinel itself once the scroll is where it belongs, so the
         // observer must not start out watching a sentinel that is still sitting in the viewport.
         var autoLoad = _canAutoLoad && _pendingScrollToEnd is false && _pendingScrollAdjust is false;
 
         await _js.BitInfiniteScrollingSetup(UniqueId, ScrollerSelector, RootElement, _lastElementRef,
-                                            Threshold, RootMargin, Horizontal, autoLoad, Feed, _dotnetObj);
+                                            Threshold, RootMargin, Horizontal, autoLoad, Feed, _tabStopMode, _dotnetObj);
     }
 
     // In the automatic mode the first page arrives because the sentinel starts out visible; the manual mode has
@@ -1125,7 +1143,7 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         if (_error is not null) return ErrorTemplate is null ? null : ErrorMessage;
 
-        if (_showEmpty) return EmptyMessage;
+        if (_showEmpty) return EmptyText ?? BitStrings.Current.NoItemsFound;
 
         var loaded = _lastLoadedCount > 0 && LoadedMessage.HasValue()
             ? FormatLoadedMessage(LoadedMessage!)
@@ -1162,16 +1180,9 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         CancelLoad();
 
-        _dotnetObj?.Dispose();
+        // The observer still asks for the next page through the reference until it is disconnected.
+        await _dotnetObj.DisposeAfterAsync(() => _js.BitInfiniteScrollingDispose(UniqueId));
         _dotnetObj = null;
-
-        try
-        {
-            await _js.BitInfiniteScrollingDispose(UniqueId);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
-        catch (OperationCanceledException) { } // the renderer is being torn down along with the component
-        catch (ObjectDisposedException) { } // the JS runtime of a WebAssembly host may go first
 
         await base.DisposeAsync(disposing);
     }

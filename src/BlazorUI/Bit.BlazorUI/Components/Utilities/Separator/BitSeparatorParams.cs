@@ -11,7 +11,7 @@ namespace Bit.BlazorUI;
 /// cascade. What a subtree of separators usually shares is how they look - the color, the weight and the style of the
 /// line, the inset of a list's rows - and how they stand, such as the vertical, decorative separators of a toolbar.
 /// </remarks>
-public class BitSeparatorParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitSeparatorParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the BitSeparator cascading parameters within BitParams.
@@ -98,6 +98,13 @@ public class BitSeparatorParams : BitComponentBaseParams, IBitComponentParams
     /// <see cref="BitSeparator.Element"/>.
     /// </summary>
     public string? Element { get; set; }
+
+    /// <summary>
+    /// Fades the line out toward its ends.
+    /// <br />
+    /// <see cref="BitSeparator.Fade"/>.
+    /// </summary>
+    public bool? Fade { get; set; }
 
     /// <summary>
     /// Holds the separator off the ends of its container: one CSS length for both ends, or two for the start
@@ -204,6 +211,11 @@ public class BitSeparatorParams : BitComponentBaseParams, IBitComponentParams
         if (Element.HasValue())
         {
             bitSeparator.TakeFromCascade(nameof(Element), Element, static s => s.Element, static (s, v) => s.Element = v);
+        }
+
+        if (Fade.HasValue)
+        {
+            bitSeparator.TakeFromCascade(nameof(Fade), Fade.Value, static s => s.Fade, static (s, v) => s.Fade = v);
         }
 
         if (Inset.HasValue())

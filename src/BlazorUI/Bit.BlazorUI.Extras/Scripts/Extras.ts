@@ -281,12 +281,17 @@
         // middle of a number impossible. The caret is therefore expressed as "the nth digit of the
         // text" before the write and put back on the same digit afterwards, so the separators the
         // mask inserts or removes around it never move it.
-        public static setInputValue(element: HTMLInputElement, value: string) {
+        // expected, when it is given, is the text the input has to still hold for the write to happen: what is written
+        // back for an input event is the layout of the text that event carried, and an input typed into since holds a
+        // newer text - written over, the keys typed since would be lost - whose own input event lays it out instead.
+        public static setInputValue(element: HTMLInputElement, value: string, expected?: string | null) {
             if (!element) return;
 
             value ??= '';
 
             const typed = element.value ?? '';
+            if (expected != null && typed !== expected) return;
+
             const focused = document.activeElement === element;
             const start = focused ? element.selectionStart : null;
 
@@ -334,6 +339,26 @@
             return count;
         }
 
+        // Types a text into an input the way keys pressed in it would: at the end of what it holds when the call
+        // arrives, with the caret after it and the focus on it, raising the input event typing raises - so whatever
+        // the input is bound to hears it as it hears the keys typed there. It is what a letter typed on the trigger of
+        // an open list does to the list's search box: written by the component's render instead, a server circuit's
+        // answer to that letter landed a round trip later on a box typed into since, and put back the shorter term
+        // the letter was added to.
+        public static typeInto(element: HTMLInputElement, text: string) {
+            if (!element || !text) return;
+
+            element.focus();
+
+            element.value = (element.value ?? '') + text;
+
+            try {
+                element.setSelectionRange(element.value.length, element.value.length);
+            } catch (e) { /* an input type that has no text selection to set */ }
+
+            element.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
         // Scrolls the option element into the visible area of its scroll container using
         // 'nearest' so keyboard navigation keeps the active item on screen with minimal movement.
         public static scrollOptionIntoView(optionId: string) {
@@ -345,6 +370,23 @@
             try {
                 element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
             } catch (e) { console.error('BitBlazorUI.Extras.scrollOptionIntoView:', e); }
+        }
+
+        // The point a context menu opened from the keyboard is placed at: the middle of the element that has the focus
+        // inside the area (a row, a cell, or the area itself), which is where Chromium places its own menu for
+        // Shift+F10 too. Only the part of that element on the screen counts, so a focused area taller or wider than the
+        // viewport still gets its menu in view.
+        public static getContextMenuPoint(root: HTMLElement): number[] {
+            const active = document.activeElement;
+            const target = active instanceof Element && root.contains(active) ? active : root;
+            const rect = target.getBoundingClientRect();
+
+            const left = Math.max(rect.left, 0);
+            const right = Math.max(left, Math.min(rect.right, window.innerWidth));
+            const top = Math.max(rect.top, 0);
+            const bottom = Math.max(top, Math.min(rect.bottom, window.innerHeight));
+
+            return [Math.round((left + right) / 2), Math.round((top + bottom) / 2)];
         }
 
         // The IANA id of the time zone the browser runs in - the visitor's own, which on Blazor Server is
@@ -362,13 +404,21 @@
         // Puts text on the clipboard, throwing when it could not be done so that the caller can tell.
         // The async Clipboard API is the only one that works without a user gesture heuristic, but it
         // is unavailable outside a secure context and in a few older browsers, so a hidden textarea and
-        // the deprecated execCommand stand in for it there rather than leaving the copy silently undone.
+        // the deprecated execCommand stand in for it there rather than leaving the copy silently undone - and
+        // wherever the API refuses (a permission the page was not given), its refusal being what is thrown
+        // when the stand-in fails too.
         public static async copyToClipboard(text: string) {
             text ??= '';
 
+            let refusal: unknown;
+
             if (navigator.clipboard && window.isSecureContext) {
-                await navigator.clipboard.writeText(text);
-                return;
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return;
+                } catch (e) {
+                    refusal = e;
+                }
             }
 
             const textarea = document.createElement('textarea');
@@ -393,9 +443,17 @@
             const previouslyFocused = document.activeElement as HTMLElement | null;
 
             try {
-                textarea.select();
-                if (!document.execCommand('copy')) {
-                    throw new Error('the copy command was rejected');
+                let copied: boolean;
+                try {
+                    textarea.select();
+                    copied = document.execCommand('copy');
+                } catch (e) {
+                    // A stand-in that throws rather than returning false (a SecurityError in some engines)
+                    // still leaves the API's refusal as the reason the copy was not made.
+                    throw refusal ?? e;
+                }
+                if (!copied) {
+                    throw refusal ?? new Error('the copy command was rejected');
                 }
             } finally {
                 document.body.removeChild(textarea);

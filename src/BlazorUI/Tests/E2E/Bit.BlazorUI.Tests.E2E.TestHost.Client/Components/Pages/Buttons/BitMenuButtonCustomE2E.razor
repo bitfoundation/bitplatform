@@ -36,10 +36,10 @@
 </E2ESection>
 
 <E2ESection Id="toggle" Title="Toggle">
-    <BitMenuButton Id="mnb-toggle" Split Toggle Text="Bold" Items="_toggle" NameSelectors="_selectors" @bind-IsToggled="_isToggled" OnToggleChange="v => _toggleChanges.Add(v.ToString())" />
+    <BitMenuButton Id="mnb-toggle" Split Toggle Text="Bold" Items="_toggle" NameSelectors="_selectors" @bind-Toggled="_isToggled" OnToggleChange="v => _toggleChanges.Add(v.ToString())" />
     <span id="toggle-value">@_isToggled</span>
     <span id="toggle-changes">@string.Join(",", _toggleChanges)</span>
-    <BitMenuButton Id="mnb-toggle-default" Split Toggle DefaultIsToggled="true" Text="Italic" Items="_toggleDefault" NameSelectors="_selectors" />
+    <BitMenuButton Id="mnb-toggle-default" Split Toggle DefaultToggled="true" Text="Italic" Items="_toggleDefault" NameSelectors="_selectors" />
 </E2ESection>
 
 <E2ESection Id="checkable" Title="Checkable">
@@ -81,15 +81,15 @@
 
 <E2ESection Id="loading" Title="Loading">
     <BitMenuButton Id="mnb-loading" Split Text="Save" IconName="@BitIconName.Save" Items="_loadingItems" NameSelectors="_selectors" AutoLoading LoadingLabel="Saving..."
-                   OnClick="(Cmd? i) => LoadingClick()" @bind-IsLoading="_loadingValue" />
+                   OnClick="(Cmd? i) => LoadingClick()" @bind-Loading="_loadingValue" />
     <span id="loading-clicks">@_loadingClicks</span>
     <span id="loading-value">@_loadingValue</span>
     <button id="btn-release-loading" type="button" @onclick="() => _loadingTcs.TrySetResult()">Release</button>
-    <BitMenuButton Id="mnb-loading-plain" Text="Busy" Items="_loadingPlain" NameSelectors="_selectors" IsLoading LoadingLabel="Working..." />
-    <BitMenuButton Id="mnb-loading-template" Text="Template" Items="_loadingTemplate" NameSelectors="_selectors" IsLoading>
+    <BitMenuButton Id="mnb-loading-plain" Text="Busy" Items="_loadingPlain" NameSelectors="_selectors" Loading LoadingLabel="Working..." />
+    <BitMenuButton Id="mnb-loading-template" Text="Template" Items="_loadingTemplate" NameSelectors="_selectors" Loading>
         <LoadingTemplate><span class="tpl-loading">Please wait</span></LoadingTemplate>
     </BitMenuButton>
-    <BitMenuButton Id="mnb-loading-reclickable" Split Text="Again" Items="_loadingReclick" NameSelectors="_selectors" IsLoading Reclickable OnClick="(Cmd? i) => _reclicks++" />
+    <BitMenuButton Id="mnb-loading-reclickable" Split Text="Again" Items="_loadingReclick" NameSelectors="_selectors" Loading Reclickable OnClick="(Cmd? i) => _reclicks++" />
     <span id="reclicks">@_reclicks</span>
 </E2ESection>
 

@@ -39,7 +39,7 @@ public static class SiteInfo
         "managed memory, source-generated schemas, atomic transactions, an EF Core provider and a write-ahead " +
         "log persisted to OPFS. Every page of this site drives the real engine in your browser.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["index", "transaction", "opfs", "efcore", "wal"];
@@ -95,8 +95,8 @@ public static class DocsCatalog
                 "install setup nuget package quick start OpenAsync AddTable BlazeDbTable namespaces requirements hosting",
                 typeof(GettingStarted)),
             new("/hosting", "Hosting models",
-                "Blazor WebAssembly, a Blazor Web App, Blazor Server, MAUI and the desktop - and the threading model that decides which fits.",
-                "hosting models blazor webassembly web app prerender interactiveauto server asp.net core maui hybrid wpf desktop console threading thread lock BlazeDbFileStorage OpenReadOnly",
+                "Blazor WebAssembly, a Blazor Web App, Blazor Server, MAUI and the desktop, lazy loading the engine on WebAssembly - and the threading model that decides which fits.",
+                "hosting models blazor webassembly web app prerender interactiveauto server asp.net core maui hybrid wpf desktop console threading thread lock BlazeDbFileStorage OpenReadOnly lazy load lazyassemblyloader blazorwebassemblylazyload aot",
                 typeof(Hosting)),
             new("/todos", "Live data",
                 "A working app over the real engine: CRUD, index-backed filters, paging and persisted preferences.",

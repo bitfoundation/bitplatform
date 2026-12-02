@@ -277,6 +277,7 @@ public class BitSearchBoxParamsTests : BunitTestContext
             DebounceTime = 7,
             DisableAnimation = true,
             EnterKeyHint = BitEnterKeyHint.Go,
+            ErrorMessageAriaLabel = "Cascaded error",
             FixedCalloutWidth = true,
             FixedIcon = true,
             FocusShortcut = "Control+K",
@@ -307,6 +308,7 @@ public class BitSearchBoxParamsTests : BunitTestContext
             SelectTextOnFocus = true,
             ShowSearchButton = true,
             ShowSuggestItemsOnFocus = true,
+            ShowValidationMessage = true,
             Size = BitSize.Small,
             SpellCheck = false,
             Styles = new BitSearchBoxClassStyles { Root = "color: red;" },
@@ -342,6 +344,7 @@ public class BitSearchBoxParamsTests : BunitTestContext
         Assert.AreEqual(7, instance.DebounceTime);
         Assert.IsTrue(instance.DisableAnimation);
         Assert.AreEqual(BitEnterKeyHint.Go, instance.EnterKeyHint);
+        Assert.AreEqual("Cascaded error", instance.ErrorMessageAriaLabel);
         Assert.IsTrue(instance.FixedCalloutWidth);
         Assert.IsTrue(instance.FixedIcon);
         Assert.AreEqual("Control+K", instance.FocusShortcut);
@@ -372,6 +375,7 @@ public class BitSearchBoxParamsTests : BunitTestContext
         Assert.IsTrue(instance.SelectTextOnFocus);
         Assert.IsTrue(instance.ShowSearchButton);
         Assert.IsTrue(instance.ShowSuggestItemsOnFocus);
+        Assert.IsTrue(instance.ShowValidationMessage);
         Assert.AreEqual(BitSize.Small, instance.Size);
         Assert.AreEqual((bool?)false, instance.SpellCheck);
         Assert.AreSame(@params.Styles, instance.Styles);

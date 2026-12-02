@@ -89,7 +89,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, items);
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
             parameters.Add(p => p.ItemSuffixTemplate, (BitNavItem item) => builder => builder.AddMarkupContent(0, "<span class='suffix'>s</span>"));
         });
 
@@ -106,7 +106,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Bind(p => p.IsToggled, isToggled, v => isToggled = v);
+            parameters.Bind(p => p.Toggled, isToggled, v => isToggled = v);
         });
 
         var toggleBtn = component.Find(".bit-npn-tbn");
@@ -179,6 +179,52 @@ public class BitNavPanelTests : BunitTestContext
             Assert.IsTrue(component.Find(".bit-npn").ClassList.Contains("bit-npn-cls"));
         });
     }
+
+    [TestMethod]
+    public void BitNavPanelOverlayTapShouldCloseOnItsTouchEnd()
+    {
+        var isOpen = true;
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Items);
+            parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
+        });
+
+        // WebKit (iOS) makes no click of a tap on the overlay, so the tap's touchend closes the panel - and cancels the
+        // click the other engines make of it, which would otherwise land on whatever the closing overlay uncovers.
+        var overlay = component.Find(".bit-npn-ovl");
+        overlay.TouchStart(new TouchEventArgs { Touches = [Touch(100, 200)], ChangedTouches = [Touch(100, 200)] });
+        overlay.TouchEnd(new TouchEventArgs { Touches = [], ChangedTouches = [Touch(103, 198)] });
+
+        component.WaitForAssertion(() => Assert.IsFalse(isOpen));
+        Assert.IsTrue(component.Find(".bit-npn").ClassList.Contains("bit-npn-cls"));
+    }
+
+    [TestMethod,
+        DataRow(1, 160, 200, DisplayName = "a drag"),
+        DataRow(2, 100, 200, DisplayName = "a pinch")]
+    public void BitNavPanelOverlayTouchThatIsNoTapShouldNotClose(int fingers, double endX, double endY)
+    {
+        var isOpen = true;
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Items);
+            parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
+        });
+
+        // A touchend also ends a drag, a scroll attempt or a pinch begun on the overlay, none of which ever made a
+        // click: only a tap - one finger lifted where it came down - closes the panel.
+        var overlay = component.Find(".bit-npn-ovl");
+        overlay.TouchStart(new TouchEventArgs { Touches = [.. Enumerable.Repeat(Touch(100, 200), fingers)], ChangedTouches = [Touch(100, 200)] });
+        overlay.TouchEnd(new TouchEventArgs { Touches = [], ChangedTouches = [Touch(endX, endY)] });
+
+        Assert.IsTrue(isOpen);
+        Assert.IsFalse(component.Find(".bit-npn").ClassList.Contains("bit-npn-cls"));
+    }
+
+    private static TouchPoint Touch(double x, double y) => new() { ClientX = x, ClientY = y };
 
     [TestMethod]
     public void BitNavPanelShouldNotRenderOverlayWhenNoOverlay()
@@ -284,7 +330,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.NoToggle, true);
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
         });
 
         Assert.AreEqual(0, component.FindAll(".bit-npn-tbn").Count);
@@ -300,7 +346,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.NoToggle, true);
-            parameters.Bind(p => p.IsToggled, isToggled, v => isToggled = v);
+            parameters.Bind(p => p.Toggled, isToggled, v => isToggled = v);
         });
 
         await component.InvokeAsync(() => component.Instance.Toggle());
@@ -475,7 +521,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, TreeItems());
             parameters.Add(p => p.SearchDebounceTime, 0);
-            parameters.Add(p => p.EmptyListMessage, "Nothing here!");
+            parameters.Add(p => p.NoResultsText, "Nothing here!");
         });
 
         component.Find(".bit-srb-inp").Change("zzz");
@@ -497,13 +543,13 @@ public class BitNavPanelTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitNavPanelEmptyListTemplateShouldReplaceTheMessage()
+    public void BitNavPanelNoResultsTemplateShouldReplaceTheMessage()
     {
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, TreeItems());
             parameters.Add(p => p.SearchDebounceTime, 0);
-            parameters.Add<RenderFragment>(p => p.EmptyListTemplate, b => b.AddMarkupContent(0, "<div class='empty'>None</div>"));
+            parameters.Add<RenderFragment>(p => p.NoResultsTemplate, b => b.AddMarkupContent(0, "<div class='empty'>None</div>"));
         });
 
         component.Find(".bit-srb-inp").Change("zzz");
@@ -1111,7 +1157,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
         });
 
         Assert.IsTrue(component.Find("nav.bit-nav").ClassList.Contains("bit-nav-ion"));
@@ -1130,7 +1176,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Bind(p => p.IsToggled, isToggled, v => isToggled = v);
+            parameters.Bind(p => p.Toggled, isToggled, v => isToggled = v);
         });
 
         component.FindAll("button").Single(b => b.GetAttribute("aria-label") == "Search").Click();
@@ -1216,7 +1262,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.ExpandOnHover, true);
-            parameters.Bind(p => p.IsToggled, isToggled, v => isToggled = v);
+            parameters.Bind(p => p.Toggled, isToggled, v => isToggled = v);
         });
 
         component.Find(".bit-npn").MouseEnter();
@@ -1271,7 +1317,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
             parameters.Add(p => p.ExpandOnHover, true);
         });
 
@@ -1302,7 +1348,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.ExpandOnHover, true);
-            parameters.Bind(p => p.IsToggled, isToggled, v => isToggled = v);
+            parameters.Bind(p => p.Toggled, isToggled, v => isToggled = v);
         });
 
         // The pointer is over the panel and the focus lands on the button being clicked, both of which
@@ -1329,7 +1375,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
         });
 
         // No handler is attached at all, so the pointer crossing the panel cannot re-render it.
@@ -1418,8 +1464,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             var focused = Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].ToList();
             Assert.AreEqual(1, focused.Count);
-            // Before .NET 10 a re-render drops the reference id from the rendered markup, so the focused
-            // reference is compared against the search box's own input reference instead of the element.
+            // The focused reference is compared against the search box's own input reference.
             var input = component.FindComponent<BitSearchBox>().Instance.InputElement;
             Assert.AreEqual(input.Id, ((ElementReference)focused[0].Arguments[0]!).Id);
         });
@@ -1472,7 +1517,7 @@ public class BitNavPanelTests : BunitTestContext
         component.WaitForAssertion(() =>
         {
             Assert.AreEqual("-1", component.Find(".bit-npn").GetAttribute("tabindex"));
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.captureFocusOrigin"].Count);
+            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
 
             var focused = Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].ToList();
             Assert.AreEqual(1, focused.Count);
@@ -1498,7 +1543,7 @@ public class BitNavPanelTests : BunitTestContext
         component.WaitForAssertion(() =>
         {
             Assert.AreEqual(0, Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count);
-            Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.captureFocusOrigin"].Count);
+            Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
         });
     }
 
@@ -1610,7 +1655,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
             parameters.Add(p => p.SearchIconName, "Zoom");
         });
 
@@ -1621,7 +1666,7 @@ public class BitNavPanelTests : BunitTestContext
         component.Render(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
             parameters.Add(p => p.SearchIcon, BitIconInfo.Fa("solid magnifying-glass"));
         });
 
@@ -1804,7 +1849,7 @@ public class BitNavPanelTests : BunitTestContext
         component.WaitForAssertion(() =>
         {
             Assert.AreEqual(0, component.FindAll(".bit-nav-ict").Count);
-            Assert.AreEqual("Nothing found!", component.Find(".bit-txt").TextContent.Trim());
+            Assert.AreEqual("No results found", component.Find(".bit-txt").TextContent.Trim());
         });
     }
 
@@ -1879,7 +1924,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
             parameters.Add(p => p.ExpandOnHover, true);
         });
 
@@ -2136,14 +2181,14 @@ public class BitNavPanelTests : BunitTestContext
         SetDrawerScreen(component, true);
 
         component.WaitForAssertion(
-            () => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.captureFocusOrigin"].Count));
+            () => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count));
 
         component.Find(".bit-npn-ovl").Click();
 
         component.WaitForAssertion(() =>
         {
             Assert.IsFalse(isOpen);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocusOrigin"].Count);
+            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
         });
     }
 
@@ -2161,7 +2206,7 @@ public class BitNavPanelTests : BunitTestContext
 
         component.WaitForAssertion(() => Assert.AreEqual("dialog", component.Find(".bit-npn").GetAttribute("role")));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.captureFocusOrigin"].Count);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
     }
 
     [TestMethod]
@@ -2187,7 +2232,7 @@ public class BitNavPanelTests : BunitTestContext
             var root = component.Find(".bit-npn");
 
             Assert.AreEqual("-1", root.GetAttribute("tabindex"));
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.captureFocusOrigin"].Count);
+            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
 
             // The drawer itself, not the search box: focusing an input would open the on-screen keyboard.
             var focused = Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].ToList();
@@ -2195,13 +2240,21 @@ public class BitNavPanelTests : BunitTestContext
             Assert.AreNotEqual(component.FindComponent<BitSearchBox>().Instance.InputElement.Id, ((ElementReference)focused[0].Arguments[0]!).Id);
         });
 
+        var panelId = component.Find(".bit-npn").Id;
+
+        // Stored under the panel's id with the panel as its scope: a focus already inside the drawer is no origin.
+        CollectionAssert.AreEqual(new object?[] { panelId, panelId }, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"][^1].Arguments.ToArray());
+
         component.Find(".bit-npn-ovl").Click();
 
         component.WaitForAssertion(() =>
         {
             Assert.IsFalse(isOpen);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocusOrigin"].Count);
+            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
         });
+
+        // Handed back only while the focus is lost - on the body, or still inside the drawer it was taken into.
+        CollectionAssert.AreEqual(new object?[] { panelId, true, panelId }, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"][^1].Arguments.ToArray());
     }
 
     [TestMethod]
@@ -2365,7 +2418,7 @@ public class BitNavPanelTests : BunitTestContext
             parameters.Add(p => p.IconUrl, "/logo.png");
             parameters.Add(p => p.IconNavUrl, "/");
             parameters.Add(p => p.HeaderText, "bit platform");
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
         });
 
         // A link left on screen with nothing visible in it would still be a tab stop of the rail.
@@ -2618,7 +2671,7 @@ public class BitNavPanelTests : BunitTestContext
         Assert.IsTrue(component.Find(".bit-npn-tbn").ClassList.Contains("bit-btn-err"));
         Assert.IsTrue(component.Find(".bit-npn-cbn").ClassList.Contains("bit-btn-err"));
 
-        component.Render(parameters => parameters.Add(p => p.IsToggled, true));
+        component.Render(parameters => parameters.Add(p => p.Toggled, true));
 
         Assert.IsTrue(component.Find(".bit-npn-tsb").ClassList.Contains("bit-btn-err"));
     }
@@ -2711,7 +2764,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
             parameters.Add(p => p.Classes, new BitNavPanelClassStyles { Toggled = "c-toggled", ToggleSearchButton = "c-tsb" });
             parameters.Add(p => p.Styles, new BitNavPanelClassStyles { Toggled = "color:red", ToggleSearchButton = "color:blue" });
         });
@@ -2727,28 +2780,28 @@ public class BitNavPanelTests : BunitTestContext
         StringAssert.Contains(searchButton.GetAttribute("style"), "color:blue");
 
         // The rail is left, and the toggled look with it.
-        component.Render(parameters => parameters.Add(p => p.IsToggled, false));
+        component.Render(parameters => parameters.Add(p => p.Toggled, false));
 
         Assert.IsFalse(component.Find(".bit-npn").ClassList.Contains("c-toggled"));
         Assert.IsFalse((component.Find(".bit-npn").GetAttribute("style") ?? string.Empty).Contains("color:red"));
     }
 
     [TestMethod]
-    public void BitNavPanelShouldApplyItsEmptyListMessageClassesAndStyles()
+    public void BitNavPanelShouldApplyItsNoResultsClassesAndStyles()
     {
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.SearchText, "zzz");
-            parameters.Add(p => p.Classes, new BitNavPanelClassStyles { EmptyListMessage = "c-empty" });
-            parameters.Add(p => p.Styles, new BitNavPanelClassStyles { EmptyListMessage = "color:red" });
+            parameters.Add(p => p.Classes, new BitNavPanelClassStyles { NoResults = "c-empty" });
+            parameters.Add(p => p.Styles, new BitNavPanelClassStyles { NoResults = "color:red" });
         });
 
         component.WaitForAssertion(() =>
         {
             var message = component.Find(".bit-txt");
 
-            Assert.AreEqual("Nothing found!", message.TextContent.Trim());
+            Assert.AreEqual("No results found", message.TextContent.Trim());
             Assert.IsTrue(message.ClassList.Contains("c-empty"));
             StringAssert.Contains(message.GetAttribute("style"), "color:red");
         });
@@ -2761,7 +2814,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.SearchText, "zzz");
-            parameters.Add(p => p.IsToggled, true);
+            parameters.Add(p => p.Toggled, true);
         });
 
         // The rail has no room for either; the search box stays rendered but hidden, so it keeps its state.
@@ -2777,7 +2830,7 @@ public class BitNavPanelTests : BunitTestContext
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
             parameters.Add(p => p.Items, Items);
-            parameters.Bind(p => p.IsToggled, isToggled, v => isToggled = v);
+            parameters.Bind(p => p.Toggled, isToggled, v => isToggled = v);
         });
 
         component.InvokeAsync(() => component.Instance.FocusSearchBox());
@@ -2786,7 +2839,7 @@ public class BitNavPanelTests : BunitTestContext
 
         // The search box only exists once the panel has left the rail, so the focus is moved in the render that
         // brings it back rather than after a guessed delay.
-        component.Render(parameters => parameters.Bind(p => p.IsToggled, isToggled, v => isToggled = v));
+        component.Render(parameters => parameters.Bind(p => p.Toggled, isToggled, v => isToggled = v));
 
         component.WaitForAssertion(() =>
         {
@@ -2804,7 +2857,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.NoSearchBox, true);
-            parameters.Bind(p => p.IsToggled, isToggled, v => isToggled = v);
+            parameters.Bind(p => p.Toggled, isToggled, v => isToggled = v);
         });
 
         await component.InvokeAsync(() => component.Instance.FocusSearchBox());
@@ -2828,7 +2881,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
             Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.captureFocusOrigin"].Count);
+            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
         });
 
         // A drawer disposed while it is open would otherwise leave the page held by a key nothing releases again.
@@ -2836,8 +2889,8 @@ public class BitNavPanelTests : BunitTestContext
 
         Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
         Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Count);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusOrigin"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocusOrigin"].Count);
+        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.forgetFocus"].Count);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
     }
 
     [TestMethod]
@@ -2853,7 +2906,7 @@ public class BitNavPanelTests : BunitTestContext
         // Only what was taken is handed back.
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusOrigin"].Count);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forgetFocus"].Count);
     }
 
     [TestMethod]
@@ -2920,7 +2973,7 @@ public class BitNavPanelTests : BunitTestContext
 
         Assert.AreEqual("Collapse the navigation panel", component.Find(".bit-npn-tbn").GetAttribute("aria-label"));
 
-        component.Render(parameters => parameters.Add(p => p.IsToggled, true));
+        component.Render(parameters => parameters.Add(p => p.Toggled, true));
 
         Assert.AreEqual("Expand the navigation panel", component.Find(".bit-npn-tbn").GetAttribute("aria-label"));
     }

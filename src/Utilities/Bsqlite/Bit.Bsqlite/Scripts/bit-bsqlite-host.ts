@@ -84,7 +84,15 @@ interface WorkerResponse {
 /** Starts a worker for one database. */
 export async function open({ databaseName, requiredBuild, vfs, limits, foreignKeys, onOpenSql, extensions, workerUrl }: OpenOptions): Promise<SqliteHost> {
     const host = createHost(workerUrl);
-    await host.send({ kind: 'open', databaseName, requiredBuild, vfs, limits, foreignKeys, onOpenSql, extensions });
+    try {
+        await host.send({ kind: 'open', databaseName, requiredBuild, vfs, limits, foreignKeys, onOpenSql, extensions });
+    } catch (error) {
+        // Nobody else holds the host yet: left alone, its worker, engine heap and change channel would
+        // live as long as the page.
+        host.dispose();
+        throw error;
+    }
+
     return host;
 }
 
@@ -97,6 +105,60 @@ export async function open({ databaseName, requiredBuild, vfs, limits, foreignKe
  */
 export function createHost(workerUrl?: string | null): SqliteHost {
     return new SqliteHost(workerUrl ?? DEFAULT_WORKER_URL);
+}
+
+// Locks taken with acquireOpenLock, by the id the caller chose.
+const openLocks = new Map<number, HeldLock>();
+
+/**
+ * Waits for the Web Lock `name` and holds it until `releaseOpenLock(id)` or until the tab goes away - with no
+ * worker, unlike `SqliteHost.acquireLock`, since it is taken before a database is opened: it keeps two tabs
+ * from resolving, migrating and opening one database at the same time, where both would copy it to the new
+ * backend and one tab's import could land over the other's.
+ */
+export function acquireOpenLock(name: string, id: number): Promise<void> {
+    const locks = globalThis.navigator?.locks;
+    if (!locks) {
+        // The VFSes coordinate tabs through the same API, so without it there is nothing to coordinate with.
+        return Promise.resolve();
+    }
+
+    const held: HeldLock = { abort: new AbortController(), release: null };
+    openLocks.set(id, held);
+
+    return new Promise<void>((granted, failed) => {
+        locks.request(name, { signal: held.abort.signal }, () => new Promise<void>(release => {
+            if (openLocks.get(id) !== held) {
+                // Released while still queued, and granted before the abort landed.
+                release();
+                return;
+            }
+
+            held.release = release;
+            granted();
+        })).catch(error => {
+            if (openLocks.get(id) === held) {
+                openLocks.delete(id);
+            }
+
+            failed(error);
+        });
+    });
+}
+
+/** Releases a lock taken with `acquireOpenLock`, or withdraws a request still waiting for one. */
+export function releaseOpenLock(id: number): void {
+    const held = openLocks.get(id);
+    if (!held) {
+        return;
+    }
+
+    openLocks.delete(id);
+    if (held.release) {
+        held.release();
+    } else {
+        held.abort.abort();
+    }
 }
 
 /**
@@ -147,6 +209,10 @@ export class SqliteHost {
         this.#worker.addEventListener('error', (event: ErrorEvent) => {
             this.#fatal = new Error(`The SQLite worker failed: ${event.message ?? 'unknown error'}`);
             this.#failAll(this.#fatal);
+
+            // Whatever is left of it - a VFS that registered, an OPFS file it opened - is released now
+            // rather than when the host is disposed, which may be never for a host that failed to open.
+            this.#worker.terminate();
         });
 
         // A reply that cannot be deserialized never reaches #settle, so its request would wait for an
@@ -229,7 +295,13 @@ export class SqliteHost {
 
         return new Promise((resolve, reject) => {
             this.#pending.set(id, { resolve, reject });
-            this.#worker.postMessage({ ...resolveModuleUrls(request), id }, transfer ?? []);
+            try {
+                this.#worker.postMessage({ ...resolveModuleUrls(request), id }, transfer ?? []);
+            } catch (error) {
+                // A value structured cloning refuses never left: nothing will answer for it.
+                this.#pending.delete(id);
+                reject(error);
+            }
         });
     }
 

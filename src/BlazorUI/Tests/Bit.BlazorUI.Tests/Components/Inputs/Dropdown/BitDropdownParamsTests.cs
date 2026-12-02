@@ -163,6 +163,7 @@ public class BitDropdownParamsTests : BunitTestContext
             DynamicItemTextFormat = "Neu: {0}",
             DynamicValueGenerator = generate,
             EmptyText = "Leer",
+            ErrorMessageAriaLabel = "Ungültige Auswahl",
             ExistsSelectedItemFunction = exists,
             FindItemFunction = find,
             HideSelectedItems = true,
@@ -203,6 +204,7 @@ public class BitDropdownParamsTests : BunitTestContext
             SelectedItemsTextFormat = "{0} gewählt",
             SelectTextOnFocus = true,
             ShowSelectAll = true,
+            ShowValidationMessage = true,
             StickyHeaders = true,
             ThrottleTime = 50,
             TokenSeparators = separators,
@@ -245,6 +247,7 @@ public class BitDropdownParamsTests : BunitTestContext
         Assert.AreEqual("Neu: {0}", instance.DynamicItemTextFormat);
         Assert.AreEqual((Func<BitDropdownItem<string>?, string>)generate, instance.DynamicValueGenerator);
         Assert.AreEqual("Leer", instance.EmptyText);
+        Assert.AreEqual("Ungültige Auswahl", instance.ErrorMessageAriaLabel);
         Assert.AreEqual((Func<ICollection<BitDropdownItem<string>>, string, bool>)exists, instance.ExistsSelectedItemFunction);
         Assert.AreEqual((Func<ICollection<BitDropdownItem<string>>, string, BitDropdownItem<string>?>)find, instance.FindItemFunction);
         Assert.IsTrue(instance.HideSelectedItems);
@@ -285,6 +288,7 @@ public class BitDropdownParamsTests : BunitTestContext
         Assert.AreEqual("{0} gewählt", instance.SelectedItemsTextFormat);
         Assert.IsTrue(instance.SelectTextOnFocus);
         Assert.IsTrue(instance.ShowSelectAll);
+        Assert.IsTrue(instance.ShowValidationMessage);
         Assert.IsTrue(instance.StickyHeaders);
         Assert.AreEqual(50, instance.ThrottleTime);
         Assert.AreSame(separators, instance.TokenSeparators);

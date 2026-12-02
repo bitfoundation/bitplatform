@@ -16,6 +16,7 @@ namespace Bit.BlazorUI.Tests.E2E.Surfaces;
 /// RTL explicit and inherited, Visibility, HtmlAttributes, prerendering, re-rendering and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitSplitterE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/splitter";
@@ -174,6 +175,8 @@ public class BitSplitterE2ETests : E2ETestBase
         await Gutter(root).FocusAsync();
         await Page.Keyboard.PressAsync("ArrowDown");
         await PollAsync(() => HeightAsync(First(root)), h => Math.Abs(h - 205) < 1, "ArrowDown");
+        // Pressed without waiting for the first to land: while the end of a key move is unanswered, the next press steps
+        // from where the last one put the gutter, not from a size an older render may still put back on the panels.
         await Page.Keyboard.PressAsync("ArrowUp");
         await Page.Keyboard.PressAsync("ArrowUp");
         await PollAsync(() => HeightAsync(First(root)), h => Math.Abs(h - 185) < 1, "ArrowUp");
@@ -570,8 +573,7 @@ public class BitSplitterE2ETests : E2ETestBase
         await PollAsync(() => Page.EvaluateAsync<bool>("() => Object.keys(sessionStorage).some(k => k.includes('e2e-spl-session'))"), stored => stored, "nothing was stored for the session");
         Assert.IsFalse(await Page.EvaluateAsync<bool>("() => Object.keys(localStorage).some(k => k.includes('e2e-spl-session'))"), "The session splitter wrote to local storage.");
 
-        await Page.ReloadAsync();
-        await WaitForStatusAsync("Ready");
+        await ReloadAsync();
         await PollAsync(() => WidthAsync(First("spl-persist")), w => Math.Abs(w - 250) < 1.5, "the position was not restored");
         await PollAsync(() => WidthAsync(First("spl-session")), w => Math.Abs(w - 200) < 1.5, "the session position was not restored");
 
@@ -579,8 +581,7 @@ public class BitSplitterE2ETests : E2ETestBase
         await Page.Keyboard.PressAsync("Enter");
         await PollAsync(() => WidthAsync(First("spl-persist")), w => Math.Abs(w - 8) < 1, "folded");
 
-        await Page.ReloadAsync();
-        await WaitForStatusAsync("Ready");
+        await ReloadAsync();
         await Expect(El("spl-persist")).ToHaveClassAsync(HasClass("bit-spl-col"));
         await PollAsync(() => WidthAsync(First("spl-persist")), w => Math.Abs(w - 8) < 1, "the fold was not restored");
         await Expect(El("persist-reason")).ToHaveTextAsync("Restore");

@@ -1,7 +1,4 @@
 ﻿using System.Text.Json.Nodes;
-using Bit.Bsqlite.Data;
-using Bit.Bsqlite.Interop;
-using Bit.Bsqlite.Storage;
 using Microsoft.JSInterop;
 
 namespace Bit.Bsqlite.Interop.Tests;
@@ -17,6 +14,25 @@ public sealed class WorkerSqliteTransportTests
     public TestContext TestContext { get; set; } = null!;
 
     private CancellationToken Ct => TestContext.CancellationToken;
+
+    /// <summary>
+    /// The browser VFSes read a name as a URL path: 'a#1.db' and its journal were both the file 'a', and the
+    /// first transaction wrote the journal over the database. Refused before anything reaches the worker.
+    /// </summary>
+    [TestMethod]
+    [DataRow("tenant#1.db")]
+    [DataRow("tenant?1.db")]
+    [DataRow("tenant%201.db")]
+    public async Task Open_RefusesANameTheBrowserBackendsCannotKeep(string databaseName)
+    {
+        var js = new ScriptedJsRuntime();
+        await using var transport = new BsqliteWorkerTransport(js, DefaultOptions());
+
+        var error = await Assert.ThrowsExactlyAsync<ArgumentException>(() => transport.OpenAsync(databaseName, Ct));
+
+        Assert.AreEqual("databaseName", error.ParamName);
+        Assert.IsEmpty(js.Calls);
+    }
 
     [TestMethod]
     public async Task Open_ImportsTheHostModule_ThenCreatesAHost_ThenCallsOpen_ThenSubscribes()
@@ -275,6 +291,41 @@ public sealed class WorkerSqliteTransportTests
 
         Assert.IsTrue(js.HostDisposed);
         await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => transport.OpenAsync("app.db", Ct));
+    }
+
+    /// <summary>
+    /// Terminating the worker fails every request still in flight, and the work unwinding from those
+    /// failures - EF's first-use step letting go of the lock it holds, say - runs while the transport is
+    /// still tearing down. The release must not throw: from a lock's dispose, it would replace the
+    /// failure being unwound with one that explains nothing.
+    /// </summary>
+    [TestMethod]
+    public async Task ReleasingALock_WhileTheTransportIsBeingDisposed_DoesNotThrow()
+    {
+        var js = new ScriptedJsRuntime();
+        js.EnqueueEnvelope("""{ "ok": true, "result": { "build": "synchronous" } }""");
+
+        var transport = new BsqliteWorkerTransport(js, DefaultOptions());
+        await transport.OpenAsync("app.db", Ct);
+        var held = await transport.AcquireLockAsync("ef-first-use", Ct);
+
+        Exception? releaseFailure = null;
+        js.Host.Disposing = async () =>
+        {
+            try
+            {
+                await held.DisposeAsync();
+            }
+            catch (Exception exception)
+            {
+                releaseFailure = exception;
+            }
+        };
+
+        await transport.DisposeAsync();
+
+        Assert.IsTrue(js.Host.Disposed);
+        Assert.IsNull(releaseFailure, releaseFailure?.ToString());
     }
 
     private static BsqliteWorkerTransportOptions DefaultOptions() => new()

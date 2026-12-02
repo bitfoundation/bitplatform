@@ -4,6 +4,9 @@ namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Inputs.NumberField;
 
 public partial class BitNumberFieldDemo
 {
+    /// <summary>The topic the address names (/components/numberfield/{Topic}); null for the overview.</summary>
+    [Parameter] public string? Topic { get; set; }
+
     private readonly List<ComponentParameter> componentParameters =
     [
         new()
@@ -79,6 +82,38 @@ public partial class BitNumberFieldDemo
         },
         new()
         {
+            Name = "ClearButtonAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "Accessible label text for the clear button (for screen reader users), useful for localization. Unset or blank, the button is named BitStrings.Current.ClearValue (\"Clear value\" by default), whatever a ClearButtonTemplate shows in it.",
+        },
+        new()
+        {
+            Name = "ClearButtonIcon",
+            Type = "BitIconInfo?",
+            DefaultValue = "null",
+            Description = "Gets or sets the icon to display on the clear button using custom CSS classes for external icon libraries. Takes precedence over ClearButtonIconName when both are set.",
+            LinkType = LinkType.Link,
+            Href = "#bit-icon-info",
+        },
+        new()
+        {
+            Name = "ClearButtonIconName",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "Gets or sets the name of the icon for the clear button from the built-in Fluent UI icons. For external icon libraries, use ClearButtonIcon instead. Unset, the button shows Cancel.",
+            LinkType = LinkType.Link,
+            Href = "https://blazorui.bitplatform.dev/iconography",
+        },
+        new()
+        {
+            Name = "ClearButtonTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "A custom template rendered inside the clear button in place of its icon. The button itself - its accessible name, its click and Escape handling - stays the same. That name is ClearButtonAriaLabel, not the template: a template showing words (a visible \"Reset\") needs ClearButtonAriaLabel to contain them, or a voice-control user saying what they see finds no button.",
+        },
+        new()
+        {
             Name = "ContinuousSpinDelay",
             Type = "int",
             DefaultValue = "400",
@@ -103,7 +138,7 @@ public partial class BitNumberFieldDemo
             Name = "DecrementAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "Accessible label text for the decrement button (for screen reader users).",
+            Description = "Accessible label text for the decrement button (for screen reader users), useful for localization. Unset or blank, the button is named BitStrings.Current.DecreaseValue (\"Decrease value\" by default).",
         },
         new()
         {
@@ -119,7 +154,7 @@ public partial class BitNumberFieldDemo
             Name = "DecrementIconName",
             Type = "string?",
             DefaultValue = "null",
-            Description = "Gets or sets the name of the icon for the decrement button from the built-in Fluent UI icons. For external icon libraries, use DecrementIcon instead.",
+            Description = "Gets or sets the name of the icon for the decrement button from the built-in Fluent UI icons. For external icon libraries, use DecrementIcon instead. Unset, the button shows ChevronDownSmall.",
             LinkType = LinkType.Link,
             Href = "https://blazorui.bitplatform.dev/iconography",
         },
@@ -167,10 +202,17 @@ public partial class BitNumberFieldDemo
         },
         new()
         {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection that has no text of its own: an ErrorMessageTemplate, which is free to render anything at all, or the forced Invalid state. It is announced through the live region the moment the rejection shows up - in place of the default \"Invalid input\" for a template, and only when it is set for the forced state - and the input references it through aria-describedby, so the same reason is read out on every later focus too. A plain ErrorMessage is its own text and never uses it. Give it the reason the template shows, in the language of the page: a template switching to another reason is only announced again when this text switches along with it. Cascaded through BitParams it reaches every number field under it, so set it there only as a generic replacement for \"Invalid input\".",
+        },
+        new()
+        {
             Name = "ErrorMessageTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "A custom template rendered in place of the ErrorMessage, marking the field invalid and referenced by the input through its aria-describedby attribute just the same.",
+            Description = "A custom template rendered in place of the ErrorMessage, marking the field invalid and referenced by the input through its aria-describedby attribute just the same. It replaces the message for a screen reader as well: a template is free to render anything at all, so the live region announces ErrorMessageAriaLabel for it, or a bare \"Invalid input\" when that is not set.",
         },
         new()
         {
@@ -188,19 +230,19 @@ public partial class BitNumberFieldDemo
         },
         new()
         {
-            Name = "IconAriaLabel",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "The aria label of the icon for the benefit of screen readers.",
-        },
-        new()
-        {
             Name = "Icon",
             Type = "BitIconInfo?",
             DefaultValue = "null",
             Description = "Gets or sets the icon to display alongside the number field using custom CSS classes for external icon libraries. Takes precedence over IconName when both are set.",
             LinkType = LinkType.Link,
             Href = "#bit-icon-info",
+        },
+        new()
+        {
+            Name = "IconAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The aria label of the icon for the benefit of screen readers.",
         },
         new()
         {
@@ -216,7 +258,7 @@ public partial class BitNumberFieldDemo
             Name = "IncrementAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "Accessible label text for the increment button (for screen reader users).",
+            Description = "Accessible label text for the increment button (for screen reader users), useful for localization. Unset or blank, the button is named BitStrings.Current.IncreaseValue (\"Increase value\" by default).",
         },
         new()
         {
@@ -232,7 +274,7 @@ public partial class BitNumberFieldDemo
             Name = "IncrementIconName",
             Type = "string?",
             DefaultValue = "null",
-            Description = "Gets or sets the name of the icon for the increment button from the built-in Fluent UI icons. For external icon libraries, use IncrementIcon instead.",
+            Description = "Gets or sets the name of the icon for the increment button from the built-in Fluent UI icons. For external icon libraries, use IncrementIcon instead. Unset, the button shows ChevronDownSmall turned upside down.",
             LinkType = LinkType.Link,
             Href = "https://blazorui.bitplatform.dev/iconography",
         },
@@ -254,10 +296,17 @@ public partial class BitNumberFieldDemo
         },
         new()
         {
+            Name = "InputReadOnly",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Makes only the text input part read-only, preventing typing, while the value can still be changed using the increment/decrement buttons, the arrow keys and the mouse wheel (unlike ReadOnly, which blocks all of them).",
+        },
+        new()
+        {
             Name = "Invalid",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Marks the field as invalid without a message of its own, for a rejection that is already explained elsewhere (a summary at the top of the form, a message beside a group of fields). It paints the field and renders aria-invalid exactly as a failing validation does.",
+            Description = "Marks the field as invalid without a message of its own, for a rejection that is already explained elsewhere (a summary at the top of the form, a message beside a group of fields). It paints the field and renders aria-invalid exactly as a failing validation does, and says nothing more to a screen reader unless ErrorMessageAriaLabel gives it a reason to announce.",
         },
         new()
         {
@@ -268,10 +317,10 @@ public partial class BitNumberFieldDemo
         },
         new()
         {
-            Name = "IsInputReadOnly",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "Makes only the text input part read-only, preventing typing, while the value can still be changed using the increment/decrement buttons, the arrow keys and the mouse wheel (unlike ReadOnly, which blocks all of them).",
+            Name = "Label",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "Descriptive label for the number field, rendered next to it (per LabelPlacement) and read by screen readers.",
         },
         new()
         {
@@ -284,24 +333,10 @@ public partial class BitNumberFieldDemo
         },
         new()
         {
-            Name = "Label",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "Descriptive label for the number field, rendered next to it (per LabelPlacement) and read by screen readers.",
-        },
-        new()
-        {
             Name = "LabelTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
             Description = "Shows the custom Label for number field. If you don't call default label, ensure that you give your custom label an id and that you set the input's aria-labelledby prop to that id.",
-        },
-        new()
-        {
-            Name = "Min",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "The minimum value of the number field. Values below it get clamped to it, both when typed and when spinning. It is a string to support any numeric type of the field; an unparsable value falls back to the type's MinValue.",
         },
         new()
         {
@@ -315,7 +350,7 @@ public partial class BitNumberFieldDemo
             Name = "LoadingAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "What a screen reader announces while Loading is on, in place of the default \"Loading\". It is announced whichever indicator is drawn, so a LoadingTemplate drawing a bare spinner of its own still tells an assistive technology that something is running.",
+            Description = "What a screen reader announces while Loading is on, useful for localization. Unset or blank, it is BitStrings.Current.Loading (\"Loading\" by default). It is announced whichever indicator is drawn, and along with any error message shown at the time, so a LoadingTemplate drawing a bare spinner of its own, or a rejected value being checked again, still tells an assistive technology that something is running.",
         },
         new()
         {
@@ -330,6 +365,13 @@ public partial class BitNumberFieldDemo
             Type = "string?",
             DefaultValue = "null",
             Description = "The maximum value of the number field. Values above it get clamped to it, both when typed and when spinning. It is a string to support any numeric type of the field; an unparsable value falls back to the type's MaxValue.",
+        },
+        new()
+        {
+            Name = "Min",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The minimum value of the number field. Values below it get clamped to it, both when typed and when spinning. It is a string to support any numeric type of the field; an unparsable value falls back to the type's MinValue.",
         },
         new()
         {
@@ -363,17 +405,17 @@ public partial class BitNumberFieldDemo
         },
         new()
         {
-            Name = "NoSelectOnFocus",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "Disables the automatic select-all of the input's text when the field receives focus.",
-        },
-        new()
-        {
             Name = "NormalizeDigits",
             Type = "bool",
             DefaultValue = "false",
             Description = "Normalizes non-Latin (e.g. Persian \"۱۲۳\" or Arabic \"١٢٣\") decimal digits to their Latin (0-9) equivalents before parsing. This is culture-agnostic and works for any Unicode decimal digit system.",
+        },
+        new()
+        {
+            Name = "NoSelectOnFocus",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Disables the automatic select-all of the input's text when the field receives focus.",
         },
         new()
         {
@@ -477,7 +519,7 @@ public partial class BitNumberFieldDemo
         {
             Name = "ParsingErrorMessage",
             Type = "string",
-            DefaultValue="The {0} field is not valid.",
+            DefaultValue = "\"The {0} field is not valid.\"",
             Description = "The message format used for invalid values entered in the input.",
         },
         new()
@@ -510,42 +552,17 @@ public partial class BitNumberFieldDemo
         },
         new()
         {
-            Name = "ClearButtonIcon",
-            Type = "BitIconInfo?",
-            DefaultValue = "null",
-            Description = "Gets or sets the icon to display on the clear button using custom CSS classes for external icon libraries. Takes precedence over ClearButtonIconName when both are set.",
-            LinkType = LinkType.Link,
-            Href = "#bit-icon-info",
-        },
-        new()
-        {
-            Name = "ClearButtonIconName",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "Gets or sets the name of the icon for the clear button from the built-in Fluent UI icons. For external icon libraries, use ClearButtonIcon instead.",
-            LinkType = LinkType.Link,
-            Href = "https://blazorui.bitplatform.dev/iconography",
-        },
-        new()
-        {
-            Name = "ClearButtonAriaLabel",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "Accessible label text for the clear button (for screen reader users), useful for localization.",
-        },
-        new()
-        {
-            Name = "ClearButtonTemplate",
-            Type = "RenderFragment?",
-            DefaultValue = "null",
-            Description = "A custom template rendered inside the clear button in place of its icon. The button itself - its accessible name, its click and Escape handling - stays the same.",
-        },
-        new()
-        {
             Name = "ShowClearButton",
             Type = "bool",
             DefaultValue = "false",
             Description = "Whether to show the clear button whenever the field is showing something, resetting the value to null with a single click (most useful with nullable value types). \"Showing something\" covers a string the user typed that failed to parse as well as a real value, so the button is also there to wipe an entry that has to be corrected. It is not rendered while the field is read-only or empty. It stays out of the tab order (like the increment/decrement buttons), the Escape key being the keyboard equivalent of clicking it - a press that is the field's alone, so a Dialog, a Modal, a Panel or an Overlay around it closes on the next one.",
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field - those of its data annotations, or the ParsingErrorMessage of a text that is not a number - under the number field, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside it. The input (the group of the buttons, with HideInput) references them through aria-describedby, so they are read out when it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
         },
         new()
         {

@@ -5,7 +5,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// The parameters for <see cref="BitActionButton"/> component.
 /// </summary>
-public class BitActionButtonParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitActionButtonParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitActionButton"/> cascading parameters within <see cref="BitParams"/>.
@@ -151,7 +151,7 @@ public class BitActionButtonParams : BitComponentBaseParams, IBitComponentParams
     /// <summary>
     /// Determines whether the action button is in loading mode or not.
     /// </summary>
-    public bool? IsLoading { get; set; }
+    public bool? Loading { get; set; }
 
     /// <summary>
     /// The delay in milliseconds before the loading indicator appears after entering the loading state.
@@ -331,9 +331,9 @@ public class BitActionButtonParams : BitComponentBaseParams, IBitComponentParams
             bitActionButton.TakeFromCascade(nameof(IconUrl), IconUrl, static a => a.IconUrl, static (a, v) => a.IconUrl = v);
         }
 
-        if (IsLoading.HasValue)
+        if (Loading.HasValue)
         {
-            bitActionButton.TakeFromCascade(nameof(IsLoading), IsLoading.Value, static a => a.IsLoading, static (a, v) => a.IsLoading = v);
+            bitActionButton.TakeFromCascade(nameof(Loading), Loading.Value, static a => a.Loading, static (a, v) => a.Loading = v);
         }
 
         if (LoadingDelay.HasValue)

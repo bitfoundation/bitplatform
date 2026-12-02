@@ -10,16 +10,19 @@ public partial class _BitMenuButtonOptionDemo
     private bool oneWayIsOpen;
     private bool twoWayIsOpen;
 
-    private bool optionIsToggled;
+    private bool optionToggled;
     private bool optionToggledValue;
 
     private BitMenuButtonOption optionA = default!;
     private BitMenuButtonOption optionB = default!;
     private BitMenuButtonOption optionC = default!;
 
-    private bool optionIsLoading;
+    private bool optionLoading;
 
     private string? submenuClickedOption;
+
+    private string? contextClickedOption;
+    private BitMenuButton<BitMenuButtonOption> contextMenuButton = default!;
 
     private readonly BitMenuButtonParams[] menuButtonParams =
     [

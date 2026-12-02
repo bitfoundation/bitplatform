@@ -5,7 +5,7 @@ public partial class _BitMenuButtonItemDemo
     private string? eventsChangedItem;
     private string? eventsClickedItem;
 
-    private bool itemIsToggled;
+    private bool itemToggled;
     private bool itemToggledValue;
 
     private BitMenuButtonItem twoWaySelectedItem = default!;
@@ -13,9 +13,12 @@ public partial class _BitMenuButtonItemDemo
     private bool oneWayIsOpen;
     private bool twoWayIsOpen;
 
-    private bool itemIsLoading;
+    private bool itemLoading;
 
     private string? submenuClickedItem;
+
+    private string? contextClickedItem;
+    private BitMenuButton<BitMenuButtonItem> contextMenuButton = default!;
 
     private readonly BitMenuButtonParams[] menuButtonParams =
     [
@@ -183,6 +186,51 @@ public partial class _BitMenuButtonItemDemo
 
     private static List<BitMenuButtonItem> dropDirectionItems =
         Enumerable.Range(1, 8).Select(i => new BitMenuButtonItem { Text = $"Item {i}", Key = i.ToString() }).ToList();
+
+    private static List<BitMenuButtonItem> responsiveItems =
+    [
+        new() { Text = "Copy link", Key = "copy", IconName = BitIconName.Link },
+        new() { Text = "Email", Key = "email", IconName = BitIconName.Mail },
+        new() { Text = "Download", Key = "download", IconName = BitIconName.Download },
+        new() { IsSeparator = true },
+        new() { Text = "Report", Key = "report", IconName = BitIconName.Flag }
+    ];
+
+    private static List<BitMenuButtonItem> contextItems =
+    [
+        new() { Text = "Cut", Key = "cut", IconName = BitIconName.Cut },
+        new() { Text = "Copy", Key = "copy", IconName = BitIconName.Copy },
+        new() { Text = "Paste", Key = "paste", IconName = BitIconName.Paste },
+        new() { IsSeparator = true },
+        new() { Text = "Delete", Key = "delete", IconName = BitIconName.Delete }
+    ];
+
+    private static List<BitMenuButtonItem> navigationItems =
+    [
+        new()
+        {
+            Text = "MenuButton", Key = "menubutton", IconName = BitIconName.ContextMenu,
+            Description = "A button that opens a menu of actions or links",
+            Href = "/components/menubutton", Match = BitNavMatch.Exact
+        },
+        new()
+        {
+            Text = "DropMenu", Key = "dropmenu", IconName = BitIconName.Dropdown,
+            Description = "A button that opens any content",
+            Href = "/components/dropmenu", Match = BitNavMatch.Exact
+        },
+        new()
+        {
+            Text = "Navs", Key = "navs", IconName = BitIconName.Nav2DMapView,
+            Description = "The ways around an app",
+            ChildItems =
+            [
+                new() { Text = "Nav", Key = "nav", Description = "A tree of links", Href = "/components/nav", Match = BitNavMatch.Exact },
+                new() { Text = "NavBar", Key = "navbar", Description = "A bar of links", Href = "/components/navbar", Match = BitNavMatch.Exact },
+                new() { Text = "Breadcrumb", Key = "breadcrumb", Description = "The path to the current page", Href = "/components/breadcrumb", Match = BitNavMatch.Exact }
+            ]
+        }
+    ];
 
     private static List<BitMenuButtonItem> rtlItemsIcon =
     [

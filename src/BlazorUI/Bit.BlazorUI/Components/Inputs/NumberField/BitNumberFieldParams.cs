@@ -14,7 +14,7 @@ namespace Bit.BlazorUI;
 /// stays on the markup of that field. The field is generic over its value type while one params object reaches a
 /// field of any of them, so the two are declared here rather than inherited from that class.
 /// </remarks>
-public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitNumberField{TValue}"/> cascading parameters within <see cref="BitParams"/>.
@@ -82,6 +82,7 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
 
     /// <summary>
     /// Accessible label text for the clear button (for screen reader users), useful for localization.
+    /// Unset or blank, the button is named <see cref="BitStrings.ClearValue"/> ("Clear value" by default).
     /// </summary>
     public string? ClearButtonAriaLabel { get; set; }
 
@@ -91,7 +92,7 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
     public BitIconInfo? ClearButtonIcon { get; set; }
 
     /// <summary>
-    /// The name of the icon for the clear button from the built-in Fluent UI icons.
+    /// The name of the icon for the clear button from the built-in Fluent UI icons. Unset, the button shows Cancel.
     /// </summary>
     public string? ClearButtonIconName { get; set; }
 
@@ -114,7 +115,8 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
     public CultureInfo? Culture { get; set; }
 
     /// <summary>
-    /// Accessible label text for the decrement button (for screen reader users).
+    /// Accessible label text for the decrement button (for screen reader users), useful for localization.
+    /// Unset or blank, the button is named <see cref="BitStrings.DecreaseValue"/> ("Decrease value" by default).
     /// </summary>
     public string? DecrementAriaLabel { get; set; }
 
@@ -124,7 +126,7 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
     public BitIconInfo? DecrementIcon { get; set; }
 
     /// <summary>
-    /// The name of the icon for the decrement button from the built-in Fluent UI icons.
+    /// The name of the icon for the decrement button from the built-in Fluent UI icons. Unset, the button shows ChevronDownSmall.
     /// </summary>
     public string? DecrementIconName { get; set; }
 
@@ -148,6 +150,17 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
     /// The action label of the enter key on a virtual keyboard (enterkeyhint), e.g. "done", "next" or "go".
     /// </summary>
     public string? EnterKeyHint { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every number field the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// fields announce it too. A reason that fits one field alone belongs on that field.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
 
     /// <summary>
     /// Stretches the number field to the full width of its container.
@@ -176,7 +189,8 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
     public string? IconName { get; set; }
 
     /// <summary>
-    /// Accessible label text for the increment button (for screen reader users).
+    /// Accessible label text for the increment button (for screen reader users), useful for localization.
+    /// Unset or blank, the button is named <see cref="BitStrings.IncreaseValue"/> ("Increase value" by default).
     /// </summary>
     public string? IncrementAriaLabel { get; set; }
 
@@ -186,7 +200,8 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
     public BitIconInfo? IncrementIcon { get; set; }
 
     /// <summary>
-    /// The name of the icon for the increment button from the built-in Fluent UI icons.
+    /// The name of the icon for the increment button from the built-in Fluent UI icons. Unset, the button shows
+    /// ChevronDownSmall turned upside down.
     /// </summary>
     public string? IncrementIconName { get; set; }
 
@@ -201,15 +216,15 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
     public BitInputMode? InputMode { get; set; }
 
     /// <summary>
-    /// Reverses the direction of the value change when the user spins the value using the mouse wheel.
-    /// </summary>
-    public bool? InvertMouseWheel { get; set; }
-
-    /// <summary>
     /// Makes only the text input part read-only, preventing typing, while the value can still be
     /// changed using the increment/decrement buttons, the arrow keys and the mouse wheel.
     /// </summary>
-    public bool? IsInputReadOnly { get; set; }
+    public bool? InputReadOnly { get; set; }
+
+    /// <summary>
+    /// Reverses the direction of the value change when the user spins the value using the mouse wheel.
+    /// </summary>
+    public bool? InvertMouseWheel { get; set; }
 
     /// <summary>
     /// The position of the label in regards to the field (Top by default).
@@ -217,8 +232,8 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
     public BitPlacement? LabelPlacement { get; set; }
 
     /// <summary>
-    /// What a screen reader announces while the field shows its busy indicator, in place of the
-    /// default "Loading".
+    /// What a screen reader announces while the field shows its busy indicator, useful for localization.
+    /// Unset or blank, it is <see cref="BitStrings.Loading"/> ("Loading" by default).
     /// </summary>
     public string? LoadingAriaLabel { get; set; }
 
@@ -310,6 +325,12 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
     /// Whether to show the clear button whenever the field is showing something.
     /// </summary>
     public bool? ShowClearButton { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the number field, where its
+    /// ErrorMessage goes, so the fields of an <c>EditForm</c> need no <c>ValidationMessage</c> component beside them.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Sets the preset size (Small, Medium, Large) of the number field.
@@ -474,6 +495,11 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
             bitNumberField.TakeFromCascade(nameof(EnterKeyHint), EnterKeyHint, static n => n.EnterKeyHint, static (n, v) => n.EnterKeyHint = v);
         }
 
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitNumberField.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static n => n.ErrorMessageAriaLabel, static (n, v) => n.ErrorMessageAriaLabel = v);
+        }
+
         if (FullWidth.HasValue)
         {
             bitNumberField.TakeFromCascade(nameof(FullWidth), FullWidth.Value, static n => n.FullWidth, static (n, v) => n.FullWidth = v);
@@ -526,14 +552,14 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
             bitNumberField.TakeFromCascade(nameof(InputMode), InputMode.Value, static n => n.InputMode, static (n, v) => n.InputMode = v);
         }
 
+        if (InputReadOnly.HasValue)
+        {
+            bitNumberField.TakeFromCascade(nameof(InputReadOnly), InputReadOnly.Value, static n => n.InputReadOnly, static (n, v) => n.InputReadOnly = v);
+        }
+
         if (InvertMouseWheel.HasValue)
         {
             bitNumberField.TakeFromCascade(nameof(InvertMouseWheel), InvertMouseWheel.Value, static n => n.InvertMouseWheel, static (n, v) => n.InvertMouseWheel = v);
-        }
-
-        if (IsInputReadOnly.HasValue)
-        {
-            bitNumberField.TakeFromCascade(nameof(IsInputReadOnly), IsInputReadOnly.Value, static n => n.IsInputReadOnly, static (n, v) => n.IsInputReadOnly = v);
         }
 
         if (LabelPlacement.HasValue)
@@ -609,6 +635,11 @@ public class BitNumberFieldParams : BitComponentBaseParams, IBitComponentParams
         if (ShowClearButton.HasValue)
         {
             bitNumberField.TakeFromCascade(nameof(ShowClearButton), ShowClearButton.Value, static n => n.ShowClearButton, static (n, v) => n.ShowClearButton = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitNumberField.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static n => n.ShowValidationMessage, static (n, v) => n.ShowValidationMessage = v);
         }
 
         if (Size.HasValue)

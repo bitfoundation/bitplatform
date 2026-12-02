@@ -1,4 +1,5 @@
 ﻿@import "../../../Styles/functions.scss";
+@import "../../../Styles/media-queries.scss";
 
 // Public CSS variables, read with a fallback and never declared here, so they inherit: set one on :root,
 // on any ancestor, or on the Style of a single breadcrumb. The overflow menu is rendered outside the root
@@ -56,7 +57,7 @@
 // Every private variable the mixin below starts out unset, so an instance never inherits one from an instance
 // it is nested in. A private variable added to the component goes in this list.
 $brc-private-properties:
-    sz-fs, sz-h, sz-div, sz-obt, sz-ofi-h, sz-ofi-fs, sz-ofi-lh, role-main, role-focus,
+    sz-fs, sz-h, sz-div, sz-obt, sz-ofi-h, sz-ofi-fs, sz-ofi-lh, role-main, role-fg, role-focus,
     // The width MaxItemWidth writes on the style of the root (and of the callout), which that inline
     // declaration still wins over.
     itm-max-width;
@@ -83,8 +84,8 @@ $brc-private-properties:
     --bit-brc-ofi-fs: var(--bit-brc-sz-ofi-fs, var(--bit-Breadcrumb-overflow-font-size, #{$tg-fs-sm}));
 
     // Likewise the role an explicit Color picks, then the public variable, then the neutral trail an unset Color is.
-    --bit-brc-clr: var(--bit-brc-role-main, var(--bit-Breadcrumb-color, #{$clr-fg-pri}));
-    --bit-brc-sel-clr: var(--bit-brc-role-main, var(--bit-Breadcrumb-selected-color, var(--bit-Breadcrumb-color, #{$clr-fg-pri})));
+    --bit-brc-clr: var(--bit-brc-role-fg, var(--bit-Breadcrumb-color, #{$clr-fg-pri}));
+    --bit-brc-sel-clr: var(--bit-brc-role-fg, var(--bit-Breadcrumb-selected-color, var(--bit-Breadcrumb-color, #{$clr-fg-pri})));
     --bit-brc-dis-clr: var(--bit-Breadcrumb-disabled-color, #{$clr-fg-dis});
     --bit-brc-div-clr: var(--bit-brc-role-main, var(--bit-Breadcrumb-divider-color, #{$clr-fg-sec}));
     --bit-brc-fcs-clr: var(--bit-brc-role-focus, var(--bit-Breadcrumb-focus-color));
@@ -304,7 +305,7 @@ $brc-private-properties:
     @media (hover: hover) {
         &:hover {
             --bit-brc-sbg: var(--bit-brc-hover-bg);
-            --bit-brc-sfg: var(--bit-brc-role-main, var(--bit-Breadcrumb-hover-color, var(--bit-brc-itm-clr)));
+            --bit-brc-sfg: var(--bit-brc-role-fg, var(--bit-Breadcrumb-hover-color, var(--bit-brc-itm-clr)));
         }
     }
 
@@ -368,6 +369,33 @@ $brc-private-properties:
     max-height: $siz-popup-max-height;
 }
 
+// A Responsive overflow menu on a small screen: a sheet that slides up from the bottom edge of the screen, sized
+// against the screen rather than placed against the overflow button - Callouts.position caps its list to the screen
+// and shows it, and slides it back out once it closes. Declared after .bit-brc-cal, whose display, sizes, corners and
+// animation it takes over at the same weight.
+.bit-brc-res {
+    @include lt-sm {
+        @include responsive-panel-closed;
+        @include responsive-panel-safe-area(brc);
+        bottom: 0;
+        inset-inline: 0;
+        width: 100%;
+        max-width: 100%;
+        // The callout's entry animation fills its end state, which would win over the transform and the opacity the
+        // sheet slides with, so the sheet moves by the transition alone.
+        animation-name: unset;
+        box-shadow: $box-shadow-sheet;
+        transform: translateY(100%);
+        transition: transform $mot-duration $mot-easing-decelerate, opacity $mot-duration-short linear;
+        border-radius: var(--bit-Breadcrumb-callout-radius, #{$shp-radius-popup}) var(--bit-Breadcrumb-callout-radius, #{$shp-radius-popup}) 0 0;
+        // The sheet lies against the bottom edge, which a phone's home indicator (or an app shell's bottom bar)
+        // covers, so its steps end above the safe area there. Drawn as a border, which the background of the sheet
+        // still paints, which stays outside the list it scrolls, and which no padding a consumer gives the callout
+        // takes away.
+        border-bottom: var(--bit-callout-sa-bottom) solid transparent;
+    }
+}
+
 .bit-brc-ofi,
 .bit-brc-ofn {
     width: 100%;
@@ -417,7 +445,7 @@ $brc-private-properties:
     @media (hover: hover) {
         &:hover {
             --bit-brc-sbg: var(--bit-brc-hover-bg);
-            --bit-brc-sfg: var(--bit-brc-role-main, var(--bit-Breadcrumb-hover-color, var(--bit-brc-itm-clr)));
+            --bit-brc-sfg: var(--bit-brc-role-fg, var(--bit-Breadcrumb-hover-color, var(--bit-brc-itm-clr)));
         }
     }
 
@@ -474,10 +502,13 @@ $brc-private-properties:
 // Role classes are generated from the shared $bit-color-roles map (see color-role-maps.scss).
 // Only the item and divider colors are driven by the role, the surfaces stay neutral so the trail
 // keeps reading as text rather than as a filled control. Published only by an explicit Color, which wins over
-// the public color variables (see brc-vars).
+// the public color variables (see brc-vars). The items are text read on the page, so they are drawn in the role's
+// text color (role-text) - a secondary or a warning main is picked to fill a surface and falls under the 4.5:1 of
+// body text on white - while the dividers and the overflow glyph, decoration and an icon, keep the main.
 @each $role, $tokens in $bit-color-roles {
     .bit-brc-#{$role} {
         --bit-brc-role-main: #{role($tokens, main)};
+        --bit-brc-role-fg: #{role-text($role, $tokens)};
         --bit-brc-role-focus: #{role($tokens, focus)};
     }
 }
@@ -490,6 +521,7 @@ $brc-private-properties:
     @each $role in $bit-background-color-roles {
         .bit-brc-#{$role} {
             --bit-brc-role-main: initial;
+            --bit-brc-role-fg: initial;
             --bit-brc-role-focus: initial;
         }
     }

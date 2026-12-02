@@ -1,7 +1,7 @@
 ﻿using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 
-namespace Bit.BlazeDb.Browser;
+namespace Bit.BlazeDb;
 
 /// <summary>Bindings to the bit-blazedb-idb.js ES module.</summary>
 [SupportedOSPlatform("browser")]
@@ -31,6 +31,9 @@ internal static partial class BlazeDbIndexedDbInterop
 
     [JSImport("deleteFile", ModuleName)]
     public static partial Task DeleteFile(JSObject db, string name);
+
+    [JSImport("listFiles", ModuleName)]
+    public static partial Task<string> ListFiles(JSObject db);
 
     [JSImport("closeDatabase", ModuleName)]
     public static partial void CloseDatabase(JSObject db);

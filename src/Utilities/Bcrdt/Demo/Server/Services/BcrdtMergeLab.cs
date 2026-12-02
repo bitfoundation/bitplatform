@@ -13,10 +13,10 @@ namespace Bit.Bcrdt.Demo.Server.Services;
 /// what each replica held before, what they all hold after, and the size of every update on the way.
 /// <para>
 /// Nothing here models the CRDT. The documents, the updates and the merge are Bit.Bcrdt's own, so the outcome
-/// reported is the outcome an application gets - including the cases people do not expect: a nested text two
-/// replicas both created while apart (one of the two wins, and what was typed into the other is gone), an add
-/// to a set that already held the element (a no-op, so a concurrent remove takes it out), two moves of one
-/// element (two copies).
+/// reported is the outcome an application gets - including the cases people do not expect: a nested text or
+/// counter two replicas both created while apart (one of the two wins, and what was written into the other is
+/// gone), an add to a set that already held the element (a no-op, so a concurrent remove takes it out), two
+/// moves of one element (two copies).
 /// </para>
 /// </summary>
 public static class BcrdtMergeLab
@@ -37,7 +37,7 @@ public static class BcrdtMergeLab
     /// <summary>The client id the shared starting state is written under, apart from every replica's.</summary>
     private const ulong BaseClientId = 1000;
 
-    public static readonly string[] Kinds = ["text", "map", "array", "set"];
+    public static readonly string[] Kinds = ["text", "map", "array", "set", "counter"];
 
     /// <summary>What runs when no operations are passed: one contested map key and one contested text.</summary>
     public const string SampleOperations = """
@@ -54,7 +54,8 @@ public static class BcrdtMergeLab
         "text <name> insert <index> \"text\" [{attributes}] | delete <index> <length> | format <index> <length> {attributes}; " +
         "map <name> set <key> <value> | delete <key>; " +
         "array <name> insert <index> <value>... | push <value>... | delete <index> [<length>] | move <from> <to>; " +
-        "set <name> add <value> | remove <value>. " +
+        "set <name> add <value> | remove <value>; " +
+        "counter <name> add <amount> | increment | decrement. " +
         "Replicas are any labels (A, B, ...), two to four of them; 'base:' lines build the state every replica starts from. " +
         "A name 'root/key' is the type nested at that key of the root map 'root', created there if it is not one yet. " +
         "A JSON object { \"base\": [...], \"A\": [...], \"B\": [...] } of operation lists works too.";
@@ -163,6 +164,7 @@ public static class BcrdtMergeLab
             string? reference = null;
             JsonNode? merged = null;
             JsonNode? mergedFormatting = null;
+            HashSet<string> mergedSurvivors = [];
             var mergedBytes = 0;
             var diverged = new List<string>();
 
@@ -193,6 +195,7 @@ public static class BcrdtMergeLab
                             reference = snapshot;
                             merged = state;
                             mergedFormatting = formatting;
+                            mergedSurvivors = Survivors(receiver.Document, operations);
                             mergedBytes = receiver.Document.EncodeStateAsUpdate().Length;
                         }
                         else if (snapshot != reference)
@@ -208,7 +211,7 @@ public static class BcrdtMergeLab
                 }
             }
 
-            var decisions = Decide(replicas, before, merged);
+            var decisions = Decide(replicas, baseState, before, merged, mergedSurvivors);
 
             return new BcrdtMergeReportDto
             {
@@ -263,6 +266,7 @@ public static class BcrdtMergeLab
                 "text" => (BcrdtAbstractType)document.GetText(name),
                 "array" => document.GetArray(name),
                 "set" => document.GetSet(name),
+                "counter" => document.GetCounter(name),
                 _ => document.GetMap(name)
             };
         }
@@ -314,7 +318,8 @@ public static class BcrdtMergeLab
                 {
                     document.Transact(_ => Apply(document, operation));
                 }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException or InvalidCastException)
+                // OverflowException: a counter refuses a change that would overflow this replica's share.
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException or InvalidCastException or OverflowException)
                 {
                     var who = label == BaseLabel ? "while building the starting state" : $"on replica {label}";
                     var hint = ex is ArgumentOutOfRangeException
@@ -340,6 +345,7 @@ public static class BcrdtMergeLab
         "text" => value is BcrdtText,
         "array" => value is BcrdtArray,
         "set" => value is BcrdtSet,
+        "counter" => value is BcrdtCounter,
         _ => value is BcrdtMap
     };
 
@@ -382,6 +388,15 @@ public static class BcrdtMergeLab
             case ("set", "remove"):
                 Set(document, op).Remove(a[0]);
                 break;
+            case ("counter", "add"):
+                Counter(document, op).Add((long)a[0]!);
+                break;
+            case ("counter", "increment"):
+                Counter(document, op).Increment();
+                break;
+            case ("counter", "decrement"):
+                Counter(document, op).Decrement();
+                break;
         }
     }
 
@@ -393,14 +408,24 @@ public static class BcrdtMergeLab
 
     private static BcrdtSet Set(BcrdtDocument document, Operation op) => op.Key is null ? document.GetSet(op.Root) : document.GetMap(op.Root).EnsureSet(op.Key);
 
+    private static BcrdtCounter Counter(BcrdtDocument document, Operation op) => op.Key is null ? document.GetCounter(op.Root) : document.GetMap(op.Root).EnsureCounter(op.Key);
+
+    /// <summary>How much a counter operation changes the counter by.</summary>
+    private static long Amount(Operation op) => op.Action switch
+    {
+        "add" => (long)op.Arguments[0]!,
+        "increment" => 1,
+        _ => -1
+    };
+
     // ---- What the merge decided -------------------------------------------------------------------------
 
     /// <summary>
-    /// A decision for everything more than one replica changed: each map key, each text, array and set. A map key
+    /// A decision for everything more than one replica changed: each map key, each text, array, set and counter. A map key
     /// is also contested when a replica created a nested type at it - an operation on 'root/key' while the key held
     /// no such type - because that creation is a write to the key like any other.
     /// </summary>
-    private static BcrdtMergeDecisionDto[] Decide(Replica[] replicas, Dictionary<string, JsonNode?> before, JsonNode? merged)
+    private static BcrdtMergeDecisionDto[] Decide(Replica[] replicas, JsonNode? start, Dictionary<string, JsonNode?> before, JsonNode? merged, HashSet<string> survivors)
     {
         var decisions = new List<BcrdtMergeDecisionDto>();
         var steps = replicas.SelectMany(replica => replica.Steps).ToArray();
@@ -433,11 +458,18 @@ public static class BcrdtMergeLab
             {
                 "text" => DecideText(group.Key.Path, editors, [.. group], merged),
                 "array" => DecideArray(group.Key.Path, editors, [.. group], before, merged),
-                _ => DecideSet(group.Key.Path, editors, [.. group], merged)
+                "counter" => DecideCounter(group.Key.Path, editors, [.. group], start, merged, survivors.Contains($"counter:{group.Key.Path}")),
+                _ => DecideSet(group.Key.Path, editors, [.. group], merged, survivors.Contains($"set:{group.Key.Path}"), KeyContested(group.Key.Path))
             });
         }
 
         return [.. decisions];
+
+        // Whether more than one replica wrote the map key a nested type lives at - a decision of its own above.
+        bool KeyContested(string path) =>
+            path.Split('/') is [var root, var key] &&
+            keys.TryGetValue((root, key), out var writes) &&
+            writes.Select(step => step.Operation.Label).Distinct(StringComparer.Ordinal).Skip(1).Any();
 
         static void Add(Dictionary<(string, string), List<Step>> keys, (string, string) key, Step step)
         {
@@ -480,6 +512,13 @@ public static class BcrdtMergeLab
         detail.Append(created.Length > 0
             ? $" A nested {created[0].Operation.Kind} created while apart is a value of '{key}' like any other, so everything written into a losing one went with it. Create the nested type once, before people edit it - a 'base:' line here - and concurrent edits inside it merge."
             : " If both edits must survive, make the value a nested BcrdtText (or map) created once before people edit it, or give each writer a key of its own.");
+
+        // A whole number several people write is usually a count read, changed and written back - the write that
+        // loses all but one of the concurrent changes a counter would have summed.
+        if (created.Length == 0 && writes.All(step => step.Operation is { Kind: "map", Action: "set" } op && op.Arguments[1] is long))
+        {
+            detail.Append(" If the number is a count people change - votes, likes, a quantity - make it a BcrdtCounter ('counter <name> add <amount>' here): every concurrent change to one is summed.");
+        }
 
         return new BcrdtMergeDecisionDto
         {
@@ -545,10 +584,14 @@ public static class BcrdtMergeLab
 
         var movers = steps.Where(step => step.Operation.Action == "move" && step.Update is not null).Select(step => step.Operation.Label).Distinct(StringComparer.Ordinal).ToArray();
 
+        var held = editors.Select(label => TryGet(before[label], path.Split('/'), out var node) && node is JsonArray list
+            ? list.GroupBy(item => item?.ToJsonString() ?? "null").ToDictionary(group => group.Key, group => group.Count())
+            : new Dictionary<string, int>()).ToArray();
+
         // An element the merge holds more often than any replica held it is a copy a concurrent move left behind.
         var duplicated = items is null ? [] : items
             .GroupBy(item => item?.ToJsonString() ?? "null")
-            .Where(group => group.Count() > editors.Max(label => TryGet(before[label], path.Split('/'), out var held) && held is JsonArray list ? list.Count(item => (item?.ToJsonString() ?? "null") == group.Key) : 0))
+            .Where(group => group.Count() > held.Max(counts => counts.GetValueOrDefault(group.Key)))
             .Select(group => group.Key)
             .ToArray();
 
@@ -579,14 +622,81 @@ public static class BcrdtMergeLab
         };
     }
 
-    private static BcrdtMergeDecisionDto DecideSet(string path, string[] editors, Step[] steps, JsonNode? merged)
+    /// <summary>
+    /// A counter more than one replica changed. Every change is summed - each replica's changes live under a key of its
+    /// own - so the total is the starting value plus every replica's contribution, unless the changes went into a nested
+    /// counter that lost a race for its map key, which the total then shows by falling short.
+    /// </summary>
+    /// <param name="isCounter">
+    /// Whether the merged document still holds a counter at <paramref name="path"/>. A counter projects as a plain number,
+    /// so a number written over its map key that happens to equal the sum would otherwise read as the counter.
+    /// </param>
+    private static BcrdtMergeDecisionDto DecideCounter(string path, string[] editors, Step[] steps, JsonNode? start, JsonNode? merged, bool isCounter)
+    {
+        string[] segments = path.Split('/');
+
+        var initial = Number(start, segments) ?? 0;
+        var total = Number(merged, segments);
+        TryGet(merged, segments, out var value);
+
+        var contributions = editors.ToDictionary(label => label, label => steps.Where(step => step.Operation.Label == label).Aggregate(0L, (sum, step) => unchecked(sum + Amount(step.Operation))), StringComparer.Ordinal);
+        var expected = unchecked(initial + contributions.Values.Aggregate(0L, (sum, amount) => unchecked(sum + amount)));
+
+        var described = editors.Select(label => $"{label} {string.Join(", ", steps.Where(step => step.Operation.Label == label).Select(step => Describe(step, null, null)))}").ToArray();
+        var shares = Join(editors.Select(label => $"{label} {Signed(contributions[label])}"));
+        var detail = new StringBuilder($"{Join(described)} while apart.");
+
+        var summed = isCounter && total == expected;
+
+        if (summed)
+        {
+            detail.Append($" Every change is summed: the counter started at {initial}, {shares}, and every replica now holds {total}. ");
+            detail.Append("Each replica's changes accumulate under a key of its own - its client id - so no change overwrites another; a number in a map key written back as count + 1 would have kept one replica's write and lost the others'.");
+        }
+        else
+        {
+            var creators = steps.Where(step => step.Created).Select(step => step.Operation.Label).Distinct(StringComparer.Ordinal).ToArray();
+
+            detail.Append($" Their changes - {shares} on a counter that started at {initial} - add up to {expected}, but every replica holds {Render(value)}{(isCounter ? "" : ", and not as a counter")}: ");
+            detail.Append(creators.Length > 1
+                ? $"{Join(creators)} each created the counter while apart, one of those won its map key, and what was added into the others is gone (see that decision). Create a nested counter once, before people change it - a 'base:' line here - and every change is summed."
+                : "the map key that held the counter was written over concurrently, and the changes made inside the counter went with it. Change a nested counter through the counter, never by writing its key.");
+        }
+
+        return new BcrdtMergeDecisionDto
+        {
+            Target = $"counter '{path}'",
+            Replicas = editors,
+            Outcome = summed ? "every change is summed" : "a change is lost with its map key",
+            Detail = detail.ToString()
+        };
+
+        static long? Number(JsonNode? node, string[] segments) => TryGet(node, segments, out var value) && value is JsonValue number && number.TryGetValue<long>(out var result) ? result : null;
+
+        static string Signed(long amount) => amount < 0 ? $"{amount}" : $"+{amount}";
+    }
+
+    /// <summary>
+    /// The paths the operations change a counter or a set at that still hold one in <paramref name="document"/>, each
+    /// as "kind:path".
+    /// </summary>
+    private static HashSet<string> Survivors(BcrdtDocument document, List<Operation> operations) =>
+        [.. operations
+            .Where(op => op.Kind is "counter" or "set")
+            .Where(op => op.Key is null || Holds(document.GetMap(op.Root).Get(op.Key), op.Kind))
+            .Select(op => $"{op.Kind}:{op.Path}")];
+
+    /// <param name="isSet">Whether the merged document still holds a set at <paramref name="path"/>.</param>
+    /// <param name="keyContested">Whether more than one replica wrote the map key the nested set lives at.</param>
+    private static BcrdtMergeDecisionDto DecideSet(string path, string[] editors, Step[] steps, JsonNode? merged, bool isSet, bool keyContested)
     {
         TryGet(merged, path.Split('/'), out var value);
-        var members = value as JsonArray;
+        var members = isSet ? value as JsonArray : null;
 
         var notes = new List<string>();
         var addWins = false;
         var removeStands = false;
+        var lostWithKey = false;
 
         foreach (var element in steps.GroupBy(step => ToNode(step.Operation.Arguments[0])?.ToJsonString() ?? "null"))
         {
@@ -602,6 +712,20 @@ public static class BcrdtMergeLab
             {
                 addWins = true;
                 notes.Add($"{Join(removing)} removed {element.Key} while {Join(effectiveAdders)} added it: add wins - it is in the set on every replica, because a remove deletes the entry its replica saw and the add made a new one.");
+            }
+            // Gone with the set itself: the map key holding it was written over, or the set was created on more than one
+            // replica and one that never held the element won the key - no remove deleted an entry anybody added. A
+            // remove that did delete one is still explained as a remove below; one that created the set it removed from
+            // deleted nothing.
+            else if (present is false && (isSet is false || (keyContested && removers.All(step => step.Update is null || step.Created))))
+            {
+                lostWithKey = true;
+                notes.Add($"{Join(removing)} removed {element.Key} while {Join(adders.Select(step => step.Operation.Label).Distinct(StringComparer.Ordinal))} added it, and it is in no replica's set - but not because of the remove: the set it was added to was replaced through its map key{(keyContested ? " (see that decision)" : "")}, and everything in it went with it. Create a nested set once, before people change it - a 'base:' line here - and change it through the set, never by writing its key.");
+            }
+            else if (present is false && effectiveAdders.Length > 1)
+            {
+                removeStands = true;
+                notes.Add($"{Join(effectiveAdders)} each added {element.Key} while apart, and {Join(removing)} removed it. Concurrent adds of one element keep one entry, the way concurrent writes of one map key keep one value, and the entry kept is the one the remove deleted - so it is gone on every replica, though the other add was never seen by the remove. An add wins over a concurrent remove only when its own entry is the one kept.");
             }
             else if (present is false && effectiveAdders.Length == 0)
             {
@@ -622,7 +746,7 @@ public static class BcrdtMergeLab
         {
             Target = $"set '{path}'",
             Replicas = editors,
-            Outcome = addWins ? "add wins" : removeStands ? "the remove wins" : $"{Both(editors)} apply",
+            Outcome = addWins ? "add wins" : removeStands ? "the remove wins" : lostWithKey ? "an element is lost with its map key" : $"{Both(editors)} apply",
             Detail = $"{Join(described)} while apart. Every replica now holds {Render(value)}. {string.Join(" ", notes)}"
         };
     }
@@ -654,6 +778,9 @@ public static class BcrdtMergeLab
             ("array", "delete") => $"deleted {(a.Count > 1 ? a[1] : 1)} at {a[0]}",
             ("array", _) => $"moved {a[0]} to {a[1]}",
             ("set", "add") => $"added {Render(ToNode(a[0]))}",
+            ("counter", "add") => (long)a[0]! < 0 ? $"subtracted {((long)a[0]!).ToString(CultureInfo.InvariantCulture)[1..]}" : $"added {a[0]}",
+            ("counter", "increment") => "incremented it",
+            ("counter", _) => "decremented it",
             _ => $"removed {Render(ToNode(a[0]))}"
         };
     }
@@ -681,11 +808,12 @@ public static class BcrdtMergeLab
         if (kinds.Contains("map")) notes.Add("BcrdtMap: a key written concurrently keeps one value and loses the other. Fields a person types prose into belong in a nested BcrdtText - created once, before people edit it - where both edits merge.");
         if (kinds.Contains("text")) notes.Add("BcrdtText: every concurrent insertion survives, each author's run contiguous. Write an input's new value with BcrdtTextSynchronizer.Apply (BcrdtTextArea does), never by replacing the whole text, or every concurrent edit is lost.");
         if (kinds.Contains("array")) notes.Add("BcrdtArray: concurrent insertions all survive. Replace and Move are a delete plus an insert, so a concurrent edit to that element is lost and two concurrent moves of one element leave two copies - mutate a nested type in place when that matters.");
-        if (kinds.Contains("set")) notes.Add("BcrdtSet: an add wins over a concurrent remove of an entry the adder had not seen. Adding an element already present is a no-op, so it does not save that element from a concurrent remove.");
+        if (kinds.Contains("set")) notes.Add("BcrdtSet: an add wins over a concurrent remove of an entry the adder had not seen. Adding an element already present is a no-op, so it does not save that element from a concurrent remove; and concurrent adds of one element keep one entry, so a remove of the entry kept takes the element out though another add was never seen.");
+        if (kinds.Contains("counter")) notes.Add("BcrdtCounter: every concurrent increment and decrement is summed - each replica's changes live under a key of its own, its client id, so none overwrites another, where a number in a BcrdtMap written back as count + 1 keeps one of two concurrent writes. A nested counter, like a nested text, is created once, before people change it.");
 
         if (decisions.Length == 0)
         {
-            notes.Add("No key, text, array or set was changed by more than one replica, so nothing was contested: the merge simply combines the edits.");
+            notes.Add("No key, text, array, set or counter was changed by more than one replica, so nothing was contested: the merge simply combines the edits.");
         }
 
         notes.Add("deltaBytes is what each replica sends a peer holding only the starting state - its whole session as one delta, however many updates it made; mergedBytes is the whole document encoded, what a new peer is sent. Decode any update with InspectBcrdtUpdate.");
@@ -869,6 +997,10 @@ public static class BcrdtMergeLab
             ? value
             : throw Error($"'{token}' is not a whole number.");
 
+        long Long(string token) => long.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : throw Error($"'{token}' is not a whole number a counter can add - one from {long.MinValue} to {long.MaxValue}.");
+
         string Quoted(string token) => Value(token) is string value ? value : throw Error($"{token} is not a JSON string - write text in double quotes, e.g. \"Hello\".");
 
         IReadOnlyDictionary<string, object?> Attributes(string token) => Value(token) as Dictionary<string, object?>
@@ -904,6 +1036,8 @@ public static class BcrdtMergeLab
             ("array", "move") => Args(t => Int(t), t => Int(t)),
             ("set", "add") => Args(Value),
             ("set", "remove") => Args(Value),
+            ("counter", "add") => Args(t => Long(t)),
+            ("counter", "increment" or "decrement") => Args(),
             _ => throw Error($"'{tokens[2]}' is not something a {kind} does; a {kind} can {Actions(kind)}.")
         };
 
@@ -915,6 +1049,7 @@ public static class BcrdtMergeLab
         "text" => "insert, delete or format",
         "map" => "set or delete",
         "array" => "insert, push, delete or move",
+        "counter" => "add, increment or decrement",
         _ => "add or remove"
     };
 

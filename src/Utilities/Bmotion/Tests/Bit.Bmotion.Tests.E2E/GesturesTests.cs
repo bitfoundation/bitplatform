@@ -72,6 +72,29 @@ public sealed class GesturesTests : BmotionPageTest
     }
 
     [TestMethod]
+    public async Task Tap_OnAnElementThatTakesNoFocus_IsReachableFromTheKeyboard()
+    {
+        // A <div> with no tabindex from the page: Enter could never reach it unless it is made focusable.
+        await ExpectEventAsync("armed:plain-tap");
+        Assert.AreEqual("0", await Page.Locator("#plain-tap").GetAttributeAsync("tabindex"));
+
+        await Page.Locator("#plain-tap").FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+
+        await ExpectEventAsync("plain-tap");
+    }
+
+    [TestMethod]
+    public async Task Tap_ThatOnlyAnimatesOrWrapsAControl_AddsNoTabStop()
+    {
+        // WhileTap alone has nothing for the keyboard to do; a wrapper's button is what the keyboard reaches.
+        await ExpectEventAsync("armed:visual-tap");
+        await ExpectEventAsync("armed:button-tap");
+        Assert.IsNull(await Page.Locator("#visual-tap").GetAttributeAsync("tabindex"));
+        Assert.IsNull(await Page.Locator("#button-tap").GetAttributeAsync("tabindex"));
+    }
+
+    [TestMethod]
     public async Task Tap_HeldOnTheKeyboardThenBlurred_IsCancelled()
     {
         await ExpectEventAsync("armed:tap");
@@ -99,6 +122,25 @@ public sealed class GesturesTests : BmotionPageTest
         await Page.Locator("#focus").BlurAsync();
         await ExpectEventAsync("focus-end");
         await WaitForStateAsync("#focus", "s => Math.abs(s.scaleX - 1) < 0.01");
+    }
+
+    [TestMethod]
+    public async Task Focus_FromAMouseClick_PlaysNoOverlay_KeyboardFocusDoes()
+    {
+        await ExpectEventAsync("armed:focus");
+
+        // A click focuses the button too, but the browser draws no focus ring for it - and the focus gesture is
+        // keyboard focus (motion.dev).
+        await Page.Locator("#focus").ClickAsync();
+        await Page.WaitForTimeoutAsync(300);
+        CollectionAssert.DoesNotContain(await LoggedAsync(), "focus-start", "a mouse click raised the focus gesture");
+        Assert.AreEqual(1, (await ProbeAsync("#focus")).ScaleX, 0.01, "a mouse click played the focus overlay");
+
+        // Tab away and back: keyboard focus.
+        await Page.Keyboard.PressAsync("Tab");
+        await Page.Keyboard.PressAsync("Shift+Tab");
+        await ExpectEventAsync("focus-start");
+        await WaitForStateAsync("#focus", "s => Math.abs(s.scaleX - 1.2) < 0.01");
     }
 
     [TestMethod]
@@ -144,6 +186,33 @@ public sealed class GesturesTests : BmotionPageTest
 
         await WaitForStateAsync("#revert-keyframes", "s => Math.abs(s.scaleX - 1) < 0.01");
         Assert.IsTrue(samples.All(s => s.Opacity > 0.99), $"The resting opacity keyframes replayed on hover end: min opacity {samples.Min(s => s.Opacity)}");
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "ending outside")]
+    [DataRow(true, DisplayName = "ending inside")]
+    public async Task FlickingThePointerInAndOut_NeverLeavesTheHoverStuckPartWay(bool endInside)
+    {
+        await ExpectEventAsync("flick:complete");
+        var (x, y) = await CentreAsync("#flick");
+        await Page.Mouse.MoveAsync(1, 1);
+
+        // In and out again and again, at every pace from within one frame to a few frames - each pointerenter and
+        // pointerleave interrupting the spring the other started, in mid flight.
+        int[] pauses = [0, 5, 16, 30, 8, 45, 2, 60, 12, 24, 0, 35, 70, 3, 18, 50, 10, 28, 1, 40];
+        for (var round = 0; round < 3; round++)
+            foreach (var pause in pauses)
+            {
+                await Page.Mouse.MoveAsync((float)x, (float)y);
+                if (pause > 0) await Page.WaitForTimeoutAsync(pause);
+                await Page.Mouse.MoveAsync((float)x + 200, (float)y);
+                if (pause > 0) await Page.WaitForTimeoutAsync(pause);
+            }
+        if (endInside) await Page.Mouse.MoveAsync((float)x, (float)y);
+
+        var rest = await WaitForRestAsync("#flick", quietMs: 400);
+        var expected = endInside ? 1.1 : 1;
+        Assert.IsTrue(Math.Abs(rest.ScaleX - expected) < 0.005, $"The hover came to rest at scale {rest.ScaleX}, not {expected}, on {RunHost}.");
     }
 
     [TestMethod]

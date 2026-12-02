@@ -4,9 +4,9 @@ using Microsoft.AspNetCore.Components;
 namespace Bit.BbScanner.Tests.Components;
 
 /// <summary>
-/// The component outside a browser, the way it meets a server: prerendered markup that waits for WebAssembly, the
-/// parameters that shape that markup, and the honest failure an interactive renderer that is not WebAssembly gets
-/// instead of a Start button that quietly does nothing. The camera itself is the E2E suite's to prove.
+/// The component the way a prerender meets it: markup that waits for the component to become interactive, and the
+/// parameters that shape that markup. <see cref="BbScannerRemoteTests"/> covers it once interactive outside
+/// WebAssembly; the camera itself is the E2E suite's to prove.
 /// </summary>
 [TestClass]
 public class BbScannerTests : BunitContext
@@ -14,10 +14,8 @@ public class BbScannerTests : BunitContext
     public BbScannerTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
-#if NET9_0_OR_GREATER
         // What a prerender looks like: the markup is produced on a renderer that is not interactive.
         SetRendererInfo(new RendererInfo("Static", isInteractive: false));
-#endif
     }
 
     [TestMethod]
@@ -41,8 +39,6 @@ public class BbScannerTests : BunitContext
     public void A_scanner_that_has_not_started_is_idle_and_offers_to_start()
     {
         var scanner = RenderPrerendered();
-
-        if (OnNet8()) return;
 
         Assert.AreEqual(BbScannerStatus.Idle, scanner.Instance.Status);
         Assert.AreEqual("idle", scanner.Find(".bit-bbscanner").GetAttribute("data-status"));
@@ -70,8 +66,8 @@ public class BbScannerTests : BunitContext
     [TestMethod]
     public void The_mask_dims_only_around_a_region_smaller_than_the_frame()
     {
-        var full = RenderPrerendered(parameters => parameters.Add(p => p.Region, BbScanRegion.Full));
-        var square = RenderPrerendered(parameters => parameters.Add(p => p.Region, BbScanRegion.CenteredSquare(0.5)));
+        var full = RenderPrerendered(parameters => parameters.Add(p => p.Region, BbScannerScanRegion.Full));
+        var square = RenderPrerendered(parameters => parameters.Add(p => p.Region, BbScannerScanRegion.CenteredSquare(0.5)));
 
         Assert.IsEmpty(full.FindAll(".bit-bbscanner__mask"));
         Assert.Contains("polygon(evenodd", square.Find(".bit-bbscanner__mask").GetAttribute("style")!);
@@ -111,33 +107,10 @@ public class BbScannerTests : BunitContext
     }
 
     [TestMethod]
-    public void An_interactive_renderer_that_is_not_webassembly_reports_not_supported()
-    {
-#if NET9_0_OR_GREATER
-        SetRendererInfo(new RendererInfo("Server", isInteractive: true));
-#endif
-        BbScannerException? error = null;
-        var statuses = new List<BbScannerStatus>();
-
-        var scanner = Render<BbScanner>(parameters => parameters
-            .Add(p => p.OnError, e => error = e)
-            .Add(p => p.OnStatusChanged, s => statuses.Add(s)));
-
-        Assert.AreEqual(BbScannerStatus.Faulted, scanner.Instance.Status);
-        Assert.IsNotNull(error);
-        Assert.AreEqual(BbScannerErrorKind.NotSupported, error.Kind);
-        Assert.Contains("WebAssembly", error.Message);
-        CollectionAssert.Contains(statuses, BbScannerStatus.Faulted);
-        Assert.Contains("WebAssembly", scanner.Find(".bit-bbscanner__message--error").TextContent);
-#if NET9_0_OR_GREATER
-        Assert.Contains("Server", error.Message, "The message names the renderer the scanner is stuck on.");
-#endif
-    }
-
-    [TestMethod]
-    public async Task Starting_outside_a_browser_does_nothing_rather_than_throwing()
+    public async Task Starting_while_prerendering_does_nothing_rather_than_throwing()
     {
         var scanner = RenderPrerendered();
+
         var before = scanner.Instance.Status;
 
         await scanner.InvokeAsync(() => scanner.Instance.StartAsync());
@@ -146,7 +119,7 @@ public class BbScannerTests : BunitContext
         Assert.AreEqual(before, scanner.Instance.Status);
         Assert.IsFalse(await scanner.InvokeAsync(() => scanner.Instance.SetTorchAsync(true)));
         Assert.IsFalse(await scanner.InvokeAsync(() => scanner.Instance.SetZoomAsync(2)));
-        Assert.AreEqual(BbCameraPermission.Unknown, await scanner.InvokeAsync(() => scanner.Instance.GetCameraPermissionAsync()));
+        Assert.AreEqual(BbScannerCameraPermission.Unknown, await scanner.InvokeAsync(() => scanner.Instance.GetCameraPermissionAsync()));
     }
 
     [TestMethod]
@@ -155,21 +128,21 @@ public class BbScannerTests : BunitContext
         using var image = SyntheticImage.FromMatrix(QrEncoder.Encode("BUNIT-DECODE-IMAGE"), scale: 4);
         var rgba = ImageTransforms.ToRgba(image, tint: false);
 
-        var qr = RenderPrerendered(parameters => parameters.Add(p => p.Formats, BbBarcodeFormat.QrCode));
-        var linear = RenderPrerendered(parameters => parameters.Add(p => p.Formats, BbBarcodeFormat.AllLinear));
+        var qr = RenderPrerendered(parameters => parameters.Add(p => p.Formats, BbScannerBarcodeFormat.QrCode));
+        var linear = RenderPrerendered(parameters => parameters.Add(p => p.Formats, BbScannerBarcodeFormat.AllLinear));
 
-        var result = qr.Instance.DecodeImage(rgba, image.Width, image.Height, BbPixelFormat.Rgba32);
+        var result = qr.Instance.DecodeImage(rgba, image.Width, image.Height, BbScannerPixelFormat.Rgba32);
 
         Assert.IsNotNull(result);
         Assert.AreEqual("BUNIT-DECODE-IMAGE", result.Text);
-        Assert.AreEqual(BbBarcodeFormat.QrCode, result.Format);
-        Assert.IsNull(linear.Instance.DecodeImage(rgba, image.Width, image.Height, BbPixelFormat.Rgba32), "A scanner looking for linear symbols only must not report a QR code.");
+        Assert.AreEqual(BbScannerBarcodeFormat.QrCode, result.Format);
+        Assert.IsNull(linear.Instance.DecodeImage(rgba, image.Width, image.Height, BbScannerPixelFormat.Rgba32), "A scanner looking for linear symbols only must not report a QR code.");
     }
 
     [TestMethod]
     public void DecodeAllInImage_reads_every_symbol_with_the_scanner_formats()
     {
-        using var frame = BbLuminanceBuffer.Rent(900, 400);
+        using var frame = BbScannerLuminanceBuffer.Rent(900, 400);
         frame.Pixels.Fill(255);
         using (var left = SyntheticImage.FromMatrix(QrEncoder.Encode("LEFT"), scale: 5))
         using (var right = SyntheticImage.FromMatrix(QrEncoder.Encode("RIGHT"), scale: 5))
@@ -179,16 +152,16 @@ public class BbScannerTests : BunitContext
         }
 
         var rgba = ImageTransforms.ToRgba(frame, tint: false);
-        var qr = RenderPrerendered(parameters => parameters.Add(p => p.Formats, BbBarcodeFormat.QrCode));
+        var qr = RenderPrerendered(parameters => parameters.Add(p => p.Formats, BbScannerBarcodeFormat.QrCode));
 
-        var results = qr.Instance.DecodeAllInImage(rgba, frame.Width, frame.Height, BbPixelFormat.Rgba32);
+        var results = qr.Instance.DecodeAllInImage(rgba, frame.Width, frame.Height, BbScannerPixelFormat.Rgba32);
 
         CollectionAssert.AreEquivalent(new[] { "LEFT", "RIGHT" }, results.Select(r => r.Text).ToArray());
-        Assert.HasCount(1, qr.Instance.DecodeAllInImage(rgba, frame.Width, frame.Height, BbPixelFormat.Rgba32, maxSymbols: 1));
+        Assert.HasCount(1, qr.Instance.DecodeAllInImage(rgba, frame.Width, frame.Height, BbScannerPixelFormat.Rgba32, maxSymbols: 1));
     }
 
     [TestMethod]
-    public async Task Scanning_an_encoded_image_outside_a_browser_says_it_cannot()
+    public async Task Scanning_an_encoded_image_while_prerendering_says_it_cannot()
     {
         var scanner = RenderPrerendered();
 
@@ -200,16 +173,17 @@ public class BbScannerTests : BunitContext
     }
 
     [TestMethod]
-    public async Task An_image_stream_over_the_size_limit_is_refused_while_it_is_read()
+    public async Task An_image_stream_is_not_read_while_prerendering()
     {
-        var scanner = RenderPrerendered(parameters => parameters.Add(p => p.MaxImageFileSize, 1024));
+        var scanner = RenderPrerendered();
+
         using var stream = new MemoryStream(new byte[4096]);
 
         var error = await Assert.ThrowsExactlyAsync<BbScannerException>(() =>
             scanner.InvokeAsync(() => scanner.Instance.ScanImageAsync(stream)));
 
-        Assert.AreEqual(BbScannerErrorKind.InvalidImage, error.Kind);
-        Assert.Contains("larger than", error.Message);
+        Assert.AreEqual(BbScannerErrorKind.NotSupported, error.Kind);
+        Assert.AreEqual(0, stream.Position, "An upload over a circuit must not cross the network only to be refused.");
     }
 
     [TestMethod]
@@ -248,12 +222,12 @@ public class BbScannerTests : BunitContext
     {
         var scanner = RenderPrerendered(parameters => parameters
             .Add(p => p.MaxSymbolsPerFrame, 4)
-            .Add(p => p.AfterScan, BbAfterScan.Stop)
+            .Add(p => p.AfterScan, BbScannerAfterScan.Stop)
             .Add(p => p.AcceptResult, r => r.Text.StartsWith("TICKET-", StringComparison.Ordinal))
             .Add(p => p.DuplicateSuppressionWindow, Timeout.InfiniteTimeSpan));
 
         Assert.AreEqual(4, scanner.Instance.MaxSymbolsPerFrame);
-        Assert.AreEqual(BbAfterScan.Stop, scanner.Instance.AfterScan);
+        Assert.AreEqual(BbScannerAfterScan.Stop, scanner.Instance.AfterScan);
         scanner.Instance.ResetDuplicateFilter();
     }
 
@@ -274,17 +248,4 @@ public class BbScannerTests : BunitContext
             builder.Add(p => p.AutoStart, false);
             parameters?.Invoke(builder);
         });
-
-    /// <summary>
-    /// .NET 8 has no RendererInfo, and so no way to tell a prerender from an interactive render: bUnit runs
-    /// OnAfterRender, which a real prerender never does, and the scanner reports NotSupported straight away.
-    /// </summary>
-    private static bool OnNet8()
-    {
-#if NET9_0_OR_GREATER
-        return false;
-#else
-        return true;
-#endif
-    }
 }

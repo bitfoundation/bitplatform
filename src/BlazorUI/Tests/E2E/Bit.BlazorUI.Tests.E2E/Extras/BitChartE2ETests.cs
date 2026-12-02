@@ -13,6 +13,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// prerendering and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitChartE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/chart";
@@ -407,12 +408,12 @@ public class BitChartE2ETests : E2ETestBase
         await Expect(svg).ToHaveAccessibleNameAsync("Bar chart with 2 data series.");
         await Expect(svg).ToHaveAccessibleDescriptionAsync(new Regex("Quarterly sales and costs\\..*arrow keys"));
 
-        var texts = Page.Locator("#cht-texts svg.bit-cht-svg");
-        await Expect(texts).ToHaveAccessibleNameAsync("Custom chart name");
-        await Expect(texts).ToHaveAttributeAsync("aria-roledescription", "graph");
-        await Expect(texts).ToHaveAccessibleDescriptionAsync("Custom hint.");
-        await Expect(Page.Locator("#cht-texts .bit-cht-lgd")).ToHaveAttributeAsync("aria-label", "Series of the graph");
-        await Expect(Page.Locator("#cht-texts table thead th").First).ToHaveTextAsync("Reihe");
+        var strings = Page.Locator("#cht-strings svg.bit-cht-svg");
+        await Expect(strings).ToHaveAccessibleNameAsync("Custom chart name");
+        await Expect(strings).ToHaveAttributeAsync("aria-roledescription", "graph");
+        await Expect(strings).ToHaveAccessibleDescriptionAsync("Custom hint.");
+        await Expect(Page.Locator("#cht-strings .bit-cht-lgd")).ToHaveAttributeAsync("aria-label", "Series of the graph");
+        await Expect(Page.Locator("#cht-strings table thead th").First).ToHaveTextAsync("Reihe");
 
         // A shown title names the chart.
         await Expect(Page.Locator("#cht-titled svg.bit-cht-svg")).ToHaveAccessibleNameAsync("Quarterly figures");
@@ -727,15 +728,15 @@ public class BitChartE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task NoData_ShowsTheMessageTextOrTemplate()
+    public async Task Empty_ShowsTheMessageTextOrTemplate()
     {
         await OpenAsync(Route);
 
-        await Expect(Page.Locator("#cht-nodata .bit-cht-nodata")).ToHaveTextAsync("No data to display");
+        await Expect(Page.Locator("#cht-nodata .bit-cht-emp")).ToHaveTextAsync("No items found");
         await Expect(Page.Locator("#cht-nodata g.bit-cht-data > g")).ToHaveCountAsync(0);
         await Expect(Page.Locator("#cht-nodata svg.bit-cht-svg")).ToHaveAttributeAsync("role", "img");
-        await Expect(Page.Locator("#cht-nodata-text .bit-cht-nodata")).ToHaveTextAsync("Nothing yet");
-        await Expect(Page.Locator("#cht-nodata-template .bit-cht-nodata .custom-nodata")).ToHaveTextAsync("Empty!");
+        await Expect(Page.Locator("#cht-nodata-text .bit-cht-emp")).ToHaveTextAsync("Nothing yet");
+        await Expect(Page.Locator("#cht-nodata-template .bit-cht-emp .custom-nodata")).ToHaveTextAsync("Empty!");
     }
 
     [TestMethod]
@@ -819,7 +820,7 @@ public class BitChartE2ETests : E2ETestBase
         await Expect(rects.First).ToHaveCSSAsync("fill", "rgb(255, 0, 255)");
         await Expect(rects.Nth(2)).ToHaveCSSAsync("fill", "rgb(0, 255, 255)");
         await Expect(Page.Locator("#cht-vars .bit-cht-lgd-itm").First).ToHaveCSSAsync("color", "rgb(0, 100, 0)");
-        await Expect(Page.Locator("#cht-vars-nodata .bit-cht-nodata")).ToHaveCSSAsync("color", "rgb(128, 0, 0)");
+        await Expect(Page.Locator("#cht-vars-nodata .bit-cht-emp")).ToHaveCSSAsync("color", "rgb(128, 0, 0)");
 
         await Page.Locator("#cht-vars g.bit-cht-data > g.bit-cht-el").Nth(1).HoverAsync();
         await Expect(Page.Locator("#cht-vars .bit-cht-tt")).ToHaveCSSAsync("background-color", "rgb(0, 0, 128)");
@@ -830,7 +831,7 @@ public class BitChartE2ETests : E2ETestBase
     {
         await OpenAsync(Route);
 
-        await Expect(Page.Locator("#cht-params .bit-cht-nodata")).ToHaveTextAsync("Cascaded empty text");
+        await Expect(Page.Locator("#cht-params .bit-cht-emp")).ToHaveTextAsync("Cascaded empty text");
         Assert.AreEqual(200, (await Page.Locator("#cht-params").BoundingBoxAsync())!.Height, 1);
         await Expect(Page.Locator("#cht-params svg.bit-cht-svg")).ToHaveAttributeAsync("aria-label", "Bar chart with 0 data series.");
     }

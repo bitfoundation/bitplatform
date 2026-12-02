@@ -54,6 +54,13 @@ public partial class BitChoiceGroupDemo
         },
         new()
         {
+            Name = "Columns",
+            Type = "int?",
+            DefaultValue = "null",
+            Description = "Lays the items out in a grid of this many equal columns, filled row by row in the order of the items, instead of the column (or the row of Horizontal) they flow in otherwise. Values below 1 are treated as 1. The columns share the width of the group, and with FullWidth the width of its container. MinItemWidth wins over it when both are set. Horizontal still sets the default gap, and Gap spaces the rows and the columns alike. The arrow keys move between the items in their order, not along the rows and columns, so the group renders no aria-orientation in a grid.",
+        },
+        new()
+        {
             Name = "Comparer",
             Type = "IEqualityComparer<TValue>?",
             DefaultValue = "null",
@@ -72,6 +79,27 @@ public partial class BitChoiceGroupDemo
             Type = "RenderFragment?",
             DefaultValue = "null",
             Description = "Custom RenderFragment for the description (helper text) of the ChoiceGroup. Takes precedence over Description when both are set."
+        },
+        new()
+        {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "A line under the items saying why the choice was rejected - by a server, a rule spanning two fields - which marks the group invalid in the same way Invalid does. The group is described by it, and a live region announces it the moment it shows up. A ChoiceGroup inside an EditForm already gets its messages from the cascading EditContext, which ShowValidationMessage shows in this same place or ValidationMessage wherever the page puts it."
+        },
+        new()
+        {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection with no text of its own: an ErrorMessageTemplate, in place of the default \"Invalid input\", or the forced Invalid state, which is only announced when this is set. The group references it through its aria-describedby as well. A plain ErrorMessage is its own text and never uses it."
+        },
+        new()
+        {
+            Name = "ErrorMessageTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Custom content of the error message, replacing the plain ErrorMessage text and marking the group invalid in the same way. It is announced through ErrorMessageAriaLabel, or as \"Invalid input\" when that is not set."
         },
         new()
         {
@@ -103,12 +131,10 @@ public partial class BitChoiceGroupDemo
         },
         new()
         {
-            Name = "Items",
-            Type = "IEnumerable<TItem>",
-            DefaultValue = "new List<TItem>()",
-            Description = "Sets the data source that populates the items of the list.",
-            LinkType = LinkType.Link,
-            Href = "#choice-group-item"
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the choice as invalid, giving a choice rejected by something other than the cascading EditContext the same look and the same aria-invalid, on the group and on each of its radios, that a failing data annotation gives it. Pair it with ErrorMessage to say what is wrong; a message on its own already implies this state."
         },
         new()
         {
@@ -121,6 +147,15 @@ public partial class BitChoiceGroupDemo
             Name = "ItemPrefixTemplate",
             Type = "RenderFragment<TItem>?",
             Description = "Used to add a prefix to each item."
+        },
+        new()
+        {
+            Name = "Items",
+            Type = "IEnumerable<TItem>",
+            DefaultValue = "new List<TItem>()",
+            Description = "Sets the data source that populates the items of the list. The values of built-in items of another T than TValue are read as TValue when they are one or convert to one, like those of BitChoiceGroupItem<Guid> items in a ChoiceGroup of Guid?, unless NameSelectors say how the items are read.",
+            LinkType = LinkType.Link,
+            Href = "#choice-group-item"
         },
         new()
         {
@@ -158,6 +193,13 @@ public partial class BitChoiceGroupDemo
             Type = "RenderFragment?",
             DefaultValue = "null",
             Description = "Custom RenderFragment for the label of the ChoiceGroup."
+        },
+        new()
+        {
+            Name = "MinItemWidth",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "Lays the items out in a grid of equal columns no narrower than this width (any CSS length; a bare number is read as pixels), fitting as many columns on a row as the width allows - the repeat(auto-fill, minmax(MinItemWidth, 1fr)) layout. A width larger than the group is capped at the width of the group. The group takes the full width of its container while it is set, and every column keeps the same width, a last row that is not full included. Wins over Columns when both are set. A number with or without a unit is checked: a zero or negative width, an unknown unit or a malformed number (such as 14 rem) is ignored as if it were not set, so Columns still applies. A CSS function (calc(), clamp(), var(), ...) is passed through as written, unchecked, so it still wins over Columns even when it does not resolve to a positive length the browser can read."
         },
         new()
         {
@@ -226,6 +268,13 @@ public partial class BitChoiceGroupDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Makes the ChoiceGroup required and adds the required asterisk to its label."
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the items, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside the group. The group references them through aria-describedby, so they are read out whenever it is entered; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set."
         },
         new()
         {
@@ -299,7 +348,7 @@ public partial class BitChoiceGroupDemo
         {
             Name = "--bit-ChoiceGroup-invalid-color",
             DefaultValue = "--bit-clr-err",
-            Description = "Circle and card border while the group is invalid. The focus ring keeps its own error color.",
+            Description = "Circle, card border and error message while the group is invalid. The focus ring keeps its own error color.",
         },
         new()
         {
@@ -353,7 +402,7 @@ public partial class BitChoiceGroupDemo
         {
             Name = "--bit-ChoiceGroup-description-font-size",
             DefaultValue = "--bit-tpg-fs-xs",
-            Description = "Text size of the helper text of the group. The Size parameter wins over it.",
+            Description = "Text size of the helper text and of the error message of the group. The Size parameter wins over it.",
         },
         new()
         {
@@ -1074,6 +1123,20 @@ public partial class BitChoiceGroupDemo
                    Type = "string?",
                    DefaultValue = "null",
                    Description = "Custom CSS classes/styles for the description (helper text) of the BitChoiceGroup.",
+               },
+               new()
+               {
+                   Name = "ErrorMessageContainer",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for the error message container of the BitChoiceGroup.",
+               },
+               new()
+               {
+                   Name = "ErrorMessage",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for the error message text of the BitChoiceGroup.",
                },
                new()
                {

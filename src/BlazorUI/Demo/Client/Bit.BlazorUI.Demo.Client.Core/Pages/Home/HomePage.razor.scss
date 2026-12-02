@@ -45,11 +45,11 @@
     max-width: var(--demo-marketing-width);
     padding: $doc-space-3xl $doc-space-md;
 
-    @include lt-lg {
+    @include demo-lt-lg {
         padding: $doc-space-2xl $doc-space-md;
     }
 
-    @include sm {
+    @include demo-sm {
         padding: $doc-space-xl $doc-space-sm;
     }
 }
@@ -63,7 +63,7 @@
     gap: $doc-space-xl;
     grid-template-columns: minmax(0, 1fr) minmax(0, rem2(500px));
 
-    @include lt-xl {
+    @include demo-lt-xl {
         gap: $doc-space-lg;
         grid-template-columns: 1fr;
     }

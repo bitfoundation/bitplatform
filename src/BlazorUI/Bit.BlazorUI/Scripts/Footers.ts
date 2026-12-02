@@ -45,6 +45,11 @@
             const element = document.getElementById(id);
             if (!element) return;
 
+            // What keeps a revealed footer on the screen is a focus the keyboard put inside it (see evaluate).
+            if (reveal) {
+                Utils.watchFocusOrigin();
+            }
+
             // An explicitly named scroller wins over the walk up the tree, which is what a footer that
             // does not sit inside the box it reacts to (an app shell whose footer and content are
             // siblings) needs. A selector that matches nothing falls back to the walk rather than
@@ -75,6 +80,9 @@
             let hidden = false;
             let overlapping = false;
             let lastY = Footers.scrollTop(target.current);
+
+            // Where the scroll was last found at its end, while it has not left the end since (see evaluate).
+            let endY: number | null = null;
 
             // requestAnimationFrame never hands out a 0 handle, so it doubles as the "no frame pending" mark.
             const frame = { handle: 0 };
@@ -141,9 +149,9 @@
                 hidden = next;
 
                 // The reference is disposed before the listeners are, so a flip of the very last frame can
-                // land on a dead reference. The rejection is consumed here rather than left to surface as an
-                // unhandled one in the console of an application that did nothing wrong.
-                dotnetObj.invokeMethodAsync('OnRevealChange', hidden).catch(() => { });
+                // land on a dead reference, and a scroll or a focus as Firefox leaves the page calls over a
+                // connection that is already closed. Neither is an error of the application (Utils.notifyDotNet).
+                Utils.notifyDotNet(dotnetObj, 'OnRevealChange', hidden);
             };
 
             const applyOverlapping = (next: boolean) => {
@@ -151,7 +159,7 @@
 
                 overlapping = next;
 
-                dotnetObj.invokeMethodAsync('OnOverlapChange', overlapping).catch(() => { });
+                Utils.notifyDotNet(dotnetObj, 'OnOverlapChange', overlapping);
             };
 
             const evaluate = () => {
@@ -180,6 +188,34 @@
                 if (y <= offset || end) {
                     next = false;
                     lastY = y;
+                }
+
+                // A scroll down from the end that goes no further than the height of the footer is the room the
+                // footer's own slide adds to the scroller, not content passing underneath it. WebKit updates the
+                // scroll length of the box a frame or more behind the translation of the footer, so the end is
+                // found short of where the scroll stops, and the rest of the scroll - read against a length that
+                // still counts the slide - would hide the footer again on the way to an end it is already shown at.
+                // Moving up from the end, or further down than the footer is tall, leaves it, and so does any change of
+                // the layout (see layoutHandler): content that grew is scrolled down into, however little at a time.
+                if (end) {
+                    endY = y;
+                } else if (endY !== null) {
+                    if (y < endY || y - endY > element.offsetHeight) {
+                        endY = null;
+                    } else {
+                        next = false;
+                    }
+                }
+
+                // Revealing the footer when the focus enters it is not enough on its own: the browser scrolls the
+                // focused control into the view right after the focus handler re-read the baseline, which reads as a
+                // scroll down and slides the footer straight back out, and a keyboard user who scrolls on (the arrow
+                // keys and the space bar scroll the page from a focused button) would roll the control out of the
+                // view as well (WCAG 2.4.11). The footer stays revealed while it holds the keyboard focus, as the
+                // header does. A focus left behind by a click - a text field's included - does not count, or a mouse
+                // user who clicked into the bar could never scroll it away again (see Utils.hasKeyboardFocus).
+                if (next && Utils.hasKeyboardFocus(element)) {
+                    next = false;
                 }
 
                 apply(next);
@@ -249,6 +285,12 @@
 
                     observe();
                 }
+
+                // The content (or the scroller) changed size, which the slide of the footer - a translation - never
+                // does: the end found before is not the end anymore, and a scroll down from it is content passing
+                // underneath the footer (rows a list appends while the reader sits at its end, shorter than the
+                // footer is tall), not the room of the slide (see evaluate).
+                endY = null;
 
                 applyPadding();
 

@@ -63,7 +63,11 @@ interface StepGeometry {
     popoverRadius: number | null;
     // A target selector the browser cannot parse. Reported at once rather than waited on.
     invalidSelector?: string | null;
+    // Why a wanted target was not found: 'not-found' or 'hidden'. Only worked out when it was not found.
+    targetIssue?: TargetIssue | null;
 }
+
+type TargetIssue = 'not-found' | 'hidden';
 
 interface BrowserEnvironment {
     reducedMotion: boolean;
@@ -233,7 +237,9 @@ export async function activateStep(spec: StepActivation): Promise<StepGeometry> 
         session.trapFocus = false;
         attachKeyboard(session, { ...spec, interaction: 'free', trapFocus: false });
         startWaiting(session, spec);
-        return emptyGeometry(spec.activation);
+        const waiting = emptyGeometry(spec.activation);
+        waiting.targetIssue = targetIssueOf(spec);
+        return waiting;
     }
 
     session.targets = elements;
@@ -245,12 +251,20 @@ export async function activateStep(spec: StepActivation): Promise<StepGeometry> 
     // The step may have been replaced or the session detached while the smooth scroll settled.
     if (session.disposed || session.spec !== spec) return emptyGeometry(spec.activation);
 
+    // A Blazor re-render during the scroll may have replaced the target with a new node: bind that one rather
+    // than measure the old node and report a target that is right there as missing.
+    if (elements.length > 0 && !session.targets.some(isRendered)) {
+        const recovered = resolveAll(spec);
+        if (recovered.length > 0) session.targets = recovered;
+    }
+
     observe(session);
     attachKeyboard(session, spec);
     attachAdvanceTrigger(session, spec);
 
     const geometry = measureSession(session);
     geometry.invalidSelector = invalid;
+    if (!geometry.found && wantsTarget(spec)) geometry.targetIssue = targetIssueOf(spec);
     session.lastFrame = geometry;
     return geometry;
 }
@@ -277,6 +291,13 @@ export function measure(sessionId: string): StepGeometry {
     }
 
     const geometry = measureSession(session);
+
+    // The user just acted on the target and the step is about to move on - the action is often what took the target
+    // away, a link to another page above all. As the frames do (see scheduleFrame), that is not reported as a loss:
+    // the last frame stands until the advance has been heard, after which the target is measured again.
+    if (!geometry.found && session.advanceTimer && session.lastFrame?.found) return session.lastFrame;
+
+    if (!geometry.found && session.spec && wantsTarget(session.spec)) geometry.targetIssue = targetIssueOf(session.spec);
 
     // This reply reports the loss, so the targets go as they do when a frame finds them gone: otherwise the next
     // frame would find them missing too and report the same loss a second time. As there, a target the user just
@@ -369,6 +390,38 @@ function isRendered(element: Element): boolean {
     } catch {
         return true;
     }
+}
+
+/**
+ * Why a step's (primary) target is not found, so .NET can say what to fix: elements match but none of them is
+ * shown ('hidden'), or nothing matches at all ('not-found'). Asked only by the replies and callbacks that report a
+ * missing target to .NET, never on every frame, so the extra lookup is paid once per report.
+ */
+function targetIssueOf(spec: StepActivation): TargetIssue {
+    const descriptor = spec.target;
+
+    try {
+        if (descriptor && descriptor.kind === 'Element') {
+            const element = descriptor.element;
+            return element instanceof Element && element.isConnected && !isRendered(element) ? 'hidden' : 'not-found';
+        }
+
+        if (descriptor && descriptor.kind === 'Selector' && descriptor.selector) {
+            // Hidden only when every match is: one that is shown means the target is there, not hidden.
+            const all = document.querySelectorAll(descriptor.selector);
+            if (all.length === 0) return 'not-found';
+
+            for (let i = 0; i < all.length; i++) {
+                if (isRendered(all[i])) return 'not-found';
+            }
+
+            return 'hidden';
+        }
+    } catch {
+        // An invalid selector is reported on its own, as invalidSelector.
+    }
+
+    return 'not-found';
 }
 
 /** The first target selector of a step that the browser cannot parse, or null when every one is valid. */
@@ -474,7 +527,8 @@ function startWaiting(session: Session, spec: StepActivation) {
             if (settled || session.disposed) return;
             settled = true;
             stopWaiting(session);
-            invoke(session, 'OnWaitTimedOut', spec.activation);
+            // Why the target is still missing now, at the end of the wait: it may have rendered hidden since the start.
+            invoke(session, 'OnWaitTimedOut', spec.activation, targetIssueOf(spec));
         }, spec.waitTimeoutMs);
     }
 
@@ -627,7 +681,7 @@ function scheduleFrame(session: Session) {
                 return;
             } else {
                 session.targets = [];
-                invoke(session, 'OnTargetLost', activationOf(session));
+                invoke(session, 'OnTargetLost', activationOf(session), session.spec ? targetIssueOf(session.spec) : 'not-found');
                 return;
             }
         }
@@ -643,13 +697,11 @@ function push(session: Session, geometry: StepGeometry) {
     invoke(session, 'OnGeometryChanged', geometry);
 }
 
-function invoke(session: Session, method: string, arg?: unknown) {
+function invoke(session: Session, method: string, ...args: unknown[]) {
     if (session.disposed || !session.ref) return;
 
     try {
-        const promise = arg === undefined
-            ? session.ref.invokeMethodAsync(method, session.id)
-            : session.ref.invokeMethodAsync(method, session.id, arg);
+        const promise = session.ref.invokeMethodAsync(method, session.id, ...args);
 
         if (promise && typeof promise.catch === 'function') {
             // The circuit can go away between scheduling and delivery; that is not an error.
@@ -1012,16 +1064,20 @@ function attachKeyboard(session: Session, spec: StepActivation) {
     const listener = (event: KeyboardEvent) => {
         if (session.disposed) return;
 
+        // No card on the page - the host that drew it is gone (navigated away from, say): nothing of the tour is on
+        // screen, and the keys, Tab above all, are the application's.
+        if (session.popover && !session.popover.isConnected) return;
+
         // The page beyond the tour belongs to the application. While it is usable (free or
         // target-only interaction) and focus is out there, Tab, Escape and the arrow keys are left
         // for the application's own forms, menus, dialogs and widgets. The trap in particular must
         // not pull a user who is tabbing through a form on a free step into the popover.
-        if (!ownsKeyboard(session, spec, event.target)) return;
-
         if (event.key === 'Tab') {
-            if (session.trapFocus && session.popover) trapTab(session, spec, event);
+            if (ownsKeyboard(session, spec, event.target, true) && session.trapFocus && session.popover) trapTab(session, spec, event);
             return;
         }
+
+        if (!ownsKeyboard(session, spec, event.target, false)) return;
 
         if (event.key === 'Escape' && spec.closeOnEscape) {
             event.preventDefault();
@@ -1047,10 +1103,11 @@ function attachKeyboard(session: Session, spec: StepActivation) {
 
 /**
  * True when a key press is the tour's to handle: the page is blocked, so nothing else can be
- * focused, or focus is inside the popover (or inside the target of a target-only step, which the
- * focus trap spans as well), or nothing in particular has focus.
+ * focused, or focus is inside the popover, or nothing in particular has focus. Tab is the tour's
+ * inside the target of a target-only step too, which the focus trap spans; the other keys there
+ * are the control's own (a radio group's arrows, a menu's Escape).
  */
-function ownsKeyboard(session: Session, spec: StepActivation, target: EventTarget | null): boolean {
+function ownsKeyboard(session: Session, spec: StepActivation, target: EventTarget | null, tab: boolean): boolean {
     if (spec.interaction === 'blocked') return true;
 
     const node = target as Node | null;
@@ -1058,7 +1115,7 @@ function ownsKeyboard(session: Session, spec: StepActivation, target: EventTarge
 
     if (!!session.popover && session.popover.contains(node)) return true;
 
-    return spec.interaction === 'target' && session.targets.some((element) => element.contains(node));
+    return tab && spec.interaction === 'target' && session.targets.some((element) => element.contains(node));
 }
 
 function isTextEntry(target: EventTarget | null): boolean {
@@ -1151,6 +1208,13 @@ export function restoreFocus(sessionId: string) {
 
     const target = session.previousFocus;
     session.previousFocus = null;
+
+    // Focus the application moved on purpose - into the form the last step had the user open, say - stays where it
+    // is: only focus the tour holds (in its card), or that it left on nothing, goes back.
+    const active = document.activeElement as HTMLElement | null;
+    const tourHasFocus = !active || active === document.body || !active.isConnected
+        || (!!session.popover && session.popover.contains(active));
+    if (!tourHasFocus) return;
 
     if (target && target.isConnected && typeof target.focus === 'function') {
         try {

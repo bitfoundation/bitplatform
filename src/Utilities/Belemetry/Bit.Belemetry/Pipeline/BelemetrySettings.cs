@@ -63,22 +63,46 @@ internal sealed class BelemetrySettings
 
         OtlpExporters = ResolveOtlp(options, useEnv);
         AzureMonitorExporters = ResolveAzure(options, useEnv);
+        SentryExporters = ResolveSentry(options, useEnv);
+        SentryMinimumSeverity = LeastSevere(SentryExporters);
 
         if (Host is BelemetryHostKind.Server && options.Browser.Enabled && BrowserTransport == BelemetryBrowserTransport.Direct)
         {
             for (var i = 0; i < OtlpExporters.Count; i++)
             {
                 var otlp = OtlpExporters[i];
-                if (otlp.IncludeInBrowser is false || otlp.Headers.Count == 0 || otlp.BrowserHeaders.Count > 0) continue;
+                if (otlp.IncludeInBrowser is false) continue;
 
                 // Never reaches the page (as BelemetryBrowserConfigFactory decides): gRPC without a BrowserEndpoint, or
                 // none of the signals the browser produces.
                 if (otlp.Protocol == BelemetryOtlpProtocol.Grpc && otlp.BrowserEndpoint is null) continue;
                 if ((otlp.Signals & (BelemetrySignals.Traces | BelemetrySignals.Logs)) == 0) continue;
 
-                StartupWarnings.Add($"The OTLP exporter #{i} to {otlp.BrowserEndpoint ?? otlp.Endpoint} has Headers, which a server does not hand to the browser script " +
-                                    "(the page would publish them to every visitor), so the browser exports to it without them. Put a header the page may expose in BrowserHeaders, " +
-                                    "use the Relay transport, or set IncludeInBrowser = false.");
+                // Named as the page gets it, without user info (BelemetryUserInfo).
+                var endpoint = BelemetryUserInfo.Remove(otlp.BrowserEndpoint ?? otlp.Endpoint);
+
+                if (otlp.Headers.Count > 0 && otlp.BrowserHeaders.Count == 0)
+                {
+                    StartupWarnings.Add($"The OTLP exporter #{i} to {endpoint} has Headers, which a server does not hand to the browser script " +
+                                        "(the page would publish them to every visitor), so the browser exports to it without them. Put a header the page may expose in BrowserHeaders, " +
+                                        "use the Relay transport, or set IncludeInBrowser = false.");
+                }
+
+                // The endpoints the page gets (BelemetryBrowserConfigFactory.Create): the BrowserEndpoint alone, or the
+                // Endpoint and the signal-specific endpoints of the signals the browser produces.
+                var userInfo = otlp.BrowserEndpoint is not null
+                    ? BelemetryUserInfo.Has(otlp.BrowserEndpoint)
+                    : BelemetryUserInfo.Has(otlp.Endpoint)
+                      || (otlp.Signals.HasFlag(BelemetrySignals.Traces) && BelemetryUserInfo.Has(otlp.TracesEndpoint))
+                      || (otlp.Signals.HasFlag(BelemetrySignals.Logs) && BelemetryUserInfo.Has(otlp.LogsEndpoint));
+
+                if (userInfo)
+                {
+                    StartupWarnings.Add($"The OTLP exporter #{i} to {endpoint} has user info in its endpoint, which a server leaves out of the browser script's configuration " +
+                                        "(the page would publish it to every visitor), so the browser exports to it without it. User info authenticates no export anyway - " +
+                                        "neither HttpClient nor the browser sends it: put the credential in Headers (an Authorization header), and use the Relay transport " +
+                                        "or set IncludeInBrowser = false if the browser's exports need it too.");
+                }
             }
         }
 
@@ -117,11 +141,114 @@ internal sealed class BelemetrySettings
 
     public IReadOnlyList<BelemetryAzureMonitorExporterOptions> AzureMonitorExporters { get; }
 
+    /// <summary>The Sentry exporters with a valid DSN, which is parsed once here.</summary>
+    public IReadOnlyList<BelemetrySentryExporterSettings> SentryExporters { get; }
+
+    /// <summary>
+    /// The least severe log record any Sentry exporter makes an event of (null for all): what <see cref="ExportsSentryOnly"/>
+    /// lets into the queue.
+    /// </summary>
+    public BelemetrySeverity? SentryMinimumSeverity { get; }
+
     public List<string> TraceSources { get; }
+
+    /// <summary>
+    /// Whether the export records the activities of <paramref name="source"/>: it matches <see cref="TraceSources"/>, and
+    /// it is not the framework's component source on a WebAssembly or Hybrid host without diagnostics. That source exists
+    /// there only because Belemetry registers it (<c>AddComponentsTracing</c>) for diagnostics; without them, an app gets
+    /// no <c>Navigate</c>/<c>HandleEvent</c> spans - nor HttpClient spans reparented under them - it never asked for.
+    /// </summary>
+    public bool ExportsTraceSource(string source) =>
+        Matches(source, TraceSources)
+        && (IsServer || Options.Diagnostics.Enabled || source != BelemetryDiagnosticEventFactory.ComponentsSource);
 
     public List<string> Meters { get; }
 
-    public bool HasExporters => OtlpExporters.Count > 0 || AzureMonitorExporters.Count > 0 || Options.ConsoleExporter is not null || Options.Exporters.Count > 0;
+    private IReadOnlyList<string>? _pageRoutes;
+    private IReadOnlyList<string>? _configuredPageRoutes;
+    private BelemetryPageRouteMatcher? _pageRouteMatcher;
+    private volatile bool _noPageRoutesFound;
+    private volatile bool _pageRoutesIncomplete;
+    private int _noPageRoutesReported;
+
+    /// <summary>
+    /// The route templates page paths are matched against: <see cref="BelemetryBrowserOptions.PageRoutes"/>, then the
+    /// discovered ones (<see cref="BelemetryBrowserOptions.DiscoverPageRoutes"/>, from
+    /// <see cref="BelemetryBrowserOptions.PageRouteAssemblies"/> when there are any), once each. Resolved on first use.
+    /// </summary>
+    public IReadOnlyList<string> PageRoutes => _pageRoutes ??= ResolvePageRoutes();
+
+    /// <summary>
+    /// The route templates the app named itself: <see cref="BelemetryBrowserOptions.PageRoutes"/>, then the routes of the
+    /// <see cref="BelemetryBrowserOptions.PageRouteAssemblies"/> (with <see cref="BelemetryBrowserOptions.DiscoverPageRoutes"/>),
+    /// once each - <see cref="PageRoutes"/> without the scan of the app's references. Resolved on first use.
+    /// </summary>
+    public IReadOnlyList<string> ConfiguredPageRoutes => _configuredPageRoutes ??= ResolveConfiguredPageRoutes();
+
+    /// <summary>The <see cref="PageRoutes"/>, compiled for the page views .NET records itself. Built on first use.</summary>
+    public BelemetryPageRouteMatcher PageRouteMatcher => _pageRouteMatcher ??= new(PageRoutes);
+
+    /// <summary>
+    /// True once, after <see cref="PageRoutes"/> were resolved, when discovery was on and found no route at all - most
+    /// likely an app whose pages discovery cannot see (no entry assembly, as on .NET for Android, and its pages not
+    /// loaded yet): every page view then falls back to its path's template, which deserves a warning. Also true once when
+    /// discovery could not read an assembly's references (<see cref="PageRoutesIncomplete"/>).
+    /// </summary>
+    public bool TakeNoPageRoutesWarning() => (_noPageRoutesFound || _pageRoutesIncomplete) && Interlocked.Exchange(ref _noPageRoutesReported, 1) == 0;
+
+    /// <summary>
+    /// Whether discovery could not read the references of an assembly it searched
+    /// (<see cref="BelemetryPageRoutes.DiscoveryIncomplete"/>): the pages of the libraries it references may be missing.
+    /// </summary>
+    public bool PageRoutesIncomplete => _pageRoutesIncomplete;
+
+    private List<string> ResolveConfiguredPageRoutes()
+    {
+        var browser = Options.Browser;
+        var routes = AddPageRoutes([], browser.PageRoutes);
+        if (browser.DiscoverPageRoutes && browser.PageRouteAssemblies.Count > 0)
+        {
+            var read = BelemetryPageRoutes.Read(browser.PageRouteAssemblies);
+            _noPageRoutesFound = read.Length == 0;
+            AddPageRoutes(routes, read);
+        }
+        return routes;
+    }
+
+    private IReadOnlyList<string> ResolvePageRoutes()
+    {
+        var browser = Options.Browser;
+        var configured = ConfiguredPageRoutes;
+        // The assemblies' routes are among the configured ones already.
+        if (browser.DiscoverPageRoutes is false || browser.PageRouteAssemblies.Count > 0) return configured;
+
+        var discovered = BelemetryPageRoutes.Discovered;
+        _noPageRoutesFound = discovered.Count == 0;
+        _pageRoutesIncomplete = discovered.Count > 0 && BelemetryPageRoutes.DiscoveryIncomplete;
+        return AddPageRoutes([.. configured], discovered);
+    }
+
+    /// <summary>Appends the <paramref name="templates"/> not listed yet (blank ones skipped, trimmed, compared case-insensitively).</summary>
+    private static List<string> AddPageRoutes(List<string> routes, IEnumerable<string> templates)
+    {
+        var seen = new HashSet<string>(routes, StringComparer.OrdinalIgnoreCase);
+        foreach (var route in templates)
+        {
+            if (string.IsNullOrWhiteSpace(route) is false && seen.Add(route.Trim())) routes.Add(route.Trim());
+        }
+        return routes;
+    }
+
+    public bool HasExporters => OtlpExporters.Count > 0 || AzureMonitorExporters.Count > 0 || SentryExporters.Count > 0 || Options.ConsoleExporter is not null || Options.Exporters.Count > 0;
+
+    /// <summary>
+    /// Whether every exporter is a Sentry exporter, which sends error and log events alone: then no metric is collected,
+    /// and no record Sentry would not send is queued - a span without an exception, a page view, a web vital, a custom
+    /// event, a log below <see cref="SentryMinimumSeverity"/>. Spans are still recorded, for their exceptions and the
+    /// trace ids of the logs.
+    /// </summary>
+    public bool ExportsSentryOnly => SentryExporters.Count > 0 && OtlpExporters.Count == 0 && AzureMonitorExporters.Count == 0
+                                     && Options.ConsoleExporter is null && Options.Exporters.Count == 0;
 
     /// <summary>The runtime feature switch behind the <c>MetricsSupport</c> MSBuild property.</summary>
     public const string MetricsSupportSwitch = "System.Diagnostics.Metrics.Meter.IsSupported";
@@ -300,22 +427,69 @@ internal sealed class BelemetrySettings
     private static Uri? GetEnvUri(string name) =>
         GetEnv(name) is { } value && Uri.TryCreate(value, UriKind.Absolute, out var uri) ? uri : null;
 
-    private static List<BelemetryAzureMonitorExporterOptions> ResolveAzure(BelemetryOptions options, bool useEnv)
+    /// <summary>
+    /// The configured exporters, with <paramref name="envValue"/> (an environment variable's) filling in the setting the
+    /// code left unset - and, when <paramref name="addAlone"/>, making an exporter of its own when the code configured
+    /// none. Those still without the setting are left out.
+    /// </summary>
+    private static List<T> ResolveFromEnvironment<T>(List<T> configured, string? envValue, bool addAlone, Func<T> create,
+                                                     Func<T, string?> get, Action<T, string> set)
     {
-        var list = options.AzureMonitorExporters.ToList();
-        var envConnectionString = useEnv ? GetEnv("APPLICATIONINSIGHTS_CONNECTION_STRING") : null;
-
-        if (list.Count == 0 && envConnectionString is not null)
+        var list = configured.ToList();
+        if (envValue is not null)
         {
-            list.Add(new BelemetryAzureMonitorExporterOptions { ConnectionString = envConnectionString });
+            if (addAlone && list.Count == 0) list.Add(create());
+            foreach (var exporter in list)
+            {
+                if (get(exporter) is null) set(exporter, envValue);
+            }
         }
 
-        foreach (var exporter in list)
+        return list.Where(e => string.IsNullOrWhiteSpace(get(e)) is false).ToList();
+    }
+
+    private static List<BelemetryAzureMonitorExporterOptions> ResolveAzure(BelemetryOptions options, bool useEnv) =>
+        ResolveFromEnvironment(options.AzureMonitorExporters, useEnv ? GetEnv("APPLICATIONINSIGHTS_CONNECTION_STRING") : null, addAlone: true,
+                               static () => new BelemetryAzureMonitorExporterOptions(), static e => e.ConnectionString, static (e, value) => e.ConnectionString = value);
+
+    /// <summary>
+    /// The Sentry exporters with a valid DSN, parsed once; an invalid one is left out with a startup warning. Unlike
+    /// <c>APPLICATIONINSIGHTS_CONNECTION_STRING</c>, <c>SENTRY_DSN</c> never adds an exporter by itself - an app sets it
+    /// for a Sentry SDK of its own, which would then report every error a second time - it only fills in the DSN of one
+    /// the code added without.
+    /// </summary>
+    private List<BelemetrySentryExporterSettings> ResolveSentry(BelemetryOptions options, bool useEnv)
+    {
+        var list = ResolveFromEnvironment(options.SentryExporters, useEnv ? GetEnv("SENTRY_DSN") : null, addAlone: false,
+                                          static () => new BelemetrySentryExporterOptions(), static e => e.Dsn, static (e, value) => e.Dsn = value);
+
+        var resolved = new List<BelemetrySentryExporterSettings>(list.Count);
+        for (var i = 0; i < list.Count; i++)
         {
-            exporter.ConnectionString ??= envConnectionString;
+            try
+            {
+                resolved.Add(new(list[i], BelemetrySentryDsn.Parse(list[i].Dsn!)));
+            }
+            catch (FormatException ex)
+            {
+                StartupWarnings.Add($"The Sentry exporter #{i} is skipped: its DSN is invalid ({ex.Message}) - expected https://<public key>@<host>/<project id>, as the project's Client Keys page shows it. No error reaches Sentry through it.");
+            }
         }
 
-        return list.Where(e => string.IsNullOrWhiteSpace(e.ConnectionString) is false).ToList();
+        return resolved;
+    }
+
+    private static BelemetrySeverity? LeastSevere(IReadOnlyList<BelemetrySentryExporterSettings> exporters)
+    {
+        // Without an exporter nothing passes.
+        var least = BelemetryLogger.ToMinimumSeverity(Microsoft.Extensions.Logging.LogLevel.None);
+        foreach (var exporter in exporters)
+        {
+            var minimum = BelemetryLogger.ToMinimumSeverity(exporter.Options.MinimumEventLevel);
+            if (minimum is null) return null;
+            if (minimum < least) least = minimum;
+        }
+        return least;
     }
 
     private static string? GetEnv(string name)

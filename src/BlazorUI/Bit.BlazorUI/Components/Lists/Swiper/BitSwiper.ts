@@ -6,6 +6,7 @@
         noDrag: boolean;
         wheel: boolean;
         enabled: boolean;
+        keyboard: boolean; // NoKeyboard is off
         snap: boolean;
         align: number;   // 0 = start, 0.5 = center, 1 = end
         duration: number;  // seconds
@@ -753,7 +754,9 @@
 
             const el = target as HTMLElement;
 
-            if (el === this.root || this.root.contains(el) === false) return false;
+            // The box the items scroll in is the swiper's own tab stop, whose keys are the swiper's - and a closest()
+            // from it would climb past the root into a grid or a listbox the swiper is placed in.
+            if (el === this.root || el === this.container || this.root.contains(el) === false) return false;
             if (el.isContentEditable) return true;
             if (Utils.isInNestedSurface(el, this.root)) return true;
             if (/^(input|textarea|select)$/i.test(el.tagName)) return true;
@@ -768,10 +771,9 @@
 
             this.keysOwned = owned;
 
-            try {
-                this.dotnetObj.invokeMethodAsync('OnKeysOwnerChange', owned)
-                    .catch(e => console.error("BitBlazorUI.Swiper.setKeysOwned:", e));
-            } catch (e) { console.error("BitBlazorUI.Swiper.setKeysOwned:", e); }
+            // Not awaited, as the state is not (see notify): the focus leaving the swiper as the page is left is a call
+            // over a circuit that is already gone, which Utils.notifyDotNet lets go of.
+            Utils.notifyDotNet(this.dotnetObj, 'OnKeysOwnerChange', owned);
         }
 
         private onFocusIn = (e: FocusEvent) => {
@@ -851,19 +853,17 @@
 
             this.keepFocus(state);
 
-            try {
-                // The call is not awaited (the swiper has nothing to do with what comes back), so the
-                // rejection of a swiper that went away mid-flight is picked up here rather than being
-                // left unhandled.
-                this.dotnetObj.invokeMethodAsync('OnStateChange', state)
-                    .catch(e => console.error("BitBlazorUI.Swiper.notify:", e));
-            } catch (e) { console.error("BitBlazorUI.Swiper.notify:", e); }
+            // The call is not awaited (the swiper has nothing to do with what comes back). A swiper that
+            // went away mid-flight, or one whose circuit is already gone - Firefox keeps running the frames
+            // and observers of the page it leaves after letting go of its circuit - is let go of, and a
+            // handler that threw is logged (see Utils.notifyDotNet).
+            Utils.notifyDotNet(this.dotnetObj, 'OnStateChange', state);
         }
 
         // A next/prev button hides itself at the end it cannot move any further towards, and a button that
         // disappears while it holds the keyboard focus drops it on the body of the page, leaving someone who
         // was pressing it with nowhere to continue from. So the focus is moved on before the button hides:
-        // onto the swiper itself, which the arrow keys keep navigating, or onto the other button when the
+        // onto the box the items scroll in, which the arrow keys keep navigating, or onto the other button when the
         // swiper does not take the focus.
         private keepFocus(state: SwiperState) {
             if (this.options.rewind && state.scrollable) return;
@@ -884,8 +884,11 @@
 
             let target: HTMLElement | null = null;
 
-            if (this.root.hasAttribute('tabindex')) {
-                target = this.root;
+            // Read off the options rather than the tab index: a negative TabIndex only keeps the box out of the tab
+            // order, and it still takes the focus handed to it and navigates with the keys - while NoKeyboard and
+            // Disabled render the same -1 for a box that does neither.
+            if (this.options.keyboard && this.options.enabled) {
+                target = this.container;
             } else {
                 const otherHides = state.scrollable === false || (next ? state.atStart : state.atEnd);
 

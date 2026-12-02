@@ -1839,8 +1839,90 @@ public class BitToggleTests : BunitTestContext
 
         Assert.AreEqual("Templated message", com.Find(".bit-tgl-erm .custom-error").TextContent.Trim());
 
-        // only the plain text is announced, since a template is free to render anything at all
-        Assert.AreEqual("Plain message", com.Find("[role=status]").TextContent.Trim());
+        // the plain text is not on screen, so it is not what the live region announces either
+        Assert.AreEqual("Invalid input", com.Find("[role=status]").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void BitToggleErrorMessageTemplateShouldBeAnnouncedAsARejection()
+    {
+        // a template is free to render anything at all, so the region says the state was rejected rather than
+        // staying silent and leaving the switch sounding accepted - and a toggle wired for a template has the
+        // region in the markup from the start, before there is anything to say
+        var com = RenderComponent<BitToggle>(parameters =>
+        {
+            parameters.Add(p => p.Label, "Offline mode");
+            parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment?)null);
+        });
+
+        Assert.AreEqual(string.Empty, com.Find("[role=status]").TextContent.Trim());
+
+        com.Render(parameters => parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment)(builder => builder.AddContent(0, "!"))));
+
+        Assert.AreEqual("Invalid input", com.Find("[role=status]").TextContent.Trim());
+        StringAssert.Contains(com.Find("button").GetAttribute("aria-describedby"), com.Find(".bit-tgl-erm").Id);
+    }
+
+    [TestMethod]
+    public void BitToggleErrorMessageAriaLabelShouldSpeakForTheTemplate()
+    {
+        var com = RenderComponent<BitToggle>(parameters =>
+        {
+            parameters.Add(p => p.Label, "Offline mode");
+            parameters.Add(p => p.ErrorMessageAriaLabel, "در این طرح در دسترس نیست");
+            parameters.Add(p => p.ErrorMessage, "the plain text");
+            parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment)(builder =>
+            {
+                builder.OpenElement(0, "i");
+                builder.AddAttribute(1, "class", "warning-icon");
+                builder.CloseElement();
+            }));
+        });
+
+        var label = com.Find($"#{com.Find("button").GetAttribute("aria-describedby")}");
+
+        Assert.AreEqual("در این طرح در دسترس نیست", com.Find("[role=status]").TextContent.Trim());
+        Assert.AreEqual("در این طرح در دسترس نیست", label.TextContent);
+        Assert.IsTrue(label.ClassList.Contains("bit-tgl-dsc"));
+
+        // once the template goes, the plain text is on screen, and it is its own accessible text
+        com.Render(parameters => parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment?)null));
+
+        Assert.AreEqual("the plain text", com.Find("[role=status]").TextContent.Trim());
+        Assert.AreEqual(com.Find(".bit-tgl-erm").Id, com.Find("button").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod, DataRow(""), DataRow("  ")]
+    public void BitToggleBlankErrorMessageAriaLabelShouldFallBackToTheDefault(string label)
+    {
+        var com = RenderComponent<BitToggle>(parameters =>
+        {
+            parameters.Add(p => p.Label, "Offline mode");
+            parameters.Add(p => p.ErrorMessageAriaLabel, label);
+            parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment)(builder => builder.AddContent(0, "!")));
+        });
+
+        Assert.AreEqual("Invalid input", com.Find("[role=status]").TextContent.Trim());
+        Assert.AreEqual(com.Find(".bit-tgl-erm").Id, com.Find("button").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod]
+    public void BitToggleInvalidShouldOnlyBeAnnouncedWithAnErrorMessageAriaLabel()
+    {
+        var com = RenderComponent<BitToggle>(parameters =>
+        {
+            parameters.Add(p => p.Label, "Offline mode");
+            parameters.Add(p => p.Invalid, true);
+        });
+
+        // the flag on its own has nothing to say, and so no live region to say it in
+        Assert.AreEqual(0, com.FindAll("[role=status]").Count);
+        Assert.IsFalse(com.Find("button").HasAttribute("aria-describedby"));
+
+        com.Render(parameters => parameters.Add(p => p.ErrorMessageAriaLabel, "مقدار نامعتبر"));
+
+        Assert.AreEqual("مقدار نامعتبر", com.Find("[role=status]").TextContent.Trim());
+        Assert.AreEqual("مقدار نامعتبر", com.Find($"#{com.Find("button").GetAttribute("aria-describedby")}").TextContent);
     }
 
     [TestMethod]
@@ -2187,5 +2269,104 @@ public class BitToggleTests : BunitTestContext
         await Context.DisposeComponentsAsync();
 
         await instance.DisposeAsync();
+    }
+
+    [TestMethod,
+        DataRow(BitVariant.Outline, "bit-tgl-otl"),
+        DataRow(BitVariant.Fill, "bit-tgl-fil")
+    ]
+    public void BitToggleShouldApplyTheCardVariantClassAndRenderItsHitArea(BitVariant variant, string expectedClass)
+    {
+        var com = RenderComponent<BitToggle>(parameters =>
+        {
+            parameters.Add(p => p.Label, "Push notifications");
+            parameters.Add(p => p.Description, "On phones, computers and browsers.");
+            parameters.Add(p => p.Variant, variant);
+        });
+
+        var root = com.Find(".bit-tgl");
+
+        Assert.IsTrue(root.ClassList.Contains(expectedClass));
+
+        // Exactly one variant class, so a re-render never leaves the previous one behind.
+        Assert.AreEqual(1, root.ClassList.Count(c => c is "bit-tgl-otl" or "bit-tgl-fil"));
+
+        // The hit area is a label of the switch, so a click anywhere on the card is handed to it. It carries no text
+        // and is hidden from assistive technologies, and it follows the switch in the row, which is what its focus
+        // ring is styled through.
+        var hit = com.Find(".bit-tgl-hit");
+        var button = com.Find("button");
+
+        Assert.AreEqual("LABEL", hit.TagName);
+        Assert.AreEqual(button.Id, hit.GetAttribute("for"));
+        Assert.AreEqual("true", hit.GetAttribute("aria-hidden"));
+        Assert.AreEqual(string.Empty, hit.TextContent);
+        Assert.IsTrue(hit.ParentElement!.ClassList.Contains("bit-tgl-cnt"));
+
+        // Its empty title keeps the Title of the row it sits in from popping up over the description and the error line.
+        Assert.AreEqual(string.Empty, hit.GetAttribute("title"));
+        Assert.AreEqual(button.Id, hit.PreviousElementSibling?.Id);
+
+        // The name of the switch is still the visible label alone.
+        Assert.AreEqual(com.Find(".bit-tgl-lbl").Id, button.GetAttribute("aria-labelledby"));
+    }
+
+    [TestMethod,
+        DataRow(null),
+        DataRow(BitVariant.Text)
+    ]
+    public void BitToggleShouldRenderNeitherAVariantClassNorAHitAreaForTheTextLook(BitVariant? variant)
+    {
+        var bare = RenderComponent<BitToggle>(parameters => parameters.Add(p => p.Label, "Push notifications"));
+        var com = RenderComponent<BitToggle>(parameters =>
+        {
+            parameters.Add(p => p.Label, "Push notifications");
+            parameters.Add(p => p.Variant, variant);
+        });
+
+        var root = com.Find(".bit-tgl");
+
+        // Text is the bare switch and label the toggle has always been, so it renders exactly what it rendered before.
+        Assert.IsFalse(root.ClassList.Any(c => c is "bit-tgl-otl" or "bit-tgl-fil"));
+        Assert.AreEqual(bare.Find(".bit-tgl").GetAttribute("class"), root.GetAttribute("class"));
+        Assert.AreEqual(0, com.FindAll(".bit-tgl-hit").Count);
+    }
+
+    [TestMethod]
+    public void BitToggleShouldSwapTheVariantClassAndTheHitAreaOnARerender()
+    {
+        var com = RenderComponent<BitToggle>(parameters => parameters.Add(p => p.Variant, BitVariant.Outline));
+
+        Assert.IsTrue(com.Find(".bit-tgl").ClassList.Contains("bit-tgl-otl"));
+        Assert.AreEqual(1, com.FindAll(".bit-tgl-hit").Count);
+
+        com.Render(parameters => parameters.Add(p => p.Variant, BitVariant.Fill));
+
+        var root = com.Find(".bit-tgl");
+
+        Assert.IsTrue(root.ClassList.Contains("bit-tgl-fil"));
+        Assert.IsFalse(root.ClassList.Contains("bit-tgl-otl"));
+        Assert.AreEqual(1, com.FindAll(".bit-tgl-hit").Count);
+
+        com.Render(parameters => parameters.Add(p => p.Variant, BitVariant.Text));
+
+        Assert.IsFalse(com.Find(".bit-tgl").ClassList.Any(c => c is "bit-tgl-otl" or "bit-tgl-fil"));
+        Assert.AreEqual(0, com.FindAll(".bit-tgl-hit").Count);
+    }
+
+    [TestMethod]
+    public void BitToggleCardShouldFlipThroughItsSwitch()
+    {
+        var com = RenderComponent<BitToggle>(parameters =>
+        {
+            parameters.Add(p => p.Label, "Push notifications");
+            parameters.Add(p => p.Variant, BitVariant.Fill);
+        });
+
+        // A click on the hit area is handed to the switch by the browser, which is the click the switch answers.
+        com.Find("button").Click();
+
+        Assert.IsTrue(com.Instance.Value);
+        Assert.IsTrue(com.Find(".bit-tgl").ClassList.Contains("bit-tgl-chk"));
     }
 }

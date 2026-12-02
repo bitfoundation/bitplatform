@@ -1,10 +1,9 @@
-﻿using Bit.Blex.Query;
-using Microsoft.AspNetCore.Components;
+﻿using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
-namespace Bit.Blex.Blazor;
+namespace Bit.Blex;
 
 /// <summary>
 /// Root component that wires every registered <see cref="IBlexStore"/> into the <see cref="BlexManager"/>
@@ -29,15 +28,17 @@ public sealed class BlexProvider : ComponentBase, IAsyncDisposable
     [Inject] private IServiceProvider Services { get; set; } = default!;
 
     /// <summary>
-    /// Enables the Redux DevTools connection. Defaults to <c>true</c>.
+    /// Enables the Redux DevTools connection. Defaults to <c>false</c>.
     /// </summary>
     /// <remarks>
     /// When enabled, the entire application state tree is serialized and exposed to the Redux
-    /// DevTools browser extension on every action. This is intended for development only; set
-    /// this to <c>false</c> in production (for example, bind it to your host environment) to
-    /// avoid leaking application state to an installed extension.
+    /// DevTools browser extension on every action, and the monitor can dispatch actions and replace
+    /// state. This is intended for development only; enable it only there (for example, bind it to
+    /// your host environment) so production never leaks application state to an installed extension.
+    /// Under interactive server rendering the bridge runs on the server, so any script on the page -
+    /// not only the extension - can read the state tree, dispatch any action and replace the state.
     /// </remarks>
-    [Parameter] public bool EnableDevTools { get; set; } = true;
+    [Parameter] public bool EnableDevTools { get; set; }
 
     /// <summary>
     /// Hands prerendered store state to the interactive render via Blazor's
@@ -73,10 +74,16 @@ public sealed class BlexProvider : ComponentBase, IAsyncDisposable
             }
         }
 
-        // Durable persistence + history. During Blazor Server prerendering, browser storage is
-        // unreachable (JS interop is not available yet); in that case this is retried on first
-        // render so the app still starts and hydrates as soon as the circuit is interactive.
-        _durableStartTask = StartDurableStateAsync(rethrowInteropUnavailable: false);
+        // Recording starts before storage is read: the content renders - and takes clicks - at the first await below,
+        // and on Blazor Server the read is a round trip to the browser. An action dispatched meanwhile is an undo step
+        // like any other. The history takes each store's stored state into its baseline as persistence first applies
+        // it - now, or in a RehydrateAsync after a read that failed - so undo still returns to the state the user loaded.
+        Services.GetService<BlexHistory>()?.Start();
+
+        // Durable persistence. During Blazor Server prerendering, browser storage is unreachable (JS
+        // interop is not available yet); in that case this is retried on first render so the app
+        // still starts and hydrates as soon as the circuit is interactive.
+        _durableStartTask = StartDurableStateAsync(retryOnInteropUnavailable: true);
         await _durableStartTask;
     }
 
@@ -92,9 +99,10 @@ public sealed class BlexProvider : ComponentBase, IAsyncDisposable
             await _durableStartTask;
 
         if (!_durableStateReady)
-            await StartDurableStateAsync(rethrowInteropUnavailable: true);
+            await StartDurableStateAsync(retryOnInteropUnavailable: false);
 
-        if (EnableDevTools)
+        // Not once the provider is gone (disposed while the awaits above ran): nothing would ever disconnect it.
+        if (EnableDevTools && !_disposed)
         {
             _connector = new BlexReduxDevToolsConnector(Js);
             await _connector.ConnectAsync(Manager, Options.DevToolsName);
@@ -113,18 +121,14 @@ public sealed class BlexProvider : ComponentBase, IAsyncDisposable
     /// Whether the queries' requests leave from the device the browser runs on -- WebAssembly, or a BlazorWebView --
     /// so the browser going offline pauses them. On Blazor Server they leave from the server, which the browser's
     /// network says nothing about (and an "offline" event delivered late over a reconnecting circuit could only
-    /// leave the cache thinking it is offline). .NET 8 cannot tell a WebView from a circuit: only WebAssembly reports there.
+    /// leave the cache thinking it is offline).
     /// </summary>
     private bool RequestsLeaveFromTheDevice()
     {
-#if NET9_0_OR_GREATER
         return RendererInfo.Name is "WebAssembly" or "WebView";
-#else
-        return OperatingSystem.IsBrowser();
-#endif
     }
 
-    private async Task StartDurableStateAsync(bool rethrowInteropUnavailable)
+    private async Task StartDurableStateAsync(bool retryOnInteropUnavailable)
     {
         try
         {
@@ -132,7 +136,7 @@ public sealed class BlexProvider : ComponentBase, IAsyncDisposable
             if (persistor is not null)
                 await persistor.StartAsync();
         }
-        catch (InvalidOperationException) when (!rethrowInteropUnavailable)
+        catch (InvalidOperationException) when (retryOnInteropUnavailable)
         {
             // JS interop is unavailable during prerendering; retry after the first render.
             return;
@@ -142,12 +146,16 @@ public sealed class BlexProvider : ComponentBase, IAsyncDisposable
             // Circuit torn down mid-start; JS interop surfaces any of these. Nothing to do.
             return;
         }
+        catch (Exception ex)
+        {
+            // Storage could not be read: the bridge failed to load, or a custom IBlexStorage threw. That must not take
+            // the app down with it - escaping here, it failed the provider's render and every page under it. The
+            // persistor keeps holding the saves of each store it did not read, so their declared defaults never
+            // overwrite what storage holds; a later RehydrateAsync reads them. The app runs on those defaults.
+            Manager.ReportError("persistence", ex, "hydrating at startup; a store it could not read is not saved until RehydrateAsync reads it");
+        }
 
         _durableStateReady = true;
-
-        // Start recording history only after rehydration so the baseline (the state Undo
-        // ultimately returns to) is the hydrated state, not the pre-hydration defaults.
-        Services.GetService<BlexHistory>()?.Start();
     }
 
     /// <summary>
@@ -155,31 +163,22 @@ public sealed class BlexProvider : ComponentBase, IAsyncDisposable
     /// </summary>
     /// <remarks>
     /// It has to be explicit: a Blazor Web App that registers more than one interactive render mode cannot
-    /// infer it for the persistence callback, and fails the whole prerendered response when it has to. From
-    /// .NET 9 on the provider knows its own mode (null in a host without render modes, BlazorWebView, which
-    /// never prerenders). .NET 8 cannot tell a component its mode, so the state is offered to either
-    /// interactive runtime - which is what <c>InteractiveAuto</c> means.
+    /// infer it for the persistence callback, and fails the whole prerendered response when it has to. The
+    /// provider knows its own mode (null in a host without render modes, BlazorWebView, which never
+    /// prerenders).
     /// </remarks>
     private IComponentRenderMode? HandoffRenderMode()
     {
-#if NET9_0_OR_GREATER
         return AssignedRenderMode;
-#else
-        return Microsoft.AspNetCore.Components.Web.RenderMode.InteractiveAuto;
-#endif
     }
 
     /// <summary>
     /// True for a provider rendered with static server-side rendering: no interactive render follows it, so
-    /// there is no prerendered state to restore and none worth handing over. .NET 8 cannot tell.
+    /// there is no prerendered state to restore and none worth handing over.
     /// </summary>
     private bool IsStaticRender()
     {
-#if NET9_0_OR_GREATER
         return AssignedRenderMode is null && RendererInfo.IsInteractive is false;
-#else
-        return false;
-#endif
     }
 
     /// <inheritdoc />
@@ -203,10 +202,9 @@ public sealed class BlexProvider : ComponentBase, IAsyncDisposable
         if (_queryFocus is not null)
             await _queryFocus.DisposeAsync();
 
+        // Disconnects the manager only from this provider's own bridge: another provider of the same scope (one per
+        // interactive island) may have connected since.
         if (_connector is not null)
-        {
-            Manager.DisconnectDevTools();
             await _connector.DisposeAsync();
-        }
     }
 }

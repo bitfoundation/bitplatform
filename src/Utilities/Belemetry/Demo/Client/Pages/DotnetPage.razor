@@ -51,6 +51,18 @@
         minute (see <a href="/browser">Browser instrumentation</a>). Press <em>LogError with an exception</em> several
         times quickly: one record arrives. The server pipeline serves every user at once and is not capped.
     </p>
+    <p>
+        Exceptions nothing caught reach no <code>ILogger</code>, so Belemetry listens for them itself
+        (<code>Errors.CaptureUnhandledExceptions</code>, on by default): <code>AppDomain.UnhandledException</code> - the
+        crash of a MAUI or desktop app - as a FATAL <code>exception</code> event, and
+        <code>TaskScheduler.UnobservedTaskException</code> - a faulted task nobody awaited - as an ERROR one, both
+        <code>Errors</code> records under the scope <code>Bit.Belemetry.UnhandledExceptions</code>. A crashing process
+        writes its queue to the offline store as it goes down (with <code>Persistence</code>), and the next launch sends it.
+        A crash a platform reports through an event of its own - .NET for Android's
+        <code>AndroidEnvironment.UnhandledExceptionRaiser</code>, WinUI's <code>Application.UnhandledException</code>,
+        WinForms' <code>Application.ThreadException</code> - is forwarded with
+        <code>services.TrackBitBelemetryUnhandledException(e.Exception)</code> and handled the same way.
+    </p>
     <div class="bb-demo">
         <div class="bb-demo-bar"><span class="bb-demo-label">Live<span class="demo-sample-title">ILogger</span></span></div>
         <div class="bb-toolbar">
@@ -106,10 +118,21 @@
         (128 each) cap what one span can carry.
     </p>
     <p>
+        <code>BelemetrySpan.SamplingRatio</code> says how a span was sampled. A trace the ratio keeps carries it in its
+        <code>tracestate</code> (<code>belemetry=sr:0.25</code>), so local children, Hangfire jobs and downstream
+        services know it too. A remote caller's ratio is never taken below this process's own, as anyone can send a
+        <code>tracestate</code>, and a span whose caller's ratio is not known has 1. Azure Monitor sends it as the
+        item's <code>sampleRate</code>, so Application Insights counts each kept request and dependency for the ones
+        dropped: in whole numbers, so <code>1 / N</code> ratios keep the counts exact. With
+        <code>HttpActivityPropagationSupport</code> on and a ratio below 1, <code>HttpClient</code> sends
+        <code>tracestate</code> too.
+    </p>
+    <p>
         Sampling at the end of a span - keep every failure and every slow span, a fraction of the rest - is a
         <a href="/processors">processor</a>. <code>BelemetrySampler</code> is public so the processor makes the same
         deterministic, trace-wide decision the ratio sampler makes, and the kept fraction is whole traces rather than
-        scattered spans.
+        scattered spans. The decisions nest - a trace kept at 0.05 is kept at any larger ratio - so it sets
+        <code>SamplingRatio</code> to the smaller of the two ratios, not their product.
     </p>
     <CodeSnippet Code="@TailSamplingCode" Language="C#" />
     <div class="bb-demo">
@@ -134,10 +157,11 @@
     <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Metrics</h3>
     <p>
         The instruments of every meter named in <code>Metrics.Meters</code> are aggregated in process - by default
-        <code>System.Net.Http</code>, <code>Microsoft.AspNetCore.Components*</code> and <code>System.Runtime</code>,
+        <code>System.Net.Http</code>, <code>Microsoft.AspNetCore.Components*</code>, <code>System.Runtime</code> and
+        <code>Bit.Belemetry.*</code> (the instrumentation packages, such as Hangfire's execution and storage metrics),
         with the same trailing-<code>*</code> patterns. Counters and up-down counters become sums, histograms become
         explicit-bucket histograms (<code>HistogramBoundaries</code>; empty by default, which means the OpenTelemetry
-        defaults, unless the instrument advises its own on .NET 9+), and gauges keep their last value.
+        defaults, unless the instrument advises its own), and gauges keep their last value.
     </p>
     <p>
         Metrics are collected and exported every <code>ExportInterval</code> (60 s; 10 s in this demo) with
@@ -202,7 +226,9 @@
                     <td>
                         Records handed to an exporter: <code>delivered</code>, <code>rejected</code> (refused for good,
                         including the items a partial success refused), <code>stored</code> (kept for a retry, and counted
-                        as <code>delivered</code> again when the retry succeeds), <code>failed</code> (lost)
+                        as <code>delivered</code> again when the retry succeeds), <code>failed</code> (lost),
+                        <code>withdrawn</code> (consent for a feature of its records was revoked after it left the queue:
+                        neither sent again nor stored)
                     </td>
                 </tr>
             </tbody>
@@ -247,6 +273,16 @@
         parented to the trace that enqueued the job - the W3C trace context travels in the job's parameters, so the
         enqueue and the execution may run in different processes - and marked as an error with
         <code>error.type</code> when the job throws. Application Insights shows them as requests.
+    </p>
+    <p>
+        Hangfire has no meter of its own, so the package measures the jobs too, on the <code>Bit.Belemetry.Hangfire</code>
+        meter (collected by default): every execution the filter keeps, sampled trace or not, in the counter
+        <code>hangfire.job.executions</code> and the histogram <code>hangfire.job.duration</code> (seconds), by
+        <code>job.type</code>, <code>job.method</code>, <code>job.outcome</code> and, unless it succeeded,
+        <code>error.type</code>; and the storage's state as the gauges <code>hangfire.jobs.enqueued</code>,
+        <code>.processing</code>, <code>.scheduled</code>, <code>.failed</code> and <code>.retries</code>, read with one
+        cached <code>GetStatistics()</code> query per collection (<code>StorageMetrics</code>, on by default). The gauges
+        describe the whole storage, so every instance reports the same values: take their maximum, not their sum.
     </p>
 </div>
 
@@ -470,10 +506,15 @@
         // Keep every failed or slow span and 5% of the rest - whole traces, because the decision is the trace id's.
         public sealed class TailSampler : IBelemetryProcessor
         {
-            public bool OnSpan(BelemetrySpan span) =>
-                span.Status == BelemetryStatusCode.Error
-                || span.Duration > TimeSpan.FromSeconds(1)
-                || BelemetrySampler.ShouldSample(span.TraceId, 0.05);
+            public bool OnSpan(BelemetrySpan span)
+            {
+                if (span.Status == BelemetryStatusCode.Error || span.Duration > TimeSpan.FromSeconds(1)) return true;
+                if (BelemetrySampler.ShouldSample(span.TraceId, 0.05) is false) return false;
+
+                // Kept at 0.05, so at a head ratio of 0.25 too: Application Insights counts each one 20 times.
+                span.SamplingRatio = Math.Min(span.SamplingRatio, 0.05);
+                return true;
+            }
         }
 
         options.AddProcessor(new TailSampler());
@@ -491,6 +532,8 @@
 
     private const string EfCoreCode = """
         // dotnet add package Bit.Belemetry.EntityFrameworkCore
+        using Bit.Belemetry;   // UseBitBelemetry
+
         services.AddDbContext<AppDbContext>(options => options
             .UseSqlServer(connectionString)
             .UseBitBelemetry(o =>
@@ -502,12 +545,15 @@
 
     private const string HangfireCode = """
         // dotnet add package Bit.Belemetry.Hangfire
+        using Bit.Belemetry;   // UseBitBelemetry
+
         services.AddHangfire(configuration => configuration
             .UseSqlServerStorage(connectionString)
             .UseBitBelemetry(o =>
             {
                 o.PropagateTraceContext = true;                        // the enqueue's trace is the execution's parent
-                o.Filter = job => job.Type != typeof(HeartbeatJob);    // skip the noisy ones
+                o.Filter = job => job.Type != typeof(HeartbeatJob);    // skip the noisy ones (no span, not counted)
+                o.StorageMetrics = true;                               // the hangfire.jobs.* gauges
             }));
         """;
 

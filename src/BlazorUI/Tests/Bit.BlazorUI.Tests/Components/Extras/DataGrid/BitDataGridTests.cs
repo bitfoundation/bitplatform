@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using AngleSharp.Dom;
 using Bunit;
@@ -105,7 +107,7 @@ public class BitDataGridTests : BunitTestContext
         var component = RenderGrid(new List<TestRow>());
 
         var empty = component.Find(".bit-dtg-empty");
-        StringAssert.Contains(empty.TextContent, "No records to display.");
+        StringAssert.Contains(empty.TextContent, "No items found");
     }
 
     [TestMethod]
@@ -146,21 +148,10 @@ public class BitDataGridTests : BunitTestContext
     [TestMethod]
     public async Task TemplateOnlyColumnSortsViaSortBy()
     {
-        var items = CreateRows();
-        RenderFragment columns = builder =>
-        {
-            builder.OpenComponent<BitDataGridColumn<TestRow>>(0);
-            builder.AddComponentParameter(1, "ColumnId", "custom");
-            builder.AddComponentParameter(2, "Title", "Custom");
-            builder.AddComponentParameter(3, "SortBy", (Func<TestRow, object?>)(r => r.Price));
-            builder.AddComponentParameter(4, "Template", (RenderFragment<TestRow>)(row => b => b.AddContent(0, row.Name)));
-            builder.CloseComponent();
-        };
-
         var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
         {
-            parameters.Add(p => p.Items, items);
-            parameters.Add(p => p.ChildContent, columns);
+            parameters.Add(p => p.Items, CreateRows());
+            parameters.Add(p => p.ChildContent, TemplateOnlyColumn("custom", sortBy: r => r.Price));
         });
 
         await component.InvokeAsync(() => component.Instance.SortByAsync("custom", BitDataGridSortDirection.Ascending));
@@ -168,6 +159,358 @@ public class BitDataGridTests : BunitTestContext
         // Ascending by price: Apple (-5) first, Cherry (10) last.
         Assert.AreEqual("Apple", FirstCellTexts(component)[0]);
         Assert.AreEqual("Cherry", FirstCellTexts(component)[^1]);
+    }
+
+    [TestMethod]
+    public async Task SortingNumbersPutsAMissingValueFirstAscendingAndLastDescending()
+    {
+        // Numbers of one type are sorted through a comparer picked for them (BitDataGridValueComparer.For); a key
+        // that is null still sorts below every number.
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, CreateRows());
+            parameters.Add(p => p.ChildContent, TemplateOnlyColumn("custom", sortBy: r => r.Name == "Cherry" ? null : r.Price));
+        });
+
+        // The column's template writes each row's name.
+        await component.InvokeAsync(() => component.Instance.SortByAsync("custom", BitDataGridSortDirection.Ascending));
+        CollectionAssert.AreEqual(new[] { "Cherry", "Apple", "Elderberry", "Banana", "Date" }, FirstCellTexts(component).ToArray());
+
+        await component.InvokeAsync(() => component.Instance.SortByAsync("custom", BitDataGridSortDirection.Descending));
+        CollectionAssert.AreEqual(new[] { "Date", "Banana", "Elderberry", "Apple", "Cherry" }, FirstCellTexts(component).ToArray());
+    }
+
+    // ------------------------------------------- A re-render over a list changed in place
+
+    // A grid over a list refreshes on every render of its parent, and hands the last sort back when the rows and their
+    // keys are what they were (BitDataGridSortCache). These change the list in place - the same instance - and render the
+    // grid again, as a parent does: the order has to follow every change the sort would see.
+
+    private async Task<IRenderedComponent<BitDataGrid<TestRow>>> RenderSortedByPriceAsync(List<TestRow> items,
+        Action<ComponentParameterCollectionBuilder<BitDataGrid<TestRow>>>? configure = null)
+    {
+        var component = RenderGrid(items, configure);
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Price", BitDataGridSortDirection.Ascending));
+        return component;
+    }
+
+    private static void RenderAgain(IRenderedComponent<BitDataGrid<TestRow>> component, List<TestRow> items)
+        => component.Render(parameters => parameters.Add(p => p.Items, items));
+
+    [TestMethod]
+    public async Task ARowWhoseSortKeyIsEditedInPlaceMovesOnTheNextRender()
+    {
+        var items = CreateRows();
+        var component = await RenderSortedByPriceAsync(items);
+        CollectionAssert.AreEqual(new[] { "Apple", "Elderberry", "Banana", "Date", "Cherry" }, FirstCellTexts(component).ToArray());
+
+        items.Single(r => r.Name == "Apple").Price = 100;
+        RenderAgain(component, items);
+
+        CollectionAssert.AreEqual(new[] { "Elderberry", "Banana", "Date", "Cherry", "Apple" }, FirstCellTexts(component).ToArray());
+    }
+
+    [TestMethod]
+    public async Task RowsOfEqualKeysTakeTheOrderTheyAreMovedToInPlace()
+    {
+        // Every price equal: the stable sort keeps the list's order, whichever it is now.
+        var items = CreateRows();
+        foreach (var row in items) row.Price = 1;
+        var component = await RenderSortedByPriceAsync(items);
+        CollectionAssert.AreEqual(new[] { "Banana", "Apple", "Cherry", "Date", "Elderberry" }, FirstCellTexts(component).ToArray());
+
+        items.Reverse();
+        RenderAgain(component, items);
+
+        CollectionAssert.AreEqual(new[] { "Elderberry", "Date", "Cherry", "Apple", "Banana" }, FirstCellTexts(component).ToArray());
+    }
+
+    [TestMethod]
+    public async Task ARowAddedOrRemovedInPlaceIsSortedInOrOut()
+    {
+        var items = CreateRows();
+        var component = await RenderSortedByPriceAsync(items);
+
+        items.Add(new TestRow { Id = 6, Name = "Fig", Price = 3 });
+        items.RemoveAll(r => r.Name == "Date");
+        RenderAgain(component, items);
+
+        CollectionAssert.AreEqual(new[] { "Apple", "Elderberry", "Banana", "Fig", "Cherry" }, FirstCellTexts(component).ToArray());
+    }
+
+    [TestMethod]
+    public async Task ARowReplacedInPlaceByAnotherInstanceWithTheSameKeyIsTheOneShown()
+    {
+        // The view hands the row instances on: an instance put in the place of another one shows, even with the same key.
+        var items = CreateRows();
+        var component = await RenderSortedByPriceAsync(items);
+
+        var index = items.FindIndex(r => r.Name == "Cherry");
+        items[index] = new TestRow { Id = 3, Name = "Cherry (new)", Price = 10 };
+        RenderAgain(component, items);
+
+        Assert.AreEqual("Cherry (new)", FirstCellTexts(component)[^1]);
+    }
+
+    // A sort key of a type the grid does not trust to stay as it is: an instance, changed in place, that orders by its text.
+    private sealed class Rank(int value)
+    {
+        public int Value { get; set; } = value;
+
+        public override string ToString() => Value.ToString("D3", CultureInfo.InvariantCulture);
+    }
+
+    [TestMethod]
+    public async Task AKeyOfAnotherTypeChangedInPlaceIsSortedByAgain()
+    {
+        var items = CreateRows();
+        var ranks = items.ToDictionary(r => r.Id, r => new Rank(r.Id));
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+            parameters.Add(p => p.ChildContent, TemplateOnlyColumn("rank", sortBy: r => ranks[r.Id]));
+        });
+        await component.InvokeAsync(() => component.Instance.SortByAsync("rank", BitDataGridSortDirection.Ascending));
+        CollectionAssert.AreEqual(new[] { "Banana", "Apple", "Cherry", "Date", "Elderberry" }, FirstCellTexts(component).ToArray());
+
+        // The same Rank instances, the first one now ranked last.
+        ranks[1].Value = 9;
+        RenderAgain(component, items);
+
+        CollectionAssert.AreEqual(new[] { "Apple", "Cherry", "Date", "Elderberry", "Banana" }, FirstCellTexts(component).ToArray());
+    }
+
+    // A column's own comparer, whose order the app turns around.
+    private sealed class TurnableComparer : IComparer<object?>
+    {
+        public bool Reversed { get; set; }
+
+        public int Compare(object? x, object? y) => (Reversed ? -1 : 1) * Comparer<double>.Default.Compare((double)x!, (double)y!);
+    }
+
+    [TestMethod]
+    public async Task AColumnsOwnComparerIsAskedAgainOnEveryRender()
+    {
+        var items = CreateRows();
+        var comparer = new TurnableComparer();
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder =>
+            {
+                builder.OpenComponent<BitDataGridColumn<TestRow>>(0);
+                builder.AddComponentParameter(1, "Field", "Name");
+                builder.CloseComponent();
+                builder.OpenComponent<BitDataGridColumn<TestRow>>(2);
+                builder.AddComponentParameter(3, "Field", "Price");
+                builder.AddComponentParameter(4, "Comparer", comparer);
+                builder.CloseComponent();
+            }));
+        });
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Price", BitDataGridSortDirection.Ascending));
+        Assert.AreEqual("Apple", FirstCellTexts(component)[0]);
+
+        comparer.Reversed = true;
+        RenderAgain(component, items);
+
+        Assert.AreEqual("Cherry", FirstCellTexts(component)[0]);
+    }
+
+    // A template-only column: no Field, so it has a sort key only through SortBy (in memory) or ServerSortable (server).
+    private static RenderFragment TemplateOnlyColumn(string? columnId, Func<TestRow, object?>? sortBy = null, bool? sortable = null,
+        bool serverSortable = false) => builder =>
+    {
+        builder.OpenComponent<BitDataGridColumn<TestRow>>(0);
+        builder.AddComponentParameter(1, "ColumnId", columnId);
+        builder.AddComponentParameter(2, "Title", "Custom");
+        builder.AddComponentParameter(3, "SortBy", sortBy);
+        builder.AddComponentParameter(4, "Sortable", sortable);
+        builder.AddComponentParameter(5, "ServerSortable", serverSortable);
+        builder.AddComponentParameter(6, "Template", (RenderFragment<TestRow>)(row => b => b.AddContent(0, row.Name)));
+        builder.CloseComponent();
+    };
+
+    // A server (OnRead) grid, or an infinite (OnLoadMore) one, recording every read request it makes.
+    private IRenderedComponent<BitDataGrid<TestRow>> RenderRemoteGrid(bool infinite, RenderFragment columns, List<BitDataGridReadRequest> reads)
+        => RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            if (infinite)
+            {
+                parameters.Add(p => p.Height, "300px");
+                parameters.Add(p => p.OnLoadMore, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(request =>
+                {
+                    reads.Add(request);
+                    return Task.FromResult(new BitDataGridReadResult<TestRow>(request.Skip == 0 ? CreateRows() : [], 0));
+                }));
+            }
+            else
+            {
+                parameters.Add(p => p.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(request =>
+                {
+                    reads.Add(request);
+                    return Task.FromResult(new BitDataGridReadResult<TestRow>(CreateRows(), 5));
+                }));
+            }
+            parameters.Add(p => p.ChildContent, columns);
+        });
+
+    // A template-only column with a Sortable="true" but no SortBy has nothing an in-memory source could order it by,
+    // and ServerSortable means nothing there.
+    [TestMethod]
+    [DataRow(true, false, DisplayName = "Sortable=true")]
+    [DataRow(null, true, DisplayName = "ServerSortable")]
+    public async Task ClientModeLeavesATemplateOnlyColumnWithoutSortByUnsortable(bool? sortable, bool serverSortable)
+    {
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, CreateRows());
+            parameters.Add(p => p.ChildContent, TemplateOnlyColumn("custom", sortable: sortable, serverSortable: serverSortable));
+        });
+
+        Assert.AreEqual(0, component.FindAll("button.bit-dtg-htext").Count);
+
+        await component.InvokeAsync(() => component.Instance.SortByAsync("custom", BitDataGridSortDirection.Ascending));
+
+        Assert.AreEqual(0, component.Instance.ActiveSorts.Count);
+    }
+
+    // In server and infinite mode the grid forwards the sorted column's id, never its SortBy delegate, so a
+    // template-only column the app opted in with ServerSortable and named with a ColumnId sorts there: the server
+    // orders by that id (issue #14153).
+    [TestMethod]
+    [DataRow(false, false, null, DisplayName = "Server mode")]
+    [DataRow(false, true, true, DisplayName = "Server mode, with a SortBy and Sortable=true")]
+    [DataRow(true, false, null, DisplayName = "Infinite mode")]
+    [DataRow(true, true, true, DisplayName = "Infinite mode, with a SortBy and Sortable=true")]
+    public void RemoteModesSortAServerSortableTemplateOnlyColumnByItsId(bool infinite, bool withSortBy, bool? sortable)
+    {
+        var reads = new List<BitDataGridReadRequest>();
+        var component = RenderRemoteGrid(infinite,
+            TemplateOnlyColumn("UsedPercent", withSortBy ? r => r.Price : null, sortable, serverSortable: true), reads);
+
+        Assert.IsTrue(component.Find(".bit-dtg-hcell").ClassList.Contains("bit-dtg-sortable"));
+
+        component.Find("button.bit-dtg-htext").Click();
+
+        component.WaitForAssertion(() =>
+        {
+            var sort = reads[^1].Sorts.Single();
+            Assert.AreEqual("UsedPercent", sort.ColumnId);
+            Assert.AreEqual(BitDataGridSortDirection.Ascending, sort.Direction);
+        });
+    }
+
+    // A generated id means nothing to a server, and a template-only column the app did not opt in with ServerSortable
+    // stays as it always was: neither a SortBy nor a Sortable="true" makes a sort button of it, so a server is never
+    // sent an id it was not told to expect.
+    [TestMethod]
+    [DataRow(false, null, false, null, true, DisplayName = "Server mode, no ColumnId")]
+    [DataRow(false, "  ", false, null, true, DisplayName = "Server mode, a blank ColumnId")]
+    [DataRow(false, "UsedPercent", true, null, false, DisplayName = "Server mode, a SortBy without ServerSortable")]
+    [DataRow(false, "UsedPercent", false, true, false, DisplayName = "Server mode, Sortable=true without ServerSortable")]
+    [DataRow(false, "UsedPercent", false, false, true, DisplayName = "Server mode, Sortable=false")]
+    [DataRow(true, null, false, null, true, DisplayName = "Infinite mode, no ColumnId")]
+    [DataRow(true, "  ", false, null, true, DisplayName = "Infinite mode, a blank ColumnId")]
+    [DataRow(true, "UsedPercent", true, null, false, DisplayName = "Infinite mode, a SortBy without ServerSortable")]
+    [DataRow(true, "UsedPercent", false, true, false, DisplayName = "Infinite mode, Sortable=true without ServerSortable")]
+    [DataRow(true, "UsedPercent", false, false, true, DisplayName = "Infinite mode, Sortable=false")]
+    public void RemoteModesLeaveATemplateOnlyColumnUnsortableWithoutAnOptInOrAnId(bool infinite, string? columnId, bool withSortBy,
+        bool? sortable, bool serverSortable)
+    {
+        var reads = new List<BitDataGridReadRequest>();
+        var component = RenderRemoteGrid(infinite,
+            TemplateOnlyColumn(columnId, withSortBy ? r => r.Price : null, sortable, serverSortable), reads);
+
+        Assert.IsFalse(component.Find(".bit-dtg-hcell").ClassList.Contains("bit-dtg-sortable"));
+        Assert.AreEqual(0, component.FindAll("button.bit-dtg-htext").Count);
+    }
+
+    // The programmatic paths follow the header's rule: a server is not asked to order by an id it was not told to
+    // expect, and the header does not show a sort it offers no button to clear.
+    [TestMethod]
+    public async Task ProgrammaticSortsSkipATemplateOnlyColumnWithoutASortKey()
+    {
+        var reads = new List<BitDataGridReadRequest>();
+        var component = RenderRemoteGrid(false, TemplateOnlyColumn("actions"), reads);
+
+        await component.InvokeAsync(() => component.Instance.SortByAsync("actions", BitDataGridSortDirection.Ascending));
+
+        Assert.AreEqual(0, component.Instance.ActiveSorts.Count);
+
+        var state = component.Instance.GetState();
+        state.Sorts.Add(new BitDataGridSortDescriptor { ColumnId = "actions", Direction = BitDataGridSortDirection.Ascending, Priority = 1 });
+        await component.InvokeAsync(() => component.Instance.ApplyStateAsync(state));
+
+        Assert.AreEqual(0, component.Instance.ActiveSorts.Count);
+        Assert.IsTrue(reads.All(r => r.Sorts.Count == 0));
+    }
+
+    // A sorted column that loses its sort key from the parent - its ColumnId (falling back to a generated id) or its
+    // ServerSortable - drops the sort instead of having the server order by an id it does not know, behind a header
+    // that no longer offers a button to clear it.
+    [TestMethod]
+    [DataRow(null, true, DisplayName = "ColumnId cleared")]
+    [DataRow("UsedPercent", false, DisplayName = "ServerSortable cleared")]
+    public void ServerModeDropsTheSortOfATemplateOnlyColumnThatLosesItsSortKey(string? columnId, bool serverSortable)
+    {
+        var reads = new List<BitDataGridReadRequest>();
+        IReadOnlyList<BitDataGridSortDescriptor>? reported = null;
+        var component = RenderRemoteGrid(false, TemplateOnlyColumn("UsedPercent", serverSortable: true), reads);
+        component.Render(parameters => parameters.Add(p => p.OnSortChange, (IReadOnlyList<BitDataGridSortDescriptor> s) => reported = s));
+
+        component.Find("button.bit-dtg-htext").Click();
+        Assert.AreEqual("UsedPercent", reads[^1].Sorts.Single().ColumnId);
+
+        component.Render(parameters => parameters.Add(p => p.ChildContent, TemplateOnlyColumn(columnId, serverSortable: serverSortable)));
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.AreEqual(0, reads[^1].Sorts.Count);
+            Assert.AreEqual(0, component.Instance.ActiveSorts.Count);
+            Assert.AreEqual(0, reported!.Count);
+            Assert.AreEqual(0, component.FindAll("button.bit-dtg-htext").Count);
+        });
+    }
+
+    // The grid renders its header before its columns take their new parameters, so a SortBy coming or going from the
+    // parent has the header render again by itself, and a sort the column loses its key to goes, restoring the order.
+    [TestMethod]
+    public void ClientModeHeaderFollowsARuntimeSortByChange()
+    {
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, CreateRows());
+            parameters.Add(p => p.ChildContent, TemplateOnlyColumn("custom"));
+        });
+        Assert.AreEqual(0, component.FindAll("button.bit-dtg-htext").Count);
+
+        component.Render(parameters => parameters.Add(p => p.ChildContent, TemplateOnlyColumn("custom", sortBy: r => r.Price)));
+        component.WaitForAssertion(() => Assert.AreEqual(1, component.FindAll("button.bit-dtg-htext").Count));
+
+        component.Find("button.bit-dtg-htext").Click();
+        Assert.AreEqual("Apple", FirstCellTexts(component)[0]);
+
+        component.Render(parameters => parameters.Add(p => p.ChildContent, TemplateOnlyColumn("custom")));
+        component.WaitForAssertion(() =>
+        {
+            Assert.AreEqual(0, component.FindAll("button.bit-dtg-htext").Count);
+            Assert.AreEqual(0, component.Instance.ActiveSorts.Count);
+            Assert.AreEqual("Banana", FirstCellTexts(component)[0]);
+        });
+    }
+
+    // A queryable source composes an expression tree, which a SortBy delegate cannot give it, so a template-only
+    // column stays unsortable there whatever it asks for.
+    [TestMethod]
+    public void QueryableModeLeavesANamedTemplateOnlyColumnUnsortable()
+    {
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, CreateRows().AsQueryable());
+            parameters.Add(p => p.ChildContent, TemplateOnlyColumn("UsedPercent", r => r.Price, true, serverSortable: true));
+        });
+
+        Assert.AreEqual(0, component.FindAll("button.bit-dtg-htext").Count);
     }
 
     [TestMethod]
@@ -1274,6 +1617,89 @@ public class BitDataGridTests : BunitTestContext
         Assert.AreEqual(1, providerCalls);
     }
 
+    // A lazy tree whose every fetch waits for the test to answer it, over one folder root (Id 1) keyed by its id.
+    private IRenderedComponent<BitDataGrid<TreeNode>> RenderPendingLazyTree(List<TaskCompletionSource<IEnumerable<TreeNode>?>> fetches)
+    {
+        RenderFragment columns = builder =>
+        {
+            builder.OpenComponent<BitDataGridColumn<TreeNode>>(0);
+            builder.AddComponentParameter(1, "Field", "Name");
+            builder.CloseComponent();
+        };
+
+        return RenderComponent<BitDataGrid<TreeNode>>(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<TreeNode> { new() { Id = 1, Name = "root", IsFolder = true } });
+            parameters.Add(p => p.KeyField, (Func<TreeNode, object>)(n => n.Id));
+            parameters.Add(p => p.HasChildrenSelector, (Func<TreeNode, bool>)(n => n.IsFolder));
+            parameters.Add(p => p.ChildrenProvider, (Func<TreeNode, Task<IEnumerable<TreeNode>?>>)(_ =>
+            {
+                var fetch = new TaskCompletionSource<IEnumerable<TreeNode>?>();
+                fetches.Add(fetch);
+                return fetch.Task;
+            }));
+            parameters.Add(p => p.ChildContent, columns);
+        });
+    }
+
+    [TestMethod]
+    public async Task LazyTreeFetchOutlivedByNewItemsDoesNotCacheTheOldHierarchysChildren()
+    {
+        var fetches = new List<TaskCompletionSource<IEnumerable<TreeNode>?>>();
+        var component = RenderPendingLazyTree(fetches);
+
+        // The root is expanded, and the app reloads its rows (a new list, the same ids) while the children are on their way.
+        // Each click is started on the renderer's dispatcher and its task kept rather than awaited there (a statement
+        // lambda, not an expression one, which would hand InvokeAsync the task to await): the handler waits on a fetch
+        // this test only answers further down.
+        Task oldExpand = Task.CompletedTask;
+        await component.InvokeAsync(() => { oldExpand = component.Find(".bit-dtg-tree-toggle").ClickAsync(new MouseEventArgs()); });
+        component.Render(p => p.Add(x => x.Items, new List<TreeNode> { new() { Id = 1, Name = "root", IsFolder = true } }));
+
+        fetches[0].SetResult([new TreeNode { Id = 11, Name = "stale-child" }]);
+        await oldExpand;
+
+        // Expanding the reloaded root fetches its children, rather than showing what the old hierarchy brought back.
+        Task newExpand = Task.CompletedTask;
+        await component.InvokeAsync(() => { newExpand = component.Find(".bit-dtg-tree-toggle").ClickAsync(new MouseEventArgs()); });
+        Assert.AreEqual(2, fetches.Count);
+        fetches[1].SetResult([new TreeNode { Id = 11, Name = "fresh-child" }]);
+        await newExpand;
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.FindAll(".bit-dtg-body > .bit-dtg-row").Count));
+        StringAssert.Contains(component.Markup, "fresh-child");
+        Assert.IsFalse(component.Markup.Contains("stale-child"));
+    }
+
+    [TestMethod]
+    public async Task LazyTreeFetchOutlivedByNewItemsLeavesTheNewHierarchysFetchLoading()
+    {
+        var fetches = new List<TaskCompletionSource<IEnumerable<TreeNode>?>>();
+        var component = RenderPendingLazyTree(fetches);
+
+        Task oldExpand = Task.CompletedTask;
+        await component.InvokeAsync(() => { oldExpand = component.Find(".bit-dtg-tree-toggle").ClickAsync(new MouseEventArgs()); });
+        component.Render(p => p.Add(x => x.Items, new List<TreeNode> { new() { Id = 1, Name = "root", IsFolder = true } }));
+
+        // The reloaded root is expanded too, and its own fetch is still out when the old one lands.
+        Task newExpand = Task.CompletedTask;
+        await component.InvokeAsync(() => { newExpand = component.Find(".bit-dtg-tree-toggle").ClickAsync(new MouseEventArgs()); });
+        Assert.AreEqual(2, fetches.Count);
+
+        fetches[0].SetResult([new TreeNode { Id = 11, Name = "stale-child" }]);
+        await oldExpand;
+
+        // The old fetch ending must not end the new one's loading state.
+        component.WaitForAssertion(() => Assert.AreEqual("true", component.Find(".bit-dtg-tree-toggle").GetAttribute("aria-busy")));
+
+        fetches[1].SetResult([new TreeNode { Id = 11, Name = "fresh-child" }]);
+        await newExpand;
+
+        component.WaitForAssertion(() => Assert.IsNull(component.Find(".bit-dtg-tree-toggle").GetAttribute("aria-busy")));
+        StringAssert.Contains(component.Markup, "fresh-child");
+        Assert.IsFalse(component.Markup.Contains("stale-child"));
+    }
+
     [TestMethod]
     public async Task PointerDropHandlersReorderRowsAndColumns()
     {
@@ -1301,17 +1727,17 @@ public class BitDataGridTests : BunitTestContext
     {
         // The bridge is claimed before its call is awaited, so a call that fails in any way - here one that timed out,
         // as a slow circuit's does - has to release it again: the render goes on, and the next one attaches the bridge.
-        Context.JSInterop.SetupVoid("BitBlazorUI.DataGrid.watchNestedSurfaceKeys", _ => true)
+        Context.JSInterop.SetupVoid("BitBlazorUI.DataGrid.watchNestedTargets", _ => true)
                          .SetException(new TaskCanceledException("interop call timed out"));
 
         var grid = RenderGrid();
-        var attempts = Context.JSInterop.Invocations["BitBlazorUI.DataGrid.watchNestedSurfaceKeys"].Count;
+        var attempts = Context.JSInterop.Invocations["BitBlazorUI.DataGrid.watchNestedTargets"].Count;
 
         Assert.IsTrue(attempts >= 1);
 
         grid.Render();
 
-        Assert.AreEqual(attempts + 1, Context.JSInterop.Invocations["BitBlazorUI.DataGrid.watchNestedSurfaceKeys"].Count);
+        Assert.AreEqual(attempts + 1, Context.JSInterop.Invocations["BitBlazorUI.DataGrid.watchNestedTargets"].Count);
     }
 
     [TestMethod]
@@ -1375,6 +1801,35 @@ public class BitDataGridTests : BunitTestContext
         component.Render(parameters => parameters.Add(p => p.Items, replacement));
 
         Assert.AreEqual(0, selected!.Count, "selection must not keep rows that left the data source");
+    }
+
+    [TestMethod]
+    public void ARenderWithNothingSelectedOrExpandedReadsTheKeysOfTheRowsShownOnly()
+    {
+        // A grid over a list refreshes on every render of its parent; the rows it keeps selected or expanded are pruned
+        // of the ones the list lost, which reads the key of every row of the list - only worth it when there are some.
+        var keyReads = 0;
+        var items = Enumerable.Range(1, 1000).Select(i => new TestRow { Id = i, Name = $"Row {i}", Price = i }).ToList();
+        IReadOnlyList<TestRow>? selected = null;
+        var component = RenderGrid(items, parameters =>
+        {
+            parameters.Add(p => p.KeyField, (Func<TestRow, object>)(r => { keyReads++; return r.Id; }));
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 10);
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple);
+            parameters.Add(p => p.SelectedItemsChanged, EventCallback.Factory.Create<IReadOnlyList<TestRow>>(this, v => selected = v));
+        });
+
+        keyReads = 0;
+        component.Render(parameters => parameters.Add(p => p.Items, items));
+        Assert.IsTrue(keyReads < items.Count, $"a render with nothing to prune read {keyReads} keys of the {items.Count} rows");
+
+        // With a row selected there is something to prune: the row removed in place leaves the selection.
+        component.FindAll(".bit-dtg-cell-select input")[0].Change(true);
+        Assert.AreEqual(1, selected!.Count);
+        items.RemoveAt(0);
+        component.Render(parameters => parameters.Add(p => p.Items, items));
+        Assert.AreEqual(0, selected!.Count, "a row removed in place must not stay selected");
     }
 
     [TestMethod]
@@ -2179,8 +2634,20 @@ public class BitDataGridTests : BunitTestContext
         var single = RenderGrid(configure: parameters => parameters.Add(p => p.SelectionMode, BitSelectionMode.Single));
         Assert.IsNull(single.Find(".bit-dtg-table").GetAttribute("aria-multiselectable"));
 
-        var multiple = RenderGrid(configure: parameters => parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple));
+        var multiple = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple);
+            parameters.Add(p => p.CellNavigation, true);
+        });
         Assert.AreEqual("true", multiple.Find(".bit-dtg-table").GetAttribute("aria-multiselectable"));
+
+        // A table may not carry it: without cell navigation the grid is one, and its rows tell the selection through
+        // aria-selected and their checkboxes.
+        var table = RenderGrid(configure: parameters => parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple));
+        Assert.AreEqual("table", table.Find(".bit-dtg-table").GetAttribute("role"));
+        Assert.IsNull(table.Find(".bit-dtg-table").GetAttribute("aria-multiselectable"));
+        Assert.AreEqual("false", table.Find(".bit-dtg-body > .bit-dtg-row").GetAttribute("aria-selected"));
+        Assert.IsNotNull(table.Find(".bit-dtg-body .bit-dtg-cell-select input[type=checkbox]"));
     }
 
     // ------------------------------------------------------------ Clipboard
@@ -2309,6 +2776,220 @@ public class BitDataGridTests : BunitTestContext
         StringAssert.StartsWith((string)args[1]!, "﻿");
     }
 
+    // ----------------------------------------------------- Toolbar buttons
+
+    // Every button the toolbar has: Add row (Editable with a NewItemFactory), Clear filters (a filter on), the two
+    // exports and Columns, in the order they render.
+    private IRenderedComponent<BitDataGrid<TestRow>> RenderFullToolbar(Action<ComponentParameterCollectionBuilder<BitDataGrid<TestRow>>>? configure = null)
+    {
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.Editable, true);
+            parameters.Add(p => p.NewItemFactory, () => new TestRow());
+            parameters.Add(p => p.ShowCsvExport, true);
+            parameters.Add(p => p.ShowExcelExport, true);
+            parameters.Add(p => p.ShowColumnChooser, true);
+            configure?.Invoke(parameters);
+        });
+
+        component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Name", BitDataGridFilterOperator.Contains, "e")).GetAwaiter().GetResult();
+
+        return component;
+    }
+
+    private static IReadOnlyList<IElement> ToolbarButtons(IRenderedComponent<BitDataGrid<TestRow>> component)
+        => component.FindAll(".bit-dtg-toolbar .bit-dtg-btn");
+
+    private static readonly string[] ToolbarTexts = ["+ Add", "Clear filters", "Export CSV", "Export Excel", "Columns"];
+
+    [TestMethod]
+    public void ToolbarButtonsShowTheirTextByDefault()
+    {
+        var component = RenderFullToolbar();
+
+        var buttons = ToolbarButtons(component);
+        CollectionAssert.AreEqual(ToolbarTexts, buttons.Select(b => b.TextContent.Replace("▾", "").Trim()).ToArray());
+        Assert.AreEqual(0, component.FindAll(".bit-dtg-toolbar .bit-ttp").Count, "a button showing its text needs no tooltip");
+
+        foreach (var button in buttons)
+        {
+            Assert.IsNull(button.QuerySelector("i"), "a text button gets no icon it was not given");
+            Assert.IsFalse(button.ClassList.Contains("bit-dtg-btn-compact"));
+        }
+
+        // The visible text already names every button but Columns, whose name leaves its decorative arrow out.
+        CollectionAssert.AreEqual(new[] { null, null, null, null, "Columns" }, buttons.Select(b => b.GetAttribute("aria-label")).ToArray());
+        Assert.IsTrue(buttons[0].ClassList.Contains("bit-dtg-btn-primary"));
+    }
+
+    [TestMethod]
+    public void ToolbarIconOnlyNamesEveryButtonWithItsLocalizedText()
+    {
+        var names = new[] { "Zeile hinzufügen", "Filter löschen", "CSV herunterladen", "Excel herunterladen", "Spalten" };
+        var component = RenderFullToolbar(parameters =>
+        {
+            parameters.Add(p => p.ToolbarIconOnly, true);
+            parameters.Add(p => p.Strings, new BitDataGridStrings
+            {
+                AddRowText = names[0],
+                ClearFiltersText = names[1],
+                ExportCsvText = names[2],
+                ExportExcelText = names[3],
+                ColumnsText = names[4],
+            });
+        });
+
+        var buttons = ToolbarButtons(component);
+        Assert.AreEqual(5, buttons.Count);
+
+        var glyphs = new[] { "bit-icon--Add", "bit-icon-ex--ClearFilter", "bit-icon-ex--TextDocument", "bit-icon-ex--ExcelDocument", "bit-icon-ex--ColumnOptions" };
+        for (var i = 0; i < buttons.Count; i++)
+        {
+            Assert.AreEqual(names[i], buttons[i].GetAttribute("aria-label"));
+            Assert.IsNull(buttons[i].GetAttribute("title"), "the tooltip shows the name, to the keyboard and a touch as well");
+            Assert.AreEqual(i == 4 ? "▾" : string.Empty, buttons[i].TextContent.Trim(), "the text is hidden");
+            Assert.IsTrue(buttons[i].ClassList.Contains("bit-dtg-btn-compact"));
+
+            // No icon was given, so the built-in glyph keeps the button from rendering empty - hidden from assistive tech.
+            var glyph = buttons[i].QuerySelector("i.bit-dtg-btn-ico")!;
+            Assert.IsNotNull(glyph);
+            Assert.IsTrue(glyph.ClassList.Contains(glyphs[i]), glyph.ClassName);
+            Assert.AreEqual("true", glyph.GetAttribute("aria-hidden"));
+
+            // The tooltip around it shows the same text, and stays out of the accessibility tree that has it already.
+            var tooltip = buttons[i].Closest(".bit-ttp")!;
+            Assert.IsNotNull(tooltip);
+            Assert.AreEqual(names[i], tooltip.QuerySelector("[role=tooltip]")!.TextContent.Trim());
+            Assert.IsNull(tooltip.GetAttribute("aria-describedby"));
+            Assert.IsNull(tooltip.GetAttribute("aria-labelledby"));
+        }
+
+        // Columns is still the disclosure of the chooser panel.
+        Assert.AreEqual("false", buttons[4].GetAttribute("aria-expanded"));
+        buttons[4].Click();
+        var chooser = ToolbarButtons(component)[4];
+        Assert.AreEqual("true", chooser.GetAttribute("aria-expanded"));
+        Assert.IsNotNull(component.Find($"#{chooser.GetAttribute("aria-controls")}"));
+    }
+
+    [TestMethod]
+    public void ToolbarIconsShowBesideTheTextOrInPlaceOfIt()
+    {
+        var component = RenderFullToolbar(parameters =>
+        {
+            parameters.Add(p => p.AddRowIcon, BitIconInfo.Mi("add_circle"));
+            parameters.Add(p => p.ClearFiltersIconName, "FilterSolid");
+            parameters.Add(p => p.CsvExportIconName, "Download");
+            parameters.Add(p => p.ExcelExportIcon, BitIconInfo.Css("fa-solid fa-file-excel"));
+            parameters.Add(p => p.ColumnChooserIconName, "TripleColumn");
+        });
+
+        var buttons = ToolbarButtons(component);
+        CollectionAssert.AreEqual(ToolbarTexts, buttons.Select(b => b.TextContent.Replace("▾", "").Replace("add_circle", "").Trim()).ToArray());
+
+        var icons = buttons.Select(b => b.QuerySelector("i.bit-dtg-btn-ico")!).ToArray();
+        CollectionAssert.AreEqual(new[]
+        {
+            "bit-dtg-btn-ico material-icons",
+            "bit-dtg-btn-ico bit-icon bit-icon--FilterSolid",
+            "bit-dtg-btn-ico bit-icon bit-icon--Download",
+            "bit-dtg-btn-ico fa-solid fa-file-excel",
+            "bit-dtg-btn-ico bit-icon bit-icon--TripleColumn",
+        }, icons.Select(i => i.ClassName).ToArray());
+
+        // A ligature set names its glyph in the element's text, so it is written inside the icon, which its classes alone
+        // would leave empty.
+        Assert.AreEqual("add_circle", icons[0].TextContent);
+        Assert.AreEqual(string.Empty, icons[1].TextContent);
+
+        component.Render(parameters => parameters.Add(p => p.ToolbarIconOnly, true));
+
+        buttons = ToolbarButtons(component);
+        Assert.AreEqual("add_circle", buttons[0].QuerySelector("i.material-icons")!.TextContent);
+        Assert.IsNotNull(buttons[2].QuerySelector("i.bit-icon--Download"));
+        Assert.IsNull(buttons[2].QuerySelector(".bit-icon-ex--TextDocument"), "the given icon replaces the built-in glyph");
+        Assert.AreEqual(string.Empty, buttons[2].TextContent.Trim());
+        Assert.AreEqual("Export CSV", buttons[2].GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void AnEmptyToolbarIconFallsBackToItsNameOrTheBuiltInGlyph()
+    {
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.ShowCsvExport, true);
+            parameters.Add(p => p.ShowExcelExport, true);
+            parameters.Add(p => p.CsvExportIcon, new BitIconInfo());
+            parameters.Add(p => p.CsvExportIconName, "Download");
+            parameters.Add(p => p.ExcelExportIcon, new BitIconInfo { Prefix = "fa-" });
+        });
+
+        var buttons = ToolbarButtons(component);
+
+        // An instance naming no glyph is no icon: the name beside it is drawn, and a text button with nothing else shows none.
+        Assert.AreEqual("bit-dtg-btn-ico bit-icon bit-icon--Download", buttons[0].QuerySelector("i")!.ClassName);
+        Assert.IsNull(buttons[1].QuerySelector("i"));
+
+        component.Render(parameters => parameters.Add(p => p.ToolbarIconOnly, true));
+
+        // An icon-only button given an empty icon draws the built-in glyph rather than an empty square.
+        buttons = ToolbarButtons(component);
+        Assert.IsNotNull(buttons[0].QuerySelector("i.bit-icon--Download"));
+        Assert.AreEqual("bit-dtg-btn-ico bit-icon-ex bit-icon-ex--ExcelDocument", buttons[1].QuerySelector("i")!.ClassName);
+    }
+
+    [TestMethod]
+    public void TheToolbarIconsFollowTheirParameters()
+    {
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.ShowCsvExport, true);
+            parameters.Add(p => p.ToolbarIconOnly, true);
+            parameters.Add(p => p.CsvExportIconName, "Download");
+        });
+
+        component.Render(parameters => parameters.Add(p => p.CsvExportIconName, "CloudDownload"));
+        Assert.IsNotNull(ToolbarButtons(component).Single().QuerySelector("i.bit-icon--CloudDownload"));
+
+        component.Render(parameters => parameters.Add(p => p.CsvExportIconName, (string?)null));
+        Assert.IsNotNull(ToolbarButtons(component).Single().QuerySelector("i.bit-icon-ex--TextDocument"));
+    }
+
+    [TestMethod]
+    public void AnIconOnlyExportButtonStillExports()
+    {
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.ShowCsvExport, true);
+            parameters.Add(p => p.ToolbarIconOnly, true);
+            parameters.Add(p => p.ExportFileName, "orders");
+        });
+
+        ToolbarButtons(component).Single().Click();
+
+        var args = Context.JSInterop.Invocations["BitBlazorUI.DataGrid.download"].Single().Arguments;
+        Assert.AreEqual("orders.csv", args[0]);
+    }
+
+    [TestMethod]
+    public void ADisabledGridDisablesItsIconOnlyToolbarButtons()
+    {
+        var component = RenderFullToolbar(parameters =>
+        {
+            parameters.Add(p => p.ToolbarIconOnly, true);
+            parameters.Add(p => p.Disabled, true);
+        });
+
+        var buttons = ToolbarButtons(component);
+        Assert.AreEqual(5, buttons.Count);
+
+        foreach (var button in buttons)
+        {
+            Assert.IsTrue(button.HasAttribute("disabled"));
+            Assert.AreEqual("true", button.GetAttribute("aria-disabled"));
+        }
+    }
+
     // -------------------------------------------------------------- Sorting
 
     [TestMethod]
@@ -2426,6 +3107,327 @@ public class BitDataGridTests : BunitTestContext
         Assert.AreEqual(0, filters!.Count);
     }
 
+    // ------------------------------------------------------------- View rows
+
+    [TestMethod]
+    public async Task GetViewItemsReturnsTheFilteredSortedRowsOfEveryPage()
+    {
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+        });
+
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Price", BitDataGridFilterOperator.GreaterThan, 2.0));
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Price", BitDataGridSortDirection.Descending));
+
+        Assert.AreEqual(2, FirstCellTexts(component).Count, "the page holds two rows");
+        CollectionAssert.AreEqual(new[] { "Cherry", "Date", "Banana" }, component.Instance.GetViewItems().Select(r => r.Name).ToList());
+    }
+
+    [TestMethod]
+    public async Task OnViewChangeReportsTheViewOnlyWhenItsRowsChange()
+    {
+        var items = CreateRows();
+        var views = new List<IReadOnlyList<TestRow>>();
+        var component = RenderGrid(items, parameters =>
+        {
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.OnViewChange, (IReadOnlyList<TestRow> rows) => views.Add(rows));
+        });
+
+        Assert.AreEqual(1, views.Count, "the first view is reported");
+        Assert.AreEqual(5, views[0].Count);
+
+        await component.InvokeAsync(() => component.Instance.GoToPageAsync(2));
+        component.Render(parameters => parameters.Add(p => p.Striped, false));
+        Assert.AreEqual(1, views.Count, "neither another page nor a render of the parent changes the view");
+
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Price", BitDataGridFilterOperator.GreaterThan, 2.0));
+        Assert.AreEqual(2, views.Count);
+        CollectionAssert.AreEqual(new[] { "Banana", "Cherry", "Date" }, views[1].Select(r => r.Name).ToList());
+
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Price", BitDataGridSortDirection.Descending));
+        Assert.AreEqual(3, views.Count, "a new order is a new view");
+        CollectionAssert.AreEqual(new[] { "Cherry", "Date", "Banana" }, views[2].Select(r => r.Name).ToList());
+
+        // A row added to the same list in place reaches the view on the parent's next render.
+        items.Add(new TestRow { Id = 6, Name = "Fig", Price = 20 });
+        component.Render(parameters => parameters.Add(p => p.Striped, true));
+        Assert.AreEqual(4, views.Count);
+        CollectionAssert.AreEqual(new[] { "Fig", "Cherry", "Date", "Banana" }, views[3].Select(r => r.Name).ToList());
+    }
+
+    [TestMethod]
+    public async Task ServerModeReadsTheWholeViewOnRequestAndRevealsOnlyLoadedRows()
+    {
+        BitDataGridReadRequest? lastRequest = null;
+        var views = 0;
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(request =>
+            {
+                lastRequest = request;
+                var rows = CreateRows();
+                return Task.FromResult(new BitDataGridReadResult<TestRow>(
+                    rows.Skip(request.Skip).Take(request.Take ?? rows.Count).ToList(), rows.Count));
+            }));
+            parameters.Add(p => p.KeyField, (Func<TestRow, object>)(r => r.Id));
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.OnViewChange, (IReadOnlyList<TestRow> _) => views++);
+            parameters.Add(p => p.ChildContent, DefaultColumns());
+        });
+
+        Assert.AreEqual(2, component.Instance.GetViewItems().Count, "only the loaded page is at hand synchronously");
+
+        IReadOnlyList<TestRow> all = null!;
+        await component.InvokeAsync(async () => all = await component.Instance.GetViewItemsAsync());
+        Assert.AreEqual(5, all.Count);
+        Assert.IsNull(lastRequest!.Take);
+        Assert.AreEqual(0, views, "server mode holds only a window of the view, so it never reports one");
+
+        var rows = CreateRows();
+        var revealed = false;
+        await component.InvokeAsync(async () => revealed = await component.Instance.RevealItemAsync(rows[1]));
+        Assert.IsTrue(revealed, "a row of the loaded page can be revealed");
+
+        await component.InvokeAsync(async () => revealed = await component.Instance.RevealItemAsync(rows[4]));
+        Assert.IsFalse(revealed, "where an unloaded row is, only the server knows");
+        Assert.AreEqual(1, component.Instance.CurrentPage);
+    }
+
+    [TestMethod]
+    public async Task RevealItemAsyncGoesToThePageThatHoldsTheRowAndScrollsToIt()
+    {
+        var items = CreateRows();
+        var component = RenderGrid(items, parameters =>
+        {
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+        });
+
+        var revealed = false;
+        await component.InvokeAsync(async () => revealed = await component.Instance.RevealItemAsync(items[3]));
+
+        Assert.IsTrue(revealed);
+        Assert.AreEqual(2, component.Instance.CurrentPage);
+        CollectionAssert.AreEqual(new[] { "Cherry", "Date" }, FirstCellTexts(component).ToList());
+        var args = Context.JSInterop.Invocations["BitBlazorUI.DataGrid.revealRow"].Single().Arguments;
+        Assert.AreEqual(5, args[1], "the header row, then the fourth row of the view");
+        Assert.AreEqual(-1, args[2], "a row that is not virtualized is rendered, so no position is needed");
+
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Name", BitDataGridFilterOperator.Contains, "an"));
+        await component.InvokeAsync(async () => revealed = await component.Instance.RevealItemAsync(items[3]));
+        Assert.IsFalse(revealed, "a row the filter leaves out is not in the view");
+        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.DataGrid.revealRow"].Count);
+    }
+
+    [TestMethod]
+    public async Task RevealItemAsyncPassesTheRowsPlaceInAVirtualizedBody()
+    {
+        var items = CreateRows();
+        var component = RenderGrid(items, parameters =>
+        {
+            parameters.Add(p => p.Virtualize, true);
+            parameters.Add(p => p.Height, "200px");
+        });
+
+        await component.InvokeAsync(() => component.Instance.RevealItemAsync(items[4]));
+
+        var args = Context.JSInterop.Invocations["BitBlazorUI.DataGrid.revealRow"].Single().Arguments;
+        Assert.AreEqual(4, args[2]);
+        Assert.AreEqual(36f, args[3]);
+    }
+
+    [TestMethod]
+    public async Task RevealItemAsyncOpensTheCollapsedGroupsTheRowIsIn()
+    {
+        var items = CreateRows();
+        var component = RenderGrid(items, parameters =>
+        {
+            parameters.Add(p => p.Groupable, true);
+            parameters.Add(p => p.GroupsInitiallyCollapsed, true);
+        });
+        await component.InvokeAsync(() => component.Instance.GroupByAsync("Name"));
+        Assert.AreEqual(0, component.FindAll(".bit-dtg-body > .bit-dtg-row:not(.bit-dtg-group-row)").Count);
+
+        await component.InvokeAsync(() => component.Instance.RevealItemAsync(items[2]));
+
+        var rows = component.FindAll(".bit-dtg-body > .bit-dtg-row:not(.bit-dtg-group-row)");
+        Assert.AreEqual(1, rows.Count, "only the group holding the row opens");
+        Assert.AreEqual("Cherry", rows[0].QuerySelector(".bit-dtg-cell")!.TextContent.Trim());
+    }
+
+    [TestMethod]
+    public async Task RevealItemAsyncExpandsTheTreeBranchesTheRowIsUnder()
+    {
+        RenderFragment columns = builder =>
+        {
+            builder.OpenComponent<BitDataGridColumn<TreeNode>>(0);
+            builder.AddComponentParameter(1, "Field", "Name");
+            builder.CloseComponent();
+        };
+        var leaf = new TreeNode { Id = 111, Name = "leaf" };
+        var roots = new List<TreeNode>
+        {
+            new()
+            {
+                Id = 1, Name = "root",
+                Children = [new() { Id = 11, Name = "branch", Children = [leaf] }, new() { Id = 12, Name = "other" }],
+            },
+        };
+        var component = RenderComponent<BitDataGrid<TreeNode>>(parameters =>
+        {
+            parameters.Add(p => p.Items, roots);
+            parameters.Add(p => p.KeyField, (Func<TreeNode, object>)(n => n.Id));
+            parameters.Add(p => p.ChildrenSelector, (Func<TreeNode, IEnumerable<TreeNode>?>)(n => n.Children));
+            parameters.Add(p => p.ChildContent, columns);
+        });
+        Assert.AreEqual(1, component.FindAll(".bit-dtg-body > .bit-dtg-row").Count);
+
+        var revealed = false;
+        await component.InvokeAsync(async () => revealed = await component.Instance.RevealItemAsync(leaf));
+
+        Assert.IsTrue(revealed);
+        Assert.AreEqual(4, component.FindAll(".bit-dtg-body > .bit-dtg-row").Count, "root, branch, leaf and branch's sibling");
+
+        await component.InvokeAsync(async () => revealed = await component.Instance.RevealItemAsync(new TreeNode { Id = 99 }));
+        Assert.IsFalse(revealed, "a node that is not in the tree");
+    }
+
+    [TestMethod]
+    public async Task OnViewChangeTellsRowsApartByKeyRatherThanByInstance()
+    {
+        // Every read of the source makes new instances of the same rows, the way an untracked EF query does.
+        IQueryable<TestRow> Source() => CreateRows().AsQueryable().Select(r => new TestRow { Id = r.Id, Name = r.Name, Price = r.Price });
+        var views = 0;
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Source());
+            parameters.Add(p => p.KeyField, (Func<TestRow, object>)(r => r.Id));
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.OnViewChange, (IReadOnlyList<TestRow> _) => views++);
+            parameters.Add(p => p.ChildContent, DefaultColumns());
+        });
+        Assert.AreEqual(1, views, "the first view is reported once, however many columns register after it");
+
+        await component.InvokeAsync(() => component.Instance.GoToPageAsync(2));
+        await component.InvokeAsync(() => component.Instance.SetPageSizeAsync(3));
+        component.Render(parameters => parameters.Add(p => p.Items, Source()));
+        Assert.AreEqual(1, views, "another page, another page size or new instances of the same rows are not a new view");
+
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Price", BitDataGridSortDirection.Descending));
+        Assert.AreEqual(2, views);
+    }
+
+    [TestMethod]
+    public void OnViewChangeHandsOverAReadOnlyListAndTellsAHandlerBoundAgain()
+    {
+        var views = new List<IReadOnlyList<TestRow>>();
+        Action<IReadOnlyList<TestRow>> handler = rows => views.Add(rows);
+        var component = RenderGrid(configure: parameters => parameters.Add(p => p.OnViewChange, handler));
+
+        Assert.AreEqual(1, views.Count);
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<TestRow>)views[0])[0] = new TestRow(),
+            "the list the grid compares the next view with cannot be changed by the handler");
+
+        component.Render(parameters => parameters.Add(p => p.OnViewChange, default(EventCallback<IReadOnlyList<TestRow>>)));
+        component.Render(parameters => parameters.Add(p => p.OnViewChange, handler));
+
+        Assert.AreEqual(2, views.Count, "a handler bound again is told the view it has not seen");
+        Assert.AreEqual(5, views[1].Count);
+    }
+
+    [TestMethod]
+    public void OnViewChangeWalksASelfReferencingTreeOnce()
+    {
+        RenderFragment columns = builder =>
+        {
+            builder.OpenComponent<BitDataGridColumn<TreeNode>>(0);
+            builder.AddComponentParameter(1, "Field", "Name");
+            builder.CloseComponent();
+        };
+        var root = new TreeNode { Id = 1, Name = "root" };
+        root.Children = [new() { Id = 2, Name = "child", Children = [root] }];
+        IReadOnlyList<TreeNode>? view = null;
+
+        RenderComponent<BitDataGrid<TreeNode>>(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<TreeNode> { root });
+            parameters.Add(p => p.KeyField, (Func<TreeNode, object>)(n => n.Id));
+            parameters.Add(p => p.ChildrenSelector, (Func<TreeNode, IEnumerable<TreeNode>?>)(n => n.Children));
+            parameters.Add(p => p.OnViewChange, (IReadOnlyList<TreeNode> rows) => view = rows);
+            parameters.Add(p => p.ChildContent, columns);
+        });
+
+        CollectionAssert.AreEqual(new[] { "root", "child" }, view!.Select(n => n.Name).ToList(), "the root beneath its child is the cycle, not a row");
+    }
+
+    [TestMethod]
+    public void OnViewChangeReportsTheChildrenALazyTreeLoadsButNotABranchOpeningOrClosing()
+    {
+        RenderFragment columns = builder =>
+        {
+            builder.OpenComponent<BitDataGridColumn<TreeNode>>(0);
+            builder.AddComponentParameter(1, "Field", "Name");
+            builder.CloseComponent();
+        };
+        var views = new List<IReadOnlyList<TreeNode>>();
+        var component = RenderComponent<BitDataGrid<TreeNode>>(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<TreeNode> { new() { Id = 1, Name = "root", IsFolder = true } });
+            parameters.Add(p => p.KeyField, (Func<TreeNode, object>)(n => n.Id));
+            parameters.Add(p => p.HasChildrenSelector, (Func<TreeNode, bool>)(n => n.IsFolder));
+            parameters.Add(p => p.ChildrenProvider, (Func<TreeNode, Task<IEnumerable<TreeNode>?>>)(_ =>
+                Task.FromResult<IEnumerable<TreeNode>?>(new[] { new TreeNode { Id = 11, Name = "child" } })));
+            parameters.Add(p => p.OnViewChange, (IReadOnlyList<TreeNode> rows) => views.Add(rows));
+            parameters.Add(p => p.ChildContent, columns);
+        });
+        Assert.AreEqual(1, views.Count);
+
+        component.Find(".bit-dtg-tree-toggle").Click();
+        component.WaitForAssertion(() => Assert.AreEqual(2, views.Count));
+        Assert.AreEqual(2, views[1].Count, "the loaded child joins the view");
+
+        component.Find(".bit-dtg-tree-toggle").Click();
+        component.WaitForAssertion(() => Assert.AreEqual(1, component.FindAll(".bit-dtg-body > .bit-dtg-row").Count));
+        Assert.AreEqual(2, views.Count, "a collapsed branch is still in the view");
+    }
+
+    [TestMethod]
+    public async Task GetViewItemsAsyncReadsWithATokenTheCallerAndTheGridsDisposalCancel()
+    {
+        var tokens = new List<CancellationToken>();
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(request =>
+            {
+                if (request.Take is not null) return Task.FromResult(new BitDataGridReadResult<TestRow>(CreateRows().Take(2).ToList(), 5));
+                // A read of the whole view that is still running.
+                tokens.Add(request.CancellationToken);
+                return new TaskCompletionSource<BitDataGridReadResult<TestRow>>().Task;
+            }));
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.ChildContent, DefaultColumns());
+        });
+
+        using var cts = new CancellationTokenSource();
+        await component.InvokeAsync(() => { _ = component.Instance.GetViewItemsAsync(cts.Token); });
+        await component.InvokeAsync(() => { _ = component.Instance.GetViewItemsAsync(); });
+        Assert.AreEqual(2, tokens.Count);
+
+        cts.Cancel();
+        Assert.IsTrue(tokens[0].IsCancellationRequested, "the caller's token reaches the provider");
+        Assert.IsFalse(tokens[1].IsCancellationRequested);
+
+        await component.InvokeAsync(async () => await component.Instance.DisposeAsync());
+        Assert.IsTrue(tokens[1].IsCancellationRequested, "a read still running goes with the grid");
+    }
+
     // ------------------------------------------------------- Column auto-fit
 
     [TestMethod]
@@ -2460,6 +3462,111 @@ public class BitDataGridTests : BunitTestContext
         Assert.AreEqual(1, measures());
         StringAssert.Contains(component.Find(".bit-dtg-table").GetAttribute("style"), "240px");
         Assert.AreEqual(0, component.FindAll(".bit-dtg-resize-overlay").Count, "the press of a double click starts no drag");
+    }
+
+    // Over a fast link the overlay of the first press can reach the browser before that press is released, and it goes
+    // away only a round trip after the release: the second press then lands on the overlay rather than on the handle -
+    // on the overlay the grid has already taken down by the time that press reaches it, through the handler it had.
+    [TestMethod]
+    public async Task AutoFitRunsOnTheSecondPressOfADoubleClickThatLandsOnTheDragOverlay()
+    {
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.isRtl", _ => true).SetResult(false);
+        Context.JSInterop.Setup<double>("BitBlazorUI.DataGrid.getWidth", _ => true).SetResult(150);
+        Context.JSInterop.Setup<double>("BitBlazorUI.DataGrid.measureColumnContentWidth", _ => true).SetResult(240d);
+
+        var component = RenderGrid(configure: parameters => parameters.Add(p => p.Resizable, true));
+        var measures = () => Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DataGrid.measureColumnContentWidth");
+        var overlayPress = OverlayMouseDown(component);
+
+        component.Find(".bit-dtg-resizer").PointerDown(new PointerEventArgs { ClientX = 100 });
+        component.Find(".bit-dtg-resizer").MouseDown(new MouseEventArgs { Detail = 1, Button = 0 });
+
+        // The pointer shakes a pixel between the two presses, which is still a double click, and the release of the first
+        // press lands on the overlay, which the grid takes down.
+        component.Find(".bit-dtg-resize-overlay").PointerMove(new PointerEventArgs { ClientX = 101 });
+        component.Find(".bit-dtg-resize-overlay").PointerUp();
+        Assert.AreEqual(0, component.FindAll(".bit-dtg-resize-overlay").Count);
+
+        await component.InvokeAsync(() => overlayPress(new MouseEventArgs { Detail = 2, Button = 0 }));
+
+        Assert.AreEqual(1, measures());
+        StringAssert.Contains(component.Find(".bit-dtg-table").GetAttribute("style"), "240px");
+        Assert.AreEqual(0, component.FindAll(".bit-dtg-resize-overlay").Count, "the double click leaves no drag behind");
+    }
+
+    // A column whose handle is gone by the time the second press reaches the overlay - the grid turned off resizing in
+    // between - is fitted by no press, as the press of its handle could not have reached it either.
+    [TestMethod]
+    public async Task AutoFitIgnoresADoubleClickOnTheDragOverlayOfAColumnNoLongerResizable()
+    {
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.isRtl", _ => true).SetResult(false);
+        Context.JSInterop.Setup<double>("BitBlazorUI.DataGrid.getWidth", _ => true).SetResult(150);
+        Context.JSInterop.Setup<double>("BitBlazorUI.DataGrid.measureColumnContentWidth", _ => true).SetResult(240d);
+
+        var component = RenderGrid(configure: parameters => parameters.Add(p => p.Resizable, true));
+        var measures = () => Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DataGrid.measureColumnContentWidth");
+        var overlayPress = OverlayMouseDown(component);
+
+        component.Find(".bit-dtg-resizer").PointerDown(new PointerEventArgs { ClientX = 100 });
+        component.Find(".bit-dtg-resizer").MouseDown(new MouseEventArgs { Detail = 1, Button = 0 });
+        component.Find(".bit-dtg-resize-overlay").PointerUp();
+
+        component.Render(parameters => parameters.Add(p => p.Resizable, false));
+        Assert.AreEqual(0, component.FindAll(".bit-dtg-resizer").Count);
+
+        await component.InvokeAsync(() => overlayPress(new MouseEventArgs { Detail = 2, Button = 0 }));
+
+        Assert.AreEqual(0, measures());
+    }
+
+    // The handler of the drag overlay's mousedown, which a press on an overlay the grid has already taken down still
+    // reaches (the browser holds the handler until the render that removed it has arrived) and bUnit no longer can.
+    private static Func<MouseEventArgs, Task> OverlayMouseDown(IRenderedComponent<BitDataGrid<TestRow>> component)
+    {
+        return typeof(BitDataGrid<TestRow>).GetMethod("OnResizeOverlayMouseDownAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                                           .CreateDelegate<Func<MouseEventArgs, Task>>(component.Instance);
+    }
+
+    // A double click that starts on the overlay - a cell double-clicked under an overlay a slow link keeps up after a
+    // click on a handle - pairs its presses with each other, not with the handle's.
+    [TestMethod]
+    public void AutoFitIgnoresADoubleClickWhoseFirstPressLandsOnTheDragOverlay()
+    {
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.isRtl", _ => true).SetResult(false);
+        Context.JSInterop.Setup<double>("BitBlazorUI.DataGrid.getWidth", _ => true).SetResult(150);
+        Context.JSInterop.Setup<double>("BitBlazorUI.DataGrid.measureColumnContentWidth", _ => true).SetResult(240d);
+
+        var component = RenderGrid(configure: parameters => parameters.Add(p => p.Resizable, true));
+        var measures = () => Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DataGrid.measureColumnContentWidth");
+
+        component.Find(".bit-dtg-resizer").PointerDown(new PointerEventArgs { ClientX = 100 });
+        component.Find(".bit-dtg-resizer").MouseDown(new MouseEventArgs { Detail = 1, Button = 0 });
+
+        component.Find(".bit-dtg-resize-overlay").MouseDown(new MouseEventArgs { Detail = 1, Button = 0 });
+        component.Find(".bit-dtg-resize-overlay").MouseDown(new MouseEventArgs { Detail = 2, Button = 0 });
+
+        Assert.AreEqual(0, measures());
+    }
+
+    // A press that has dragged the edge is no first press of a double click: a double click under the overlay the drag
+    // leaves up for a round trip fits nothing.
+    [TestMethod]
+    public void AutoFitIgnoresADoubleClickOnTheDragOverlayAfterADrag()
+    {
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.isRtl", _ => true).SetResult(false);
+        Context.JSInterop.Setup<double>("BitBlazorUI.DataGrid.getWidth", _ => true).SetResult(150);
+        Context.JSInterop.Setup<double>("BitBlazorUI.DataGrid.measureColumnContentWidth", _ => true).SetResult(240d);
+
+        var component = RenderGrid(configure: parameters => parameters.Add(p => p.Resizable, true));
+        var measures = () => Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DataGrid.measureColumnContentWidth");
+
+        component.Find(".bit-dtg-resizer").PointerDown(new PointerEventArgs { ClientX = 100 });
+        component.Find(".bit-dtg-resizer").MouseDown(new MouseEventArgs { Detail = 1, Button = 0 });
+
+        component.Find(".bit-dtg-resize-overlay").PointerMove(new PointerEventArgs { ClientX = 160 });
+        component.Find(".bit-dtg-resize-overlay").MouseDown(new MouseEventArgs { Detail = 2, Button = 0 });
+
+        Assert.AreEqual(0, measures());
     }
 
     [TestMethod]
@@ -2599,12 +3706,116 @@ public class BitDataGridTests : BunitTestContext
     }
 
     [TestMethod]
-    public void FlatGridStaysAGridWithNoRowLevels()
+    public void FlatGridIsNoTreegridAndHasNoRowLevels()
     {
-        var component = RenderGrid();
+        var component = RenderGrid(configure: parameters => parameters.Add(p => p.CellNavigation, true));
 
         Assert.AreEqual("grid", component.Find(".bit-dtg-table").GetAttribute("role"));
         Assert.IsNull(component.Find(".bit-dtg-body > .bit-dtg-row").GetAttribute("aria-level"));
+
+        var table = RenderGrid();
+
+        Assert.AreEqual("table", table.Find(".bit-dtg-table").GetAttribute("role"));
+        Assert.IsNull(table.Find(".bit-dtg-body > .bit-dtg-row").GetAttribute("aria-level"));
+    }
+
+    // ------------------------------------------------------- Table or grid
+
+    // The grid role promises the keyboard of the ARIA grid pattern, a cell that takes the focus and arrow keys that move
+    // it; a grid none of whose cells can be focused is a table, whose rows, headers and cells a screen reader walks with
+    // its own table commands.
+    [TestMethod]
+    public void AGridNoCellOfWhichTakesTheFocusIsATable()
+    {
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple);
+            parameters.Add(p => p.ShowRowNumbers, true);
+            parameters.Add(p => p.Filterable, true);
+        });
+        component.FindAll(".bit-dtg-header-row .bit-dtg-htext")[1].Click();
+
+        var table = component.Find(".bit-dtg-table");
+        Assert.AreEqual("table", table.GetAttribute("role"));
+        Assert.AreEqual("7", table.GetAttribute("aria-rowcount"), "a header row, a filter row and five data rows");
+        Assert.IsNotNull(table.GetAttribute("aria-colcount"));
+        Assert.AreEqual(0, component.FindAll("[role=gridcell]").Count, "no cell of a table is a grid cell");
+        Assert.AreEqual(0, component.FindAll("[tabindex='0'][role=cell], [tabindex='-1'][role=cell]").Count, "and none takes the focus");
+
+        var headers = component.FindAll(".bit-dtg-header-row > [role=columnheader]");
+        Assert.IsTrue(headers.Count > 0);
+        Assert.AreEqual(1, headers.Count(h => h.GetAttribute("aria-sort") == "ascending"), "a table's column header carries its sort as well");
+
+        var firstRow = component.Find(".bit-dtg-body > .bit-dtg-row");
+        Assert.IsTrue(firstRow.QuerySelectorAll(":scope > [aria-colindex]").All(c => c.GetAttribute("role") == "cell"),
+            "the row number, the checkbox and every data cell of a row");
+        var filterCells = component.FindAll(".bit-dtg-filter-row > [aria-colindex]");
+        Assert.IsTrue(filterCells.Count > 0 && filterCells.All(c => c.GetAttribute("role") == "cell"));
+    }
+
+    [TestMethod]
+    [DataRow("CellNavigation")]
+    [DataRow("Single selection")]
+    [DataRow("Cell editing")]
+    public void AGridWhoseCellsTakeTheFocusStaysAGrid(string by)
+    {
+        var component = RenderGrid(configure: parameters =>
+        {
+            switch (by)
+            {
+                case "CellNavigation":
+                    parameters.Add(p => p.CellNavigation, true);
+                    break;
+                case "Single selection":
+                    parameters.Add(p => p.SelectionMode, BitSelectionMode.Single);
+                    break;
+                case "Cell editing":
+                    parameters.Add(p => p.Editable, true);
+                    parameters.Add(p => p.EditMode, BitDataGridEditMode.Cell);
+                    break;
+            }
+        });
+
+        Assert.AreEqual("grid", component.Find(".bit-dtg-table").GetAttribute("role"));
+        Assert.AreEqual(0, component.FindAll("[role=cell]").Count);
+        Assert.AreEqual(1, component.FindAll("[role=gridcell][tabindex='0']").Count, "one cell is the grid's tab stop");
+    }
+
+    // A detail row is no reason for the grid role: the toggle column's button says whether the detail is open, and a row
+    // that opens it on a click is no cell taking the focus either.
+    [TestMethod]
+    public void AGridWithDetailRowsIsATableToo()
+    {
+        var toggled = RenderGrid(configure: parameters =>
+            parameters.Add(p => p.DetailTemplate, (RenderFragment<TestRow>)(r => b => b.AddContent(0, $"DETAIL-{r.Id}"))));
+
+        Assert.AreEqual("table", toggled.Find(".bit-dtg-table").GetAttribute("role"));
+        Assert.AreEqual("cell", toggled.Find(".bit-dtg-body .bit-dtg-cell-detail").GetAttribute("role"));
+        Assert.AreEqual("false", toggled.Find(".bit-dtg-body .bit-dtg-cell-detail button").GetAttribute("aria-expanded"));
+
+        var rowClick = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.DetailTemplate, (RenderFragment<TestRow>)(r => b => b.AddContent(0, $"DETAIL-{r.Id}")));
+            parameters.Add(p => p.ExpandDetailOnRowClick, true);
+        });
+
+        Assert.AreEqual("table", rowClick.Find(".bit-dtg-table").GetAttribute("role"));
+        Assert.AreEqual(0, rowClick.FindAll("[role=gridcell]").Count);
+    }
+
+    [TestMethod]
+    public void TheRoleFollowsCellNavigationAsItChanges()
+    {
+        var component = RenderGrid();
+        Assert.AreEqual("table", component.Find(".bit-dtg-table").GetAttribute("role"));
+
+        component.Render(parameters => parameters.Add(p => p.CellNavigation, true));
+        Assert.AreEqual("grid", component.Find(".bit-dtg-table").GetAttribute("role"));
+        Assert.AreEqual(0, component.FindAll("[role=cell]").Count);
+
+        component.Render(parameters => parameters.Add(p => p.CellNavigation, false));
+        Assert.AreEqual("table", component.Find(".bit-dtg-table").GetAttribute("role"));
+        Assert.AreEqual(0, component.FindAll("[role=gridcell]").Count);
     }
 
     // -------------------------------------------------------- Multi-sorting
@@ -2726,6 +3937,153 @@ public class BitDataGridTests : BunitTestContext
         Assert.AreEqual(0, component.FindAll(".bit-dtg-hcell-wrap").Count);
     }
 
+    [TestMethod]
+    public void VirtualizedRowsAreExactlyRowHeightTall()
+    {
+        // Virtualize, the grid's spacers and revealRow place every row RowHeight down from the last, so a row
+        // whose content made it taller would put the rows after it out of place: the height is pinned, not a minimum.
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.Virtualize, true);
+            parameters.Add(p => p.Height, "300px");
+            parameters.Add(p => p.RowHeight, 40f);
+        });
+
+        var rows = component.FindAll(".bit-dtg-body > .bit-dtg-row");
+        Assert.IsTrue(rows.Count > 0);
+        foreach (var row in rows)
+        {
+            var style = row.GetAttribute("style") ?? "";
+            StringAssert.Contains(style, ";height:40px;");
+            Assert.IsFalse(style.Contains("min-height"), style);
+        }
+    }
+
+    // ------------------------------------------------- Virtualized grouped views
+
+    // The window a virtualized grid renders ahead of Virtualize, at the default 36px RowHeight (see
+    // BitDataGridPrerenderTests). bUnit's Virtualize renders every item it is given after it, so a test sees every row
+    // and checks the list the grid hands it; that the browser keeps only a window of it is the E2E tests' to check.
+    private const int EstimatedWindow = 24;
+
+    // 200 rows in four groups of 50, "Group 0" to "Group 3"; a group holds every fourth row, in order.
+    private static List<TestRow> CreateGroupedRows()
+        => Enumerable.Range(0, 200).Select(i => new TestRow { Id = i, Name = $"Group {i % 4}", Price = i }).ToList();
+
+    private async Task<IRenderedComponent<BitDataGrid<TestRow>>> RenderGroupedGridAsync(List<TestRow> items, bool virtualize = true,
+        Action<ComponentParameterCollectionBuilder<BitDataGrid<TestRow>>>? configure = null)
+    {
+        var component = RenderGrid(items, parameters =>
+        {
+            parameters.Add(p => p.Groupable, true);
+            parameters.Add(p => p.Virtualize, virtualize);
+            parameters.Add(p => p.Height, "300px");
+            configure?.Invoke(parameters);
+        });
+        await component.InvokeAsync(() => component.Instance.GroupByAsync("Name"));
+        return component;
+    }
+
+    [TestMethod]
+    public async Task AGroupedViewIsVirtualizedWhileVirtualizeIsOn()
+    {
+        // Four group rows and 200 data rows: the body lists 204 rows, the first window of them ahead of Virtualize.
+        var component = await RenderGroupedGridAsync(CreateGroupedRows());
+
+        // The rows in the grouped view's order and numbering, on across the seam between the window and Virtualize's
+        // rows: each group's row (after the header row, aria-rowindex 1), then its 50 rows.
+        var rows = component.FindAll(".bit-dtg-body > .bit-dtg-row");
+        Assert.IsTrue(rows.Count > EstimatedWindow + 51, $"{rows.Count} rows: Virtualize's rows, the second group's among them, follow the window");
+        for (var i = 0; i < rows.Count; i++)
+        {
+            Assert.AreEqual((i + 2).ToString(CultureInfo.InvariantCulture), rows[i].GetAttribute("aria-rowindex"), $"row {i}");
+            Assert.AreEqual(i % 51 == 0, rows[i].ClassList.Contains("bit-dtg-group-row"), $"row {i}");
+            if (i % 51 != 0) Assert.AreEqual($"Group {i / 51}", rows[i].QuerySelector(".bit-dtg-cell")!.TextContent.Trim(), $"row {i}");
+        }
+
+        // The rows past the window are reserved until Virtualize has measured, group rows and data rows alike, each
+        // RowHeight tall.
+        var spacer = component.Find(".bit-dtg-body > .bit-dtg-vsp");
+        StringAssert.Contains(spacer.GetAttribute("style"), $"height: {(204 - EstimatedWindow) * 36}px;");
+
+        // Virtualize's spacers sit among the rows, so the body drops the rowgroup role, as a flat virtualized body does.
+        Assert.IsNull(component.Find(".bit-dtg-body").GetAttribute("role"));
+    }
+
+    [TestMethod]
+    public async Task AGroupedViewIsRenderedWholeWithoutVirtualize()
+    {
+        var component = await RenderGroupedGridAsync(CreateGroupedRows(), virtualize: false);
+
+        Assert.AreEqual(4, component.FindAll(".bit-dtg-body > .bit-dtg-group-row").Count);
+        Assert.AreEqual(200, component.FindAll(".bit-dtg-body > .bit-dtg-row:not(.bit-dtg-group-row)").Count);
+        Assert.AreEqual("rowgroup", component.Find(".bit-dtg-body").GetAttribute("role"));
+        Assert.AreEqual(0, component.FindAll(".bit-dtg-vsp").Count);
+
+        // Its group rows grow with their content as they always have.
+        var groupRow = component.Find(".bit-dtg-body > .bit-dtg-group-row");
+        Assert.IsFalse(groupRow.ClassList.Contains("bit-dtg-group-row-fix"));
+        Assert.IsFalse((groupRow.GetAttribute("style") ?? "").Contains("height"), groupRow.GetAttribute("style"));
+    }
+
+    [TestMethod]
+    public async Task TheGroupRowsOfAVirtualizedGridAreExactlyRowHeightTall()
+    {
+        // Virtualize and the grid's spacers place every row RowHeight down from the last, a group row too, so its
+        // height is pinned and its content kept to one line (the bit-dtg-group-row-fix rules).
+        var component = await RenderGroupedGridAsync(CreateGroupedRows(), configure: parameters =>
+        {
+            parameters.Add(p => p.RowHeight, 40f);
+            parameters.Add(p => p.GroupsInitiallyCollapsed, true);
+        });
+
+        var groupRows = component.FindAll(".bit-dtg-body > .bit-dtg-group-row");
+        Assert.AreEqual(4, groupRows.Count);
+        foreach (var row in groupRows)
+        {
+            Assert.IsTrue(row.ClassList.Contains("bit-dtg-group-row-fix"), row.ClassName);
+            var style = row.GetAttribute("style") ?? "";
+            StringAssert.Contains(style, ";height:40px;");
+            Assert.IsFalse(style.Contains("min-height"), style);
+        }
+    }
+
+    [TestMethod]
+    public async Task OpeningAGroupOfAVirtualizedGridAddsItsRowsToTheList()
+    {
+        // Four closed groups fit the window, and nothing is left to reserve.
+        var component = await RenderGroupedGridAsync(CreateGroupedRows(), configure: parameters => parameters.Add(p => p.GroupsInitiallyCollapsed, true));
+        Assert.AreEqual(4, component.FindAll(".bit-dtg-body > .bit-dtg-row").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-dtg-vsp").Count);
+
+        // Opening the second group puts its 50 rows right after its group row; the list is now 54 rows long.
+        component.FindAll(".bit-dtg-body > .bit-dtg-group-row")[1].QuerySelector("button")!.Click();
+
+        var rows = component.FindAll(".bit-dtg-body > .bit-dtg-row");
+        Assert.AreEqual(54, rows.Count);
+        Assert.IsTrue(rows[0].ClassList.Contains("bit-dtg-group-row"));
+        Assert.IsTrue(rows[1].ClassList.Contains("bit-dtg-group-row"));
+        Assert.IsTrue(rows.Skip(2).Take(50).All(r => r.QuerySelector(".bit-dtg-cell")!.TextContent.Trim() == "Group 1"));
+        Assert.IsTrue(rows[52].ClassList.Contains("bit-dtg-group-row"));
+        Assert.IsTrue(rows[53].ClassList.Contains("bit-dtg-group-row"));
+        StringAssert.Contains(component.Find(".bit-dtg-body > .bit-dtg-vsp").GetAttribute("style"), $"height: {(54 - EstimatedWindow) * 36}px;");
+    }
+
+    [TestMethod]
+    public async Task RevealItemAsyncPassesTheRowsPlaceInAVirtualizedGroupedBody()
+    {
+        var items = CreateGroupedRows();
+        var component = await RenderGroupedGridAsync(items);
+
+        // The first row of "Group 1" (Id 1) comes after the first group's row, its 50 rows and its own group row.
+        await component.InvokeAsync(() => component.Instance.RevealItemAsync(items[1]));
+
+        var args = Context.JSInterop.Invocations["BitBlazorUI.DataGrid.revealRow"].Single().Arguments;
+        Assert.AreEqual(1 + 1 + 50 + 1 + 1, args[1], "its aria-rowindex: the header row, then the rows above it, then itself");
+        Assert.AreEqual(52, args[2], "its place in the body, group rows included");
+        Assert.AreEqual(36f, args[3]);
+    }
+
     // -------------------------------------------------------------- Row events
 
     [TestMethod]
@@ -2739,6 +4097,151 @@ public class BitDataGridTests : BunitTestContext
 
         Assert.IsNotNull(doubleClicked);
         Assert.AreEqual("Cherry", doubleClicked!.Name);
+    }
+
+    // A click on a control in a cell - a template's Edit or Delete button - reaches the row on its way out too; the
+    // script tells the grid which clicks those are (BitDataGrid.ts, reportCellControlClick), and the row leaves them to
+    // the control: it is not selected, and neither of its click events is raised.
+    [TestMethod]
+    public async Task RowLeavesTheClicksOfAControlInACellAlone()
+    {
+        var clicked = new List<TestRow>();
+        var doubleClicked = new List<TestRow>();
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Single);
+            parameters.Add(p => p.OnRowClick, (TestRow row) => clicked.Add(row));
+            parameters.Add(p => p.OnRowDoubleClick, (TestRow row) => doubleClicked.Add(row));
+        });
+
+        await component.InvokeAsync(() => component.Instance.OnCellControlClick(true));
+        component.FindAll(".bit-dtg-body > .bit-dtg-row")[1].Click();
+        component.FindAll(".bit-dtg-body > .bit-dtg-row")[1].DoubleClick();
+
+        Assert.AreEqual(0, clicked.Count);
+        Assert.AreEqual(0, doubleClicked.Count);
+        Assert.AreEqual(0, component.FindAll(".bit-dtg-body > .bit-dtg-row.bit-dtg-selected").Count);
+
+        await component.InvokeAsync(() => component.Instance.OnCellControlClick(false));
+        component.FindAll(".bit-dtg-body > .bit-dtg-row")[1].Click();
+        component.FindAll(".bit-dtg-body > .bit-dtg-row")[1].DoubleClick();
+
+        Assert.AreEqual("Apple", clicked.Single().Name, "a click on the row itself is the row's again");
+        Assert.AreEqual("Apple", doubleClicked.Single().Name);
+        Assert.AreEqual(1, component.FindAll(".bit-dtg-body > .bit-dtg-row.bit-dtg-selected").Count);
+    }
+
+    [TestMethod]
+    public async Task CellLeavesTheClicksOfAControlInItAlone()
+    {
+        var cellEvents = 0;
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.Editable, true);
+            parameters.Add(p => p.EditMode, BitDataGridEditMode.Cell);
+            parameters.Add(p => p.OnCellClick, (BitDataGridCellEventArgs<TestRow> _) => cellEvents++);
+            parameters.Add(p => p.OnCellDoubleClick, (BitDataGridCellEventArgs<TestRow> _) => cellEvents++);
+        });
+
+        await component.InvokeAsync(() => component.Instance.OnCellControlClick(true));
+        DataCell(component, 0, 0).Click();
+        DataCell(component, 0, 0).DoubleClick();
+
+        Assert.AreEqual(0, cellEvents);
+        Assert.IsNull(component.Instance.EditingItem, "a double-click on a control opens no editor");
+
+        await component.InvokeAsync(() => component.Instance.OnCellControlClick(false));
+        DataCell(component, 0, 0).DoubleClick();
+
+        Assert.AreEqual(1, cellEvents);
+        Assert.IsNotNull(component.Instance.EditingItem);
+    }
+
+    // Only the pointer is gated: what the last click landed on says nothing about a key pressed on the row since.
+    [TestMethod]
+    public async Task RowKeyboardToggleIsNotGatedByTheLastClick()
+    {
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.DetailTemplate, (RenderFragment<TestRow>)(r => b => b.AddContent(0, $"DETAIL-{r.Id}")));
+            parameters.Add(p => p.ShowDetailToggle, false);
+            parameters.Add(p => p.ExpandDetailOnRowClick, true);
+        });
+
+        await component.InvokeAsync(() => component.Instance.OnCellControlClick(true));
+        component.Find(".bit-dtg-body > .bit-dtg-row").KeyDown("Enter");
+
+        Assert.AreEqual("DETAIL-1", component.Find(".bit-dtg-detail-content").TextContent.Trim());
+    }
+
+    // The grid's own control cells stop no double-click, so a handler of the page around the grid hears one on their
+    // controls - it reaches the row here, which nothing on the way stops; the script tells the row it is not its own
+    // (BitDataGrid.ts, reportCellControlClick), and the row leaves it alone.
+    [TestMethod]
+    [DataRow(".bit-dtg-cell-command button")]
+    [DataRow(".bit-dtg-cell-select input")]
+    [DataRow(".bit-dtg-cell-detail button")]
+    [DataRow(".bit-dtg-cell-reorder button")]
+    [DataRow(".bit-dtg-tree-toggle")]
+    public async Task BuiltInCellControlsLetTheirDoubleClickThroughToThePage(string selector)
+    {
+        var doubleClicked = 0;
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.Editable, true);
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple);
+            parameters.Add(p => p.DetailTemplate, (RenderFragment<TestRow>)(r => b => b.AddContent(0, $"DETAIL-{r.Id}")));
+            parameters.Add(p => p.OnRowDoubleClick, (TestRow _) => doubleClicked++);
+            // A tree turns row reordering off, so the two are rendered apart.
+            if (selector == ".bit-dtg-tree-toggle")
+                parameters.Add(p => p.ChildrenSelector, (Func<TestRow, IEnumerable<TestRow>?>)(r => r.Id == 1 ? [new TestRow { Id = 10, Name = "Child" }] : null));
+            else
+                parameters.Add(p => p.RowReorderable, true);
+        });
+
+        component.Find($".bit-dtg-body > .bit-dtg-row {selector}").DoubleClick();
+
+        Assert.AreEqual(1, doubleClicked, "the double-click was stopped on its way out of the grid's own cell");
+
+        await component.InvokeAsync(() => component.Instance.OnCellControlClick(true));
+        component.Find($".bit-dtg-body > .bit-dtg-row {selector}").DoubleClick();
+
+        Assert.AreEqual(1, doubleClicked);
+    }
+
+    // A right-click on a control in a cell is the control's as well: the cell raises nothing, and the browser's menu is
+    // the script's to suppress (data-bit-dtg-contextmenu), on the cell itself only - never through a preventDefault of
+    // the cell's markup, which would take a link's or a field's own menu away from it.
+    [TestMethod]
+    public async Task CellLeavesTheRightClickOfAControlInItAlone()
+    {
+        var contextMenus = 0;
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.OnCellContextMenu, (BitDataGridCellEventArgs<TestRow> _) => contextMenus++);
+        });
+
+        Assert.AreEqual("true", DataCell(component, 0, 0).GetAttribute("data-bit-dtg-contextmenu"));
+        Assert.IsFalse(DataCell(component, 0, 0).HasAttribute("blazor:oncontextmenu:preventDefault"));
+
+        await component.InvokeAsync(() => component.Instance.OnCellControlClick(true));
+        DataCell(component, 0, 0).ContextMenu();
+
+        Assert.AreEqual(0, contextMenus);
+
+        await component.InvokeAsync(() => component.Instance.OnCellControlClick(false));
+        DataCell(component, 0, 0).ContextMenu();
+
+        Assert.AreEqual(1, contextMenus);
+    }
+
+    // Without a handler of its own the grid leaves the browser's context menu alone everywhere.
+    [TestMethod]
+    public void CellsLeaveTheBrowsersContextMenuAloneWithoutOnCellContextMenu()
+    {
+        var component = RenderGrid();
+
+        Assert.IsFalse(DataCell(component, 0, 0).HasAttribute("data-bit-dtg-contextmenu"));
     }
 
     [TestMethod]
@@ -3669,17 +5172,17 @@ public class BitDataGridTests : BunitTestContext
         StringAssert.Contains(component.Find("[aria-live]").TextContent, "Filter applied on Name. Rows: 2");
 
         await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Name", BitDataGridFilterOperator.Contains, "zzz"));
-        Assert.AreEqual("No records match the current filters.", component.Find(".bit-dtg-empty").TextContent.Trim());
+        Assert.AreEqual("No results found", component.Find(".bit-dtg-empty").TextContent.Trim());
         StringAssert.Contains(component.Find("[aria-live]").TextContent, "Rows: 0");
 
         await component.InvokeAsync(() => component.Instance.ClearFiltersAsync());
         await component.InvokeAsync(() => component.Instance.SearchAsync("zzz"));
-        Assert.AreEqual("No records match the current filters.", component.Find(".bit-dtg-empty").TextContent.Trim(), "the search counts too");
+        Assert.AreEqual("No results found", component.Find(".bit-dtg-empty").TextContent.Trim(), "the search counts too");
 
         // With no criteria at all, an empty grid is simply empty.
         component.Render(parameters => parameters.Add(p => p.Items, new List<TestRow>()));
         await component.InvokeAsync(() => component.Instance.SearchAsync(null));
-        Assert.AreEqual("No records to display.", component.Find(".bit-dtg-empty").TextContent.Trim());
+        Assert.AreEqual("No items found", component.Find(".bit-dtg-empty").TextContent.Trim());
     }
 
     private IRenderedComponent<BitDataGrid<TestRow>> RenderCellEditGrid(List<TestRow> items, Action<TestRow>? onSave = null)
@@ -3691,7 +5194,7 @@ public class BitDataGridTests : BunitTestContext
         });
 
     private static IElement DataCell(IRenderedComponent<BitDataGrid<TestRow>> component, int rowIndex, int colIndex)
-        => component.FindAll(".bit-dtg-body > .bit-dtg-row")[rowIndex].QuerySelectorAll("[role=gridcell][aria-colindex]")
+        => component.FindAll(".bit-dtg-body > .bit-dtg-row")[rowIndex].QuerySelectorAll("[role=gridcell][aria-colindex], [role=cell][aria-colindex]")
             .Where(c => !c.ClassList.Contains("bit-dtg-cell-command")).ElementAt(colIndex);
 
     [TestMethod]
@@ -4101,5 +5604,460 @@ public class BitDataGridTests : BunitTestContext
 
         component.WaitForAssertion(() => Assert.AreEqual(reads + 1, component.Instance.Reads));
         Assert.AreEqual(0, component.Instance.Grid!.ActiveSorts.Count);
+    }
+
+
+    // ------------------------------------------------------------ Enum text
+
+    public enum Fruit
+    {
+        [Display(Name = "Green apple")] Apple,
+        Banana,
+        [Display(Name = nameof(FruitTexts.Cherry), ResourceType = typeof(FruitTexts))] Cherry,
+    }
+
+    // Stands in for a strongly typed resource class: what a [Display] with a ResourceType reads its name from.
+    public static class FruitTexts
+    {
+        public static string Cherry => "Cherry";
+    }
+
+    public enum Tide
+    {
+        [Display(Name = nameof(TideTexts.High), ResourceType = typeof(TideTexts))] High,
+        Low,
+    }
+
+    // A resource whose text the one test reading a name off it in another "culture" changes, so no other test reads it.
+    public static class TideTexts
+    {
+        public static string High { get; set; } = "High";
+    }
+
+    public enum Broken
+    {
+        // A resource class whose property is not public, which a [Display] cannot read a name off.
+        [Display(Name = "Hidden", ResourceType = typeof(HiddenTexts))] Hidden,
+        // A resource class without the property named.
+        [Display(Name = "Missing", ResourceType = typeof(FruitTexts))] Missing,
+        [Display(Name = "")] Blank,
+    }
+
+    public static class HiddenTexts
+    {
+        private static string Hidden => "Hidden text";
+    }
+
+    [Flags]
+    public enum Access
+    {
+        None = 0,
+        [Display(Name = "Read access")] Read = 1,
+        [Display(Name = "Write access")] Write = 2,
+        Delete = 4,
+    }
+
+    public enum Switch
+    {
+        Off = 0,
+        [Display(Name = "Active")] Active = 1,
+        Enabled = 1,
+    }
+
+    public class EnumRow<TValue>
+    {
+        public int Id { get; set; }
+        public TValue Kind { get; set; } = default!;
+        public string Code { get; set; } = string.Empty;
+    }
+
+    private IRenderedComponent<BitDataGrid<EnumRow<TValue>>> RenderEnumGrid<TValue>(
+        IEnumerable<TValue> values,
+        Action<ComponentParameterCollectionBuilder<BitDataGrid<EnumRow<TValue>>>>? configure = null,
+        IReadOnlyDictionary<string, object?>? column = null,
+        bool queryable = false)
+    {
+        var rows = values.Select((v, i) => new EnumRow<TValue> { Id = i + 1, Kind = v, Code = $"C{i + 1}" }).ToList();
+
+        return RenderComponent<BitDataGrid<EnumRow<TValue>>>(parameters =>
+        {
+            parameters.Add(p => p.Items, queryable ? rows.AsQueryable() : rows);
+            parameters.Add(p => p.ChildContent, KindColumn<TValue>(column));
+            configure?.Invoke(parameters);
+        });
+    }
+
+    private static RenderFragment KindColumn<TValue>(IReadOnlyDictionary<string, object?>? parameters) => builder =>
+    {
+        builder.OpenComponent<BitDataGridColumn<EnumRow<TValue>>>(0);
+        builder.AddComponentParameter(1, "Field", "Kind");
+        foreach (var (name, value) in parameters ?? new Dictionary<string, object?>())
+        {
+            builder.AddComponentParameter(2, name, value);
+        }
+        builder.CloseComponent();
+    };
+
+    private IRenderedComponent<BitDataGrid<EnumRow<Fruit>>> RenderFruitGrid(
+        Func<object, string?>? valueText = null,
+        Action<ComponentParameterCollectionBuilder<BitDataGrid<EnumRow<Fruit>>>>? configure = null)
+        => RenderEnumGrid([Fruit.Apple, Fruit.Banana, Fruit.Cherry], configure,
+                          valueText is null ? null : new Dictionary<string, object?> { ["ValueText"] = valueText });
+
+    private static string[] CellTexts<TItem>(IRenderedComponent<BitDataGrid<TItem>> component)
+        => component.FindAll(".bit-dtg-body > .bit-dtg-row:not(.bit-dtg-message-row):not(.bit-dtg-placeholder-row):not(.bit-dtg-group-row)")
+            .Select(r => r.QuerySelector(".bit-dtg-cell")!.TextContent.Trim())
+            .ToArray();
+
+    private static string[] GroupTitles<TItem>(IRenderedComponent<BitDataGrid<TItem>> component)
+        => component.FindAll(".bit-dtg-group-title").Select(t => t.TextContent.Trim()).ToArray();
+
+    private static string[] OptionTexts(IElement select)
+        => select.QuerySelectorAll("option").Select(o => o.TextContent.Trim()).ToArray();
+
+    private static string[] OptionValues(IElement select)
+        => select.QuerySelectorAll("option").Select(o => o.GetAttribute("value") ?? string.Empty).ToArray();
+
+    private static async Task<string> SheetXmlAsync<TItem>(IRenderedComponent<BitDataGrid<TItem>> component)
+    {
+        byte[] bytes = null!;
+        await component.InvokeAsync(async () => bytes = await component.Instance.ToExcelAsync());
+        using var stream = new System.IO.MemoryStream(bytes);
+        using var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+        using var reader = new System.IO.StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        return reader.ReadToEnd();
+    }
+
+    [TestMethod]
+    public void EnumColumnShouldShowItsMembersByTheirDisplayNamesInTheCellsAndTheFilter()
+    {
+        var component = RenderFruitGrid(configure: parameters => parameters.Add(p => p.Filterable, true));
+
+        CollectionAssert.AreEqual(new[] { "Green apple", "Banana", "Cherry" }, CellTexts(component));
+
+        var filter = component.Find("select.bit-dtg-filter-input");
+        CollectionAssert.AreEqual(new[] { "All", "Green apple", "Banana", "Cherry" }, OptionTexts(filter));
+        // The values stay the members' names, which is what the filter parses back.
+        CollectionAssert.AreEqual(new[] { "", "Apple", "Banana", "Cherry" }, OptionValues(filter));
+
+        filter.Change("Apple");
+
+        CollectionAssert.AreEqual(new[] { "Green apple" }, CellTexts(component));
+        Assert.AreEqual(Fruit.Apple, component.Instance.ActiveFilters.Single().Value);
+    }
+
+    [TestMethod]
+    public void EnumColumnShouldShowItsMembersByTheirDisplayNamesInTheInlineEditor()
+    {
+        var component = RenderFruitGrid(configure: parameters => parameters.Add(p => p.Editable, true));
+
+        component.FindAll(".bit-dtg-cell-command button")[0].Click();
+
+        var editor = component.Find("select.bit-dtg-editor");
+        CollectionAssert.AreEqual(new[] { "Green apple", "Banana", "Cherry" }, OptionTexts(editor));
+        CollectionAssert.AreEqual(new[] { "Apple", "Banana", "Cherry" }, OptionValues(editor));
+        Assert.AreEqual("Apple", editor.GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void EnumColumnShouldShowItsMembersByTheirDisplayNamesInTheTooltipsAndTheRowLabels()
+    {
+        var component = RenderFruitGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.ShowCellTooltips, true);
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple);
+        });
+
+        var cells = component.FindAll(".bit-dtg-body .bit-dtg-cell[title]");
+        CollectionAssert.AreEqual(new[] { "Green apple", "Banana", "Cherry" }, cells.Select(c => c.GetAttribute("title")).ToArray());
+
+        var checkboxes = component.FindAll(".bit-dtg-body input[type=checkbox]");
+        Assert.AreEqual("Select row: Green apple", checkboxes[0].GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public async Task EnumColumnShouldShowItsMembersByTheirDisplayNamesInTheGroupHeaders()
+    {
+        var component = RenderFruitGrid(configure: parameters => parameters.Add(p => p.Groupable, true));
+
+        await component.InvokeAsync(() => component.Instance.GroupByAsync("Kind"));
+
+        CollectionAssert.AreEqual(new[] { "Kind: Green apple", "Kind: Banana", "Kind: Cherry" }, GroupTitles(component));
+        StringAssert.Contains(component.Find(".bit-dtg-group-cell button").GetAttribute("aria-label"), "Green apple");
+    }
+
+    [TestMethod]
+    public void MinAndMaxAggregatesOfAnEnumColumnShouldShowTheMembersTheWayTheCellsDo()
+    {
+        var min = RenderEnumGrid([Fruit.Banana, Fruit.Apple, Fruit.Cherry], parameters => parameters.Add(p => p.ShowFooter, true),
+            column: new Dictionary<string, object?> { ["Aggregate"] = BitDataGridAggregateType.Min });
+
+        Assert.AreEqual("min Green apple", min.Find(".bit-dtg-footer-row").TextContent.Trim());
+
+        var max = RenderEnumGrid([Fruit.Banana, Fruit.Apple], parameters => parameters.Add(p => p.ShowFooter, true),
+            column: new Dictionary<string, object?>
+            {
+                ["Aggregate"] = BitDataGridAggregateType.Max,
+                ["ValueText"] = (Func<object, string?>)(v => $"Fruit:{v}"),
+            });
+
+        Assert.AreEqual("max Fruit:Banana", max.Find(".bit-dtg-footer-row").TextContent.Trim());
+    }
+
+    [TestMethod, DoNotParallelize]
+    public async Task EnumDisplayNameReadOffAResourceTypeShouldFollowTheResource()
+    {
+        var original = TideTexts.High;
+
+        try
+        {
+            var component = RenderEnumGrid([Tide.High, Tide.Low], parameters =>
+            {
+                parameters.Add(p => p.Filterable, true);
+                parameters.Add(p => p.Groupable, true);
+            });
+            await component.InvokeAsync(() => component.Instance.GroupByAsync("Kind"));
+
+            Assert.AreEqual("High", CellTexts(component)[0]);
+            Assert.AreEqual("Kind: High", GroupTitles(component)[0]);
+
+            // A resource answers in the UI culture of the moment, so the name is read again on every render: the cells,
+            // the options and the group headers alike.
+            TideTexts.High = "Hoch";
+            component.Render();
+
+            Assert.AreEqual("Hoch", CellTexts(component)[0]);
+            Assert.AreEqual("Hoch", OptionTexts(component.Find("select.bit-dtg-filter-input"))[1]);
+            Assert.AreEqual("Kind: Hoch", GroupTitles(component)[0]);
+        }
+        finally
+        {
+            TideTexts.High = original;
+        }
+    }
+
+    [TestMethod]
+    public void EnumMemberWhoseDisplayNameCannotBeReadShouldKeepItsOwnName()
+    {
+        var component = RenderEnumGrid([Broken.Hidden, Broken.Missing, Broken.Blank], parameters =>
+        {
+            parameters.Add(p => p.Filterable, true);
+            parameters.Add(p => p.ShowSearchBox, true);
+            parameters.Add(p => p.SearchDebounce, 0);
+        });
+
+        CollectionAssert.AreEqual(new[] { "Hidden", "Missing", "Blank" }, CellTexts(component));
+        CollectionAssert.AreEqual(new[] { "All", "Hidden", "Missing", "Blank" }, OptionTexts(component.Find("select.bit-dtg-filter-input")));
+        StringAssert.Contains(component.Instance.ToCsv(), "Hidden");
+
+        component.Find(".bit-dtg-search-input").Input("hid");
+        CollectionAssert.AreEqual(new[] { "Hidden" }, CellTexts(component));
+    }
+
+    [TestMethod]
+    public void FlagsEnumColumnShouldNameEachMemberOfACombination()
+    {
+        var component = RenderEnumGrid([Access.None, Access.Read, Access.Read | Access.Write, Access.Read | Access.Delete, (Access)8]);
+
+        CollectionAssert.AreEqual(new[] { "None", "Read access", "Read access, Write access", "Read access, Delete", "8" }, CellTexts(component));
+    }
+
+    [TestMethod]
+    public void AliasedEnumMembersShouldKeepTheirOwnTextsInTheOptions()
+    {
+        var component = RenderEnumGrid([Switch.Off, Switch.Active], parameters => parameters.Add(p => p.Filterable, true));
+
+        var filter = component.Find("select.bit-dtg-filter-input");
+        // Two members of one value: each option shows its own member, or the two could not be told apart.
+        CollectionAssert.AreEquivalent(new[] { "All", "Off", "Active", "Enabled" }, OptionTexts(filter));
+        CollectionAssert.AreEquivalent(new[] { "", "Off", "Active", "Enabled" }, OptionValues(filter));
+    }
+
+    [TestMethod]
+    public void FormatShouldWriteAnEnumValueInPlaceOfItsDisplayName()
+    {
+        var component = RenderEnumGrid([Fruit.Apple, Fruit.Cherry], parameters => parameters.Add(p => p.Filterable, true),
+            new Dictionary<string, object?> { ["Format"] = "D" });
+
+        CollectionAssert.AreEqual(new[] { "0", "2" }, CellTexts(component));
+
+        var filter = component.Find("select.bit-dtg-filter-input");
+        CollectionAssert.AreEqual(new[] { "All", "0", "1", "2" }, OptionTexts(filter));
+        CollectionAssert.AreEqual(new[] { "", "Apple", "Banana", "Cherry" }, OptionValues(filter));
+    }
+
+    [TestMethod]
+    public async Task EnumColumnShouldExportItsMembersByTheirOwnNames()
+    {
+        Context.JSInterop.Setup<bool>("BitBlazorUI.DataGrid.copyToClipboard", _ => true).SetResult(true);
+
+        foreach (var valueText in new Func<object, string?>?[] { null, v => $"Fruit:{v}" })
+        {
+            var component = RenderFruitGrid(valueText, parameters => parameters.Add(p => p.ClipboardCopy, true));
+
+            // The cells show the members by their text, while a file keeps the values an app reads back.
+            Assert.AreEqual(valueText is null ? "Green apple" : "Fruit:Apple", CellTexts(component)[0]);
+
+            Assert.AreEqual("Kind\r\nApple\r\nBanana\r\nCherry\r\n", component.Instance.ToCsv());
+
+            var row = component.Instance.Items!.First();
+            await component.InvokeAsync(() => component.Instance.CopyToClipboardAsync(row));
+            var payload = (string)Context.JSInterop.Invocations["BitBlazorUI.DataGrid.copyToClipboard"].Last().Arguments[0]!;
+            Assert.AreEqual("Kind\r\nApple\r\n", payload);
+
+            var sheet = await SheetXmlAsync(component);
+            StringAssert.Contains(sheet, "<t xml:space=\"preserve\">Apple</t>");
+            Assert.IsFalse(sheet.Contains("Green apple") || sheet.Contains("Fruit:"), "an export must keep the members' names");
+        }
+    }
+
+    [TestMethod]
+    public async Task ValueTextShouldNotBeHandedTheExportValue()
+    {
+        Context.JSInterop.Setup<bool>("BitBlazorUI.DataGrid.copyToClipboard", _ => true).SetResult(true);
+
+        // A ValueText written for the column's own values: handed anything else, it would throw.
+        var component = RenderEnumGrid([Fruit.Apple, Fruit.Banana], parameters =>
+        {
+            parameters.Add(p => p.ClipboardCopy, true);
+            parameters.Add(p => p.ShowSearchBox, true);
+            parameters.Add(p => p.SearchDebounce, 0);
+        }, new Dictionary<string, object?>
+        {
+            ["ValueText"] = (Func<object, string?>)(v => ((Fruit)v).ToString().ToUpperInvariant()),
+            ["ExportValue"] = (Func<EnumRow<Fruit>, object?>)(r => r.Code),
+        });
+
+        CollectionAssert.AreEqual(new[] { "APPLE", "BANANA" }, CellTexts(component));
+        Assert.AreEqual("Kind\r\nC1\r\nC2\r\n", component.Instance.ToCsv());
+
+        await component.InvokeAsync(() => component.Instance.CopyToClipboardAsync(component.Instance.Items!.First()));
+        Assert.AreEqual("Kind\r\nC1\r\n", (string)Context.JSInterop.Invocations["BitBlazorUI.DataGrid.copyToClipboard"].Single().Arguments[0]!);
+        StringAssert.Contains(await SheetXmlAsync(component), "<t xml:space=\"preserve\">C2</t>");
+
+        // The quick search of a column with an ExportValue matches that value.
+        component.Find(".bit-dtg-search-input").Input("c2");
+        CollectionAssert.AreEqual(new[] { "BANANA" }, CellTexts(component));
+    }
+
+    [TestMethod]
+    public void ValueTextShouldWriteTheValueWhereverTheGridShowsIt()
+    {
+        string? Translate(object value) => value is Fruit.Banana ? null : $"Fruit:{value}";
+
+        var component = RenderFruitGrid(Translate, parameters =>
+        {
+            parameters.Add(p => p.Filterable, true);
+            parameters.Add(p => p.ShowSearchBox, true);
+            parameters.Add(p => p.SearchDebounce, 0);
+        });
+
+        // Banana is left to the default text by the null the delegate returns for it.
+        CollectionAssert.AreEqual(new[] { "Fruit:Apple", "Banana", "Fruit:Cherry" }, CellTexts(component));
+        CollectionAssert.AreEqual(new[] { "All", "Fruit:Apple", "Banana", "Fruit:Cherry" }, OptionTexts(component.Find("select.bit-dtg-filter-input")));
+
+        // The quick search matches the text the cells show, not the members' names.
+        component.Find(".bit-dtg-search-input").Input("fruit:ch");
+        CollectionAssert.AreEqual(new[] { "Fruit:Cherry" }, CellTexts(component));
+    }
+
+    [TestMethod]
+    public void ValueTextShouldWriteTheOptionsOfTheEnumEditor()
+    {
+        var component = RenderFruitGrid(value => $"Fruit:{value}", parameters => parameters.Add(p => p.Editable, true));
+
+        component.FindAll(".bit-dtg-cell-command button")[0].Click();
+
+        CollectionAssert.AreEqual(new[] { "Fruit:Apple", "Fruit:Banana", "Fruit:Cherry" }, OptionTexts(component.Find("select.bit-dtg-editor")));
+    }
+
+    [TestMethod]
+    public async Task AnotherValueTextShouldReachTheGroupHeadersAndTheQuickSearch()
+    {
+        var component = RenderFruitGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.Groupable, true);
+            parameters.Add(p => p.ShowSearchBox, true);
+            parameters.Add(p => p.SearchDebounce, 0);
+        });
+        await component.InvokeAsync(() => component.Instance.GroupByAsync("Kind"));
+        Assert.AreEqual("Kind: Green apple", GroupTitles(component)[0]);
+
+        // Nothing shows "fruit:b" yet.
+        component.Find(".bit-dtg-search-input").Input("fruit:b");
+        Assert.AreEqual(0, GroupTitles(component).Length);
+
+        // The search the view was worked out with is worked out again with the new text, and the header writes it.
+        component.Render(parameters => parameters.Add(p => p.ChildContent,
+            KindColumn<Fruit>(new Dictionary<string, object?> { ["ValueText"] = (Func<object, string?>)(v => $"Fruit:{v}") })));
+
+        CollectionAssert.AreEqual(new[] { "Kind: Fruit:Banana" }, GroupTitles(component));
+    }
+
+    [TestMethod]
+    public void QueryableQuickSearchShouldMatchTheMembersOfAnEnumColumnByTheirText()
+    {
+        var component = RenderEnumGrid([Fruit.Apple, Fruit.Banana, Fruit.Cherry], parameters =>
+        {
+            parameters.Add(p => p.ShowSearchBox, true);
+            parameters.Add(p => p.SearchDebounce, 0);
+        }, queryable: true);
+
+        component.Find(".bit-dtg-search-input").Input("green");
+        CollectionAssert.AreEqual(new[] { "Green apple" }, CellTexts(component));
+
+        component.Find(".bit-dtg-search-input").Input("an");
+        CollectionAssert.AreEqual(new[] { "Banana" }, CellTexts(component));
+
+        // A term no member's text holds matches no row, rather than leaving the search off.
+        component.Find(".bit-dtg-search-input").Input("zzz");
+        Assert.AreEqual(0, CellTexts(component).Length);
+    }
+
+    [TestMethod]
+    public void BooleanColumnShouldOfferTheValueTextOfTrueAndFalse()
+    {
+        var yesNo = new Dictionary<string, object?> { ["ValueText"] = (Func<object, string?>)(v => (bool)v ? "Yes" : "No") };
+
+        var filtered = RenderEnumGrid([true, false], parameters => parameters.Add(p => p.Filterable, true), yesNo);
+        CollectionAssert.AreEqual(new[] { "Yes", "No" }, CellTexts(filtered));
+        CollectionAssert.AreEqual(new[] { "All", "Yes", "No" }, OptionTexts(filtered.Find("select.bit-dtg-filter-input")));
+
+        var edited = RenderEnumGrid(new bool?[] { true, null }, parameters => parameters.Add(p => p.Editable, true), yesNo);
+        edited.FindAll(".bit-dtg-cell-command button")[0].Click();
+        CollectionAssert.AreEqual(new[] { "", "Yes", "No" }, OptionTexts(edited.Find("select.bit-dtg-editor-tristate")));
+    }
+
+    [TestMethod]
+    public async Task TextFilterOfAnInMemorySourceShouldMatchTheValueText()
+    {
+        var component = RenderEnumGrid(["X1", "Y2"], column: new Dictionary<string, object?>
+        {
+            ["ValueText"] = (Func<object, string?>)(v => (string)v == "X1" ? "Express" : null),
+        });
+
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Kind", BitDataGridFilterOperator.Contains, "express"));
+        CollectionAssert.AreEqual(new[] { "Express" }, CellTexts(component));
+
+        // A value the delegate leaves to its own text is matched by it.
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Kind", BitDataGridFilterOperator.StartsWith, "y"));
+        CollectionAssert.AreEqual(new[] { "Y2" }, CellTexts(component));
+    }
+
+    [TestMethod]
+    public void EnumDisplayNamesShouldBeReadOnceAndSafely()
+    {
+        Assert.AreEqual("Green apple", Fruit.Apple.FindDisplayName());
+        Assert.IsNull(Fruit.Banana.FindDisplayName());
+        Assert.AreEqual("Banana", Fruit.Banana.GetDisplayName());
+
+        Assert.IsNull(Broken.Hidden.FindDisplayName(), "a resource property that is not public gives no name, rather than throwing");
+        Assert.IsNull(Broken.Missing.FindDisplayName(), "a resource type without the property gives no name, rather than throwing");
+        Assert.IsNull(Broken.Blank.FindDisplayName(), "an empty name is no name");
+        Assert.AreEqual("Blank", Broken.Blank.GetDisplayName());
+
+        Assert.AreEqual("Read access, Write access", (Access.Read | Access.Write).FindDisplayName());
+        Assert.IsNull((Access.Delete | (Access)8).FindDisplayName(), "a value Enum writes as a number has no member to name");
+        Assert.AreSame(EnumExtensions.GetEnumMembers(typeof(Fruit)), EnumExtensions.GetEnumMembers(typeof(Fruit)), "the members of a type are read once");
     }
 }

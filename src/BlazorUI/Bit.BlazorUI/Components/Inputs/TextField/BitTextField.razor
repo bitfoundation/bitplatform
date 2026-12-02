@@ -68,7 +68,6 @@
                               @onfocusin="@HandleOnFocusIn"
                               @onfocusout="@HandleOnFocusOut"
                               @onchange="@HandleOnChange"
-                              @oninput="@HandleOnStringValueInputAsync"
                               name="@Name"
                               id="@_inputId"
                               wrap="@Wrap"
@@ -83,7 +82,9 @@
                               inputmode="@_inputMode"
                               placeholder="@Placeholder"
                               autocomplete="@AutoComplete"
-                              value="@CurrentValueAsString"
+                              @bind-value:get="ElementValue"
+                              @bind-value:set="HandleOnElementInput"
+                              @bind-value:event="oninput"
                               disabled=@(Disabled)
                               aria-disabled="@GetInputAriaDisabled(Disabled)"
                               class="bit-tfl-inp @Classes?.Input"
@@ -110,7 +111,6 @@
                            @onfocusin="@HandleOnFocusIn"
                            @onfocusout="@HandleOnFocusOut"
                            @onchange="@HandleOnChange"
-                           @oninput="@HandleOnStringValueInputAsync"
                            name="@Name"
                            id="@_inputId"
                            type="@_inputType"
@@ -125,7 +125,9 @@
                            inputmode="@_inputMode"
                            placeholder="@Placeholder"
                            autocomplete="@AutoComplete"
-                           value="@CurrentValueAsString"
+                           @bind-value:get="ElementValue"
+                           @bind-value:set="HandleOnElementInput"
+                           @bind-value:event="oninput"
                            disabled=@(Disabled)
                            aria-disabled="@GetInputAriaDisabled(Disabled)"
                            class="bit-tfl-inp @Classes?.Input"
@@ -171,12 +173,15 @@
             @if (ShowClear)
             {
                 var clearDisabled = Disabled || ReadOnly;
+                @* The press leaves the focus in the input, where the click puts it back anyway: taking it away first
+                   would blur the field and commit its text with a re-render that can swallow the very click. *@
                 <button @onclick="HandleOnClearButtonClick"
+                        @onmousedown:preventDefault="true"
                         type="button"
                         tabindex="@TabIndex"
                         style="@Styles?.ClearButton"
                         class="bit-tfl-cbt @Classes?.ClearButton"
-                        aria-label="@(ClearButtonAriaLabel ?? "Clear text")"
+                        aria-label="@(ClearButtonAriaLabel ?? BitStrings.Current.ClearText)"
                         disabled="@clearDisabled"
                         aria-disabled="@(clearDisabled ? "true" : null)">
                     @if (ClearButtonTemplate is not null)
@@ -202,7 +207,7 @@
                         disabled="@(Disabled)"
                         aria-disabled="@(Disabled ? "true" : null)"
                         class="bit-tfl-rpb @Classes?.RevealPassword"
-                        aria-label="@(RevealPasswordAriaLabel ?? "Reveal password")"
+                        aria-label="@(RevealPasswordAriaLabel ?? BitStrings.Current.RevealPassword)"
                         aria-pressed="@(_elementType == BitInputType.Text ? "true" : "false")">
                     <span style="@Styles?.RevealPasswordIconContainer"
                           class="bit-tfl-rpc @Classes?.RevealPasswordIconContainer">
@@ -246,12 +251,13 @@
         </div>
     </div>
 
-    @if (HasErrorMessage)
+    @if (HasErrorLine)
     {
         @* The message sits on its own line above the footer rather than inside it: what is wrong with the
            value is the first thing to read under the field, and the footer is a single row shared by the
            description and the counter. It carries no live role of its own - the region at the end of the
-           component is what announces it, so it is never read out twice. *@
+           component is what announces the app's message, so it is never read out twice. The messages of the
+           EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
         <div id="@_errorId"
              style="@Styles?.ErrorMessageContainer"
              class="bit-tfl-erm @Classes?.ErrorMessageContainer">
@@ -263,10 +269,17 @@
             {
                 <span style="@Styles?.ErrorMessage"
                       class="@Classes?.ErrorMessage">
-                    @ErrorMessage
+                    @(HasErrorMessage ? ErrorMessage : ShownValidationMessage)
                 </span>
             }
         </div>
+    }
+
+    @if (HasErrorAriaLabel)
+    {
+        @* The text a template (or the forced state) is described by on focus, which the template itself may
+           not have at all. It is visually hidden: the template is what is seen, this is what is read. *@
+        <span id="@_errorLabelId" class="bit-tfl-dsc">@ErrorMessageAriaLabel</span>
     }
 
     @if (HasDescription || ShowCount)

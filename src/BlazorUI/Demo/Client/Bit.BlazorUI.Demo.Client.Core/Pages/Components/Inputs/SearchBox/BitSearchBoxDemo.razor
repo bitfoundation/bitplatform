@@ -11,6 +11,7 @@
 
 <div>
     <DemoPage Name="SearchBox"
+              SecondaryNames="@(["AutoComplete", "Typeahead"])"
               Description="A search box (SearchBox) provides an input field for searching content within a site or app to find specific items. On top of a plain text input it adds a search icon, a clear button, an optional search button, and an optional suggest (auto-complete) callout backed either by an in-memory list or by an async, cancellable items provider. The input follows the WAI-ARIA combobox pattern: it exposes the suggest list to screen readers, announces the outcome of every search through its own live region, and supports full keyboard navigation with the arrow keys, Page Up/Page Down, Home/End, Enter and Escape."
               Parameters="componentParameters"
               CssVariables="componentCssVariables"
@@ -568,11 +569,10 @@
                 character from something being typed elsewhere. Render it in a <b>SuffixTemplate</b> to make it
                 discoverable with the eyes too.
                 <br /><br />
-                The search box in the header of this page is one: it asks for
-                <code>FocusShortcut="Control+K Meta+K /"</code>, so ctrl/cmd + K jumps into it from anywhere and a bare
-                <code>/</code> does the same while you are not typing. It already owns those three, so the two below take
-                <code>Alt</code> combinations instead - a shortcut is a page-wide claim, and two controls claiming the
-                same keys both answer.
+                The search box in the header of this page is one: it asks for <code>FocusShortcut="/"</code>, so a bare
+                <code>/</code> jumps into it while you are not typing (ctrl/cmd + K belongs to the site's command palette).
+                The two below take <code>Alt</code> combinations instead - a shortcut is a page-wide claim, and two
+                controls claiming the same keys both answer.
                 <br /><br />
                 A screen reader never sees the list appear, so the component owns a visually hidden live region that reports
                 the outcome of every search: how many suggestions were found, that there were none, or that the term is still
@@ -657,6 +657,14 @@
                 an error state when the field is invalid, and works with <b>ValidationMessage</b>. Set <b>NoValidate</b> to
                 opt out of that integration.
                 <br /><br />
+                <b>ShowValidationMessage</b> puts the messages of the form under the field instead, where
+                <b>ErrorMessage</b> goes, so the form below needs no <b>ValidationMessage</b> component. The input is
+                described by them through <code>aria-describedby</code>, so they are read out when it takes the focus,
+                and an <b>ErrorMessage</b> of the app's own wins the place while it is set. They are not announced as they
+                appear: a submit validates every field at once, and a message from each of them read out in a row would
+                bury the form under its own errors. A <b>BitParams</b> holding a <b>BitSearchBoxParams</b> with
+                <b>ShowValidationMessage</b> turns it on for every search box inside it.
+                <br /><br />
                 Outside a form, <b>ErrorMessage</b> (or <b>ErrorMessageTemplate</b>) reports a rejection the app itself
                 knows about: a server response, or a rule spanning two fields. It marks the field invalid on its own, is
                 referenced by the input through <code>aria-describedby</code>, and is announced by the live region of the
@@ -669,8 +677,8 @@
                     <BitSearchBox Placeholder="Search" Immediate
                                   Label="Search term"
                                   DefaultValue="This is default value"
-                                  @bind-Value="validationModel.Text" />
-                    <ValidationMessage For="() => validationModel.Text" />
+                                  @bind-Value="validationModel.Text"
+                                  ShowValidationMessage />
                 </EditForm>
                 <br /><br /><br />
                 <BitSearchBox Immediate

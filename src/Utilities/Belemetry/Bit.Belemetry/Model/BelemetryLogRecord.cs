@@ -22,6 +22,42 @@ public sealed class BelemetryLogRecord
     /// <summary>The body - the formatted log message.</summary>
     public string? Body { get; set; }
 
+    /// <summary>
+    /// The message template of a <see cref="Body"/> that renders a user id: the body falls back to it when the record
+    /// loses the ids (<see cref="BelemetryFeatures.UserTracking"/> is revoked before it is exported).
+    /// </summary>
+    internal string? BodyTemplate { get; set; }
+
+    /// <summary>
+    /// The message template of an <c>ILogger</c> entry, whatever <see cref="BelemetryLoggingOptions.IncludeMessageTemplate"/>
+    /// says: the diagnostic timeline keeps it instead of the rendered message. Never exported.
+    /// </summary>
+    internal string? MessageTemplate { get; set; }
+
+    /// <summary>
+    /// The exception object of an <c>ILogger</c> entry or a <see cref="IBelemetry.TrackException"/> call, for the diagnostic
+    /// timeline to keep its structure (the inner exceptions, the outer stack apart from theirs). Never exported.
+    /// </summary>
+    internal Exception? Exception { get; set; }
+
+    /// <summary>
+    /// The <c>exception.stacktrace</c> the record was made with (<see cref="Exception"/>'s <c>ToString()</c>): an exporter
+    /// reads the exception object's frames only while the attribute still holds it, as privacy and the processors work on
+    /// the attribute. Never exported.
+    /// </summary>
+    internal string? ExceptionStacktrace { get; set; }
+
+    /// <summary>Sets <see cref="Exception"/> and the <c>exception.*</c> attributes that describe it.</summary>
+    internal void SetException(Exception exception)
+    {
+        var stacktrace = exception.ToString();
+        Exception = exception;
+        ExceptionStacktrace = stacktrace;
+        Attributes.Set(BelemetrySemanticConventions.ExceptionType, exception.GetType().FullName);
+        Attributes.Set(BelemetrySemanticConventions.ExceptionMessage, exception.Message);
+        Attributes.Set(BelemetrySemanticConventions.ExceptionStacktrace, stacktrace);
+    }
+
     /// <summary>The event name, for records that represent a named event (e.g. <c>browser.page_view</c>).</summary>
     public string? EventName { get; set; }
 
@@ -43,6 +79,18 @@ public sealed class BelemetryLogRecord
     /// <summary>The consent feature this record belongs to.</summary>
     public BelemetryFeatures Feature { get; set; } = BelemetryFeatures.Logs;
 
+    /// <summary>
+    /// The fraction of records like this one that sampling kept, above 0 and up to 1: each one exported stands for
+    /// <c>1 / SamplingRatio</c> of them. .NET log records are not sampled (1). For a record relayed from the browser it is
+    /// the page's session ratio (<see cref="BelemetryBrowserOptions.SessionSampleRatio"/>). A processor that samples
+    /// records itself lowers it: with <see cref="BelemetrySampler"/> on the record's trace id to the smaller of it and its
+    /// own ratio (the decisions nest), with an independent (random) decision by multiplying it by its ratio. The Azure
+    /// Monitor exporter sends it as the envelope's <c>sampleRate</c> (a percentage of <c>100 / N</c>), so Application
+    /// Insights counts each item <c>1 / SamplingRatio</c> times, rounded. The OTLP exporter sends it as the
+    /// <c>belemetry.sampling.ratio</c> attribute (a log record has no tracestate). Defaults to 1.
+    /// </summary>
+    public double SamplingRatio { get; set; } = 1;
+
     /// <summary>Whether the record carries an exception (<c>exception.type</c> or <c>exception.message</c>).</summary>
-    public bool HasException => Attributes.Contains(BelemetrySemanticConventions.ExceptionType) || Attributes.Contains(BelemetrySemanticConventions.ExceptionMessage);
+    public bool HasException => Attributes.HasException;
 }

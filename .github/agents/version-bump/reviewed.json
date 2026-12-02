@@ -1,0 +1,7 @@
+[
+  {
+    "file": "src/Utilities/Belemetry/Bit.Belemetry/Diagnostics/BelemetrySupportBundleContents.cs",
+    "line": "/// <summary>What wrote it (<c>Bit.Belemetry 11.0.0</c>).</summary>",
+    "why": "doc comment example"
+  }
+]

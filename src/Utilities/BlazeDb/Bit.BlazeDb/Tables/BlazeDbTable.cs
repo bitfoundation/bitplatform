@@ -1,6 +1,4 @@
-﻿using Bit.BlazeDb.Serialization;
-
-namespace Bit.BlazeDb;
+﻿namespace Bit.BlazeDb;
 
 /// <summary>
 /// An in-memory table: a primary-key hash index over live row objects, plus any secondary
@@ -140,7 +138,53 @@ public sealed class BlazeDbTable<TKey, TRow> : IBlazeDbTableInternal
 
     public TRow? Get(TKey key) => _rows.TryGetValue(key, out var entry) ? entry.Row : default;
 
+    /// <summary>
+    /// The row held under <paramref name="key"/> together with the sequence number of the write that
+    /// put it there. Every write - through any API - gives the row a new number, and a rollback puts
+    /// the old one back, so an unchanged number means the row has not been written since.
+    /// </summary>
+    internal bool TryGetEntry(TKey key, out TRow row, out long seq)
+    {
+        if (_rows.TryGetValue(key, out var entry))
+        {
+            row = entry.Row;
+            seq = entry.Seq;
+            return true;
+        }
+        row = default!;
+        seq = 0;
+        return false;
+    }
+
     public bool Contains(TKey key) => _rows.ContainsKey(key);
+
+    private Action<TRow, long>? _rowSet;
+
+    /// <summary>
+    /// Has <paramref name="observer"/> told of every row the table holds now, and from then on of every row it
+    /// comes to hold - written through any API, put back by a rollback, replayed or reloaded from storage - with
+    /// the sequence number it is held under, at the moment it is set and so with exactly the values written.
+    /// The EF Core provider keeps the concurrency tokens a row was committed with this way, before any context
+    /// can change the live row in memory. One observer per table: false when another was installed first. It
+    /// runs under the write lock, in the middle of a write, and must not throw.
+    /// </summary>
+    internal bool ObserveRowsSet(Action<TRow, long> observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        lock (_db.SyncRoot)
+        {
+            if (_rowSet is not null)
+            {
+                return false;
+            }
+            foreach (var entry in _rows.Values)
+            {
+                observer(entry.Row, entry.Seq);
+            }
+            _rowSet = observer;
+            return true;
+        }
+    }
 
     /// <summary>
     /// Lazily enumerates all rows. Like any dictionary enumeration, mutating the table while
@@ -774,6 +818,7 @@ public sealed class BlazeDbTable<TKey, TRow> : IBlazeDbTableInternal
             throw;
         }
         Interlocked.Increment(ref _version);
+        _rowSet?.Invoke(row, seq);
     }
 
     private void RemoveEntry(TKey key)
@@ -877,11 +922,62 @@ public sealed class BlazeDbTable<TKey, TRow> : IBlazeDbTableInternal
             // The key goes in front of the row, as in a WAL record, so a database opened without
             // this table's descriptor can still carry the rows along (see BlazeDbOpaqueTable).
             scratch.Reset();
-            Descriptor.KeyWriter(scratch, key);
+            Descriptor.KeyWriter(scratch, BlazeDbKeyCanonical.Of(key));
             writer.WriteBytes(scratch.WrittenSpan);
             scratch.Reset();
             Descriptor.RowWriter(scratch, entry.Row);
             writer.WriteBytes(scratch.WrittenSpan);
+        }
+    }
+
+    BlazeDbRowMerger IBlazeDbTableInternal.CreateMerger() => new RowMerger(Descriptor);
+
+    /// <summary>
+    /// The log's changes to this table keyed by their decoded keys, so two encodings of one key - a decimal written
+    /// with a different scale, a <c>DateTime</c> of another kind - are the one row they are in memory, and a snapshot
+    /// row is superseded by a write to an equal key however it was spelled. Keys are written back canonical.
+    /// </summary>
+    private sealed class RowMerger(BlazeDbTableDescriptor<TKey, TRow> descriptor) : BlazeDbRowMerger
+    {
+        // The last write per key; null for a delete.
+        private readonly Dictionary<TKey, ReadOnlyMemory<byte>?> _changes = new();
+
+        public override bool HasChanges => _changes.Count > 0;
+
+        public override void Set(ReadOnlyMemory<byte> key, ReadOnlyMemory<byte> row) => _changes[Decode(key.Span)] = row;
+
+        public override void Delete(ReadOnlySpan<byte> key) => _changes[Decode(key)] = null;
+
+        public override bool Supersedes(ReadOnlySpan<byte> key) => _changes.Count > 0 && _changes.ContainsKey(Decode(key));
+
+        public override void KeyOfRow(ReadOnlySpan<byte> row, BlazeDbBufferWriter scratch)
+        {
+            var reader = new BlazeDbBufferReader(row);
+            scratch.Reset();
+            descriptor.KeyWriter(scratch, BlazeDbKeyCanonical.Of(descriptor.KeySelector(descriptor.RowReader(ref reader))));
+        }
+
+        public override int WriteRows(BlazeDbBufferWriter writer, BlazeDbBufferWriter scratch)
+        {
+            var count = 0;
+            foreach (var (key, row) in _changes)
+            {
+                if (row is { } bytes)
+                {
+                    scratch.Reset();
+                    descriptor.KeyWriter(scratch, BlazeDbKeyCanonical.Of(key));
+                    writer.WriteBytes(scratch.WrittenSpan);
+                    writer.WriteBytes(bytes.Span);
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        private TKey Decode(ReadOnlySpan<byte> key)
+        {
+            var reader = new BlazeDbBufferReader(key);
+            return descriptor.KeyReader(ref reader);
         }
     }
 
@@ -962,7 +1058,7 @@ public sealed class BlazeDbTable<TKey, TRow> : IBlazeDbTableInternal
             payload.WriteByte(BlazeDbWalOp.Set);
             payload.WriteString(_table.Name);
             scratch.Reset();
-            _table.Descriptor.KeyWriter(scratch, _key);
+            _table.Descriptor.KeyWriter(scratch, BlazeDbKeyCanonical.Of(_key));
             payload.WriteBytes(scratch.WrittenSpan);
             scratch.Reset();
             _table.Descriptor.RowWriter(scratch, _row);
@@ -1003,7 +1099,7 @@ public sealed class BlazeDbTable<TKey, TRow> : IBlazeDbTableInternal
             payload.WriteByte(BlazeDbWalOp.Delete);
             payload.WriteString(_table.Name);
             scratch.Reset();
-            _table.Descriptor.KeyWriter(scratch, _key);
+            _table.Descriptor.KeyWriter(scratch, BlazeDbKeyCanonical.Of(_key));
             payload.WriteBytes(scratch.WrittenSpan);
         }
     }

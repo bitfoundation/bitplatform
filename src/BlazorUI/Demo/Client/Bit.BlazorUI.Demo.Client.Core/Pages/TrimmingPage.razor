@@ -13,8 +13,8 @@
 
     <Badges>
         <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text="Publish only" />
-        <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text=".NET 8, 9 and 10" />
-        <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text="Core, Extras, Legacy, Icons" />
+        <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text=".NET 10 and 11" />
+        <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text="Core, Extras, AI, Legacy, Icons" />
     </Badges>
 
     <Actions>
@@ -58,12 +58,12 @@
                         <tbody>
                             <tr>
                                 <th scope="row">Scripts</th>
-                                <td><code>bit.blazorui.js</code>, <code>bit.blazorui.extras.js</code>, <code>bit.blazorui.legacy.js</code></td>
+                                <td><code>bit.blazorui.js</code>, <code>bit.blazorui.extras.js</code>, <code>bit.blazorui.ai.js</code>, <code>bit.blazorui.legacy.js</code></td>
                                 <td>The scripts the app's code can call, the scripts those use, and the few every app needs</td>
                             </tr>
                             <tr>
                                 <th scope="row">Stylesheets</th>
-                                <td><code>bit.blazorui.css</code> and its <code>fluent</code>, <code>fluent-dark</code> and <code>fluent-light</code> variants, <code>bit.blazorui.extras.css</code>, <code>bit.blazorui.legacy.css</code></td>
+                                <td><code>bit.blazorui.css</code> and its <code>fluent</code>, <code>fluent-dark</code> and <code>fluent-light</code> variants, <code>bit.blazorui.extras.css</code>, <code>bit.blazorui.ai.css</code>, <code>bit.blazorui.legacy.css</code></td>
                                 <td>The stylesheets of the components the app can render, around the bundle's own general rules and theme</td>
                             </tr>
                             <tr>
@@ -246,7 +246,7 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
 
                 <DocSection Level="3" Id="what-is-kept" Title="What a component brings with it">
                     <ul>
-                        <li><b>Its stylesheet</b>, and the stylesheets of the components it renders - a stylesheet is kept for the component of its file name, and the parts of a component family (the many <code>BitFc*</code> types of <code>BitFullCalendar</code>) keep theirs.</li>
+                        <li><b>Its stylesheet</b>, and the stylesheets of the components it renders - a stylesheet is kept for the component of its file name, and the parts of a component family (the many <code>_BitFc*</code> types of <code>BitFullCalendar</code>) keep theirs.</li>
                         <li><b>The scripts its code calls</b>: every interop identifier (<code>"BitBlazorUI.Callouts.toggle"</code>) keeps the script exporting it, with every script that one uses - across packages too, an Extras script keeping the core scripts it calls.</li>
                         <li><b>The scripts it owns</b>: a few scripts act on a component's markup without being called - the keyboard handling of <code>BitNav</code>, <code>BitNavBar</code>, <code>BitButtonGroup</code>, <code>BitTag</code>, <code>BitTimeline</code>, <code>BitAppShell</code> and <code>BitDataGrid</code>, the providers of <code>BitMap</code> - and are kept wherever that component is.</li>
                         <li><b>The scripts its markup needs</b>: a script acting on what markup says is kept wherever the app's code or markup says it - the theme on the <code>bit-theme</code> attributes, the claim of the Escape key on <code>data-bit-esc</code>, the arguments of the animation and transition events on <code>onanimation*</code> / <code>ontransition*</code>.</li>
@@ -450,12 +450,12 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                     <CodeBox Language="html">&lt;!-- No longer needed: -->
 &lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.AI/scripts/bit.blazorui.ai.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.Legacy/scripts/bit.blazorui.legacy.js">&lt;/script></CodeBox>
                     <BitText Element="p">
                         The property drops the bundles from the app's static web assets and turns the mode on at runtime,
                         through the <code>Bit.BlazorUI.LazyScripts</code> runtime switch and a one-line module initializer
-                        compiled into the project (runtime switches only reach a .NET 9 WebAssembly app and later; the
-                        initializer is what makes it hold on .NET 8, and needs C# 9 or later). Without the property, the
+                        compiled into the project (which needs C# 9 or later). Without the property, the
                         modules, the boot modules and the initializers are dropped instead, so a bundle-mode app carries
                         none of them.
                     </BitText>
@@ -586,13 +586,246 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                 </DocSection>
             </DocSection>
 
+            <DocSection Id="lazy-ai" Title="Lazy-loading the AI package"
+                        Description="A WebAssembly app whose chat is one page among many can download Bit.BlazorUI.AI only when the chat opens.">
+
+                <BitText Element="p">
+                    Blazor WebAssembly downloads a <code>BlazorWebAssemblyLazyLoad</code> assembly only when the app asks
+                    <code>LazyAssemblyLoader</code> for it. The AI assemblies work that way with nothing of the library to
+                    change, as long as nothing the app starts with names one of their types - so the pages rendering the AI
+                    components go in a Razor class library of their own, lazy-loaded with them, and no AI service is
+                    registered at startup.
+                </BitText>
+
+                <DocSection Level="3" Id="lazy-ai-setup" Title="Setting it up">
+                    <BitText Element="p">
+                        In the project you publish, mark the two AI assemblies and the library holding your chat pages as lazy
+                        (their published names end in <code>.wasm</code>), and turn the lazy scripts on, so no script tag
+                        downloads the AI package's script at startup either.
+                    </BitText>
+                    <BitText Element="p">
+                        Leave the marks out of an AOT build. AOT compiles every assembly into <code>dotnet.native.wasm</code>,
+                        so there is little left to download later, and the runtime can abort as the app starts - an assertion
+                        at <code>method-builder-ilgen.c</code> - when it needs a type of an assembly that is not loaded yet.
+                        The marks therefore go in an item group that an AOT build skips, together with a switch that tells the
+                        router whether they are there: with no marks, <code>LoadAssembliesAsync</code> throws
+                        <code>No assemblies have been marked as lazy-loadable</code>.
+                    </BitText>
+                    <CodeBox Language="xml">&lt;PropertyGroup>
+    &lt;BitBlazorUILazyScripts>true&lt;/BitBlazorUILazyScripts>
+&lt;/PropertyGroup>
+
+&lt;!-- An AOT build loads these with the app. -->
+&lt;ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' ">
+    &lt;BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.AI.wasm" />
+    &lt;BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.AI.Core.wasm" />
+    &lt;BlazorWebAssemblyLazyLoad Include="MyApp.Chat.wasm" />
+    &lt;RuntimeHostConfigurationOption Include="MyApp.LazyLoadsChat" Value="true" Trim="true" />
+&lt;/ItemGroup></CodeBox>
+                    <BitText Element="p">
+                        Then, where the switch is on, load them in the router before it routes to a chat page, and hand it the
+                        loaded assemblies to find the page in. Where it is off - an AOT build, or a server prerendering the
+                        router - the chat's library came with the app, and the router is handed it by name instead. The switch
+                        only decides whether <code>LoadAssembliesAsync</code> runs: the library goes into
+                        <code>AdditionalAssemblies</code> either way, or the router never finds the chat pages and
+                        <code>/chat</code> falls to <code>NotFound</code>.
+                    </BitText>
+                    <CodeBox Language="razor">@@using System.Reflection
+@@using Microsoft.AspNetCore.Components.WebAssembly.Services
+@@inject LazyAssemblyLoader AssemblyLoader
+
+&lt;Router AppAssembly="typeof(App).Assembly"
+        AdditionalAssemblies="_lazyLoaded"
+        OnNavigateAsync="OnNavigateAsync">
+    &lt;Found Context="routeData">&lt;RouteView RouteData="routeData" />&lt;/Found>
+    &lt;Navigating>&lt;p>Loading the chat...&lt;/p>&lt;/Navigating>
+&lt;/Router>
+
+@@code {
+    // Set only where the assemblies are marked (the project file): loading an assembly that is not marked throws.
+    private static readonly bool LazyLoadsChat = AppContext.TryGetSwitch("MyApp.LazyLoadsChat", out var on) &amp;&amp; on;
+
+    private readonly List&lt;Assembly> _lazyLoaded = [];
+
+    private async Task OnNavigateAsync(NavigationContext context)
+    {
+        // The path comes with its query and fragment: /chat?id=42 and /chat/history open the chat too.
+        var path = context.Path.Split('?', '#')[0].Trim('/');
+
+        if ((path.Equals("chat", StringComparison.OrdinalIgnoreCase) || path.StartsWith("chat/", StringComparison.OrdinalIgnoreCase))
+            &amp;&amp; _lazyLoaded.Count == 0)
+        {
+            // The switch decides how the chat's library is loaded, never whether the router is handed it.
+            IEnumerable&lt;Assembly> chat = LazyLoadsChat
+                ? await AssemblyLoader.LoadAssembliesAsync(
+                    ["Bit.BlazorUI.AI.Core.wasm", "Bit.BlazorUI.AI.wasm", "MyApp.Chat.wasm"])
+                // Loaded with the app. It is named, not reached through one of its types: naming
+                // a type here would load the library at startup in the builds that lazy-load it.
+                : [Assembly.Load("MyApp.Chat")];
+
+            _lazyLoaded.AddRange(chat);
+        }
+    }
+}</CodeBox>
+                    <BitText Element="p">
+                        The publish trims the lazy assemblies with the rest of the app, and the stylesheets and scripts of the
+                        AI package are trimmed off what they keep, as they are for any other reference.
+                    </BitText>
+                </DocSection>
+
+                <DocSection Level="3" Id="lazy-ai-services" Title="No services at startup">
+                    <BitText Element="p">
+                        <code>AddBitBlazorUIAIServices</code> is a method of Bit.BlazorUI.AI, so calling it in
+                        <code>Program.cs</code> loads the assembly as the app starts. Register the core's services alone
+                        (<code>AddBitBlazorUIServices</code>) and give the chat, on its page, what the registration would
+                        have given it - nothing of the package has to be registered for its components to render. A
+                        <code>BitAiServices</code> carries it: the chat's <code>Services</code> parameter hands it to
+                        everything inside the chat, and a <code>CascadingValue</code> of it to AI components outside one
+                        (a <code>BitAiModelSelector</code> beside the chat). Each service it sets is read ahead of a
+                        registered one, and each it leaves unset falls back to the built-in behaviour:
+                    </BitText>
+                    <div class="tr-table-wrap">
+                        <table class="tr-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Registered with</th>
+                                    <th scope="col">On the page instead</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th scope="row"><code>UseTransport</code> (and <code>UseSseTransport</code>, <code>UseWebSocketTransport</code>)</th>
+                                    <td><code>Transport</code>, your transport or a <code>new BitAiSseTransport(http, options)</code>: the chat creates its session over it</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>AddTool</code>, <code>UseApprovalPolicy</code></th>
+                                    <td><code>Tools</code> (<code>new BitAiToolRegistry([...])</code>), <code>ApprovalPolicy</code>: the session runs the tools, and a tool call's card is headed by their title and icon</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>ConfigureSessions</code></th>
+                                    <td>The chat's <code>SessionOptions</code></td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>ConfigureUi</code></th>
+                                    <td>The chat's <code>UiOptions</code>, or a <code>BitAiOptionsProvider</code> around it - a session the chat creates writes its errors in their strings, and takes its text unpaced where they turn <code>SmoothStreaming</code> off</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>ConfigureRenderers</code></th>
+                                    <td><code>Renderers</code></td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>ConfigureGenerativeUi</code></th>
+                                    <td><code>GenerativeUi</code></td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>UseTextToSpeech</code>, <code>UseSpeechToText</code></th>
+                                    <td><code>TextToSpeech</code>, <code>SpeechToText</code> (or the chat's <code>Synthesizer</code> and <code>Transcriber</code>)</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>AddModels</code></th>
+                                    <td><code>ModelCatalog</code>: what a <code>BitAiModelSelector</code> offers, and the names the replies show their model by</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <CodeBox Language="razor">@@page "/chat"
+@@inject HttpClient Http
+
+&lt;BitAiChat Services="_services" UiOptions="_uiOptions" />
+
+@@code {
+    private BitAiServices _services = default!;
+    private readonly BitAiUiOptions _uiOptions = BitAiUiOptions.Default with { SmoothStreaming = false };
+
+    protected override void OnInitialized() => _services = new()
+    {
+        Transport = new MyTransport(Http),
+        Tools = new BitAiToolRegistry([MyTools.Weather]),
+    };
+}</CodeBox>
+                    <BitText Element="p">
+                        A page that creates its session itself hands it over as the chat's <code>Session</code> instead,
+                        still with a <code>Services</code> for the rest - and then gives the session its tools
+                        (<code>new BitAiChatSession(transport, tools: ...)</code>, which the tool cards read too) and its
+                        <code>Strings</code> and <code>Pacing</code> in its own options, since the chat's
+                        <code>UiOptions</code> only reach a session the chat creates. Without a renderer registry,
+                        everything renders the built-in way; without a generative UI registry, a component the model names
+                        renders the placeholder of an unregistered one.
+                    </BitText>
+                </DocSection>
+
+                <DocSection Level="3" Id="lazy-ai-assets" Title="Its stylesheet and scripts">
+                    <ul>
+                        <li><b>The stylesheet</b> stays linked in the host page: <code>_content/Bit.BlazorUI.AI/styles/bit.blazorui.ai.css</code>. It is small, trimmed to the components the app can render, and keeps the chat from drawing unstyled for a moment as it opens. A page that would rather fetch it with the chat links it from a <code>&lt;HeadContent&gt;</code> of its own.</li>
+                        <li><b>The glyph font</b> it points at is fetched by the browser only once something draws one of its glyphs.</li>
+                        <li><b>The JavaScript initializer</b> (<code>Bit.BlazorUI.AI.lib.module.js</code>) is still imported as the app starts, with the AI boot module: Blazor lists it whether the assembly is lazy or not, and it costs well under a kilobyte. Every other AI script is imported the first time the chat calls into it, as with any lazy script.</li>
+                        <li><b>In bundle mode</b> the <code>bit.blazorui.ai.js</code> tag downloads the package's whole script at startup. It still works with the assemblies lazy; the lazy scripts are what leave it to the chat.</li>
+                    </ul>
+                </DocSection>
+
+                <DocSection Level="3" Id="lazy-ai-size" Title="What it costs">
+                    <BitText Element="p">
+                        Measured in the trimming suite's app with a lazy-loaded chat (.NET 11, Release, Brotli as the
+                        publish compresses it); its run records the same figures each time, in
+                        <code>trimmed-bundle-sizes.json</code>:
+                    </BitText>
+                    <div class="tr-table-wrap">
+                        <table class="tr-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Part</th>
+                                    <th scope="col">Downloaded</th>
+                                    <th scope="col">Brotli</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th scope="row">Stylesheet (37 of 41 component pieces)</th>
+                                    <td>At startup</td>
+                                    <td>8.2 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Initializer and boot scripts</th>
+                                    <td>At startup</td>
+                                    <td>1.0 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>Bit.BlazorUI.AI.wasm</code></th>
+                                    <td>When the chat opens</td>
+                                    <td>171.8 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>Bit.BlazorUI.AI.Core.wasm</code></th>
+                                    <td>When the chat opens</td>
+                                    <td>120.8 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Script modules (9 kept)</th>
+                                    <td>On first use</td>
+                                    <td>9.2 KB at most</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Glyph font</th>
+                                    <td>On the first glyph</td>
+                                    <td>2.9 KB</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <BitText Element="p">
+                        So about 9 KB as the app starts, and some 300 KB the first time the chat opens, which an app that
+                        loads the package eagerly downloads before its first page renders.
+                    </BitText>
+                </DocSection>
+            </DocSection>
+
             <DocSection Id="urls" Title="URLs, fingerprints and caching"
                         Description="A trimmed file replaces the full one at the same URL, defined from its own content.">
 
                 <ul>
                     <li>The trimmed bundle keeps the package asset's base and relative path, so it is served where the full one was and the tags stay as they are.</li>
                     <li>Its fingerprint and integrity are computed from the trimmed content, and its compressed <code>.br</code> / <code>.gz</code> copies are derived from it - the full bundle's leave with it.</li>
-                    <li>On .NET 9 and later its endpoints carry the label <code>_content/Bit.BlazorUI/...</code>, so <code>@@Assets["_content/Bit.BlazorUI/scripts/bit.blazorui.js"]</code> and <code>&lt;ImportMap /&gt;</code> resolve to the trimmed file; the publish fails rather than leave a lookup pointing nowhere.</li>
+                    <li>Its endpoints carry the label <code>_content/Bit.BlazorUI/...</code>, so <code>@@Assets["_content/Bit.BlazorUI/scripts/bit.blazorui.js"]</code> and <code>&lt;ImportMap /&gt;</code> resolve to the trimmed file; the publish fails rather than leave a lookup pointing nowhere.</li>
                     <li>A standalone WebAssembly app computes its service-worker asset manifest after the swap, and the trimming leaves it to the SDK. A Blazor Web App's client writes its own before the server trims - under its own base path, if it has one - so the server rewrites it: the files the publish leaves out drop off the list, the trimmed bundles' hashes replace the full ones', and a new manifest version in the service worker script makes an installed app update to the trimmed files.</li>
                     <li>The cache busting of <BitLink Href="/getting-started#cache-busting">Getting started</BitLink> works unchanged.</li>
                 </ul>
@@ -858,6 +1091,14 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                     <code>ContentPath</code> and <code>TrySingleton</code>, and <code>BitBlazorUIScripts</code> with
                     <code>UseLazyScripts(contentPath)</code>, <code>UseBundledScripts()</code>,
                     <code>LazyScriptsEnabled</code> and <code>ContentPath</code>.
+                </BitText>
+
+                <BitText Element="p">
+                    The same targets also set <code>BitBlazorUIScssPath</code>, which has nothing to do with trimming: the
+                    full path of the package's <code>scss</code> folder, holding the Sass partials an app's own stylesheets
+                    import (<code>_bit-css-variables.scss</code>, <code>_bit-media-queries.scss</code>). An app sets it only
+                    to point its Sass compiler somewhere else; <BitLink Href="/theming#scss-partials">Theming</BitLink> says
+                    how to use it.
                 </BitText>
             </DocSection>
 

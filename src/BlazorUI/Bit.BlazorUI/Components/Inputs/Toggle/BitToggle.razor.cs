@@ -18,12 +18,12 @@ public partial class BitToggle : BitInputBase<bool>
     private string? _liveText;
     private string? _announcedLiveText;
     private string? _errorId;
+    private string? _errorLabelId;
     private string? _labelId;
     private string? _buttonId;
     private string? _stateText;
     private string? _stateTextId;
     private string? _labelledById;
-    private string? _describedById;
     private string? _descriptionId;
     private string? _ariaDescriptionId;
     private ElementReference _buttonRef;
@@ -64,15 +64,6 @@ public partial class BitToggle : BitInputBase<bool>
     [Parameter] public string? AriaControls { get; set; }
 
     /// <summary>
-    /// Detailed description of the toggle for the benefit of screen readers, rendered as a visually
-    /// hidden element that the switch points to via <c>aria-describedby</c>.
-    /// </summary>
-    /// <remarks>
-    /// Use <see cref="Description"/> instead when the explanation should be visible to everyone.
-    /// </remarks>
-    [Parameter] public string? AriaDescription { get; set; }
-
-    /// <summary>
     /// The id of an existing element that describes the toggle, rendered as part of <c>aria-describedby</c> on the switch.
     /// </summary>
     /// <remarks>
@@ -81,6 +72,15 @@ public partial class BitToggle : BitInputBase<bool>
     /// page can be announced after the name without being repeated inside the toggle.
     /// </remarks>
     [Parameter] public string? AriaDescribedby { get; set; }
+
+    /// <summary>
+    /// Detailed description of the toggle for the benefit of screen readers, rendered as a visually
+    /// hidden element that the switch points to via <c>aria-describedby</c>.
+    /// </summary>
+    /// <remarks>
+    /// Use <see cref="Description"/> instead when the explanation should be visible to everyone.
+    /// </remarks>
+    [Parameter] public string? AriaDescription { get; set; }
 
     /// <summary>
     /// The id of an existing element that labels the toggle, rendered as <c>aria-labelledby</c> on the switch.
@@ -155,18 +155,36 @@ public partial class BitToggle : BitInputBase<bool>
     /// <remarks>
     /// It is meant for a rejection the app itself knows about - a server that refused to save the new state,
     /// a rule spanning two controls. A toggle inside an <c>EditForm</c> already gets its messages from the
-    /// cascading EditContext through the <c>ValidationMessage</c> component.
+    /// cascading EditContext, which <see cref="ShowValidationMessage"/> shows in this same place - giving way
+    /// to this message while it is set - or the <c>ValidationMessage</c> component shows wherever the page
+    /// puts it.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the toggle the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for
+    /// the forced state, whose reason is usually explained (and announced) elsewhere - and the switch
+    /// references it through its aria-describedby attribute, so the same reason is read out on every later
+    /// focus too. A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a
+    /// template switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
 
     /// <summary>
     /// Custom content of the error message, replacing the plain <see cref="ErrorMessage"/> text and marking
     /// the toggle invalid in the same way.
     /// </summary>
     /// <remarks>
-    /// Only the plain <see cref="ErrorMessage"/> is announced by the live region, since a template is free
-    /// to render anything at all - set both to have a message that is both formatted and announced.
+    /// It replaces the message for a screen reader as well: a template is free to render anything at all, so
+    /// the live region announces <see cref="ErrorMessageAriaLabel"/> for it, or a bare "Invalid input" when
+    /// that is not set - never the plain <see cref="ErrorMessage"/> it hides.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public RenderFragment? ErrorMessageTemplate { get; set; }
@@ -191,6 +209,8 @@ public partial class BitToggle : BitInputBase<bool>
     /// <remarks>
     /// A toggle failing its own validation stays invalid regardless of this parameter. Pair it with
     /// <see cref="ErrorMessage"/> to say what is wrong; a message on its own already implies this state.
+    /// On its own it says nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a
+    /// reason to announce.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool Invalid { get; set; }
@@ -271,6 +291,25 @@ public partial class BitToggle : BitInputBase<bool>
     [Parameter] public string? OffText { get; set; }
 
     /// <summary>
+    /// Callback for when the toggle loses focus.
+    /// </summary>
+    [Parameter] public EventCallback<FocusEventArgs> OnBlur { get; set; }
+
+    /// <summary>
+    /// Callback invoked before the state of the toggle changes, letting the change be cancelled.
+    /// </summary>
+    /// <remarks>
+    /// Set <c>Cancel</c> on the provided <see cref="BitToggleChangeArgs"/> to keep the current state.
+    /// Since the callback is awaited, it can also run asynchronous work like a confirmation prompt.
+    /// </remarks>
+    [Parameter] public EventCallback<BitToggleChangeArgs> OnChanging { get; set; }
+
+    /// <summary>
+    /// Callback for when the toggle is clicked, invoked before the state changes.
+    /// </summary>
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    /// <summary>
     /// Content rendered inside the track of the toggle while it is ON, next to the knob.
     /// </summary>
     /// <remarks>
@@ -324,25 +363,6 @@ public partial class BitToggle : BitInputBase<bool>
     [Parameter] public string? OnText { get; set; }
 
     /// <summary>
-    /// Callback for when the toggle loses focus.
-    /// </summary>
-    [Parameter] public EventCallback<FocusEventArgs> OnBlur { get; set; }
-
-    /// <summary>
-    /// Callback invoked before the state of the toggle changes, letting the change be cancelled.
-    /// </summary>
-    /// <remarks>
-    /// Set <c>Cancel</c> on the provided <see cref="BitToggleChangeArgs"/> to keep the current state.
-    /// Since the callback is awaited, it can also run asynchronous work like a confirmation prompt.
-    /// </remarks>
-    [Parameter] public EventCallback<BitToggleChangeArgs> OnChanging { get; set; }
-
-    /// <summary>
-    /// Callback for when the toggle is clicked, invoked before the state changes.
-    /// </summary>
-    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
-
-    /// <summary>
     /// Reverses the positions of the label and input of the toggle.
     /// </summary>
     [Parameter, ResetClassBuilder]
@@ -352,6 +372,22 @@ public partial class BitToggle : BitInputBase<bool>
     /// Denotes role of the toggle, default is switch.
     /// </summary>
     [Parameter] public string? Role { get; set; } = "switch";
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations, or
+    /// of any other validator of the form - under the toggle, where <see cref="ErrorMessage"/> goes, so an
+    /// <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it. The switch references them through its
+    /// aria-describedby attribute, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through a live region: a submit validates every
+    /// field of the form at once, and a message from each of them read out in a row would bury the form under its own
+    /// errors - the switch that takes the focus says what is wrong with it. A toggle that validates nothing
+    /// (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the toggle.
@@ -374,6 +410,11 @@ public partial class BitToggle : BitInputBase<bool>
     [Parameter, ResetStyleBuilder] public BitToggleClassStyles? Styles { get; set; }
 
     /// <summary>
+    /// The default text used when the On or Off texts are null.
+    /// </summary>
+    [Parameter] public string? Text { get; set; }
+
+    /// <summary>
     /// Arbitrary content rendered inside the knob, receiving the current state of the toggle, in place of
     /// the glyph <see cref="OnIconName"/> and <see cref="OffIconName"/> would have drawn there.
     /// </summary>
@@ -387,11 +428,6 @@ public partial class BitToggle : BitInputBase<bool>
     public RenderFragment<bool>? ThumbTemplate { get; set; }
 
     /// <summary>
-    /// The default text used when the On or Off texts are null.
-    /// </summary>
-    [Parameter] public string? Text { get; set; }
-
-    /// <summary>
     /// The native tooltip of the toggle, shown when the pointer rests on its label, its track or its state text.
     /// </summary>
     /// <remarks>
@@ -401,6 +437,16 @@ public partial class BitToggle : BitInputBase<bool>
     /// name of last resort, and its description when the toggle is named otherwise.
     /// </remarks>
     [Parameter] public string? Title { get; set; }
+
+    /// <summary>
+    /// The visual style of the toggle. The default is <see cref="BitVariant.Text"/>, which draws no surface at all
+    /// and renders the bare switch and label the toggle has always been. <see cref="BitVariant.Outline"/> and
+    /// <see cref="BitVariant.Fill"/> turn the whole toggle into a selectable card - a bordered one and a filled one -
+    /// that carries the label, the switch, the state text, the error message and the description, is clickable across
+    /// its full area, outlines itself with the focus ring and is tinted and bordered in the accent color while on.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public BitVariant? Variant { get; set; }
 
 
 
@@ -443,13 +489,23 @@ public partial class BitToggle : BitInputBase<bool>
 
         // An error message asks for the same extra line, and for the same reason, so it turns the same
         // wrapping on through a class of its own rather than by widening what the description class means.
-        ClassBuilder.Register(() => HasErrorMessage ? "bit-tgl-her" : string.Empty);
+        // The messages of the EditContext take the error line as well (ShowValidationMessage).
+        ClassBuilder.Register(() => HasErrorLine ? "bit-tgl-her" : string.Empty);
 
         ClassBuilder.Register(() => Disabled is false && Required && HasLabel ? "bit-tgl-req" : string.Empty);
 
         // The knob grows to hold a glyph as soon as any of them is configured, rather than only in the
         // state that has one, so that toggling never resizes the toggle underneath the pointer.
         ClassBuilder.Register(() => HasThumbContent ? "bit-tgl-tic" : string.Empty);
+
+        // Outline and Fill draw the toggle as a card. Text - the default - is the bare switch and label, so it adds no
+        // class and leaves the markup of every toggle that does not ask for a card exactly as it was.
+        ClassBuilder.Register(() => Variant switch
+        {
+            BitVariant.Fill => "bit-tgl-fil",
+            BitVariant.Outline => "bit-tgl-otl",
+            _ => string.Empty
+        });
     }
 
     protected override void RegisterCssStyles()
@@ -462,6 +518,7 @@ public partial class BitToggle : BitInputBase<bool>
     protected override void OnInitialized()
     {
         _errorId = $"BitToggle-{UniqueId}-error";
+        _errorLabelId = $"BitToggle-{UniqueId}-error-label";
         _labelId = $"BitToggle-{UniqueId}-label";
         _buttonId = $"BitToggle-{UniqueId}-button";
         _stateTextId = $"BitToggle-{UniqueId}-state-text";
@@ -484,10 +541,13 @@ public partial class BitToggle : BitInputBase<bool>
         SetStateText();
 
         // The live region is only rendered for a toggle that is wired to say something through it - one whose
-        // ErrorMessage is written at all, even as a null for now - so a page of plain switches does not carry
-        // an empty live region per switch. Once there it stays, since it has to be on the page before the
-        // text that is meant to be announced out of it.
-        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false || ErrorMessage.HasValue();
+        // ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now -
+        // so a page of plain switches does not carry an empty live region per switch. Once there it stays, since
+        // it has to be on the page before the text that is meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                          || LiveText is not null;
 
         SyncLiveRegion();
 
@@ -556,6 +616,11 @@ public partial class BitToggle : BitInputBase<bool>
     private bool HasContent => OnContent is not null || OffContent is not null;
 
     /// <summary>
+    /// Whether the toggle is drawn as a card, which is what the hit area stretched over the whole card is rendered for.
+    /// </summary>
+    private bool IsCard => Variant is BitVariant.Outline or BitVariant.Fill;
+
+    /// <summary>
     /// Whether the toggle carries a visible description, which is what the extra line under it is rendered for.
     /// </summary>
     private bool HasDescription => DescriptionTemplate is not null || Description.HasValue();
@@ -564,6 +629,20 @@ public partial class BitToggle : BitInputBase<bool>
     /// Whether the toggle carries a visible error message, which is what the error line is rendered for.
     /// </summary>
     private bool HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    /// <summary>
+    /// The messages of the EditContext the error line shows (<see cref="ShowValidationMessage"/>), which only take it
+    /// while the app has no message of its own there.
+    /// </summary>
+    /// <remarks>
+    /// They mark nothing themselves: the EditContext already has.
+    /// </remarks>
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    /// <summary>
+    /// Whether the error line under the toggle is rendered, for the app's own message or for the EditContext's.
+    /// </summary>
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
 
     /// <summary>
     /// Whether the app itself has rejected the state of the toggle, by the flag or by a message saying why.
@@ -575,13 +654,60 @@ public partial class BitToggle : BitInputBase<bool>
     protected override bool HasError => Invalid || HasErrorMessage;
 
     /// <summary>
-    /// What the live region carries, which is the plain error message and nothing else.
+    /// Whether <see cref="ErrorMessageAriaLabel"/> speaks for the rejection on screen: a template, which wins
+    /// over a plain message and is free to render anything at all, or the forced state without a message.
     /// </summary>
     /// <remarks>
-    /// Only the plain text, never the template: a template is free to render anything at all, and a live
-    /// region reading out a block of markup is worse than one saying nothing.
+    /// A whitespace label is no label - announcing it would leave the switch sounding accepted.
     /// </remarks>
-    private string? LiveText => ErrorMessage.HasValue() ? ErrorMessage : null;
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    /// <summary>
+    /// What the live region carries, which is the rejection on screen and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// It always matches what is shown: a plain message is its own text, while a template - never read out
+    /// itself, since a live region reading out a block of markup is worse than one saying nothing - is
+    /// announced through its label, or as "Invalid input" rather than left in silence. The forced state is
+    /// the one rejection only announced with a label of its own, its reason being explained elsewhere.
+    /// </remarks>
+    private string? LiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                : ErrorMessage.HasValue() ? ErrorMessage
+                                : null;
+
+    /// <summary>
+    /// The ids the switch points aria-describedby at, in the order they are read.
+    /// </summary>
+    /// <remarks>
+    /// What is not part of the name becomes a description instead, so a custom state text is still announced - after
+    /// the name, where a changing value belongs. The visible description comes before the screen-reader-only one, in
+    /// the order the two are read on the page. It is read on every render rather than with the state text, since the
+    /// messages of the EditContext (<see cref="ShowValidationMessage"/>) come and go without a parameter or the value
+    /// changing.
+    /// </remarks>
+    private string? DescribedBy
+    {
+        get
+        {
+            var ids = string.Join(' ', new[]
+            {
+                _stateText.HasValue() && _labelledById != _stateTextId ? _stateTextId : null,
+                // A label stands in for the template on focus as well, which may well be a bare icon with no
+                // text to describe the switch with at all. The forced state's label gives way to a message of
+                // the EditContext on screen, which is the text the reader can see.
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
+                    : HasErrorLine ? _errorId
+                    : null,
+                HasDescription ? _descriptionId : null,
+                AriaDescription.HasValue() ? _ariaDescriptionId : null,
+                AriaDescribedby.HasValue() ? AriaDescribedby : null
+            }.Where(id => id.HasValue()));
+
+            return ids.HasValue() ? ids : null;
+        }
+    }
 
     /// <summary>
     /// Whether the toggle is busy, from the <see cref="Loading"/> parameter or from
@@ -777,18 +903,6 @@ public partial class BitToggle : BitInputBase<bool>
                         : HasLabel
                           ? _labelId
                           : (_stateText.HasValue() && string.Equals(onText, offText, StringComparison.Ordinal)) ? _stateTextId : null;
-
-        // What is not part of the name becomes a description instead, so a custom state text is still
-        // announced - after the name, where a changing value belongs. The visible description comes before
-        // the screen-reader-only one, in the order the two are read on the page.
-        _describedById = string.Join(' ', new[]
-        {
-            _stateText.HasValue() && _labelledById != _stateTextId ? _stateTextId : null,
-            HasErrorMessage ? _errorId : null,
-            HasDescription ? _descriptionId : null,
-            AriaDescription.HasValue() ? _ariaDescriptionId : null,
-            AriaDescribedby.HasValue() ? AriaDescribedby : null
-        }.Where(id => id.HasValue()));
     }
 
 

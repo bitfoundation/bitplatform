@@ -1,5 +1,5 @@
 ﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockFetch } from './helpers.js';
+import { mockFetch, span } from './helpers.js';
 
 
 let api;
@@ -97,6 +97,99 @@ describe('public API', () => {
         expect(record.attributes['enduser.pseudo.id']).toBeUndefined();
     });
 
+    it('relays in parts of at most maxRelayBytes, as a Blazor Server circuit needs, and drops a record too large alone', async () => {
+        // A circuit's connection closes on a message over 32 KB: 25 JS errors with their stacks used to make one.
+        await load();
+        api.start(relayConfig({ consent: { default: 4095 } }));
+        const dotnet = fakeDotNet();
+        api.attachDotNet(dotnet, { relay: true, maxRelayBytes: 4096 });
+        for (let i = 0; i < 25; i++) api.trackEvent('checkout.failed', { detail: 'x'.repeat(600), i });
+        api.trackEvent('huge', { detail: 'y'.repeat(8000) });
+        await api.flush();
+
+        const relays = dotnet.calls.filter(c => c[0] === 'Belemetry.Relay').map(c => c[1]);
+        expect(relays.length).toBeGreaterThan(1);
+        for (const part of relays) {
+            expect(new TextEncoder().encode(JSON.stringify(part)).length).toBeLessThanOrEqual(4096);
+            expect(part.resource['service.name']).toBe('shop');
+        }
+        const events = relays.flatMap(part => part.logs).filter(log => log.eventName === 'checkout.failed');
+        expect(events.map(log => log.attributes.i)).toEqual(Array.from({ length: 25 }, (_, i) => i));
+        expect(relays.flatMap(part => part.logs).some(log => log.eventName === 'huge')).toBe(false);
+        expect(api.getStats().dropped.size_limit).toBe(1);
+    });
+
+    it('relays a batch whole without maxRelayBytes', async () => {
+        await load();
+        api.start(relayConfig({ consent: { default: 4095 } }));
+        const dotnet = fakeDotNet();
+        api.attachDotNet(dotnet, { relay: true });
+        for (let i = 0; i < 25; i++) api.trackEvent('checkout.failed', { detail: 'x'.repeat(600), i });
+        await api.flush();
+
+        const relays = dotnet.calls.filter(c => c[0] === 'Belemetry.Relay').map(c => c[1]);
+        expect(relays.filter(part => part.logs.some(log => log.eventName === 'checkout.failed')), 'the events go in one call').toHaveLength(1);
+    });
+
+    it('stops calling a detached bridge, but keeps one attached since', async () => {
+        // A disposed .NET bridge (a WebAssembly or Hybrid scope, an Auto app's circuit) whose page lives on.
+        await load();
+        api.start(relayConfig({ consent: { default: 4095 } }));
+        const circuit = fakeDotNet();
+        const first = api.attachDotNet(circuit, { relay: true });
+        expect(first).toBeGreaterThan(0);
+        await api.flush();
+
+        api.detachDotNet(first);
+        const before = circuit.calls.length;
+        api.trackEvent('held');
+        await api.flush();
+        expect(circuit.calls.slice(before), 'a released object is never called').toEqual([]);
+
+        const wasm = fakeDotNet();
+        const second = api.attachDotNet(wasm, { relay: true });
+        expect(second).not.toBe(first);
+        await api.flush();
+        expect(wasm.calls.filter(c => c[0] === 'Belemetry.Relay').flatMap(c => c[1].logs).map(log => log.eventName), 'the records waited in the queue').toContain('held');
+
+        api.detachDotNet(first); // The earlier bridge's late detach.
+        api.trackEvent('later');
+        await api.flush();
+        expect(wasm.calls.filter(c => c[0] === 'Belemetry.Relay').flatMap(c => c[1].logs).map(log => log.eventName)).toContain('later');
+        expect(api.attachDotNet(null)).toBe(0);
+    });
+
+    it('sends a batch that fits whole, and nothing when the resource alone fills maxRelayBytes', async () => {
+        vi.resetModules();
+        const { splitRelayBatch, utf8Length } = await import('../../Bit.Belemetry/Scripts/exporters/relay.ts');
+        const { statsSnapshot } = await import('../../Bit.Belemetry/Scripts/stats.ts');
+        const record = i => ({ name: 'e', body: 'x'.repeat(100), i });
+
+        const small = { resource: { 'service.name': 'shop' }, spans: [], logs: [record(0), record(1)] };
+        const whole = splitRelayBatch(small, 1, 4096);
+        expect(whole).toEqual([{ ...small, sessionRatio: 1 }]);
+
+        // A resource over the limit: every record is dropped, and no part goes - one would close the circuit.
+        const large = { resource: { 'service.name': 'shop', big: 'r'.repeat(5000) }, spans: [], logs: [record(0), record(1), record(2)] };
+        expect(splitRelayBatch(large, 1, 4096)).toEqual([]);
+        expect(statsSnapshot().dropped.size_limit).toBe(3);
+
+        // Two records that each fit exactly, alone: one part each, both kept - no comma counted before the first of an array.
+        const exact = { resource: { 'service.name': 'shop' }, spans: [], logs: [record(0), record(1)] };
+        const exactLimit = utf8Length(JSON.stringify({ ...exact, logs: [record(0)], sessionRatio: 1 }));
+        const exactParts = splitRelayBatch(exact, 1, exactLimit);
+        expect(exactParts).toEqual([{ ...exact, logs: [record(0)], sessionRatio: 1 }, { ...exact, logs: [record(1)], sessionRatio: 1 }]);
+        for (const part of exactParts) expect(utf8Length(JSON.stringify(part))).toBeLessThanOrEqual(exactLimit);
+        expect(statsSnapshot().dropped.size_limit).toBe(3);
+
+        // Two records in one part count the comma between them.
+        const pairLimit = utf8Length(JSON.stringify({ ...exact, sessionRatio: 1 }));
+        expect(splitRelayBatch({ ...exact, spans: [{ s: 1 }] }, 1, pairLimit + 1).every(part => utf8Length(JSON.stringify(part)) <= pairLimit + 1)).toBe(true);
+
+        // The UTF-8 length, without encoding: 1, 2, 3 and 4 (a surrogate pair) bytes a character.
+        for (const text of ['a', 'é', '€', '😀', 'aé€😀', '']) expect(utf8Length(text)).toBe(new TextEncoder().encode(text).length);
+    });
+
     it('syncs the context with .NET and keeps user ids only with UserTracking', async () => {
         await load();
         api.start(relayConfig());
@@ -143,6 +236,19 @@ describe('public API', () => {
         expect(api.getContext().userId).toBe('alice'); // still the context .NET is kept in step with
     });
 
+    it('takes the ids of a record from consent, never from its attributes', async () => {
+        await load();
+        api.start(relayConfig({ consent: { default: 4095 & ~64 } }));
+        const dotnet = fakeDotNet();
+        api.attachDotNet(dotnet, { relay: true });
+        api.trackEvent('e', { 'user.id': 'jane@example.com', 'enduser.pseudo.id': 'p', 'app.kind': 'k' });
+        await api.flush();
+        const event = dotnet.calls.filter(c => c[0] === 'Belemetry.Relay').flatMap(c => c[1].logs).find(l => l.eventName === 'e');
+        expect(event.attributes['app.kind']).toBe('k');
+        expect(event.attributes['user.id']).toBeUndefined();
+        expect(event.attributes['enduser.pseudo.id']).toBeUndefined();
+    });
+
     it('purges queued records of revoked features', async () => {
         await load();
         api.start(relayConfig({ consent: { default: 0 } }));
@@ -180,12 +286,132 @@ describe('public API', () => {
         expect(new TextDecoder().decode(calls[1].init.body)).toBe('{"resourceMetrics":[]}');
     });
 
+    it('sends the session sampling ratio to Azure Monitor as every item\'s sampleRate', async () => {
+        const fetch = mockFetch(200);
+        vi.stubGlobal('fetch', fetch);
+        // A session the ratio keeps: the first 32 bits of its id are 0.
+        const now = Date.now();
+        sessionStorage.setItem('bit-belemetry-session', JSON.stringify({ id: '00000000' + 'a'.repeat(24), start: now, last: now }));
+        await load();
+        api.start({
+            ...relayConfig({ transport: 'direct' }),
+            consent: { default: 4095 },
+            sampling: { sessionRatio: 0.25 },
+            exporters: [{ type: 'azureMonitor', connectionString: 'InstrumentationKey=ikey-1;IngestionEndpoint=https://dc.test' }],
+        });
+        api.trackEvent('checkout');
+        await api.flush();
+        await api._getState().transport.idle();
+        const items = fetch.calls.flatMap(c => JSON.parse(new TextDecoder().decode(c.init.body)));
+        expect(items.map(e => e.name)).toEqual(['Microsoft.ApplicationInsights.PageView', 'Microsoft.ApplicationInsights.Event']);
+        expect(items.map(e => e.sampleRate)).toEqual([25, 25]);
+    });
+
+    it('does not add belemetry.sampling.ratio to OTLP records when privacy blocks that key', async () => {
+        const fetch = mockFetch(200);
+        vi.stubGlobal('fetch', fetch);
+        const now = Date.now();
+        sessionStorage.setItem('bit-belemetry-session', JSON.stringify({ id: '00000000' + 'a'.repeat(24), start: now, last: now }));
+        await load();
+        const config = relayConfig({ transport: 'direct' });
+        api.start({
+            ...config,
+            consent: { default: 4095 },
+            sampling: { sessionRatio: 0.25 },
+            privacy: { ...config.privacy, blockedAttributes: ['belemetry.sampling.ratio'] },
+            exporters: [{ type: 'otlp', endpoint: 'https://otlp.test', protocol: 'http/json' }],
+        });
+        api.trackEvent('checkout');
+        await api.flush();
+        await api._getState().transport.idle();
+        const bodies = fetch.calls.map(c => new TextDecoder().decode(c.init.body));
+        expect(bodies.length).toBeGreaterThan(0);
+        expect(bodies.some(b => b.includes('checkout'))).toBe(true);
+        expect(bodies.some(b => b.includes('belemetry.sampling.ratio'))).toBe(false);
+    });
+
+    it('reads a session ratio given as a string as the number it samples by, for the sampleRate too', async () => {
+        const fetch = mockFetch(200);
+        vi.stubGlobal('fetch', fetch);
+        const now = Date.now();
+        sessionStorage.setItem('bit-belemetry-session', JSON.stringify({ id: '00000000' + 'a'.repeat(24), start: now, last: now }));
+        await load();
+        api.start({
+            ...relayConfig({ transport: 'direct' }),
+            consent: { default: 4095 },
+            sampling: { sessionRatio: '0.25' },
+            exporters: [{ type: 'azureMonitor', connectionString: 'InstrumentationKey=ikey-1;IngestionEndpoint=https://dc.test' }],
+        });
+        expect(api._getState().config.sampling.sessionRatio).toBe(0.25);
+        api.trackEvent('checkout');
+        await api.flush();
+        await api._getState().transport.idle();
+        const items = fetch.calls.flatMap(c => JSON.parse(new TextDecoder().decode(c.init.body)));
+        expect(items.map(e => e.sampleRate)).toEqual([25, 25]);
+    });
+
+    it('relays the ratio it sampled its session at, which a repeated start (Auto) does not change', async () => {
+        const now = Date.now();
+        sessionStorage.setItem('bit-belemetry-session', JSON.stringify({ id: '00000000' + 'a'.repeat(24), start: now, last: now }));
+        await load();
+        api.start({ ...relayConfig(), consent: { default: 4095 }, sampling: { sessionRatio: 0.1 } });
+        // The WebAssembly side of an Auto app starting the script the server started, with its own ratio.
+        api.start({ ...relayConfig(), consent: { default: 4095 }, sampling: { sessionRatio: 1 } });
+        const dotnet = fakeDotNet();
+        api.attachDotNet(dotnet, { relay: true });
+        api.trackEvent('checkout');
+        await api.flush();
+        const relays = dotnet.calls.filter(c => c[0] === 'Belemetry.Relay').map(c => c[1]);
+        expect(relays.length).toBeGreaterThan(0);
+        expect(relays.map(r => r.sessionRatio)).toEqual(relays.map(() => 0.1));
+    });
+
     it('sends .NET requests through the transport', async () => {
         const fetch = mockFetch(200);
         vi.stubGlobal('fetch', fetch);
         await load();
         await api.sendRequests([{ exporter: 'azureMonitor', url: 'https://dc.test/v2.1/track', contentType: 'application/json', headers: { a: 'b' }, body: btoa('[]') }]);
         expect(fetch.calls[0].init.headers).toMatchObject({ a: 'b', 'Content-Type': 'application/json' });
+    });
+
+    it('gives up a .NET request holding a feature the page no longer grants', async () => {
+        const fetch = mockFetch(200);
+        vi.stubGlobal('fetch', fetch);
+        await load();
+        api.start(relayConfig({ consent: { default: 0 } }));
+        api.setConsent(4095 & ~api.Features.Logs);
+        const request = features => ({ exporter: 'otlp', url: 'https://collector.test/v1/logs', contentType: 'application/json', body: btoa('{}'), features });
+        // Built by .NET before it heard of the page's revoke of Logs.
+        await api.sendRequests([request(api.Features.Logs | api.Features.Errors), request(api.Features.Errors)]);
+        expect(fetch.calls).toHaveLength(1);
+        expect(api.getStats().requests.withdrawn).toBe(1);
+    });
+
+    it('withdraws a batch whose feature is revoked while it is compressed, and only such a batch', async () => {
+        const fetch = mockFetch(200);
+        vi.stubGlobal('fetch', fetch);
+        await load();
+        api.start({
+            ...relayConfig({ transport: 'direct' }),
+            consent: { default: 0 },
+            exporters: [{ type: 'otlp', endpoint: 'https://collector.test', protocol: 'http/json', compression: 'gzip' }],
+        });
+        api.setConsent(4095);
+        expect(api._getState().pipeline.size).toBe(1);
+        // The initial page view leaves the queue, and is compressed after the revoke: it is not sent.
+        let flushed = api.flush();
+        api.setConsent(4095 & ~api.Features.PageViews);
+        await flushed;
+        await api._getState().transport.idle();
+        expect(fetch.calls).toHaveLength(0);
+
+        // A revoke of features the batch does not hold leaves it alone.
+        api.trackEvent('a');
+        flushed = api.flush();
+        api.setConsent(4095 & ~api.Features.PageViews & ~api.Features.Interactions & ~api.Features.Persistence);
+        await flushed;
+        await api._getState().transport.idle();
+        expect(fetch.calls).toHaveLength(1);
     });
 
     it('reports the grant within the configured features', async () => {
@@ -266,6 +492,20 @@ describe('a second start', () => {
         const spans = api._getState().pipeline.queue.slice(before);
         expect(spans.map(s => s.attributes['url.full'])).toEqual(['https://api.test/items']);
     });
+
+    it('adds the routes it brings (configured on the client only) to those of the first, as a new list', async () => {
+        await load();
+        api.start(relayConfig({ pageViews: { routes: ['/orders/{id:int}', '/'] } }));
+        const first = api._getState().config.pageViews.routes;
+        api.start(relayConfig({ pageViews: { routes: ['/Orders/{ID:int}', '/wizard/{step:int}', '/wizard/{STEP:int}', 42] } }));
+
+        const routes = api._getState().config.pageViews.routes;
+        expect(routes).toEqual(['/orders/{id:int}', '/', '/wizard/{step:int}']);
+        expect(routes).not.toBe(first);
+
+        api.start(relayConfig({ pageViews: { routes: ['/'] } }));
+        expect(api._getState().config.pageViews.routes).toBe(routes);
+    });
 });
 
 describe('getStats', () => {
@@ -337,6 +577,50 @@ describe('processors and global attributes', () => {
         api.trackEvent('noise');
         await api.flush();
         expect(relayed(dotnet).map(l => l.eventName)).toEqual(['browser.page_view', 'checkout', 'noise']);
+    });
+
+    const relayedSpans = dotnet => dotnet.calls.filter(c => c[0] === 'Belemetry.Relay').flatMap(c => c[1].spans);
+
+    it('takes the exceptions a processor adds to a span off it without Errors, as in C#', async () => {
+        await load();
+        api.start(relayConfig({ consent: { default: 4095 & ~1 } }));
+        api.addProcessor(record => {
+            if (record.events) {
+                record.events.push(
+                    { name: 'exception', time: 1, attributes: { 'exception.type': 'TypeError' } },
+                    { name: 'exception', time: 1, attributes: { 'exception.stacktrace': 'at x' } },
+                    { name: 'retry', time: 1, attributes: {} });
+            }
+        });
+        const dotnet = fakeDotNet();
+        api.attachDotNet(dotnet, { relay: true });
+        api._getState().pipeline.emit(span());
+        await api.flush();
+        expect(relayedSpans(dotnet).map(s => s.events.map(e => e.name)), 'A stack trace alone is Errors data too.').toEqual([['retry']]);
+    });
+
+    it('applies the error limits to the exceptions a processor adds to a span, and marks their batch with Errors', async () => {
+        await load();
+        api.start(relayConfig({ consent: { default: 4095 } }));
+        api.addProcessor(record => {
+            if (record.events) record.events.push({ name: 'exception', time: 1, attributes: { 'exception.type': 'TypeError', 'exception.message': 'boom' } });
+        });
+        const dotnet = fakeDotNet();
+        api.attachDotNet(dotnet, { relay: true });
+        const pipeline = api._getState().pipeline;
+        const sink = pipeline.sink;
+        const marks = [];
+        pipeline.sink = (batch, unload, mark) => {
+            marks.push(mark.features);
+            return sink(batch, unload, mark);
+        };
+        pipeline.emit(span());
+        pipeline.emit(span({ spanId: '1111111111111111' }));
+        await api.flush();
+
+        expect(relayedSpans(dotnet).map(s => s.events[0].limited), 'A repeat within the duplicate window stays on its span, limited.').toEqual([undefined, true]);
+        expect(marks).toHaveLength(1);
+        expect(marks[0] & 1, 'A revoke of Errors withdraws the batch.').toBe(1);
     });
 
     it('adds global attributes to every record, scrubbed, never over the record or the consent-governed ids', async () => {

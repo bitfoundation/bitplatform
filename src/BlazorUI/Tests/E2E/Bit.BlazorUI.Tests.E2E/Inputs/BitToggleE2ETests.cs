@@ -15,6 +15,7 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// inherited), the disabled-markup and activation contracts, runtime re-renders, unmounting and reduced motion.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitToggleE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/toggle";
@@ -706,6 +707,14 @@ public class BitToggleE2ETests : E2ETestBase
         await Expect(Page.Locator("#tg-error-tpl .bit-tgl-erm #error-tpl-link")).ToBeVisibleAsync();
         await Expect(Root("tg-error-tpl")).ToHaveClassAsync(HasClass("bit-inv"));
         await Expect(Button("tg-error-tpl")).ToHaveAttributeAsync("aria-invalid", "true");
+
+        // A template has no text of its own to hand a screen reader, so the label speaks for it - announced, and
+        // describing the switch on every later focus.
+        const string label = "This conflicts with your privacy settings.";
+        var errorLabel = Page.Locator("#tg-error-tpl [id$='-error-label']");
+        await Expect(Page.Locator("#tg-error-tpl [role=status]")).ToHaveTextAsync(label);
+        await Expect(errorLabel).ToHaveTextAsync(label);
+        StringAssert.Contains(await Button("tg-error-tpl").GetAttributeAsync("aria-describedby"), await errorLabel.GetAttributeAsync("id"));
     }
 
     [TestMethod]
@@ -844,8 +853,10 @@ public class BitToggleE2ETests : E2ETestBase
         await OpenAsync(Url);
 
         // The extent of the column through the middle of the track that a pointer lands on the switch in; hit
-        // testing only reaches what is in the viewport.
-        await Button("tg-plain").ScrollIntoViewIfNeededAsync();
+        // testing only reaches what is in the viewport. The track is scrolled to the middle of it rather than just
+        // into it: scrolled no further than needed, it can end on the edge of the viewport, with the part of the target
+        // that overhangs the track left outside.
+        await Button("tg-plain").EvaluateAsync("btn => btn.scrollIntoView({ block: 'center' })");
         var span = await Button("tg-plain").EvaluateAsync<double[]>(@"btn => {
             const r = btn.getBoundingClientRect();
             const x = r.left + r.width / 2;

@@ -25,8 +25,8 @@ maps to exactly one logical child (`blazor.web.js` 10.0.13, `BrowserRenderer.ins
 
 **Changes**
 
-- `Inspection/BevDomMap.cs`: component → path of verified *(logical index, kind)* steps, path → owning component
-  (nearest application component unless *internals*; markup and text handled; stale paths reported), `BevDomMapBatch`
+- `Inspection/BevToolsDomMap.cs`: component → path of verified *(logical index, kind)* steps, path → owning component
+  (nearest application component unless *internals*; markup and text handled; stale paths reported), `BevToolsDomMapBatch`
   for many lookups in one pass; costs counted as *page mapping* overhead.
 - Page hub: key learning from the panel's own element (its logical parent is a comment, which no physical parent can
   be), root detection excluding `true` keys common to ordinary nodes, verified path walking, outline overlay outside the
@@ -108,7 +108,7 @@ previous render tree until the parent renders again. A naive "alive after GC" ch
 leak; the check excludes instances held only there. (bUnit keeps every component it rendered until its context is
 disposed, so the leak tests run on a plain renderer.)
 
-**Changes.** `BevLeakTracker`, `BevRetentionAnalyzer`, rule `memory.retained-components`, Runtime panel section with
+**Changes.** `BevToolsLeakTracker`, `BevToolsRetentionAnalyzer`, rule `memory.retained-components`, Runtime panel section with
 *Collect garbage and check* (refused outside Development in a multi-user process), protocol command `collect`, demo
 problem 16 (`PriceAlert` subscribes to the scoped `FilterState` with a lambda and never unsubscribes).
 
@@ -123,8 +123,8 @@ else reported, the Diagnostics finding present; all round 1 browser checks re-ru
 **Gap.** The inspector inferred `TypeName.razor`; the competing community tool shows the file, and the React DevTools
 "view source" habit is to jump to the code.
 
-**Changes.** `BevSourceLocator` (PDB-based, verified per build), `BevSourceLocation`, `Ui.EditorUrlTemplate`, links in
-the inspector for the component and each bound handler (`BevSourceLink`), `sources`/`handlerSource`/`sourcesPending`
+**Changes.** `BevToolsSourceLocator` (PDB-based, verified per build), `BevToolsSourceLocation`, `Ui.EditorUrlTemplate`, links in
+the inspector for the component and each bound handler (`BevToolsSourceLink`), `sources`/`handlerSource`/`sourcesPending`
 in the protocol and the companion, the hub's `fetchPdb` for WebAssembly.
 
 **Verification.** .NET 353/353 (`SourceLocatorTests` 6: type, handler and async locations against this file's own
@@ -142,7 +142,7 @@ line 24"; the component link now opens the file at its top.
 **Gap.** Nothing read EditContext. The silent form bugs - validation attributes no validator checks (`[Required]`
 that does nothing), messages nothing displays - had no diagnosis.
 
-**Changes.** `BevFormTracker` (EditForms watched from their first render; inputs' contexts on discovery), a Forms tab,
+**Changes.** `BevToolsFormTracker` (EditForms watched from their first render; inputs' contexts on discovery), a Forms tab,
 `forms.validation` rule, `forms` in the export and the companion, `forms.show` command, demo problem 17
 (`NewsletterSignup`: `[Required, EmailAddress]` and no validator).
 
@@ -162,7 +162,7 @@ form-mapping subscription made the unvalidated newsletter form look validated: i
 redirecting to each other; navigations recorded from the .NET 10 activity were titled with the raw display name
 ("Route /x -> App.Pages.X").
 
-**Changes.** `BevNavigationGuards` and the Routing panel's *Navigation guards*; renders and render time per navigation
+**Changes.** `BevToolsNavigationGuards` and the Routing panel's *Navigation guards*; renders and render time per navigation
 in the history; `navigation.loop` (ping-pong and storm); activity navigations titled "Navigate to /route"; demo
 problem 18 (a bounded account ↔ login redirect loop, interactive only so prerendering cannot loop over HTTP).
 
@@ -205,8 +205,8 @@ headers worked with a mouse only; sort, grouping and *since reset* were lost whe
 **Changes.** p95 column (instances and types, sortable, the sample count in its title), sorted durations cached per
 instance until it renders again. Header cells are `<th aria-sort>` with a button. A selected batch shows its cost tree
 (self and with descendants, same-type leaf siblings grouped, click selects the component or filters by type), above the
-batch list and scrolling by itself. Exports have a `profile` section (`BevRenderProfile`) counting components the
-registry already let go; `BevProfileComparison` (public: `Compare(json, json)`, `Compare(json, session)`, options,
+batch list and scrolling by itself. Exports have a `profile` section (`BevToolsRenderProfile`) counting components the
+registry already let go; `BevToolsProfileComparison` (public: `Compare(json, json)`, `Compare(json, session)`, options,
 `ToMarkdown`) classifies each type as regressed / improved / new / gone with reasons and warnings; Profiler →
 *Compare…* (a focusable file input) runs it against the live session, *Compare again* reuses the upload, *Copy as
 Markdown*. View state moved to `BevToolsUiState.Profiler`. `IncludeProfile` export option; protocol snapshots name it
@@ -230,7 +230,7 @@ tests were flaky (1 in 4 runs) because the panel's 250 ms refresh loop could re-
 **Independent review** (a separate agent, 383/383 at the time) found two bugs, both fixed and tested: a type that
 rendered slightly more *and* clearly longer was *Unchanged* (the time check excluded any render increase); and the
 batch tree's subtree totals recursed once per level, so a batch rendering a chain several thousand deep overflowed the
-stack and, on Server, would end the process (now iterative, and the tree moved to `BevBatchCostTree`). Risks fixed:
+stack and, on Server, would end the process (now iterative, and the tree moved to `BevToolsBatchCostTree`). Risks fixed:
 generic types were matched by `FullName`, which carries the assembly versions of their type arguments, so a CI build
 that stamps versions saw `Grid<Product>` as *gone* plus *new* and never as regressed (now a version-free key); the docs
 said counts were exact while the default tolerated 10 % (now exact by default, `RenderChangeRatio` opt-in); a selected
@@ -255,12 +255,12 @@ its own endpoint, so neither the panel nor a rule could say "this list calls the
 named inline lambdas by their compiled names (*onclick → Orders.&lt;BuildRenderTree&gt;b__0_1*), the most common way
 Blazor handlers are written.
 
-**Changes.** `BevHttpEndpoints.Template` and `BevHttpRecord.EndpointTemplate` (ids as `{id}`); Network →
+**Changes.** `BevToolsHttpEndpoints.Template` and `BevToolsHttpRecord.EndpointTemplate` (ids as `{id}`); Network →
 *Requests | Endpoints* (a pressed-button group), the endpoints table (requests, failed, cancelled, p50, p95, max,
-received, last) with an endpoint chip that filters the requests; every column sortable through `BevSortHeader`, shared
-with the Profiler, whose sort now also reverses; `BevSortState` and `BevNetworkView` keep sorts and views across tabs;
+received, last) with an endpoint chip that filters the requests; every column sortable through `BevToolsSortHeader`, shared
+with the Profiler, whose sort now also reverses; `BevToolsSortState` and `BevToolsNetworkView` keep sorts and views across tabs;
 `http.per-item` (`HttpPerItemCount`); `httpEndpoints` in exports and *Busiest endpoints* in the Markdown report;
-`BevLambdaTargets` for event titles and the inspector; `BevStats.Percentile` shared by the profiler and the network.
+`BevToolsLambdaTargets` for event titles and the inspector; `BevToolsStats.Percentile` shared by the profiler and the network.
 Demo: problem 19 (each order row loads its own details, `GET /api/orders/{id}`), and the "fifteen problems" text that
 had not followed problems 16-18.
 
@@ -307,7 +307,7 @@ failure with another id in each message ("Order 1042 not found", "Order 1043 not
 and `error.repeated`, grouping timeline titles, never added them up. The filter's hint left out the `resource` and
 `csp` sources the browser reports.
 
-**Changes.** `BevErrorGroups` (public `Template`; internal group key and summaries); `BevErrorRecord.MessageTemplate`
+**Changes.** `BevToolsErrorGroups` (public `Template`; internal group key and summaries); `BevToolsErrorRecord.MessageTemplate`
 and `Group`, set where errors are recorded; Errors → *Errors | Groups* with sortable columns in both, a group chip that
 filters the errors and selects the latest; `error.repeated` by group, titled with the template and the number of
 different messages; `messageTemplate` and `errorGroups` in exports, and the groups with more than one message in the
@@ -418,7 +418,7 @@ tests). Firefox and WebKit ran every browser check; both found the same defect: 
 loop that was over within milliseconds. The rules run at most once a second, a loop that ends within the second after a
 run changes nothing afterwards, and nothing evaluated again - so the panel showed the loop only if something else
 happened later. Fixed with a trailing evaluation: when nothing changed but the findings are behind the data
-(`DiagnosticsEngine.IsStale`), the open panel runs the rules on its next tick. The first version ran them and did not
+(`BevToolsDiagnosticsEngine.IsStale`), the open panel runs the rules on its next tick. The first version ran them and did not
 re-render, so the panel still showed nothing - its test asserted on the engine, not on what the panel showed; the
 re-run of the browser checks caught it, and the test now reads the panel's markup (it fails without the re-render).
 Exports had the same lag: an export (and the Markdown report) now runs the rules first when anything was captured since
@@ -434,7 +434,7 @@ during reloads: the stack is Blazor's own SignalR send loop, not BevTools.
 **Gap.** A request per list row (`http.per-item`) said which UI event started the list, not which component sent the
 requests - and a row loads its data in `OnInitializedAsync`, inside no event, so often nothing at all.
 
-**Changes.** `BevCallSites`: the nearest component method on the stack and the application method between them
+**Changes.** `BevToolsCallSites`: the nearest component method on the stack and the application method between them
 (*OrderRow.OnInitializedAsync via ProductApi.GetOrderDetailsAsync*), naming async methods through their state machines,
 local functions by themselves, lambdas by their method; framework and BevTools assemblies by exact name, so
 `Bit.BevTools.Demo.*` stays application code. Read at the outer end of an `IHttpClientFactory` pipeline, once per
@@ -456,10 +456,10 @@ capture (see performance.md).
 **Gap.** The two profiler items the roadmap had left: no time-axis view (only the Perfetto export) and no breakdown by
 page.
 
-**Changes.** `BevBatchTimeline`: a batch's renders, each at its start, one row per depth among the components that
+**Changes.** `BevToolsBatchTimeline`: a batch's renders, each at its start, one row per depth among the components that
 rendered in it (depth memoized, no recursion; 300 bars at most); *Tree* | *Time* in the batch section, an image to a
 screen reader with the tree as its alternative, names hidden on bars too narrow for them, equal widths in start order
-when the clock could not separate the renders. `BevRouteProfile`: each retained render on the page shown when it
+when the clock could not separate the renders. `BevToolsRouteProfile`: each retained render on the page shown when it
 happened, with visits, renders, time and the three costliest components; *Renders per page*, computed only while open.
 
 **Verification.** `ProfilerTimeAndRouteTests` (order, depth, start and span; a 20 000-deep chain; route assignment;
@@ -475,10 +475,10 @@ message. The extension is the same frontend. vitest for both views; Playwright o
 
 ## Round 15 — a CI gate
 
-**Gap.** `BevProfileComparison` could fail a test on render regressions, but nothing read an export's findings, and
+**Gap.** `BevToolsProfileComparison` could fail a test on render regressions, but nothing read an export's findings, and
 both needed code.
 
-**Changes.** `BevSessionCheck` (public): an export's findings against a severity, ignored rules, dismissed findings,
+**Changes.** `BevToolsSessionCheck` (public): an export's findings against a severity, ignored rules, dismissed findings,
 optionally recorded errors; refuses an export without the section it needs; caveats for what limits a pass.
 `Bit.BevTools.Cli`: the `bevtools` .NET tool, `check` and `compare` over files, Markdown out, exit codes 0/1/2. It packs
 and installs as a tool (verified locally into a scratch folder) and is in no release workflow: publishing it is the
@@ -513,7 +513,7 @@ An independent review reproduced fifteen defects; all are fixed with tests unles
 - Plausible ones fixed as well: evaluations from different threads are serialized; an export evaluates before writing
   anything, so its version, timeline and findings agree; renders per page is recomputed at most once a second;
   enhanced navigations are the same page; the check reports paused capture and disabled rules; the tool rejects
-  non-finite and out-of-range numbers; `BevCheckedFinding` is not a positional record, so it can grow.
+  non-finite and out-of-range numbers; `BevToolsCheckedFinding` is not a positional record, so it can grow.
 
 **Limits.** A bar's start includes BevTools' state capture for an inspected component (documented, not changed: it
 would move a public property's setter or the hot path); a generic component is named by its definition; a sender
@@ -579,3 +579,388 @@ WebAssembly run on the interop, errors, routing, checkout and extension pages); 
 while the request list was still filling, which passes on its own. At phone width no page scrolls sideways, and the
 page's accessibility check finds nothing on any page but the two planted problems on Checkout. Benchmark allocations
 unchanged (23.9, 23.9, 142.0 and 209.1 MB).
+
+## Round 16 — logs
+
+Test environment from this round: Windows 11, .NET SDK 11.0.100-rc.3 with the .NET 10.0.14 and 11.0 rc.3 runtimes; the
+suites target net10.0 and net11.0 (net8.0 and net9.0 are no longer targets). Baseline before the round: 534/534 tests
+on each of net10.0 and net11.0, vitest 71/71.
+
+**Gap.** BevTools captured only the warnings and errors Blazor itself logs, as errors. What the application's own
+loggers wrote - the first thing a developer reads - was invisible, an exception the app caught and logged never reached
+Errors, and nothing connected an entry to the component, click or trace it came from. Every other developer-tool
+category has this (a console or log viewer); for Blazor it is also where Entity Framework Core's commands, the HTTP
+client's and every library's diagnostics appear.
+
+**Changes**
+
+- `BevToolsLoggerProvider` (alias `BevTools`, `ISupportExternalScope`) records, with `TrackLogs` (on), each entry at
+  `MinimumLogLevel` (Information) or above that the host's logging configuration let through: level, category, event id
+  and name, message, template and its values, scopes, exception and its inner chain, W3C trace and span id, the UI event
+  running, and the sending component (`CaptureLogCallers`, a stack walk per entry, `BevToolsCallSites` as for HTTP). Values and
+  scopes go through the inspector (value access, redaction by name and shape); a value redacted by its name is redacted
+  in the message as well, which is then rebuilt from the template, as it is under `Shallow`; under `None` the template
+  stands for the message. `BevToolsLogRecord`, `BevToolsLogStore` (`MaxLogs`, counts per level for the session),
+  `BevToolsEventKind.Log` (an addition to the contract).
+- An application entry at Error or above is an error (source *log*); Blazor's own warnings and errors behave as before,
+  and an entry that became an error shares its timeline row instead of adding one.
+- `BevToolsSessionResolver`: after the dispatcher checks, the session whose UI event or navigation the current `Activity`
+  descends from (`BevToolsActivityObserver.SessionOfCurrentActivity`) - work that left the dispatcher after a library's
+  `ConfigureAwait(false)` provably began in that session's event. HTTP requests and every other ambient lookup gain it
+  too. Under BevTools' own events it is nobody's; outside every session in a server process it still is nobody's.
+- Logs panel (entries newest first; `level:` as a minimum, `category:`, `event:`, `trace:`, text; *Categories*; an
+  entry's template, values, scopes, sender, *During*, trace, timeline row and error), a warning count on its tab, the
+  palette's search, `logs.show` and `logs.warnings`, the timeline's lanes, the performance trace (*Logs* track),
+  exports (`logs`, `logCounts`, the options), the Markdown report (logged warnings and errors), the companion and the
+  extension (a *Logs* view), About → Capabilities (three *Logging* rows).
+- `log.flood` (`LogFloodCount`, 100 within ten seconds) for one category's template logged over and over, with senders.
+- Demo: `ProductApi` logs structured entries (`Loaded {Count} products in {ElapsedMs} ms`, a warning when the flaky
+  endpoint fails); problem 25 (*rows log every update* on Products: 120 entries per keystroke); Getting started lists
+  the Logs tab.
+
+**Verification**
+
+- .NET: 551/551 on net10.0 and on net11.0 (new: `LogsTests` 17 and `LogsPanelTests` 1 - the template, values, level,
+  category and event; minimum levels and the host's filter first; a sensitive value redacted in its values, the message,
+  the timeline and the export; a token in a plain string, which is its own template; `None` and `Shallow`; scopes with a
+  sensitive key; an application error in Errors with one timeline row; Blazor's warnings unchanged; paused capture;
+  `TrackLogs` off; BevTools' own work, its own category and a value that logs from `ToString`; nobody's entry in a server
+  process; an entry written after leaving the dispatcher attributed through the click's activity, with its trace id and
+  trigger; exports and the report; the filter; `log.flood` below and at its threshold; a component logging through a
+  service named as *LoggingRow.OnInitializedAsync via LoggingRowService.Load* and the panel's entries, detail and
+  categories). Every existing test passes unchanged.
+- vitest: 72/72 (the companion's Logs view: the tab's count, a minimum level, an entry's detail, logged markup as text).
+- Browser (a Playwright driver against the demo, problem 25, on a Server circuit and then on WebAssembly, in Chromium,
+  Firefox and WebKit): the rows' entries listed with their sender and the keystroke, the template and values in the
+  detail, *Categories* with `ProductRow` and `ProductApi`, the *Log flood* finding, every control of the panel named;
+  no page errors. All passing.
+- Overhead: the render path is untouched - 23.7, 23.8, 142.6 and 209.7 MB in the four benchmark configurations, against
+  23.7, 23.7, 142.6 and 209.8 MB for the code before the round on the same machine, back to back. Per log entry: 7.9 µs
+  and 6.4 KB recording everything, 2.9 µs and 1.8 KB without senders, nothing with `TrackLogs` off (performance.md).
+
+**Found and fixed on the way.** The first export test found a token in the export: an entry logged as a plain string
+is its own `{OriginalFormat}`, so the template carried what the message had redacted. Templates are redacted too.
+
+**Limits.** An entry written from a lifecycle method's continuation off the dispatcher with no UI event or navigation
+above it (an `OnInitializedAsync` awaiting a library that uses `ConfigureAwait(false)`) has no activity BevTools can
+follow on a server, and is nobody's there; on WebAssembly the only session takes it. Entries written before BevTools
+attached are not replayed. The sender is a stack walk: a log written after the code went asynchronous names none.
+
+## Round 17 — allocations per render
+
+**Gap.** The profiler said how long each render took, never what it allocated, although on WebAssembly the garbage
+collector pauses the only thread the UI has, and allocations - unlike times - repeat from run to run, so they make a
+steadier regression gate than durations. The capability matrix had no row for it.
+
+**Changes**
+
+- `BevToolsRenderSample.AllocatedBytes`: the runtime's per-thread allocation counter read right around each instrumented
+  `BuildRenderTree`, after BevTools' own work for the render, so it is the component's render alone (its children
+  render separately). `BevToolsAllocations.IsMeasurable` probes once whether the counter moves; where it does not, nothing is
+  shown as zero. Stored with `Failed` in one int: the sample, the most numerous object BevTools keeps, stays its size.
+- `BevToolsComponentRecord`: total, max, since the baseline; components let go fold theirs into the gone totals.
+- Profiler: *Allocated* per component and per type (sortable, per render in each row's title); the inspector's
+  *Rendering*: per render, max, last; each render's timeline data (`allocatedBytes`); exports (per component, and per
+  type in `profile`), the Markdown report (*Allocated per render*); the companion's profiler.
+- `BevToolsProfileComparison`: a type allocating `MinAllocationChangeBytes` (1 KB) and `AllocationChangeRatio` (25 %) more
+  per render regresses, fewer improves - per render, so rendering more often is not counted twice - when both
+  recordings measured; the Markdown table has the column; different render modes warn that allocations are not
+  comparable. `bevtools compare` and `Profiler → Compare…` gain it through the same code.
+- `render.allocations` (`HeavyRenderAllocationBytes`, 256 KB): a type averaging that much per render over at least
+  three renders of the last 30 s. A capability row.
+
+**Verification**
+
+- .NET: 558/558 on net10.0 and on net11.0 (new `AllocationTests` 6: the runtime counts; a parent's render counts its own
+  buffer and not its child's; totals, maxima and the timeline data; the baseline window, the profile written and read
+  back, the components section; regressions, improvements, a change under the thresholds, a recording without the
+  measure, the Markdown column; the rule; the profiler's column and sort). Two profiler tests that read the causes
+  column by position now read it one cell further, after the new column; their assertions are unchanged.
+- vitest: 73/73 (the companion's column, per type, and none for an export without allocations).
+- Browser (the Playwright driver, problem 25's page, Server then WebAssembly, Chromium, Firefox and WebKit): the column
+  is there and `ProductRow`'s renders allocated something on both runtimes - Mono on WebAssembly counts allocations per
+  thread too (`ProductRow` 3.2 KB, `ProductList` 100 KB on WebAssembly; 992 B and 104.6 KB on a Server circuit).
+- Overhead: the first version stored the bytes in a `long?` and every sample grew: 148.7 and 215.9 MB in the two
+  recording configurations against 142.6 and 209.7 MB. Packed with `Failed` into one int: 23.7, 23.7, 142.6 and
+  209.7 MB, as before the round.
+
+**Limits.** An EditForm's first render with an EditContext includes BevTools' watch of it. A render that allocates
+more than about 2 GB is shown as that. Allocations are not comparable between runtimes (Mono and CoreCLR size objects
+differently), which comparisons say when the render modes differ.
+
+## Round 18 — responsiveness
+
+**Gap.** BevTools timed renders and handlers in .NET and never asked the browser what a person felt: how long a click
+took to show anything, and whether the main thread was blocked. On WebAssembly that thread is the one .NET renders
+on, so a slow handler freezes the page - and the browser measures exactly that (Event Timing, long animation frames),
+with nothing linking its measurement to the Blazor event that caused it.
+
+**Changes**
+
+- Page hub: `long-animation-frame` (else `longtask`) and Event Timing observers (`TrackResponsiveness`, on), reported
+  once a second as ages; an interaction merged across its entries and named after its slowest event; BevTools' own UI
+  left out; what the browser supports in the attach snapshot.
+- `BevToolsResponsiveness` (the Browser state): recent interactions and long frames, session totals, INP. Each long frame
+  and each interaction of 50 ms or more is a timeline event dated by its age. On WebAssembly: the UI event whose handler
+  started inside an interaction's processing (exactly one, within 4 ms), and the events and batches inside a frame.
+- Browser → *Responsiveness* (INP, slowest interaction, long frames, blocking time, what the browser does not report,
+  the circuit caveat; tables of slow interactions with their three parts and handler, and of long frames with what ran
+  in them); exports (`browser.responsiveness`, the options and thresholds); two capability rows whose status follows
+  the browser.
+- `browser.slow-interaction` (`SlowInteractionMs`, 200) and `browser.long-frame` (`LongFrameBlockingMs`, 150).
+- Demo: problem 26 (*Recalculate ratings*: a 400 ms synchronous handler) - a frozen page on WebAssembly, a slow
+  inbound message on a circuit.
+
+**Verification**
+
+- .NET: 566/566 on net10.0 and on net11.0 (new: `ResponsivenessTests` 7 and `ResponsivenessPanelTests` 1 - parts, INP, timeline events and severities, no match
+  on a circuit; on WebAssembly the handler and the work inside a frame, and two handlers naming neither; findings that
+  say which part was slow; paused capture, the option, non-finite and oversized payloads, a token in a target; INP's
+  outlier rule; exports; the panel and the capability statuses).
+- vitest: 75/75 (new: the observers, an interaction across three entries, BevTools' own interaction across two, ages
+  and script sources; the long-task fallback; nothing observed when off; observers disconnected on detach).
+- Browser (problem 26 on Server and WebAssembly, Chromium, Firefox and WebKit): on WebAssembly *click on
+  &lt;button.btn&gt;*, about 408 ms to the next paint, about 402 ms of it processing, *Ran: onclick →
+  Products.RecalculateRatings*, and the *Slow interaction* finding, in all three; on a circuit no handler is claimed.
+  Chromium reports the long frames; Firefox and WebKit report none, and the panel says so.
+
+**Found and fixed on the way.** The first browser run showed the 400 ms click as a *pointerdown* with 0.1 ms of
+processing and 400 ms of "presentation": the hub kept one entry per interaction, and a click's pointerdown entry
+carries the click handler's time as its own wait for the paint. Entries are merged now, as the metric defines an
+interaction; the vitest case covers it.
+
+**Limits.** Durations are the browser's, rounded to 8 ms. A long frame on WebAssembly can include BevTools' own panel
+rendering while it is open. On a circuit an interaction's time is the browser's part only.
+
+## Round 19 — the page's other storage
+
+**Gap.** The Browser panel read localStorage and sessionStorage; cookies, IndexedDB, Cache Storage and service workers
+were "out of scope". For a Blazor WebAssembly app installed as a PWA (Bit.Bswup) or keeping data in the browser
+(IndexedDB, OPFS), the questions are structural - which caches exist and how full they are, is an update waiting, will
+the browser keep the data - and nothing answered them.
+
+**Changes.** The hub's `getAppStorage` (read with local and session storage, on request): cookie names and value
+lengths (values never read), IndexedDB databases by name and version (never opened), Cache Storage caches with their
+request counts, service worker registrations (active, waiting, installing; URLs redacted) and the controller, usage,
+quota, usage per kind and persistence; each part that fails or times out says why. `BevToolsAppStorage`, bounded and
+redacted on arrival (`BevToolsPanel.Clean`); the Browser panel's *Read storage*; exports (`browser.storage`); a
+capability row; `pwa.update-waiting`.
+
+**Verification.** .NET 569/569 on net10.0 and on net11.0 (new `AppStorageTests` 3: the panel's quota, cookies,
+databases, caches and the waiting worker; the finding and the export without values; bounds and redaction of what the
+page reported; one existing test clicks the button by its new label). vitest 77/77 (cookie names and sizes and no value,
+every API read, a failed part reported, browsers without the APIs). Browser: *Read storage* on the demo in Chromium,
+Firefox and WebKit lists every kind and reports the quota (Firefox 84.4 KB of 10 GB, WebKit 0 B of 1 GB), no failure.
+
+**Limits.** Contents stay in the browser's Application panel: no IndexedDB records, cache responses or cookie values.
+`indexedDB.databases()` is missing in older browsers, and the panel says so.
+
+## Round 20 — correlation
+
+**Gaps.** A request in the Network panel could not be found in a tracing backend: nothing recorded the trace it
+carried. A fire-and-forget task that failed vanished unless the runtime's unobserved-exception event was handled by
+the app. A long recording had no way to mark "here I clicked Save".
+
+**Changes**
+
+- `BevToolsHttpRecord.TraceId` and `SpanId`, from the request's `traceparent` header read once it completes (the client
+  writes it below BevTools' handler); the request's *Trace* row with *logs in it*, the log entry's *requests in it*,
+  `trace:` in the Network filter, exports, the companion, a capability row.
+- `BevToolsUnobservedTasks`: `TaskScheduler.UnobservedTaskException` into Errors (source *task*), never marking the
+  exception observed; tasks BevTools started left out by their outermost frame below the task machinery.
+- Markers: `BevToolsSession.AddMarker`, the Timeline's *⚑ Mark*, `timeline.mark`, the protocol's `mark` command.
+
+**Verification.** .NET 573/573 on net10.0 and on net11.0 (new `CorrelationTests` 3 and `MarkerPanelTests` 1: the trace
+from a header written below the handler, none, an all-zero id and garbage refused, the export; an application task, a
+task of BevTools' own async method and an application's call through the tracked `IJSRuntime` told apart; markers from
+the API, the protocol, with an empty label and while paused; the toolbar's numbered markers). vitest 77/77. Browser
+(the demo, Chromium): on a circuit `GET /api/orders` from *onclick → Orders.Load* carried trace
+`dad67c25…` with its client span; the products the page loads in `OnInitializedAsync` carried none, and neither did
+WebAssembly's requests - as documented.
+
+**Limits.** Whether a request carries a trace is the client's decision (propagation needs a current activity or a
+listener); BevTools reads what was sent and never adds a header. Unobserved task exceptions are raised when the task is
+collected, so they arrive late, and in a server process they belong to no session.
+
+## Round 21 — state: details, search, restoring
+
+**Gaps (audit D).** Each change's `Detail` was captured and never shown; the State panel could not be searched; and
+time travel was "N/A" - right for BevTools writing arbitrary objects, but nothing let a provider that *can* restore
+itself offer it.
+
+**Changes.** `IBevToolsStateRestorer` and `BevToolsStateChangeInfo.RestoreToken` (additions to the contract): the provider names
+the state after each change and restores itself when asked. `BevToolsStateStore.RestoreAsync` asks - only where
+`BevToolsSession.AllowsStateRestore` (Development or a single-user process), only for a provider that can, only with its
+own token - and answers what happened, never throwing; the restore is a timeline event linked to the change. State
+panel: *⟲ restore* on restorable changes, details (*Add · Quantum Lamp 3*), a filter over providers, actions, details
+and members. The protocol's `restore` command (never blocking the dispatcher). Exports mark changes `restorable`, never
+with the token. A capability row whose status follows the gate. Demo: `CartState` keeps its last hundred versions and
+restores them (problem 10).
+
+**Verification.** .NET 578/578 on net10.0 and on net11.0 (new `StateRestoreTests` 5: a restore back to the first of
+three changes, the restore recorded as a change and a timeline event linked to it, a change no longer held; tokens
+dropped for a provider that cannot restore, a failing restore answered and recorded as BevTools' own error; refused on a
+Server session outside Development, with the capability *Not available*; the protocol by change id; the export's
+`restorable` without the token; the panel's detail, filter and ⟲). The first panel test failed because the session was
+a Server circuit outside Development: the gate worked, and the test now runs in a Development host. vitest 77/77.
+Browser (the demo, a Server circuit, Chromium, Firefox and WebKit): three products added, ⟲ on the first change, the
+page's cart back to one item and a *Restore* change in the history.
+
+**Limits.** Restoring is as good as the provider's own implementation. A provider that restores asynchronously,
+asked through the protocol, is reported as started; the outcome is in the timeline.
+
+## Round 22 — memory over time
+
+**Gap.** The Runtime panel showed the heap and collection counts at the moment it was opened: no trend, no link
+between a collection's pause and what the app was doing, no WebAssembly memory, and nothing that said "this keeps
+growing" - the outside view of every leak the retained-components check cannot name.
+
+**Changes.** `BevToolsMemoryTrend` (a reading a second from the panel's refresh loop, ten minutes kept): the heap, full
+collections of the highest generation (gen 1 on Mono), the total pause, the heap after each full collection, and on
+WebAssembly the linear memory (the hub's `wasmMemory`, read in-process). Each full collection is a timeline event.
+Runtime → *Memory over time* (a sparkline with the collections marked, the window's range, the heap after the last
+collection, WebAssembly memory and its rise). `memory.growth`. Exports (`memory`). A capability row. A failure to read
+the counters is recorded once as BevTools' own error instead of disappearing.
+
+**Verification.** .NET 583/583 on net10.0 and on net11.0, twice in a row (new `MemoryTrendTests` 4 and
+`MemoryTrendPanelTests` 1, fed readings: once a second, an exact and an inferred collection with their events, a
+climbing heap found and a sawtooth not, exports, the runtime's own counters, the panel's sparkline, mark and
+WebAssembly memory). vitest 78/78. Browser (the demo, Chromium, Firefox and WebKit, Server then WebAssembly): the trend
+on both runtimes, and WebAssembly memory of about 96-98 MB next to a managed heap of 5-7 MB.
+
+**Found and fixed on the way.** The first browser run had no trend on WebAssembly at all, and nothing said why: the
+sampler swallowed the exception. Recording it showed Mono's `GCMemoryInfo` is a default whose getters throw a
+`NullReferenceException`; every member is read guarded now, and a failure is recorded once.
+
+**Limits.** Readings come from the panel component's loop: an app that does not render `<BevToolsPanel />` (an
+external frontend only) has no trend. On Mono the heap after a collection is the next reading, not the runtime's own
+figure. A heap snapshot of objects and their paths stays with dotnet-gcdump and the browser's memory tools.
+
+## After round 22
+
+Seven rounds (16-22), each verified in tests and in real browsers before the next began.
+
+- .NET tests: 534 → 583 on each of net10.0 and net11.0, all passing, twice in a row after the last round. vitest:
+  71 → 78. End to end (`Bit.BevTools.Tests.E2E`, the published, trimmed, lazy-loaded sample): 2/2.
+- Browser: a Playwright driver against the demo ran every round's checks on a Server circuit and on WebAssembly, in
+  Chromium, Firefox and WebKit - logs, allocations, responsiveness (problem 26), storage, request traces, state
+  restoring and memory over time - with no page errors.
+- Overhead: the render path's allocations are what they were before round 16 (23.7-23.8, 23.7-23.8, 142.6 and
+  209.7-209.8 MB in the four configurations, run back to back with the code before the work); the per-entry cost of
+  logs is measured in performance.md, and every other addition is off the render path.
+- New diagnostics rules: `log.flood`, `render.allocations`, `browser.slow-interaction`, `browser.long-frame`,
+  `pwa.update-waiting`, `memory.growth`. New contract members (additions only): `BevToolsEventKind.Log`,
+  `IBevToolsStateRestorer`, `BevToolsStateChangeInfo.RestoreToken`.
+- What is left, and why, is in roadmap.md (*Next*, *Later / investigated*) and audit.md (area Q).
+
+## Round 23 — closing the open items
+
+Everything the roadmap's *Next* and the audit's area Q listed, taken to an end: done, or left with the reason found.
+
+**Changes**
+
+- **MCP and CLI formats.** A separate session had built `bevtools mcp` (a read-only Model Context Protocol server over
+  stdio, serving only the export files it is given: findings, errors, groups, components, requests, endpoints, timeline,
+  logs, check, compare; every answer bounded) and `--format json|sarif|github` for `check`, then stopped without merging.
+  Reviewed and brought in; its `get_logs` tool, written before exports had logs, finds an entry by its template too, and
+  its test now strips the section to stand for an older export. `compare` takes `--min-allocation-change-bytes` and
+  `--allocation-change-ratio`, and its JSON carries the allocations. `Bit.BevTools.Cli` is in the release workflows
+  (as `Bit.Cli` is); the package installs and runs as a tool.
+- **Entity Framework Core.** `BevToolsDbCommands`: EF's command entries (events 20101, 20102) read while their values are
+  still objects - SQL at Full and Shallow access, redacted, and the elapsed time; Logs → *Database*; `db.per-item`
+  (`DbPerItemCount`) and `db.slow` (`SlowDbCommandMs`); exports and the companion.
+- **Bodies, opt-in.** `CaptureHttpBodies` (off), `MaxHttpBodyBytes`: text only, redacted, never a stream, a response
+  only with a known length; at Full access where a forced collection is allowed. gRPC, server-sent events and GraphQL
+  (with the operation when bodies are read) are told apart. The demo turns bodies on and sends `/api/profile` with
+  its length.
+- **The companion's batch views.** Protocol `batch` (`{ batchId }`): the cost tree and the time axis the Profiler
+  shows; the companion's Profiler lists the timeline's batches and opens one on a live page.
+- **BevTools' own rendering in long frames.** The render tracker remembers when BevTools' own components rendered
+  (a fixed array, written only for them); a long frame on WebAssembly says how much of it was the panel, and one that
+  was mostly the panel is not the application's blocked thread.
+- **`Bit.BevTools.Blex`.** A package of its own against the public contract: the *Blex* state provider, a change per
+  action with its payload redacted, restoring through Blex's time travel; `AddBevToolsBlex()`; in the release
+  workflows; the BevTools CI also runs when Blex changes. The inspector flattens JSON for it (any provider that
+  snapshots JSON gets real diffs).
+- **Looked at and left:** WebAssembly heap snapshots (`collectGcDump` is undefined without a diagnostics build),
+  runtime container resolutions (would report dependencies as never resolved), a Fluxor package (not in this
+  repository; the adapter overload covers it). See roadmap.md.
+
+**Verification**
+
+- .NET: 611/611 on net10.0 and on net11.0 (new: `DbCommandsTests` 5 against EF Core 10 and 11 on SQLite - twelve
+  queries for twelve rows and the finding, a failed command, value access None, a slow command, elapsed parsing -
+  and `DatabaseViewTests` 1; `HttpBodiesTests` 5 - off by default, JSON both ways redacted with the server and the app
+  getting exactly their bytes, a stream and an unknown length left alone, forms and limits, Shallow not honoured,
+  gRPC / SSE / GraphQL; `BlexIntegrationTests` 3 with a store from Blex's own generator; the protocol's `batch`; an
+  own-rendering long frame; JSON flattening; the CLI's allocation thresholds; the MCP and format tests brought in).
+- vitest 79/79 (the companion's batch view on a live page, its database commands, names as text).
+- Browser (the demo, Chromium, Firefox, WebKit, Server and WebAssembly): `/api/profile`'s response body shown with the
+  e-mail and the access token redacted; every check of rounds 16-22 again.
+- Packages: `Bit.BevTools.Cli` and `Bit.BevTools.Blex` pack (the latter depending on `Bit.BevTools` and `Bit.Blex` of
+  the same version) and the tool installs and runs; the browser extension assembles.
+- End to end: 2/2 on a fresh publish of the lazy loading sample. Benchmark allocations 23.7, 23.7, 142.6 and 209.7 MB,
+  as before round 16; times were noise on a loaded machine (the disabled configuration, which runs none of BevTools'
+  code, measured +130 %).
+- Found while verifying: fifty Playwright browser processes left by timed-out runs had starved Firefox into failing
+  checks that pass on a clean machine; only processes under the Playwright browsers folder were stopped.
+
+**Found on the way.** EF Core 10 and 11 log the elapsed time as a culture-formatted string; a seekable stream reports
+its length (so it is safe to read, and is), while a forward-only one does not; JSON snapshots were never diffed, since
+the inspector shows JSON as text - now flattened for diffs.
+
+## Round 24 — small screens
+
+**Gap.** On a phone the panel was hard to use. Measured in Chromium emulating a 390 × 844 touch screen on the Server
+sample: the header took 150 px of a 405 px panel (title, fifteen tabs wrapping onto three rows, nine buttons with words
+onto two more), every list and its details shared the width side by side (about 175 px each), buttons and rows were
+20-22 px tall, text fields at 12 px made iOS zoom the page in on focus, `32vh` left a few rows under a mobile browser's
+address bar, and a touch while picking was cancelled, so the page could not scroll to the component to pick. On its
+side (844 × 390) the header was 154 px of a 273 px panel. The closed badge had lost its background, border and pill
+shape on every screen to the generic `.bev-root button` reset, which outranked `.bev-badge`.
+
+**Changes**
+
+- **The panel is a size container** (`container: bev-panel / size`; while picking its height follows its content, so
+  it is no container on a wide screen and a container of its width only, spanning the screen, under 640 px). Narrower
+  than 640 px, or on a screen lower than 500 px (a phone on its side; the screen decides, since a desktop's bottom panel
+  is as low but has room for the words): header buttons keep their symbol, title and accessible name and drop their
+  words (`.bev-label`; *Search* gained an `aria-label` for it), the tabs are one row that scrolls sideways, and the
+  title goes under 480 px. Narrower than 640 px: `.bev-split` stacks (45 % list over its details, over the panels'
+  inline proportions), definition lists, stat grids, the palette and the Timeline's kind filters fit the width, and
+  every tree (components, values, services, the profiler's batch) indents 10 px a level (`--bev-indent`). A desktop
+  panel docked right gets the same layout.
+- **The active tab is brought into view** after it changes (`revealActiveTab` in the hub, once per tab shown): a tab
+  opened from the palette, a link or the saved preferences was otherwise past the edge of the scrolling row. It scrolls
+  only the row, never the page or focus. The hub watches the row's size (`ResizeObserver`, one row per runtime), so a
+  tab shown while the row could not scroll (the wide layout, or hidden while picking) is brought into view once it can.
+- **Phones** (`max-width: 640px` or `max-height: 500px`): Small 50 %, Medium 70 %, Large the whole screen. Heights in
+  `dvh` with a `vh` fallback; the panel and badge keep clear of `env(safe-area-inset-*)`.
+- **Touch** (`pointer: coarse`): buttons, tabs and checkbox labels at least 32 px, tree and event rows 34 px with a
+  28 px expand target, table cells, section titles, chips and palette items padded, text fields at 16 px, the palette's
+  keyboard hints hidden. Hover backgrounds only where a pointer hovers; `touch-action: manipulation` on buttons;
+  `overscroll-behavior: contain` on every scrolling area, so a swipe at the end of a list does not scroll the page.
+- **Picking by touch scrolls.** `touchstart`, `touchmove` and `touchend` are stopped from reaching the application but
+  not cancelled. Only a tap picks: one finger, lifted within 10 px of its start, not within 150 ms of a scroll (the
+  touch that stops a page coasting from a flick). A swipe, a pinch or a touch that started before picking picks
+  nothing.
+- **The Timeline's lane labels** are HTML under the drawing: as SVG text in a drawing stretched to the panel's width
+  they were squeezed to illegible on a narrow panel. The drawing is positioned after them, so bars paint over them as
+  before.
+- **The badge** uses `.bev-root .bev-badge`, so its own look applies.
+- **The companion** stacks its splits, scrolls its tabs and fits its search field under 640 px, and has the same touch
+  sizes.
+
+**Verification**
+
+- .NET: 1354/1354 (677 on net10.0 and on net11.0). vitest 98/98 (new: a swipe while picking leaves the touch
+  uncancelled, keeps its start, moves and end from the app, picks nothing, and the tap after it picks; a pinch, a touch
+  whose start picking never saw and the tap that stops a coasting scroll pick nothing; the active tab is brought into
+  view once its row starts to scroll).
+- Browser (Chromium, the Server sample, touch emulation): at 390 × 844 the header is 89 px, nothing scrolls sideways,
+  Network opened from the preferences shows its tab, Large fills the screen; at 844 × 390 the header is 89 px of the
+  273 px panel; at 1440 × 900 without touch the bottom panel looks as before, and the 420 px right dock gets the
+  narrow layout.
+
+**Left.** Hover-only information (`title` tooltips on truncated cells and buttons) has no touch equivalent yet; the
+details pane already shows most of it for the selected row.

@@ -746,38 +746,31 @@ private readonly List<BitDropdownItem<string>> comboBoxItems =
     private readonly string example12RazorCode = @"
 @using System.ComponentModel.DataAnnotations;
 
-<style>
-    .validation-message {
-        color: #A4262C;
-        font-size: 0.75rem;
-    }
-</style>
-
 <EditForm Model=""validationModel"" OnValidSubmit=""HandleValidSubmit"" OnInvalidSubmit=""HandleInvalidSubmit"">
     <DataAnnotationsValidator />
 
     <BitDropdown @bind-Value=""validationModel.Category""
                  Label=""Select 1 item""
                  Placeholder=""Select an item""
-                 TItem=""BitDropdownOption<string>"" TValue=""string"">
+                 TItem=""BitDropdownOption<string>"" TValue=""string""
+                 ShowValidationMessage>
         @foreach (var item in basicItems)
         {
             <BitDropdownOption ItemType=""item.ItemType"" Text=""@item.Text"" Value=""item.Value"" IsDisabled=""item.IsDisabled"" />
         }
     </BitDropdown>
-    <ValidationMessage For=""@(() => validationModel.Category)"" />
 
     <BitDropdown @bind-Values=""validationModel.Products""
                  MultiSelect
                  Placeholder=""Select items""
                  Label=""Select min 1 and max 2 items""
-                 TItem=""BitDropdownOption<string>"" TValue=""string"">
+                 TItem=""BitDropdownOption<string>"" TValue=""string""
+                 ShowValidationMessage>
         @foreach (var item in basicItems)
         {
             <BitDropdownOption ItemType=""item.ItemType"" Text=""@item.Text"" Value=""item.Value"" IsDisabled=""item.IsDisabled"" />
         }
     </BitDropdown>
-    <ValidationMessage For=""@(() => validationModel.Products)"" />
 
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
 </EditForm>
@@ -1793,8 +1786,8 @@ private readonly List<BitDropdownItem<string>> basicItems =
     }
 </style>
 
-<BitDropdown Label=""IsLoading""
-             IsLoading
+<BitDropdown Label=""Loading""
+             Loading
              DefaultValue=""@string.Empty""
              Placeholder=""Select an item""
              TItem=""BitDropdownOption<string>"" TValue=""string"">
@@ -1805,7 +1798,7 @@ private readonly List<BitDropdownItem<string>> basicItems =
 </BitDropdown>
 
 <BitDropdown Label=""LoadingText""
-             IsLoading
+             Loading
              DefaultValue=""@string.Empty""
              Placeholder=""Select an item""
              LoadingText=""Fetching the products...""
@@ -1817,7 +1810,7 @@ private readonly List<BitDropdownItem<string>> basicItems =
 </BitDropdown>
 
 <BitDropdown Label=""LoadingTemplate""
-             IsLoading
+             Loading
              DefaultValue=""@string.Empty""
              Placeholder=""Select an item""
              TItem=""BitDropdownOption<string>"" TValue=""string"">
@@ -1835,9 +1828,9 @@ private readonly List<BitDropdownItem<string>> basicItems =
     </Options>
 </BitDropdown>
 
-<BitButton OnClick=""LoadDelayedItems"" IsLoading=""isLoadingItems"">Load the items</BitButton>
+<BitButton OnClick=""LoadDelayedItems"" Loading=""isLoadingItems"">Load the items</BitButton>
 <BitDropdown Label=""Products""
-             IsLoading=""isLoadingItems""
+             Loading=""isLoadingItems""
              DefaultValue=""@string.Empty""
              Placeholder=""Select an item""
              TItem=""BitDropdownOption<string>"" TValue=""string"">
@@ -1945,7 +1938,7 @@ private async Task LoadDelayedItems()
              EmptyText=""Es gibt hier nichts""
              TItem=""BitDropdownOption<string>"" TValue=""string"" />
 
-<BitDropdown IsLoading
+<BitDropdown Loading
              Label=""Wird geladen""
              LoadingText=""Wird geladen...""
              Placeholder=""Zutat auswählen""

@@ -86,7 +86,7 @@ public class McpToolTests
             Assert.Contains($"## {package}\n", index.ReplaceLineEndings("\n"));
         }
 
-        foreach (var type in new[] { "BcrdtDocument", "BcrdtText", "BcrdtMap", "BcrdtArray", "BcrdtSet", "IBcrdtCollaborationService", "BcrdtCollaborativeDocument", "BcrdtSyncProvider", "BcrdtUndoManager", "BcrdtCollaborationScope", "BcrdtTextArea", "BcrdtPresenceView", "BcrdtComponentBase", "BcrdtSignalRTransportFactory", "BcrdtHub", "BcrdtSimulatedNetwork", "BcrdtConvergenceHarness" })
+        foreach (var type in new[] { "BcrdtDocument", "BcrdtText", "BcrdtMap", "BcrdtArray", "BcrdtSet", "IBcrdtCollaborationService", "BcrdtCollaborativeDocument", "BcrdtSyncProvider", "BcrdtUndoManager", "BcrdtCollaborationScope", "BcrdtTextArea", "BcrdtPresenceView", "BcrdtSyncStatus", "BcrdtComponentBase", "BcrdtSignalRTransportFactory", "BcrdtHub", "BcrdtSimulatedNetwork", "BcrdtConvergenceHarness" })
         {
             Assert.Contains($"**{type}**", index);
         }
@@ -116,7 +116,7 @@ public class McpToolTests
         // Public only because JavaScript interop can call nothing else.
         var reference = await McpCall.TextAsync("GetBcrdtApi", new() { ["typeName"] = "BcrdtTextArea" });
 
-        var methods = typeof(Bit.Bcrdt.Blazor.BcrdtTextArea).GetMethods()
+        var methods = typeof(Bit.Bcrdt.BcrdtTextArea).GetMethods()
             .Where(method => method.IsDefined(typeof(Microsoft.JSInterop.JSInvokableAttribute), false))
             .Select(method => method.Name)
             .ToArray();
@@ -175,7 +175,8 @@ public class McpToolTests
 
         // A sealed type has nobody to protect anything for, a component's own lifecycle overrides are plumbing,
         // and what a component inherits protected from BcrdtComponentBase is BcrdtComponentBase's reference.
-        var text = await McpCall.TextAsync("GetBcrdtApi", new() { ["typeName"] = "BcrdtText" });
+        // (BcrdtText is not the example any more: BcrdtXmlText derives from it.)
+        var text = await McpCall.TextAsync("GetBcrdtApi", new() { ["typeName"] = "BcrdtMap" });
         var scope = await McpCall.TextAsync("GetBcrdtApi", new() { ["typeName"] = "BcrdtCollaborationScope" });
 
         Assert.DoesNotContain("*(protected)*", text);
@@ -244,7 +245,7 @@ public class McpToolTests
             Assert.Contains("ABSOLUTE", guide, model);
             Assert.Contains("AddBitBcrdtHub", guide, model);
             Assert.Contains("UseWebSockets", guide, model);
-            Assert.Contains("@using Bit.Bcrdt.Blazor", guide, model);
+            Assert.Contains("@using Bit.Bcrdt", guide, model);
             Assert.Contains("## From the guide", guide, model);
         }
     }
@@ -264,6 +265,19 @@ public class McpToolTests
     }
 
     [TestMethod]
+    public async Task No_hosting_models_guide_is_cut_short()
+    {
+        // A guide is the whole wiring or it is a trap: the half of a Program.cs past the cut is the half nobody writes.
+        foreach (var model in BcrdtSetupGuide.HostingModels)
+        {
+            var guide = await McpCall.TextAsync("GetBcrdtSetupGuide", new() { ["hostingModel"] = model });
+
+            Assert.DoesNotContain("[truncated", guide, model);
+            Assert.AreEqual(BcrdtSetupGuide.Get(model), guide, model);
+        }
+    }
+
+    [TestMethod]
     public async Task The_server_guide_explains_circuits_and_prerendering()
     {
         var guide = await McpCall.TextAsync("GetBcrdtSetupGuide", new() { ["hostingModel"] = "server" });
@@ -271,9 +285,9 @@ public class McpToolTests
         Assert.Contains("scoped", guide);
         Assert.Contains("singleton", guide);
         Assert.Contains("RendererInfo.IsInteractive", guide);
-        Assert.Contains(": CircuitHandler", guide);
-        Assert.Contains("Presence.Suspend()", guide);
-        Assert.Contains("Presence.Resume()", guide);
+        Assert.Contains("CircuitHandler", guide);
+        Assert.Contains("builder.Services.AddBitBcrdtCircuitPresence();", guide);
+        Assert.Contains("BcrdtPresenceService.Suspend", guide);
         Assert.Contains("BcrdtInMemoryNetwork.Shared", guide);
     }
 

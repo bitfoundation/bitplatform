@@ -39,7 +39,7 @@ public static class SiteInfo
         "text, lists, maps and sets, with synchronization, presence, offline-first persistence and selective undo. " +
         "Every panel on this site is a separate replica, merging for real.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["offline", "undo", "conflict", "presence", "history", "SignalR"];
@@ -91,7 +91,7 @@ public static class DocsCatalog
         [
             new("/getting-started", "Getting started",
                 "Install the packages, register the services, map the relay and put a collaborative editor on a page.",
-                "install setup nuget package AddBitBcrdtServices AddBitBcrdtHub MapHub BcrdtHub AddBitBcrdtDocumentHost program.cs quick start five-minute data type store IndexedDB file system OpenAsync transaction BcrdtComponentBase Track websocket",
+                "install setup nuget package AddBitBcrdtServices AddBitBcrdtHub MapHub BcrdtHub AddBitBcrdtDocumentHost program.cs quick start five-minute data type store IndexedDB file system OpenAsync transaction BcrdtComponentBase Track websocket lazy load lazyassemblyloader blazorwebassemblylazyload GetBcrdtCollaborationService aot",
                 typeof(GettingStarted)),
         ]),
         new("Collaborating",
@@ -136,7 +136,7 @@ public static class DocsCatalog
         [
             new("/live", "Live, across tabs",
                 "One replica per browser tab, meeting through the demo server's SignalR hub or WebSocket endpoint - with a read-only link to share.",
-                "live tabs SignalR hub WebSocket relay BcrdtCollaborationScope BcrdtPresenceView server share link room read-only access authorization AuthorizeAccessAsync document host IndexedDB",
+                "live tabs SignalR hub WebSocket relay BcrdtCollaborationScope BcrdtPresenceView BcrdtSyncStatus server share link room read-only access authorization AuthorizeAccessAsync document host IndexedDB",
                 typeof(Live)),
         ]),
         new("Tooling",

@@ -19,13 +19,292 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
+    /// <summary>
+    /// The params object a <see cref="BitParams"/> ancestor shares with every BitDataGrid below it, whose values apply
+    /// wherever the grid does not set the parameter itself.
+    /// </summary>
+    [CascadingParameter(Name = BitDataGridParams.ParamName)]
+    public BitDataGridParams? CascadingParameters { get; set; }
+
+    /// <summary>The icon of the Add row button, from an external icon library. Takes precedence over
+    /// <see cref="AddRowIconName"/> when both are set. See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public BitIconInfo? AddRowIcon { get; set; }
+
+    /// <summary>The name of the icon of the Add row button, from the Fluent UI icon set of the <c>Bit.BlazorUI.Icons</c>
+    /// nuget package (e.g. <c>BitIconName.CirclePlus</c>). See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public string? AddRowIconName { get; set; }
+
+    /// <summary>
+    /// Whether clicking a sorted header a third time returns the column to its unsorted state.
+    /// Default: <c>true</c> (ascending → descending → unsorted). Set <c>false</c> to cycle between
+    /// ascending and descending only, which is what a grid whose rows are meaningless in their source
+    /// order wants - the equivalent of dropping <c>null</c> from AG Grid's <c>sortingOrder</c>.
+    /// Overridable per column with <c>BitDataGridColumn.AllowUnsorted</c>.
+    /// </summary>
+    [Parameter] public bool AllowUnsorted { get; set; } = true;
+
+    /// <summary>The id of the element that describes the grid - a caption, or how its keyboard works - read after its name.</summary>
+    [Parameter] public string? AriaDescribedBy { get; set; }
+
+    /// <summary>
+    /// The id of the element - a visible heading, say - that names the grid, in place of <see cref="BitComponentBase.AriaLabel"/>.
+    /// It lands on the element that carries the grid role, where a name is read, rather than on the root.
+    /// </summary>
+    [Parameter] public string? AriaLabelledBy { get; set; }
+
+    /// <summary>Draws the outer border and the lines between columns; the lines between rows are always drawn. Default: true.</summary>
+    [Parameter, ResetClassBuilder] public bool Bordered { get; set; } = true;
+
+    /// <summary>
+    /// Enables keyboard cell navigation. Cells become focusable via a roving tabindex and
+    /// respond to arrow keys, <kbd>Home</kbd>/<kbd>End</kbd>, <kbd>PageUp</kbd>/<kbd>PageDown</kbd>
+    /// (and <kbd>Ctrl</kbd> variants). <kbd>Enter</kbd>/<kbd>F2</kbd> begins editing an editable
+    /// cell and <kbd>Esc</kbd> cancels. Mirrors react-data-grid's Cell Navigation. No JavaScript
+    /// is used - focus is driven by Blazor's built-in <c>FocusAsync</c>. Always on for an editable grid
+    /// whose <see cref="EditMode"/> is <see cref="BitDataGridEditMode.Cell"/>, and for Single <see cref="SelectionMode"/>.
+    /// Without it the grid is announced as a table (<c>role="table"</c>, its cells <c>cell</c>), since none of its
+    /// cells can take the focus, unless it is a tree (<c>treegrid</c>).
+    /// </summary>
+    [Parameter] public bool CellNavigation { get; set; }
+
+    /// <summary>Column definitions and other declarative children.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Async children provider for a <b>lazily-loaded</b> tree grid: children are fetched (e.g. from a
+    /// backend) the first time a node is expanded and cached for later toggles. Pair it with
+    /// <see cref="HasChildrenSelector"/> so unloaded nodes know whether to render an expand toggle.
+    /// Mutually exclusive with <see cref="ChildrenSelector"/>.
+    /// <para>The grid cannot tell it to stop: <see cref="OnLoadChildren"/> loads the same way and also hands over a
+    /// token the grid cancels once it no longer needs the children.</para>
+    /// </summary>
+    [Parameter] public Func<TItem, Task<IEnumerable<TItem>?>>? ChildrenProvider { get; set; }
+
+    /// <summary>
+    /// Optional child selector that turns the grid into a hierarchical <b>tree grid</b>.
+    /// Return the direct children of an item, or <c>null</c>/empty for a leaf. When set,
+    /// the bound <see cref="Items"/> are treated as the root nodes and rows render with
+    /// expand/collapse toggles and indentation. Mirrors react-data-grid's Tree View.
+    /// </summary>
+    [Parameter] public Func<TItem, IEnumerable<TItem>?>? ChildrenSelector { get; set; }
+
+    /// <summary>Custom CSS classes for the different parts of the grid.</summary>
+    [Parameter, ResetClassBuilder] public BitDataGridClassStyles? Classes { get; set; }
+
+    /// <summary>The icon of the Clear filters button, from an external icon library. Takes precedence over
+    /// <see cref="ClearFiltersIconName"/> when both are set. See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public BitIconInfo? ClearFiltersIcon { get; set; }
+
+    /// <summary>The name of the icon of the Clear filters button, from the Fluent UI icon set of the
+    /// <c>Bit.BlazorUI.Icons</c> nuget package (e.g. <c>BitIconName.FilterSolid</c>). See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public string? ClearFiltersIconName { get; set; }
+
+    /// <summary>
+    /// Enables copying the grid's data to the system clipboard with <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>C</kbd>
+    /// while a cell is focused (requires <see cref="CellNavigation"/>), and through
+    /// <see cref="CopyToClipboardAsync(TItem)"/> from code. The selected rows are copied when there is a
+    /// selection, otherwise the focused row; the payload is tab-separated text with a header line, so
+    /// it pastes straight into Excel or Google Sheets as columns. Mirrors AG Grid's and
+    /// react-data-grid's clipboard copy.
+    /// </summary>
+    [Parameter] public bool ClipboardCopy { get; set; }
+
+    /// <summary>The icon of the Columns button, which opens the column chooser, from an external icon library. Takes
+    /// precedence over <see cref="ColumnChooserIconName"/> when both are set. See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public BitIconInfo? ColumnChooserIcon { get; set; }
+
+    /// <summary>The name of the icon of the Columns button, from the Fluent UI icon set of the <c>Bit.BlazorUI.Icons</c>
+    /// nuget package (e.g. <c>BitIconName.TripleColumn</c>). See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public string? ColumnChooserIconName { get; set; }
+
+    /// <summary>Alias of <see cref="ChildContent"/>, letting column definitions read declaratively as
+    /// <c>&lt;Columns&gt;...&lt;/Columns&gt;</c>. Both fragments are rendered when both are set.</summary>
+    [Parameter] public RenderFragment? Columns { get; set; }
+
+    /// <summary>The icon of the CSV export button, from an external icon library. Takes precedence over
+    /// <see cref="CsvExportIconName"/> when both are set. See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public BitIconInfo? CsvExportIcon { get; set; }
+
+    /// <summary>The name of the icon of the CSV export button, from the Fluent UI icon set of the <c>Bit.BlazorUI.Icons</c>
+    /// nuget package (e.g. <c>BitIconName.Download</c>). See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public string? CsvExportIconName { get; set; }
+
+    /// <summary>Content rendered under a row while it is expanded - a form, a chart, a nested grid - with a toggle
+    /// column to open it (see <see cref="ShowDetailToggle"/>).</summary>
+    [Parameter] public RenderFragment<TItem>? DetailTemplate { get; set; }
+
+    // -------------------------------------------------------------- Editing
+    /// <summary>Lets the rows be edited inline, in editors that follow each column's data type, and adds the command
+    /// column. Edits are buffered and written to the row only once saved. Overridable per column.</summary>
+    [Parameter] public bool Editable { get; set; }
+
+    /// <summary>
+    /// How much of a row an inline edit opens: the whole row with Save/Cancel (<see cref="BitDataGridEditMode.Row"/>,
+    /// the default), or one cell at a time, spreadsheet-style (<see cref="BitDataGridEditMode.Cell"/>) - opened by
+    /// Enter, F2 or a double-click and committed by Enter, by Tab (which opens the next editable cell) or by moving
+    /// the focus out of it, each commit raising
+    /// <see cref="OnRowSave"/>. Cell mode makes the cells keyboard-navigable (<see cref="CellNavigation"/>).
+    /// </summary>
+    [Parameter] public BitDataGridEditMode EditMode { get; set; }
+
+    // ------------------------------------------------------------ Templates
+    /// <summary>Custom content shown in place of the rows when there are none.</summary>
+    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
+
+    /// <summary>The icon of the Excel export button, from an external icon library. Takes precedence over
+    /// <see cref="ExcelExportIconName"/> when both are set. See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public BitIconInfo? ExcelExportIcon { get; set; }
+
+    /// <summary>The name of the icon of the Excel export button, from the Fluent UI icon set of the <c>Bit.BlazorUI.Icons</c>
+    /// nuget package (e.g. <c>BitIconName.ExcelLogo</c>). See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public string? ExcelExportIconName { get; set; }
+
+    /// <summary>When true, Excel exports (the toolbar button as well as
+    /// <see cref="ToExcelAsync"/>/<see cref="ExportExcelAsync"/>) also carry the grid's current
+    /// visual theme: the rendered header/row colors, striped alternating rows, border color and
+    /// bold/italic fonts are sampled from the live DOM (so the active theme - including dark mode -
+    /// is what lands in the workbook) and baked into the file's style sheet. Falls back to the
+    /// plain bold-header styling when JS is unavailable (prerendering, disconnected circuit).</summary>
+    [Parameter] public bool ExcelExportStyled { get; set; }
+
+    /// <summary>
+    /// Expands (and collapses) a row's detail content when the row itself is clicked, so the toggle
+    /// button is no longer the only way in. Combines with <see cref="SelectionMode"/>: a click both
+    /// selects the row and toggles its detail. Clicks inside the reorder/detail/select/command cells and on a
+    /// control in a cell (see <see cref="OnRowClick"/>) are excluded, since those own their own interaction.
+    /// </summary>
+    [Parameter] public bool ExpandDetailOnRowClick { get; set; }
+
+    /// <summary>
+    /// Rows whose detail content is expanded, as a two-way bindable list. Binding it takes control of
+    /// the expanded state (the grid then only reports changes back through it), which is what lets a
+    /// parent expand or collapse details declaratively. Leave it unset to let the grid keep the state
+    /// itself and use <see cref="ExpandDetailAsync"/>/<see cref="CollapseDetailAsync"/> instead.
+    /// </summary>
+    [Parameter] public IReadOnlyList<TItem>? ExpandedDetailItems { get; set; }
+
+    /// <summary>Raised with the new set of expanded rows whenever a detail row is expanded or collapsed.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<TItem>> ExpandedDetailItemsChanged { get; set; }
+
+    /// <summary>
+    /// Base name (without extension) of the downloaded export files, so a grid can name its own
+    /// downloads instead of the generic default. <c>"orders"</c> produces <c>orders.csv</c> and
+    /// <c>orders.xlsx</c>. Defaults to <c>"export"</c>.
+    /// </summary>
+    [Parameter] public string? ExportFileName { get; set; }
+
+    /// <summary>Renders the filter row under the headers, with an editor that follows each column's data type.
+    /// Overridable per column.</summary>
+    [Parameter] public bool Filterable { get; set; }
+
+    /// <summary>
+    /// How long (in milliseconds) a text or number filter box waits after the last keystroke before it
+    /// applies, so the grid filters as the user types. Default: 300. <c>0</c> applies each keystroke;
+    /// a negative value applies only on Enter or when the box loses focus. Date, boolean and enum
+    /// editors apply on every change regardless.
+    /// </summary>
+    [Parameter] public int FilterDebounce { get; set; } = 300;
+
+    /// <summary>
+    /// Shows a compact operator dropdown next to each text/number/date filter editor so users can pick
+    /// the comparison (contains/starts with/=/≠/&gt;/≥/&lt;/≤ …) instead of the fixed default
+    /// (Contains for text, Equals otherwise). Overridable per column.
+    /// </summary>
+    [Parameter] public bool FilterOperators { get; set; }
+
+    /// <summary>Adds a group-by toggle to the headers; grouping by several columns nests the groups. Client-side data
+    /// only. Overridable per column.</summary>
+    [Parameter] public bool Groupable { get; set; }
+
+    /// <summary>
+    /// Groups start collapsed instead of expanded, so a grouped grid opens as a compact list of
+    /// group headers the user drills into. Flipped at runtime by
+    /// <see cref="ExpandAllGroupsAsync"/>/<see cref="CollapseAllGroupsAsync"/>.
+    /// </summary>
+    [Parameter] public bool GroupsInitiallyCollapsed { get; set; }
+
+    /// <summary>
+    /// Tells whether a node can have children before they are loaded, so the expand toggle renders on
+    /// unloaded lazy nodes. Only used with <see cref="ChildrenProvider"/> or <see cref="OnLoadChildren"/>; when
+    /// omitted, a node shows a toggle only after its children have been loaded (i.e. never for the initial render),
+    /// so providing it is strongly recommended.
+    /// </summary>
+    [Parameter] public Func<TItem, bool>? HasChildrenSelector { get; set; }
+
+    // ------------------------------------------------------------ Appearance
+    /// <summary>Height of the scroll viewport, e.g. "480px". Required for virtualization.</summary>
+    [Parameter] public string? Height { get; set; }
+
+    /// <summary>Highlights the row under the pointer. Default: true.</summary>
+    [Parameter, ResetClassBuilder] public bool Hoverable { get; set; } = true;
+
+    /// <summary>
+    /// Optional predicate that returns <c>true</c> when a given row may not be selected.
+    /// Mirrors react-data-grid's <c>isRowSelectionDisabled</c>; such rows are skipped by
+    /// select-all and render a disabled checkbox.
+    /// </summary>
+    [Parameter] public Func<TItem, bool>? IsRowSelectionDisabled { get; set; }
+
     // ---------------------------------------------------------------- Data
     /// <summary>The rows. A plain collection is sorted, filtered and paged in memory; an <see cref="IQueryable{T}"/>
     /// (an EF Core <c>DbSet</c>, say) has them translated into an expression the provider runs at the source.</summary>
     [Parameter] public IEnumerable<TItem>? Items { get; set; }
 
-    /// <summary>Server-side data callback. When set, the grid delegates sort/filter/page to the caller.</summary>
-    [Parameter] public Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TItem>>>? OnRead { get; set; }
+    /// <summary>Optional key selector used for selection/edit identity. Defaults to reference equality.</summary>
+    [Parameter] public Func<TItem, object>? KeyField { get; set; }
+
+    /// <summary>
+    /// Replaces the grid body with a loading row (<see cref="LoadingTemplate"/>, or a spinner and the
+    /// localized loading text) while data is being fetched, and marks the grid <c>aria-busy</c>. The
+    /// rows are hidden for as long as it is set rather than dimmed behind an overlay.
+    /// <para>A server grid (<see cref="OnRead"/>) needs it for none of that: it marks itself <c>aria-busy</c> while it
+    /// reads, and shows the loading row while it has no rows yet. Rows already on screen stay up while it reads the
+    /// next ones, unless this is set.</para>
+    /// </summary>
+    [Parameter] public bool Loading { get; set; }
+
+    /// <summary>Custom content rendered in place of the built-in spinner while <see cref="Loading"/>
+    /// is true, and while a server grid (<see cref="OnRead"/>) with no rows yet reads its first ones.</summary>
+    [Parameter] public RenderFragment? LoadingTemplate { get; set; }
+
+    /// <summary>Number of rows fetched per batch in infinite-scrolling mode. Default: 50.</summary>
+    [Parameter] public int LoadMoreBatchSize { get; set; } = 50;
+
+    /// <summary>Lets Ctrl/Cmd or Shift+click add a column to the sort instead of replacing it. Default: true.</summary>
+    [Parameter] public bool MultiSort { get; set; } = true;
+
+    /// <summary>Builds the blank row that the toolbar's Add button (and <see cref="AddNewRowAsync"/>) opens for editing.</summary>
+    [Parameter] public Func<TItem>? NewItemFactory { get; set; }
+
+    /// <summary>Raised when a data cell is clicked, unless the click is on a control in it (see <see cref="OnRowClick"/>).</summary>
+    [Parameter] public EventCallback<BitDataGridCellEventArgs<TItem>> OnCellClick { get; set; }
+
+    /// <summary>Raised when a data cell is right-clicked. Useful for custom context menus: the browser's own menu is
+    /// suppressed while it is set. A right-click on a control in the cell (see <see cref="OnRowClick"/>) raises nothing
+    /// and keeps the browser's menu - a link's "open in a new tab", a field's "paste".</summary>
+    [Parameter] public EventCallback<BitDataGridCellEventArgs<TItem>> OnCellContextMenu { get; set; }
+
+    /// <summary>Raised when a data cell is double-clicked, unless the double-click is on a control in it, which opens no
+    /// editor either (see <see cref="OnRowClick"/>).</summary>
+    [Parameter] public EventCallback<BitDataGridCellEventArgs<TItem>> OnCellDoubleClick { get; set; }
+
+    /// <summary>Raised when a single row's detail content is expanded or collapsed.</summary>
+    [Parameter] public EventCallback<BitDataGridDetailEventArgs<TItem>> OnDetailToggle { get; set; }
+
+    /// <summary>Raised with the new filter descriptors whenever the filtering changes.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<BitDataGridFilterDescriptor>> OnFilterChange { get; set; }
+
+    /// <summary>Raised with the new group descriptors whenever the grouping changes.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<BitDataGridGroupDescriptor>> OnGroupChange { get; set; }
+
+    /// <summary>
+    /// The <see cref="ChildrenProvider"/> that can be cancelled: it loads a node's children the same way, and is called
+    /// with a <see cref="BitDataGridChildrenRequest{TItem}"/> carrying the node and a <see cref="CancellationToken"/>.
+    /// The grid cancels that token once it no longer needs the children - a new <see cref="Items"/> reference replaced
+    /// the hierarchy, or the grid was disposed - and then ignores the <see cref="OperationCanceledException"/> the fetch
+    /// throws. Set only one of <see cref="ChildrenSelector"/>, <see cref="ChildrenProvider"/> and this.
+    /// </summary>
+    [Parameter] public Func<BitDataGridChildrenRequest<TItem>, Task<IEnumerable<TItem>?>>? OnLoadChildren { get; set; }
 
     /// <summary>
     /// Infinite-scrolling data callback. When set, the grid loads rows in batches and appends the
@@ -41,8 +320,212 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     [Parameter] public Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TItem>>>? OnLoadMore { get; set; }
 
-    /// <summary>Number of rows fetched per batch in infinite-scrolling mode. Default: 50.</summary>
-    [Parameter] public int LoadMoreBatchSize { get; set; } = 50;
+    /// <summary>Raised with the new 1-based page number whenever the page or the page size changes.</summary>
+    [Parameter] public EventCallback<int> OnPageChange { get; set; }
+
+    /// <summary>Server-side data callback. When set, the grid delegates sort/filter/page to the caller.</summary>
+    [Parameter] public Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TItem>>>? OnRead { get; set; }
+
+    /// <summary>
+    /// Raised with the exception <see cref="OnRead"/> threw while the grid was reading the rows it shows - a page, or a
+    /// window of a virtualized grid. Setting it is what makes the grid handle the failure itself: it shows an error row
+    /// in place of the rows, with a Retry button that reads them again, and tells screen readers the rows could not be
+    /// loaded. A read the grid cancelled because a newer one replaced it is not a failure and never raises it.
+    /// </summary>
+    /// <remarks>
+    /// Without this callback the exception propagates, as it always has. Exports read through <see cref="OnRead"/>
+    /// too, but a failed export throws to whatever started it and never raises this callback.
+    /// </remarks>
+    [Parameter] public EventCallback<Exception> OnReadError { get; set; }
+
+    /// <summary>Raised with the row once an edit is cancelled and its values are restored.</summary>
+    [Parameter] public EventCallback<TItem> OnRowCancel { get; set; }
+
+    /// <summary>
+    /// Raised when a row is clicked. A click on a control in one of its cells is the control's, not the row's: a
+    /// button, a link or a field of a template, an ARIA widget, an element in the tab sequence, an element marked
+    /// <c>data-bit-interactive</c>, the grid's own checkbox and toggles, and anything in a dialog or a grid rendered in a
+    /// cell raise neither this nor <see cref="OnCellClick"/>, and select or expand nothing. <c>data-bit-interactive</c>
+    /// opts an element of a template in (an icon with an <c>@onclick</c>), and <c>data-bit-interactive="false"</c>
+    /// opts a control out, whose clicks then reach the cell and the row too.
+    /// </summary>
+    [Parameter] public EventCallback<TItem> OnRowClick { get; set; }
+
+    /// <summary>Raised with the blank row <see cref="NewItemFactory"/> built, as it opens for editing.</summary>
+    [Parameter] public EventCallback<TItem> OnRowCreate { get; set; }
+
+    /// <summary>Raised with the row that its Delete button (or the Delete key) removes; take it out of the data here.</summary>
+    [Parameter] public EventCallback<TItem> OnRowDelete { get; set; }
+
+    /// <summary>
+    /// Raised when a row is double-clicked - the row-level counterpart of
+    /// <see cref="OnCellDoubleClick"/>, and the usual hook for "open this record" or for starting an
+    /// inline edit with <see cref="BeginEdit"/>. Not raised for a double-click on a control in one of its cells
+    /// (see <see cref="OnRowClick"/>).
+    /// </summary>
+    [Parameter] public EventCallback<TItem> OnRowDoubleClick { get; set; }
+
+    /// <summary>
+    /// Raised when a row is dropped onto another row during reordering. The grid reorders the
+    /// bound <see cref="Items"/> list in place when it is a mutable <see cref="IList{T}"/>;
+    /// use this callback to persist or override the change.
+    /// </summary>
+    [Parameter] public EventCallback<BitDataGridRowReorderEventArgs<TItem>> OnRowReorder { get; set; }
+
+    /// <summary>Raised with the row once an edit is saved and its values are written to it.</summary>
+    [Parameter] public EventCallback<TItem> OnRowSave { get; set; }
+
+    // --------------------------------------------------------- View events
+    /// <summary>Raised with the new sort descriptors whenever the sorting changes (by header click or
+    /// through the programmatic API). Useful for persisting the view alongside <see cref="GetState"/>.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<BitDataGridSortDescriptor>> OnSortChange { get; set; }
+
+    /// <summary>
+    /// Raised with a fresh <see cref="GetState"/> snapshot once the grid has re-rendered after anything that snapshot
+    /// captures changed - the sorting, filters, quick search, grouping and which groups are open, the page and page
+    /// size, and the columns' order, widths and visibility - whether by the user or through the programmatic API.
+    /// It is the one hook a persisted view needs (Radzen's <c>SettingsChanged</c>, Telerik's <c>OnStateChanged</c>,
+    /// MUI X's <c>onStateChange</c>): save the snapshot here and hand it back to <see cref="ApplyStateAsync"/> later.
+    /// <see cref="ApplyStateAsync"/> itself does not raise it.
+    /// </summary>
+    [Parameter] public EventCallback<BitDataGridState> OnStateChange { get; set; }
+
+    /// <summary>
+    /// Raised with the rows of the view across every page (see <see cref="GetViewItems"/>) once the grid has
+    /// re-rendered after they changed - the search, the filters or the sorts took rows in or out or put them in another
+    /// order, or <see cref="Items"/> did - so a map or a chart of the same rows can stay in step with the grid. Rows are
+    /// told apart by <see cref="KeyField"/> (by reference without one), so a source handing over new instances of the
+    /// same rows on every render needs a <see cref="KeyField"/> not to be taken for a new view each time. Raised only in
+    /// the modes that work the view out of <see cref="Items"/> (a list, a tree, or an <see cref="IQueryable{T}"/>, where
+    /// a change that can alter the view costs a query of the whole of it, unless one page holds it all); server
+    /// (<see cref="OnRead"/>) and infinite-scrolling (<see cref="OnLoadMore"/>) modes only ever hold a window of it,
+    /// which <see cref="GetViewItemsAsync"/> reads in full. The list handed over is read-only.
+    /// </summary>
+    [Parameter] public EventCallback<IReadOnlyList<TItem>> OnViewChange { get; set; }
+
+    // --------------------------------------------------------------- Paging
+    /// <summary>Splits the rows into pages and renders the pager. Ignored while grouping, in tree mode and with
+    /// <see cref="OnLoadMore"/>, which show every row they hold.</summary>
+    [Parameter] public bool Pageable { get; set; }
+
+    /// <summary>Where the pager renders: below the rows (the default), above them, or both.</summary>
+    [Parameter] public BitPlacement PagerPlacement { get; set; } = BitPlacement.Bottom;
+
+    /// <summary>The number of rows per page. Default: 20.</summary>
+    [Parameter] public int PageSize { get; set; } = 20;
+
+    /// <summary>The page sizes the pager's dropdown offers; the <see cref="PageSize"/> in effect is added when it is not among them.</summary>
+    [Parameter] public int[] PageSizeOptions { get; set; } = { 10, 20, 50, 100 };
+
+    /// <summary>Lets the columns be reordered: drag a header (mouse, touch or pen), press Ctrl+Left/Right on anything
+    /// focused in it, or use the move buttons of the column chooser (<see cref="ShowColumnChooser"/>).</summary>
+    [Parameter] public bool Reorderable { get; set; }
+
+    /// <summary>Lets the columns be resized: drag the edge of a header, double-click it to fit the content, or focus it
+    /// - it is a separator - and use Left/Right (Shift for bigger steps), Home/End for MinWidth/MaxWidth and Enter to fit.</summary>
+    [Parameter] public bool Resizable { get; set; }
+
+    // ----------------------------------------------------- Row appearance
+    /// <summary>
+    /// Optional per-row CSS class selector, appended to the row's own classes - the conditional
+    /// row styling every professional grid offers (AG Grid's <c>rowClassRules</c>, MUI X's
+    /// <c>getRowClassName</c>). Return <c>null</c> for no extra class.
+    /// </summary>
+    [Parameter] public Func<TItem, string?>? RowClass { get; set; }
+
+    /// <summary>The minimum height of a row in pixels - with <see cref="Virtualize"/>, the exact height of every row. Default: 36.</summary>
+    [Parameter] public float RowHeight { get; set; } = 36f;
+
+    /// <summary>
+    /// Optional per-row height selector (in pixels). Mirrors react-data-grid's functional
+    /// <c>rowHeight</c>. Ignored while <see cref="Virtualize"/> is enabled, which requires a
+    /// uniform <see cref="RowHeight"/>.
+    /// </summary>
+    [Parameter] public Func<TItem, float>? RowHeightSelector { get; set; }
+
+    /// <summary>
+    /// Enables drag-and-drop row reordering using native HTML drag-and-drop (no JS interop).
+    /// Provide <see cref="OnRowReorder"/> to persist the new order.
+    /// </summary>
+    [Parameter] public bool RowReorderable { get; set; }
+
+    /// <summary>Optional per-row inline style selector, appended to the row's layout style.
+    /// Return <c>null</c> for no extra style.</summary>
+    [Parameter] public Func<TItem, string?>? RowStyle { get; set; }
+
+    /// <summary>
+    /// How long (in milliseconds) the search box waits after the last keystroke before applying the
+    /// term, so a grid searches as the user types without re-querying on every character. Default:
+    /// 300. Set <c>0</c> to apply each keystroke immediately - sensible for a small in-memory grid,
+    /// but a busy one against <see cref="OnRead"/> or an <see cref="IQueryable{T}"/> provider issues
+    /// one request per character. Mirrors MUI X's <c>debounceMs</c> on its quick filter.
+    /// </summary>
+    [Parameter] public int SearchDebounce { get; set; } = 300;
+
+    /// <summary>The quick-search term, as a two-way bindable value. Setting it applies the search
+    /// exactly as typing into the search box would; the search box itself is only rendered when
+    /// <see cref="ShowSearchBox"/> is set, so this can also drive an external search field.</summary>
+    [Parameter] public string? SearchText { get; set; }
+
+    /// <summary>Raised whenever the quick-search term changes.</summary>
+    [Parameter] public EventCallback<string?> SearchTextChanged { get; set; }
+
+    /// <summary>The selected rows, as a two-way bindable list. Tracked by <see cref="KeyField"/>, so a selection
+    /// survives a refresh that hands the grid new instances of the same rows.</summary>
+    [Parameter] public IReadOnlyList<TItem>? SelectedItems { get; set; }
+
+    /// <summary>Raised with the new selection whenever it changes.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<TItem>> SelectedItemsChanged { get; set; }
+
+    // ------------------------------------------------------------- Selection
+    /// <summary>How rows are selected: not at all, by a row click (Single; a click on a control in a cell selects
+    /// nothing, see <see cref="OnRowClick"/>), or by a checkbox column with a select-all box (Multiple). Single makes the cells keyboard-navigable (<see cref="CellNavigation"/>), so Space can select the
+    /// focused row.</summary>
+    [Parameter] public BitSelectionMode SelectionMode { get; set; } = BitSelectionMode.None;
+
+    /// <summary>
+    /// Gives every data cell a native tooltip carrying its full text, so a value the column is too
+    /// narrow to show stays readable on hover. Overridable per column with
+    /// <c>BitDataGridColumn.ShowTooltip</c>; only cells rendering the column's own value get one
+    /// (a <c>Template</c> owns its markup, and its tooltip with it).
+    /// </summary>
+    [Parameter] public bool ShowCellTooltips { get; set; }
+
+    /// <summary>Renders the toolbar button that opens the column chooser, which shows, hides and - with Reorderable -
+    /// moves the columns.</summary>
+    [Parameter] public bool ShowColumnChooser { get; set; }
+
+    /// <summary>Renders the toolbar button that exports every matching row to CSV.</summary>
+    [Parameter] public bool ShowCsvExport { get; set; }
+
+    // -------------------------------------------------------- Master detail
+    /// <summary>
+    /// Renders the expand/collapse toggle column on the inline-start edge of every row while a
+    /// <see cref="DetailTemplate"/> is set. Default: <c>true</c>. Turn it off to drive the detail
+    /// rows purely from the row itself (<see cref="ExpandDetailOnRowClick"/>) or from code
+    /// (<see cref="ToggleDetailAsync"/> and friends); the detail rows still render, only the toggle
+    /// column disappears.
+    /// </summary>
+    [Parameter] public bool ShowDetailToggle { get; set; } = true;
+
+    /// <summary>Renders an Excel (.xlsx) export button in the toolbar. The export is generated
+    /// in-process with no external dependency; in server mode it covers all matching rows.</summary>
+    [Parameter] public bool ShowExcelExport { get; set; }
+
+    /// <summary>Renders the footer row with the columns' aggregates (see <c>BitDataGridColumn.Aggregate</c>).</summary>
+    [Parameter] public bool ShowFooter { get; set; }
+
+    /// <summary>Renders the header rows (column titles, header groups and the filter row). Default: true.</summary>
+    [Parameter] public bool ShowHeader { get; set; } = true;
+
+    /// <summary>
+    /// Renders a narrow leading column numbering the rows, the line-number gutter every desktop grid
+    /// offers (AG Grid's row numbers, Syncfusion's row-index column). The number is the row's position
+    /// in the whole dataset, so it keeps counting across pages, scrolled virtual windows and
+    /// infinite-scroll batches rather than restarting at each page. It is chrome, not data: exports and
+    /// clipboard copies never carry it.
+    /// </summary>
+    [Parameter] public bool ShowRowNumbers { get; set; }
 
     /// <summary>
     /// Renders a quick-search box in the toolbar that filters rows across <b>every</b> searchable
@@ -55,305 +538,45 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     [Parameter] public bool ShowSearchBox { get; set; }
 
-    /// <summary>The quick-search term, as a two-way bindable value. Setting it applies the search
-    /// exactly as typing into the search box would; the search box itself is only rendered when
-    /// <see cref="ShowSearchBox"/> is set, so this can also drive an external search field.</summary>
-    [Parameter] public string? SearchText { get; set; }
-
-    /// <summary>Raised whenever the quick-search term changes.</summary>
-    [Parameter] public EventCallback<string?> SearchTextChanged { get; set; }
-
-    /// <summary>
-    /// How long (in milliseconds) the search box waits after the last keystroke before applying the
-    /// term, so a grid searches as the user types without re-querying on every character. Default:
-    /// 300. Set <c>0</c> to apply each keystroke immediately - sensible for a small in-memory grid,
-    /// but a busy one against <see cref="OnRead"/> or an <see cref="IQueryable{T}"/> provider issues
-    /// one request per character. Mirrors MUI X's <c>debounceMs</c> on its quick filter.
-    /// </summary>
-    [Parameter] public int SearchDebounce { get; set; } = 300;
-
-    /// <summary>Column definitions and other declarative children.</summary>
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-
-    /// <summary>Alias of <see cref="ChildContent"/>, letting column definitions read declaratively as
-    /// <c>&lt;Columns&gt;...&lt;/Columns&gt;</c>. Both fragments are rendered when both are set.</summary>
-    [Parameter] public RenderFragment? Columns { get; set; }
-
-    /// <summary>
-    /// Replaces the grid body with a loading row (<see cref="LoadingTemplate"/>, or a spinner and the
-    /// localized loading text) while data is being fetched, and marks the grid <c>aria-busy</c>. The
-    /// rows are hidden for as long as it is set rather than dimmed behind an overlay.
-    /// </summary>
-    [Parameter] public bool Loading { get; set; }
-
-    /// <summary>Optional key selector used for selection/edit identity. Defaults to reference equality.</summary>
-    [Parameter] public Func<TItem, object>? KeyField { get; set; }
-
-    /// <summary>
-    /// Optional child selector that turns the grid into a hierarchical <b>tree grid</b>.
-    /// Return the direct children of an item, or <c>null</c>/empty for a leaf. When set,
-    /// the bound <see cref="Items"/> are treated as the root nodes and rows render with
-    /// expand/collapse toggles and indentation. Mirrors react-data-grid's Tree View.
-    /// </summary>
-    [Parameter] public Func<TItem, IEnumerable<TItem>?>? ChildrenSelector { get; set; }
-
-    /// <summary>When tree mode is active, controls whether nodes start expanded. Default: collapsed.
-    /// Ignored in lazy mode (<see cref="ChildrenProvider"/>), where children aren't known up front.</summary>
-    [Parameter] public bool TreeInitiallyExpanded { get; set; }
-
-    /// <summary>
-    /// Async children provider for a <b>lazily-loaded</b> tree grid: children are fetched (e.g. from a
-    /// backend) the first time a node is expanded and cached for later toggles. Pair it with
-    /// <see cref="HasChildrenSelector"/> so unloaded nodes know whether to render an expand toggle.
-    /// Mutually exclusive with <see cref="ChildrenSelector"/>.
-    /// </summary>
-    [Parameter] public Func<TItem, Task<IEnumerable<TItem>?>>? ChildrenProvider { get; set; }
-
-    /// <summary>
-    /// Tells whether a node can have children before they are loaded, so the expand toggle renders on
-    /// unloaded lazy nodes. Only used with <see cref="ChildrenProvider"/>; when omitted, a node shows
-    /// a toggle only after its children have been loaded (i.e. never for the initial render), so
-    /// providing it is strongly recommended.
-    /// </summary>
-    [Parameter] public Func<TItem, bool>? HasChildrenSelector { get; set; }
-
-    // ------------------------------------------------------------ Appearance
-    /// <summary>Height of the scroll viewport, e.g. "480px". Required for virtualization.</summary>
-    [Parameter] public string? Height { get; set; }
-
-    /// <summary>Custom CSS classes for the different parts of the grid.</summary>
-    [Parameter, ResetClassBuilder] public BitDataGridClassStyles? Classes { get; set; }
-
-    /// <summary>Custom CSS styles for the different parts of the grid.</summary>
-    [Parameter, ResetStyleBuilder] public BitDataGridClassStyles? Styles { get; set; }
-
-    /// <summary>Shades every other row. Default: true.</summary>
-    [Parameter, ResetClassBuilder] public bool Striped { get; set; } = true;
-
-    /// <summary>Highlights the row under the pointer. Default: true.</summary>
-    [Parameter, ResetClassBuilder] public bool Hoverable { get; set; } = true;
-
-    /// <summary>Draws the outer border and the lines between columns; the lines between rows are always drawn. Default: true.</summary>
-    [Parameter, ResetClassBuilder] public bool Bordered { get; set; } = true;
-
-    /// <summary>Renders the header rows (column titles, header groups and the filter row). Default: true.</summary>
-    [Parameter] public bool ShowHeader { get; set; } = true;
-
-    /// <summary>
-    /// The id of the element - a visible heading, say - that names the grid, in place of <see cref="BitComponentBase.AriaLabel"/>.
-    /// It lands on the element that carries the grid role, where a name is read, rather than on the root.
-    /// </summary>
-    [Parameter] public string? AriaLabelledBy { get; set; }
-
-    /// <summary>The id of the element that describes the grid - a caption, or how its keyboard works - read after its name.</summary>
-    [Parameter] public string? AriaDescribedBy { get; set; }
-
-    /// <summary>
-    /// Renders a narrow leading column numbering the rows, the line-number gutter every desktop grid
-    /// offers (AG Grid's row numbers, Syncfusion's row-index column). The number is the row's position
-    /// in the whole dataset, so it keeps counting across pages, scrolled virtual windows and
-    /// infinite-scroll batches rather than restarting at each page. It is chrome, not data: exports and
-    /// clipboard copies never carry it.
-    /// </summary>
-    [Parameter] public bool ShowRowNumbers { get; set; }
-
-    /// <summary>
-    /// Gives every data cell a native tooltip carrying its full text, so a value the column is too
-    /// narrow to show stays readable on hover. Overridable per column with
-    /// <c>BitDataGridColumn.ShowTooltip</c>; only cells rendering the column's own value get one
-    /// (a <c>Template</c> owns its markup, and its tooltip with it).
-    /// </summary>
-    [Parameter] public bool ShowCellTooltips { get; set; }
-
-    /// <summary>
-    /// Lets long cell values wrap onto several lines instead of being clipped to one, with each row
-    /// growing to fit its tallest cell - the "auto wrap / auto row height" every professional grid
-    /// offers (AG Grid's <c>wrapText</c> + <c>autoHeight</c>, Syncfusion's AutoWrap). Column headers
-    /// wrap too, so a long title no longer ellipsises. Overridable per column with
-    /// <c>BitDataGridColumn.WrapText</c>. Not compatible with <see cref="Virtualize"/>, which requires
-    /// every row to be exactly <see cref="RowHeight"/> tall.
-    /// </summary>
-    [Parameter] public bool WrapCellText { get; set; }
-
-    /// <summary>Renders the footer row with the columns' aggregates (see <c>BitDataGridColumn.Aggregate</c>).</summary>
-    [Parameter] public bool ShowFooter { get; set; }
-
-    /// <summary>
-    /// The params object a <see cref="BitParams"/> ancestor shares with every BitDataGrid below it, whose values apply
-    /// wherever the grid does not set the parameter itself.
-    /// </summary>
-    [CascadingParameter(Name = BitDataGridParams.ParamName)]
-    public BitDataGridParams? CascadingParameters { get; set; }
-
-    // -------------------------------------------------------- Feature toggles
-    /// <summary>Lets a header click sort by its column. Overridable per column. Default: true.</summary>
-    [Parameter] public bool Sortable { get; set; } = true;
-
-    /// <summary>Lets Ctrl/Cmd or Shift+click add a column to the sort instead of replacing it. Default: true.</summary>
-    [Parameter] public bool MultiSort { get; set; } = true;
-
-    /// <summary>
-    /// Whether clicking a sorted header a third time returns the column to its unsorted state.
-    /// Default: <c>true</c> (ascending → descending → unsorted). Set <c>false</c> to cycle between
-    /// ascending and descending only, which is what a grid whose rows are meaningless in their source
-    /// order wants - the equivalent of dropping <c>null</c> from AG Grid's <c>sortingOrder</c>.
-    /// Overridable per column with <c>BitDataGridColumn.AllowUnsorted</c>.
-    /// </summary>
-    [Parameter] public bool AllowUnsorted { get; set; } = true;
-
-    /// <summary>Renders the filter row under the headers, with an editor that follows each column's data type.
-    /// Overridable per column.</summary>
-    [Parameter] public bool Filterable { get; set; }
-
-    /// <summary>
-    /// Shows a compact operator dropdown next to each text/number/date filter editor so users can pick
-    /// the comparison (contains/starts with/=/≠/&gt;/≥/&lt;/≤ …) instead of the fixed default
-    /// (Contains for text, Equals otherwise). Overridable per column.
-    /// </summary>
-    [Parameter] public bool FilterOperators { get; set; }
-
-    /// <summary>
-    /// How long (in milliseconds) a text or number filter box waits after the last keystroke before it
-    /// applies, so the grid filters as the user types. Default: 300. <c>0</c> applies each keystroke;
-    /// a negative value applies only on Enter or when the box loses focus. Date, boolean and enum
-    /// editors apply on every change regardless.
-    /// </summary>
-    [Parameter] public int FilterDebounce { get; set; } = 300;
-    /// <summary>Lets the columns be resized: drag the edge of a header, double-click it to fit the content, or focus it
-    /// - it is a separator - and use Left/Right (Shift for bigger steps), Home/End for MinWidth/MaxWidth and Enter to fit.</summary>
-    [Parameter] public bool Resizable { get; set; }
-
-    /// <summary>Lets the columns be reordered: drag a header (mouse, touch or pen), press Ctrl+Left/Right on anything
-    /// focused in it, or use the move buttons of the column chooser (<see cref="ShowColumnChooser"/>).</summary>
-    [Parameter] public bool Reorderable { get; set; }
-
-    /// <summary>Adds a group-by toggle to the headers; grouping by several columns nests the groups. Client-side data
-    /// only. Overridable per column.</summary>
-    [Parameter] public bool Groupable { get; set; }
-
-    /// <summary>
-    /// Groups start collapsed instead of expanded, so a grouped grid opens as a compact list of
-    /// group headers the user drills into. Flipped at runtime by
-    /// <see cref="ExpandAllGroupsAsync"/>/<see cref="CollapseAllGroupsAsync"/>.
-    /// </summary>
-    [Parameter] public bool GroupsInitiallyCollapsed { get; set; }
-
     /// <summary>Renders the toolbar, which hosts the Clear filters button while a filter is on. The other toolbar
     /// features (search, export, the column chooser, Add, ToolbarTemplate) show it on their own, and a bar with nothing
     /// in it takes no room.</summary>
     [Parameter] public bool ShowToolbar { get; set; }
 
-    /// <summary>Renders the toolbar button that opens the column chooser, which shows, hides and - with Reorderable -
-    /// moves the columns.</summary>
-    [Parameter] public bool ShowColumnChooser { get; set; }
+    // -------------------------------------------------------- Feature toggles
+    /// <summary>Lets a header click sort by its column. Overridable per column. Default: true.</summary>
+    [Parameter] public bool Sortable { get; set; } = true;
 
-    /// <summary>Renders the toolbar button that exports every matching row to CSV.</summary>
-    [Parameter] public bool ShowCsvExport { get; set; }
+    // ---------------------------------------------------------- Localization
+    /// <summary>All user-visible strings rendered by the grid. Assign a customized
+    /// <see cref="BitDataGridStrings"/> to localize the UI; defaults to English.</summary>
+    [Parameter] public BitDataGridStrings Strings { get; set; } = new();
 
-    /// <summary>Renders an Excel (.xlsx) export button in the toolbar. The export is generated
-    /// in-process with no external dependency; in server mode it covers all matching rows.</summary>
-    [Parameter] public bool ShowExcelExport { get; set; }
+    /// <summary>Shades every other row. Default: true.</summary>
+    [Parameter, ResetClassBuilder] public bool Striped { get; set; } = true;
 
-    /// <summary>
-    /// Base name (without extension) of the downloaded export files, so a grid can name its own
-    /// downloads instead of the generic default. <c>"orders"</c> produces <c>orders.csv</c> and
-    /// <c>orders.xlsx</c>. Defaults to <c>"export"</c>.
-    /// </summary>
-    [Parameter] public string? ExportFileName { get; set; }
+    /// <summary>Custom CSS styles for the different parts of the grid.</summary>
+    [Parameter, ResetStyleBuilder] public BitDataGridClassStyles? Styles { get; set; }
 
-    /// <summary>When true, Excel exports (the toolbar button as well as
-    /// <see cref="ToExcelAsync"/>/<see cref="ExportExcelAsync"/>) also carry the grid's current
-    /// visual theme: the rendered header/row colors, striped alternating rows, border color and
-    /// bold/italic fonts are sampled from the live DOM (so the active theme - including dark mode -
-    /// is what lands in the workbook) and baked into the file's style sheet. Falls back to the
-    /// plain bold-header styling when JS is unavailable (prerendering, disconnected circuit).</summary>
-    [Parameter] public bool ExcelExportStyled { get; set; }
+    /// <summary>Renders the toolbar's buttons - Add row, Clear filters, the CSV and Excel exports and Columns - as icons
+    /// alone, for a compact toolbar. Each button's text (<see cref="Strings"/>) stays its accessible name and is shown in a
+    /// tooltip on hover, on keyboard focus and on a touch. A button given no icon of its own draws a built-in one, from a
+    /// font the package ships: Add, ClearFilter, TextDocument, ExcelDocument and ColumnOptions.</summary>
+    /// <remarks>Each button takes its icon from a pair of parameters - <c>XIcon</c> for an external icon library (a
+    /// ligature set like Material Icons included), <c>XIconName</c> for the Fluent UI icon set of the
+    /// <c>Bit.BlazorUI.Icons</c> nuget package - shown beside the text, or in place of it in this mode. A name is drawn by
+    /// that package's stylesheet, so the app links it, and is written as a literal (a <c>BitIconName</c> constant) for a
+    /// trimmed publish to keep its glyph; a button left without either keeps its built-in glyph, which needs
+    /// neither.</remarks>
+    [Parameter] public bool ToolbarIconOnly { get; set; }
 
-    /// <summary>
-    /// Enables keyboard cell navigation. Cells become focusable via a roving tabindex and
-    /// respond to arrow keys, <kbd>Home</kbd>/<kbd>End</kbd>, <kbd>PageUp</kbd>/<kbd>PageDown</kbd>
-    /// (and <kbd>Ctrl</kbd> variants). <kbd>Enter</kbd>/<kbd>F2</kbd> begins editing an editable
-    /// cell and <kbd>Esc</kbd> cancels. Mirrors react-data-grid's Cell Navigation. No JavaScript
-    /// is used - focus is driven by Blazor's built-in <c>FocusAsync</c>. Always on for an editable grid
-    /// whose <see cref="EditMode"/> is <see cref="BitDataGridEditMode.Cell"/>, and for Single <see cref="SelectionMode"/>.
-    /// </summary>
-    [Parameter] public bool CellNavigation { get; set; }
+    /// <summary>Custom content at the start of the toolbar, before the built-in controls.</summary>
+    [Parameter] public RenderFragment? ToolbarTemplate { get; set; }
 
-    /// <summary>
-    /// Enables copying the grid's data to the system clipboard with <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>C</kbd>
-    /// while a cell is focused (requires <see cref="CellNavigation"/>), and through
-    /// <see cref="CopyToClipboardAsync(TItem)"/> from code. The selected rows are copied when there is a
-    /// selection, otherwise the focused row; the payload is tab-separated text with a header line, so
-    /// it pastes straight into Excel or Google Sheets as columns. Mirrors AG Grid's and
-    /// react-data-grid's clipboard copy.
-    /// </summary>
-    [Parameter] public bool ClipboardCopy { get; set; }
-
-    /// <summary>
-    /// Enables drag-and-drop row reordering using native HTML drag-and-drop (no JS interop).
-    /// Provide <see cref="OnRowReorder"/> to persist the new order.
-    /// </summary>
-    [Parameter] public bool RowReorderable { get; set; }
-
-    /// <summary>
-    /// Raised when a row is dropped onto another row during reordering. The grid reorders the
-    /// bound <see cref="Items"/> list in place when it is a mutable <see cref="IList{T}"/>;
-    /// use this callback to persist or override the change.
-    /// </summary>
-    [Parameter] public EventCallback<BitDataGridRowReorderEventArgs<TItem>> OnRowReorder { get; set; }
-
-    // ------------------------------------------------------------- Selection
-    /// <summary>How rows are selected: not at all, by a row click (Single), or by a checkbox column with a select-all
-    /// box (Multiple). Single makes the cells keyboard-navigable (<see cref="CellNavigation"/>), so Space can select the
-    /// focused row.</summary>
-    [Parameter] public BitSelectionMode SelectionMode { get; set; } = BitSelectionMode.None;
-
-    /// <summary>The selected rows, as a two-way bindable list. Tracked by <see cref="KeyField"/>, so a selection
-    /// survives a refresh that hands the grid new instances of the same rows.</summary>
-    [Parameter] public IReadOnlyList<TItem>? SelectedItems { get; set; }
-
-    /// <summary>Raised with the new selection whenever it changes.</summary>
-    [Parameter] public EventCallback<IReadOnlyList<TItem>> SelectedItemsChanged { get; set; }
-
-    /// <summary>Raised when a row is clicked.</summary>
-    [Parameter] public EventCallback<TItem> OnRowClick { get; set; }
-
-    /// <summary>
-    /// Raised when a row is double-clicked - the row-level counterpart of
-    /// <see cref="OnCellDoubleClick"/>, and the usual hook for "open this record" or for starting an
-    /// inline edit with <see cref="BeginEdit"/>.
-    /// </summary>
-    [Parameter] public EventCallback<TItem> OnRowDoubleClick { get; set; }
-
-    /// <summary>Raised when a data cell is clicked.</summary>
-    [Parameter] public EventCallback<BitDataGridCellEventArgs<TItem>> OnCellClick { get; set; }
-
-    /// <summary>Raised when a data cell is double-clicked.</summary>
-    [Parameter] public EventCallback<BitDataGridCellEventArgs<TItem>> OnCellDoubleClick { get; set; }
-
-    /// <summary>Raised when a data cell is right-clicked. Useful for custom context menus.</summary>
-    [Parameter] public EventCallback<BitDataGridCellEventArgs<TItem>> OnCellContextMenu { get; set; }
-
-    /// <summary>
-    /// Optional predicate that returns <c>true</c> when a given row may not be selected.
-    /// Mirrors react-data-grid's <c>isRowSelectionDisabled</c>; such rows are skipped by
-    /// select-all and render a disabled checkbox.
-    /// </summary>
-    [Parameter] public Func<TItem, bool>? IsRowSelectionDisabled { get; set; }
-
-    // --------------------------------------------------------------- Paging
-    /// <summary>Splits the rows into pages and renders the pager. Ignored while grouping, in tree mode and with
-    /// <see cref="OnLoadMore"/>, which show every row they hold.</summary>
-    [Parameter] public bool Pageable { get; set; }
-
-    /// <summary>The number of rows per page. Default: 20.</summary>
-    [Parameter] public int PageSize { get; set; } = 20;
-
-    /// <summary>The page sizes the pager's dropdown offers; the <see cref="PageSize"/> in effect is added when it is not among them.</summary>
-    [Parameter] public int[] PageSizeOptions { get; set; } = { 10, 20, 50, 100 };
-
-    /// <summary>Where the pager renders: below the rows (the default), above them, or both.</summary>
-    [Parameter] public BitPlacement PagerPlacement { get; set; } = BitPlacement.Bottom;
+    /// <summary>When tree mode is active, controls whether nodes start expanded. Default: collapsed.
+    /// Ignored in lazy mode (<see cref="ChildrenProvider"/> or <see cref="OnLoadChildren"/>), where children aren't
+    /// known up front.</summary>
+    [Parameter] public bool TreeInitiallyExpanded { get; set; }
 
     // --------------------------------------------------------- Virtualization
     /// <summary>
@@ -361,7 +584,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// uniform <see cref="RowHeight"/>. In client mode the current view is virtualized in memory; in
     /// server mode (<see cref="OnRead"/>) with paging disabled, row windows are fetched on demand
     /// through <see cref="OnRead"/> as the user scrolls, so arbitrarily large remote datasets can be
-    /// browsed without a pager.
+    /// browsed without a pager. A grouped view is virtualized as well: its group rows are rows like the others,
+    /// <see cref="RowHeight"/> tall, with their title, count and aggregates kept on one line.
     /// <para>
     /// Because the scroll math assumes every row is exactly <see cref="RowHeight"/> tall, anything that
     /// makes a row taller breaks it: <see cref="RowHeightSelector"/> and <see cref="WrapCellText"/> are
@@ -370,9 +594,6 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </para>
     /// </summary>
     [Parameter] public bool Virtualize { get; set; }
-
-    /// <summary>The minimum height of a row in pixels - with <see cref="Virtualize"/>, the exact height of every row. Default: 36.</summary>
-    [Parameter] public float RowHeight { get; set; } = 36f;
 
     /// <summary>
     /// Renders only the columns in (and near) the horizontal viewport, replacing scrolled-out runs
@@ -385,127 +606,14 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public bool VirtualizeColumns { get; set; }
 
     /// <summary>
-    /// Optional per-row height selector (in pixels). Mirrors react-data-grid's functional
-    /// <c>rowHeight</c>. Ignored while <see cref="Virtualize"/> is enabled, which requires a
-    /// uniform <see cref="RowHeight"/>.
+    /// Lets long cell values wrap onto several lines instead of being clipped to one, with each row
+    /// growing to fit its tallest cell - the "auto wrap / auto row height" every professional grid
+    /// offers (AG Grid's <c>wrapText</c> + <c>autoHeight</c>, Syncfusion's AutoWrap). Column headers
+    /// wrap too, so a long title no longer ellipsises. Overridable per column with
+    /// <c>BitDataGridColumn.WrapText</c>. Not compatible with <see cref="Virtualize"/>, which requires
+    /// every row to be exactly <see cref="RowHeight"/> tall.
     /// </summary>
-    [Parameter] public Func<TItem, float>? RowHeightSelector { get; set; }
-
-    // -------------------------------------------------------------- Editing
-    /// <summary>Lets the rows be edited inline, in editors that follow each column's data type, and adds the command
-    /// column. Edits are buffered and written to the row only once saved. Overridable per column.</summary>
-    [Parameter] public bool Editable { get; set; }
-
-    /// <summary>
-    /// How much of a row an inline edit opens: the whole row with Save/Cancel (<see cref="BitDataGridEditMode.Row"/>,
-    /// the default), or one cell at a time, spreadsheet-style (<see cref="BitDataGridEditMode.Cell"/>) - opened by
-    /// Enter, F2 or a double-click and committed by Enter, by Tab (which opens the next editable cell) or by moving
-    /// the focus out of it, each commit raising
-    /// <see cref="OnRowSave"/>. Cell mode makes the cells keyboard-navigable (<see cref="CellNavigation"/>).
-    /// </summary>
-    [Parameter] public BitDataGridEditMode EditMode { get; set; }
-    /// <summary>Builds the blank row that the toolbar's Add button (and <see cref="AddNewRowAsync"/>) opens for editing.</summary>
-    [Parameter] public Func<TItem>? NewItemFactory { get; set; }
-
-    /// <summary>Raised with the row once an edit is saved and its values are written to it.</summary>
-    [Parameter] public EventCallback<TItem> OnRowSave { get; set; }
-
-    /// <summary>Raised with the row once an edit is cancelled and its values are restored.</summary>
-    [Parameter] public EventCallback<TItem> OnRowCancel { get; set; }
-
-    /// <summary>Raised with the row that its Delete button (or the Delete key) removes; take it out of the data here.</summary>
-    [Parameter] public EventCallback<TItem> OnRowDelete { get; set; }
-
-    /// <summary>Raised with the blank row <see cref="NewItemFactory"/> built, as it opens for editing.</summary>
-    [Parameter] public EventCallback<TItem> OnRowCreate { get; set; }
-
-    // ------------------------------------------------------------ Templates
-    /// <summary>Custom content shown in place of the rows when there are none.</summary>
-    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
-
-    /// <summary>Custom content rendered in place of the built-in spinner while <see cref="Loading"/>
-    /// is true.</summary>
-    [Parameter] public RenderFragment? LoadingTemplate { get; set; }
-
-    /// <summary>Custom content at the start of the toolbar, before the built-in controls.</summary>
-    [Parameter] public RenderFragment? ToolbarTemplate { get; set; }
-
-    /// <summary>Content rendered under a row while it is expanded - a form, a chart, a nested grid - with a toggle
-    /// column to open it (see <see cref="ShowDetailToggle"/>).</summary>
-    [Parameter] public RenderFragment<TItem>? DetailTemplate { get; set; }
-
-    // ----------------------------------------------------- Row appearance
-    /// <summary>
-    /// Optional per-row CSS class selector, appended to the row's own classes - the conditional
-    /// row styling every professional grid offers (AG Grid's <c>rowClassRules</c>, MUI X's
-    /// <c>getRowClassName</c>). Return <c>null</c> for no extra class.
-    /// </summary>
-    [Parameter] public Func<TItem, string?>? RowClass { get; set; }
-
-    /// <summary>Optional per-row inline style selector, appended to the row's layout style.
-    /// Return <c>null</c> for no extra style.</summary>
-    [Parameter] public Func<TItem, string?>? RowStyle { get; set; }
-
-    // --------------------------------------------------------- View events
-    /// <summary>Raised with the new sort descriptors whenever the sorting changes (by header click or
-    /// through the programmatic API). Useful for persisting the view alongside <see cref="GetState"/>.</summary>
-    [Parameter] public EventCallback<IReadOnlyList<BitDataGridSortDescriptor>> OnSortChange { get; set; }
-
-    /// <summary>Raised with the new filter descriptors whenever the filtering changes.</summary>
-    [Parameter] public EventCallback<IReadOnlyList<BitDataGridFilterDescriptor>> OnFilterChange { get; set; }
-
-    /// <summary>Raised with the new group descriptors whenever the grouping changes.</summary>
-    [Parameter] public EventCallback<IReadOnlyList<BitDataGridGroupDescriptor>> OnGroupChange { get; set; }
-
-    /// <summary>Raised with the new 1-based page number whenever the page or the page size changes.</summary>
-    [Parameter] public EventCallback<int> OnPageChange { get; set; }
-
-    /// <summary>
-    /// Raised with a fresh <see cref="GetState"/> snapshot once the grid has re-rendered after anything that snapshot
-    /// captures changed - the sorting, filters, quick search, grouping and which groups are open, the page and page
-    /// size, and the columns' order, widths and visibility - whether by the user or through the programmatic API.
-    /// It is the one hook a persisted view needs (Radzen's <c>SettingsChanged</c>, Telerik's <c>OnStateChanged</c>,
-    /// MUI X's <c>onStateChange</c>): save the snapshot here and hand it back to <see cref="ApplyStateAsync"/> later.
-    /// <see cref="ApplyStateAsync"/> itself does not raise it.
-    /// </summary>
-    [Parameter] public EventCallback<BitDataGridState> OnStateChange { get; set; }
-
-    // -------------------------------------------------------- Master detail
-    /// <summary>
-    /// Renders the expand/collapse toggle column on the inline-start edge of every row while a
-    /// <see cref="DetailTemplate"/> is set. Default: <c>true</c>. Turn it off to drive the detail
-    /// rows purely from the row itself (<see cref="ExpandDetailOnRowClick"/>) or from code
-    /// (<see cref="ToggleDetailAsync"/> and friends); the detail rows still render, only the toggle
-    /// column disappears.
-    /// </summary>
-    [Parameter] public bool ShowDetailToggle { get; set; } = true;
-
-    /// <summary>
-    /// Expands (and collapses) a row's detail content when the row itself is clicked, so the toggle
-    /// button is no longer the only way in. Combines with <see cref="SelectionMode"/>: a click both
-    /// selects the row and toggles its detail. Clicks inside the reorder/select/command cells are
-    /// excluded, since those cells own their own interaction.
-    /// </summary>
-    [Parameter] public bool ExpandDetailOnRowClick { get; set; }
-
-    /// <summary>
-    /// Rows whose detail content is expanded, as a two-way bindable list. Binding it takes control of
-    /// the expanded state (the grid then only reports changes back through it), which is what lets a
-    /// parent expand or collapse details declaratively. Leave it unset to let the grid keep the state
-    /// itself and use <see cref="ExpandDetailAsync"/>/<see cref="CollapseDetailAsync"/> instead.
-    /// </summary>
-    [Parameter] public IReadOnlyList<TItem>? ExpandedDetailItems { get; set; }
-
-    /// <summary>Raised with the new set of expanded rows whenever a detail row is expanded or collapsed.</summary>
-    [Parameter] public EventCallback<IReadOnlyList<TItem>> ExpandedDetailItemsChanged { get; set; }
-
-    /// <summary>Raised when a single row's detail content is expanded or collapsed.</summary>
-    [Parameter] public EventCallback<BitDataGridDetailEventArgs<TItem>> OnDetailToggle { get; set; }
-
-    // ---------------------------------------------------------- Localization
-    /// <summary>All user-visible strings rendered by the grid. Assign a customized
-    /// <see cref="BitDataGridStrings"/> to localize the UI; defaults to English.</summary>
-    [Parameter] public BitDataGridStrings Strings { get; set; } = new();
+    [Parameter] public bool WrapCellText { get; set; }
 
     // ---------------------------------------------------------------- State
     private readonly List<BitDataGridColumn<TItem>> _columns = new();
@@ -558,9 +666,16 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private readonly Dictionary<object, (int Level, bool HasChildren)> _treeMeta = new();
     private List<TItem>? _treeRows;
     private bool _treeInitialized;
-    // lazy tree mode (ChildrenProvider): children fetched on first expand, cached by node key
+    // lazy tree mode (ChildrenProvider or OnLoadChildren): children fetched on first expand, cached by node key
     private readonly Dictionary<object, IReadOnlyList<TItem>> _loadedChildren = new();
     private readonly HashSet<object> _loadingNodes = new();
+    // Which tree hierarchy the two sets above belong to: moved on whenever a new Items reference clears them, so a
+    // lazy fetch started for the previous hierarchy can tell, once it returns, that its rows are gone.
+    private int _treeGeneration;
+    // Gives every OnLoadChildren fetch of the current hierarchy its token. Cancelled, and dropped for a new one, when
+    // the generation moves on, and cancelled when the grid is disposed; never disposed, for the reason
+    // ResetLoadCancellation gives.
+    private CancellationTokenSource? _treeLoadCts;
 
     // cell navigation
     private TItem? _focusedRow;
@@ -568,7 +683,16 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private bool _focusPending;
 
     private IReadOnlyList<TItem> _view = Array.Empty<TItem>();      // filtered + sorted (full)
+    // The last sort of the client-side view, handed back when a refresh sorts the same rows by the same keys again.
+    private readonly BitDataGridSortCache<TItem> _sortCache = new();
     private IReadOnlyList<TItem> _pageItems = Array.Empty<TItem>(); // current page slice
+    // The rows OnViewChange was last raised with (a read-only copy: the view can be the parent's own list, changed in
+    // place, and the handler gets this very list), and whether a refresh since the last render may have changed them.
+    private IReadOnlyList<TItem>? _lastViewItems;
+    private bool _viewMayHaveChanged;
+    // The row RevealItemAsync scrolls into view once the render it asked for has put it on screen.
+    private TItem? _revealItem;
+    private bool _revealPending;
     private List<BitDataGridGroup<TItem>>? _viewGroups;
     private List<BitDataGridAggregateResult> _footerAggregates = new();
     private int _totalCount;
@@ -633,14 +757,20 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private DotNetObjectReference<BitDataGrid<TItem>>? _gridSelfRef;
     private IJSObjectReference? _pointerReorderHandle;
     private bool _pointerReorderAttached;
-    private bool _nestedSurfaceKeysWatched;
+    private bool _nestedTargetsWatched;
 
     // select-all indeterminate state ("some but not all selected") is a DOM property, not an HTML
     // attribute, so Blazor markup can't express it; it is synced via a small JS call after render.
     private ElementReference _selectAllCheckbox;
 
-    // The column chooser's toggle, which takes the focus back when Escape closes the panel from inside it.
-    private ElementReference _columnChooserButton;
+    // The buttons of the toolbar, built on the first parameters and brought up to date by every later set of them
+    // (UpdateToolbarButtons), so the grid's own renders - a sort, a keystroke of a filter, a page - resolve no icon and
+    // build no class again. The column chooser's toggle also takes the focus back when Escape closes the panel.
+    private ToolbarButton? _addRowButton;
+    private ToolbarButton? _clearFiltersButton;
+    private ToolbarButton? _csvExportButton;
+    private ToolbarButton? _excelExportButton;
+    private ToolbarButton? _columnChooserButton;
     private bool? _lastIndeterminate;
 
     // Maps row key -> absolute 0-based position in the full data view, rebuilt whenever the view
@@ -657,6 +787,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private bool _infiniteHasMore = true;
     private bool _infiniteLoading;
     private ElementReference _infiniteViewport;
+    private ElementReference _infiniteSentinel;
     private DotNetObjectReference<BitDataGrid<TItem>>? _infiniteSelfRef;
     private IJSObjectReference? _infiniteHandle;
     private bool _infiniteObserverAttached;
@@ -671,6 +802,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private BitDataGridReadResult<TItem>? _serverHead;
     private bool _serverHeadLoading;
     private Task? _serverHeadLoad;
+
+    // The load version of the page read of a server grid (LoadServerDataAsync) in flight. It reads only while that is
+    // still the current version: whatever replaced it - a newer read, another data mode - owns the busy state from then.
+    private int _pageReadVersion = -1;
+    // What OnRead threw on the last read, when OnReadError handles it: the error row stands in for the rows until a
+    // read succeeds.
+    private Exception? _readError;
 
     // True while the footer shows aggregates provided by the OnRead result (computed server-side over
     // the whole dataset); local per-page recomputation must not overwrite them.
@@ -767,8 +905,15 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     // Cancels superseded in-flight OnRead/OnLoadMore requests.
     private CancellationTokenSource? _loadCts;
+    // Cancelled when the grid is disposed, for the reads a caller starts (GetViewItemsAsync) that are not superseded by
+    // the grid's own loads.
+    private readonly CancellationTokenSource _disposalCts = new();
     // Monotonic load version; bumped on every (re)load so a superseded response can detect it is stale.
     private int _loadVersion;
+    // Moved on whenever a column registers, changes or goes, which can change the aggregates the footer declares; and
+    // the version AggregatesNeedARead last looked at, so it reads again at most once for each.
+    private int _aggregateColumnsVersion;
+    private int _aggregatesCheckedFor;
 
     internal IReadOnlyList<BitDataGridColumn<TItem>> AllColumns => _columns;
     // Cached: VisibleColumns is read many times per render (per row, per cell, in layout helpers), so
@@ -787,7 +932,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <summary>Items is an <see cref="IQueryable{T}"/>: filters/sorts/paging are translated into
     /// expression trees and executed by the provider (e.g. EF Core → SQL) instead of in memory.</summary>
     internal bool IsQueryableMode => Items is IQueryable<TItem> && !IsTreeMode && !IsServerMode && !IsInfiniteMode;
-    internal bool IsTreeMode => ChildrenSelector is not null || ChildrenProvider is not null;
+    internal bool IsTreeMode => ChildrenSelector is not null || IsLazyTreeMode;
+    private bool IsLazyTreeMode => ChildrenProvider is not null || OnLoadChildren is not null;
     internal bool IsEditing(TItem item) => _editItem is not null && KeyEquals(_editItem, item);
     internal bool IsRowSelected(TItem item) => _selected.Contains(item);
     /// <summary>Total number of rows in the current (filtered) view; the provider-reported total in
@@ -847,6 +993,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _columns.Add(column);
         _columnsById[column.Id] = column;
         InvalidateVisibleColumns();
+        _aggregateColumnsVersion++;
 
         // A column registering itself must not trigger a fresh data fetch in server/infinite modes -
         // doing so once per column re-queries the backend (or resets the infinite list) repeatedly.
@@ -878,6 +1025,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     internal void NotifyColumnChanged()
     {
+        _aggregateColumnsVersion++;
         if (IsServerMode || IsInfiniteMode)
         {
             if (!_serverAggregates)
@@ -912,11 +1060,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             _columnsById.Remove(key);
             InvalidateVisibleColumns();
+            _aggregateColumnsVersion++;
             // The filter editor's UI state is keyed by column id too; drop it with the column so a
             // later column reusing the id doesn't inherit a stale operator/raw text.
             _filterOps.Remove(key);
             _filterRaw.Remove(key);
             CancelFilterDebounce(key);
+            if (ReferenceEquals(_resizePressColumn, column)) _resizePressColumn = null;
             // Drop any sort/filter/group descriptors that referenced the removed column so later
             // refreshes and remote reads no longer carry descriptors for a column that is gone.
             var removedDescriptors = _sorts.RemoveAll(s => s.ColumnId == key)
@@ -979,6 +1129,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (_columnsById.TryGetValue(oldId, out var existing) && ReferenceEquals(existing, column))
             _columnsById.Remove(oldId);
         _columnsById[column.Id] = column;
+        _aggregateColumnsVersion++;
 
         // Descriptors are immutable on ColumnId, so rebuild the affected entries with the new id to
         // preserve the column's active sort/filter/group state across the rename.
@@ -998,7 +1149,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 _groups[i] = new BitDataGridGroupDescriptor { ColumnId = column.Id, Direction = _groups[i].Direction };
         }
 
-        InvokeAsync(RefreshAsync);
+        // A server-sortable template column that lost its ColumnId now goes by a generated id, which no server
+        // orders by: its sort goes rather than travel under that id.
+        if (DropSortWithoutKey(column)) InvokeAsync(RefreshWithoutDroppedSortAsync);
+        else InvokeAsync(RefreshAsync);
     }
 
     // ------------------------------------------------------- Lifecycle
@@ -1009,6 +1163,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         // The razor markup dereferences Strings unconditionally; tolerate an explicit null.
         Strings ??= new BitDataGridStrings();
+
+        UpdateToolbarButtons();
+
+        // Without a handler the rows OnViewChange was last raised with are of no use, and holding them would keep every
+        // row of that view alive; a handler bound (again) is told the view after the render, whatever it last was.
+        if (!OnViewChange.HasDelegate) _lastViewItems = null;
+        else if (_lastViewItems is null) _viewMayHaveChanged = true;
 
         // Server mode (OnRead) and infinite-scrolling mode (OnLoadMore) drive paging, total count and
         // ARIA state in mutually exclusive ways. Allowing both would let RefreshAsync behave like
@@ -1024,21 +1185,21 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // Tree mode flattens the bound Items via ProcessTreeData and never calls the remote data
         // callbacks, so combining it with OnRead/OnLoadMore would let RefreshAsync bypass tree
         // processing and present a flat remote list under a tree UI. Reject the ambiguous config.
-        if ((ChildrenSelector is not null || ChildrenProvider is not null) && (OnRead is not null || OnLoadMore is not null))
+        if (IsTreeMode && (OnRead is not null || OnLoadMore is not null))
         {
             throw new InvalidOperationException(
-                $"{nameof(BitDataGrid<TItem>)} cannot combine tree mode ({nameof(ChildrenSelector)}/{nameof(ChildrenProvider)}) with " +
+                $"{nameof(BitDataGrid<TItem>)} cannot combine tree mode ({nameof(ChildrenSelector)}/{nameof(ChildrenProvider)}/{nameof(OnLoadChildren)}) with " +
                 $"{nameof(OnRead)} (server mode) or {nameof(OnLoadMore)} (infinite-scrolling mode). " +
                 $"Tree data must be provided through {nameof(Items)}.");
         }
 
         // Two children sources would be ambiguous: the synchronous selector and the async lazy
-        // provider resolve children in incompatible ways, so exactly one may drive tree mode.
-        if (ChildrenSelector is not null && ChildrenProvider is not null)
+        // providers resolve children in incompatible ways, so exactly one may drive tree mode.
+        if ((ChildrenSelector is null ? 0 : 1) + (ChildrenProvider is null ? 0 : 1) + (OnLoadChildren is null ? 0 : 1) > 1)
         {
             throw new InvalidOperationException(
-                $"{nameof(BitDataGrid<TItem>)} cannot use both {nameof(ChildrenSelector)} and " +
-                $"{nameof(ChildrenProvider)} at the same time. Provide only one children source.");
+                $"{nameof(BitDataGrid<TItem>)} can use only one of {nameof(ChildrenSelector)}, {nameof(ChildrenProvider)} and " +
+                $"{nameof(OnLoadChildren)} at a time. Provide only one children source.");
         }
 
         // The parent owns the quick-search term while it binds SearchText, so an actual parameter
@@ -1126,9 +1287,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 _treeInitialized = false;
                 _expandedTree.Clear();
                 _treeFilterCollapsed.Clear();
-                // A new hierarchy invalidates lazily-fetched children of the previous one.
+                // A new hierarchy invalidates lazily-fetched children of the previous one, so the fetches still out for
+                // it can stop.
                 _loadedChildren.Clear();
                 _loadingNodes.Clear();
+                _treeGeneration++;
+                _treeLoadCts?.Cancel();
+                _treeLoadCts = null;
             }
 
             // A replaced client-side data source drops rows for good; prune per-row state keyed on the
@@ -1147,7 +1312,11 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     }
 
     /// <summary>Recomputes the data view (filter → sort → group → page).</summary>
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => RefreshAsync(viewRowsKept: false);
+
+    // viewRowsKept: what changed only moves which rows of the view are on screen - another page or page size, a tree
+    // branch opened or closed - so the rows OnViewChange reports, every page's and every branch's, are as they were.
+    private async Task RefreshAsync(bool viewRowsKept)
     {
         if (IsInfiniteMode)
         {
@@ -1200,8 +1369,41 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             // and the removed rows would stay selected/expanded (and strongly referenced). Pruning here
             // covers that path too; tree sources keep their own expand state and are left alone.
             if (!IsTreeMode) await PruneStaleRowStateAsync();
+
+            // Whether the rows did change is worked out once, after the render (see TakeViewChange), however many
+            // refreshes led up to it - a column registering refreshes too.
+            if (!viewRowsKept) _viewMayHaveChanged = true;
         }
         StateHasChanged();
+    }
+
+    // The rows of the view when they differ from the ones OnViewChange was last raised with, or null when they do not,
+    // when nothing handles the event, or when the grid holds only a window of the view. Compared rather than raised on
+    // every refresh: a list source refreshes on every render of the parent, which the callback itself re-renders - and
+    // compared by KeyEquals, so a parent handing over new instances of the same rows does not raise it all over again.
+    private IReadOnlyList<TItem>? TakeViewChange()
+    {
+        if (!OnViewChange.HasDelegate || IsServerMode || IsInfiniteMode)
+        {
+            _lastViewItems = null;
+            return null;
+        }
+
+        var rows = GetSyncExportRows();
+        if (_lastViewItems is not null && SameRows(_lastViewItems, rows)) return null;
+
+        return _lastViewItems = Array.AsReadOnly(rows.ToArray());
+    }
+
+    // Whether two lists hold the same rows in the same order, told apart the way the grid tells rows apart.
+    private bool SameRows(IReadOnlyList<TItem> a, IReadOnlyList<TItem> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            if ((a[i] is null) != (b[i] is null) || (a[i] is not null && !KeyEquals(a[i], b[i]))) return false;
+        }
+        return true;
     }
 
     // ---------------------------------------------- Server-side virtualization
@@ -1236,6 +1438,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 head = h;
             }
         }
+
+        // A failure the grid handles itself takes this Virtualize out of the page (see FailReadAsync), so a request it
+        // made before that - one waiting on the window read ahead of it, say - is not read: Retry reads afresh.
+        if (_readError is not null) return new ItemsProviderResult<TItem>(Array.Empty<TItem>(), _totalCount);
 
         BitDataGridReadResult<TItem>? result;
         if (head is null)
@@ -1282,6 +1488,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             _serverHead = null;
             _serverHeadLoading = false;
+            if (_retryFocusVersion == _focusVersion) _focusPending = true;
+            _retryFocusVersion = -1;
         }
         if (empty != _serverVirtualizeEmpty || footerChanged || standInsDropped)
         {
@@ -1330,6 +1538,14 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             // once it has measured, reads the window again; a failure there is the grid's own and is reported.
             return;
         }
+        catch (Exception exception) when (OnReadError.HasDelegate)
+        {
+            // A read a newer one replaced failing late is no news: the newer one tells how it went.
+            if (version != _loadVersion) return;
+            _serverHeadLoading = false;
+            await FailReadAsync(exception);
+            return;
+        }
         catch
         {
             if (version == _loadVersion) _serverHeadLoading = false;
@@ -1338,12 +1554,14 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (version != _loadVersion) return;
 
         _serverHeadLoading = false;
+        _readError = null;
         _serverHead = result;
         _serverVirtualizeEmpty = result.TotalCount == 0;
         CommitServerWindow(result, 0);
     }
 
-    // Reads a window of a server-virtualized grid for Virtualize; null when a newer window superseded it.
+    // Reads a window of a server-virtualized grid for Virtualize; null when a newer window superseded it, or when the
+    // read failed and the grid handles that itself.
     private async Task<BitDataGridReadResult<TItem>?> ReadServerWindowAsync(int skip, int take, CancellationToken cancellationToken)
     {
         try
@@ -1356,6 +1574,91 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             // irrelevant - the caller just keeps the last known total.
             return null;
         }
+        catch (Exception exception) when (OnReadError.HasDelegate)
+        {
+            // Virtualize can have several windows out at once; the first to fail reports it, and takes Virtualize out
+            // of the page with the others still waiting on theirs.
+            if (_readError is null && cancellationToken.IsCancellationRequested is false)
+            {
+                await FailReadAsync(exception);
+                StateHasChanged();
+            }
+            return null;
+        }
+    }
+
+    // What a failed read the grid handles itself leaves: no rows, the error row in their place (with a Retry that reads
+    // them again), the failure told to screen readers, and to the app through OnReadError. The total read before stays,
+    // so the pager still pages. A server-virtualized grid takes its Virtualize out of the page: the error row stands in
+    // for it, and Retry reads the first window ahead of a new one, the way the grid's first render does. A read that
+    // fails once the grid is going away has no rows left to stand in for, and no one to tell.
+    private async Task FailReadAsync(Exception exception)
+    {
+        if (IsDisposing) return;
+
+        _readError = exception;
+        _pageItems = [];
+        _view = [];
+        RebuildRowIndexMap(_pageItems, 0);
+        ReconcileEditState();
+        if (UseServerVirtualization)
+        {
+            _serverVirtualize = null;
+            _serverHead = null;
+            _serverHeadLoad = null;
+            _serverHeadLoading = false;
+        }
+        Announce(Strings.ReadErrorText);
+        await OnReadError.InvokeAsync(exception);
+    }
+
+    /// <summary>Whether the error row stands in for the rows: the last read failed, and the app handles that.</summary>
+    internal bool ReadErrorShown => _readError is not null && IsServerMode;
+
+    /// <summary>Whether the grid is reading the rows it shows through <see cref="OnRead"/>: a page, or the first window of
+    /// a virtualized grid - which Virtualize's own placeholders stand in for while it reads the later ones.</summary>
+    internal bool IsReading => _pageReadVersion == _loadVersion || _serverHeadLoading;
+
+    // Reads the rows again after a failure. A read already on its way is waited out instead (the button is marked
+    // disabled meanwhile, not made so, so it keeps the focus it holds, and keeps it when this read fails too). When the
+    // rows come back the button goes with the error row, so the focus moves to their first cell, where a cell can take
+    // it, rather than falling to the page.
+    private async Task RetryReadAsync()
+    {
+        if (Disabled || IsReading) return;
+
+        await RefreshAsync();
+
+        if (_readError is null && CellNavigationActive && NavigableRows is { Count: > 0 } rows && VisibleColumns.Count > 0)
+        {
+            _focusedRow = rows[0];
+            _focusedCol = 0;
+            _focusVersion++;
+            _focusPending = true;
+            // A virtualized grid shows the rows read ahead until Virtualize has rows of its own, and those replace the
+            // cell the focus goes to: it goes to theirs then, unless it has moved on to another cell since.
+            if (UseServerVirtualization) _retryFocusVersion = _focusVersion;
+        }
+    }
+
+    // The focus version RetryReadAsync left the focus at, for the rows Virtualize renders in place of the ones read
+    // ahead to take it over from them; -1 when there is none to take over.
+    private int _retryFocusVersion = -1;
+
+    // A server read asks for the aggregates the footer shows (BitDataGridReadRequest.Aggregates), but the first one goes
+    // out before the columns register, and a column can change its aggregate later. So once the columns have rendered,
+    // a data source that computes aggregates (its last result had them) and left out one the columns now declare is
+    // read again, asking for it: at most once for each change of the columns, so a source that never returns that
+    // aggregate costs one read, not one per render. A source that returns no aggregates is never read again for them:
+    // the footer aggregates its rows itself, as before.
+    private bool AggregatesNeedARead()
+    {
+        if (!IsServerMode || !_serverAggregates || _aggregatesCheckedFor == _aggregateColumnsVersion) return false;
+        if (IsReading || _readError is not null || IsDisposing) return false;
+
+        _aggregatesCheckedFor = _aggregateColumnsVersion;
+        return BitDataGridDataProcessor.AggregateDescriptors(_columns)
+            .Any(d => !_footerAggregates.Any(a => a.ColumnId == d.ColumnId && a.Type == d.Type));
     }
 
     private BitDataGridReadRequest CreateServerWindowRequest(int skip, int take, CancellationToken cancellationToken) => new()
@@ -1366,6 +1669,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         Filters = _filters.ToList(),
         Groups = _groups.ToList(),
         Search = _search,
+        // Every window commits the result's aggregates to the footer (CommitServerWindow).
+        Aggregates = BitDataGridDataProcessor.AggregateDescriptors(_columns),
         CancellationToken = cancellationToken
     };
 
@@ -1398,22 +1703,30 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private string SpacerHeight(int rows) => (Math.Max(0, rows) * RowHeight).ToString(CultureInfo.InvariantCulture);
 
     // The view RenderVirtualRows hands Virtualize, kept across renders while it views the same rows from the same row.
-    private RowsAfter? _rowsAfter;
+    private RowsAfter<TItem>? _rowsAfter;
 
-    private RowsAfter GetRowsAfter(IReadOnlyList<TItem> rows, int start) =>
+    private RowsAfter<TItem> GetRowsAfter(IReadOnlyList<TItem> rows, int start) =>
         _rowsAfter is { } cached && ReferenceEquals(cached.Rows, rows) && cached.Start == start
             ? cached
-            : _rowsAfter = new RowsAfter(rows, start);
+            : _rowsAfter = new RowsAfter<TItem>(rows, start);
+
+    // The entries of a grouped view RenderVirtualGroupedRows hands Virtualize, kept the same way.
+    private RowsAfter<GroupedEntry>? _entriesAfter;
+
+    private RowsAfter<GroupedEntry> GetEntriesAfter(IReadOnlyList<GroupedEntry> entries, int start) =>
+        _entriesAfter is { } cached && ReferenceEquals(cached.Rows, entries) && cached.Start == start
+            ? cached
+            : _entriesAfter = new RowsAfter<GroupedEntry>(entries, start);
 
     // The rows of a list after its first ones, as the ICollection Virtualize takes, without copying them; an IList so
     // that the Skip/Take Virtualize reads its window with index straight into the list.
-    private sealed class RowsAfter(IReadOnlyList<TItem> rows, int start) : IList<TItem>
+    private sealed class RowsAfter<TRow>(IReadOnlyList<TRow> rows, int start) : IList<TRow>
     {
-        public IReadOnlyList<TItem> Rows => rows;
+        public IReadOnlyList<TRow> Rows => rows;
 
         public int Start => start;
 
-        public TItem this[int index]
+        public TRow this[int index]
         {
             get => (uint)index < (uint)Count ? rows[start + index] : throw new ArgumentOutOfRangeException(nameof(index));
             set => throw new NotSupportedException();
@@ -1423,9 +1736,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         public bool IsReadOnly => true;
 
-        public int IndexOf(TItem item)
+        public int IndexOf(TRow item)
         {
-            var comparer = EqualityComparer<TItem>.Default;
+            var comparer = EqualityComparer<TRow>.Default;
             for (var i = 0; i < Count; i++)
             {
                 if (comparer.Equals(rows[start + i], item)) return i;
@@ -1433,23 +1746,23 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             return -1;
         }
 
-        public bool Contains(TItem item) => IndexOf(item) >= 0;
+        public bool Contains(TRow item) => IndexOf(item) >= 0;
 
-        public void CopyTo(TItem[] array, int arrayIndex)
+        public void CopyTo(TRow[] array, int arrayIndex)
         {
             for (var i = 0; i < Count; i++) array[arrayIndex + i] = rows[start + i];
         }
 
-        public IEnumerator<TItem> GetEnumerator()
+        public IEnumerator<TRow> GetEnumerator()
         {
             for (var i = 0; i < Count; i++) yield return rows[start + i];
         }
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 
-        public void Add(TItem item) => throw new NotSupportedException();
-        public void Insert(int index, TItem item) => throw new NotSupportedException();
-        public bool Remove(TItem item) => throw new NotSupportedException();
+        public void Add(TRow item) => throw new NotSupportedException();
+        public void Insert(int index, TRow item) => throw new NotSupportedException();
+        public bool Remove(TRow item) => throw new NotSupportedException();
         public void RemoveAt(int index) => throw new NotSupportedException();
         public void Clear() => throw new NotSupportedException();
     }
@@ -1470,19 +1783,21 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (IsTreeMode)
         {
+            _sortCache.Clear();
             ProcessTreeData(source);
             return;
         }
 
         if (source is IQueryable<TItem> queryable)
         {
+            _sortCache.Clear();
             ProcessQueryableData(queryable);
             return;
         }
 
         var searched = BitDataGridDataProcessor.Search(source, _search, _columns);
         var filtered = BitDataGridDataProcessor.Filter(searched, _filters, _columnsById);
-        _view = BitDataGridDataProcessor.Sort(filtered, _sorts, _columnsById);
+        _view = _sortCache.Sort(filtered, _sorts, _columnsById);
         _footerAggregates = BitDataGridDataProcessor.Aggregate(_view, _columns);
 
         ClampPage();
@@ -1501,7 +1816,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
 
         // A grouped view shows its rows in group order, which is what the row numbers count by.
-        RebuildRowIndexMap(_viewGroups is not null ? FlattenGroups(_viewGroups) : _pageItems,
+        RebuildRowIndexMap(_viewGroups is not null ? ViewInDisplayOrder : _pageItems,
             _groups.Count == 0 && Pageable ? (_currentPage - 1) * _effectivePageSize : 0);
         ReconcileEditState();
     }
@@ -1565,7 +1880,19 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         var flat = new List<TItem>();
         _treeMeta.Clear();
-        Walk(roots, 0, keepAll: false);
+        WalkTree(roots, (item, ancestors, children) =>
+        {
+            // In lazy mode an unloaded node's expandability comes from HasChildrenSelector (the
+            // children themselves don't exist locally yet). Once the children are loaded (or a
+            // selector provides them) the real list wins, so a node whose fetch returned no
+            // children drops its expand toggle even when the selector claimed it had some.
+            var hasChildren = IsLazyTreeMode && children is null
+                ? HasChildrenSelector?.Invoke(item) ?? false
+                : children is { Count: > 0 };
+            _treeMeta[GetKey(item)] = (ancestors.Count, hasChildren);
+            flat.Add(item);
+            return IsTreeRowExpanded(item) ? TreeStep.Into : TreeStep.Over;
+        });
 
         _treeRows = flat;
         _view = flat;
@@ -1573,34 +1900,57 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _viewGroups = null;
         _footerAggregates = BitDataGridDataProcessor.Aggregate(flat, _columns);
         RebuildRowIndexMap(flat, 0);
+    }
 
-        // keepAll marks a subtree whose ancestor matched the criteria itself: everything under a
-        // matching node stays, the way Excel's and AG Grid's tree filters treat a matching group.
-        void Walk(IEnumerable<TItem> siblings, int level, bool keepAll)
+    // Where a walk of the tree goes after a node (see WalkTree).
+    private enum TreeStep { Over, Into, Stop }
+
+    /// <summary>
+    /// Walks the hierarchy the way the view shows it - every level sorted, and while a search or a filter is active only
+    /// the branches that hold a match, all of a node's subtree when the node matched the criteria itself (the way Excel's
+    /// and AG Grid's tree filters treat a matching group) - the one walk behind the rendered rows, the exports and
+    /// RevealItemAsync, so they never disagree on which rows are in the view. <paramref name="visit"/> gets each node,
+    /// the nodes it sits under (outermost first; a live list, copied to keep it) and its children as the view keeps them
+    /// (null while a lazy node's are not loaded), and says whether to walk into them, past them or no further. A node is
+    /// never walked into from beneath itself, so a self-referencing hierarchy ends.
+    /// </summary>
+    private void WalkTree(IEnumerable<TItem> roots, Func<TItem, IReadOnlyList<TItem>, IReadOnlyList<TItem>?, TreeStep> visit)
+    {
+        var filtering = TreeFilteringActive;
+        var ancestors = new List<TItem>();
+        var ancestorKeys = new HashSet<object>();
+        IReadOnlyList<TItem> top = roots as IReadOnlyList<TItem> ?? roots.ToList();
+        Walk(filtering ? top.Where(Kept).ToList() : top, keepAll: false);
+
+        bool Kept(TItem node) => node is not null && KeepTreeNode(node);
+
+        // Walks siblings the criteria already pruned; false once the visit has stopped the walk.
+        bool Walk(IReadOnlyList<TItem> siblings, bool keepAll)
         {
-            var source = siblings as IReadOnlyList<TItem> ?? siblings.ToList();
-            if (filtering && !keepAll) source = source.Where(KeepTreeNode).ToList();
-            var sorted = _sorts.Count > 0
-                ? BitDataGridDataProcessor.Sort(source, _sorts, _columnsById)
-                : source;
+            var sorted = _sorts.Count > 0 ? BitDataGridDataProcessor.Sort(siblings, _sorts, _columnsById) : siblings;
             foreach (var item in sorted)
             {
+                if (item is null) continue;
+                var key = GetKey(item);
+                // A node turning up beneath itself is a cycle in the hierarchy, not another row.
+                if (ancestorKeys.Contains(key)) continue;
+
                 var subtreeKept = filtering && (keepAll || TreeNodeSelfMatches(item));
                 var children = ResolveTreeChildren(item);
-                if (filtering && !subtreeKept && children is { Count: > 0 })
-                    children = children.Where(KeepTreeNode).ToList();
-                // In lazy mode an unloaded node's expandability comes from HasChildrenSelector (the
-                // children themselves don't exist locally yet). Once the children are loaded (or a
-                // selector provides them) the real list wins, so a node whose fetch returned no
-                // children drops its expand toggle even when the selector claimed it had some.
-                var hasChildren = ChildrenProvider is not null && children is null
-                    ? HasChildrenSelector?.Invoke(item) ?? false
-                    : children is { Count: > 0 };
-                _treeMeta[GetKey(item)] = (level, hasChildren);
-                flat.Add(item);
-                if (children is { Count: > 0 } && IsTreeRowExpanded(item))
-                    Walk(children, level + 1, subtreeKept);
+                if (filtering && !subtreeKept && children is { Count: > 0 }) children = children.Where(Kept).ToList();
+
+                var step = visit(item, ancestors, children);
+                if (step == TreeStep.Stop) return false;
+                if (step == TreeStep.Over || children is not { Count: > 0 }) continue;
+
+                ancestors.Add(item);
+                ancestorKeys.Add(key);
+                var finished = Walk(children, subtreeKept);
+                ancestors.RemoveAt(ancestors.Count - 1);
+                ancestorKeys.Remove(key);
+                if (!finished) return false;
             }
+            return true;
         }
     }
 
@@ -1611,9 +1961,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>Whether tree rows can be pruned by the search/filters at all: the synchronous
     /// <see cref="ChildrenSelector"/> can be walked to find a match deeper in a collapsed branch,
-    /// while a lazy <see cref="ChildrenProvider"/>'s unloaded children cannot be examined without
-    /// fetching the whole tree - so a lazy tree keeps rendering unfiltered rather than pruning on a
-    /// half-known hierarchy.</summary>
+    /// while a lazy tree's unloaded children (<see cref="ChildrenProvider"/>, <see cref="OnLoadChildren"/>) cannot
+    /// be examined without fetching the whole tree - so a lazy tree keeps rendering unfiltered rather than pruning on
+    /// a half-known hierarchy.</summary>
     internal bool TreeFilteringSupported => ChildrenSelector is not null;
 
     private bool TreeFilteringActive
@@ -1727,15 +2077,17 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (TreeFilteringActive)
         {
             if (_treeFilterCollapsed.Remove(key) is false) _treeFilterCollapsed.Add(key);
-            await RefreshAsync();
+            await RefreshAsync(viewRowsKept: true);
             return;
         }
 
+        // Children a lazy node loads join the view; opening or closing a branch otherwise leaves its rows as they are.
+        var childrenLoaded = false;
         if (_expandedTree.Add(key))
         {
             // Expanding a lazy node for the first time: fetch and cache its children. A re-entrant
             // toggle while the fetch is in flight is ignored so the provider isn't called twice.
-            if (ChildrenProvider is not null && !_loadedChildren.ContainsKey(key))
+            if (IsLazyTreeMode && !_loadedChildren.ContainsKey(key))
             {
                 if (!_loadingNodes.Add(key))
                 {
@@ -1743,21 +2095,38 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                     return;
                 }
                 StateHasChanged();
+                // A new Items reference arriving while the fetch is out clears the caches for the new hierarchy
+                // (OnParametersSetAsync), whose rows may reuse this key (KeyField). Nothing the fetch brings back
+                // may then be cached, collapsed or unflagged under that key: it would show the old hierarchy's
+                // children on the next expand without a fetch, or clear a newer fetch's loading flag.
+                var generation = _treeGeneration;
+                // Only OnLoadChildren takes a token, so ChildrenProvider's fetch keeps one that never cancels.
+                var cancellationToken = OnLoadChildren is null ? CancellationToken.None : (_treeLoadCts ??= new()).Token;
                 try
                 {
-                    var children = await ChildrenProvider(item);
+                    var children = OnLoadChildren is not null
+                        ? await OnLoadChildren(new() { Parent = item, CancellationToken = cancellationToken })
+                        : await ChildrenProvider!(item);
+                    if (generation != _treeGeneration) return;
                     _loadedChildren[key] = children as IReadOnlyList<TItem> ?? children?.ToList() ?? (IReadOnlyList<TItem>)Array.Empty<TItem>();
+                    childrenLoaded = true;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // The grid cancelled this fetch itself, because the hierarchy it was for is gone or the grid is.
+                    // That is not a failure, and there is nothing left to put back.
+                    return;
                 }
                 catch
                 {
                     // A failed fetch collapses the node again so a later expand retries, instead of
                     // caching an empty result that would permanently swallow the branch.
-                    _expandedTree.Remove(key);
+                    if (generation == _treeGeneration) _expandedTree.Remove(key);
                     throw;
                 }
                 finally
                 {
-                    _loadingNodes.Remove(key);
+                    if (generation == _treeGeneration) _loadingNodes.Remove(key);
                 }
             }
         }
@@ -1765,19 +2134,19 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             _expandedTree.Remove(key);
         }
-        await RefreshAsync();
+        await RefreshAsync(viewRowsKept: !childrenLoaded);
     }
 
     /// <summary>Expands every node in the tree. No-op outside tree mode. In lazy mode
-    /// (<see cref="ChildrenProvider"/>) only already-loaded branches expand - recursively fetching the
-    /// whole tree could be unbounded.</summary>
+    /// (<see cref="ChildrenProvider"/> or <see cref="OnLoadChildren"/>) only already-loaded branches expand -
+    /// recursively fetching the whole tree could be unbounded.</summary>
     public async Task ExpandAllAsync()
     {
         if (!IsTreeMode) return;
         // A pruned tree renders from the collapse set, so dropping it is what "expand all" means there.
         _treeFilterCollapsed.Clear();
         _expandedTree.Clear();
-        if (ChildrenProvider is not null)
+        if (IsLazyTreeMode)
         {
             foreach (var key in _loadedChildren.Keys) _expandedTree.Add(key);
         }
@@ -1785,7 +2154,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             ExpandTreeRecursive(Items ?? Enumerable.Empty<TItem>());
         }
-        await RefreshAsync();
+        await RefreshAsync(viewRowsKept: true);
     }
 
     /// <summary>Collapses every node in the tree. No-op outside tree mode.</summary>
@@ -1802,7 +2171,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 if (meta.HasChildren) _treeFilterCollapsed.Add(key);
             }
         }
-        await RefreshAsync();
+        await RefreshAsync(viewRowsKept: true);
     }
 
     // --------------------------------------------------- Infinite scrolling
@@ -1921,7 +2290,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         return appended;
     }
 
-    /// <summary>Invoked from JavaScript when the viewport is scrolled near its end.</summary>
+    /// <summary>Invoked from JavaScript when the end of the rows comes near the bottom of the viewport.</summary>
     [JSInvokable]
     public async Task<bool> OnInfiniteScrollNearEndAsync()
     {
@@ -1943,6 +2312,29 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             _stateChangePending = false;
             if (OnStateChange.HasDelegate) await OnStateChange.InvokeAsync(GetState());
+        }
+
+        if (AggregatesNeedARead()) await RefreshAsync(viewRowsKept: true);
+
+        if (_revealPending)
+        {
+            _revealPending = false;
+            var item = _revealItem;
+            _revealItem = default;
+            if (item is not null && AriaRowIndex(item) is { } rowIndex)
+            {
+                // A virtualized row may not be rendered yet, so its place among the body's rows (each RowHeight tall
+                // there) goes along to scroll to when it is not. In a grouped view the group rows above it count too,
+                // which its aria-rowindex already does.
+                var position = UseGroupedVirtualization
+                    ? rowIndex - HeaderRowCount - 1
+                    : (UseVirtualization || UseServerVirtualization) && RowDataIndex(item) is { } index
+                        ? index - (PagingActive ? (_currentPage - 1) * _effectivePageSize : 0) + PendingRowCount
+                        : -1;
+                try { await JS.InvokeScriptVoidAsync("BitBlazorUI.DataGrid.revealRow", RootElement, rowIndex, position, RowHeight); }
+                catch (JSException) { }
+                catch (JSDisconnectedException) { }
+            }
         }
 
         if (_editorFocusRequest is { } editorColumn && _editItem is not null)
@@ -2065,20 +2457,21 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             }
         }
 
-        // The keys pressed in a surface rendered in a cell's or a header's template reach their handlers too, which the
-        // script tells apart for them (see KeyInNestedSurface).
-        if (!_nestedSurfaceKeysWatched)
+        // The keys pressed in a surface rendered in a cell's or a header's template reach their handlers too, and so do
+        // the clicks on a control in a cell, which the script tells apart for them (see KeyInNestedSurface and
+        // ClickOnCellControl).
+        if (!_nestedTargetsWatched)
         {
-            _nestedSurfaceKeysWatched = true;
+            _nestedTargetsWatched = true;
             _gridSelfRef ??= DotNetObjectReference.Create(this);
             try
             {
-                await JS.InvokeScriptVoidAsync("BitBlazorUI.DataGrid.watchNestedSurfaceKeys", RootElement, _gridSelfRef);
+                await JS.InvokeScriptVoidAsync("BitBlazorUI.DataGrid.watchNestedTargets", RootElement, _gridSelfRef);
             }
             // Released on failure so a failed call retries on a later render.
             catch (Exception ex)
             {
-                _nestedSurfaceKeysWatched = false;
+                _nestedTargetsWatched = false;
                 if (IsInteropFailure(ex) is false) throw;
             }
         }
@@ -2105,7 +2498,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             try
             {
                 _infiniteHandle = await JS.InvokeScriptAsync<IJSObjectReference>(
-                    "BitBlazorUI.DataGrid.initInfiniteScroll", _infiniteViewport, _infiniteSelfRef, 200);
+                    "BitBlazorUI.DataGrid.initInfiniteScroll", _infiniteViewport, _infiniteSentinel, _infiniteSelfRef, 200);
             }
             // Released on failure so a failed init retries on a later render.
             catch (Exception ex)
@@ -2135,6 +2528,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             // Drop the callback reference too; a later re-enable recreates it via the ??= above.
             _infiniteSelfRef?.Dispose();
             _infiniteSelfRef = null;
+        }
+
+        // Last, so a slow handler (a map redrawn over interop) holds up none of the scrolling and focusing above.
+        if (_viewMayHaveChanged)
+        {
+            _viewMayHaveChanged = false;
+            if (TakeViewChange() is { } viewItems) await OnViewChange.InvokeAsync(viewItems);
         }
     }
 
@@ -2208,6 +2608,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // lifecycle (ResetLoadCancellation). Disposing it during teardown could surface an
         // ObjectDisposedException for an OnRead/OnLoadMore call still holding the token.
         _loadCts?.Cancel();
+        _disposalCts.Cancel();
+        _treeLoadCts?.Cancel();
 
         await base.DisposeAsync(disposing);
     }
@@ -2239,11 +2641,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             Filters = _filters.ToList(),
             Groups = _groups.ToList(),
             Search = _search,
+            Aggregates = BitDataGridDataProcessor.AggregateDescriptors(_columns),
             CancellationToken = ResetLoadCancellation()
         };
         // Capture this request's version right after ResetLoadCancellation; bail out below if a newer
         // request has since superseded it so a stale response can't overwrite fresher state.
         var version = _loadVersion;
+        _pageReadVersion = version;
         BitDataGridReadResult<TItem> result;
         try
         {
@@ -2253,10 +2657,26 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             // Superseded by a newer request whose cancellation token fired; cancellation from our own
             // token is expected, so keep the existing state and let the newer load complete. Any other
-            // cancellation (e.g. a provider-side timeout) is a real error and propagates.
+            // cancellation (e.g. a provider-side timeout) is a real error and propagates - or, when the
+            // app handles read errors, is reported like any other.
             return;
         }
+        catch (Exception exception) when (OnReadError.HasDelegate)
+        {
+            // A read a newer one replaced failing late is no news: the newer one tells how it went.
+            if (version != _loadVersion) return;
+            _pageReadVersion = -1;
+            await FailReadAsync(exception);
+            return;
+        }
+        catch
+        {
+            if (version == _loadVersion) _pageReadVersion = -1;
+            throw;
+        }
         if (version != _loadVersion) return;
+        _pageReadVersion = -1;
+        _readError = null;
 
         // Enforce the OnRead (server-mode) contract here, where the data mode is unambiguous, rather
         // than in the shared BitDataGridReadResult constructor: a single page can never legitimately
@@ -2301,13 +2721,37 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     }
 
     // ------------------------------------------------------------- Sorting
-    internal bool ColumnSortable(BitDataGridColumn<TItem> column)
-        // A custom SortBy key makes a template-only column sortable; otherwise a bound field is required.
-        // In server mode a SortBy delegate cannot be forwarded through the read request, and in
-        // queryable mode a delegate has no expression tree to translate, so only field-backed columns
-        // are sortable there.
-        => (column.HasField || (column.SortBy is not null && !IsServerMode && !IsInfiniteMode && !IsQueryableMode))
-        && (column.Sortable ?? Sortable);
+    internal bool ColumnSortable(BitDataGridColumn<TItem> column) => HasSortKey(column) && (column.Sortable ?? Sortable);
+
+    // Whether the grid's source can order the column at all; Sortable only decides whether its header does. Every
+    // source orders a field-backed column, by its field or by its id. A template-only column has no field: on the
+    // client its SortBy delegate is the key. In server and infinite mode the read request carries the column's id
+    // rather than a delegate, so such a column sorts there only when the app opted it in with ServerSortable and
+    // named it with a ColumnId its server orders by - a generated id means nothing to a server. A queryable source
+    // needs an expression tree, which a delegate cannot give it, so only field-backed columns sort there.
+    private bool HasSortKey(BitDataGridColumn<TItem> column)
+    {
+        if (column.HasField) return true;
+        if (IsQueryableMode) return false;
+        if (IsServerMode || IsInfiniteMode) return column.ServerSortable && column.HasExplicitId;
+        return column.SortBy is not null;
+    }
+
+    // Drops the sort of a column that lost its sort key (its SortBy, its ServerSortable or its ColumnId), so the
+    // source is not asked to order by a key that is gone and the header, no longer a sort button, does not show a
+    // sort nobody can clear. Returns whether a sort went.
+    private bool DropSortWithoutKey(BitDataGridColumn<TItem> column)
+    {
+        if (HasSortKey(column) || _sorts.RemoveAll(s => s.ColumnId == column.Id) == 0) return false;
+        Reprioritize();
+        return true;
+    }
+
+    private async Task RefreshWithoutDroppedSortAsync()
+    {
+        await NotifySortChangeAsync();
+        await RefreshAsync();
+    }
 
     internal BitDataGridSortDescriptor? GetSort(BitDataGridColumn<TItem> column)
         => _sorts.FirstOrDefault(s => s.ColumnId == column.Id);
@@ -2406,8 +2850,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // ----------------------------------------------------------- Filtering
     internal bool ColumnFilterable(BitDataGridColumn<TItem> column)
         // A tree grid filters by pruning the hierarchy to the branches containing a match, which needs
-        // the whole hierarchy in hand; a lazily-loaded tree (ChildrenProvider) cannot see its unloaded
-        // children, so the filter row is suppressed there rather than appearing active while silently
+        // the whole hierarchy in hand; a lazily-loaded tree (ChildrenProvider, OnLoadChildren) cannot see its
+        // unloaded children, so the filter row is suppressed there rather than appearing active while silently
         // ignoring most of the data.
         => column.HasField && (!IsTreeMode || TreeFilteringSupported) && (column.Filterable ?? Filterable);
 
@@ -2547,6 +2991,61 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             : Task.CompletedTask;
     }
 
+    // The handlers of each column's filter box, made once per column: a box keeps the same handlers for as long as it is
+    // on the page (see RenderTypedBox). They find their column by its id when they run, so a column registered again under
+    // the same id is the one they act on.
+    private readonly Dictionary<string, (EventCallback<ChangeEventArgs> Input, EventCallback<ChangeEventArgs> Commit)> _filterBoxHandlers = new();
+
+    private (EventCallback<ChangeEventArgs> Input, EventCallback<ChangeEventArgs> Commit) FilterBoxHandlers(BitDataGridColumn<TItem> column)
+    {
+        var id = column.Id;
+        if (_filterBoxHandlers.TryGetValue(id, out var handlers)) return handlers;
+
+        handlers = (EventCallback.Factory.Create<ChangeEventArgs>(this, e => _columnsById.TryGetValue(id, out var c) ? OnFilterInputAsync(c, e.Value as string) : Task.CompletedTask),
+                    EventCallback.Factory.Create<ChangeEventArgs>(this, e => _columnsById.TryGetValue(id, out var c) ? OnFilterCommitAsync(c, e.Value as string) : Task.CompletedTask));
+        _filterBoxHandlers[id] = handlers;
+        return handlers;
+    }
+
+    // The search box's handler, made once (see RenderTypedBox).
+    private EventCallback<ChangeEventArgs>? _searchBoxInput;
+
+    private EventCallback<ChangeEventArgs> SearchBoxInput => _searchBoxInput ??= EventCallback.Factory.Create<ChangeEventArgs>(this, e => DebouncedSearchAsync(e.Value as string));
+
+    /// <summary>
+    /// A box the user types into - the search box, the filter box of a text or number column - written here rather than
+    /// bound with @bind:get/@bind:set. A binding makes its box a new input handler on every render, and a grid on Blazor
+    /// Server renders several times for each key typed into it (the key, then its read starting and ending), so the keys
+    /// typed meanwhile reach the server naming a handler a newer render has replaced. One that comes in after the server
+    /// let go of that handler fails ("There is no event handler associated with this event"); one whose handler no longer
+    /// leads to the box in what the server last rendered is handled without the box's text taken as what it shows, and a
+    /// render then writes an older text over the keys typed since. A box made here keeps the handlers it was given, which
+    /// are the same on every render, so the browser always names the one the server holds; and it tells Blazor, as
+    /// @bind does, that the text each key's event carries is what the box shows, so a render writes nothing over it.
+    /// </summary>
+    private RenderFragment RenderTypedBox(string? text, EventCallback<ChangeEventArgs> onInput, EventCallback<ChangeEventArgs>? onCommit,
+                                          string? type, string cssClass, string? placeholder, string ariaLabel,
+                                          string? inputMode = null, string? autocomplete = null) => builder =>
+    {
+        builder.OpenElement(0, "input");
+        builder.AddAttribute(1, "disabled", Disabled);
+        builder.AddAttribute(2, "aria-disabled", Disabled ? "true" : null);
+        builder.AddAttribute(3, "type", type);
+        builder.AddAttribute(4, "class", cssClass);
+        builder.AddAttribute(5, "inputmode", inputMode);
+        builder.AddAttribute(6, "autocomplete", autocomplete);
+        builder.AddAttribute(7, "placeholder", placeholder);
+        builder.AddAttribute(8, "aria-label", ariaLabel);
+        builder.AddAttribute(9, "value", text);
+        builder.AddAttribute(10, "oninput", onInput);
+        builder.SetUpdatesAttributeName("value");
+        if (onCommit is { } commit)
+        {
+            builder.AddAttribute(11, "onchange", commit);
+        }
+        builder.CloseElement();
+    };
+
     /// <summary>Removes every column filter, along with the operators chosen beside them.</summary>
     public async Task ClearFiltersAsync()
     {
@@ -2569,8 +3068,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>Whether the grid renders (and applies) the quick-search box. A tree grid searches by
     /// pruning the hierarchy to the branches containing a match; a lazily-loaded tree
-    /// (<see cref="ChildrenProvider"/>) cannot see its unloaded children, so the box is suppressed
-    /// there rather than appearing active while searching only part of the data - mirroring how the
+    /// (<see cref="ChildrenProvider"/>, <see cref="OnLoadChildren"/>) cannot see its unloaded children, so the box is
+    /// suppressed there rather than appearing active while searching only part of the data - mirroring how the
     /// filter row behaves.</summary>
     internal bool SearchActive => ShowSearchBox && (!IsTreeMode || TreeFilteringSupported);
 
@@ -2958,10 +3457,16 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (Items is not ICollection<TItem> source) return;
 
+        // Only rows the grid itself keeps selected or expanded can go stale. With none, there is nothing to prune, and
+        // the keys of every row of the source - read on every refresh, so on every render of the parent - are not read.
+        var prunesDetails = ExpandedDetailItems is null && _expandedDetailsSet is { Count: > 0 };
+        var prunesSelection = SelectedItems is null && _selectedSet is { Count: > 0 };
+        if (prunesDetails is false && prunesSelection is false) return;
+
         var keys = new HashSet<object>();
         foreach (var item in source) keys.Add(GetKey(item));
 
-        if (ExpandedDetailItems is null && _expandedDetailsSet is { Count: > 0 })
+        if (prunesDetails)
         {
             var collapsed = _expandedDetailsSet.Where(i => !keys.Contains(GetKey(i))).ToList();
             if (collapsed.Count > 0)
@@ -3116,13 +3621,23 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// does a grid whose rows are selected by a click (Single), which has no checkbox the keyboard could use instead.</summary>
     internal bool CellNavigationActive => CellNavigation || (Editable && IsCellEditMode) || SelectionMode == BitSelectionMode.Single;
 
+    /// <summary>Whether assistive technologies are told the grid is a table (<c>role="table"</c>, cells <c>cell</c>)
+    /// rather than a grid. The grid role promises the keyboard of the ARIA grid pattern - a cell takes the focus and the
+    /// arrow keys move it - which only <see cref="CellNavigationActive"/> provides: without it no cell can be focused.
+    /// A tree stays a treegrid, whose rows nest and open from the keyboard.</summary>
+    internal bool IsStaticTable => CellNavigationActive is false && IsTreeMode is false;
+
+    /// <summary>The role of every cell that heads nothing: <c>cell</c> in a table (<see cref="IsStaticTable"/>),
+    /// <c>gridcell</c> in a grid or a treegrid.</summary>
+    internal string CellRole => IsStaticTable ? "cell" : "gridcell";
+
     /// <summary>Whether this cell shows its editor: every cell of the edited row in Row mode, only the
     /// opened one in Cell mode.</summary>
     internal bool IsEditingCell(TItem item, BitDataGridColumn<TItem> column)
         => IsEditing(item) && (!IsCellEditMode || _editColumnId == column.Id);
 
     // Whether an Escape on a navigable cell cancels an edit, the one rule the cells' keyboard handling
-    // (BitDataGridCell.HandleKeyDown, HandleCellKeyDownAsync) and their Escape claim both go by: the open cell
+    // (_BitDataGridCell.HandleKeyDown, HandleCellKeyDownAsync) and their Escape claim both go by: the open cell
     // cancels its own edit, and any other cell the one that is open, so the key is the grid's while an edit is.
     internal bool CancelsEditOnEscape => _editItem is not null;
 
@@ -3136,6 +3651,19 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// grid's content changes (see <c>KeyInNestedSurface</c>).</summary>
     [JSInvokable]
     public void OnNestedSurfaceKey(bool nested) => KeyInNestedSurface = nested;
+
+    // Whether the click, double-click or right-click the cells and the rows are about to hear landed on a control in a
+    // cell - a button, a link or an input of a template, an element marked data-bit-interactive, the grid's own control
+    // cells - or in a surface or a grid rendered in a cell's content, rather than on the cell itself. The click is the
+    // control's: the cells and the rows hear it on its way out too, and leave it to it - no row selected or expanded,
+    // no editor opened, none of their click events raised. The script reports it ahead of the click, whenever it
+    // changes, and again after a report that may not have arrived (BitDataGrid.ts, reportCellControlClick).
+    internal bool ClickOnCellControl { get; private set; }
+
+    /// <summary>Invoked from JavaScript ahead of a click, a double-click or a right-click when whether it landed on a
+    /// control in a cell of the grid changes (see <c>ClickOnCellControl</c>).</summary>
+    [JSInvokable]
+    public void OnCellControlClick(bool onControl) => ClickOnCellControl = onControl;
 
     internal int EditVersion => _editVersion;
 
@@ -3495,6 +4023,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal async Task StartResizeAsync(BitDataGridColumn<TItem> column, double clientX)
     {
         var press = ++_resizePress;
+        _resizePressColumn = column;
         // Everything the drag reads is gathered before it starts: setting _resizingColumn renders the
         // overlay that feeds OnResizeMove, which must not see a start width or direction still pending.
         var rtl = await IsRtlAsync(JS);
@@ -3528,6 +4057,15 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // the handle has been let go in the meantime.
     private int _resizePress;
 
+    // The column of the resize handle pressed last, which the second press of a double click that lands on the overlay
+    // the first press put up still belongs to (see OnResizeOverlayMouseDownAsync). It is let go of once that press could
+    // no longer be the first of a double click: the press became a drag, or another press came after it.
+    private BitDataGridColumn<TItem>? _resizePressColumn;
+
+    // How far the pointer may move from a press of a resize handle, in CSS pixels, before the press is a drag rather than
+    // the first press of a double click - about the distance within which the platforms still count two presses as one.
+    private const double ResizeDoubleClickSlop = 4;
+
     /// <summary>The release of a resize handle's press, before the overlay that follows a drag has been rendered: a drag
     /// still being started is called off, and one the overlay is already on its way to the browser for is ended - the
     /// overlay would otherwise stay over the page with no button down, resizing the column as the pointer moves.</summary>
@@ -3546,14 +4084,36 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         if (e.Detail < 2 || e.Button != 0) return;
 
+        _resizePressColumn = null;
         ReleaseResizeHandle();
         await AutoFitAsync(column);
+    }
+
+    /// <summary>The second press of a double click on a resize handle that lands on the drag overlay instead. Where the
+    /// overlay of the first press reaches the browser before that press is released - over a fast link - it is taken down
+    /// only a round trip after the release, and a second press that follows quickly finds it still over the handle. That
+    /// is the handle's second press all the same, so it fits the column the first press was on, as OnResizerMouseDownAsync
+    /// does. Only the first press on the overlay after the handle's can be that one, and only while the handle's press is
+    /// still a click rather than a drag: a press after a drag, or the second press of a double click whose first press
+    /// already landed on the overlay (a cell double-clicked under an overlay a slow link keeps up), fits nothing. Nor does
+    /// a column whose handle is gone by then - the grid disabled, the column made fixed - which the press of a handle
+    /// that is still there could not have reached either.</summary>
+    internal Task OnResizeOverlayMouseDownAsync(MouseEventArgs e)
+    {
+        var column = _resizePressColumn;
+        _resizePressColumn = null;
+
+        if (column is null || ColumnResizable(column) is false) return Task.CompletedTask;
+
+        return OnResizerMouseDownAsync(column, e);
     }
 
     internal void OnResizeMove(double clientX)
     {
         if (_resizingColumn is null) return;
         var delta = clientX - _resizeStartX;
+        // A press that has become a drag is no first press of a double click (see OnResizeOverlayMouseDownAsync).
+        if (Math.Abs(delta) > ResizeDoubleClickSlop) _resizePressColumn = null;
         if (_resizeRtl) delta = -delta;
         var newWidth = Math.Max(_resizingColumn.MinWidth, _resizeStartWidth + delta);
         if (_resizingColumn.MaxWidth is { } max) newWidth = Math.Min(max, newWidth);
@@ -4214,7 +4774,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 return;
             case "Delete":
                 // Keyboard parity with the command column's Delete button, gated the same way
-                // (Editable). An editing row's cells never route here (see BitDataGridCell), so
+                // (Editable). An editing row's cells never route here (see _BitDataGridCell), so
                 // Delete inside an editor keeps deleting text instead of the row.
                 if (!Editable) { handled = false; break; }
                 await DeleteRowAsync(item);
@@ -4231,7 +4791,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         row = Math.Clamp(row, 0, rows.Count - 1);
         col = Math.Clamp(col, 0, colCount - 1);
         // The target row may span columns; snap focus to the actually-rendered cell so it always
-        // lands on a real BitDataGridCell with tabindex=0 instead of a spanned-away column index.
+        // lands on a real _BitDataGridCell with tabindex=0 instead of a spanned-away column index.
         col = SnapToRenderedColumn(rows[row], col, colDir);
         // While column virtualization is active only the ColumnSlots window exists in the DOM, so the
         // target must additionally snap to a rendered slot or focus would land on a spacer-collapsed
@@ -4246,7 +4806,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private int IndexOfRow(IReadOnlyList<TItem> rows, TItem item)
     {
         for (int i = 0; i < rows.Count; i++)
-            if (KeyEquals(rows[i], item)) return i;
+            if (rows[i] is not null && KeyEquals(rows[i], item)) return i;
         return -1;
     }
 
@@ -4365,7 +4925,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _currentPage = Math.Clamp(page, 1, TotalPages);
         Announce(string.Format(Strings.AnnouncementPage, _currentPage, TotalPages));
         await NotifyPageChangeAsync();
-        await RefreshAsync();
+        await RefreshAsync(viewRowsKept: true);
     }
 
     /// <summary>Changes the page size and resets to the first page. Overrides the <see cref="PageSize"/>
@@ -4376,10 +4936,138 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _effectivePageSize = Pageable ? _pageSizeOverride.Value : int.MaxValue;
         _currentPage = 1;
         await NotifyPageChangeAsync();
-        await RefreshAsync();
+        await RefreshAsync(viewRowsKept: true);
         // A new page size starts over at page 1 of a different number of pages, which the dropdown alone does not say.
         Announce(string.Format(Strings.AnnouncementPage, _currentPage, TotalPages));
         StateHasChanged();
+    }
+
+    // --------------------------------------------------------------- View
+    /// <summary>
+    /// The rows of the current view across every page, in the order the grid shows them: what the quick search and
+    /// the filters leave, sorted - in group order while grouped (collapsed groups included), and a tree's matching
+    /// rows with their collapsed branches. Queryable mode runs the query without the page window. Server and
+    /// infinite-scrolling modes hold only the rows loaded so far; use <see cref="GetViewItemsAsync"/> there.
+    /// </summary>
+    public IReadOnlyList<TItem> GetViewItems() => GetSyncExportRows().ToList();
+
+    /// <summary>
+    /// The rows of the current view across every page, like <see cref="GetViewItems"/>, in every data mode: server
+    /// and infinite-scrolling modes read them through <see cref="OnRead"/>/<see cref="OnLoadMore"/> with no paging
+    /// (<c>Take = null</c>) and the active search, filters and sorts.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Goes to the provider with the read, which the grid also cancels when it is disposed. A caller following the
+    /// view cancels the read it no longer needs when it starts the next one, so an older view cannot land last.
+    /// </param>
+    public async Task<IReadOnlyList<TItem>> GetViewItemsAsync(CancellationToken cancellationToken = default)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposalCts.Token);
+        return (await GetExportRowsAsync(cancellationToken: cts.Token)).ToList();
+    }
+
+    /// <summary>
+    /// Brings a row of the view into sight, for a row picked outside the grid (on a map or a chart of the same rows):
+    /// goes to the page that holds it, opens the collapsed groups or tree branches it is in, and scrolls it into the
+    /// viewport - also when the grid is virtualized and the row is not rendered yet. Returns <c>false</c>, changing
+    /// nothing, when the row is not in the view: left out by the search or the filters, under a branch of a lazy tree
+    /// not loaded yet, or - in server and infinite-scrolling modes, where the grid cannot tell where an unloaded row
+    /// is - not among the rows loaded.
+    /// </summary>
+    public async Task<bool> RevealItemAsync(TItem item)
+    {
+        if (item is null) return false;
+
+        if (IsTreeMode)
+        {
+            if (FindTreeAncestors(item) is not { } ancestors) return false;
+
+            var expanded = false;
+            foreach (var ancestor in ancestors)
+            {
+                if (IsTreeRowExpanded(ancestor)) continue;
+                // A pruned tree renders from the per-criteria collapse set, an unpruned one from the expand state.
+                if (TreeFilteringActive) _treeFilterCollapsed.Remove(GetKey(ancestor));
+                else _expandedTree.Add(GetKey(ancestor));
+                expanded = true;
+            }
+            if (expanded) await RefreshAsync(viewRowsKept: true);
+        }
+        else if (_viewGroups is not null)
+        {
+            if (FindGroupPath(_viewGroups, item) is not { } groups) return false;
+
+            var opened = false;
+            foreach (var group in groups)
+            {
+                if (!IsGroupCollapsed(group)) continue;
+                if (!_groupStateOverrides.Add(group.Path)) _groupStateOverrides.Remove(group.Path);
+                opened = true;
+            }
+            if (opened)
+            {
+                _groupExpansionVersion++;
+                MarkStateChanged();
+            }
+        }
+        else if (PagingActive && !IsServerMode)
+        {
+            // The view across every page: the rows OnViewChange was last raised with while no refresh has changed them
+            // since - which spares a queryable source a query of the whole view - or else the local view, or the
+            // queryable source's whole result.
+            var rows = !_viewMayHaveChanged && _lastViewItems is { } viewItems ? viewItems : GetSyncExportRows();
+            var index = IndexOfRow(rows, item);
+            if (index < 0) return false;
+
+            var page = index / _effectivePageSize + 1;
+            if (page != _currentPage) await GoToPageAsync(page);
+        }
+        else if (RowDataIndex(item) is null)
+        {
+            // Every row of the view is in the row index map here, and in server and infinite-scrolling modes every
+            // row loaded: one it does not know is not in the view, or not where the grid can tell.
+            return false;
+        }
+
+        _revealItem = item;
+        _revealPending = true;
+        StateHasChanged();
+        return true;
+    }
+
+    // The nodes the first place of a row in the tree's view sits under, outermost first, or null when the row is not in
+    // the view. A lazy tree is walked only as far as its children are loaded.
+    private List<TItem>? FindTreeAncestors(TItem item)
+    {
+        List<TItem>? found = null;
+        WalkTree(Items ?? Enumerable.Empty<TItem>(), (node, ancestors, _) =>
+        {
+            if (!KeyEquals(node, item)) return TreeStep.Into;
+            found = ancestors.ToList();
+            return TreeStep.Stop;
+        });
+        return found;
+    }
+
+    // The groups a row of the grouped view sits in, outermost first, or null when it is in none.
+    private List<BitDataGridGroup<TItem>>? FindGroupPath(IReadOnlyList<BitDataGridGroup<TItem>> groups, TItem item)
+    {
+        foreach (var group in groups)
+        {
+            if (group.HasSubGroups)
+            {
+                if (FindGroupPath(group.SubGroups, item) is { } path)
+                {
+                    path.Insert(0, group);
+                    return path;
+                }
+            }
+            else if (group.Items.Any(row => row is not null && KeyEquals(row, item)))
+            {
+                return [group];
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------ Public state API
@@ -4398,11 +5086,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <summary>
     /// Programmatically sorts by the given column. <paramref name="direction"/> of
     /// <see cref="BitDataGridSortDirection.None"/> removes the column's sort. When
-    /// <paramref name="additive"/> is false (default) all other sorts are cleared first.
+    /// <paramref name="additive"/> is false (default) all other sorts are cleared first. A column the grid's
+    /// source cannot order (see <see cref="BitDataGridColumn{TItem}.Sortable"/>) is left as it is.
     /// </summary>
     public async Task SortByAsync(string columnId, BitDataGridSortDirection direction, bool additive = false)
     {
-        if (!_columnsById.ContainsKey(columnId)) return;
+        if (!_columnsById.TryGetValue(columnId, out var column)) return;
+        if (direction != BitDataGridSortDirection.None && !HasSortKey(column)) return;
         if (!additive) _sorts.Clear();
         else _sorts.RemoveAll(s => s.ColumnId == columnId);
 
@@ -4511,8 +5201,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// Restores a state snapshot captured by <see cref="GetState"/>. Descriptors and column entries
-    /// referencing ids that no longer exist are ignored; columns missing from the snapshot keep their
-    /// relative order after the restored ones.
+    /// referencing ids that no longer exist are ignored, as are sorts of columns the grid's source cannot
+    /// order; columns missing from the snapshot keep their relative order after the restored ones.
     /// <para>
     /// Restoring is deliberately silent: <see cref="OnSortChange"/>, <see cref="OnFilterChange"/>,
     /// <see cref="OnGroupChange"/> and <see cref="OnPageChange"/> report changes the view undergoes,
@@ -4549,7 +5239,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _sorts.Clear();
         foreach (var s in state.Sorts.OrderBy(s => s.Priority))
         {
-            if (s.ColumnId is not null && _columnsById.ContainsKey(s.ColumnId) && s.Direction != BitDataGridSortDirection.None)
+            if (s.ColumnId is not null && _columnsById.TryGetValue(s.ColumnId, out var sortColumn) && HasSortKey(sortColumn)
+                && s.Direction != BitDataGridSortDirection.None)
                 _sorts.Add(new BitDataGridSortDescriptor { ColumnId = s.ColumnId, Direction = s.Direction, Priority = _sorts.Count + 1 });
         }
 
@@ -4619,6 +5310,80 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         await RefreshAsync();
     }
 
+    // ------------------------------------------------------- Toolbar buttons
+    // The built-in glyphs are full literals, never put together from a name: the Add one is the core font's, the others
+    // the Extras' own subset (Styles/fabric.mdl2.bit.blazoui.extras.scss), so they draw without Bit.BlazorUI.Icons.
+    private void UpdateToolbarButtons()
+    {
+        (_addRowButton ??= NewToolbarButton(static s => s.AddRowText, "bit-dtg-btn bit-dtg-btn-primary", "bit-dtg-btn-ico bit-icon bit-icon--Add", AddNewRowAsync))
+            .Update(AddRowIcon, AddRowIconName, ToolbarIconOnly);
+
+        (_clearFiltersButton ??= NewToolbarButton(static s => s.ClearFiltersText, "bit-dtg-btn", "bit-dtg-btn-ico bit-icon-ex bit-icon-ex--ClearFilter", ClearFiltersFromToolbarAsync))
+            .Update(ClearFiltersIcon, ClearFiltersIconName, ToolbarIconOnly);
+
+        (_csvExportButton ??= NewToolbarButton(static s => s.ExportCsvText, "bit-dtg-btn", "bit-dtg-btn-ico bit-icon-ex bit-icon-ex--TextDocument", () => ExportCsvAsync()))
+            .Update(CsvExportIcon, CsvExportIconName, ToolbarIconOnly);
+
+        (_excelExportButton ??= NewToolbarButton(static s => s.ExportExcelText, "bit-dtg-btn", "bit-dtg-btn-ico bit-icon-ex bit-icon-ex--ExcelDocument", () => ExportExcelAsync()))
+            .Update(ExcelExportIcon, ExcelExportIconName, ToolbarIconOnly);
+
+        (_columnChooserButton ??= NewToolbarButton(static s => s.ColumnsText, "bit-dtg-btn", "bit-dtg-btn-ico bit-icon-ex bit-icon-ex--ColumnOptions", () => { ToggleColumnChooser(); return Task.CompletedTask; }, disclosure: true))
+            .Update(ColumnChooserIcon, ColumnChooserIconName, ToolbarIconOnly);
+    }
+
+    private ToolbarButton NewToolbarButton(Func<BitDataGridStrings, string> text, string cssClass, string glyph, Func<Task> onClick, bool disclosure = false)
+    {
+        var button = new ToolbarButton(text, cssClass, glyph, onClick, disclosure);
+        button.Anchor = builder => RenderToolbarButton(builder, button);
+        return button;
+    }
+
+    /// <summary>A button of the toolbar: what it says and what a press of it does, fixed when it is built, and the classes
+    /// and icon it renders with, resolved from the grid's parameters whenever they are set.</summary>
+    private sealed class ToolbarButton(Func<BitDataGridStrings, string> text, string cssClass, string glyph, Func<Task> onClick, bool disclosure)
+    {
+        private readonly string _compactCssClass = $"{cssClass} bit-dtg-btn-compact";
+
+        public Func<BitDataGridStrings, string> Text { get; } = text;
+
+        public Func<Task> OnClick { get; } = onClick;
+
+        /// <summary>The Columns button, which shows and hides the column chooser below the toolbar.</summary>
+        public bool Disclosure { get; } = disclosure;
+
+        /// <summary>The button itself, as the anchor of its tooltip while the toolbar is icon-only.</summary>
+        public RenderFragment? Anchor { get; set; }
+
+        public ElementReference Element { get; set; }
+
+        public string CssClass { get; private set; } = cssClass;
+
+        /// <summary>The classes of its icon, or null for none: a text button shows only an icon it is given.</summary>
+        public string? IconClass { get; private set; }
+
+        /// <summary>The ligature of an icon set that names its glyphs with one (Material Icons), written inside it.</summary>
+        public string? IconContent { get; private set; }
+
+        public void Update(BitIconInfo? icon, string? iconName, bool iconOnly)
+        {
+            CssClass = iconOnly ? _compactCssClass : cssClass;
+
+            // An instance naming no glyph is no icon (BitIconInfo.From already passes it over for a name beside it), so a
+            // button given one still draws the built-in glyph rather than an empty square.
+            if (BitIconInfo.From(icon, iconName) is { IsEmpty: false } resolved)
+            {
+                var classes = resolved.GetCssClasses();
+                IconClass = classes.HasValue() ? $"bit-dtg-btn-ico {classes}" : "bit-dtg-btn-ico";
+                IconContent = resolved.Content;
+            }
+            else
+            {
+                IconClass = iconOnly ? glyph : null;
+                IconContent = null;
+            }
+        }
+    }
+
     // ------------------------------------------------------- Column chooser
     internal void ToggleColumnChooser() { _showColumnChooserPanel = !_showColumnChooserPanel; StateHasChanged(); }
 
@@ -4658,6 +5423,17 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         InvalidateVisibleColumns();
         InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Called by a column when its <c>SortBy</c> comes or goes, or its <c>ServerSortable</c> flips, from the parent
+    /// after registration: the header renders again as a sort button or as plain text, and a sort the column can no
+    /// longer carry is dropped.
+    /// </summary>
+    internal void NotifyColumnSortKeyChanged(BitDataGridColumn<TItem> column)
+    {
+        if (DropSortWithoutKey(column)) InvokeAsync(RefreshWithoutDroppedSortAsync);
+        else InvokeAsync(StateHasChanged);
     }
 
     // ----------------------------------------------------------- Identity
@@ -4731,8 +5507,19 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // walk numbers them in render order and lists the rows the keyboard can reach, in the order they are shown. It is
     // read on demand rather than refreshed by a render, so the keyboard handlers that run right after a refresh (a row
     // deleted, an edit committed into another group) see the new view, and it is only walked again when what it is
-    // built from changes: the view, which groups are open, or the rows above the body.
-    private sealed record GroupedLayout(Dictionary<object, int> RowIndex, Dictionary<string, int> GroupIndex, List<TItem> NavigableRows, int BodyRowCount);
+    // built from changes: the view, which groups are open, or the rows above the body. The same walk lists the body's
+    // rows as a virtualized grouped view renders them (Entries): a group's header row, then its open rows or subgroups.
+    private sealed record GroupedLayout(Dictionary<object, int> RowIndex, Dictionary<string, int> GroupIndex, List<TItem> NavigableRows, int BodyRowCount, List<GroupedEntry> Entries);
+
+    /// <summary>
+    /// One row of the body of a grouped view, as a virtualized one lists them: a group's header row, or a data row.
+    /// <see cref="Key"/> is the @key the row renders with - the row's own key, or the group's path in a type of its own,
+    /// so a group never shares a key with a row.
+    /// </summary>
+    internal readonly record struct GroupedEntry(BitDataGridGroup<TItem>? Group, TItem? Item, object Key);
+
+    // The key of a group's header row in a virtualized grouped view.
+    private sealed record GroupRowKey(string Path);
     private GroupedLayout? _groupedLayout;
     private (IReadOnlyList<BitDataGridGroup<TItem>>? View, int Expansion, int Start) _groupedLayoutSource;
 
@@ -4754,16 +5541,18 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         var rows = new Dictionary<object, int>();
         var groups = new Dictionary<string, int>();
         var navigable = new List<TItem>();
+        var entries = new List<GroupedEntry>();
         var next = start;
         Walk(_viewGroups);
         _groupedLayoutSource = source;
-        return _groupedLayout = new(rows, groups, navigable, next - start);
+        return _groupedLayout = new(rows, groups, navigable, next - start, entries);
 
         void Walk(IReadOnlyList<BitDataGridGroup<TItem>> list)
         {
             foreach (var group in list)
             {
                 groups[group.Path] = next++;
+                entries.Add(new(group, default, new GroupRowKey(group.Path)));
                 if (IsGroupCollapsed(group)) continue;
                 if (group.HasSubGroups)
                 {
@@ -4772,9 +5561,12 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 }
                 foreach (var item in group.Items)
                 {
-                    if (item is null || !rows.TryAdd(GetKey(item), next)) continue;
+                    if (item is null) continue;
+                    var key = GetKey(item);
+                    if (!rows.TryAdd(key, next)) continue;
                     next++;
                     navigable.Add(item);
+                    entries.Add(new(null, item, key));
                 }
             }
         }
@@ -4783,14 +5575,18 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private int _ariaRowCount;
 
     /// <summary>
-    /// Counts the grid's rows for its aria-rowcount - the header rows, the data rows (with the group rows while grouped)
-    /// and the footer. -1 when the total is unknown (infinite scrolling).
+    /// Counts the grid's rows for its aria-rowcount - the header rows, the data rows (with the group rows while grouped),
+    /// the message row of a body with no data row and the footer. -1 when the total is unknown (infinite scrolling).
     /// </summary>
     internal int ComputeAriaRowCount()
     {
         if (IsInfiniteMode) return _ariaRowCount = -1;
 
         var body = CurrentGroupedLayout()?.BodyRowCount ?? TotalCount;
+        // A body with no data row still renders a row: the loading message, the error one, or the empty one unless a new
+        // row is being added. Loading over rows that exist keeps their count, since they come back once it is done, and
+        // so does a failed read of them.
+        if (body == 0 && (Loading || ReadErrorShown || (_pendingNew is null && (UseServerVirtualization is false || _serverVirtualizeEmpty)))) body = 1;
         return _ariaRowCount = HeaderRowCount + PendingRowCount + body + (HasFooterRow ? 1 : 0);
     }
 
@@ -4956,19 +5752,19 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// the children already loaded - fetching the rest could be unbounded).
     /// <para>A selected-rows export is resolved locally in every mode: the selection can only ever
     /// contain rows the grid already holds, so there is nothing a provider round-trip could add.</para></summary>
-    private async Task<IReadOnlyList<TItem>> GetExportRowsAsync(bool selectedOnly = false)
+    private async Task<IReadOnlyList<TItem>> GetExportRowsAsync(bool selectedOnly = false, CancellationToken cancellationToken = default)
     {
         if (selectedOnly) return SelectedExportRows();
 
         if (IsServerMode)
         {
-            var result = await OnRead!(BuildExportReadRequest());
+            var result = await OnRead!(BuildExportReadRequest(cancellationToken));
             return result.Items;
         }
 
         if (IsInfiniteMode)
         {
-            var result = await OnLoadMore!(BuildExportReadRequest());
+            var result = await OnLoadMore!(BuildExportReadRequest(cancellationToken));
             return result.Items;
         }
 
@@ -4991,37 +5787,43 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             // Collapsed branches are included (the export is not "what is on screen"), but the active
             // search/filters still apply: an export must carry the matching rows, not the whole tree.
-            var pruning = TreeFilteringActive;
             var all = new List<TItem>();
-            WalkAll(Items ?? Enumerable.Empty<TItem>(), keepAll: false);
-            return all;
-
-            void WalkAll(IEnumerable<TItem> siblings, bool keepAll)
+            WalkTree(Items ?? Enumerable.Empty<TItem>(), (item, _, _) =>
             {
-                var source = siblings as IReadOnlyList<TItem> ?? siblings.ToList();
-                if (pruning && !keepAll) source = source.Where(KeepTreeNode).ToList();
-                IEnumerable<TItem> sorted = _sorts.Count > 0
-                    ? BitDataGridDataProcessor.Sort(source, _sorts, _columnsById)
-                    : source;
-                foreach (var item in sorted)
-                {
-                    all.Add(item);
-                    // Mirrors the rendered view: a node that matched itself carries its whole subtree.
-                    var subtreeKept = pruning && (keepAll || TreeNodeSelfMatches(item));
-                    if (ResolveTreeChildren(item) is { Count: > 0 } children) WalkAll(children, subtreeKept);
-                }
-            }
+                all.Add(item);
+                return TreeStep.Into;
+            });
+            return all;
         }
 
+        // The rows loaded hold the whole view when there are as many as it counts: paging is off, or one page holds it.
         if (IsQueryableMode && Items is IQueryable<TItem> queryable)
-            return BitDataGridQueryableProcessor.Apply(queryable, _search, _filters, _sorts, _columnsById).ToList();
+            return _view.Count >= _queryableTotal
+                ? _view
+                : BitDataGridQueryableProcessor.Apply(queryable, _search, _filters, _sorts, _columnsById).ToList();
 
         return ViewInDisplayOrder;
     }
 
     /// <summary>The rows of the view in the order the grid shows them: group order while grouped (collapsed groups
     /// included), so an export or a copy reads the way the grid does.</summary>
-    private IReadOnlyList<TItem> ViewInDisplayOrder => _viewGroups is not null ? FlattenGroups(_viewGroups) : _view;
+    private IReadOnlyList<TItem> ViewInDisplayOrder
+    {
+        get
+        {
+            if (_viewGroups is null)
+            {
+                _groupedRows = default;
+                return _view;
+            }
+            if (!ReferenceEquals(_groupedRows.View, _viewGroups)) _groupedRows = (_viewGroups, FlattenGroups(_viewGroups));
+            return _groupedRows.Rows;
+        }
+    }
+
+    // The grouped view's rows in group order, flattened once per grouping they come from: the row numbers, the exports
+    // and OnViewChange all read them, and a refresh of a list source runs on every render of the parent.
+    private (IReadOnlyList<BitDataGridGroup<TItem>>? View, IReadOnlyList<TItem> Rows) _groupedRows;
 
     /// <summary>The selected rows in the order they appear in the current view (rather than in
     /// selection order), so a selected-rows export reads exactly like the grid does. Empty when
@@ -5033,7 +5835,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// "all rows") with the active sorts/filters, so the provider streams every matching row.
     /// Deliberately not using ResetLoadCancellation: an export must not cancel (or be treated as
     /// superseding) the grid's own in-flight data load.</summary>
-    private BitDataGridReadRequest BuildExportReadRequest() => new()
+    private BitDataGridReadRequest BuildExportReadRequest(CancellationToken cancellationToken = default) => new()
     {
         Skip = 0,
         Take = null,
@@ -5041,7 +5843,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         Filters = _filters.ToList(),
         Groups = _groups.ToList(),
         Search = _search,
-        CancellationToken = CancellationToken.None
+        CancellationToken = cancellationToken
     };
 
     /// <summary>Builds a CSV string of the full (filtered/sorted) dataset without going async:
@@ -5238,6 +6040,15 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <see cref="RowHeight"/> is always returned, because virtualization requires a constant row height.
     /// </summary>
     internal float ResolveRowHeight(TItem item) => Virtualize ? RowHeight : (RowHeightSelector?.Invoke(item) ?? RowHeight);
+
+    /// <summary>
+    /// The inline height declaration of a row. While <see cref="Virtualize"/> is enabled every row is exactly
+    /// that tall - the size Virtualize, the grid's own spacers and <c>revealRow</c> count each one at - and content
+    /// taller than it is clipped by the cells rather than pushing the rows after it out of place; otherwise it is
+    /// only a minimum the row grows past.
+    /// </summary>
+    internal string RowHeightStyle(float height) =>
+        FormattableString.Invariant($"{(Virtualize ? "height" : "min-height")}:{height}px;");
 
     /// <summary>Builds the CSS grid template-columns value for the whole row layout.</summary>
     private string BuildGridTemplate()

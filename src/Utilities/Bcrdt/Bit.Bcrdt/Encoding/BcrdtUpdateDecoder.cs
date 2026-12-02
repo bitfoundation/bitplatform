@@ -22,8 +22,9 @@ public static class BcrdtUpdateDecoder
     /// </para>
     /// </remarks>
     /// <exception cref="BcrdtFormatException">
-    /// The payload is not a well-formed update. The whole payload is decoded before anything is
-    /// integrated, so a rejected update leaves the document exactly as it was.
+    /// The payload is not a well-formed update, or places a block further past what the document holds
+    /// from its author than any replica writes. The whole payload is decoded and checked before anything
+    /// is integrated, so a rejected update leaves the document exactly as it was.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A well-formed block could not be integrated. That block and the later blocks from the same
@@ -34,58 +35,89 @@ public static class BcrdtUpdateDecoder
     {
         ArgumentNullException.ThrowIfNull(doc);
 
+        // Raised by the outermost call alone, once the update - and any waiting changes it released - is
+        // applied, so a subscriber never sees the document halfway through.
+        bool discarded = false;
+        try
+        {
+            ApplyUpdateCore(doc, update, origin, ref discarded);
+        }
+        finally
+        {
+            if (discarded) doc.OnPendingDiscarded();
+        }
+    }
+
+    private static void ApplyUpdateCore(BcrdtDocument doc, ReadOnlyMemory<byte> update, object? origin, ref bool discarded)
+    {
         var reader = new BcrdtBufferReader(update);
         Dictionary<ulong, BcrdtClientBlocks> groups = BcrdtUpdateCodec.ReadClientBlocks(ref reader);
         BcrdtDeleteSet deleteSet = BcrdtDeleteSet.Read(ref reader);
+        BcrdtUpdateCodec.RefuseFarClocks(groups, doc.Store);
 
         Exception? integrationFailure = null;
+        bool discardedPending = false;
 
-        doc.Transact(transaction =>
+        try
         {
-            // Whatever the enclosing transaction was, the content arriving here was authored
-            // elsewhere. The index caches rely on knowing that: a remote change can land anywhere, so
-            // positions cached on the assumption of purely local edits are void. Local is left alone,
-            // because an update applied inside a local transaction does not make that transaction's
-            // own edits any less local.
-            transaction.IntegratedRemoteContent = true;
-
-            BcrdtStructStore store = doc.Store;
-            BcrdtUpdateCodec.ResolveRoots(groups, doc);
-
-            DeferredBlocks? deferred;
-            bool wasIntegrating = transaction.IntegratingRemoteBlocks;
-            transaction.IntegratingRemoteBlocks = true;
-            try
+            doc.Transact(transaction =>
             {
-                deferred = IntegrateBlocks(transaction, store, groups, out integrationFailure);
-            }
-            finally
-            {
-                transaction.IntegratingRemoteBlocks = wasIntegrating;
-            }
-            bool retryDeferred = MergeDeferred(store, deferred);
+                // Whatever the enclosing transaction was, the content arriving here was authored
+                // elsewhere. The index caches rely on knowing that: a remote change can land anywhere, so
+                // positions cached on the assumption of purely local edits are void. Local is left alone,
+                // because an update applied inside a local transaction does not make that transaction's
+                // own edits any less local.
+                transaction.IntegratedRemoteContent = true;
 
-            BcrdtDeleteSet? unapplied = ApplyDeleteSet(transaction, deleteSet);
+                BcrdtStructStore store = doc.Store;
+                BcrdtUpdateCodec.ResolveRoots(groups, doc);
 
-            if (store.PendingDeleteSet is { } pendingDeletes)
-            {
-                store.PendingDeleteSet = null;
-                BcrdtDeleteSet? stillUnapplied = ApplyDeleteSet(transaction, pendingDeletes);
-                store.PendingDeleteSet = CombineUnapplied(unapplied, stillUnapplied);
-            }
-            else
-            {
-                store.PendingDeleteSet = unapplied;
-            }
+                DeferredBlocks? deferred;
+                bool wasIntegrating = transaction.IntegratingRemoteBlocks;
+                transaction.IntegratingRemoteBlocks = true;
+                try
+                {
+                    deferred = IntegrateBlocks(transaction, store, groups, out integrationFailure);
+                }
+                finally
+                {
+                    transaction.IntegratingRemoteBlocks = wasIntegrating;
+                }
+                bool retryDeferred = MergeDeferred(store, deferred);
 
-            if (retryDeferred)
-            {
-                byte[] pending = store.PendingUpdate!;
-                store.PendingUpdate = null;
-                store.PendingMissing = null;
-                ApplyUpdate(doc, pending, origin);
-            }
-        }, origin, local: false);
+                BcrdtDeleteSet? unapplied = ApplyDeleteSet(transaction, deleteSet);
+
+                if (store.PendingDeleteSet is { } pendingDeletes)
+                {
+                    store.PendingDeleteSet = null;
+                    BcrdtDeleteSet? stillUnapplied = ApplyDeleteSet(transaction, pendingDeletes);
+                    store.PendingDeleteSet = CombineUnapplied(unapplied, stillUnapplied);
+                }
+                else
+                {
+                    store.PendingDeleteSet = unapplied;
+                }
+
+                if (retryDeferred)
+                {
+                    byte[] pending = store.PendingUpdate!;
+                    store.PendingUpdate = null;
+                    store.PendingMissing = null;
+                    ApplyUpdateCore(doc, pending, origin, ref discardedPending);
+                }
+
+                // What still waits is bounded, or a peer could grow this replica's memory at will by
+                // sending changes that build on nothing it will ever receive. Nothing in it was applied,
+                // so dropping it loses nothing a handshake cannot bring back.
+                if (doc.TrimPending()) discardedPending = true;
+            }, origin, local: false);
+        }
+        finally
+        {
+            // Even when the retry of what was waiting threw: what it discarded on the way is gone either way, and
+            // the outermost call still has to say so.
+            discarded |= discardedPending;
+        }
 
         if (integrationFailure is not null)
         {
@@ -131,7 +163,7 @@ public static class BcrdtUpdateDecoder
                     pendingMissing.Set(client, clock);
                 }
             }
-            store.PendingUpdate = BcrdtUpdateOperations.Merge(store.PendingUpdate!, deferred.Update);
+            store.PendingUpdate = BcrdtUpdateOperations.Merge([store.PendingUpdate!, deferred.Update], long.MaxValue);
         }
 
         return retry;
@@ -209,6 +241,19 @@ public static class BcrdtUpdateDecoder
         {
             foreach (BcrdtAbstractStruct blocked in stack)
             {
+                // What each held block itself waits for. Only the block on top of the stack noted its own wait;
+                // the ones below it jumped to another author's blocks in this update, and when one of those turns
+                // out to be out of order it notes its own clock, which lies past what the block below needs. Content
+                // from that author arriving later would then release nothing, and the blocks held here would wait
+                // until the next handshake.
+                if (blocked is BcrdtItem item)
+                {
+                    for (int dependency = 0; dependency < BcrdtItem.DependencyCount; dependency++)
+                    {
+                        if (item.GetUnmetDependency(dependency, store) is { } unmet) NoteMissing(unmet.Client, store.GetState(unmet.Client));
+                    }
+                }
+
                 ulong client = blocked.Id.Client;
                 if (groups.TryGetValue(client, out BcrdtClientBlocks? group))
                 {
@@ -224,7 +269,6 @@ public static class BcrdtUpdateDecoder
                 {
                     deferred[client] = [blocked];
                 }
-                remainingClients.Remove(client);
             }
             stack.Clear();
         }
@@ -236,7 +280,6 @@ public static class BcrdtUpdateDecoder
                 group.Blocks.Clear();
                 group.Position = 0;
             }
-            remainingClients.Remove(client);
             clockCache.Remove(client);
         }
 

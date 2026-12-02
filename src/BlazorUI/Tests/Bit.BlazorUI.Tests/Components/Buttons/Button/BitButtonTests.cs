@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
 
@@ -307,7 +308,7 @@ public class BitButtonTests : BunitTestContext
         var com = RenderComponent<BitButton>(parameters =>
         {
             parameters.Add(p => p.PrimaryTemplate, textContent);
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
         });
 
         var bitButton = com.Find(".bit-btn");
@@ -340,7 +341,7 @@ public class BitButtonTests : BunitTestContext
 
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingLabel, loadingLabel);
             if (labelPosition.HasValue)
             {
@@ -596,7 +597,7 @@ public class BitButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
         });
 
         var bitButton = com.Find(".bit-btn");
@@ -613,7 +614,7 @@ public class BitButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
             parameters.Add(p => p.Reclickable, reclickable);
         });
 
@@ -654,7 +655,7 @@ public class BitButtonTests : BunitTestContext
         var com = RenderComponent<BitButton>(parameters =>
         {
             parameters.Add(p => p.Href, "https://bitplatform.dev");
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Reclickable, reclickable);
             parameters.Add(p => p.OnClick, () => clicked = true);
         });
@@ -683,7 +684,7 @@ public class BitButtonTests : BunitTestContext
         var clicked = false;
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Reclickable, reclickable);
             parameters.Add(p => p.OnClick, () => clicked = true);
         });
@@ -711,7 +712,7 @@ public class BitButtonTests : BunitTestContext
 
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Classes, classes);
             parameters.Add(p => p.Styles, styles);
             parameters.AddChildContent("Content");
@@ -791,7 +792,7 @@ public class BitButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Reclickable, reclickable);
         });
 
@@ -844,7 +845,7 @@ public class BitButtonTests : BunitTestContext
 
         com.Render(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingLabel, "Saving...");
             parameters.AddChildContent("Save");
         });
@@ -861,7 +862,7 @@ public class BitButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.AddChildContent("Save");
         });
 
@@ -910,7 +911,7 @@ public class BitButtonTests : BunitTestContext
         {
             parameters.Add(p => p.Href, "https://bitplatform.dev");
             parameters.Add(p => p.Disabled, isEnabled is false);
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
         });
 
         Assert.AreEqual(expectedRole, com.Find(".bit-btn").GetAttribute("role"));
@@ -1096,7 +1097,7 @@ public class BitButtonTests : BunitTestContext
         var com = RenderComponent<BitButton>(parameters =>
         {
             parameters.Add(p => p.IconOnly, true);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.IconName, "Emoji");
             parameters.AddChildContent("Add an item");
         });
@@ -1137,7 +1138,7 @@ public class BitButtonTests : BunitTestContext
         // rather than slept for.
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingDelay, 500);
             parameters.AddChildContent("Save");
         });
@@ -1188,7 +1189,7 @@ public class BitButtonTests : BunitTestContext
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => com.Find(".bit-btn").ClickAsync(new()));
 
-        Assert.IsFalse(com.Instance.IsLoading);
+        Assert.IsFalse(com.Instance.Loading);
         Assert.AreEqual(0, com.FindAll(".bit-btn-spn").Count);
     }
 
@@ -1220,6 +1221,143 @@ public class BitButtonTests : BunitTestContext
         });
 
         StringAssert.Contains(com.Find(".bit-btn").GetAttribute("style"), $"--bit-Button-float-offset:{expected}");
+    }
+
+    [TestMethod,
+        DataRow(null),
+        DataRow(BitVariant.Fill)]
+    public void BitButtonGradientShouldFillAFillButton(BitVariant? variant)
+    {
+        const string gradient = "linear-gradient(96deg, #524add 10%, #0d71bf 90%)";
+
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Variant, variant);
+            parameters.Add(p => p.Gradient, gradient);
+        });
+
+        var root = com.Find(".bit-btn");
+
+        // The class carries the layering, the border and the states, and the gradient itself is published as a private
+        // variable rather than as an inline background-image, which would outrank the disabled and forced-colors rules.
+        Assert.IsTrue(root.ClassList.Contains("bit-btn-grd"));
+        Assert.AreEqual($"--bit-btn-grd:{gradient}", root.GetAttribute("style"));
+    }
+
+    [TestMethod,
+        DataRow(BitVariant.Outline),
+        DataRow(BitVariant.Text)]
+    public void BitButtonGradientShouldBeIgnoredByAVariantWithoutAFill(BitVariant variant)
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Variant, variant);
+            parameters.Add(p => p.Gradient, "linear-gradient(red, blue)");
+        });
+
+        var root = com.Find(".bit-btn");
+
+        Assert.IsFalse(root.ClassList.Contains("bit-btn-grd"));
+        Assert.IsFalse(root.HasAttribute("style"));
+    }
+
+    [TestMethod]
+    public void BitButtonGradientShouldFollowTheVariantAndTheValue()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Gradient, "linear-gradient(red, blue)");
+        });
+
+        com.Render(parameters => parameters.Add(p => p.Variant, BitVariant.Outline));
+
+        Assert.IsFalse(com.Find(".bit-btn").ClassList.Contains("bit-btn-grd"));
+        Assert.IsFalse(com.Find(".bit-btn").HasAttribute("style"));
+
+        com.Render(parameters =>
+        {
+            parameters.Add(p => p.Variant, BitVariant.Fill);
+            parameters.Add(p => p.Gradient, "radial-gradient(gold, orange)");
+        });
+
+        Assert.IsTrue(com.Find(".bit-btn").ClassList.Contains("bit-btn-grd"));
+        Assert.AreEqual("--bit-btn-grd:radial-gradient(gold, orange)", com.Find(".bit-btn").GetAttribute("style"));
+
+        com.Render(parameters => parameters.Add(p => p.Gradient, (string?)null));
+
+        Assert.IsFalse(com.Find(".bit-btn").ClassList.Contains("bit-btn-grd"));
+        Assert.IsFalse(com.Find(".bit-btn").HasAttribute("style"));
+    }
+
+    [TestMethod]
+    public void BitButtonGradientShouldStayOnADisabledButtonForTheStylesheetToTakeAway()
+    {
+        // The disabled fill is the stylesheet's to paint (.bit-btn-grd.bit-dis), so the markup keeps saying what was asked
+        // for and a button enabled again gets its gradient back without a render of its own.
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Disabled, true);
+            parameters.Add(p => p.Gradient, "linear-gradient(red, blue)");
+        });
+
+        var root = com.Find(".bit-btn");
+
+        Assert.IsTrue(root.ClassList.Contains("bit-dis"));
+        Assert.IsTrue(root.ClassList.Contains("bit-btn-grd"));
+    }
+
+    [TestMethod,
+        DataRow("linear-gradient(red,blue);position:fixed;inset:0;z-index:9999"),
+        DataRow("linear-gradient(red, blue)}.x{color:red"),
+        DataRow("linear-gradient(red, blue));color:red"),
+        DataRow("linear-gradient(red, blue"),
+        DataRow("linear-gradient(red, blue) /* ( */;color:red"),
+        DataRow("url(\"a\nb\");color:red"),
+        DataRow("url('a.png)"),
+        DataRow("url(a\");color:red;--x:\")"),
+        DataRow("url(a');color:red;--x:')"),
+        DataRow("url(a();color:red;--x:)"),
+        DataRow("URL(a();color:red;--x:)"),
+        DataRow("\\75 rl(a();color:red;--x:)"),
+        DataRow("u\\rl(a();color:red;--x:)"),
+        DataRow("url(a b;color:red;--x:)"),
+        DataRow("url(a\\\n;color:red;--x:)"),
+        DataRow("url(a.png")]
+    public void BitButtonGradientShouldIgnoreAValueThatIsNotOneCssValue(string gradient)
+    {
+        // The gradient is written into the style attribute of the root, where a semicolon or a brace at its top level would
+        // add declarations of the value's own to the button.
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Gradient, gradient);
+        });
+
+        var root = com.Find(".bit-btn");
+
+        Assert.IsFalse(root.ClassList.Contains("bit-btn-grd"));
+        Assert.IsFalse(root.HasAttribute("style"));
+    }
+
+    [TestMethod,
+        DataRow("linear-gradient(96deg, #524add 10%, #0d71bf 90%), radial-gradient(circle at 0 0, gold, transparent)"),
+        DataRow("url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>\"), linear-gradient(red, blue)"),
+        DataRow("url(data:image/png;base64,iVBORw0KGgo=)"),
+        DataRow("linear-gradient(\"a;b\", red)"),
+        DataRow("URL( \"a;b.png\" ), linear-gradient(red, blue)"),
+        DataRow("url( data:image/png;base64,iVBORw0KGgo= ), linear-gradient(red, blue)"),
+        DataRow("url(a\\)b.png), linear-gradient(red, blue)"),
+        DataRow("my-url(a(b), \"c\")")]
+    public void BitButtonGradientShouldKeepASemicolonInsideABracketOrAString(string gradient)
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Gradient, gradient);
+        });
+
+        var root = com.Find(".bit-btn");
+
+        Assert.IsTrue(root.ClassList.Contains("bit-btn-grd"));
+        Assert.AreEqual($"--bit-btn-grd:{gradient}", root.GetAttribute("style"));
     }
 
     [TestMethod]
@@ -1328,6 +1466,150 @@ public class BitButtonTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitButtonIconTemplateShouldRenderInTheIconSlotHiddenFromAssistiveTechnologies()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.Add(p => p.Classes, new BitButtonClassStyles { Icon = "custom-icon" });
+            parameters.Add(p => p.Styles, new BitButtonClassStyles { Icon = "color: red;" });
+            parameters.AddChildContent("Label");
+        });
+
+        var slot = com.Find(".bit-btn-ict");
+
+        Assert.AreEqual("span", slot.TagName, ignoreCase: true);
+        Assert.AreEqual("true", slot.GetAttribute("aria-hidden"));
+        Assert.IsTrue(slot.ClassList.Contains("custom-icon"));
+        Assert.AreEqual("color: red;", slot.GetAttribute("style"));
+        Assert.HasCount(1, slot.QuerySelectorAll(".custom-svg"));
+
+        // It takes the place the icon has: ahead of the text, which IconPlacement moves it after through the root.
+        Assert.IsTrue(com.Find(".bit-btn").FirstElementChild!.ClassList.Contains("bit-btn-ict"));
+        Assert.AreEqual("Label", com.Find(".bit-btn-prt").TextContent.Trim());
+    }
+
+    [TestMethod,
+        DataRow(null, null, false),
+        DataRow("AriaLabel", "Close", true),
+        DataRow("aria-label", "Close", true),
+        DataRow("aria-labelledby", "close-label", true),
+        DataRow("SecondaryText", "Close", true)]
+    public void BitButtonIconTemplateShouldBeHiddenOnlyWhileSomethingElseNamesTheButton(string? name, string? value, bool hidden)
+    {
+        // With nothing else to name it, the template is all a screen reader has, so an svg naming itself names the button.
+        var attributes = new Dictionary<string, object>
+        {
+            [nameof(BitButton.IconTemplate)] = (RenderFragment)(b => b.AddMarkupContent(0, "<svg role=\"img\" aria-label=\"Close\"></svg>"))
+        };
+
+        if (name is not null)
+        {
+            attributes[name] = value!;
+        }
+
+        var slot = RenderSplatted(attributes).Find(".bit-btn-ict");
+
+        Assert.AreEqual(hidden ? "true" : null, slot.GetAttribute("aria-hidden"));
+    }
+
+    [TestMethod,
+        DataRow(null, false),
+        DataRow("   ", false),
+        DataRow("Menu", true)]
+    public void BitButtonIconTemplateShouldBeHiddenOnlyWhileTheTextRendersSomething(string? text, bool hidden)
+    {
+        // A ChildContent written around an @if that is false is set and renders nothing, so it names nothing either:
+        // the template is then what names the button and stays exposed.
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.IconTemplate, "<svg role=\"img\" aria-label=\"Menu\"></svg>");
+            parameters.AddChildContent(b =>
+            {
+                if (text is not null)
+                {
+                    b.AddContent(0, text);
+                }
+            });
+        });
+
+        Assert.AreEqual(hidden ? "true" : null, com.Find(".bit-btn-ict").GetAttribute("aria-hidden"));
+    }
+
+    [TestMethod]
+    public void BitButtonIconTemplateShouldBeHiddenWhenIconOnlyKeepsTheTextAsTheName()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.IconOnly, true);
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.AddChildContent("Menu");
+        });
+
+        Assert.AreEqual("true", com.Find(".bit-btn-ict").GetAttribute("aria-hidden"));
+    }
+
+    [TestMethod]
+    public void BitButtonIconTemplateShouldTakePrecedenceOverIconIconNameAndIconUrl()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.Add(p => p.Icon, BitIconInfo.Fa("solid house"));
+            parameters.Add(p => p.IconName, "Emoji");
+            parameters.Add(p => p.IconUrl, "/images/bit-logo.svg");
+            parameters.AddChildContent("Label");
+        });
+
+        Assert.HasCount(1, com.FindAll(".bit-btn-ict .custom-svg"));
+        Assert.IsEmpty(com.FindAll(".bit-btn-icn"));
+        Assert.IsEmpty(com.FindAll(".bit-btn-icnu"));
+    }
+
+    [TestMethod]
+    public void BitButtonIconTemplateShouldKeepTheShapeOfAnIconButton()
+    {
+        // With no text at all the button is squared off as an icon one, the shape an svg put in its content loses.
+        var alone = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.Add(p => p.AriaLabel, "Menu");
+        });
+
+        Assert.IsTrue(alone.Find(".bit-btn").ClassList.Contains("bit-btn-ntx"));
+        Assert.IsEmpty(alone.FindAll(".bit-btn-tcn"));
+        Assert.HasCount(1, alone.FindAll(".bit-btn-ict .custom-svg"));
+
+        // IconOnly drops the text out of the box and keeps it as the name, beside the template.
+        var iconOnly = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.IconOnly, true);
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.AddChildContent("Menu");
+        });
+
+        Assert.IsTrue(iconOnly.Find(".bit-btn").ClassList.Contains("bit-btn-ntx"));
+        Assert.IsEmpty(iconOnly.FindAll(".bit-btn-tcn"));
+        Assert.AreEqual("Menu", iconOnly.Find(".bit-btn-srl").TextContent.Trim());
+        Assert.HasCount(1, iconOnly.FindAll(".bit-btn-ict .custom-svg"));
+    }
+
+    [TestMethod]
+    public void BitButtonIconTemplateShouldStayUnderTheSpinnerWhileLoading()
+    {
+        // The content is kept in the flow under the spinner so the box holds its size, the template with it.
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Loading, true);
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.AddChildContent("Save");
+        });
+
+        Assert.HasCount(1, com.FindAll(".bit-btn-hcn .bit-btn-ict .custom-svg"));
+        Assert.HasCount(1, com.FindAll(".bit-btn-spn"));
+    }
+
+    [TestMethod]
     public void BitButtonIconOnlyShouldDropTheTextAndSquareTheBox()
     {
         var com = RenderComponent<BitButton>(parameters =>
@@ -1400,7 +1682,7 @@ public class BitButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingLabel, "Wait...");
             parameters.Add(p => p.LoadingTemplate, "<span class=\"custom-loading\">Wait...</span>");
             parameters.AddChildContent("Click me");
@@ -1452,7 +1734,7 @@ public class BitButtonTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task BitButtonAutoLoadingShouldNotifyIsLoadingChanged()
+    public async Task BitButtonAutoLoadingShouldNotifyLoadingChanged()
     {
         var loadingStates = new List<bool>();
         var tcs = new TaskCompletionSource();
@@ -1460,7 +1742,7 @@ public class BitButtonTests : BunitTestContext
         var com = RenderComponent<BitButton>(parameters =>
         {
             parameters.Add(p => p.AutoLoading, true);
-            parameters.Add(p => p.IsLoadingChanged, (bool value) => loadingStates.Add(value));
+            parameters.Add(p => p.LoadingChanged, (bool value) => loadingStates.Add(value));
             parameters.Add(p => p.OnClick, (bool _) => tcs.Task);
         });
 
@@ -1484,7 +1766,7 @@ public class BitButtonTests : BunitTestContext
         {
             parameters.Add(p => p.AutoLoading, true);
             parameters.Add(p => p.Reclickable, true);
-            parameters.Add(p => p.IsLoadingChanged, (bool value) => loadingStates.Add(value));
+            parameters.Add(p => p.LoadingChanged, (bool value) => loadingStates.Add(value));
             // the second click abandons the run the first one started, the way a handler that replaces
             // its own in-flight work does
             parameters.Add(p => p.OnClick, (bool _) =>
@@ -1506,13 +1788,13 @@ public class BitButtonTests : BunitTestContext
 
         // the abandoned first run is gone, but the second one is still in flight and still loading
         Assert.AreEqual(2, clickCount);
-        Assert.IsTrue(com.Instance.IsLoading);
+        Assert.IsTrue(com.Instance.Loading);
         CollectionAssert.AreEqual(new List<bool> { true }, loadingStates);
 
         secondTcs.SetResult();
         await secondClick;
 
-        Assert.IsFalse(com.Instance.IsLoading);
+        Assert.IsFalse(com.Instance.Loading);
         CollectionAssert.AreEqual(new List<bool> { true, false }, loadingStates);
     }
 
@@ -1531,7 +1813,7 @@ public class BitButtonTests : BunitTestContext
 
         com.Render(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
         });
 
         com.Find(".bit-btn").Click();
@@ -1826,7 +2108,7 @@ public class BitButtonTests : BunitTestContext
         var com = RenderComponent<BitButton>(parameters =>
         {
             parameters.Add(p => p.Disabled, disabled);
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
             parameters.Add(p => p.Reclickable, reclickable);
         });
 
@@ -1891,7 +2173,7 @@ public class BitButtonTests : BunitTestContext
         {
             parameters.Add(p => p.AriaHidden, true);
             parameters.Add(p => p.LoadingLabel, "Saving...");
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
         });
 
         Assert.IsEmpty(com.FindAll("span[role=status]"));
@@ -1902,7 +2184,7 @@ public class BitButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingDelay, 5000);
             parameters.AddChildContent("Save");
         });
@@ -1916,7 +2198,7 @@ public class BitButtonTests : BunitTestContext
 
         com.Render(parameters =>
         {
-            parameters.Add(p => p.IsLoading, false);
+            parameters.Add(p => p.Loading, false);
         });
 
         Assert.IsFalse(com.Find(".bit-btn").HasAttribute("aria-busy"));
@@ -1942,11 +2224,39 @@ public class BitButtonTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitButtonDisposeShouldKeepItsDotNetReferenceUntilTheDragScriptLetsGo()
+    {
+        // The script answers later, the way it does in a browser: until it lets go of the button a drag still calls
+        // back through the reference the script was handed.
+        var disable = Context.JSInterop.SetupVoid("BitBlazorUI.Draggables.disable", _ => true);
+
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Float, true);
+            parameters.Add(p => p.Draggable, true);
+        });
+
+        var enable = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Draggables.enable");
+        var reference = (DotNetObjectReference<BitButton>)enable.Arguments[1]!;
+        var button = com.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        Assert.HasCount(1, disable.Invocations);
+        Assert.AreSame(button, reference.Value);
+
+        disable.SetVoidResult();
+        await disposal;
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
+    }
+
+    [TestMethod]
     public async Task BitButtonShouldDisposeWithoutTouchingTheDragScriptWhenItNeverDragged()
     {
         var com = RenderComponent<BitButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingDelay, 5000);
         });
 

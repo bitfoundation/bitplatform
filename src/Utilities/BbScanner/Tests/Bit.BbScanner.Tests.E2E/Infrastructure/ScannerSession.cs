@@ -26,6 +26,9 @@ public sealed class ScannerSession : IAsyncDisposable
     /// <summary>The page under test.</summary>
     public IPage Page { get; }
 
+    /// <summary>The origin of the application the page is on, without a trailing slash.</summary>
+    public string BaseUrl => _baseUrl;
+
     /// <summary>Console messages logged at error level.</summary>
     public IReadOnlyList<string> ConsoleErrors => _consoleErrors;
 
@@ -143,6 +146,17 @@ navigator.mediaDevices.getUserMedia = async (constraints) => {
         await Page.WaitForFunctionAsync(
             "n => document.querySelectorAll('[data-testid=\"result-row\"]').length >= n",
             count,
+            new PageWaitForFunctionOptions { Timeout = timeoutMs }).ConfigureAwait(false);
+    }
+
+    /// <summary>Waits until the demo's result log shows <paramref name="value"/>.</summary>
+    /// <param name="value">The decoded value to wait for.</param>
+    /// <param name="timeoutMs">How long to wait.</param>
+    public async Task WaitForValueAsync(string value, int timeoutMs = 60_000)
+    {
+        await Page.WaitForFunctionAsync(
+            "v => Array.from(document.querySelectorAll('[data-testid=\"result-value\"]')).some(n => n.textContent.trim() === v)",
+            value,
             new PageWaitForFunctionOptions { Timeout = timeoutMs }).ConfigureAwait(false);
     }
 

@@ -197,18 +197,17 @@ public static class DiagnosticsCatalog
             """),
 
         new("BLEX011", "Action return value is discarded", false,
-            "The generated wrapper returns <code>void</code> (or <code>Task</code>), so any value the implementation returns is silently dropped.",
+            "An action's wrapper returns what the method returns, but a ref struct (<code>Span&lt;T&gt;</code>, <code>ReadOnlySpan&lt;char&gt;</code>) or a pointer cannot be held across the dispatch: that wrapper returns <code>void</code> and the value is dropped.",
             """
             [BlexAction]
-            private int OnIncrement() => ++Count;   // BLEX011 (warning) -- the caller never sees it
+            private ReadOnlySpan<char> OnTrim() => Name.AsSpan().Trim();   // BLEX011 (warning) -- the caller never sees it
             """,
             """
             [BlexAction]
-            private void OnIncrement() => Count++;
+            private string OnTrim() => Name.Trim();
 
-            // Callers read the result from state:
-            store.Increment();
-            var current = store.Count;
+            // The wrapper hands the result back:
+            var trimmed = store.Trim();
             """),
 
         new("BLEX012", "State field name equals generated property name", true,
@@ -421,6 +420,94 @@ public static class DiagnosticsCatalog
             """
             [BlexEffect(TimeoutMilliseconds = 5000)]
             private async Task OnLoad(CancellationToken ct) => Orders = await _api.GetOrdersAsync(ct);
+            """),
+
+        new("BLEX024", "Store version cannot be negative", true,
+            "<code>[BlexStore(Version = n)]</code> gives a persisted store a version of its own. Only a positive one does: <code>0</code> means the store follows <code>BlexPersistenceOptions.Version</code>, and a negative one would quietly do the same, so the version you wrote would never be checked.",
+            """
+            [BlexStore(Name = "layout", Persist = true, Version = -1)]   // BLEX024
+            public partial class LayoutStore
+            {
+                [BlexState] private string _view = "grid";
+            }
+            """,
+            """
+            [BlexStore(Name = "layout", Persist = true, Version = 1)]
+            public partial class LayoutStore
+            {
+                [BlexState] private string _view = "grid";
+            }
+            """),
+
+        new("BLEX025", "Store version has no effect without Persist", false,
+            "A store's <code>Version</code> versions the state it saves. A store without <code>Persist = true</code> saves nothing, so the version is never written or checked - usually <code>Persist = true</code> was left out.",
+            """
+            [BlexStore(Name = "layout", Version = 2)]                    // BLEX025
+            public partial class LayoutStore
+            {
+                [BlexState] private string _view = "grid";
+            }
+            """,
+            """
+            [BlexStore(Name = "layout", Persist = true, Version = 2)]
+            public partial class LayoutStore
+            {
+                [BlexState] private string _view = "grid";
+            }
+            """),
+
+        new("BLEX026", "Store declares a member the generator overrides", true,
+            "The generated half of a store overrides some <code>BlexStoreBase</code> members: <code>Name</code>, <code>SerializeState</code> and <code>DeserializeState</code> always, and others when the store asks for them - <code>Persist</code> and <code>PersistVersion</code> for <code>Persist = true</code> and <code>Version = n</code>, and the members behind <code>EnforceActions</code>, <code>RollbackOnError</code>, transient state, computeds, cancellable effects and actions. A store that writes one of those itself would declare it twice, so the build would fail inside generated code. Say it through the attribute instead, or drop the attribute setting and keep your own override.",
+            """
+            [BlexStore(Name = "layout", Persist = true, Version = 2)]
+            public partial class LayoutStore
+            {
+                [BlexState] private string _view = "grid";
+
+                public override int PersistVersion => 3;                 // BLEX026
+            }
+            """,
+            """
+            [BlexStore(Name = "layout", Persist = true, Version = 3)]
+            public partial class LayoutStore
+            {
+                [BlexState] private string _view = "grid";
+            }
+            """),
+
+        new("BLEX027", "Effect throttle cannot be negative", true,
+            "<code>ThrottleMilliseconds</code> is the window after a run starts during which further invocations are dropped. A negative window has no meaning; <code>0</code> turns throttling off.",
+            """
+            [BlexEffect(ThrottleMilliseconds = -1)]                      // BLEX027
+            private async Task OnRefresh(CancellationToken ct) => Orders = await _api.GetOrdersAsync(ct);
+            """,
+            """
+            [BlexEffect(ThrottleMilliseconds = 2000)]
+            private async Task OnRefresh(CancellationToken ct) => Orders = await _api.GetOrdersAsync(ct);
+            """),
+
+        new("BLEX028", "Effect cannot both debounce and throttle", true,
+            "A debounce waits for a burst of invocations to end and runs the <em>last</em> one; a throttle runs the <em>first</em> one at once and drops the rest of the burst. Together they contradict each other, so pick the one that matches what the effect is for: debounce a search box, throttle a refresh button.",
+            """
+            [BlexEffect(DebounceMilliseconds = 300, ThrottleMilliseconds = 300)]   // BLEX028
+            private async Task OnSearch(string query, CancellationToken ct) => Results = await _api.SearchAsync(query, ct);
+            """,
+            """
+            [BlexEffect(DebounceMilliseconds = 300, Concurrency = BlexEffectConcurrency.Latest)]
+            private async Task OnSearch(string query, CancellationToken ct) => Results = await _api.SearchAsync(query, ct);
+            """),
+
+        new("BLEX029", "State comparer is not an equality comparer of the state's type", true,
+            "<code>[BlexState(Comparer = nameof(X))]</code> names a field or property of the store holding the <code>IEqualityComparer&lt;T&gt;</code> the generated setter passes on. When the store has no such member, or it holds something else - a comparer of another type, a method - the setter could not compile.",
+            """
+            private static readonly IEqualityComparer<string> Ordinal = StringComparer.Ordinal;
+
+            [BlexState(Comparer = nameof(Ordinal))] private int[] _ids = [];     // BLEX029
+            """,
+            """
+            private static readonly IEqualityComparer<int[]> SameIds = BlexComparers.Sequence<int>();
+
+            [BlexState(Comparer = nameof(SameIds))] private int[] _ids = [];
             """),
     ];
 

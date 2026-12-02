@@ -1,0 +1,432 @@
+﻿@import "../../../Styles/functions.scss";
+@import "../../../Styles/media-queries.scss";
+
+// Public CSS variables. They are read with a fallback and never declared here, so a value set on :root, on an
+// ancestor, on the Style of a stepper or on the Style of a single step inherits down to whatever reads it:
+//   --bit-Stepper-indicator-size      diameter of the indicator of a step                        (default: spacing(4))
+//   --bit-Stepper-active-color        fill of the indicator of the completed and current steps,
+//                                     of the line after a completed step,
+//                                     and of their segments of the compact bar                   (default: $clr-pri)
+//   --bit-Stepper-active-text-color   number and icon color on that fill                         (default: $clr-pri-text)
+//   --bit-Stepper-error-color         fill of the indicator and color of the text of a step in error,
+//                                     and fill of its segment of the compact bar                 (default: $clr-err)
+//   --bit-Stepper-connector-color     color of the line between two steps,
+//                                     and of the segments of the upcoming steps in the compact bar (default: $clr-brd-sec)
+//   --bit-Stepper-connector-width     thickness of the line between two steps                    (default: $shp-border-width-thick)
+// The colors never override a disabled step, which keeps its disabled palette.
+
+.bit-str {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    list-style: none;
+    color: $clr-fg-pri;
+    font-size: $tg-fs-md;
+    font-family: $tg-font-family;
+}
+
+// A Compact stepper is a group holding the compact part, and the list of the steps (bit-str-lst) too when it is
+// Responsive, one under the other: only one of them shows at a time (at the foot of the file).
+.bit-str-cpt {
+    flex-direction: column;
+}
+
+.bit-str-lst {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    list-style: none;
+}
+
+// Each layout is written once, as a mixin, and taken by a stepper of that orientation and by a Responsive one while it
+// is in that layout (at the foot of the file), so a Responsive stepper never has a rule of the other layout to undo.
+@mixin stp-horizontal-root {
+    flex-direction: row;
+    align-items: center;
+}
+
+@mixin stp-vertical-root {
+    flex-direction: column;
+}
+
+.bit-str-hrz {
+    @include stp-horizontal-root;
+}
+
+.bit-str-vrt {
+    @include stp-vertical-root;
+}
+
+.bit-str-stp {
+    display: flex;
+}
+
+// A step takes what its label needs plus an equal share of the room left in the row, which its connector fills up to
+// the next step, so the lines come out equally long and a label only wraps once the row is too narrow for them all.
+// A step never shrinks past the longest word of its label, so a row too narrow for every step makes the stepper wider
+// than its container rather than run a label into the line next to it; a vertical stepper is the layout for that room,
+// which a Responsive one takes by itself while it is narrow (below). The last one has no connector, so it only takes
+// what its own label needs.
+@mixin stp-horizontal-step {
+    flex: 1 1 auto;
+    align-items: center;
+
+    &:last-child {
+        flex: 0 0 auto;
+    }
+}
+
+@mixin stp-vertical-step {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.bit-str-hrz > .bit-str-stp {
+    @include stp-horizontal-step;
+}
+
+.bit-str-vrt > .bit-str-stp {
+    @include stp-vertical-step;
+}
+
+// The clickable part of a step: a button when the step can be gone to, a plain block when it cannot. Both are laid
+// out alike, so a step looks the same whichever it is.
+// The hover plate is painted from a private variable the hover rule sets, rather than by the hover rule itself, so an
+// app's class on the part still wins over it as it does at rest. It starts out unset on each step, so a stepper nested
+// in a hovered step never inherits the plate.
+.bit-str-btn {
+    --bit-str-btn-bg: initial;
+    margin: 0;
+    border: none;
+    display: flex;
+    font: inherit;
+    color: inherit;
+    gap: spacing(1);
+    text-align: start;
+    align-items: center;
+    padding: spacing(0.5);
+    border-radius: $shp-radius-control;
+    background-color: var(--bit-str-btn-bg, transparent);
+}
+
+button.bit-str-btn {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &:disabled {
+        cursor: default;
+    }
+
+    @media (hover: hover) {
+        &:not(:disabled):hover {
+            --bit-str-btn-bg: #{$clr-bg-pri-hover};
+        }
+    }
+}
+
+.bit-str-ind {
+    flex: none;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    justify-content: center;
+    color: $clr-fg-sec;
+    font-size: $tg-fs-sm;
+    font-weight: $tg-fw-semibold;
+    border-radius: $shp-radius-full;
+    border: $shp-border-width solid $clr-brd-pri;
+    width: var(--bit-Stepper-indicator-size, #{spacing(4)});
+    height: var(--bit-Stepper-indicator-size, #{spacing(4)});
+}
+
+.bit-str-lbl {
+    display: flex;
+    flex-direction: column;
+}
+
+.bit-str-dsc {
+    color: $clr-fg-sec;
+    font-size: $tg-fs-sm;
+}
+
+// The state of a completed step or of one in error, said to a screen reader after the text.
+.bit-str-sts {
+    @include visually-hidden;
+}
+
+.bit-str-upc .bit-str-txt {
+    color: $clr-fg-sec;
+}
+
+.bit-str-cur .bit-str-txt {
+    font-weight: $tg-fw-semibold;
+}
+
+.bit-str-cmp .bit-str-ind,
+.bit-str-cur .bit-str-ind {
+    color: var(--bit-Stepper-active-text-color, #{$clr-pri-text});
+    border-color: var(--bit-Stepper-active-color, #{$clr-pri});
+    background-color: var(--bit-Stepper-active-color, #{$clr-pri});
+}
+
+.bit-str-err .bit-str-ind {
+    color: $clr-err-text;
+    border-color: var(--bit-Stepper-error-color, #{$clr-err});
+    background-color: var(--bit-Stepper-error-color, #{$clr-err});
+}
+
+.bit-str-err .bit-str-txt {
+    color: var(--bit-Stepper-error-color, #{$clr-err});
+}
+
+.bit-str-con {
+    flex: 1 1 auto;
+    background-color: var(--bit-Stepper-connector-color, #{$clr-brd-sec});
+}
+
+@mixin stp-horizontal-connector {
+    min-width: spacing(2);
+    margin-inline: spacing(1);
+    height: var(--bit-Stepper-connector-width, #{$shp-border-width-thick});
+}
+
+.bit-str-hrz .bit-str-con {
+    @include stp-horizontal-connector;
+}
+
+// The line runs down from the middle of the indicator above it: past the padding of the step, half the indicator,
+// less half the line.
+@mixin stp-vertical-connector {
+    min-height: spacing(3);
+    margin-block: spacing(0.5);
+    width: var(--bit-Stepper-connector-width, #{$shp-border-width-thick});
+    margin-inline-start: calc(#{spacing(0.5)} + var(--bit-Stepper-indicator-size, #{spacing(4)}) / 2 - var(--bit-Stepper-connector-width, #{$shp-border-width-thick}) / 2);
+}
+
+.bit-str-vrt .bit-str-con {
+    @include stp-vertical-connector;
+}
+
+// The compact part: the position of the current step, its text, and a bar of a segment per step, which fills up with
+// the way already come.
+.bit-str-sum {
+    display: flex;
+    gap: spacing(0.5);
+    flex-direction: column;
+}
+
+.bit-str-pos {
+    color: $clr-fg-sec;
+    font-size: $tg-fs-sm;
+}
+
+.bit-str-ctx {
+    font-weight: $tg-fw-semibold;
+}
+
+.bit-str-cte {
+    color: var(--bit-Stepper-error-color, #{$clr-err});
+}
+
+.bit-str-prg {
+    display: flex;
+    gap: spacing(0.5);
+}
+
+.bit-str-seg {
+    flex: 1 1 0;
+    min-width: 0;
+    height: $siz-track-sm;
+    border-radius: $shp-radius-progress;
+    background-color: var(--bit-Stepper-connector-color, #{$clr-brd-sec});
+}
+
+.bit-str-sga {
+    background-color: var(--bit-Stepper-active-color, #{$clr-pri});
+}
+
+.bit-str-sge {
+    background-color: var(--bit-Stepper-error-color, #{$clr-err});
+}
+
+// A disabled step keeps its disabled palette in the compact part too, as it does in the list (bit-str-sdi): its text,
+// and its segment, which still tells a step done from one to come.
+.bit-str-ctd {
+    color: $clr-fg-dis;
+}
+
+.bit-str-sgd {
+    background-color: $clr-brd-dis;
+}
+
+.bit-str-sgd:is(.bit-str-sga, .bit-str-sge) {
+    background-color: $clr-fg-dis;
+}
+
+// A Responsive horizontal stepper is a row while it is 600px wide or more and a column below that, by the width of its
+// own container rather than the screen's: one in a sidebar, a card or a dialog takes the column on a wide screen too.
+// An element cannot be queried against its own width, so the list stands in a wrapper (bit-str-rsw) that is the query
+// container; it takes the full width of its container, which also keeps it from collapsing in a flex row, where a
+// size-contained box would otherwise have no width of its own. The root carries bit-str-rsp instead of bit-str-hrz, so
+// each layout is taken whole from its mixins, at the weight of the rules of a stepper of that orientation.
+.bit-str-rsw {
+    width: 100%;
+    container: bit-stepper / inline-size;
+}
+
+@container bit-stepper (width >= #{$mq-sm-min}) {
+    .bit-str-rsp {
+        @include stp-horizontal-root;
+    }
+
+    .bit-str-rsp > .bit-str-stp {
+        @include stp-horizontal-step;
+    }
+
+    .bit-str-rsp .bit-str-con {
+        @include stp-horizontal-connector;
+    }
+
+    // A Responsive Compact stepper shows its list, a row, while it is wide enough. The part hidden is important, so a
+    // display an app writes into Styles.Compact or Classes.Compact never shows both layouts at once.
+    .bit-str-rsw > .bit-str-cpt > .bit-str-sum {
+        display: none !important;
+    }
+}
+
+@container bit-stepper (width < #{$mq-sm-min}) {
+    .bit-str-rsp {
+        @include stp-vertical-root;
+    }
+
+    .bit-str-rsp > .bit-str-stp {
+        @include stp-vertical-step;
+    }
+
+    .bit-str-rsp .bit-str-con {
+        @include stp-vertical-connector;
+    }
+
+    // ...and its compact part in place of the column below that.
+    .bit-str-rsw > .bit-str-cpt > .bit-str-lst {
+        display: none !important;
+    }
+}
+
+// The way already come is drawn in the active color, up to the current step.
+.bit-str-cmp > .bit-str-con {
+    background-color: var(--bit-Stepper-active-color, #{$clr-pri});
+}
+
+// A disabled step, or every step of a disabled stepper, keeps its disabled palette whatever its state. These rules
+// come after the state ones, which they share their specificity with. A disabled stepper is read off its own root
+// (.bit-dis:where(.bit-str), no weight added), never off any .bit-dis ancestor: an enabled stepper inside another
+// disabled component keeps its own palette.
+.bit-str-sdi .bit-str-btn,
+.bit-dis:where(.bit-str) .bit-str-btn,
+.bit-str-sdi .bit-str-txt,
+.bit-dis:where(.bit-str) .bit-str-txt,
+.bit-str-sdi .bit-str-dsc,
+.bit-dis:where(.bit-str) .bit-str-dsc {
+    color: $clr-fg-dis;
+}
+
+.bit-str-sdi .bit-str-ind,
+.bit-dis:where(.bit-str) .bit-str-ind {
+    color: $clr-fg-dis;
+    border-color: $clr-brd-dis;
+    background-color: transparent;
+}
+
+// A disabled stepper draws no way already come either. Its compact bar still tells the steps done from the ones to come,
+// in the disabled palette.
+.bit-dis:where(.bit-str) .bit-str-con,
+.bit-dis:where(.bit-str) .bit-str-seg {
+    background-color: $clr-brd-dis;
+}
+
+.bit-dis:where(.bit-str) .bit-str-sga,
+.bit-dis:where(.bit-str) .bit-str-sge {
+    background-color: $clr-fg-dis;
+}
+
+.bit-dis:where(.bit-str) .bit-str-pos,
+.bit-dis:where(.bit-str) .bit-str-ctx {
+    color: $clr-fg-dis;
+}
+
+// Forced-colors modes drop the fills of the indicators and the painted lines, so the active and error indicators
+// become Highlight discs, the lines are drawn in the text color, and a disabled step in GrayText. The segments of the
+// compact bar are Highlight for the way already come and GrayText for the steps to come; a step in error is dashed,
+// since the palette has no color of its own for an error, and a disabled one (or every one of a disabled stepper)
+// draws the way already come in the text color, so it still stands apart from GrayText.
+@media (forced-colors: active) {
+    .bit-str-seg {
+        forced-color-adjust: none;
+        background-color: GrayText;
+    }
+
+    .bit-str-sga {
+        background-color: Highlight;
+    }
+
+    .bit-str-sge {
+        background-color: Canvas;
+        background-image: repeating-linear-gradient(90deg, Highlight 0 #{spacing(0.5)}, transparent #{spacing(0.5)} #{spacing(0.75)});
+    }
+
+    .bit-str-sgd,
+    .bit-dis:where(.bit-str) .bit-str-seg {
+        background-color: GrayText;
+    }
+
+    .bit-str-sgd.bit-str-sga,
+    .bit-dis:where(.bit-str) .bit-str-sga {
+        background-color: CanvasText;
+    }
+
+    .bit-str-sgd.bit-str-sge,
+    .bit-dis:where(.bit-str) .bit-str-sge {
+        background-color: Canvas;
+        background-image: repeating-linear-gradient(90deg, CanvasText 0 #{spacing(0.5)}, transparent #{spacing(0.5)} #{spacing(0.75)});
+    }
+
+    .bit-str-ctd,
+    .bit-dis:where(.bit-str) .bit-str-pos,
+    .bit-dis:where(.bit-str) .bit-str-ctx {
+        color: GrayText;
+    }
+
+    .bit-str-cmp .bit-str-ind,
+    .bit-str-cur .bit-str-ind,
+    .bit-str-err .bit-str-ind {
+        color: HighlightText;
+        border-color: Highlight;
+        forced-color-adjust: none;
+        background-color: Highlight;
+    }
+
+    .bit-str-con,
+    .bit-str-cmp > .bit-str-con {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
+
+    .bit-str-sdi .bit-str-btn,
+    .bit-dis:where(.bit-str) .bit-str-btn {
+        color: GrayText;
+    }
+
+    .bit-str-sdi .bit-str-ind,
+    .bit-dis:where(.bit-str) .bit-str-ind {
+        color: GrayText;
+        border-color: GrayText;
+        forced-color-adjust: none;
+        background-color: Canvas;
+    }
+}

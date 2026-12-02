@@ -22,9 +22,6 @@ public class ActivityAttributionTests : BunitContext
 
     private BevToolsSession Session => Services.GetRequiredService<BevToolsSession>();
 
-    // The framework's ActivitySource and meters arrived in .NET 10; on earlier runtimes there is nothing to observe,
-    // and the report has to say so instead of claiming the data is merely pending.
-#if NET10_0_OR_GREATER
     [TestMethod]
     public void AddBitBevToolsServices_registers_the_framework_activity_source_and_meters()
     {
@@ -33,20 +30,6 @@ public class ActivityAttributionTests : BunitContext
         Assert.Contains(d => d.ServiceType.FullName == "Microsoft.AspNetCore.Components.ComponentsActivitySource", services);
         Assert.Contains(d => d.ServiceType.FullName == "Microsoft.AspNetCore.Components.ComponentsMetrics", services);
     }
-#else
-    [TestMethod]
-    public void Before_net10_nothing_is_registered_and_the_capability_report_says_why()
-    {
-        var services = new ServiceCollection();
-        services.AddBitBevToolsServices(o => o.Enabled = true);
-        Assert.DoesNotContain(d => d.ServiceType.FullName == "Microsoft.AspNetCore.Components.ComponentsActivitySource", services);
-
-        Render<ClickableComponent>();
-        var uiEvents = Session.Capabilities.Single(c => c.Name == "Render cause: UI event");
-        Assert.AreEqual(BevCapabilityStatus.RequiresRuntimeSupport, uiEvents.Status);
-        Assert.StartsWith("Requires .NET 10", uiEvents.Explanation, StringComparison.Ordinal);
-    }
-#endif
 
     [TestMethod]
     public void Framework_instrumentation_can_be_turned_off()
@@ -60,7 +43,6 @@ public class ActivityAttributionTests : BunitContext
         Assert.DoesNotContain(d => d.ServiceType.FullName == "Microsoft.AspNetCore.Components.ComponentsActivitySource", services);
     }
 
-#if NET10_0_OR_GREATER
     [TestMethod]
     public void Ui_event_is_recorded_with_component_type_attribute_and_method()
     {
@@ -78,7 +60,7 @@ public class ActivityAttributionTests : BunitContext
         Assert.DoesNotContain("?.?", uiEvent.Title, StringComparison.Ordinal);
         Assert.IsNotNull(uiEvent.DurationMs);
         Assert.AreEqual("completed", uiEvent.Detail);
-        Assert.IsTrue(ActivityObserver.HandleEventActivitiesObserved);
+        Assert.IsTrue(BevToolsActivityObserver.HandleEventActivitiesObserved);
     }
 
     [TestMethod]
@@ -89,7 +71,7 @@ public class ActivityAttributionTests : BunitContext
 
         var record = Session.Components.All.Single(r => r.Type == typeof(ClickableComponent));
         var render = record.LastRender!;
-        Assert.AreEqual(BevRenderCause.UiEvent, render.Cause);
+        Assert.AreEqual(BevToolsRenderCause.UiEvent, render.Cause);
 
         var uiEvent = Session.Timeline.Snapshot().Single(e => e.Kind == BevToolsEventKind.UiEvent);
         Assert.AreEqual(uiEvent.Id, render.TriggerEventId);
@@ -113,7 +95,7 @@ public class ActivityAttributionTests : BunitContext
         Render<ClickableComponent>();
 
         var batch = Session.Timeline.Snapshot().First(e => e.Kind == BevToolsEventKind.RenderBatch);
-        Assert.IsTrue(ActivityObserver.BatchMetricsObserved, "aspnetcore.components.render_diff.* must be observed");
+        Assert.IsTrue(BevToolsActivityObserver.BatchMetricsObserved, "aspnetcore.components.render_diff.* must be observed");
         Assert.Contains("ms diffing", batch.Detail!);
         Assert.Contains("DOM edits", batch.Detail!);
     }
@@ -123,11 +105,10 @@ public class ActivityAttributionTests : BunitContext
     {
         Render<ClickableComponent>();
 
-        Assert.IsTrue(ActivityObserver.LifecycleMetricsObserved);
+        Assert.IsTrue(BevToolsActivityObserver.LifecycleMetricsObserved);
         Assert.IsTrue(Session.TypeMetrics.TryGetValue(typeof(ClickableComponent).FullName!, out var metrics));
         Assert.IsTrue(metrics!.ParameterUpdates > 0);
     }
-#endif
 
     [TestMethod]
     public void Lifecycle_metrics_of_same_named_components_in_different_namespaces_stay_apart()
@@ -137,13 +118,13 @@ public class ActivityAttributionTests : BunitContext
         var (session, scope) = TestHelpers.CreateSession();
         using (scope)
         using (session.UseAmbient())
-        using (var meter = new System.Diagnostics.Metrics.Meter(ActivityObserver.MeterName))
+        using (var meter = new System.Diagnostics.Metrics.Meter(BevToolsActivityObserver.MeterName))
         {
             var histogram = meter.CreateHistogram<double>("aspnetcore.components.update_parameters.duration");
-            histogram.Record(0.002, new KeyValuePair<string, object?>(ActivityObserver.ComponentTypeTag, "Shop.Pages.Index"));
-            histogram.Record(0.004, new KeyValuePair<string, object?>(ActivityObserver.ComponentTypeTag, "Shop.Admin.Index"));
-            histogram.Record(0.004, new KeyValuePair<string, object?>(ActivityObserver.ComponentTypeTag, "Shop.Admin.Index, Shop, Version=1.0.0.0"));
-            histogram.Record(0.001, new KeyValuePair<string, object?>(ActivityObserver.ComponentTypeTag, "Shop.Grid`1[[Shop.Product, Shop, Version=1.0.0.0]]"));
+            histogram.Record(0.002, new KeyValuePair<string, object?>(BevToolsActivityObserver.ComponentTypeTag, "Shop.Pages.Index"));
+            histogram.Record(0.004, new KeyValuePair<string, object?>(BevToolsActivityObserver.ComponentTypeTag, "Shop.Admin.Index"));
+            histogram.Record(0.004, new KeyValuePair<string, object?>(BevToolsActivityObserver.ComponentTypeTag, "Shop.Admin.Index, Shop, Version=1.0.0.0"));
+            histogram.Record(0.001, new KeyValuePair<string, object?>(BevToolsActivityObserver.ComponentTypeTag, "Shop.Grid`1[[Shop.Product, Shop, Version=1.0.0.0]]"));
 
             Assert.AreEqual(1, session.TypeMetrics["Shop.Pages.Index"].ParameterUpdates);
             Assert.AreEqual(2, session.TypeMetrics["Shop.Admin.Index"].ParameterUpdates);

@@ -30,7 +30,8 @@ public class BitThemeSwitcherClassStyles
     public string? LightSchemeButton { get; set; }
 
     /// <summary>
-    /// Custom CSS classes/styles for the icon of each color scheme button of the BitThemeSwitcher.
+    /// Custom CSS classes/styles for the icon of each color scheme button of the BitThemeSwitcher (the glyph, or
+    /// the image rendered for an icon url).
     /// </summary>
     public string? Icon { get; set; }
 }

@@ -124,7 +124,7 @@ public class BitPdfViewerAccessibilityTests : BunitTestContext
         {
             parameters.Add(p => p.Source, BitPdfSource.FromBytes(TestPdf.MultiPage(2)));
             parameters.Add(p => p.DefaultSidebar, BitPdfSidebar.Thumbnails);
-            parameters.Add(p => p.Texts, new BitPdfViewerTexts { ThumbnailAriaLabelFormat = "Seite {0}" });
+            parameters.Add(p => p.Strings, new BitPdfViewerStrings { ThumbnailAriaLabelFormat = "Seite {0}" });
         });
 
         component.WaitForAssertion(() => Assert.AreEqual(2, component.FindAll("[data-thumb]").Count));
@@ -290,7 +290,7 @@ public class BitPdfViewerAccessibilityTests : BunitTestContext
         var component = RenderComponent<BitPdfViewer>(parameters =>
         {
             parameters.Add(p => p.Source, BitPdfSource.FromBytes(TestPdf.RichDocument()));
-            parameters.Add(p => p.Texts, new BitPdfViewerTexts { PageAriaLabelFormat = "Seite {0}" });
+            parameters.Add(p => p.Strings, new BitPdfViewerStrings { PageAriaLabelFormat = "Seite {0}" });
         });
 
         component.WaitForPages(3);
@@ -309,7 +309,7 @@ public class BitPdfViewerAccessibilityTests : BunitTestContext
         var component = RenderComponent<BitPdfViewer>(parameters =>
         {
             parameters.Add(p => p.Source, BitPdfSource.FromBytes(TestPdf.WithInternalLink()));
-            parameters.Add(p => p.Texts, new BitPdfViewerTexts { LinkAriaLabelFormat = "Zu Seite {0}" });
+            parameters.Add(p => p.Strings, new BitPdfViewerStrings { LinkAriaLabelFormat = "Zu Seite {0}" });
         });
 
         component.WaitForPages(2);
@@ -479,11 +479,11 @@ public class BitPdfViewerAccessibilityTests : BunitTestContext
         component.WaitForPages(2);
         // The script tracks where focus is from the first render on, so a closing panel
         // needs no round trip to ask it.
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.PdfViewer.registerFocusTracker"].Count);
+        Assert.AreEqual(1, Context.InvocationsOf("BitBlazorUI.PdfViewer.registerFocusTracker").Count);
 
         // Opening a panel takes nothing out of the DOM.
         await component.InvokeAsync(() => component.Instance.OnShortcut("sidebar"));
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.PdfViewer.restorePanelFocus"].Count);
+        Assert.AreEqual(0, Context.InvocationsOf("BitBlazorUI.PdfViewer.restorePanelFocus").Count);
 
         // F4 from a thumbnail takes the panel - and the focus inside it - out of the DOM.
         // Whether focus was in it is the script's to say: focus the reader had elsewhere
@@ -492,7 +492,7 @@ public class BitPdfViewerAccessibilityTests : BunitTestContext
 
         Assert.AreEqual(BitPdfSidebar.None, component.Instance.Sidebar);
         component.WaitForAssertion(() =>
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.PdfViewer.restorePanelFocus"].Count));
+            Assert.AreEqual(1, Context.InvocationsOf("BitBlazorUI.PdfViewer.restorePanelFocus").Count));
     }
 
     [TestMethod]

@@ -14,6 +14,14 @@ namespace Bit.BlazorUI.Tests.Components.Inputs.OtpInput;
 [TestClass]
 public class BitOtpInputTests : BunitTestContext
 {
+    // The inputs the component asked the browser to focus, in order: a horizontal arrow asks through the component's
+    // own script, which drops a focus the user has since moved on from (see BitOtpInput.ts focusAfterArrow), and every
+    // other move asks through Blazor's.
+    private ElementReference[] FocusedInputs() => Context.JSInterop.Invocations
+        .Where(i => i.Identifier is "Blazor._internal.domWrapper.focus" or "BitBlazorUI.OtpInput.focusAfterArrow")
+        .Select(i => (ElementReference)i.Arguments[0]!)
+        .ToArray();
+
     [TestMethod,
         DataRow(true),
         DataRow(false)
@@ -1475,6 +1483,254 @@ public class BitOtpInputTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitOtpInputShouldCallOnFillAgainForTheSameCodeAfterTheValueIsCleared()
+    {
+        // The consumer clearing the bound value (a PIN entered twice to confirm it, a code retried after a
+        // rejection) asks for the code anew, so typing the very same code again is a new fill.
+        string? value = null;
+        var filledValues = new List<string?>();
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Add(p => p.OnFill, v => filledValues.Add(v));
+        });
+
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "1" });
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "2" });
+        CollectionAssert.AreEqual(new[] { "12" }, filledValues);
+
+        com.Render(parameters => parameters.Add(p => p.Value, null));
+
+        // Typed a character at a time, the code goes through an incomplete value on its way, which reopens
+        // the guard on its own. A code that arrives whole (an SMS or a browser auto fill, a paste) does not,
+        // so it is the clearing that has to.
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "12" });
+
+        Assert.AreEqual("12", value);
+        CollectionAssert.AreEqual(new[] { "12", "12" }, filledValues);
+
+        com.Render(parameters => parameters.Add(p => p.Value, null));
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+
+        CollectionAssert.AreEqual(new[] { "12", "12", "12" }, filledValues);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldNotCallOnFillAgainWhenARestrictionChangeKeepsTheCompletedCode()
+    {
+        // A change of the restrictions re-applies the code to the inputs, and one that leaves the completed
+        // code as it was is no clearing, so it must not reopen the guard that keeps the very same code from
+        // being submitted twice.
+        string? value = null;
+        var onFillCallCount = 0;
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Add(p => p.OnFill, _ => onFillCallCount++);
+        });
+
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "1" });
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "2" });
+        Assert.AreEqual(1, onFillCallCount);
+
+        com.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, value);
+            parameters.Add(p => p.Uppercase, true);
+        });
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+
+        Assert.AreEqual("12", value);
+        Assert.AreEqual(1, onFillCallCount);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldNotCallOnFillAgainWhenTheBoundValueLagsBehindTheCompletedCode()
+    {
+        // A parent re-rendered in the middle of an async ValueChanged hands the component the value it had
+        // before the code was completed, and then the completed code again. The inputs end up showing the
+        // code that was already reported, so the very same code arriving again must not be submitted twice.
+        string? value = null;
+        var onFillCallCount = 0;
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Add(p => p.OnFill, _ => onFillCallCount++);
+        });
+
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "1" });
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "2" });
+        Assert.AreEqual(1, onFillCallCount);
+
+        com.Render(parameters => parameters.Add(p => p.Value, "1"));
+        com.Render(parameters => parameters.Add(p => p.Value, "12"));
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "2" });
+
+        Assert.AreEqual(1, onFillCallCount);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldCallOnFillAgainForTheSameCodeAfterTheValueIsCutShort()
+    {
+        // A partial code put into the inputs by the consumer (a roll back to what was typed so far) takes
+        // the completed code out of them just like a clearing does.
+        string? value = null;
+        var filledValues = new List<string?>();
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Add(p => p.OnFill, v => filledValues.Add(v));
+        });
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+        CollectionAssert.AreEqual(new[] { "12" }, filledValues);
+
+        com.Render(parameters => parameters.Add(p => p.Value, "1"));
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+
+        Assert.AreEqual("12", value);
+        CollectionAssert.AreEqual(new[] { "12", "12" }, filledValues);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldCallOnFillAgainForTheSameCodeAfterItWasReplacedByAnotherCompleteCode()
+    {
+        // Another complete code put into the inputs by the consumer (a prefilled or suggested code) takes
+        // the one that was reported out of them, so entering that one again whole is a new fill.
+        string? value = null;
+        var filledValues = new List<string?>();
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Add(p => p.OnFill, v => filledValues.Add(v));
+        });
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+        CollectionAssert.AreEqual(new[] { "12" }, filledValues);
+
+        com.Render(parameters => parameters.Add(p => p.Value, "34"));
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+
+        Assert.AreEqual("12", value);
+        CollectionAssert.AreEqual(new[] { "12", "12" }, filledValues);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldCallOnFillAgainForTheSameCodeAfterARestrictionChangeDroppedPartOfIt()
+    {
+        // A narrowed Pattern that drops characters of the completed code takes it out of the inputs, so the
+        // very same code arriving whole once the Pattern allows it again is a new fill.
+        string? value = null;
+        var filledValues = new List<string?>();
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Add(p => p.OnFill, v => filledValues.Add(v));
+        });
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+        CollectionAssert.AreEqual(new[] { "12" }, filledValues);
+
+        com.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, value);
+            parameters.Add(p => p.Pattern, "^[1]$");
+        });
+        Assert.AreEqual("1", value);
+
+        com.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, value);
+            parameters.Add(p => p.Pattern, (string?)null);
+        });
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+
+        Assert.AreEqual("12", value);
+        CollectionAssert.AreEqual(new[] { "12", "12" }, filledValues);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldCallOnFillAgainForTheSameCodeAfterItWasRejected()
+    {
+        // A rejection that leaves the code in the inputs for the user to retry must not swallow the retry.
+        string? value = null;
+        var filledValues = new List<string?>();
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Add(p => p.OnFill, v => filledValues.Add(v));
+        });
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+        CollectionAssert.AreEqual(new[] { "12" }, filledValues);
+
+        com.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, value);
+            parameters.Add(p => p.Invalid, true);
+        });
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+        CollectionAssert.AreEqual(new[] { "12", "12" }, filledValues);
+
+        // A second keystroke over the code that was just retried is guarded again.
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "2" });
+        CollectionAssert.AreEqual(new[] { "12", "12" }, filledValues);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldCallOnFillAgainForTheSameCodeAfterTheLoadingIsTurnedOff()
+    {
+        // The busy state turned off is the answer to the submitted code (a network error, say), and the code
+        // left in the inputs is the one to retry.
+        string? value = null;
+        var filledValues = new List<string?>();
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Add(p => p.OnFill, v => filledValues.Add(v));
+        });
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+        CollectionAssert.AreEqual(new[] { "12" }, filledValues);
+
+        com.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, value);
+            parameters.Add(p => p.Loading, true);
+        });
+
+        com.Render(parameters => parameters.Add(p => p.Loading, false));
+
+        await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
+
+        CollectionAssert.AreEqual(new[] { "12", "12" }, filledValues);
+    }
+
+    [TestMethod]
     public async Task BitOtpInputClearShouldDoNothingWhenReadOnly()
     {
         var com = RenderComponent<BitOtpInput>(parameters =>
@@ -1568,7 +1824,7 @@ public class BitOtpInputTests : BunitTestContext
         await com.FindAll(".bit-otp-inp")[1].KeyDownAsync(new KeyboardEventArgs { Code = "ArrowLeft", Key = "ArrowLeft" });
 
         Assert.AreEqual(asked, Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.Utils.isRtl"));
-        var focused = (ElementReference)Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"][^1].Arguments[0]!;
+        var focused = FocusedInputs()[^1];
         Assert.AreEqual(com.Instance.InputElements[expected].Id, focused.Id);
     }
 
@@ -1625,7 +1881,7 @@ public class BitOtpInputTests : BunitTestContext
         await com.FindAll(".bit-otp-inp")[1].KeyDownAsync(new KeyboardEventArgs { Code = "ArrowLeft", Key = "ArrowLeft" });
 
         Assert.IsTrue(Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.Utils.isRtl"));
-        Assert.AreEqual(0, Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count);
+        Assert.AreEqual(0, FocusedInputs().Length);
         CollectionAssert.AreEqual(new[] { "ArrowLeft" }, keys);
     }
 
@@ -2564,14 +2820,14 @@ public class BitOtpInputTests : BunitTestContext
         DataRow(true),
         DataRow(false)
     ]
-    public void BitOtpInputShouldRespectIsLoading(bool isLoading)
+    public void BitOtpInputShouldRespectLoading(bool isLoading)
     {
         // The code has been submitted and is being checked, which is the step between the fill and the
         // answer that either lets the user through or paints the error state.
         var com = RenderComponent<BitOtpInput>(parameters =>
         {
             parameters.Add(p => p.Length, 3);
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
         });
 
         var root = com.Find(".bit-otp");
@@ -2586,7 +2842,7 @@ public class BitOtpInputTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitOtpInputShouldFollowTheIsLoadingAndMergedChanges()
+    public void BitOtpInputShouldFollowTheLoadingAndMergedChanges()
     {
         // Both of them repaint the component, so the class list has to be rebuilt when either is switched
         // at runtime, which is exactly what the busy state of a code being checked does.
@@ -2602,7 +2858,7 @@ public class BitOtpInputTests : BunitTestContext
 
         com.Render(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Merged, true);
         });
 
@@ -2613,7 +2869,7 @@ public class BitOtpInputTests : BunitTestContext
 
         com.Render(parameters =>
         {
-            parameters.Add(p => p.IsLoading, false);
+            parameters.Add(p => p.Loading, false);
             parameters.Add(p => p.Merged, false);
         });
 
@@ -2629,7 +2885,7 @@ public class BitOtpInputTests : BunitTestContext
         var com = RenderComponent<BitOtpInput>(parameters =>
         {
             parameters.Add(p => p.Length, 3);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.DefaultValue, "12");
         });
 
@@ -2652,7 +2908,7 @@ public class BitOtpInputTests : BunitTestContext
         var com = RenderComponent<BitOtpInput>(parameters =>
         {
             parameters.Add(p => p.Length, 2);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
         });
 
         var invocations = Context.JSInterop.Invocations["BitBlazorUI.OtpInput.setup"];
@@ -2669,7 +2925,7 @@ public class BitOtpInputTests : BunitTestContext
         var com = RenderComponent<BitOtpInput>(parameters =>
         {
             parameters.Add(p => p.Length, 4);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.DefaultValue, "1234");
         });
 
@@ -2742,7 +2998,7 @@ public class BitOtpInputTests : BunitTestContext
         {
             parameters.Add(p => p.Length, 4);
             parameters.Add(p => p.ReadOnly, readOnly);
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
             parameters.Add(p => p.DefaultValue, "1234");
         });
 
@@ -2920,7 +3176,7 @@ public class BitOtpInputTests : BunitTestContext
 
         com.Render(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Description, "Checking the code…");
         });
 
@@ -2930,7 +3186,7 @@ public class BitOtpInputTests : BunitTestContext
         // keeps announcing and moves on to the sentence of the rejection.
         com.Render(parameters =>
         {
-            parameters.Add(p => p.IsLoading, false);
+            parameters.Add(p => p.Loading, false);
             parameters.Add(p => p.Invalid, true);
             parameters.Add(p => p.Description, "That code is not correct.");
         });
@@ -3245,10 +3501,10 @@ public class BitOtpInputTests : BunitTestContext
 
         await com.FindAll(".bit-otp-inp")[1].KeyDownAsync(new KeyboardEventArgs { Code = key, Key = key });
 
-        var focuses = Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"];
+        var focuses = FocusedInputs();
 
-        Assert.AreEqual(1, focuses.Count);
-        Assert.AreEqual(com.Instance.InputElements[expected].Id, ((ElementReference)focuses[0].Arguments[0]!).Id);
+        Assert.AreEqual(1, focuses.Length);
+        Assert.AreEqual(com.Instance.InputElements[expected].Id, focuses[0].Id);
     }
 
     [TestMethod,
@@ -3267,7 +3523,7 @@ public class BitOtpInputTests : BunitTestContext
 
         await com.FindAll(".bit-otp-inp")[1].KeyDownAsync(new KeyboardEventArgs { Code = "ArrowRight", Key = "ArrowRight" });
 
-        var focused = (ElementReference)Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"][^1].Arguments[0]!;
+        var focused = FocusedInputs()[^1];
 
         Assert.AreEqual(com.Instance.InputElements[expected].Id, focused.Id);
     }
@@ -3331,7 +3587,7 @@ public class BitOtpInputTests : BunitTestContext
 
         await com.FindAll(".bit-otp-inp")[0].KeyDownAsync(new KeyboardEventArgs { Code = "ArrowRight", Key = "ArrowRight" });
 
-        var focused = (ElementReference)Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"][^1].Arguments[0]!;
+        var focused = FocusedInputs()[^1];
 
         Assert.AreEqual(com.Instance.InputElements[1].Id, focused.Id);
         Assert.AreEqual("123", com.Instance.Value);
@@ -3345,7 +3601,7 @@ public class BitOtpInputTests : BunitTestContext
             parameters.Add(p => p.Length, 3);
             parameters.Add(p => p.Label, "OTP");
             parameters.Add(p => p.Separator, "-");
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.DefaultValue, "1");
             parameters.Add(p => p.Description, "We sent a code to your phone.");
             parameters.Add(p => p.Classes, new BitOtpInputClassStyles
@@ -3536,6 +3792,32 @@ public class BitOtpInputTests : BunitTestContext
         // The listeners were registered under the id of the component, which is what takes them off again.
         Assert.AreEqual(1, disposals.Count);
         Assert.AreEqual(setup.Arguments[0], disposals[0].Arguments[0]);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputDisposeShouldKeepItsDotNetReferenceUntilTheListenersAreOff()
+    {
+        // The script answers later, the way it does in a browser: until its listeners are off a paste still calls back
+        // through the reference the inputs were set up with.
+        var dispose = Context.JSInterop.SetupVoid("BitBlazorUI.OtpInput.dispose", _ => true);
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+        });
+
+        var reference = (DotNetObjectReference<BitOtpInput>)Context.JSInterop.Invocations["BitBlazorUI.OtpInput.setup"][0].Arguments[1]!;
+        var otpInput = com.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        Assert.HasCount(1, dispose.Invocations);
+        Assert.AreSame(otpInput, reference.Value);
+
+        dispose.SetVoidResult();
+        await disposal;
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
     }
 
     [TestMethod]

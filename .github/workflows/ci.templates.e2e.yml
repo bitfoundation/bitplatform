@@ -1,0 +1,71 @@
+name: CI Templates E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      prerelease_packages:
+        description: Bit packages of the latest CD Prerelease nuget packages run instead of nuget.org
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      prerelease_packages:
+        type: boolean
+        default: false
+
+env:
+  DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ci-templates-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  build_blazorempty_configurations:
+    name: build blazorempty based projects
+    runs-on: ubuntu-26.04
+
+    steps:
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+
+    - name: Install wasm
+      run: cd src && dotnet workload install wasm-tools
+
+    - name: Use prerelease packages
+      if: inputs.prerelease_packages
+      uses: ./.github/actions/use-prerelease-packages
+      with:
+        project-folder: .
+
+    - name: Prepare BlazorEmpty template
+      run: |
+        cd src/Templates/BlazorEmpty && dotnet build -c Release
+        dotnet pack -c Release -o . -p:ReleaseVersion=0.0.0 -p:PackageVersion=0.0.0
+        dotnet new install Bit.BlazorEmpty.0.0.0.nupkg && cd ../../../
+
+    - name: Create projects from BlazorEmpty template
+      run: |
+        dotnet new bit-empty --name AutoGlobal --interactivity Auto --all-interactive
+        dotnet new bit-empty --name SsrPerPage --interactivity None
+
+    - name: Build blazor empty based projects
+      run: |
+        dotnet build AutoGlobal/AutoGlobal.sln
+        dotnet build SsrPerPage/SsrPerPage.csproj

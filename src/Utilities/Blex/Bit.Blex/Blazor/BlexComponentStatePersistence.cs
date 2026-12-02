@@ -2,7 +2,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Components;
 
-namespace Bit.Blex.Blazor;
+namespace Bit.Blex;
 
 /// <summary>
 /// Bridges Blex stores to Blazor's <see cref="PersistentComponentState"/> so that state produced
@@ -114,7 +114,7 @@ public sealed class BlexComponentStatePersistence : IDisposable
         if (_manager is { } manager)
             manager.ReportError("prerender", exception, detail);
         else
-            Console.Error.WriteLine($"[Blex] {detail}: {exception.Message}");
+            Console.Error.WriteLine(BlexManager.EscapeControlCharacters($"[Blex] {detail}: {exception.Message}"));
     }
 
     /// <inheritdoc />

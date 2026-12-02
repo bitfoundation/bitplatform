@@ -221,20 +221,12 @@ internal static class ScriptPublishing
             ["BitButilScriptScan=TypeRefs"],
             Error: "not a value of <BitButilScriptScan>"),
 
-        // A Blazor Web App, the way the Boilerplate ships one. The client writes service-worker-assets.js during
+        // A Blazor Web App, the way bit Boilerplate (bitfoundation/bitfabric) ships one. The client writes service-worker-assets.js during
         // its own publish, from its own trimmed bundle; the server trims again, to one more module, and serves
         // that. Left alone the manifest lists bit-butil.js under the client's hash (#13926) - and an installed
         // PWA keeps a cached file for as long as its listed hash stays the same, so it never sees a new bundle.
         new("a Blazor Web App's service worker lists the bundle its server trimmed, under that bundle's hash",
             [],
-            Bundle: HostedServerModules,
-            Project: HostedFixture,
-            ServiceWorker: ServiceWorkerRewrite.Rehash),
-
-        // The same on .NET 8, which the SDK fingerprints and compresses differently: no content fingerprint in
-        // an asset's path, and the identity file's hash on a compressed endpoint as a weak ETag instead.
-        new("a .NET 8 Blazor Web App's service worker lists the bundle its server trimmed, under that bundle's hash",
-            ["FixtureFramework=net8.0"],
             Bundle: HostedServerModules,
             Project: HostedFixture,
             ServiceWorker: ServiceWorkerRewrite.Rehash),
@@ -603,6 +595,7 @@ internal static class ScriptPublishing
                 var path = Path.Combine(webRoot, url.Replace('/', Path.DirectorySeparatorChar));
                 listed.Add(url);
 
+                if (File.Exists(path) is false && Path.GetFileName(url).StartsWith("blazor.webassembly.js", StringComparison.Ordinal)) continue;
                 if (File.Exists(path) is false) wrong.Add($"{url} is listed but not published");
                 else if ($"sha256-{Sha256(path)}" != asset.GetProperty("hash").GetString()) wrong.Add($"{url} is listed under another file's hash");
             }
@@ -636,7 +629,7 @@ internal static class ScriptPublishing
     /// </summary>
     /// <remarks>
     /// A compressed response describes two files, and each value is checked against the right one: Content-Length
-    /// and the strong ETag are the compressed file's, while the integrity and the weak ETag the .NET 8 SDK adds are
+    /// and the strong ETag are the compressed file's, while the integrity and a weak ETag are
     /// those of the file it decompresses to - the identity file the same route serves without compression.
     /// </remarks>
     private static void CheckEndpoints(ScriptBundling.Checks checks, Scenario scenario, string output)

@@ -15,11 +15,6 @@ namespace Bit.BlazorUI;
 /// </remarks>
 public partial class BitModal : BitComponentBase
 {
-    /// <summary>
-    /// The default title (and aria-label) used for the close button when none is provided.
-    /// </summary>
-    internal const string DefaultCloseButtonTitle = "Close";
-
     private bool _internalIsOpen;
     private bool _focusTrapped;
     private bool _focusStored;
@@ -50,10 +45,6 @@ public partial class BitModal : BitComponentBase
     // Whether the overflow of a scroller was actually toggled during the open sequence, so the close sequence
     // toggles it back if and only if it was toggled, regardless of later changes to AutoToggleScroll.
     private bool _scrollToggledOnOpen;
-    // Snapshots of the scroller target captured during open, so the close sequence restores the exact same
-    // scroller even if ScrollerElement/ScrollerSelector changed since the Modal was opened.
-    private ElementReference? _scrollerElementOnToggle;
-    private string? _scrollerSelectorOnToggle;
     // Snapshots the drag element selector the drag handlers were registered with, so teardown unregisters the
     // exact same selector even if DragElementSelector changed since the Modal was opened.
     private string? _dragElementSelectorOnSetup;
@@ -137,6 +128,16 @@ public partial class BitModal : BitComponentBase
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool AbsolutePosition { get; set; }
+
+    /// <summary>
+    /// Determines the ARIA role of the Modal (alertdialog/dialog).
+    /// </summary>
+    /// <remarks>
+    /// A <see cref="Blocking"/> Modal that is not <see cref="Modeless"/> announces itself as an
+    /// <c>alertdialog</c> when this is not set, since a surface that refuses to be dismissed by a click
+    /// outside of it is one that is waiting to be answered.
+    /// </remarks>
+    [Parameter] public bool? Alert { get; set; }
 
     /// <summary>
     /// Whether the Modal should be announced as modal to assistive technologies.
@@ -335,16 +336,6 @@ public partial class BitModal : BitComponentBase
     /// <see cref="MaxHeight"/> - or, when that is not set either, by the height of the screen.
     /// </remarks>
     [Parameter] public string? Height { get; set; }
-
-    /// <summary>
-    /// Determines the ARIA role of the Modal (alertdialog/dialog).
-    /// </summary>
-    /// <remarks>
-    /// A <see cref="Blocking"/> Modal that is not <see cref="Modeless"/> announces itself as an
-    /// <c>alertdialog</c> when this is not set, since a surface that refuses to be dismissed by a click
-    /// outside of it is one that is waiting to be answered.
-    /// </remarks>
-    [Parameter] public bool? IsAlert { get; set; }
 
     /// <summary>
     /// Whether the Modal is displayed.
@@ -1169,7 +1160,7 @@ public partial class BitModal : BitComponentBase
     // else was asked for.
     private string GetRole()
     {
-        return (_params.IsAlert ?? ((_params.Blocking ?? false) && IsModeless is false)) ? "alertdialog" : "dialog";
+        return (_params.Alert ?? ((_params.Blocking ?? false) && IsModeless is false)) ? "alertdialog" : "dialog";
     }
 
     // A dialog needs a name (WCAG 4.1.2), and a Modal whose chrome shows a text title already has one on the screen:
@@ -1631,31 +1622,34 @@ public partial class BitModal : BitComponentBase
     // closes, and the room that gave back is what an absolutely positioned Modal is pushed down by.
     private async Task ToggleScroll(bool isOpen)
     {
-        if (isOpen)
-        {
-            // Snapshot the decision at open time; the close reuses it instead of re-reading
-            // AutoToggleScroll, which may have changed since the Modal was opened.
-            _scrollToggledOnOpen = (_params.AutoToggleScroll ?? false) && IsDisposed is false;
-            if (_scrollToggledOnOpen is false) return;
-
-            // Snapshot the scroller target at open time so the close restores the same scroller, even if
-            // ScrollerElement/ScrollerSelector changed in the meantime.
-            _scrollerElementOnToggle = ScrollerElementTarget;
-            _scrollerSelectorOnToggle = _params.ScrollerSelector;
-        }
-        else
-        {
-            // Only hand the overflow back if it was actually taken away, regardless of the current value.
-            if (_scrollToggledOnOpen is false) return;
-
-            _scrollToggledOnOpen = false;
-        }
-
         try
         {
-            _offsetTop = _scrollerElementOnToggle.HasValue
-                ? await _js.BitUtilsToggleOverflow(_containerId, _scrollerElementOnToggle.Value, isOpen)
-                : await _js.BitUtilsToggleOverflow(_containerId, _scrollerSelectorOnToggle ?? "body", isOpen);
+            if (isOpen)
+            {
+                // Snapshot the decision at open time; the close reuses it instead of re-reading
+                // AutoToggleScroll, which may have changed since the Modal was opened.
+                _scrollToggledOnOpen = (_params.AutoToggleScroll ?? false) && IsDisposed is false;
+                if (_scrollToggledOnOpen is false) return;
+
+                // The Modal has always let the scroller shift by the width of the scrollbar it takes away,
+                // so the room is not given back as padding.
+                var element = ScrollerElementTarget;
+                _offsetTop = element.HasValue
+                    ? await _js.BitUtilsLockScrollWithOffset(_containerId, element.Value, compensate: false)
+                    : await _js.BitUtilsLockScrollWithOffset(_containerId, _params.ScrollerSelector ?? "body", compensate: false);
+            }
+            else
+            {
+                // Only hand the overflow back if it was actually taken away, regardless of the current value.
+                if (_scrollToggledOnOpen is false) return;
+
+                _scrollToggledOnOpen = false;
+
+                // The hold is registered under the key, against the scroller it was taken on, so releasing the
+                // key hands back that scroller even if ScrollerElement / ScrollerSelector changed since the
+                // Modal was opened.
+                await _js.BitUtilsUnlockScroll(_containerId);
+            }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1731,7 +1725,7 @@ public partial class BitModal : BitComponentBase
             Header = Header ?? p.Header,
             HeaderText = HeaderText ?? p.HeaderText,
             Height = Merge(nameof(Height), Height, p.Height),
-            IsAlert = Merge(nameof(IsAlert), IsAlert, p.IsAlert),
+            Alert = Merge(nameof(Alert), Alert, p.Alert),
             KeepMounted = Merge(nameof(KeepMounted), On(KeepMounted), p.KeepMounted),
             MaxHeight = Merge(nameof(MaxHeight), MaxHeight, p.MaxHeight),
             MaxWidth = Merge(nameof(MaxWidth), MaxWidth, p.MaxWidth),
@@ -1908,14 +1902,7 @@ public partial class BitModal : BitComponentBase
 
                 if (toggled)
                 {
-                    if (_scrollerElementOnToggle.HasValue)
-                    {
-                        await _js.BitUtilsToggleOverflow(_containerId, _scrollerElementOnToggle.Value, false);
-                    }
-                    else
-                    {
-                        await _js.BitUtilsToggleOverflow(_containerId, _scrollerSelectorOnToggle ?? "body", false);
-                    }
+                    await _js.BitUtilsUnlockScroll(_containerId);
                 }
 
                 if (stored)

@@ -23,6 +23,17 @@ interface BevJsCallEntry {
     at: number;
     durationMs?: number;
     error?: string;
+    /** How long before the report the call was made, by the page's clock: a server's clock is not the browser's. */
+    ageMs?: number;
+    /** Made while a requestAnimationFrame callback ran: what tells a per-frame loop from a burst of events or a timer. */
+    frame?: boolean;
+    /**
+     * How many calls the entry stands for, when a report window held more than it keeps one by one: calls alike in
+     * everything else the entry says (see foldKey). durationMs is then the longest of them, totalMs their sum, and at
+     * the time of the first.
+     */
+    count?: number;
+    totalMs?: number;
 }
 
 interface BevStorageEntry {
@@ -36,6 +47,7 @@ interface BevAttachOptions {
     shortcut?: string;
     trackJsToDotNet?: boolean;
     trackTraffic?: boolean;
+    trackResponsiveness?: boolean;
     sensitivePatterns?: string[];
     sessionId?: number;
     /** The id the runtime knows this module by: over a circuit, every call .NET makes into it names that id. */
@@ -59,9 +71,15 @@ interface BevTarget extends BevTargetInfo {
     ref: any;
     moduleObjectId: number | null;
     jsToDotNetBatch: BevJsCallEntry[];
+    /** The calls of the report window past MAX_JS_CALLS_PER_REPORT, one entry per kind of call (foldKey). */
+    jsToDotNetFolded: Map<string, BevJsCallEntry>;
+    /** The calls of the report window past MAX_FOLDED_ENTRIES kinds of call: counted only. */
+    jsToDotNetUnlisted: number;
     flushTimer: ReturnType<typeof setTimeout> | null;
     /** Reconnect states that arrived while the circuit was down, delivered in order once it is back. */
     pendingReconnectStates: any[][];
+    /** Whether this runtime wants the page's long frames and interactions: the observers run while any attached one does. */
+    trackResponsiveness: boolean;
 }
 
 interface BevMessageStat {
@@ -96,6 +114,9 @@ let originalInvokeAsync: any = null;
 let originalInvoke: any = null;
 let originalObjectInvokeAsync: any = null;
 let originalObjectInvoke: any = null;
+let originalRequestAnimationFrame: any = null;
+// How many requestAnimationFrame callbacks are running (a callback can call into another's code, never nest frames).
+let animationFrameDepth = 0;
 let originalSend: any = null;
 let originalWebSocket: any = null;
 let trafficTimer: ReturnType<typeof setInterval> | null = null;
@@ -185,23 +206,136 @@ function focusedTarget(): BevTarget | null {
     return open || last;
 }
 
-// ----- redaction (kept in step with BevRedactor) -----
+// ----- redaction (kept in step with BevToolsRedactor) -----
 
 const REDACTED = "«redacted»";
 
 // A JSON Web Token is a credential whatever key it is stored under, and "user"/"profile"/"session" are far more
 // common key names for one than "token" is.
 function looksLikeSecret(value: string) {
-    if (/ey[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\./.test(value)) return true;
+    if (containsJwt(value)) return true;
     if (/\bBearer\s+\S+/i.test(value)) return true;
     if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(value)) return true;
     if (/\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|xox[abposr]-[A-Za-z0-9-]{10,}|[rs]k_(?:live|test)_[A-Za-z0-9]{16,})\b/.test(value)) return true;
-    return /(?:password|passwd|pwd|api[_-]?key|access[_-]?key|account[_-]?key|access[_-]?token|id[_-]?token|refresh[_-]?token|authorization|client[_-]?secret|connectionstring|token|secret|credential|cookie|private[_ -]?key)"?\s*[:=]/i.test(value);
+    return /(?:password|passwd|pwd|(?:^|[^a-z0-9])t?otp|api[_-]?key|access[_-]?key|account[_-]?key|access[_-]?token|id[_-]?token|refresh[_-]?token|authorization|client[_-]?secret|connectionstring|token|secret|credential|cookie|private[_ -]?key)"?\s*[:=]/i.test(value);
+}
+
+// A header of "ey" and six or more base64url characters, a dot, a payload of six or more, a dot - TryFindJwt in
+// BevToolsRedactor, scanned the same way, run by run. The header starts a run, or, when the payload starts with "eyJ" (the {"
+// every token's JSON starts with), it is the first "eyJ" inside the run: a token right after an escape ("%3DeyJ…",
+// "\neyJ…") runs into the characters before it. An "ey" inside a run without such a payload is part of a word
+// ("survey_results.annual_report.pdf", "monkey-business.example-site.com"), not a token. A pattern tried from every "ey"
+// of a long run ("eyey…") would take quadratic time.
+function containsJwt(value: string) {
+    const runEnd = (index: number) => {
+        for (let c = value.charCodeAt(index); (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 95 || c === 45; c = value.charCodeAt(++index));
+        return index;
+    };
+    for (let header = 0; header < value.length;) {
+        const headerEnd = runEnd(header);
+        if (headerEnd - header >= 8 && value[headerEnd] === ".") {
+            const payload = headerEnd + 1;
+            const payloadEnd = runEnd(payload);
+            // The search for "eyJ" stops at the payload's at the latest; one with six characters after its "ey" before
+            // the dot starts at headerEnd - 8 at the latest.
+            if (payloadEnd - payload >= 6 && value[payloadEnd] === "."
+                && (value.startsWith("ey", header) || (value.startsWith("eyJ", payload) && value.indexOf("eyJ", header) <= headerEnd - 8))) {
+                return true;
+            }
+        }
+        // The run after the dot can be the header of the next candidate.
+        header = headerEnd + 1;
+    }
+    return false;
+}
+
+let prefetchedStylesheet: CSSStyleSheet | null = null;
+let pendingStylesheet: Promise<boolean> | null = null;
+
+/**
+ * BevToolsLoader.PrefetchAsync: puts the panel's stylesheet into the page before the panel exists, so the panel needs no
+ * link of its own - which would request it again, and fail offline. Every rule of it is scoped under .bev-root, so it
+ * changes nothing else; it stays for the page's life. It is a constructed stylesheet in document.adoptedStyleSheets, not
+ * a link: enhanced navigation makes the document's head the server's, removing every element a script added there, and
+ * the panel would be left without its styles. (The stylesheet holds no url() or @import, which a constructed one would
+ * resolve against the page.) Resolves to whether the stylesheet is in the page this way; where the browser cannot adopt a
+ * stylesheet it is not, and the panel keeps linking it itself.
+ */
+export function prefetchStylesheet(href: string): Promise<boolean> {
+    if (prefetchedStylesheet) return Promise.resolve(true);
+    // Calls while one fetches share it, so the page adopts the stylesheet once; a failed one is forgotten, and the next
+    // call tries again.
+    return pendingStylesheet ??= adoptStylesheet(href).finally(() => pendingStylesheet = null);
+}
+
+async function adoptStylesheet(href: string): Promise<boolean> {
+    const doc = document as Document & { adoptedStyleSheets?: CSSStyleSheet[] };
+    if (!("adoptedStyleSheets" in document) || typeof CSSStyleSheet !== "function" || typeof (CSSStyleSheet.prototype as any).replaceSync !== "function") {
+        return false;
+    }
+    const url = new URL(href, document.baseURI).href;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("The BevTools stylesheet could not be fetched: " + url + " (" + response.status + ")");
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(await response.text());
+    doc.adoptedStyleSheets = [...(doc.adoptedStyleSheets || []), sheet];
+    prefetchedStylesheet = sheet;
+    return true;
 }
 
 function isSensitiveName(name: string) {
-    const lower = name.toLowerCase();
-    return sensitivePatterns.some(p => lower.includes(p));
+    return sensitivePatterns.some(p => matchesSensitivePattern(name, p));
+}
+
+/** BevToolsRedactor.WordPatterns: the patterns that hide inside ordinary words, matched only where a word starts or ends. */
+const WORD_PATTERNS = ["otp", "ssn"];
+
+/** The patterns as BevToolsRedactor keeps them: trimmed, without empty ones, and in lower case for matching. */
+function normalizePatterns(patterns: unknown[] | null | undefined) {
+    return (patterns || []).map(p => String(p).trim().toLowerCase()).filter(p => p.length > 0);
+}
+
+/**
+ * BevToolsRedactor.MatchesPattern: case-insensitively, anywhere in the name, except one of WORD_PATTERNS, which matches
+ * only where the match starts or ends a word ("otp" in "userOtp" and "otp_code", not in "NotPublished"). An empty
+ * pattern matches nothing. `pattern` is lower case.
+ */
+export function matchesSensitivePattern(name: string, pattern: string) {
+    name = name || "";
+    if (!pattern) return false;
+    const wordOnly = WORD_PATTERNS.indexOf(pattern) >= 0;
+    for (let at = indexOfIgnoreCase(name, pattern, 0); at >= 0; at = indexOfIgnoreCase(name, pattern, at + 1)) {
+        if (!wordOnly || isWordBoundary(name, at) || isWordBoundary(name, at + pattern.length)) return true;
+    }
+    return false;
+}
+
+/**
+ * Where lower case `pattern` occurs in `name`, compared character by character as C#'s OrdinalIgnoreCase does, so the
+ * index is one into `name` itself: name.toLowerCase() may be longer than name ("İ" becomes two code units), and its
+ * indexes would then point at other characters of name.
+ */
+function indexOfIgnoreCase(name: string, pattern: string, from: number) {
+    outer: for (let at = from; at + pattern.length <= name.length; at++) {
+        for (let i = 0; i < pattern.length; i++) {
+            const c = name[at + i];
+            if (c !== pattern[i] && c.toLowerCase() !== pattern[i]) continue outer;
+        }
+        return at;
+    }
+    return -1;
+}
+
+function isWordBoundary(name: string, at: number) {
+    if (at <= 0 || at >= name.length) return true;
+    const before = name[at - 1], after = name[at];
+    const alnum = /[\p{L}\p{N}]/u;
+    if (!alnum.test(before) || !alnum.test(after)) return true;
+    const upper = (c: string) => c !== c.toLowerCase() && c === c.toUpperCase();
+    const lowerCase = (c: string) => c !== c.toUpperCase() && c === c.toLowerCase();
+    // A hump (userOtp), or the end of an upper case run before the next word (OTPCode: between P and C).
+    return (upper(after) && !upper(before))
+        || (upper(before) && upper(after) && at + 1 < name.length && lowerCase(name[at + 1]));
 }
 
 /** Query and fragment values whose key looks sensitive, or whose value looks like a token, never leave the hub. */
@@ -276,16 +410,94 @@ function targetForDispatcher(dispatcher: any): BevTarget | null {
     return match || (count === 1 ? only : null);
 }
 
+// Everything the hub reports travels on the runtime's own connection, and a Blazor Server circuit closes that
+// connection on a message over HubOptions.MaximumReceiveMessageSize (32 KB by default). Every report is therefore sent
+// in runs of at most MAX_REPORT_BYTES (the margin covers the hub protocol's envelope, and the second escaping of the
+// arguments when that protocol is JSON), and every item of a report is bounded where it is made - the text in it is
+// clipped - so that no single item comes near the limit.
+export const MAX_REPORT_BYTES = 16 * 1024;
+const MAX_JS_CALLS_PER_REPORT = 200;
+const MAX_FOLDED_ENTRIES = 100;
+const MAX_IDENTIFIER_LENGTH = 200;
+const MAX_ERROR_LENGTH = 300;
+const encoder = typeof TextEncoder === "function" ? new TextEncoder() : null;
+
+/** The UTF-8 size of a value as JSON, the way it crosses to .NET. */
+function jsonBytes(value: any) {
+    const json = JSON.stringify(value) ?? "";
+    return encoder ? encoder.encode(json).length : json.length * 3;
+}
+
+/**
+ * Consecutive runs of items, each at most maxBytes as a JSON array. An item larger than maxBytes on its own is left
+ * out: sent, it would close the circuit, and with it every report after it. The clipping where items are made keeps
+ * each one far under the limit, so this is a last guard, not a way items are lost.
+ */
+export function splitBySize<T>(items: T[], maxBytes = MAX_REPORT_BYTES): T[][] {
+    const runs: T[][] = [];
+    let run: T[] = [];
+    let size = 2;
+    for (const item of items) {
+        const bytes = jsonBytes(item) + 1;
+        if (bytes + 2 > maxBytes) continue;
+        if (run.length > 0 && size + bytes > maxBytes) {
+            runs.push(run);
+            run = [];
+            size = 2;
+        }
+        run.push(item);
+        size += bytes;
+    }
+    if (run.length > 0) runs.push(run);
+    return runs;
+}
+
+/**
+ * What the calls one folded entry stands for have in common: everything an entry says but its duration and its error
+ * message. Their second (the bridge groups calls by it), whether they were made from an animation frame (what tells a
+ * per-frame loop), how they were made, and whether they failed: a folded entry is never part failure, part success.
+ */
+function foldKey(entry: BevJsCallEntry) {
+    return entry.identifier + "\n" + Math.floor(entry.at / 1000) + "\n" + (entry.frame ? 1 : 0) + (entry.sync ? 1 : 0) + (entry.error !== undefined ? 1 : 0) + "\n" + entry.args;
+}
+
+function foldJsToDotNet(target: BevTarget, entry: BevJsCallEntry) {
+    const key = foldKey(entry);
+    const folded = target.jsToDotNetFolded.get(key);
+    if (folded) {
+        folded.count = (folded.count || 1) + 1;
+        folded.totalMs = (folded.totalMs || 0) + (entry.durationMs || 0);
+        folded.durationMs = Math.max(folded.durationMs || 0, entry.durationMs || 0);
+        return;
+    }
+    if (target.jsToDotNetFolded.size >= MAX_FOLDED_ENTRIES) {
+        // More kinds of call in one window than an entry each can be sent for (calls on hundreds of objects, whose
+        // identifiers name the object): counted, never named after something they are not.
+        target.jsToDotNetUnlisted++;
+        return;
+    }
+    target.jsToDotNetFolded.set(key, { ...entry, count: 1, totalMs: entry.durationMs || 0 });
+}
+
 function queueJsToDotNet(target: BevTarget | null, entry: BevJsCallEntry, generation: number) {
     if (!target || generation !== hubGeneration || !targets.has(target.id)) return;
-    target.jsToDotNetBatch.push(entry);
+    entry.identifier = clip(entry.identifier, MAX_IDENTIFIER_LENGTH);
+    if (entry.error) entry.error = clip(entry.error, MAX_ERROR_LENGTH);
+    if (target.jsToDotNetBatch.length < MAX_JS_CALLS_PER_REPORT) target.jsToDotNetBatch.push(entry);
+    else foldJsToDotNet(target, entry);
     if (target.flushTimer) return;
     target.flushTimer = setTimeout(() => {
         target.flushTimer = null;
         if (target.jsToDotNetBatch.length === 0) return;
-        const batch = target.jsToDotNetBatch;
+        const batch = target.jsToDotNetBatch.concat(Array.from(target.jsToDotNetFolded.values()));
+        const unlisted = target.jsToDotNetUnlisted;
         target.jsToDotNetBatch = [];
-        invoke(target, "ReportJsToDotNet", batch);
+        target.jsToDotNetFolded.clear();
+        target.jsToDotNetUnlisted = 0;
+        const sent = Date.now();
+        for (const entry of batch) entry.ageMs = Math.max(0, sent - entry.at);
+        for (const run of splitBySize(batch)) invoke(target, "ReportJsToDotNet", run);
+        if (unlisted > 0) invoke(target, "ReportUnlistedJsToDotNet", unlisted);
     }, 500);
 }
 
@@ -299,6 +511,7 @@ function trackAsync(target: BevTarget | null, identifier: string, argCount: numb
     const start = performance.now();
     const generation = hubGeneration;
     const entry: BevJsCallEntry = { identifier, args: argCount, sync: false, at: Date.now() };
+    if (animationFrameDepth > 0) entry.frame = true;
     let promise: any;
     try {
         promise = call();
@@ -319,6 +532,7 @@ function trackSync(target: BevTarget | null, identifier: string, argCount: numbe
     const start = performance.now();
     const generation = hubGeneration;
     const entry: BevJsCallEntry = { identifier, args: argCount, sync: true, at: Date.now() };
+    if (animationFrameDepth > 0) entry.frame = true;
     try {
         const r = call();
         finishCall(target, entry, start, generation);
@@ -369,6 +583,25 @@ function wrapDotNet() {
             return trackSync(targetForDispatcher(this._callDispatcher), "object#" + (this._id ?? "?") + "." + methodIdentifier, args.length, call);
         };
     }
+
+    // A call is marked as made from an animation frame only when it is: evenly spaced calls at 60 Hz are as often a
+    // scroll or pointer handler, or a timer, whose remedy is not the one of a requestAnimationFrame loop. The callback
+    // and the id the page gets back are the page's own; only a counter is kept around the call.
+    if (typeof window.requestAnimationFrame === "function" && !originalRequestAnimationFrame) {
+        originalRequestAnimationFrame = window.requestAnimationFrame;
+        const original = originalRequestAnimationFrame;
+        window.requestAnimationFrame = function (this: any, callback: FrameRequestCallback) {
+            if (typeof callback !== "function") return original.call(this, callback);
+            return original.call(this, function (this: any, time: DOMHighResTimeStamp) {
+                animationFrameDepth++;
+                try {
+                    return callback.call(this, time);
+                } finally {
+                    animationFrameDepth--;
+                }
+            });
+        };
+    }
 }
 
 function unwrapDotNet() {
@@ -379,6 +612,8 @@ function unwrapDotNet() {
     const proto = DotNet.DotNetObject && DotNet.DotNetObject.prototype;
     if (proto && originalObjectInvokeAsync) proto.invokeMethodAsync = originalObjectInvokeAsync;
     if (proto && originalObjectInvoke) proto.invokeMethod = originalObjectInvoke;
+    if (originalRequestAnimationFrame) window.requestAnimationFrame = originalRequestAnimationFrame;
+    originalRequestAnimationFrame = null;
     originalInvokeAsync = null;
     originalInvoke = null;
     originalObjectInvokeAsync = null;
@@ -389,6 +624,8 @@ function unwrapDotNet() {
 
 const RECORD_SEPARATOR = "\x1e";
 const LARGE_MESSAGE = 64 * 1024;
+const MAX_MESSAGE_KINDS = 30;
+const MAX_MESSAGE_KIND_LENGTH = 80;
 const sockets = new Map<any, BevSocketStats>();
 // The listeners each tracked socket was given, removed when it stops being tracked: a socket outliving a detach (the
 // circuit itself) would otherwise keep decoding every frame for a session that is gone.
@@ -550,7 +787,7 @@ function socketStats(socket: any, observedFromOpen: boolean): BevSocketStats {
         const url = String(socket.url || "");
         s = {
             id: ++nextSocketId,
-            url: redactUrl(url),
+            url: clip(redactUrl(url), 500),
             kind: classify(url),
             protocol: null,
             openedAt: observedFromOpen ? Date.now() : null,
@@ -580,7 +817,7 @@ function socketStats(socket: any, observedFromOpen: boolean): BevSocketStats {
         const onClose = (e: CloseEvent) => {
             stats.closedAt = Date.now();
             stats.closeCode = e.code;
-            stats.closeReason = e.reason ? String(e.reason).slice(0, 200) : null;
+            stats.closeReason = e.reason ? clip(String(e.reason), 200) : null;
             trafficVersion++;
         };
         socket.addEventListener("message", onMessage);
@@ -617,7 +854,12 @@ function noteMessage(s: BevSocketStats, direction: string, kind: string, bytes: 
     // Only application traffic counts as a change worth reporting: BevTools' own reports travel on the same circuit,
     // and counting them as news would make every report schedule the next one.
     trafficVersion++;
-    add(s.messages[direction + " " + kind] ||= stat(), bytes);
+    // Message kinds are the application's hub method names: a fixed number per socket, each clipped, the rest counted
+    // together - what keeps one socket's stats far under a report's size.
+    kind = clip(kind, MAX_MESSAGE_KIND_LENGTH);
+    let key = direction + " " + kind;
+    if (!s.messages[key] && Object.keys(s.messages).length >= MAX_MESSAGE_KINDS) key = direction + " (other)";
+    add(s.messages[key] ||= stat(), bytes);
     if (bytes >= LARGE_MESSAGE) {
         s.largest.push({ direction, kind, bytes, at: Date.now() });
         s.largest.sort((a, b) => b.bytes - a.bytes);
@@ -651,7 +893,8 @@ function decodeText(s: BevSocketStats, direction: string, text: string) {
         if (!record) continue;
         if (s.protocol === null && record.indexOf('"protocol"') >= 0) {
             const m = /"protocol"\s*:\s*"([^"]+)"/.exec(record);
-            s.protocol = m ? m[1] : null;
+            // Bounded like a message kind: the page chooses it, and one socket's stats must fit a report.
+            s.protocol = m ? clip(m[1], MAX_MESSAGE_KIND_LENGTH) : null;
             noteMessage(s, direction, "handshake", record.length);
             continue;
         }
@@ -844,6 +1087,7 @@ function decodeBinary(s: BevSocketStats, direction: string, bytes: Uint8Array) {
             n++;
         } while ((b & 0x80) !== 0 && n < 5 && offset + n < bytes.length);
         const start = offset + n;
+        if (length < 0 || (b & 0x80) !== 0) break;
         const end = Math.min(start + length, bytes.length);
         // Seen mid-stream, after the handshake that names it: a circuit speaks blazorpack, an app's hub MessagePack.
         if (s.protocol === null) s.protocol = s.kind === "blazor-circuit" ? "blazorpack" : "messagepack";
@@ -985,12 +1229,192 @@ export function traffic(): BevSocketStats[] {
     return Array.from(sockets.values()).map(s => ({ ...s, messages: { ...s.messages }, largest: s.largest.slice() }));
 }
 
+/**
+ * The traffic snapshot in runs that each fit a circuit message. The snapshot replaces the one .NET holds, and .NET
+ * reads a socket it has not seen as one that opened and a socket's change to closed as its close, so no socket may be
+ * left out of one report and back in the next: every socket goes, in as many parts as it takes, and .NET puts the parts
+ * back together before reading them. One socket's stats are bounded (its URL, close reason and message kinds are
+ * clipped, its kinds and largest messages counted), so each fits a part.
+ */
+export function trafficParts(snapshot: BevSocketStats[], maxBytes = MAX_REPORT_BYTES): BevSocketStats[][] {
+    const parts = splitBySize(snapshot, maxBytes);
+    return parts.length > 0 ? parts : [[]];
+}
+
 function reportTraffic() {
     if (reportedTrafficVersion === trafficVersion || targets.size === 0) return;
     reportedTrafficVersion = trafficVersion;
-    const snapshot = traffic();
-    broadcast("ReportTraffic", snapshot);
+    const parts = trafficParts(traffic());
+    parts.forEach((part, index) => broadcast("ReportTraffic", part, index, parts.length));
     notify({ type: "traffic" });
+}
+
+// ----- responsiveness -----
+
+/** A frame the main thread could not paint on time (long animation frame, or long task where that is all there is). */
+export interface BevLongFrame {
+    /** How long before the report it started, and how long it lasted: the browser's clock is not the runtime's. */
+    ageMs: number;
+    durationMs: number;
+    /** The part of it that kept input waiting: beyond 50 ms per task (long animation frames only; else duration − 50). */
+    blockingMs: number;
+    /** The longest scripts that ran in it (long animation frames only): what invoked them, where they are. */
+    scripts: { invoker: string; type: string; source: string; fn: string; durationMs: number }[];
+}
+
+/** One user interaction (Event Timing): from input to the next paint, in its three parts. */
+export interface BevInteraction {
+    ageMs: number;
+    name: string;
+    durationMs: number;
+    inputDelayMs: number;
+    processingMs: number;
+    presentationMs: number;
+    /** When its event handlers started and ended, as ages: what ran in between ran because of it. */
+    processingStartAgeMs: number;
+    processingEndAgeMs: number;
+    /** The element, by tag, id and class: never its text. Null once it left the page. */
+    target: string | null;
+    /** The browser's interactionId: the runtime puts together the parts of one interaction that two reports carry. */
+    interactionId: number;
+}
+
+let perfObservers: PerformanceObserver[] = [];
+let pendingFrames: { start: number; duration: number; blocking: number; scripts: BevLongFrame["scripts"] }[] = [];
+const pendingInteractions = new Map<number, { start: number; end: number; processingStart: number; processingEnd: number; longestProcessing: number; name: string; target: string | null }>();
+// Interactions on BevTools' own UI: none of their entries is the application's. The newest are kept by id; an entry of
+// an older one can still arrive once its element left the page, with no target to tell by, so an id no newer than the
+// newest let go counts as BevTools' when it comes without one (an application's interaction since then has a newer id).
+const ownInteractions = new Set<number>();
+let ownInteractionsForgottenUpTo = 0;
+const MAX_OWN_INTERACTIONS = 50;
+let responsivenessTimer: ReturnType<typeof setInterval> | null = null;
+const MAX_PENDING = 100;
+
+function trimOwnInteractions() {
+    // A Set iterates in insertion order, and ids only grow: the oldest go first.
+    for (const id of ownInteractions) {
+        if (ownInteractions.size <= MAX_OWN_INTERACTIONS) break;
+        ownInteractions.delete(id);
+        ownInteractionsForgottenUpTo = Math.max(ownInteractionsForgottenUpTo, id);
+    }
+}
+
+/** Which of the browser's timing entries this browser has: long animation frames and long tasks are Chromium's, Event Timing is not in Safari. */
+export function responsivenessSupport() {
+    const types: string[] = typeof PerformanceObserver === "function" && (PerformanceObserver as any).supportedEntryTypes || [];
+    return { longAnimationFrame: types.includes("long-animation-frame"), longTask: types.includes("longtask"), eventTiming: types.includes("event") };
+}
+
+function sourceName(url: string) {
+    const clean = redactUrl(url).split(/[?#]/)[0];
+    return clean.slice(clean.lastIndexOf("/") + 1) || clean;
+}
+
+function onLongFrames(entries: PerformanceEntryList) {
+    for (const e of entries as any[]) {
+        if (e.duration < 50 || pendingFrames.length >= MAX_PENDING) continue;
+        const scripts = Array.isArray(e.scripts) ? e.scripts.slice().sort((a: any, b: any) => b.duration - a.duration).slice(0, 3).map((s: any) => ({
+            invoker: clip(String(s.invoker || ""), 200),
+            type: clip(String(s.invokerType || ""), 40),
+            source: clip(sourceName(String(s.sourceURL || "")), 200),
+            fn: clip(String(s.sourceFunctionName || ""), 200),
+            durationMs: s.duration,
+        })) : [];
+        pendingFrames.push({ start: e.startTime, duration: e.duration, blocking: typeof e.blockingDuration === "number" ? e.blockingDuration : e.duration - 50, scripts });
+    }
+}
+
+/**
+ * Discrete user interactions only. A click is pointerdown, pointerup and click - one interaction, which the browser
+ * reports as one entry per event: its latency runs from the first input to the next paint after all of them, and its
+ * processing spans every handler (a 400 ms click handler leaves the pointerdown entry with no processing and a 400 ms
+ * "presentation" of its own). Named after the event whose handlers took longest.
+ */
+function onEventTimings(entries: PerformanceEntryList) {
+    for (const e of entries as any[]) {
+        const id = e.interactionId;
+        if (!id) continue;
+        const element = e.target as Element | null;
+        // Interacting with BevTools is not the application's responsiveness.
+        if (ownInteractions.has(id) || inBevTools(element) || (!element && id <= ownInteractionsForgottenUpTo)) {
+            ownInteractions.add(id);
+            pendingInteractions.delete(id);
+            continue;
+        }
+        const processing = e.processingEnd - e.processingStart;
+        const name = clip(String(e.name || ""), 40);
+        // An element id is the page's to choose; unbounded, it could make the interaction too large to report.
+        const target = element && element.tagName ? clip(describeElement(element), MAX_IDENTIFIER_LENGTH) : null;
+        const known = pendingInteractions.get(id);
+        if (!known) {
+            if (pendingInteractions.size >= MAX_PENDING) continue;
+            pendingInteractions.set(id, { start: e.startTime, end: e.startTime + e.duration, processingStart: e.processingStart, processingEnd: e.processingEnd, longestProcessing: processing, name, target });
+            continue;
+        }
+        known.start = Math.min(known.start, e.startTime);
+        known.end = Math.max(known.end, e.startTime + e.duration);
+        known.processingStart = Math.min(known.processingStart, e.processingStart);
+        known.processingEnd = Math.max(known.processingEnd, e.processingEnd);
+        if (processing > known.longestProcessing) {
+            known.longestProcessing = processing;
+            known.name = name;
+            known.target = target ?? known.target;
+        }
+    }
+}
+
+function observeResponsiveness() {
+    if (typeof PerformanceObserver !== "function" || perfObservers.length) return;
+    const support = responsivenessSupport();
+    const frameType = support.longAnimationFrame ? "long-animation-frame" : support.longTask ? "longtask" : null;
+    const observe = (type: string, callback: (entries: PerformanceEntryList) => void, extra: object) => {
+        try {
+            const observer = new PerformanceObserver(list => { try { callback(list.getEntries()); } catch { /* a malformed entry */ } });
+            observer.observe({ type, ...extra } as any);
+            perfObservers.push(observer);
+        } catch { /* refused by this browser */ }
+    };
+    if (frameType) observe(frameType, onLongFrames, {});
+    // 16 ms is the lowest threshold the API takes: every interaction that cost a frame, so the slowest is the slowest.
+    if (support.eventTiming) observe("event", onEventTimings, { durationThreshold: 16 });
+    responsivenessTimer ??= setInterval(flushResponsiveness, 1000);
+}
+
+function stopObservingResponsiveness() {
+    for (const observer of perfObservers) { try { observer.disconnect(); } catch { /* ignore */ } }
+    perfObservers = [];
+    pendingFrames = [];
+    pendingInteractions.clear();
+    ownInteractions.clear();
+    ownInteractionsForgottenUpTo = 0;
+    if (responsivenessTimer) { clearInterval(responsivenessTimer); responsivenessTimer = null; }
+}
+
+/** Sends what was observed since the last report, with ages rather than the browser's timestamps. */
+export function flushResponsiveness() {
+    // Bounded on every tick, a quiet one included: a page whose only interactions are with BevTools reports nothing.
+    trimOwnInteractions();
+    if (targets.size === 0 || (pendingFrames.length === 0 && pendingInteractions.size === 0)) return;
+    const now = performance.now();
+    const frames: BevLongFrame[] = pendingFrames.map(f => ({ ageMs: now - f.start, durationMs: f.duration, blockingMs: Math.max(0, f.blocking), scripts: f.scripts }));
+    const interactions: BevInteraction[] = Array.from(pendingInteractions.entries()).map(([interactionId, i]) => ({
+        ageMs: now - i.start, name: i.name, durationMs: i.end - i.start,
+        inputDelayMs: Math.max(0, i.processingStart - i.start), processingMs: Math.max(0, i.processingEnd - i.processingStart),
+        presentationMs: Math.max(0, i.end - i.processingEnd),
+        processingStartAgeMs: now - i.processingStart, processingEndAgeMs: now - i.processingEnd, target: i.target,
+        interactionId,
+    }));
+    pendingFrames = [];
+    pendingInteractions.clear();
+    // A janky stretch can fill both buffers with frames that each name three scripts: then sent in parts, one kind at a
+    // time, which .NET puts back together and reads as one report - the ages are all from this moment, and its matching
+    // of frames to what the app was doing must see each part's neighbours.
+    const parts: [BevLongFrame[], BevInteraction[]][] = jsonBytes([frames, interactions]) <= MAX_REPORT_BYTES
+        ? [[frames, interactions]]
+        : [...splitBySize(frames).map(run => [run, []] as [BevLongFrame[], BevInteraction[]]), ...splitBySize(interactions).map(run => [[], run] as [BevLongFrame[], BevInteraction[]])];
+    parts.forEach(([f, i], index) => broadcast("ReportResponsiveness", f, i, index, parts.length));
+    notify({ type: "responsiveness" });
 }
 
 // ----- browser facts -----
@@ -1008,7 +1432,34 @@ function snapshot() {
         navigationLoadMs: nav ? nav.loadEventEnd : null,
         domContentLoadedMs: nav ? nav.domContentLoadedEventEnd : null,
         resourceCount: performance.getEntriesByType ? performance.getEntriesByType("resource").length : null,
+        responsiveness: responsivenessSupport(),
     };
+}
+
+// Page text sent to .NET: at most max UTF-16 code units, never cut inside a surrogate pair, and with no lone surrogate
+// left (page script can put one in a message as easily as a cut can leave one). JSON.stringify writes one as a "\uD83D"
+// escape that System.Text.Json refuses to read into a string, so the call carrying it would fail and what it reported
+// would be lost.
+function clip(value: string, max: number) {
+    const cut = value.length <= max ? value : value.slice(0, (value.charCodeAt(max - 1) & 0xFC00) === 0xD800 ? max - 1 : max);
+    return /[\uD800-\uDFFF]/.test(cut) ? cut.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, s => s.length === 2 ? s : "\uFFFD") : cut;
+}
+
+/**
+ * An error the page raised, within one circuit message. Its texts are clipped to what .NET accepts in UTF-16 code units,
+ * which page text in other scripts (3 bytes a unit in UTF-8) or full of escaped control characters can still take past
+ * the limit: then its longest text is cut in half, the stack first, until it fits.
+ */
+function reportJsError(payload: { message: string; source: string | null; stack: string | null; type: string }) {
+    const fields = ["stack", "message", "source"] as const;
+    while (jsonBytes(payload) > MAX_REPORT_BYTES) {
+        let longest: typeof fields[number] = fields[0];
+        for (const field of fields) if ((payload[field] || "").length > (payload[longest] || "").length) longest = field;
+        const text = payload[longest] || "";
+        if (text.length < 16) break;
+        payload[longest] = clip(text, Math.floor(text.length / 2)) + "…";
+    }
+    broadcast("OnJsError", payload);
 }
 
 function installPageListeners() {
@@ -1018,9 +1469,9 @@ function installPageListeners() {
             // A <script>, <link>, <img> that failed to load: with Blazor typically a _framework file, a stylesheet of a
             // component library, or a module import. Errors from elements do not bubble, hence the capture listener.
             const url = element.src || element.href || "";
-            broadcast("OnJsError", {
-                message: "Failed to load <" + String(element.tagName).toLowerCase() + "> " + redactUrl(String(url)),
-                source: redactUrl(String(url)) || null,
+            reportJsError({
+                message: clip("Failed to load <" + String(element.tagName).toLowerCase() + "> " + redactUrl(String(url)), 4000),
+                source: clip(redactUrl(String(url)), 4000) || null,
                 stack: null,
                 type: "ResourceLoadError",
             });
@@ -1028,28 +1479,28 @@ function installPageListeners() {
         }
         const err = e.error;
         if (isConnectionDown(err)) return;
-        broadcast("OnJsError", {
-            message: e.message || (err && err.message) || "Unknown error",
-            source: e.filename ? redactUrl(e.filename) + ":" + e.lineno + ":" + e.colno : null,
-            stack: err && err.stack ? String(err.stack).slice(0, 4000) : null,
-            type: err && err.name ? err.name : "Error",
+        reportJsError({
+            message: clip(String(e.message || (err && err.message) || "Unknown error"), 4000),
+            source: e.filename ? clip(redactUrl(e.filename) + ":" + e.lineno + ":" + e.colno, 4000) : null,
+            stack: err && err.stack ? clip(String(err.stack), 4000) : null,
+            type: err && err.name ? clip(String(err.name), 200) : "Error",
         });
     }, true);
     on(window, "unhandledrejection", (e: PromiseRejectionEvent) => {
         const reason = e.reason;
         if (isConnectionDown(reason)) return;
-        broadcast("OnJsError", {
-            message: reason && reason.message ? reason.message : String(reason),
+        reportJsError({
+            message: clip(String(reason && reason.message ? reason.message : reason), 4000),
             source: null,
-            stack: reason && reason.stack ? String(reason.stack).slice(0, 4000) : null,
+            stack: reason && reason.stack ? clip(String(reason.stack), 4000) : null,
             type: "UnhandledRejection",
         });
     });
     on(document, "securitypolicyviolation", (e: SecurityPolicyViolationEvent) => {
         // Blazor WebAssembly needs 'wasm-unsafe-eval' in script-src; a policy without it stops the runtime here.
-        broadcast("OnJsError", {
-            message: "Content Security Policy blocked " + (e.blockedURI ? redactUrl(e.blockedURI) : "an inline resource") + " (" + (e.effectiveDirective || e.violatedDirective) + ")",
-            source: e.sourceFile ? redactUrl(e.sourceFile) + ":" + e.lineNumber + ":" + e.columnNumber : null,
+        reportJsError({
+            message: clip("Content Security Policy blocked " + (e.blockedURI ? redactUrl(e.blockedURI) : "an inline resource") + " (" + (e.effectiveDirective || e.violatedDirective) + ")", 4000),
+            source: e.sourceFile ? clip(redactUrl(e.sourceFile) + ":" + e.lineNumber + ":" + e.columnNumber, 4000) : null,
             stack: null,
             type: "CspViolation",
         });
@@ -1105,7 +1556,7 @@ function installPageListeners() {
     // Blazor Web Apps update the page without a reload ("enhanced navigation"); the browser has no other trace of it.
     const blazor = (window as any).Blazor;
     if (blazor && typeof blazor.addEventListener === "function") {
-        enhancedLoadHandler = () => broadcast("OnBrowserEvent", "enhancedload", redactUrl(location.pathname + location.search));
+        enhancedLoadHandler = () => broadcast("OnBrowserEvent", "enhancedload", clip(redactUrl(location.pathname + location.search), 2000));
         try { blazor.addEventListener("enhancedload", enhancedLoadHandler); } catch { enhancedLoadHandler = null; }
     }
 }
@@ -1125,7 +1576,7 @@ function removePageListeners() {
 // a node's logical children and a pointer to its logical parent, and a `true` marker on the container of every
 // interactive root component while it is attached. The keys carry no description, so they are learned from a node
 // known to be Blazor's - a BevTools panel's element - by the one relation that defines them: the parent's children
-// array holds the node. Paths through the tree come from .NET (BevDomMap), computed from the components' render
+// array holds the node. Paths through the tree come from .NET (BevToolsDomMap), computed from the components' render
 // trees, and every step is checked against the node found here: a mismatch is reported, never guessed around.
 
 export interface BevDomStep {
@@ -1274,9 +1725,14 @@ function rootOf(node: Node | null): Node | null {
     return null;
 }
 
+/** The `.bev-root` element of one runtime's BevTools panel. */
+function panelRoot(targetId: string): Element | null {
+    return document.querySelector(".bev-root[data-bev-target=\"" + String(targetId).replace(/["\\]/g, "") + "\"]");
+}
+
 /** The root container a runtime's BevTools panel renders in: the anchor of every path that runtime calls anchored. */
 function anchorRoot(targetId: string): Node | null {
-    const panel = document.querySelector(".bev-root[data-bev-target=\"" + String(targetId).replace(/["\\]/g, "") + "\"]");
+    const panel = panelRoot(targetId);
     return panel ? rootOf(logicalParent(panel)) : null;
 }
 
@@ -1302,7 +1758,7 @@ function unanchoredRoots(fresh = false): Node[] {
     return rootsCache.roots;
 }
 
-/** "3|div,#text,#c", as BevDomMap.Signature computes it from the root's frames. */
+/** "3|div,#text,#c", as BevToolsDomMap.Signature computes it from the root's frames. */
 function signatureOf(container: Node): string {
     const list = logicalChildren(container) || [];
     return list.length + "|" + list.slice(0, 12).map(kindOf).join(",");
@@ -1626,9 +2082,27 @@ const pickListeners: (() => void)[] = [];
 // Not passive: a touch must be able to cancel the click it would become (Chromium makes window touch listeners passive by default).
 const PICK_LISTENER: AddEventListenerOptions = { capture: true, passive: false };
 
-function onPick(type: string, handler: (e: any) => void) {
-    window.addEventListener(type, handler, PICK_LISTENER);
-    pickListeners.push(() => window.removeEventListener(type, handler, PICK_LISTENER));
+// For listeners that only watch or stop propagation: a passive one never makes the page's scrolling wait for it.
+const PICK_WATCHER: AddEventListenerOptions = { capture: true, passive: true };
+
+/** How far a finger may move between touching and lifting for it to still be a tap (browsers use about 10 px). */
+const TAP_SLOP_PX = 10;
+
+/**
+ * A touch this soon after the page last scrolled is the one that stops a scroll still coasting from a flick (iOS keeps
+ * scrolling after the finger lifts): not a tap, and Safari fires no click for it either.
+ */
+const SCROLL_SETTLE_MS = 150;
+
+/**
+ * How long after a touch that picked nothing a click is taken to be that touch's: browsers fire the click a tap becomes
+ * right after its end, or up to about 350 ms later where they still wait to tell it from a double tap.
+ */
+const CLICK_AFTER_TOUCH_MS = 1000;
+
+function onPick(type: string, handler: (e: any) => void, options: AddEventListenerOptions = PICK_LISTENER) {
+    window.addEventListener(type, handler, options);
+    pickListeners.push(() => window.removeEventListener(type, handler, options));
 }
 
 /** The panel's own Pick button: a click on it stops picking through the panel, so the hub lets it through untouched. */
@@ -1667,7 +2141,39 @@ export function startPick(targetId?: string | null, options?: { includeHidden?: 
         e.stopPropagation();
         e.stopImmediatePropagation();
     };
-    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick", "contextmenu", "touchstart", "submit"]) onPick(type, swallow);
+    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick", "contextmenu", "submit"]) onPick(type, swallow);
+    // A touch is kept from the application from its start to its end but not cancelled: cancelling it would stop the
+    // page from scrolling, and on a phone the component to pick is often further down. It is a tap only when one finger
+    // touched while the page was not coasting from a flick, and lifted where it touched; anything else picks nothing.
+    const keepFromApp = (e: Event) => {
+        if (inBevTools(e.target as Node)) return;
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+    };
+    let touchStart: { x: number; y: number; tap: boolean } | null = null;
+    let lastScrollAt = 0;
+    let ignoreClickUntil = 0;
+    // Capturing on window hears every element's scroll too, though scroll events do not bubble.
+    onPick("scroll", () => { lastScrollAt = Date.now(); }, PICK_WATCHER);
+    onPick("touchstart", (e: TouchEvent) => {
+        const touch = e.touches && e.touches[0];
+        if (touch && e.touches.length === 1) touchStart = { x: touch.clientX, y: touch.clientY, tap: Date.now() - lastScrollAt > SCROLL_SETTLE_MS };
+        // A second finger makes it a pinch or a gesture until every finger has lifted.
+        else if (touchStart) touchStart.tap = false;
+        keepFromApp(e);
+    });
+    onPick("touchmove", (e: TouchEvent) => {
+        // Past the slop it is a swipe until every finger has lifted: coming back to where it touched does not make it a tap again.
+        const touch = e.touches && e.touches[0];
+        if (touchStart && touchStart.tap && (!touch || e.touches.length !== 1 || Math.hypot(touch.clientX - touchStart.x, touch.clientY - touchStart.y) > TAP_SLOP_PX)) {
+            touchStart.tap = false;
+        }
+        keepFromApp(e);
+    }, PICK_WATCHER);
+    onPick("touchcancel", (e: TouchEvent) => {
+        touchStart = null;
+        keepFromApp(e);
+    }, PICK_WATCHER);
     onPick("mousemove", (e: MouseEvent) => {
         const state = picking;
         const node = e.target as Node;
@@ -1716,11 +2222,29 @@ export function startPick(targetId?: string | null, options?: { includeHidden?: 
         if (isPickToggle(e.target as Node)) return;
         if (inBevTools(e.target as Node)) { stopPick("cancelled"); return; }
         swallow(e);
+        // The click a touch that picked nothing became (one that started before picking did, whose end is all the hub
+        // heard): kept from the application like the touch, and no pick. A mouse's click is never a touch's.
+        if (Date.now() < ignoreClickUntil && (e as PointerEvent).pointerType !== "mouse") {
+            ignoreClickUntil = 0;
+            return;
+        }
         pickAt(e.target as Node, e.clientX, e.clientY);
     });
     onPick("touchend", (e: TouchEvent) => {
         const touch = e.changedTouches && e.changedTouches[0];
         if (!picking || !touch) return;
+        const start = touchStart;
+        const fingersLeft = e.touches ? e.touches.length : 0;
+        if (!fingersLeft) touchStart = null;
+        // A swipe, a pinch, a touch that stopped a coasting scroll, or one that started before picking did: not a tap,
+        // so picking goes on. The application, which never saw it start, does not see it end. It is not cancelled, which
+        // would stop a swipe's scroll, so a touch the browser still makes a click of (one that started before picking,
+        // and lifted where it touched) has that click ignored.
+        if (!start || !start.tap || fingersLeft || Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > TAP_SLOP_PX) {
+            if (!fingersLeft) ignoreClickUntil = Date.now() + CLICK_AFTER_TOUCH_MS;
+            keepFromApp(e);
+            return;
+        }
         const node = document.elementFromPoint(touch.clientX, touch.clientY);
         if (isPickToggle(node)) return;
         if (inBevTools(node)) { stopPick("cancelled"); return; }
@@ -1793,7 +2317,7 @@ export function attach(ref: any, options: BevAttachOptions | null) {
 
     // The last runtime to attach decides the shortcut and the patterns; every runtime gets them from the same options.
     shortcut = parseShortcut(options ? options.shortcut : undefined);
-    sensitivePatterns = (options && options.sensitivePatterns || []).map(p => String(p).toLowerCase());
+    sensitivePatterns = normalizePatterns(options && options.sensitivePatterns);
     const id = "t" + (++nextTargetId);
     const target: BevTarget = {
         id,
@@ -1805,8 +2329,11 @@ export function attach(ref: any, options: BevAttachOptions | null) {
         label: options && options.label || (options && options.platform) || "Blazor",
         attachedAt: Date.now(),
         jsToDotNetBatch: [],
+        jsToDotNetFolded: new Map(),
+        jsToDotNetUnlisted: 0,
         flushTimer: null,
         pendingReconnectStates: [],
+        trackResponsiveness: !options || options.trackResponsiveness !== false,
     };
     targets.set(id, target);
 
@@ -1815,6 +2342,8 @@ export function attach(ref: any, options: BevAttachOptions | null) {
         observeDom();
         trafficTimer ??= setInterval(reportTraffic, 2000);
     }
+
+    if (target.trackResponsiveness) observeResponsiveness();
 
     exposeHook();
     targetsChanged();
@@ -1830,7 +2359,12 @@ export function detach(targetId?: string) {
         if (t.flushTimer) clearTimeout(t.flushTimer);
         // Never retain calls across panel/circuit lifetimes: a later attach belongs to a different BevTools session.
         t.jsToDotNetBatch = [];
+        t.jsToDotNetFolded.clear();
+        t.jsToDotNetUnlisted = 0;
         targets.delete(id);
+        const tabRow = tabRows.get(id);
+        if (tabRow && tabRowObserver) tabRowObserver.unobserve(tabRow);
+        tabRows.delete(id);
     }
 
     if (targets.size === 0) {
@@ -1839,6 +2373,7 @@ export function detach(targetId?: string) {
         unwrapDotNet();
         unwrapWebSockets();
         stopObservingDom();
+        stopObservingResponsiveness();
         if (trafficTimer) { clearInterval(trafficTimer); trafficTimer = null; }
         for (const socket of Array.from(sockets.keys())) forgetSocket(socket);
         ownInvocations.clear();
@@ -1860,6 +2395,9 @@ export function detach(targetId?: string) {
         resolvingPick = false;
         ownEventPending = false;
         if (ownEventTimer) { clearTimeout(ownEventTimer); ownEventTimer = null; }
+    } else if (!Array.from(targets.values()).some(t => t.trackResponsiveness)) {
+        // The runtimes left all opted out: their reports would be thrown away, so nothing is observed for them.
+        stopObservingResponsiveness();
     }
 
     targetsChanged();
@@ -1879,7 +2417,7 @@ export function refresh() {
  * closing with the shortcut from the app must leave focus in the app.
  */
 export function focusIn(targetId: string, selector: string, onlyFromPanel?: boolean) {
-    const root = document.querySelector(".bev-root[data-bev-target=\"" + String(targetId).replace(/["\\]/g, "") + "\"]");
+    const root = panelRoot(targetId);
     if (!root) return false;
     // Focus is moved within the panel, or back to it when it was lost (the focused element was re-rendered away); never
     // taken from the app.
@@ -1888,6 +2426,43 @@ export function focusIn(targetId: string, selector: string, onlyFromPanel?: bool
     if (!element || typeof element.focus !== "function") return false;
     element.focus();
     return true;
+}
+
+let tabRowObserver: ResizeObserver | null = null;
+
+/** The tab row each runtime's panel showed last, watched for size changes: one per runtime, however often it reopens. */
+const tabRows = new Map<string, Element>();
+
+function scrollActiveTabIntoRow(row: Element) {
+    const tab = row.querySelector(".bev-tab.bev-active") as HTMLElement | null;
+    if (!tab || row.scrollWidth <= row.clientWidth) return false;
+    const tabBox = tab.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    if (tabBox.left >= rowBox.left && tabBox.right <= rowBox.right) return false;
+    row.scrollLeft += tabBox.left - rowBox.left - (rowBox.width - tabBox.width) / 2;
+    return true;
+}
+
+/**
+ * Brings the active tab into view in a tab row that scrolls sideways (a narrow panel shows its tabs in one row), so a
+ * tab opened from the palette, a link or the saved preferences is not hidden past the edge. Scrolls only the row: the
+ * page and focus stay where they are, which scrollIntoView would not promise.
+ */
+export function revealActiveTab(targetId: string) {
+    const root = panelRoot(targetId);
+    const row = root && root.querySelector(".bev-tabs");
+    if (!row) return false;
+    // The row scrolls only in the narrow layout and is hidden while picking, so it may start to scroll after the tab was
+    // shown (the phone turned, the panel docked right, picking ended): its size changes then, and the tab is brought
+    // into view at that moment instead.
+    const watched = tabRows.get(targetId);
+    if (watched !== row && typeof ResizeObserver === "function") {
+        if (!tabRowObserver) tabRowObserver = new ResizeObserver(entries => entries.forEach(entry => scrollActiveTabIntoRow(entry.target)));
+        if (watched) tabRowObserver.unobserve(watched);
+        tabRows.set(targetId, row);
+        tabRowObserver.observe(row);
+    }
+    return scrollActiveTabIntoRow(row);
 }
 
 // ----- the protocol for external frontends -----
@@ -1900,12 +2475,18 @@ export async function request(targetId: string, method: string, params?: any): P
     const t = targets.get(targetId);
     if (!t) throw new Error("No BevTools runtime " + targetId + " on this page.");
     if (unreachable(t)) throw new Error("The circuit of " + t.label + " is disconnected: it cannot answer until it reconnects.");
+    const args = params === undefined ? null : JSON.stringify(params);
+    // A circuit closes its connection on a message over its limit (32 KB by default), which would end the app's session
+    // too: a request that large is refused here rather than sent.
+    if (t.platform === "Server" && jsonBytes([method, args]) > MAX_REPORT_BYTES) {
+        throw new Error("The request is larger than " + MAX_REPORT_BYTES / 1024 + " KB, more than a circuit message safely carries.");
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error(t.label + " did not answer within " + REQUEST_TIMEOUT_MS / 1000 + " s.")), REQUEST_TIMEOUT_MS);
     });
     try {
-        const json = await Promise.race([t.ref.invokeMethodAsync("Protocol", method, params === undefined ? null : JSON.stringify(params)), timeout]);
+        const json = await Promise.race([t.ref.invokeMethodAsync("Protocol", method, args), timeout]);
         return typeof json === "string" ? JSON.parse(json) : json;
     } finally {
         clearTimeout(timer);
@@ -2148,7 +2729,7 @@ export function highlightFinding(index: number, label: string) {
 
 /**
  * The PDB of one assembly, for a runtime that has no files to read it from (WebAssembly): the one the runtime's own
- * resource list names for this build (fingerprinted names on .NET 9+, plain ones on .NET 8), so it matches the code
+ * resource list names for this build, so it matches the code
  * that runs. Null when the app serves none (a Release build, or one published without symbols).
  */
 /**
@@ -2166,9 +2747,6 @@ export async function fetchPdb(assemblyName: string): Promise<Uint8Array | null>
         const entry = pdb.find((e: any) => e && (e.virtualPath === file || e.name === file));
         url = entry ? entry.resolvedUrl || "_framework/" + entry.name : null;
         integrity = entry && typeof entry.integrity === "string" ? entry.integrity : undefined;
-    } else if (pdb && typeof pdb === "object" && Object.prototype.hasOwnProperty.call(pdb, file)) {
-        url = "_framework/" + file;
-        integrity = typeof pdb[file] === "string" && pdb[file].startsWith("sha") ? pdb[file] : undefined;
     }
     if (!url) return null;
     const response = await fetch(new URL(url, document.baseURI).href, { integrity, cache: "no-cache" });
@@ -2179,21 +2757,21 @@ export async function fetchPdb(assemblyName: string): Promise<Uint8Array | null>
 // ----- storage, preferences, downloads -----
 
 export function getStorage(kind: string, patterns: string[] | null, previews?: boolean) {
-    const storage = kind === "session" ? window.sessionStorage : window.localStorage;
-    const lowered = (patterns || []).map(p => String(p).toLowerCase());
+    const lowered = normalizePatterns(patterns);
     const result: BevStorageEntry[] = [];
     try {
+        // Inside: the getter itself throws where storage is denied (sandboxed frames, blocked cookies).
+        const storage = kind === "session" ? window.sessionStorage : window.localStorage;
         for (let i = 0; i < storage.length; i++) {
             const key = storage.key(i);
             const value = storage.getItem(key!) || "";
-            const lowerKey = (key || "").toLowerCase();
             // Redaction happens before the value leaves the browser: BevTools never holds the plaintext. Without
             // previews (ValueAccess None) no value leaves it at all.
-            const sensitive = lowered.some(p => lowerKey.includes(p)) || looksLikeSecret(value);
+            const sensitive = lowered.some(p => matchesSensitivePattern(key || "", p)) || looksLikeSecret(value);
             result.push({
                 key,
                 size: value.length,
-                preview: previews === false ? "«hidden»" : sensitive ? REDACTED : (value.length > 120 ? value.slice(0, 120) + "…" : value),
+                preview: previews === false ? "«hidden»" : sensitive ? REDACTED : clip(value, 120) + (value.length > 120 ? "…" : ""),
                 redacted: sensitive || previews === false,
             });
         }
@@ -2201,6 +2779,116 @@ export function getStorage(kind: string, patterns: string[] | null, previews?: b
         result.push({ key: "(error)", size: 0, preview: String(err), redacted: false });
     }
     return result;
+}
+
+/** The page's other storage, read on request: structure and sizes, never a cookie's value or a cached response. */
+export interface BevAppStorage {
+    /** Cookies script can read (HttpOnly ones are invisible to the page): names and sizes; the values are never read. */
+    cookies: { name: string; size: number }[];
+    /** IndexedDB databases by name and version; null where the browser cannot list them. The databases are not opened. */
+    indexedDb: { name: string; version: number }[] | null;
+    /** Cache Storage caches (a service worker's offline copy) and how many requests each holds. */
+    caches: { name: string; entries: number }[] | null;
+    serviceWorkers: { scope: string; active: string | null; activeState: string | null; waiting: string | null; installing: string | null }[] | null;
+    /** Whether a service worker controls this page, and which script. */
+    controller: string | null;
+    usageBytes: number | null;
+    quotaBytes: number | null;
+    /** Usage per kind of storage (Chromium): indexedDB, caches, serviceWorkerRegistrations, fileSystem. */
+    usageDetails: { [kind: string]: number } | null;
+    persisted: boolean | null;
+    errors: string[];
+}
+
+const MAX_STORAGE_ITEMS = 200;
+
+/** Runs one part of the inventory, given up after a timeout; the work sees `cancelled` then, and starts nothing more. */
+async function settle<T>(work: (state: { cancelled: boolean }) => Promise<T>, errors: string[], what: string, timeoutMs = 3000): Promise<T | null> {
+    const state = { cancelled: false };
+    try {
+        return await Promise.race([work(state), new Promise<T>((_, reject) => setTimeout(() => { state.cancelled = true; reject(new Error("timed out")); }, timeoutMs))]);
+    } catch (err: any) {
+        errors.push(what + ": " + clip(String(err && err.message || err), 200));
+        return null;
+    }
+}
+
+export async function getAppStorage(): Promise<BevAppStorage> {
+    const errors: string[] = [];
+    const cookies: BevAppStorage["cookies"] = [];
+    try {
+        for (const part of String(document.cookie || "").split(";")) {
+            const trimmed = part.trim();
+            if (!trimmed || cookies.length >= MAX_STORAGE_ITEMS) continue;
+            const eq = trimmed.indexOf("=");
+            // The name and the value's length: a cookie is where a session id lives. A name shaped like a credential is
+            // redacted whole, judged before it is cut: a token cut short no longer looks like one.
+            const name = eq < 0 ? trimmed : trimmed.slice(0, eq);
+            cookies.push({ name: looksLikeSecret(name) ? REDACTED : clip(name, 200), size: eq < 0 ? 0 : trimmed.length - eq - 1 });
+        }
+    } catch (err) {
+        errors.push("cookies: " + clip(String(err), 200));
+    }
+
+    const idb: any = (window as any).indexedDB;
+    const indexedDb = idb && typeof idb.databases === "function"
+        ? await settle(async () => (await idb.databases() as any[]).slice(0, MAX_STORAGE_ITEMS).map(d => ({ name: clip(String(d.name || ""), 200), version: Number(d.version) || 0 })), errors, "IndexedDB")
+        : null;
+
+    const cacheStorage: any = (window as any).caches;
+    const caches = cacheStorage && typeof cacheStorage.keys === "function"
+        ? await settle(async state => {
+            const names: string[] = (await cacheStorage.keys()).slice(0, MAX_STORAGE_ITEMS);
+            const result: { name: string; entries: number }[] = [];
+            for (const name of names) {
+                // open() creates a cache it does not find: one deleted since keys(), or after the timeout, is left alone.
+                if (state.cancelled) break;
+                const present = typeof cacheStorage.has === "function" ? await cacheStorage.has(name) : (await cacheStorage.keys()).includes(name);
+                if (!present || state.cancelled) continue;
+                const cache = await cacheStorage.open(name);
+                result.push({ name: clip(String(name), 200), entries: (await cache.keys()).length });
+            }
+            return result;
+        }, errors, "Cache Storage")
+        : null;
+
+    const sw: any = (navigator as any).serviceWorker;
+    const script = (worker: any) => worker && worker.scriptURL ? clip(redactUrl(String(worker.scriptURL)), 400) : null;
+    const serviceWorkers = sw && typeof sw.getRegistrations === "function"
+        ? await settle(async () => (await sw.getRegistrations() as any[]).slice(0, MAX_STORAGE_ITEMS).map(r => ({
+            scope: clip(redactUrl(String(r.scope || "")), 400),
+            active: script(r.active), activeState: r.active ? String(r.active.state) : null,
+            waiting: script(r.waiting), installing: script(r.installing),
+        })), errors, "service workers")
+        : null;
+
+    const storageManager: any = (navigator as any).storage;
+    const estimate: any = storageManager && typeof storageManager.estimate === "function" ? await settle(() => storageManager.estimate(), errors, "storage estimate") : null;
+    const persisted = storageManager && typeof storageManager.persisted === "function" ? await settle<boolean>(() => storageManager.persisted(), errors, "persistence") : null;
+
+    return {
+        cookies,
+        indexedDb,
+        caches,
+        serviceWorkers,
+        controller: sw ? script(sw.controller) : null,
+        usageBytes: estimate && typeof estimate.usage === "number" ? estimate.usage : null,
+        quotaBytes: estimate && typeof estimate.quota === "number" ? estimate.quota : null,
+        usageDetails: estimate && estimate.usageDetails ? { ...estimate.usageDetails } : null,
+        persisted: typeof persisted === "boolean" ? persisted : null,
+        errors,
+    };
+}
+
+/** The WebAssembly runtime's linear memory in bytes (it only grows); null where there is no such runtime on the page. */
+export function wasmMemory(): number | null {
+    try {
+        const runtime = typeof (globalThis as any).getDotnetRuntime === "function" ? (globalThis as any).getDotnetRuntime(0) : null;
+        const heap = runtime && runtime.Module && runtime.Module.HEAPU8;
+        return heap && typeof heap.length === "number" ? heap.length : null;
+    } catch {
+        return null;
+    }
 }
 
 export function loadPrefs() {

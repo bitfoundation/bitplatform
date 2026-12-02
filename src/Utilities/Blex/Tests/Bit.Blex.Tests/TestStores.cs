@@ -47,8 +47,7 @@ public partial class CounterStore
 
     // Returns ValueTask<T>: the generator must await it (via AsTask) rather than fire-and-forget.
     // The explicit name contains spaces, so it is a display label only; the wrapper is "LoadValue".
-    // BLEX011 (discarded return value) is expected here and suppressed via NoWarn in the csproj
-    // -- exercising that shape is exactly what this fixture is for.
+    // The wrapper returns the result as Task<int>.
     [BlexActionAttribute(Name = "Load Value")]
     private async ValueTask<int> OnLoadValue()
     {
@@ -75,6 +74,15 @@ public partial class SettingsStore
 
     [BlexActionAttribute]
     private void OnSetTheme(string theme) => Theme = theme;
+}
+
+[BlexStoreAttribute(Name = "layout", Persist = true, Version = 2)]
+public partial class LayoutStore
+{
+    [BlexStateAttribute] private string _view = "grid";
+
+    [BlexActionAttribute]
+    private void OnSetView(string view) => View = view;
 }
 
 [BlexStoreAttribute(Name = "data")]

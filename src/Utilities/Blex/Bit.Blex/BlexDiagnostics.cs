@@ -58,15 +58,11 @@ public static class BlexDiagnostics
 
     private static Histogram<double> CreateDuration(string name, string description)
     {
-#if NET9_0_OR_GREATER
         // UI actions run in microseconds; effects and fetches in hundreds of milliseconds.
         return Meter.CreateHistogram<double>(name, "s", description, tags: null, advice: new InstrumentAdvice<double>
         {
             HistogramBucketBoundaries = [0.0001, 0.0005, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
         });
-#else
-        return Meter.CreateHistogram<double>(name, "s", description);
-#endif
     }
 
     /// <summary>Whether anything listens to actions -- spans or metrics. The inlined check on every action's path.</summary>
@@ -227,7 +223,7 @@ public static class BlexDiagnostics
     }
 
     /// <summary>Starts measuring a query fetch; <c>default</c> when nothing listens.</summary>
-    internal static QueryScope StartQuery(Query.BlexQueryKey key)
+    internal static QueryScope StartQuery(BlexQueryKey key)
     {
         if (!ActivitySource.HasListeners() && !QueryFetches.Enabled && !QueryDuration.Enabled)
             return default;
@@ -250,7 +246,7 @@ public static class BlexDiagnostics
     }
 
     /// <summary>A query's first key part as text: the resource it names, without the ids after it.</summary>
-    private static string ResourceOf(Query.BlexQueryKey key)
+    private static string ResourceOf(BlexQueryKey key)
         => key[0] switch
         {
             string text => text,

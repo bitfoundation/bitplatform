@@ -13,6 +13,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// the Strings that localize every text and accessible name while the rest keep their English default.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitDataGridApiE2ETests : BitDataGridE2ETestBase
 {
     private const string Url = "/e2e/data-grid/api";
@@ -124,7 +125,7 @@ public class BitDataGridApiE2ETests : BitDataGridE2ETestBase
         await Page.Locator("#btn-move-price").ClickAsync();
 
         await ExpectHeaderTitlesAsync(Id, "Price", "Id", "Name", "Category");
-        await Expect(DataRow(Id, 0).Locator("> [role=gridcell]")).ToHaveTextAsync(["50", "1", "Product 01", "Electronics"]);
+        await Expect(DataRow(Id, 0).Locator("> [role=cell]")).ToHaveTextAsync(["50", "1", "Product 01", "Electronics"]);
         await Expect(Text("api-state-changes")).Not.ToHaveTextAsync("0");
     }
 

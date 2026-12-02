@@ -1,7 +1,994 @@
 ﻿# bit BlazorUI breaking changes
 
 Breaking changes to the public API of the bit BlazorUI packages (`Bit.BlazorUI`, `Bit.BlazorUI.Extras`,
-`Bit.BlazorUI.Assets`), newest version first, each with what to change in your code.
+`Bit.BlazorUI.AI`, `Bit.BlazorUI.Assets`), newest version first, each with what to change in your code.
+
+**A name removed or renamed since 10.5.0 fails your build** once you upgrade: the `Bit.BlazorUI` package ships an
+analyzer that reports every one your code still uses - a parameter on a component (`BITBC001`), a component's tag or a
+type (`BITBC002`) - at the line it is written on, with what to write instead. Without it most of them would build
+silently: a component renders an attribute it does not take as an HTML attribute, and the setting does nothing. Set
+`<BitBlazorUIBreakingChangeAnalyzer>false</BitBlazorUIBreakingChangeAnalyzer>` in the project file to turn it off, or
+change one rule's severity in a `.globalconfig` beside the project file (`is_global = true`, then
+`dotnet_diagnostic.BITBC001.severity = warning`), or silence it with `<NoWarn>$(NoWarn);BITBC001</NoWarn>`. An
+`.editorconfig` cannot do it for the markup: those errors point into the `.razor` file, which no `.editorconfig` section
+applies to. An AI agent connected
+to the bit BlazorUI MCP server gets the same list from `GetBitBlazorUIBreakingChanges`, and the `upgrade-bit-blazorui`
+prompt walks it through an upgrade. What changed without a name changing - markup, CSS classes, defaults, behaviour - is
+only in this file.
+
+## 11.0.0
+
+### `BitThemeSwitcher`'s `DarkSchemeIconName` and `LightSchemeIconName` are null unless set ([#15397](https://github.com/bitfoundation/bitplatform/issues/15397))
+
+The two parameters were `string` properties holding their defaults, `"ClearNight"` and `"Sunny"`. They are now `string?`
+and null unless set, and the defaults are applied at render time, so that an unset name leaves the button to the new
+`DarkSchemeIconUrl` / `LightSchemeIconUrl` (and the new `DarkSchemeIcon` / `LightSchemeIcon` win over both). The buttons
+show the same glyphs as before. What an app can notice:
+
+- **Reading the property back** (through a `@ref`, or in a derived component) gives `null` rather than the glyph the
+  button shows. Take `"ClearNight"` / `"Sunny"` (`BitIconName.ClearNight` / `BitIconName.Sunny`) for an unset name.
+- **An empty name** (`DarkSchemeIconName=""`) used to render an empty glyph, and now renders the default one. Pass the
+  glyph wanted, or hide the toggle with `NoColorScheme`.
+- **The optical nudge of the sun glyph** (`.bit-ths-drk .bit-icon`) now applies to the built-in `Sunny` glyph alone
+  (`.bit-ths-drk .bit-icon--Sunny`), so another built-in glyph given to `LightSchemeIconName` is no longer shifted off
+  the circle's center.
+
+### `BitFullCalendar`'s month view reports the whole grid to `OnDateChange` ([#15511](https://github.com/bitfoundation/bitplatform/issues/15511))
+
+The month grid leads and trails with days of the neighbouring months, and those days show their events like any other.
+`OnDateChange` (and `GetVisibleRange()`) reported the month alone, so an app loading the events of the reported range
+left the borrowed days empty. The month view now reports every day its grid shows - from the first day of its first row
+to the last day of its last, a sixth row included when `FixedWeekCount` is on - and the range is reported again when
+`FixedWeekCount` or `ShowNonCurrentDates` changes. With `ShowNonCurrentDates` off the borrowed days are blank, and the
+range is the month alone as before. The day, week, year and agenda views, and the timeline's month view (a column
+per day of the month, nothing borrowed), report what they did.
+
+**An app that reads `Start` / `End` as the month** (to title a page, or to key a cache by month) takes the month from
+the calendar's `Date` instead, or from the day half-way through the range.
+
+### `BitDateRangePicker` writes its field in its `TimeZone` ([#15511](https://github.com/bitfoundation/bitplatform/issues/15511))
+
+The calendar reads the dates of a value in the picker's `TimeZone`, but the text field wrote each date in the offset the
+value carried, so a value handed in with another offset could show one day in the field and another in the calendar,
+and open the calendar on the month next to the one holding its start. The field and the month the calendar opens on now
+read the value in the `TimeZone` too, as `BitDatePicker` always did. A value in the picker's own zone - every value the
+picker produces, and every value of an app that leaves `TimeZone` at its default and hands in local dates - shows exactly
+as before.
+
+### `BitRichTextEditor`'s commands are typed: `BitRichTextEditorCommand` ([#15506](https://github.com/bitfoundation/bitplatform/issues/15506))
+
+`ExecuteCommandAsync` has an overload taking a `BitRichTextEditorCommand`, the commands the toolbar and the shortcuts
+use (`ExecuteCommandAsync(BitRichTextEditorCommand.FormatBlock, "h2")`). The string overload stays, and takes a
+member's name with its first letter in lower case (`"bold"`, `"formatBlock"`). Nothing is renamed or removed. What an
+app can notice in the string overload:
+
+- **It takes the names of the enum, and no other.** The script's insertion names (`"insertHtml"`, `"insertText"`,
+  `"insertImage"`, `"insertTable"`, `"insertMedia"`) are refused through `OnError` with `command-failed`, like any
+  other name the editor does not have: content goes in through `InsertHtmlAsync` and `InsertTextAsync`, which sanitize
+  it and hold it to `MaxLength`.
+- **A command with a value goes through the toolbar control's checks.** `"createLink"` refuses an address the policy
+  does not allow, and `"foreColor"`, `"backColor"`, `"fontName"` and `"fontSize"` refuse to style what the policy would
+  strip (a `span` or its `style`), each through `OnError` as the toolbar does. `"formatBlock"` with no value makes a
+  paragraph.
+
+### `BitRichTextEditor` inserts content itself, and refuses a command name it does not know ([#15504](https://github.com/bitfoundation/bitplatform/issues/15504))
+
+Paste, drop, `InsertHtmlAsync`, `InsertTextAsync`, images, tables, media, the horizontal rule, a link inserted at a
+caret, the emoji picker and the input rules no longer run the browser's `document.execCommand`. The editor edits the
+markup itself, so each insert leaves the same markup in every browser, and no command of the editor goes to the browser
+any more. What an app can notice:
+
+- **`ExecuteCommandAsync` refuses a name the editor does not have.** Such a name used to reach `execCommand`, so one the
+  editor never offered (`"selectAll"`, `"copy"`, `"insertParagraph"`, `"delete"`) did whatever the browser made of it.
+  Now it changes nothing and raises `OnError` with the `command-failed` code. The names the toolbar and the shortcuts
+  use, `"undo"` and `"redo"`, and `"formatBlock"` with a tag as the value all work as before; for selecting
+  everything, call `SelectAllAsync`.
+- **Inserted blocks split the paragraph or heading they go into**: two pasted paragraphs in the middle of a line leave
+  the text before them, the paragraphs, and the text after them as blocks side by side. Chromium and WebKit used to put a
+  pasted list inside the paragraph (`<p><ul>`), which the editor repaired on the way out; that repair is gone.
+- **Inserted markup keeps its own attributes.** Chromium used to bake what the page's stylesheets made the inserted
+  elements look like into their `style` attributes (the page's font, `display: inline`), which the editor then took back
+  out.
+- **A selection across paragraphs is replaced by one paragraph**, the two halves joined around what was inserted.
+- **A horizontal rule at the end of a line is followed by an empty paragraph** with the caret in it, in every browser.
+
+### `BitRichTextEditor` writes its links, colors and fonts itself ([#15501](https://github.com/bitfoundation/bitplatform/issues/15501))
+
+Insert link, Remove link, the text and highlight colors, the font family and the font size no longer run the browser's
+`document.execCommand`. The editor edits the markup itself, so each one leaves the same markup in every browser. Nothing
+is renamed. What an app can notice:
+
+- **A link is one anchor per block** around what is selected, with the formatting inside it
+  (`<a href="..."><b>alpha</b> beta</a>`), where the browsers could write one anchor per formatted piece. A link the
+  selection reaches into is replaced there by the new one, and keeps its address on the text outside the selection.
+- **Remove link removes every link the selection touches, whole**, not only the selected part of it.
+- **A color or a font is a `<span style="...">`** around the outermost elements the selection holds all of
+  (`<span style="color: rgb(255, 0, 0)"><b>alpha</b> beta</span>`), and inside a link rather than around it. A new
+  value replaces the old one on the selected text, and the span is split around it. No browser writes `<font>` any more,
+  and the font size is written as the CSS length the toolbar offers, never through the 1-7 scale. A value that is not
+  a valid color or size for CSS changes nothing.
+- **A color or a font picked at a caret** styles the text typed there next, the same way in every browser.
+- **The toolbar reads the colors and fonts as they are laid out** where the selection starts. The highlight is the
+  nearest background painted inside the editor.
+
+### `BitRichTextEditor` writes its alignment itself ([#15500](https://github.com/bitfoundation/bitplatform/issues/15500))
+
+Align left, Align center, Align right and Justify no longer run the browser's `document.execCommand`. The editor sets
+the alignment on the touched blocks itself, so each button leaves the same markup in every browser. Nothing is
+renamed. What an app can notice:
+
+- **The alignment is always a `text-align` style** on the block (`<p style="text-align: center">`), a list item or a
+  table cell holding the text. Markup with the presentational `align` attribute (`<p align="center">`) still shows
+  aligned, and gets the style in place of the attribute once it is aligned again.
+- **A block aligned the way its direction lays it out already carries no style**: Align left takes the style off a
+  left-to-right block, and Align right off a right-to-left one. The other side is written out (`text-align: left` in a
+  right-to-left block).
+- **The toolbar reads the alignment as the block is laid out**, so a block with no style of its own shows Align left in
+  a left-to-right editor and Align right in a right-to-left one.
+
+### `BitRichTextEditor` writes its lists and indentation itself ([#15498](https://github.com/bitfoundation/bitplatform/issues/15498))
+
+Bulleted and numbered lists, Increase indent and Decrease indent no longer run the browser's `document.execCommand`.
+The editor edits the markup itself, so each command leaves the same markup in every browser. Nothing is renamed. What
+an app can notice:
+
+- **A list is never put inside a paragraph.** Chromium and WebKit used to write `<p><ul>...</ul></p>`, which the editor
+  repaired on the way out. A list item holds its text directly (`<li>text</li>`), keeps the `style`, `dir` and `lang`
+  of the paragraph it was made from, and a list made next to a list of the same kind joins it.
+- **Turning a list item back into text splits the list around it**, so only the touched items leave the list. A
+  nested item comes out of every level. The other kind of list switches the whole list it is applied in, and a
+  checklist given another kind is no longer a checklist.
+- **A nested list goes inside the item before it** (`<li>one<ul><li>two</li></ul></li>`). Decrease indent brings an
+  item out one level, and out of the list at the top level.
+- **Indentation outside a list is a margin**: each step adds 40px of `margin-left` to the block (`margin-right` in a
+  right-to-left block), where the browsers used to wrap the block in a `<blockquote>` styled as an indent.
+- **The toolbar reads the list from the markup**: in a checklist only the checklist button is pressed, not the bullet
+  list button (`UnorderedList` is `false` in `BitRichTextEditorSelectionState` there).
+
+### `BitRichTextEditor` writes its block formats itself ([#15496](https://github.com/bitfoundation/bitplatform/issues/15496))
+
+Paragraph, headings, code block and quote no longer run the browser's `document.execCommand('formatBlock')`. The editor
+edits the markup itself, so each format leaves the same markup in every browser. Nothing is renamed. What an app can
+notice:
+
+- **A quote wraps the paragraphs it quotes**: `<blockquote><p>text</p></blockquote>`. Chromium and WebKit used to turn
+  the paragraph itself into a `<blockquote>` holding the text. A quote saved that way still reads and toggles as a
+  quote.
+- **Normal text takes lines out of a quote**, splitting the quote around them, and so does the toolbar's quote button
+  pressed in one. A heading or a code block chosen in a quote stays in it.
+- **A block keeps its `style`, `dir` and `lang`** when it is given another format, so an aligned or right-to-left
+  paragraph stays that way as a heading.
+- **A code block given another format keeps its lines** as line breaks (`<p>one<br>two</p>`), rather than running them
+  together.
+- **The format list reads the markup**: a paragraph in a quote shows as Quote (`Block` is `blockquote` in
+  `BitRichTextEditorSelectionState`).
+
+### `BitRichTextEditor` writes its inline marks itself ([#15494](https://github.com/bitfoundation/bitplatform/issues/15494))
+
+Bold, italic, underline, strikethrough, subscript, superscript, inline code and clear formatting no longer run the
+browser's `document.execCommand`. The editor edits the markup itself, so each command leaves the same markup in every
+browser. The tags it writes are the ones it wrote before (`<b>`, `<i>`, `<u>`, `<strike>`, `<sub>`, `<sup>`, `<code>`),
+and nothing is renamed. What an app can notice:
+
+- **A mark is read from the markup, in every spelling.** `<strong>` counts as bold, `<em>` as italic, and `<s>` and
+  `<del>` as strikethrough, for the toolbar's state and for toggling. Text that is only styled bold or italic (a
+  heading, a `font-weight` style) no longer reports `Bold` or `Italic` in `BitRichTextEditorSelectionState`, and the
+  toolbar's button is not shown pressed there.
+- **Subscript and superscript exclude each other.** Applying one to text that has the other replaces it.
+- **Clear formatting keeps links and mentions.** It unwraps the inline formatting elements (marks, `<font>`, a `<span>`
+  with nothing but a style) and leaves `<a>`, a `<span>` with other attributes, and code blocks.
+- **A mark turned on or off at a caret applies to the text typed there next**, as before, and is dropped once the caret
+  moves. Inline code now toggles like the other marks. Before, its button removed the whole inline code element the
+  selection started in, and did nothing at a caret outside one.
+
+### `BitRichTextEditor` keeps its own undo history ([#15490](https://github.com/bitfoundation/bitplatform/issues/15490))
+
+Undo and redo no longer go to the browser's native stack, which cannot follow the changes the editor makes to its
+content itself. The editor keeps its own history, and `UndoAsync`, `RedoAsync`, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, the
+toolbar's buttons and the browser's own undo (its Edit menu, a gesture) all go to it. Nothing is renamed. What an app
+can notice:
+
+- **Typing is undone a word at a time.** A step ends at a space or punctuation, after a pause of over 600 ms, and where
+  typing turns to deleting. Each command, paste, input rule or IME composition is a step of its own. An input rule
+  (`**bold**`, `# `) is undone back to the text as it was typed.
+- **The toolbar's Undo and Redo are disabled while there is nothing to undo or redo** (`disabled` and
+  `aria-disabled="true"`, like every disabled control). A test that clicks Undo on an editor nobody has edited finds
+  it disabled. `CanUndo` and `CanRedo` say the same in C#.
+- **A value set from .NET before the first edit is where the history starts**, so it cannot be undone into an empty
+  editor. A value set after an edit is a step that can be undone, whether or not the editor has the focus. Before,
+  only a value set while the editor had the focus could be undone.
+- **The history keeps 200 steps**, and drops the oldest past 25 million characters of content in all.
+
+### `BitChart`'s tick `Callback` labels a category axis too ([#15489](https://github.com/bitfoundation/bitplatform/issues/15489))
+
+`BitChartTickOptions.Callback` was ignored on a category axis, which always drew the chart's labels. It is now called
+there as on every other axis, as Chart.js calls it: the value it is handed is the category's index into the chart's
+labels, and the string it returns is the label drawn (an empty one draws none). A callback written for a value axis and
+set on a category scale as well - often through options shared by both - now formats the indexes instead of drawing the
+names:
+
+| Before | After |
+|---|---|
+| `Callback = (v, _) => v.ToString("C")` on a category axis drew `Jan`, `Feb`, ... | it draws `$0.00`, `$1.00`, ...: leave `Callback` unset there, or return `labels[(int)v]` |
+
+The index the callback is handed (its second argument) also no longer counts the unlabelled minor ticks of a
+logarithmic axis: the decades are `0, 1, 2, ...` rather than `0, 9, 18, ...`.
+
+A category axis that skips labels to fit keeps every n-th label from the first one and the last one, dropping the
+stride label before the last when the two would crowd; with `MaxTicksLimit = 1` it draws the first label alone, where
+it drew the first and the last.
+
+### `AddBitBlazorUIExtrasServices` takes a `commandPalette` argument ([#15465](https://github.com/bitfoundation/bitplatform/issues/15465))
+
+`AddBitBlazorUIExtrasServices` registers the services of `BitCommandPalette` (its registry, open state and history) along
+with the rest of the Extras package, and takes the palette's app-wide `BitCommandPaletteOptions` through a new optional
+last parameter:
+
+```csharp
+builder.Services.AddBitBlazorUIExtrasServices(commandPalette: options => options.GroupOrder.AddRange(["Navigation", "Actions"]));
+```
+
+The source of an existing call compiles as it is, but the method's signature changed: a library compiled against the
+previous `Bit.BlazorUI.Extras` that calls it fails with a `MissingMethodException` until it is recompiled.
+
+### `BitResourceTimeline`'s bar texts are one `Texts` with eight positions, and its `Texts` is `Strings` ([#15441](https://github.com/bitfoundation/bitplatform/issues/15441))
+
+`BitResourceTimelineAllocation` labelled a bar through four strings, one per side. They are now the properties of one
+`Texts` (a `BitResourceTimelineBarTexts`), which adds a text at the start and the end edge above and below the bar
+(`TopStart`, `TopEnd`, `BottomStart`, `BottomEnd`). Each position is a `BitResourceTimelineBarText` with its own
+`Text`, `Color`, `Font`, `OffsetX` and `OffsetY`, and a string converts to one implicitly:
+
+| Before | After |
+|---|---|
+| `TextAbove = "LH441"` | `Texts = new() { TopCenter = "LH441" }` |
+| `TextBelow = "Gate 5"` | `Texts = new() { BottomCenter = "Gate 5" }` |
+| `TextStart = "08:00"` | `Texts = new() { Start = "08:00" }` |
+| `TextEnd = "16:00"` | `Texts = new() { End = "16:00" }` |
+| `bar.TextAbove` (read) | `bar.Texts?.TopCenter?.Text` |
+
+The four texts are drawn where they were. The label a bar's default tooltip and accessible name read is the first text
+of `TopCenter`, `TopStart`, `TopEnd`, `Start`, `End`, `BottomCenter`, `BottomStart` and `BottomEnd`, which is the
+order the old four were read in.
+
+So the bar texts and the words of the timeline itself are not both called texts, the component's `Texts` parameter
+(and its counterpart on `BitResourceTimelineParams`) is `Strings`, and its type `BitResourceTimelineTexts` is
+`BitResourceTimelineStrings`, with the same members:
+
+| Before | After |
+|---|---|
+| `<BitResourceTimeline Texts="texts" />` | `<BitResourceTimeline Strings="strings" />` |
+| `new BitResourceTimelineTexts { Loading = "..." }` | `new BitResourceTimelineStrings { Loading = "..." }` |
+
+The analyzer reports a `Texts` left on the component and the four removed allocation properties (`BITBC001`), and the
+old type (`BITBC002`). With it turned off, a `Texts` left in markup builds and is rendered as an HTML attribute, so the
+timeline speaks English again.
+
+### The words a component writes for itself are `Strings` everywhere ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+The object holding every word a component writes for itself - the one that localizes it - is called `Strings`, as it is
+on `BitDataGrid` and `BitResourceTimeline`. The components that called it `Texts` are renamed to match: the parameter
+(and its counterpart on the component's `Bit*Params`) is `Strings`, and its type is `Bit*Strings`, with the same
+members. The Markdown pipeline follows: `BitMarkdownPipelineBuilder.Texts`, `BitMarkdownPipeline.Texts` and
+`BitMarkdownRenderer.Texts` are `Strings`, `UseTexts()` is `UseStrings()`, and `BitMarkdownTexts` is
+`BitMarkdownStrings`.
+
+| Before | After |
+|---|---|
+| `<BitChart Texts="texts" />`, `new BitChartTexts { ... }` | `<BitChart Strings="strings" />`, `new BitChartStrings { ... }` |
+| `<BitColorPicker Texts="texts" />`, `new BitColorPickerTexts { ... }` | `<BitColorPicker Strings="strings" />`, `new BitColorPickerStrings { ... }` |
+| `<BitFullCalendar Texts="texts" />`, `new BitFullCalendarTexts { ... }` | `<BitFullCalendar Strings="strings" />`, `new BitFullCalendarStrings { ... }` |
+| `<BitImageViewer Texts="texts" />`, `new BitImageViewerTexts { ... }` | `<BitImageViewer Strings="strings" />`, `new BitImageViewerStrings { ... }` |
+| `<BitMarkdownEditor Texts="texts" />`, `new BitMarkdownEditorTexts { ... }` | `<BitMarkdownEditor Strings="strings" />`, `new BitMarkdownEditorStrings { ... }` |
+| `<BitPdfViewer Texts="texts" />`, `new BitPdfViewerTexts { ... }` | `<BitPdfViewer Strings="strings" />`, `new BitPdfViewerStrings { ... }` |
+| `new BitChartParams { Texts = ... }` (and the other `Bit*Params`) | `new BitChartParams { Strings = ... }` |
+| `builder.UseTexts(new BitMarkdownTexts { ... })` | `builder.UseStrings(new BitMarkdownStrings { ... })` |
+| `builder.Texts.AlertNote = "..."`, `pipeline.Texts`, `renderer.Texts` | `builder.Strings.AlertNote = "..."`, `pipeline.Strings`, `renderer.Strings` |
+| `new BitMarkdownRenderer(renderers, texts)` | `new BitMarkdownRenderer(renderers, strings)` (only the parameter's name changed) |
+
+The analyzer reports a `Texts` left on any of these components, their `Bit*Params` and the Markdown pipeline types, and a
+`UseTexts()` call (`BITBC001`), and the old types (`BITBC002`). With it turned off, a `Texts` left in markup builds and
+is rendered as an HTML attribute, so the component speaks English again.
+
+### `BitCard` draws on its root's `::after` ([#15380](https://github.com/bitfoundation/bitplatform/issues/15380))
+
+The accent bar of the new `Accent` parameter and `--bit-Card-accent-color` variable is the border of a layer over the
+card, the root's `::after` pseudo-element. Since the variable can draw a bar on any card, that layer is there on every
+card, with or without an accent: `content: ""`, `position: absolute`, `inset: 0`, a negative `margin` the width of the
+card's rule, `box-sizing: border-box`, `border-radius: inherit` and `pointer-events: none`.
+
+**An app that decorates the `::after` of a card's root** (through `Class`, `Classes.Root` or a `.bit-crd::after` rule
+of its own) now has those declarations merged into its pseudo-element, so a badge placed with `top` / `right` is
+stretched over the whole card. Draw the decoration on an element of its own inside the card instead, or set each of
+those properties back in the app's rule:
+
+```css
+.my-card::after {
+    content: "NEW";
+    position: absolute;
+    inset: 4px 4px auto auto;
+    margin: 0;
+}
+```
+
+### `BitMenuButton` reads a `Description` and a `Match` off custom items ([#15375](https://github.com/bitfoundation/bitplatform/issues/15375))
+
+`BitMenuButtonNameSelectors` has two new members, `Description` and `Match`. Like the other name selectors, they read
+the property of the same name off a custom item class when no selector is given:
+
+- **A `Description` property** is rendered as a second line under the item's text and announced as its description
+  (`aria-describedby`). The item's accessible name then becomes its text and secondary text alone
+  (`aria-label`), unless it has an `AriaLabel`.
+- **A `Match` property** of type `BitNavMatch?` marks the item whose `Href` matches the current URL with
+  `aria-current="page"` and the `Current` class-style part. A property named `Match` of any other type is
+  ignored.
+
+**An app whose custom item class has a `Description` property used for something else** turns the new reading off
+with a selector that returns null:
+
+```csharp
+NameSelectors = new() { Description = { Selector = _ => null } };
+```
+
+### `BitFullCalendarState` is read-only, but for its filters ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+`BitFullCalendar.State` is what the calendar is showing, for an app to read. The 56 members that changed it are no
+longer public. Each was the plumbing between the calendar and its parts, or a second way to do what a parameter, a
+`Settings` property or a method of `BitFullCalendar` already does. Several of them were undone by the calendar's next
+render, which applies its parameters again. Its color and attendee filters keep their public methods (`SetColorFilter`,
+`SetAttendeeFilter`, `FilterByColor`, `ClearFilter`), since nothing else sets them. What to use instead:
+
+| Was on `State` | Use |
+| --- | --- |
+| `SetSelectedDate(date)` | `BitFullCalendar.GoToDate(date)`, or `DefaultDate` |
+| `GoToToday()`, `NavigateNext()`, `NavigatePrevious()` | The methods of the same names on `BitFullCalendar` |
+| `SetView(view)`, `SetMode(mode)` | `BitFullCalendar.ChangeView(view)`, `ChangeMode(mode)`, or `DefaultView`, `DefaultMode` |
+| `SetUse24HourFormat`, `SetBadgeVariant`, `SetStartOfDayHour`, `SetSlotDurationMinutes`, `SetHiddenDays`, `SetFirstDayOfWeek`, `SetShowWeekNumbers`, `SetShowCurrentTimeIndicator`, `SetMaxEventsPerDayCell`, `SetRequireEventDescription`, `SetAllowEventOverlap`, `SetAllowRangeSelection`, `SetBusinessDays`, `SetHighlightBusinessHours`, `SetRestrictToBusinessHours`, `SetFixedWeekCount`, `SetShowNonCurrentDates`, `SetNavLinks`, `SetAgendaModeGroupBy`, `SetEventLayout`, `SetShowDayViewCalendar`, `SetWeekDayCount` | The `Settings` property of the same name |
+| `SetVisibleHours(start, end)`, `SetBusinessHours(start, end)` | `Settings.VisibleStartHour` / `VisibleEndHour`, `Settings.BusinessStartHour` / `BusinessEndHour` |
+| `SetEditPermissions(add, edit, delete, drag, resize)` | `Settings.AllowAdd`, `AllowEdit`, `AllowDelete`, `AllowDrag`, `AllowResize` |
+| `ToggleTimeFormat()`, `ToggleShowWeekNumbers()`, `ToggleShowCurrentTimeIndicator()`, `ToggleHighlightBusinessHours()`, `ToggleShowDayViewCalendar()`, `ToggleEventLayout()` | Set the `Settings` property to the opposite of what `State` reads |
+| `SetReadOnly`, `SetDateBounds`, `SetCulture`, `SetDirection`, `SyncViews` | The `ReadOnly`, `MinDate` / `MaxDate`, `Culture` / `CultureName`, `Dir` and `Views` parameters |
+| `Initialize`, `SyncEvents`, `AddEvent`, `UpdateEvent`, `RemoveEvent`, `SyncResources` | The `Events` and `Resources` parameters: change the list the calendar is given |
+| The constructor, `StartDrag`, `EndDrag`, `HandleDrop`, `UpdateUI`, `MarkCurrentRangeReported`, `AgendaScrollToTodayNonce` | Nothing: the calendar's own plumbing, which a `State` an app constructs is never attached to. With no public constructor, `BitFullCalendarState` can no longer be constructed or derived from. |
+
+### Five of `BitDataGrid`'s helper types are internal ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+`BitDataGridDataProcessor`, `BitDataGridQueryableProcessor`, `BitDataGridPropertyAccessor<TItem>`,
+`BitDataGridColumnSlot<TItem>` and `BitDataGridExcelStyle` are the machinery `BitDataGrid` works with, and none of
+its parameters, callbacks or templates hands one of them out, so they are no longer public:
+
+- **The two processors** apply a search, filters, sorts, groups and aggregates through the grid's own column
+  components, keyed by their ids, and read each column's field through a reader the column sets up only as it renders
+  inside a grid. Columns built outside one are skipped, so the processors could not apply a
+  `BitDataGridReadRequest` anywhere but in the grid. The grid still applies all of it to the rows it is given in
+  `Items`, a list or an `IQueryable<TItem>` (which a provider such as EF Core runs at the source). An `OnRead`
+  handler applies the request's `Search`, `Filters`, `Sorts`, `Skip` and `Take` to its own data source, as before.
+- **`BitDataGridPropertyAccessor<TItem>`** is how a column reads and writes the field its `Field` or `Property` names.
+- **`BitDataGridColumnSlot<TItem>`** is a cell position while `VirtualizeColumns` is on.
+- **`BitDataGridExcelStyle`** carries the colors and fonts read off the rendered grid when `ExcelExportStyled` is set.
+
+### `BitFullCalendarChangeNotifier`, `BitFullCalendarColorScheme` and `BitFullCalendarHelpers` are internal ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+These are the machinery `BitFullCalendar` and its parts work with: the change notifier that hands a drag, a resize or
+an edit to `OnChanging` and `OnChange`, the color scheme the calendar builds from `EventColorOptions`, and the date,
+layout and recurrence helpers its views are drawn with. None of `BitFullCalendar`'s parameters, callbacks or templates
+hands one of them out, so they are no longer public.
+
+- The calendar's changes reach an app through `OnChanging`, `OnChange` and `OnRefused`, as before.
+- An event's color is still set by `BitFullCalendarEvent.Color`, an id of `EventColorOptions`; its default is
+  `"blue"`, which `BitFullCalendarColorScheme.FallbackColorId` held.
+- The occurrences of the recurring events in the shown range are in `BitFullCalendar.State.ExpandedEvents`, and the
+  date math of a week or a month is in .NET's own `Calendar`, `CultureInfo` and `ISOWeek`.
+
+### `BitFullCalendar`'s `BitFc*` parts are `_BitFc*` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+The 40 `BitFc*` components are the header, views, dialogs, event blocks and other parts `BitFullCalendar` draws
+itself with. Each one runs on the calendar's own state, change notifier and settings, which the calendar cascades to
+it (16 of them also on a cascade the library keeps internal), so they cannot be used on their own, and they were public
+only because a Razor component cannot be anything else. They now carry the leading underscore of the library's other
+parts (`_BitNavBarChild`, `_BitDataGridRow`) and are hidden from IntelliSense: `BitFcX` is `_BitFcX`, for every one of
+
+`BitFcAddEditEventDialog`, `BitFcAgendaEvents`, `BitFcBackgroundEvents`, `BitFcBody`, `BitFcDateNavigator`,
+`BitFcDateTimePicker`, `BitFcDayBackgroundLabels`, `BitFcDayCell`, `BitFcDayView`, `BitFcDayViewMultiDayEventsRow`,
+`BitFcDraggableEvent`, `BitFcDroppableArea`, `BitFcEventBlock`, `BitFcEventBullet`, `BitFcEventDetailsDialog`,
+`BitFcEventListDialog`, `BitFcEventTemplateHost`, `BitFcFilterEvents`, `BitFcHeader`, `BitFcMiniCalendar`,
+`BitFcModeTabs`, `BitFcMonthEventBadge`, `BitFcMonthView`, `BitFcNowIndicator`, `BitFcRecurrenceScopeDialog`,
+`BitFcRenderGroupedEvents`, `BitFcSettings`, `BitFcTimeColumn`, `BitFcTimelineDayView`, `BitFcTimelineEventBlock`,
+`BitFcTimelineLayout`, `BitFcTimelineMonthView`, `BitFcTimelineNowIndicator`, `BitFcTimelineWeekView`, `BitFcToast`,
+`BitFcTodayButton`, `BitFcViewTabs`, `BitFcWeekView`, `BitFcWeekViewMultiDayEventsRow` and `BitFcYearView`.
+
+An app that only uses `BitFullCalendar` has nothing to change, and what the calendar renders is unchanged. The
+calendar's models, settings, texts and state (`BitFullCalendarEvent`, `BitFullCalendarSettings`,
+`BitFullCalendar.State`, ...) keep their names. The day cell's `LastColumn` and `TabStop`, below, are parameters of
+`_BitFcDayCell`.
+
+### `BitDataGridRow`, `BitDataGridCell` and `BitDataGridCellEditor` are `_BitDataGridRow`, `_BitDataGridCell` and `_BitDataGridCellEditor` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+These are the row, the cell and the built-in cell editor `BitDataGrid` renders for itself. They take the grid itself
+as a parameter and work on its own row, focus and edit state, so they cannot be used on their own, and they were
+public only because a Razor component cannot be anything else. They now carry the leading underscore of the library's
+other parts (`_BitNavBarChild`, `_BitDropdownItem`) and are hidden from IntelliSense.
+
+| Before | After |
+|---|---|
+| `BitDataGridRow<TItem>` | `_BitDataGridRow<TItem>` |
+| `BitDataGridCell<TItem>` | `_BitDataGridCell<TItem>` |
+| `BitDataGridCellEditor<TItem>` | `_BitDataGridCellEditor<TItem>` |
+
+An app that only uses `BitDataGrid` has nothing to change, and what the grid renders is unchanged. A column's own
+editor is still written with its `EditTemplate`. `BitDataGridCellEventArgs` and `BitDataGridRowReorderEventArgs`, the
+payloads of the grid's callbacks, keep their names.
+
+### `IsStreaming` is `Streaming` on `BitAiCodeBlockView` and `BitAiStreamingMarkdown`, and `BitAiChatMessage`'s `IsLatest` is `Latest` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own state is spelled without an `Is`, and three parameters of `Bit.BlazorUI.AI` were still spelled with
+one:
+
+| Before | After |
+|---|---|
+| `<BitAiCodeBlockView Code="@code" IsStreaming="streaming" />` | `<BitAiCodeBlockView Code="@code" Streaming="streaming" />` |
+| `<BitAiStreamingMarkdown Text="@text" IsStreaming="streaming" />` | `<BitAiStreamingMarkdown Text="@text" Streaming="streaming" />` |
+| `<BitAiChatMessage Message="message" IsLatest="false" />` | `<BitAiChatMessage Message="message" Latest="false" />` |
+
+What they do and their defaults (`false`, `false` and `true`) are unchanged. The models keep their `Is`, as the models
+of one item do: `BitAiMessage.IsStreaming`, the parts' `IsStreaming` (`BitAiTextPart`, `IBitAiStreamablePart`, ...)
+and the render contexts' (`BitAiCodeBlockContext.IsStreaming`) are as they were, so
+`<BitAiStreamingMarkdown Text="@part.Text" Streaming="@part.IsStreaming" />` is the new spelling of the usual binding.
+
+An old name left on a tag still builds and is ignored: a streaming block is highlighted and a streaming reply drawn
+without its caret as if they were complete, and an older `BitAiChatMessage` marked `IsLatest="false"` offers
+regeneration and follow-ups again. Search for both names when upgrading.
+
+### `BitFcDayCell`'s `IsLastColumn` and `IsRovingCell` are `LastColumn` and `TabStop` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+`BitFcDayCell` is the day cell `BitFullCalendar`'s month view renders for itself, public only because Razor needs it to
+be. A component's own setting is spelled without an `Is`: `IsLastColumn` drops its `Is`, and `IsRovingCell`, set on
+the one cell that holds the month grid's roving tab stop, is named for what it does:
+
+| Before | After |
+|---|---|
+| `<BitFcDayCell IsLastColumn="@last" />` | `<BitFcDayCell LastColumn="@last" />` |
+| `<BitFcDayCell IsRovingCell="@roving" />` | `<BitFcDayCell TabStop="@roving" />` |
+
+`BitFullCalendar` sets both itself, so an app that only uses `BitFullCalendar` has nothing to change. What the calendar
+renders is unchanged.
+
+### `BitNumberField`'s `IsInputReadOnly` is `InputReadOnly` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own setting is spelled without an `Is`, and the number field's switch that stops the typing but
+leaves the stepping was spelled `IsInputReadOnly`. It drops the `Is` and keeps the `Input` the field's `HideInput` and
+`InputMode` start with, with its counterpart on `BitNumberFieldParams`:
+
+| Before | After |
+|---|---|
+| `<BitNumberField IsInputReadOnly />` | `<BitNumberField InputReadOnly />` |
+| `new BitNumberFieldParams { IsInputReadOnly = true }` | `new BitNumberFieldParams { InputReadOnly = true }` |
+
+What it does and its default (`false`) are unchanged. An `IsInputReadOnly` left on a field still builds and is
+ignored, so the field can be typed into again; search for the name when upgrading.
+
+### `IsMonthPickerVisible` is `ShowMonthPicker` on `BitDatePicker` and `BitDateRangePicker` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own setting is spelled without an `Is`, and the switch that shows or hides a part of a component is
+spelled `Show...` (`ShowGoToToday`, `ShowTimePicker`, `ShowMonthPickerAsOverlay`). The two pickers' month picker
+switch was spelled `IsMonthPickerVisible`; it takes the name `BitCalendar` already gives the same setting, with its
+counterpart on `BitDatePickerParams` and `BitDateRangePickerParams`:
+
+| Before | After |
+|---|---|
+| `<BitDatePicker IsMonthPickerVisible="false" />` | `<BitDatePicker ShowMonthPicker="false" />` |
+| `<BitDateRangePicker IsMonthPickerVisible="false" />` | `<BitDateRangePicker ShowMonthPicker="false" />` |
+| `new BitDatePickerParams { IsMonthPickerVisible = false }` | `new BitDatePickerParams { ShowMonthPicker = false }` |
+| `new BitDateRangePickerParams { IsMonthPickerVisible = false }` | `new BitDateRangePickerParams { ShowMonthPicker = false }` |
+
+What it does and its default (`true`) are unchanged. An `IsMonthPickerVisible="false"` left on a picker still builds
+and is ignored, so the month picker shows again; search for the name when upgrading.
+
+### `BitDialog`'s `IsDraggable` is `Draggable`, and its `IsOkButtonEnabled` and `IsCancelButtonEnabled` are `OkButtonDisabled` and `CancelButtonDisabled` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own setting is spelled without an `Is` (`Disabled`, `Blocking`, `Alert`), and three of the dialog's
+were still spelled with one. `IsDraggable` is renamed, with its counterpart on `BitDialogParams`; `Draggable` is the
+name `BitModal` already gives the same setting. The two button flags turn around to say what they do, the way
+`Disabled` does: they are off by default and disable their button when set, so **the value you pass is inverted**:
+
+| Before | After |
+|---|---|
+| `<BitDialog IsDraggable />` | `<BitDialog Draggable />` |
+| `<BitDialog IsOkButtonEnabled="agreed" />` | `<BitDialog OkButtonDisabled="agreed is false" />` |
+| `<BitDialog IsCancelButtonEnabled="false" />` | `<BitDialog CancelButtonDisabled />` |
+| `new BitDialogParams { IsDraggable = true }` | `new BitDialogParams { Draggable = true }` |
+
+An `IsOkButtonEnabled` or `IsCancelButtonEnabled` left on a `BitDialog` still builds and is ignored, so the button it
+was disabling is enabled again; search for both names when upgrading. An HTML `draggable` attribute written on a
+`BitDialog` now sets `Draggable`, as it already does on `BitModal`, instead of being rendered on the dialog's element.
+
+### `IsAlert` is `Alert` on `BitDialog`, `BitModal` and `BitPanel` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own setting is spelled without an `Is` (`Disabled`, `Blocking`, `Modeless`), and the flag that makes
+the three surfaces an `alertdialog` was still spelled with one. The `[Parameter]` is renamed on the three components,
+with its counterparts on `BitModalParams` and `BitPanelParams` and on the option classes their services take,
+`BitModalParameters` and `BitPanelParameters`:
+
+| Before | After |
+|---|---|
+| `<BitDialog IsAlert="true" />` | `<BitDialog Alert="true" />` |
+| `<BitModal IsAlert="false" />` | `<BitModal Alert="false" />` |
+| `<BitPanel IsAlert />` | `<BitPanel Alert />` |
+| `new BitModalParameters { IsAlert = true }` | `new BitModalParameters { Alert = true }` |
+| `new BitPanelParams { IsAlert = true }` | `new BitPanelParams { Alert = true }` |
+
+The role each of them renders is unchanged (`alertdialog` or `dialog`).
+
+### `BitMediaQuery`'s `IsMatched` is `Matched`, and its `Matched` and `NotMatched` are `MatchedTemplate` and `NotMatchedTemplate` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own state is spelled without an `Is` (`Disabled`, `Checked`, `Expanded`), but the media query's
+`Matched` was already taken by the content it renders while the query matches. The two pieces of content take the
+`...Template` name, which frees `Matched` for the state; the state's uncontrolled default was already `DefaultMatched`:
+
+| Before | After |
+|---|---|
+| `<BitMediaQuery @bind-IsMatched="isMd" />` | `<BitMediaQuery @bind-Matched="isMd" />` |
+| `<BitMediaQuery IsMatchedChanged="OnMatchedChanged" />` | `<BitMediaQuery MatchedChanged="OnMatchedChanged" />` |
+| `<Matched>wide</Matched>` | `<MatchedTemplate>wide</MatchedTemplate>` |
+| `<NotMatched>narrow</NotMatched>` | `<NotMatchedTemplate>narrow</NotMatchedTemplate>` |
+
+Code that still uses the old names builds: a `<Matched>` or `<NotMatched>` tag left inside a `BitMediaQuery` only
+draws the warning RZ10012 ("Found markup element with unexpected name") and renders as an unknown HTML element, so
+the content of both states shows at once. Search for the warning after upgrading. What the media query renders with
+the new names is unchanged, and so are `ChildContent`, `Template`, `DefaultMatched` and `OnChange`.
+
+### `BitAccordion`'s `IsExpanded` is `Expanded` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own state is spelled without an `Is` (`Disabled`, `Checked`, `Shown`), and the accordion's expanded
+state was still spelled with one. The `[Parameter]` is renamed with its two-way binding and its uncontrolled default:
+
+| Before | After |
+|---|---|
+| `<BitAccordion IsExpanded="open" />` | `<BitAccordion Expanded="open" />` |
+| `<BitAccordion @bind-IsExpanded="open" />` | `<BitAccordion @bind-Expanded="open" />` |
+| `<BitAccordion IsExpandedChanged="OnExpandedChanged" />` | `<BitAccordion ExpandedChanged="OnExpandedChanged" />` |
+| `<BitAccordion DefaultIsExpanded />` | `<BitAccordion DefaultExpanded />` |
+
+What the accordion renders is unchanged (`bit-acd-exp`, `aria-expanded`), and so are its `Expand`, `Collapse` and
+`Toggle` methods and its `OnChange`, `OnExpand`, `OnCollapse` and `OnToggling` callbacks. The models of one item keep
+their `Is` (`BitAccordionListItem.IsExpanded`, `BitNavItem.IsExpanded` and the like): the flag of one item of a parent
+is spelled with one.
+
+### `BitTooltip`'s `IsShown` is `Shown` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own state is spelled without an `Is` (`Disabled`, `Checked`, `Toggled`), and the tooltip's shown state
+was still spelled with one. The `[Parameter]` is renamed with its two-way binding and its uncontrolled default:
+
+| Before | After |
+|---|---|
+| `<BitTooltip IsShown="visible" />` | `<BitTooltip Shown="visible" />` |
+| `<BitTooltip @bind-IsShown="visible" />` | `<BitTooltip @bind-Shown="visible" />` |
+| `<BitTooltip IsShownChanged="OnShownChanged" />` | `<BitTooltip ShownChanged="OnShownChanged" />` |
+| `<BitTooltip DefaultIsShown="true" />` | `<BitTooltip DefaultShown="true" />` |
+
+What the tooltip renders is unchanged (`bit-ttp-vis`), and so are its `Show`, `Hide` and `Toggle` methods and its
+`OnShow`, `OnHide` and `OnToggle` events.
+
+### `IsToggled` is `Toggled` on `BitMenuButton` and `BitNavPanel` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own state is spelled without an `Is` (`Disabled`, `Loading`, `Checked`), and the toggled state of the
+split menu button's header and of the nav panel's rail were still spelled with one. Each `[Parameter]` is renamed
+with its two-way binding, and on the menu button with its uncontrolled default and its `BitMenuButtonParams`
+counterpart:
+
+| Before | After |
+|---|---|
+| `<BitMenuButton Split Toggle IsToggled="bold" />` | `<BitMenuButton Split Toggle Toggled="bold" />` |
+| `<BitMenuButton Split Toggle @bind-IsToggled="bold" />` | `<BitMenuButton Split Toggle @bind-Toggled="bold" />` |
+| `<BitMenuButton Split Toggle DefaultIsToggled="true" />` | `<BitMenuButton Split Toggle DefaultToggled="true" />` |
+| `new BitMenuButtonParams { DefaultIsToggled = true }` | `new BitMenuButtonParams { DefaultToggled = true }` |
+| `<BitNavPanel @bind-IsToggled="rail" />` | `<BitNavPanel @bind-Toggled="rail" />` |
+| `<BitNavPanel IsToggledChanged="OnRailChanged" />` | `<BitNavPanel ToggledChanged="OnRailChanged" />` |
+
+What the two render is unchanged (`bit-mnb-tgl`, `bit-npn-tgl`, the `Toggled` class-style part). `OnToggleChange` and
+`ToggledWidth` keep their names, and so do the button group's items (`BitButtonGroupItem.IsToggled`,
+`BitButtonGroupOption.IsToggled`): the flag of one item of a parent is spelled with an `Is`.
+
+### `BitToggleButton`'s `IsChecked` is `Checked` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own state is spelled without an `Is` (`Disabled`, `Vertical`, `Loading`), and the toggle button's
+checked state was the one flag of the buttons still spelled with one. The `[Parameter]`, its two-way binding and its
+uncontrolled default are renamed together, and so is `BitToggleButtonParams.DefaultIsChecked`:
+
+| Before | After |
+|---|---|
+| `<BitToggleButton IsChecked="on" />` | `<BitToggleButton Checked="on" />` |
+| `<BitToggleButton @bind-IsChecked="on" />` | `<BitToggleButton @bind-Checked="on" />` |
+| `<BitToggleButton IsCheckedChanged="OnCheckedChanged" />` | `<BitToggleButton CheckedChanged="OnCheckedChanged" />` |
+| `<BitToggleButton DefaultIsChecked="true" />` | `<BitToggleButton DefaultChecked="true" />` |
+| `new BitToggleButtonParams { DefaultIsChecked = true }` | `new BitToggleButtonParams { DefaultChecked = true }` |
+
+What the toggle button renders is unchanged (`bit-tgb-chk`, `aria-pressed`, `aria-checked`). The menu button's items
+keep their `Is` (`BitMenuButtonItem.IsChecked`, `BitMenuButtonOption.IsChecked`): the flag of one item of a parent is
+spelled with one.
+
+### `IsLoading` is `Loading` on every component ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+The loading state had two names: `Loading` on `BitCard`, `BitCheckbox`, `BitDataGrid`, `BitBasicList`,
+`BitNumberField`, `BitSearchBox`, `BitTextField` and `BitToggle`, and `IsLoading` on eleven others. A component's own
+state is spelled without an `Is`, so those eleven now say `Loading` too: `BitActionButton`, `BitButton`,
+`BitMenuButton`, `BitToggleButton`, `BitDropdown`, `BitOtpInput`, `BitTagsInput`, `BitDropMenu`, `BitChart`,
+`BitFullCalendar` and `BitFcBody`. Their `*Params` counterparts are renamed with them, and on the four buttons the
+two-way binding follows the value (`IsLoadingChanged` is `LoadingChanged`):
+
+| Before | After |
+|---|---|
+| `<BitButton IsLoading="saving" />` | `<BitButton Loading="saving" />` |
+| `<BitButton @bind-IsLoading="saving" AutoLoading />` | `<BitButton @bind-Loading="saving" AutoLoading />` |
+| `<BitButton IsLoadingChanged="OnLoadingChanged" />` | `<BitButton LoadingChanged="OnLoadingChanged" />` |
+| `new BitDropdownParams { IsLoading = true }` | `new BitDropdownParams { Loading = true }` |
+
+What the components render is unchanged. The models of one item keep their `Is` (`BitButtonGroupItem.IsLoading`,
+`BitButtonGroupOption.IsLoading`, `BitSnackBarItem.IsLoading`), and so do the read-only state that a reference exposes
+(`BitInfiniteScrolling.IsLoading`, `BitAiReadAloud.IsLoading`) and `BitSearchBoxAnnouncementArgs.IsLoading`: none
+of them is a parameter of a component.
+
+### `BitSlider`'s `IsRanged` and `IsOriginFromZero` are `Ranged` and `OriginFromZero` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+The slider's last two flags spelled with an `Is` lose it, like its `Vertical` before them (a component's own state is
+spelled without one). The `[Parameter]`s and their `BitSliderParams` counterparts are renamed:
+
+| Before | After |
+|---|---|
+| `<BitSlider IsRanged />` | `<BitSlider Ranged />` |
+| `<BitSlider IsOriginFromZero />` | `<BitSlider OriginFromZero />` |
+| `new BitSliderParams { IsRanged = true, IsOriginFromZero = true }` | `new BitSliderParams { Ranged = true, OriginFromZero = true }` |
+
+What the slider renders is unchanged (`bit-sld-rgd`, the `OriginFromZero` class-style part of the zero tick).
+
+### `BitSlider`'s `IsVertical` is `Vertical` ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+A component's own state is spelled without an `Is` (`Disabled`, `Vertical`, `Loading`), and the eleven other
+components that stand upright already call it `Vertical`; `BitSlider` was the one `IsVertical`. The `[Parameter]` and
+its `BitSliderParams` counterpart are renamed:
+
+| Before | After |
+|---|---|
+| `<BitSlider IsVertical />` | `<BitSlider Vertical />` |
+| `new BitSliderParams { IsVertical = true }` | `new BitSliderParams { Vertical = true }` |
+
+What the slider renders is unchanged (`bit-sld-vrt`, `aria-orientation="vertical"`).
+
+### A grouped `BitDataGrid` with `Virtualize` is virtualized ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+`Virtualize` used to be turned off while the rows were grouped, so every row of every open group was in the DOM: 10,000
+grouped rows took 130,000 elements and seconds to render. A grouped view is now virtualized like a flat one, as one
+list of group rows and data rows, which changes what a grouped grid with `Virtualize` renders:
+
+- **Only a window of the rows is in the DOM**, with the spacers `Virtualize` keeps around it. A script or a test that
+  read every row of a grouped grid off the page reads the rows in view; scroll a row into view first, or call
+  `RevealItemAsync`, which scrolls to its place.
+- **A group row is exactly `RowHeight` tall**, like every other row of a virtualized grid, and keeps its toggle, title,
+  count and aggregates on one line: a title or aggregates that used to wrap end in an ellipsis. A group row carries
+  the class `bit-dtg-group-row-fix` there.
+- **The body has no `rowgroup` role**, as the body of a flat virtualized grid has none: the spacers sit among its rows.
+
+A grouped grid without `Virtualize` renders as it did.
+
+### Three Extras surfaces stack on the layer scale rather than above it ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+Three surfaces of `Bit.BlazorUI.Extras` were stacked with a literal z-index far above the library's layer scale (the
+`--bit-zin-*` tokens, 1000 to 1400 by default), so moving the scale with `BitThemeZIndices` left them where they were.
+They now read the scale:
+
+| Surface | Before | After |
+|---|---|---|
+| The bars over the device's insets of `BitAppShell` | `999999` | one above the snackbar's layer, `calc(var(--bit-zin-snackbar) + 1)` (1401 by default) |
+| The pointer catcher of a `BitDataGrid` column resize | `9999` | one above the snackbar's layer, `calc(var(--bit-zin-snackbar) + 1)` (1401 by default) |
+| The tooltip of `BitResourceTimeline` | `2147483647` | the callout layer, `var(--bit-zin-callout)` (1300 by default), like `BitTooltip` |
+
+The inset bars and the resize catcher still sit above everything the library renders; the tooltip now shares its
+layer with every other tooltip and popup. An element of an app stacked between the old and the new value (a z-index
+of 2000, say) now paints over them: give it a value under the scale, or move the scale above it with
+`BitThemeZIndices`.
+
+### Every component has a root class of its own ([#15137](https://github.com/bitfoundation/bitplatform/issues/15137))
+
+Two components that shared a root class shared every rule written for it, so each restyled the other wherever both
+were on a page: a `BitNavPanel` lost its width and the top of its list to the `BitStepper` rules that matched the
+`BitSwipeTrap` inside it. The newer component of each pair - or the Legacy twin, which keeps its own prefix beside the
+component it predates - takes a class prefix of its own; no public API is renamed, but an app's stylesheets, scripts
+and tests written against the old classes move to the new ones:
+
+| Component | Before | After |
+|---|---|---|
+| `BitStepper` | `bit-stp`, `bit-stp-*` (shared with `BitSwipeTrap`) | `bit-str`, `bit-str-*`, and the `data-bit-str-opt` attribute |
+| `BitMarkdownEditorLegacy` | `bit-mde`, `bit-mde-txa` (shared with `BitMarkdownEditor`) | `bit-mel`, `bit-mel-txa` |
+| `BitMarkdownViewerLegacy` | `bit-mdv bit-mdv-lgc` (shared with `BitMarkdownViewer`) | `bit-mvl` |
+| `BitRichTextEditorLegacy` | `bit-rte bit-rte-lgc`, `bit-rte-tlb`, `bit-rte-edt`, `bit-rte-rvs` (shared with `BitRichTextEditor`) | `bit-rel`, `bit-rel-tlb`, `bit-rel-edt`, `bit-rel-rvs` |
+| The popups of `BitCallout`, `BitDropMenu`, `BitMenuButton` and `BitSearchBox` | `bit-cal-ent` for the frame their entry starts from (under `BitCalendar`'s prefix) | `bit--entry` |
+
+The Legacy rules also weigh less than they did: `.bit-mdv.bit-mdv-lgc` (two classes) is now `.bit-mvl` (one), and
+`.bit-rte.bit-rte-lgc ...` is now `.bit-rel ...`. A rule of an app with a single class, on a `BitMarkdownViewerLegacy`
+or `BitRichTextEditorLegacy` or inside one, that used to lose to the component's rule now ties with it, and wins
+when the app's stylesheet loads after the Legacy bundle (`.my-viewer { width: 50% }` on a `BitMarkdownViewerLegacy`
+now applies). Remove or narrow such a rule where the component's own look is the one wanted.
+### What axe-core found inside the components is fixed, and the markup it changed ([#14891](https://github.com/bitfoundation/bitplatform/issues/14891))
+
+No public API is renamed or removed, but an app's stylesheets, scripts and tests written against the markup below
+see a difference:
+
+| Component | Before | After |
+|---|---|---|
+| `BitSwiper` | The root was the tab stop (`tabindex`, `TabIndex`, the focus ring) | The box the items scroll in (`.bit-swp-cnt`, `Classes.Container`) is: `TabIndex` lands there, and `NoKeyboard` / `Disabled` give it `tabindex="-1"`. The root keeps its region role and its keyboard handling |
+| `BitInfiniteScrolling` | No tab index unless `TabIndex` was set | A list whose own content overflows it is given `tabindex="0"` by its script, and loses it once the content fits again - unless `TabIndex` or a plain `tabindex` attribute says otherwise (not in `Feed` mode, nor with a `ScrollerSelector`). A list of no height, which the page scrolls, gets none |
+| `BitPhoneInput` | The country selector was named `Country: United States` | It ends with the dial code it shows: `Country: United States, +1` (unless `NoDialCode`); a `DropdownTemplate` makes it `aria-labelledby` the country (`Country: Portugal`, visually hidden) and the template's own content |
+| `BitCalendar`, `BitDatePicker`, `BitDateRangePicker` | A month cell had `aria-label="January"` | It is named by the text it shows (`Jan`, or what a `MonthCellTemplate` shows), the full month staying its `title` |
+| `BitCalendar`, `BitDatePicker`, `BitDateRangePicker` | The corner above the week numbers was empty | It shows `#`, still named by `WeekNumbersHeaderTitle` |
+| `BitCalendar`, `BitDatePicker`, `BitDateRangePicker` | The days grid had `aria-label` | It is `aria-labelledby` the month title above it, when that title is not the month picker's toggle; the pickers' grid is also `aria-disabled="true"` while disabled, as the calendar's already was |
+| `BitRating` | A read-only rating carried its value in an `<input type="number">` | In an `<input type="hidden">` |
+| The callouts (`BitDropdown`, `BitDatePicker`, `BitMenuButton`, every popup moved to the body) | The copies of the ancestors a popup leaves behind kept the tag of a `main`, `dt`, `dd` or `caption` | They are `div`s, since none of those tags permits the `role="none"` a copy takes to stay out of the accessibility tree: a page selector naming one of them as an ancestor (`main .menu`, `dd > .x`) no longer reaches the popup - one naming a class of that ancestor still does |
+| `BitMarkdownEditor` | The status bar was a plain `div` | It is a `role="group"`, `aria-disabled="true"` while the editor is disabled |
+| `BitText`, `BitTextShimmer` | A disabled one carried `bit-dis` only | It writes `aria-disabled="true"` too, whatever its tag |
+| `BitSwiper` | A disabled swiper's box still scrolled under a touch, a trackpad or a wheel | It stops scrolling (`overflow: hidden`) while disabled |
+| `BitFullCalendar` | A week number link was named `Go to week 27`, a week view column header `Go to Monday, January 5, 2026` | Each is named by the text it shows first: `W27, Go to week 27`, `Mon 5, Go to Monday, January 5, 2026` (the link's text now has a space between the day and its number, and a day or week view event block one between its title and its time) |
+| `BitFullCalendar` | An event drawn by a `MonthEventTemplate`, `WeekEventTemplate`, `DayEventTemplate` or `TimelineEventTemplate` was named `Planning, 09:00 - 10:00, 7/16/2025`, the template's content sitting straight in the badge or block | The event carries an `id` and is `aria-labelledby` itself (its own content, the template's) and then a `hidden` span of those details: `Pin: Planning Planning, 09:00 - 10:00, 7/16/2025` |
+| `BitCalendar` | A `Required` calendar's days grid had `aria-required="true"` | The grid takes no `aria-required`; it is `aria-describedby` a `hidden` span reading `BitStrings.Current.Required` ("Required") instead, except while the calendar is disabled or read-only |
+| `BitFullCalendar` | A month badge of a timed event spanning days was named `Title, 7/16/2025 22:00 - 7/17/2025 23:59` (`d` dates, an end at midnight read as 23:59 of the day before) | It is named the way the other views name it: `Title, Jul 16, 2025 22:00 - Jul 18, 2025 00:00`; a badge of a single day keeps `Title, 09:00 - 10:00, 7/16/2025` |
+
+A test that located a month cell by the name `January`, a swiper by focusing its root, a phone selector, a FullCalendar
+nav link or a templated FullCalendar event by its old name moves to the new one, as does one reading `aria-required`
+off the calendar's grid (it reads its accessible description instead).
+
+### The empty and no-results slots have one name each ([#15029](https://github.com/bitfoundation/bitplatform/issues/15029))
+
+What a component shows when it has nothing to show was spelled five ways. It now has two names, one per meaning:
+`EmptyTemplate` / `EmptyText` (and the `Empty` class-style part) for a component with **no items at all**, and
+`NoResultsTemplate` / `NoResultsText` (and the `NoResults` part) for a search or filter that **matched none** of the
+items it has. The outliers are renamed to them; each row applies to the `[Parameter]` and to its `BitXxxParams`
+counterpart:
+
+| Component | Before | After |
+|---|---|---|
+| `BitBasicList` | `EmptyContent` | `EmptyTemplate` |
+| `BitAccordionList` | `EmptyContent` | `EmptyTemplate` |
+| `BitChart` | `NoDataTemplate`, `NoDataText`, `BitChartClassStyles.NoData` | `EmptyTemplate`, `EmptyText`, `Empty` |
+| `BitInfiniteScrolling` | `EmptyMessage` | `EmptyText` |
+| `BitDropdown` | `BitDropdownClassStyles.EmptyContent` | `Empty` |
+| `BitNavPanel` | `EmptyListTemplate`, `EmptyListMessage`, `BitNavPanelClassStyles.EmptyListMessage` | `NoResultsTemplate`, `NoResultsText`, `NoResults` |
+| `BitCountryPicker`, `BitPhoneInput`, `BitTimeZonePicker` | `NoResultsMessage` | `NoResultsText` |
+
+`BitNavPanel`'s are no-results names, not empty ones: its slot was always the message of a search that matched no item.
+
+**Search the markup for the old names**: an old name written as an attribute (`NoDataText="…"`) still compiles,
+without a warning, and is rendered as an attribute of the root rather than applied, so the component silently falls
+back to its default content. An old template written as a child element fails to compile in a `BitBasicList`
+(`RZ9996`), but in a `BitAccordionList`, which takes child content, it compiles with only a `RZ10012` warning and is
+taken for markup of that content. Leave `EmptyContent` alone on the framework's own `Virtualize`, which is not one of
+these.
+
+### Every empty list and fruitless search says so, in the same words ([#15032](https://github.com/bitfoundation/bitplatform/issues/15032))
+
+What a component shows when it has nothing to show now works the same way on all of them: the template wins, then
+the text, and with neither the component says the default of `BitStrings.Current` - `NoItemsFound` ("No items
+found") for no items at all and `NoResultsFound` ("No results found") for a search or filter that matched none.
+Translate them once through a `BitStrings` subclass (`AddBitBlazorUIServices(o => o.Strings = …)`) instead of on
+every component.
+
+**Components that showed nothing now show the default.** Pass an `EmptyTemplate` that renders nothing to keep the
+old look:
+
+| Component | Before | Now |
+|---|---|---|
+| `BitBasicList`, `BitAccordionList`, `BitVirtualize` | an empty list without an `EmptyTemplate` rendered nothing | renders `EmptyText` (new), else "No items found", in a part of its own (`bit-bsl-emp`, `bit-acl-emp`, `bit-vir-emp`) styled through the `Empty` class-style part (new on the first two); `BitBasicList` and `BitAccordionList` also read the new `--bit-BasicList-empty-*` / `--bit-AccordionList-empty-*` variables |
+| `BitSearchBox` | a search that found no suggestion kept the callout closed unless `NoResultsText` or `NoResultsTemplate` was given | opens the callout and says "No results found" (and announces it) |
+
+**The default words changed** where a component had words of its own:
+
+| Component | Before | Now |
+|---|---|---|
+| `BitChart.EmptyText` | "No data to display" | "No items found" |
+| `BitInfiniteScrolling.EmptyText` | "There is no item" | "No items found" |
+| `BitNotificationCenter.EmptyText` | "No notifications" | "No items found" |
+| `BitDataGridStrings.EmptyText` | "No records to display." | "No items found" |
+| `BitDataGridStrings.NoMatchesText` | "No records match the current filters." | "No results found" |
+| `BitNavPanel.NoResultsText` | "Nothing found!" | "No results found" |
+| `BitSearchBox`'s announcement of a fruitless search | "No suggestion found." | "No results found" |
+
+`BitChart.EmptyText` and `BitInfiniteScrolling.EmptyText` are `null` by default now, as every other `EmptyText` is,
+instead of holding their English text: code that reads them gets `null` until a text is set. The two texts of
+`BitDataGridStrings` above read `BitStrings.Current` each time they are shown until a text of their own is set.
+
+**`BitDropdown` keeps its two states apart.** A search that matches none of the items renders `NoResultsTemplate`,
+else `NoResultsText`, else "No results found", in its own `bit-drp-nor` element styled through the new
+`BitDropdownClassStyles.NoResults` part. `EmptyTemplate` and `EmptyText` are only for a dropdown with no items at
+all, searched or not; before, they were shown for a fruitless search too when no `NoResultsText` was given. Move
+a no-results message written in `EmptyText` or `EmptyTemplate` to `NoResultsText` or `NoResultsTemplate`.
+
+**CSS names:**
+
+| Before | After |
+|---|---|
+| `.bit-cht-nodata` | `.bit-cht-emp` |
+| `.bit-srb-nrs` | `.bit-srb-nor` |
+| `--bit-Chart-no-data-color` | `--bit-Chart-empty-color` |
+
+`BitNotificationCenter` also takes an `EmptyTemplate` now, which wins over its `EmptyText` and cascades through
+`BitNotificationCenterParams`.
+### `BitAiEmptyState` is a `BitEmptyState` and takes its names ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+The empty state of a conversation is now drawn by the core `BitEmptyState`, with the words of a conversation, a sparkle
+for its icon and the suggestions for its actions. It takes the names of the core one, with no old name kept beside them:
+
+| Before | After |
+|---|---|
+| `BitAiEmptyState.Body` (and `BitAiEmptyStateParams.Body`) | `Description` |
+| `BitAiEmptyState.ChildContent` | `DescriptionTemplate` |
+| `BitAiEmptyStateClassStyles.Body` | `Description` |
+| `BitAiChat.EmptyBody` (and `BitAiChatParams.EmptyBody`) | `EmptyDescription` |
+| `BitAiStrings.EmptyBody` | `EmptyDescription` |
+| `--bit-AiEmptyState-color` | `--bit-AiEmptyState-description-color` |
+
+Markup written as the child content of a `BitAiEmptyState` no longer compiles (`RZ9996`): wrap it in
+`<DescriptionTemplate>`. A `Body="…"` or `EmptyBody="…"` attribute still compiles, without a warning, and lands on the
+root as an HTML attribute, so the line falls back to the string table: search the markup for them. A `BitAiStrings`
+subclass that overrides `EmptyBody` fails to compile until it overrides `EmptyDescription`.
+
+**The markup changed.** The root keeps its `bit-aiems` class, and a `BitEmptyState` inside it holds the parts:
+
+| Before | After |
+|---|---|
+| `.bit-aiems-ico` (a `BitIcon`, `.bit-ico`) | `.bit-ems-ico` (an `<i>`, or a `<div>` holding the `IconTemplate`) |
+| `.bit-aiems-ttl` | `.bit-ems-ttl` |
+| `.bit-aiems-bdy` | `.bit-ems-dsc` |
+| `.bit-aiems-sgs` | `.bit-ems-con` |
+
+The layout (gap, padding, centering) is on the inner `.bit-ems`, not on the root; the `--bit-AiEmptyState-*` variables
+still restyle it, and the line now takes its color and size from `--bit-AiEmptyState-description-color` and the new
+`--bit-AiEmptyState-description-font-size` (default `--bit-tpg-fs-md`) rather than from the color of the root. The
+`Classes` and `Styles` parts reach the same elements as before.
+
+It also gains the `TitleTemplate` and `HeadingLevel` of the core one.
+### `BitNavPanel` renders the content of its drawer the first time it opens ([#14866](https://github.com/bitfoundation/bitplatform/issues/14866))
+
+Below its `DrawerBreakpoint` the panel is an off-canvas drawer, and the content of a drawer that has never been opened
+(the header, the search box, the `BitNav` and the footer) is now left out until it first opens. It keeps the content from
+then on. Leaving it out takes knowing the shape of the panel before its first render, which only a WebAssembly app can ask
+the browser synchronously (from the start with the bundled scripts, once the media query script is loaded with the lazy
+ones): on Server, Hybrid and the first page of a lazy-scripts app the content is rendered as before. A prerender and a
+static SSR page still render the content, so the links stay in the HTML. On a wide screen the panel is a column and
+renders as before.
+
+What reads the nav still finds it: an app listening to the selection the automatic `NavMode` takes from the URL
+(`SelectedItemChanged`, `@bind-SelectedItem`, `OnSelectItem`) gets the content at once, and the methods that act on the
+nav (`SelectItem`, `ExpandItem`, `CollapseItem`, `ToggleItem`, `ExpandAll`, `CollapseAll`, `FocusItem`,
+`IsItemExpanded`) render it as they are called. **An app that reads something else of the nav before the drawer has been
+opened**, such as a template's side effects, sets `NoLazyDrawer` (or `BitNavPanelParams.NoLazyDrawer`) to `true` to
+render the content at once, as before.
+
+`BitMediaQuery` asks the browser the same way before its own first render: in a WebAssembly app whose script is in the
+page it renders the matching content right away, and `DefaultMatched` only applies where the browser cannot answer yet.
+
+### `BitCountries`' countries and `All` are properties ([#14867](https://github.com/bitfoundation/bitplatform/issues/14867))
+
+Every country of `BitCountries` (`BitCountries.UnitedStates`, ...) and `BitCountries.All` were `static readonly` fields and
+are now static properties of the same names and types, handing out the same instances. The fields made naming a single
+country (a `DefaultCountry` set up as a WebAssembly app starts) run a static constructor creating all of them, one very
+large method the interpreter has to transform before it runs; the properties build the table the first time any of it
+is read.
+
+Code reading them compiles unchanged. **A library or app compiled against an earlier version** is recompiled, since the
+fields it loads are gone (`MissingFieldException`). **Code passing one by `ref` or `out`**, or reading the fields
+through reflection (`typeof(BitCountries).GetFields()`), reads it into a local or uses `GetProperties()` instead.
+
+### Seekable PDF sources defer forms and tagged structure ([#13702](https://github.com/bitfoundation/bitplatform/issues/13702))
+
+For a `BitPdfViewer` loaded with `BitPdfSource.FromStreamFactory`, `FormFields` and `StructureTree` now return empty
+collections until `LoadDocumentDetailsAsync()` completes. **An app that reads them from `OnDocumentLoaded`** awaits
+that method before using them. This avoids reading the whole document when opening a seekable stream. Buffered
+sources, including the snapshot produced by `FromStreamAsync`, keep their eager behavior.
+
+### The packages target .NET 10 and .NET 11 only
+
+The packages no longer ship `net8.0` and `net9.0` builds. **An app on .NET 8 or .NET 9** moves to .NET 10 or later
+before it updates, or stays on 10.x of the packages.
+
+### `BitCarousel`'s go-left and go-right buttons are its next and previous buttons ([#14560](https://github.com/bitfoundation/bitplatform/issues/14560))
+
+The buttons were named after the way the slides move, not the edge they sit at or what they do: the go-left button sat
+at the right edge and went to the next slide of a left-to-right carousel, but to the previous one of a right-to-left
+carousel. They are now the next and the previous button, each keeping its label, its icon and its parts in either
+direction, while the direction moves it to the other edge (the next button sits at the left edge of a right-to-left
+carousel). Each row applies to the `[Parameter]` and to its `BitCarouselParams` counterpart:
+
+| Before | After |
+|---|---|
+| `GoLeftAriaLabel`, `GoLeftIcon`, `GoLeftIconName` | `NextAriaLabel`, `NextIcon`, `NextIconName` |
+| `GoRightAriaLabel`, `GoRightIcon`, `GoRightIconName` | `PrevAriaLabel`, `PrevIcon`, `PrevIconName` |
+| `BitCarouselClassStyles.GoLeftButton`, `GoLeftButtonIcon` | `NextButton`, `NextButtonIcon` |
+| `BitCarouselClassStyles.GoRightButton`, `GoRightButtonIcon` | `PrevButton`, `PrevButtonIcon` |
+| the `bit-csl-lbt` class (the right edge) | `bit-csl-nbt` (the next button, at either edge) |
+| the `bit-csl-rbt` class (the left edge) | `bit-csl-pbt` (the previous button, at either edge) |
+
+**Go-left is next, not previous**: rename by what the button does, never by the word. **An app with a right-to-left
+carousel** that set `GoLeft*` was setting the previous button there, so those values go to `Prev*` (and `GoRight*` to
+`Next*`). **Search the markup for `GoLeft` and `GoRight`**: an old name written on the component still compiles, and
+is rendered as an attribute of its root rather than applied, so the button silently falls back to its default label
+and icon. A custom next/prev icon is now given for a left-to-right carousel and mirrored with its button in a
+right-to-left one, as the default chevrons are; **an app that picked the glyph for a right-to-left carousel itself**
+gives it the left-to-right glyph. **A stylesheet or a test locator** that read the edge off `bit-csl-lbt` /
+`bit-csl-rbt` reads the button off the new classes, and the direction off the `bit-csl-rtl` class of the root, which a
+carousel laid out right to left carries whether its `Dir` says so or it inherits the direction.
+
+### An error message template is announced in place of the message it hides ([#14563](https://github.com/bitfoundation/bitplatform/issues/14563))
+
+`BitTextField`, `BitSearchBox`, `BitNumberField`, `BitDatePicker`, `BitTimePicker`, `BitDropdown` and `BitToggle`
+announce their error message through a live region. Given both an `ErrorMessage` and an `ErrorMessageTemplate`, they
+announced the plain `ErrorMessage`, which the template replaces on screen, and given a template alone all but
+`BitNumberField` announced nothing, leaving a rejected value sounding accepted. The live region now announces what is
+on screen: a template as a bare "Invalid input", or as the text of the new `ErrorMessageAriaLabel` parameter (also in
+their `Bit*Params`), which the field is described by on every later focus too. `ErrorMessageAriaLabel` also makes the
+forced `Invalid` state announce it. **An app that set the plain message next to a template to have it announced**,
+as the docs of `BitToggle` advised, moves that text to `ErrorMessageAriaLabel`:
+
+```razor
+@* before: the hidden message was announced *@
+<BitToggle Label="Public profile" ErrorMessage="This conflicts with your privacy settings.">
+    <ErrorMessageTemplate>This conflicts with your <a href="/privacy">privacy settings</a>.</ErrorMessageTemplate>
+</BitToggle>
+
+@* after *@
+<BitToggle Label="Public profile" ErrorMessageAriaLabel="This conflicts with your privacy settings.">
+    <ErrorMessageTemplate>This conflicts with your <a href="/privacy">privacy settings</a>.</ErrorMessageTemplate>
+</BitToggle>
+```
+
+### A `BitDropdown` or `BitChoiceGroup` of options of another `TValue` throws ([#14383](https://github.com/bitfoundation/bitplatform/issues/14383))
+
+An option finds its `BitDropdown` or `BitChoiceGroup` through a cascade typed by its own `TValue`, so the options of
+another one (the `BitDropdownOption<Guid>` children of a `BitDropdown<BitDropdownOption<Guid>, Guid?>`) never reached it
+and the component rendered without a single one of them. It now throws an `InvalidOperationException` naming the type
+to use as it initializes, whatever its `NameSelectors`. **An app with such a component** gives its options the
+`TValue` of the component: `BitDropdownOption<Guid?>`. The built-in items are not affected: a
+`BitDropdownItem<Guid>` in a dropdown of `Guid?` is read as the `BitDropdownItem<Guid?>` it stands for.
+
+### `BitDataGrid` leaves the clicks on a control in a cell to the control ([#14316](https://github.com/bitfoundation/bitplatform/issues/14316))
+
+A click on a control in a cell - a button, a link or a field of a cell's template, an ARIA widget, an element in the
+tab sequence, the grid's own checkbox and toggles, anything in a dialog or in a grid rendered in a cell - also reached
+the cell and the row, which selected the row, toggled its detail (`ExpandDetailOnRowClick`), opened the cell's editor
+on a double-click and raised `OnRowClick`, `OnRowDoubleClick`, `OnCellClick`, `OnCellDoubleClick` and
+`OnCellContextMenu` on top of what the control did. The grid now leaves such a click to the control: none of that
+happens, and a right-click on the control keeps the browser's own menu where `OnCellContextMenu` suppressed it. The
+double-clicks on the grid's own control cells are no longer the row's either. **An app that read the clicked row from
+the selection or from one of these events** in the handler of a control of its template (an Edit button reading
+`SelectedItems`) takes the item from the template's context instead. **A control whose click should still reach the
+row** carries `data-bit-interactive="false"`, and an element of a template the grid does not take for a control (an
+icon with an `@onclick`) carries `data-bit-interactive` to keep its clicks from the row.
+
+The drag of a draggable `BitDialog` / `BitModal` goes by the same definition of a control: it no longer starts on an
+element marked `data-bit-interactive`, an `a` without an `href`, an element in the tab sequence or an ARIA widget it
+did not know (`menuitemcheckbox`, `menuitemradio`, `treeitem`, `searchbox`, a media player's controls), and now does
+start on a `label` without a control and on a `summary` that is not the first of a `details` element.
+
+### A `BitDataGrid` none of whose cells takes the focus is a table
+
+The grid role promises the keyboard of the ARIA grid pattern: a cell takes the focus and the arrow keys move it. A
+`BitDataGrid` that does not provide that keyboard is now announced as a table: its root is `role="table"` and every
+cell that heads nothing is `role="cell"`, with no `aria-multiselectable`. That is a grid without `CellNavigation`,
+without `Single` selection or `Cell` editing (which turn it on), that is not a tree. The rest is unchanged: rows,
+column and row headers, the counts and
+indexes, `aria-sort`, `aria-selected` and the accessible name. No C# API changes. **An app's test that finds such a grid
+or its cells by role** (`GetByRole(AriaRole.Grid)`, `[role=grid]`, `[role=gridcell]`) looks for `table` and `cell`
+instead, or turns `CellNavigation` on if the grid should be navigable cell by cell.
+
+### An input in an `EditForm` carries the framework's field classes
+
+The framework's inputs (`InputText`, `InputSelect`, ...) carry the classes their `EditContext` gives their field:
+`valid` or `invalid`, and `modified` once the field has changed - or the names of the app's `FieldCssClassProvider`
+(`EditContext.SetFieldCssClassProvider`) instead. The inputs built on `BitInputBase` now carry them too, on their root
+beside `bit-inv`: `BitTextField`, `BitDropdown`, `BitDatePicker` and the rest of the core inputs, and the Extras'
+`BitPhoneInput`, `BitCountryPicker`, `BitTimeZonePicker` and `BitMarkdownEditor`, whenever one is bound to a field of a
+form and not `NoValidate`. No C# API changes. **An app whose stylesheet styles these classes** - the Blazor templates'
+`app.css` has `.invalid { outline: 1px solid red; }` and `.valid.modified:not([type=checkbox]) { outline: 1px solid
+#26b050; }` - now draws that around the whole input, its label and its messages included. Scope such a rule to the
+native controls (`:is(input, select, textarea).invalid`) to keep it on the framework's inputs, which leaves the bit
+inputs to their own invalid look (`bit-inv`), or remove it. **A test that compares the whole `class` attribute** of an
+input's root in a form expects the new classes.
 
 ## 10.7.0 (first shipped in 10.7.0-pre-01)
 
@@ -242,7 +1229,7 @@ file components only when the value moves rather than on every status change. Re
 
 #### Known consumers in this repo that break
 
-The Boilerplate template (`src/Templates/Boilerplate`) is outside the BlazorUI edit boundary and was
+The Boilerplate template (`src/Templates/Boilerplate` then, now `src/Boilerplate` in [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric)) is outside the BlazorUI edit boundary and was
 **not** updated:
 
 | File | Line | Use |
@@ -250,7 +1237,7 @@ The Boilerplate template (`src/Templates/Boilerplate`) is outside the BlazorUI e
 | `Boilerplate.Client.Core/Components/Pages/Categories/AddOrEditCategoryModal.razor` | 69 | `@bind-Color="category.Color"` -> `@bind-Value="category.Color"` (the `ValidationMessage` beside it then updates as the user picks) |
 | `Boilerplate.Client.Core/Components/Layout/AppAiChatPanel.razor` | 235 | `OnChange="HandleOnAttachmentChange"` -> `OnFilesChange="HandleOnAttachmentChange"` |
 
-(Paths are relative to `src/Templates/Boilerplate/Bit.Boilerplate/src/Client/`.)
+(Paths are relative to `src/Templates/Boilerplate/Bit.Boilerplate/src/Client/`, now `src/Boilerplate/Bit.Boilerplate/src/Client/` in bitfoundation/bitfabric.)
 
 ### A modal container of an app's own reads its modals through `ModalReferences` ([#13558](https://github.com/bitfoundation/bitplatform/issues/13558))
 
@@ -818,7 +1805,7 @@ counterpart (as nullable), unless noted.
 
 #### Known consumers in this repo that break
 
-The Boilerplate template (`src/Templates/Boilerplate`) is outside the BlazorUI edit boundary and was
+The Boilerplate template (`src/Templates/Boilerplate` then, now `src/Boilerplate` in [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric)) is outside the BlazorUI edit boundary and was
 **not** updated. These lines will fail to compile against this branch:
 
 | File | Line | Use |
@@ -832,4 +1819,4 @@ The Boilerplate template (`src/Templates/Boilerplate`) is outside the BlazorUI e
 | `Boilerplate.Client.Core/Components/Pages/Products/ProductsPage.razor` | 67 | `BitDataGridColumnAlign.Center` -> `BitTextAlign.Center` |
 | `Boilerplate.Client.Core/Components/Pages/Tenants/ManageAllTenantsPage.razor` | 49 | `BitDataGridColumnAlign.Center` -> `BitTextAlign.Center` |
 
-(Paths are relative to `src/Templates/Boilerplate/Bit.Boilerplate/src/Client/`.)
+(Paths are relative to `src/Templates/Boilerplate/Bit.Boilerplate/src/Client/`, now `src/Boilerplate/Bit.Boilerplate/src/Client/` in bitfoundation/bitfabric.)

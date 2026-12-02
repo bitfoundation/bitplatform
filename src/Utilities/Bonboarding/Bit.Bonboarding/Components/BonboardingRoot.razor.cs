@@ -31,11 +31,15 @@ public sealed partial class BonboardingRoot : ComponentBase, IAsyncDisposable
     private string? _claimedSessionId;
     private bool _disposed;
 
-    [Inject] private IBonboardingService BonboardingService { get; set; } = default!;
+    [Inject] private IServiceProvider Services { get; set; } = default!;
 
-    [Inject] private IBonboardingLocalizer Localizer { get; set; } = default!;
-
-    [Inject] private BonboardingHostRegistry Hosts { get; set; } = default!;
+    // Resolved rather than injected, so the host also works in an app that lazy loads Bit.Bonboarding.
+    private readonly BonboardingRuntime.Handle _runtime = new(typeof(BonboardingRoot),
+        BonboardingRuntime.Needs.Service | BonboardingRuntime.Needs.Localizer | BonboardingRuntime.Needs.Hosts);
+    private BonboardingRuntime Runtime => _runtime.Get(Services);
+    private IBonboardingService BonboardingService => Runtime.Service;
+    private IBonboardingLocalizer Localizer => Runtime.Localizer;
+    private BonboardingHostRegistry Hosts => Runtime.Hosts;
 
     /// <summary>
     /// Render this session instead of whichever one is active. Doing so also claims it, so the
@@ -278,6 +282,15 @@ public sealed partial class BonboardingRoot : ComponentBase, IAsyncDisposable
 
     private string ThemeAttribute => BonboardingCss.Theme(Theme ?? _options?.Theme);
 
+    /// <summary>Why the step's target is not pointed at, for styling and for debugging in the browser's inspector.</summary>
+    private string? TargetIssueAttribute => _session?.TargetIssue switch
+    {
+        null or BonboardingTargetIssue.None => null,
+        BonboardingTargetIssue.Hidden => "hidden",
+        BonboardingTargetIssue.InvalidSelector => "invalid-selector",
+        _ => "not-found",
+    };
+
     private string DirectionAttribute => _options?.Direction == BonboardingDirection.RightToLeft ? "rtl" : "ltr";
 
     private string RootStyle
@@ -413,6 +426,10 @@ public sealed partial class BonboardingRoot : ComponentBase, IAsyncDisposable
     {
         if (_disposed) return ValueTask.CompletedTask;
         _disposed = true;
+
+        // Nothing was claimed or subscribed to when the services were never reached - resolving them failed, say.
+        // Closed from here on: nothing is resolved for a component that is gone.
+        if (_runtime.Close() is null) return ValueTask.CompletedTask;
 
         BonboardingService.SessionsChanged -= OnSessionsChanged;
         Hosts.Changed -= OnSessionsChanged;

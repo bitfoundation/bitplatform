@@ -1,36 +1,5 @@
 namespace Bit.Bink;
 
-/// <summary>When and how <see cref="BinkAutosave"/> saves.</summary>
-public sealed record BinkAutosaveOptions
-{
-    /// <summary>Saves two seconds after the last change, and at least every thirty seconds while changes keep coming.</summary>
-    public static readonly BinkAutosaveOptions Default = new();
-
-    /// <summary>
-    /// How long the document has to stay unchanged before it is saved. Saving only once editing pauses keeps a long
-    /// drag or a burst of strokes from serializing the document many times over.
-    /// </summary>
-    public TimeSpan Delay { get; init; } = TimeSpan.FromSeconds(2);
-
-    /// <summary>The longest a change waits while editing never pauses, so a long session is never far from saved.</summary>
-    public TimeSpan MaxDelay { get; init; } = TimeSpan.FromSeconds(30);
-
-    /// <summary>
-    /// Whether changes made by collaborators, and documents loaded into the same instance, are saved too. On by
-    /// default: the local copy is what would be recovered, and it should include them.
-    /// </summary>
-    public bool IncludeRemoteChanges { get; init; } = true;
-
-    /// <summary>Whether disposing saves changes that are still waiting. On by default.</summary>
-    public bool SaveOnDispose { get; init; } = true;
-
-    /// <summary>How the document is written.</summary>
-    public BinkSerializerOptions SerializerOptions { get; init; } = BinkSerializerOptions.Default;
-
-    /// <summary>The clock the delays are measured on. Replaced by tests.</summary>
-    public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
-}
-
 /// <summary>
 /// Saves a document to an <see cref="IBinkDocumentStore"/> by itself, shortly after it changes, so a reload, a closed
 /// tab or a crash loses at most a few seconds of work. <see cref="RestoreAsync"/> brings the saved copy back.
@@ -136,22 +105,15 @@ public sealed class BinkAutosave : IAsyncDisposable
         {
             // A save under way may have serialized the document before the latest change, so this one follows it
             // rather than standing in for it.
-            _saving = saving = SaveAfterAsync(_saving, cancellationToken);
+            _saving = saving = SaveAfterAsync(_saving, force: true, cancellationToken);
         }
         await saving.ConfigureAwait(true);
     }
 
-    private async Task SaveAfterAsync(Task previous, CancellationToken cancellationToken)
+    private async Task SaveAfterAsync(Task previous, bool force, CancellationToken cancellationToken)
     {
-        try
-        {
-            await previous.ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            // Another caller's cancelled save is no concern of this one.
-        }
-        await SaveCoreAsync(force: true, cancellationToken).ConfigureAwait(true);
+        await SettleAsync(previous).ConfigureAwait(true);
+        await SaveCoreAsync(force, cancellationToken).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -168,7 +130,6 @@ public sealed class BinkAutosave : IAsyncDisposable
         {
             _savedRevision = _document.Revision;
             _firstUnsaved = null;
-            _again = false;
         }
         await _store.DeleteAsync(Key, cancellationToken).ConfigureAwait(true);
     }
@@ -205,8 +166,14 @@ public sealed class BinkAutosave : IAsyncDisposable
         {
             if (!_saving.IsCompleted)
             {
-                // One write at a time; the one under way is followed by another for what changed meanwhile.
-                _again = true;
+                // One write at a time; the one under way is followed by another for what changed meanwhile, chained to
+                // it so it starts as soon as that one is over. A flag the ending save looked for on its way out could
+                // be set just after it looked.
+                if (!_again)
+                {
+                    _again = true;
+                    _saving = SaveAfterAsync(_saving, force, cancellationToken);
+                }
                 return _saving;
             }
             _saving = SaveCoreAsync(force, cancellationToken);
@@ -218,6 +185,8 @@ public sealed class BinkAutosave : IAsyncDisposable
     {
         // Yields first, so the work runs after SaveAsync has stored the task and released the lock.
         await Task.Yield();
+        // This save serializes what is there now; a change after this asks for one more.
+        lock (_gate) _again = false;
         long revision = _document.Revision;
         try
         {
@@ -233,7 +202,6 @@ public sealed class BinkAutosave : IAsyncDisposable
             }
             LastSaved = _options.TimeProvider.GetUtcNow();
             LastError = null;
-            Saved?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -244,31 +212,33 @@ public sealed class BinkAutosave : IAsyncDisposable
 #pragma warning restore CA1031
         {
             LastError = ex;
-            SaveFailed?.Invoke(this, ex);
             // Tried again after the longest wait, or sooner when the next change comes.
             if (!_disposed) _timer.Change(MaxDelay, Timeout.InfiniteTimeSpan);
+            SaveFailed?.Invoke(this, ex);
             return;
         }
-        finally
-        {
-            bool again;
-            lock (_gate)
-            {
-                again = _again;
-                _again = false;
-            }
-            if (again && !_disposed) _timer.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
-        }
+        // Outside the try, so a handler that throws is not taken for a failed save: its exception goes to whoever
+        // awaits this save.
+        Saved?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Waits for a save under way. One a caller cancelled through <see cref="SaveNowAsync"/> is no concern of the waiter.</summary>
-    private async Task WaitForSaveAsync()
+    /// <summary>Waits for a save under way.</summary>
+    private Task WaitForSaveAsync() => SettleAsync(_saving);
+
+    /// <summary>
+    /// Waits for a save to end, however it ended. One a caller cancelled through <see cref="SaveNowAsync"/>, or whose
+    /// <see cref="Saved"/> or <see cref="SaveFailed"/> handler threw, ended with an exception for whoever awaited it,
+    /// and is no concern of the waiter.
+    /// </summary>
+    private static async Task SettleAsync(Task save)
     {
         try
         {
-            await _saving.ConfigureAwait(true);
+            await save.ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+#pragma warning disable CA1031 // The exception was that save's, not this waiter's.
+        catch (Exception)
+#pragma warning restore CA1031
         {
         }
     }

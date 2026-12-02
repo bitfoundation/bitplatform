@@ -1,7 +1,11 @@
 ﻿namespace Bit.Belemetry;
 
 /// <summary>Exports over OTLP: HTTP with protobuf or JSON payloads, or gRPC.</summary>
-internal sealed class BelemetryOtlpExporter(BelemetryOtlpExporterOptions options, BelemetryMetricTemporality temporality, string name) : IBelemetryHttpExporter
+/// <param name="ratioAttribute">
+/// Whether a record may get <see cref="BelemetryOtlpSampling.RatioAttribute"/>: false when privacy blocks that key, as
+/// the serializers add it after privacy ran. A span's tracestate threshold is no attribute and is written either way.
+/// </param>
+internal sealed class BelemetryOtlpExporter(BelemetryOtlpExporterOptions options, BelemetryMetricTemporality temporality, string name, bool ratioAttribute = true) : IBelemetryHttpExporter
 {
     /// <summary>The content type of a gRPC request; the sender frames and sends it over HTTP/2.</summary>
     internal const string GrpcContentType = "application/grpc";
@@ -32,22 +36,32 @@ internal sealed class BelemetryOtlpExporter(BelemetryOtlpExporterOptions options
         if (batch.Spans.Count > 0 && options.Signals.HasFlag(BelemetrySignals.Traces))
         {
             yield return Create(Resolve(options.TracesEndpoint, options.Endpoint, protocol, BelemetrySignals.Traces), contentType,
-                json ? OtlpJsonSerializer.SerializeTraces(batch) : OtlpProtobufSerializer.SerializeTraces(batch), batch.Spans.Count);
+                json ? BelemetryOtlpJsonSerializer.SerializeTraces(batch, ratioAttribute) : BelemetryOtlpProtobufSerializer.SerializeTraces(batch, ratioAttribute), batch.Spans.Count);
         }
 
         if (batch.Logs.Count > 0 && options.Signals.HasFlag(BelemetrySignals.Logs))
         {
             yield return Create(Resolve(options.LogsEndpoint, options.Endpoint, protocol, BelemetrySignals.Logs), contentType,
-                json ? OtlpJsonSerializer.SerializeLogs(batch) : OtlpProtobufSerializer.SerializeLogs(batch), batch.Logs.Count);
+                json ? BelemetryOtlpJsonSerializer.SerializeLogs(batch, ratioAttribute) : BelemetryOtlpProtobufSerializer.SerializeLogs(batch, ratioAttribute), batch.Logs.Count);
         }
 
         if (batch.Metrics.Count > 0 && options.Signals.HasFlag(BelemetrySignals.Metrics))
         {
             yield return Create(Resolve(options.MetricsEndpoint, options.Endpoint, protocol, BelemetrySignals.Metrics), contentType,
-                json ? OtlpJsonSerializer.SerializeMetrics(batch, temporality) : OtlpProtobufSerializer.SerializeMetrics(batch, temporality),
+                json ? BelemetryOtlpJsonSerializer.SerializeMetrics(batch, temporality) : BelemetryOtlpProtobufSerializer.SerializeMetrics(batch, temporality),
                 batch.Metrics.Sum(m => m.Points.Count));
         }
     }
+
+    public int CountItems(BelemetryBatch batch) =>
+        (options.Signals.HasFlag(BelemetrySignals.Traces) ? batch.Spans.Count : 0)
+        + (options.Signals.HasFlag(BelemetrySignals.Logs) ? batch.Logs.Count : 0)
+        + (options.Signals.HasFlag(BelemetrySignals.Metrics) ? batch.Metrics.Sum(m => m.Points.Count) : 0);
+
+    public bool PostsTo(string url) =>
+        (options.Signals.HasFlag(BelemetrySignals.Traces) && url == Resolve(options.TracesEndpoint, options.Endpoint, options.Protocol, BelemetrySignals.Traces))
+        || (options.Signals.HasFlag(BelemetrySignals.Logs) && url == Resolve(options.LogsEndpoint, options.Endpoint, options.Protocol, BelemetrySignals.Logs))
+        || (options.Signals.HasFlag(BelemetrySignals.Metrics) && url == Resolve(options.MetricsEndpoint, options.Endpoint, options.Protocol, BelemetrySignals.Metrics));
 
     public ValueTask PrepareAsync(HttpRequestMessage message, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
@@ -56,7 +70,7 @@ internal sealed class BelemetryOtlpExporter(BelemetryOtlpExporterOptions options
     public string? DescribePartialSuccess(string? mediaType, ReadOnlySpan<byte> body, out long rejected)
     {
         rejected = 0;
-        return body.IsEmpty ? null : OtlpPartialSuccess.Describe(body, json: mediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) is true, out rejected);
+        return body.IsEmpty ? null : BelemetryOtlpPartialSuccess.Describe(body, json: mediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) is true, out rejected);
     }
 
     public BelemetryHttpRequest? GetRetryForPartialSuccess(BelemetryHttpRequest request, int statusCode, string? responseBody, out int rejected)

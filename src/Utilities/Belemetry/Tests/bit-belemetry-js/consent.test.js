@@ -178,6 +178,37 @@ describe('ConsentManager', () => {
         expect(localStorage.getItem('bit-belemetry-consent')).not.toBeNull();
     });
 
+    it('clears the stored requests whatever feature is revoked: they can hold its records', () => {
+        const consent = new ConsentManager(config());
+        consent.set(Features.All);
+        localStorage.setItem('bit-belemetry-queue', '[]');
+
+        consent.set(Features.All & ~Features.UserTracking);
+        expect(localStorage.getItem('bit-belemetry-queue')).toBeNull();
+    });
+
+    it('counts the revocations, not the grants', () => {
+        const consent = new ConsentManager(config({ default: Features.Errors }));
+        consent.set(Features.All);
+        expect(consent.revocations(Features.All)).toBe(0);
+        consent.set(Features.All & ~Features.Interactions);
+        expect(consent.revocations(Features.All)).toBe(1);
+        consent.set(Features.All & ~Features.Interactions);
+        expect(consent.revocations(Features.All)).toBe(1);
+        consent.set(Features.All & ~Features.Interactions & ~Features.Logs);
+        expect(consent.revocations(Features.All)).toBe(2);
+    });
+
+    it('counts the revocations per feature, so a mark moves only with its own features', () => {
+        const consent = new ConsentManager(config({ default: Features.Errors }));
+        consent.set(Features.All);
+        const errors = consent.mark(Features.Errors | Features.Logs);
+        const interactions = consent.mark(Features.Interactions);
+        consent.set(Features.All & ~Features.Interactions & ~Features.Persistence & ~Features.Sessions);
+        expect(consent.revocations(errors.features)).toBe(errors.revocations);
+        expect(consent.revocations(interactions.features)).not.toBe(interactions.revocations);
+    });
+
     it('notifies listeners with the previous and next grant', () => {
         const consent = new ConsentManager(config({ default: Features.Errors }));
         const changes = [];

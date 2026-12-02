@@ -1,7 +1,7 @@
 ﻿/* BitFullCalendar */
 
-// bit-trim: owners BitFullCalendar BitFc*
-// The views, dialogs and blocks the calendar is drawn with are components of their own (BitFc*), rendered by it and
+// bit-trim: owners BitFullCalendar _BitFc*
+// The views, dialogs and blocks the calendar is drawn with are components of their own (_BitFc*), rendered by it and
 // styled here: any of them an app can reach keeps this stylesheet, as the calendar itself does.
 
 @import "../../../Bit.BlazorUI/Styles/functions.scss";
@@ -534,6 +534,18 @@ $bfc-private-properties: evt-color;
 
 .bit-bfc-month-cell.other-month .bit-bfc-month-cell-day:not(.today) {
     color: var(--bit-bfc-text-muted);
+}
+
+/* The day number of a read-only month, the roving tab stop of its grid: a button with the look of the label. Ahead of
+   the label's own rule, which sets its type and, for today, its fill. */
+.bit-bfc-month-cell-day-btn {
+    appearance: none;
+    border: none;
+    background: none;
+    font: inherit;
+    color: inherit;
+    padding: 0;
+    cursor: inherit;
 }
 
 .bit-bfc-month-cell-day {
@@ -1228,7 +1240,7 @@ $bfc-private-properties: evt-color;
 }
 
 .bit-bfc-year-month-title {
-    /* Rendered as a real <button> in BitFcYearView for native keyboard activation, so
+    /* Rendered as a real <button> in _BitFcYearView for native keyboard activation, so
        strip the browser-default button chrome (border, background, padding, appearance, font and
        alignment) while keeping the title's own typography and cursor. */
     appearance: none;
@@ -3171,7 +3183,7 @@ button.bit-bfc-cell-add-hint:focus-visible {
 }
 
 /* ===== Loading =====
-   While IsLoading is set an indeterminate bar runs along the top of the body. It is drawn over the
+   While Loading is set an indeterminate bar runs along the top of the body. It is drawn over the
    grid rather than above it, so turning it on and off never shifts the layout. */
 .bit-bfc-loading {
     position: absolute;

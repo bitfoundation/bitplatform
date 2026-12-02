@@ -1047,7 +1047,7 @@ public class BitDropdownTests : BunitTestContext
         var items = GetRangeDropdownItems(500);
         var maxItemCount = 100;
 
-        // To ensure a consistent display structure in the Virtualize component across .NET 8, .NET 9, and .NET 10,
+        // To ensure a consistent display structure in the Virtualize component across .NET 10 and .NET 11,
         // we've set the default value of MaxItemCount to 100. This means that even if a higher value is specified,
         // only a maximum of 100 items will be rendered by default.
         AppContext.SetData("Microsoft.AspNetCore.Components.Web.Virtualization.Virtualize.MaxItemCount", maxItemCount);
@@ -1085,9 +1085,7 @@ public class BitDropdownTests : BunitTestContext
                 //When virtualize is true, number of rendered items is greater than number of items shown in the list by "2 * OverScanCount".
                 var overscanItemsCount = 2 * component.Instance.OverscanCount;
 
-#if NET10_0_OR_GREATER
                 maxItemCount += overscanItemsCount;
-#endif
 
                 var expectedRenderedItemCount = Math.Ceiling((decimal)(viewportHeight / component.Instance.ItemSize)) + overscanItemsCount;
                 expectedRenderedItemCount = Math.Min(expectedRenderedItemCount, maxItemCount);
@@ -2754,6 +2752,28 @@ public class BitDropdownTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDropdownTokenSeparatorsShouldCommitALongPasteWithoutQuadraticRebuilds()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Dynamic, true);
+            parameters.Add(p => p.MultiSelect, true);
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+            parameters.Add(p => p.TokenSeparators, new[] { ',' });
+            parameters.Add(p => p.DynamicValueGenerator, (BitDropdownItem<string>? item) => item?.Text ?? string.Empty);
+        });
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        component.Find(".bit-drp-inp").Input(string.Join(',', Enumerable.Range(0, 1_500).Select(i => $"t{i}")));
+
+        Assert.IsTrue(watch.Elapsed < TimeSpan.FromSeconds(5), $"the paste took {watch.Elapsed}");
+        Assert.AreEqual(1_500, component.Instance.SelectedItems.Count);
+    }
+
+    [TestMethod]
     public void BitDropdownOpenOnFocusShouldOpenTheCalloutButNotReopenAfterADismissal()
     {
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -3199,7 +3219,7 @@ public class BitDropdownTests : BunitTestContext
         // Nothing matched, so the callout says so instead of showing the group names of an empty list.
         Assert.AreEqual(0, component.FindAll(".bit-drp-ihd").Count);
         Assert.AreEqual(0, component.FindAll(".bit-drp-sep").Count);
-        Assert.AreEqual(1, component.FindAll(".bit-drp-emp").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-drp-nor").Count);
     }
 
     [TestMethod]
@@ -3803,7 +3823,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingText, "Fetching");
             parameters.Add(p => p.Items, GetShortDropdownItems());
         });
@@ -3873,7 +3893,7 @@ public class BitDropdownTests : BunitTestContext
 
         // The empty state is not shown beside it: a list that says "no results" while offering to create
         // the very thing that was searched for contradicts itself.
-        Assert.AreEqual(0, component.FindAll(".bit-drp-emp").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-drp-emp, .bit-drp-nor").Count);
 
         // A term that names an existing item is a selection rather than a creation, so the offer goes.
         component.Find(".bit-drp-inp").Input("Apple");
@@ -4038,7 +4058,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Items, GetShortDropdownItems());
         });
 
@@ -4046,7 +4066,7 @@ public class BitDropdownTests : BunitTestContext
 
         component.Render(parameters =>
         {
-            parameters.Add(p => p.IsLoading, false);
+            parameters.Add(p => p.Loading, false);
             parameters.Add(p => p.Items, GetShortDropdownItems());
         });
 
@@ -4135,6 +4155,90 @@ public class BitDropdownTests : BunitTestContext
         // With one, the key belongs to the search box - the keydown listener of Dropdowns.ts hands it
         // back to it - so the component must not move the focus away from the field being typed into.
         Assert.AreEqual(countBefore, Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusItem"].Count);
+    }
+
+    // What each key typed into the list handed the script: the search string, whether the focused option is searched
+    // too, and the culture it is matched in.
+    private List<(string? Text, bool FromCurrent, string? Culture)> TypeaheadSearches()
+    {
+        return Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusItem"]
+                      .Where(i => (string?)i.Arguments[1] == "char")
+                      .Select(i => ((string?)i.Arguments[2], (bool)i.Arguments[7]!, (string?)i.Arguments[8]))
+                      .ToList();
+    }
+
+    private IRenderedComponent<BitDropdown<BitDropdownItem<string>, string>> RenderOpenForTypeahead()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+        });
+
+        component.Find(".bit-drp-wrp").Click();
+
+        return component;
+    }
+
+    [TestMethod]
+    public void BitDropdownTypeaheadShouldCycleWhenTheSameLetterIsTypedAgainInTheOtherCase()
+    {
+        var component = RenderOpenForTypeahead();
+
+        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "b" });
+        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "B" });
+
+        CollectionAssert.AreEqual(new[] { ("b", false), ("b", false) },
+                                  TypeaheadSearches().Select(s => (s.Text, s.FromCurrent)).ToList());
+    }
+
+    [TestMethod]
+    public void BitDropdownTypeaheadShouldSearchAStringTypedFurtherFromTheFocusedOption()
+    {
+        var component = RenderOpenForTypeahead();
+
+        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "b" });
+        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "r" });
+
+        CollectionAssert.AreEqual(new[] { ("b", false), ("br", true) },
+                                  TypeaheadSearches().Select(s => (s.Text, s.FromCurrent)).ToList());
+    }
+
+    [TestMethod]
+    [DataRow("en-US")]
+    [DataRow("sv-SE")]
+    public void BitDropdownTypeaheadShouldHandTheScriptTheCurrentCultureToMatchIn(string name)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(name);
+
+        try
+        {
+            var component = RenderOpenForTypeahead();
+
+            component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "b" });
+
+            Assert.AreEqual(name, TypeaheadSearches().Single().Culture);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [TestMethod]
+    public void BitDropdownTypeaheadShouldStartOverWhenTheListIsOpenedAgain()
+    {
+        var component = RenderOpenForTypeahead();
+
+        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "b" });
+        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-wrp").Click();
+        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "r" });
+
+        CollectionAssert.AreEqual(new[] { ("b", false), ("r", false) },
+                                  TypeaheadSearches().Select(s => (s.Text, s.FromCurrent)).ToList());
     }
 
     [TestMethod]
@@ -4873,6 +4977,79 @@ public class BitDropdownTests : BunitTestContext
         Assert.AreEqual("true", component.Find(".bit-drp-wrp").GetAttribute("aria-invalid"));
         Assert.AreEqual(0, component.FindAll(".bit-drp-erm").Count);
         Assert.IsFalse(component.Find(".bit-drp-wrp").HasAttribute("aria-describedby"));
+
+        // The flag on its own has nothing to say, unless a label gives it something.
+        Assert.AreEqual(string.Empty, component.Find(".bit-drp-lvr").TextContent.Trim());
+
+        component.Render(parameters => parameters.Add(p => p.ErrorMessageAriaLabel, "انتخاب نامعتبر"));
+
+        Assert.AreEqual("انتخاب نامعتبر", component.Find(".bit-drp-lvr").TextContent.Trim());
+        Assert.AreEqual("انتخاب نامعتبر", component.Find($"#{component.Find(".bit-drp-wrp").GetAttribute("aria-describedby")}").TextContent);
+    }
+
+    [TestMethod]
+    public void BitDropdownErrorMessageTemplateShouldBeAnnouncedAsARejection()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, BitDropdownTests.GetShortDropdownItems());
+            parameters.Add(p => p.ErrorMessage, "the plain text");
+            parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment)(builder => builder.AddContent(0, "!")));
+        });
+
+        // A template is free to render anything at all, so the region says the selection was rejected - never
+        // the plain text the template hides.
+        Assert.AreEqual("Invalid input", component.Find(".bit-drp-lvr").TextContent.Trim());
+        Assert.AreEqual(component.Find(".bit-drp-erm").Id, component.Find(".bit-drp-wrp").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod]
+    public void BitDropdownErrorMessageAriaLabelShouldSpeakForTheTemplate()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, BitDropdownTests.GetShortDropdownItems());
+            parameters.Add(p => p.ErrorMessageAriaLabel, "این میوه موجود نیست");
+            parameters.Add(p => p.ErrorMessage, "the plain text");
+            parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment)(builder =>
+            {
+                builder.OpenElement(0, "i");
+                builder.AddAttribute(1, "class", "warning-icon");
+                builder.CloseElement();
+            }));
+        });
+
+        var label = component.Find($"#{component.Find(".bit-drp-wrp").GetAttribute("aria-describedby")}");
+
+        Assert.AreEqual("این میوه موجود نیست", component.Find(".bit-drp-lvr").TextContent.Trim());
+        Assert.AreEqual("این میوه موجود نیست", label.TextContent);
+        Assert.IsTrue(label.ClassList.Contains("bit-drp-vhd"));
+
+        // Once the template goes, the plain text is on screen, and it is its own accessible text.
+        component.Render(parameters => parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment?)null));
+
+        Assert.AreEqual("the plain text", component.Find(".bit-drp-lvr").TextContent.Trim());
+        Assert.AreEqual(component.Find(".bit-drp-erm").Id, component.Find(".bit-drp-wrp").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod, DataRow(""), DataRow("  ")]
+    public void BitDropdownBlankErrorMessageAriaLabelShouldFallBackToTheDefault(string label)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, BitDropdownTests.GetShortDropdownItems());
+            parameters.Add(p => p.ErrorMessageAriaLabel, label);
+            parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment)(builder => builder.AddContent(0, "!")));
+        });
+
+        Assert.AreEqual("Invalid input", component.Find(".bit-drp-lvr").TextContent.Trim());
+        Assert.AreEqual(component.Find(".bit-drp-erm").Id, component.Find(".bit-drp-wrp").GetAttribute("aria-describedby"));
     }
 
     [TestMethod]
@@ -5166,7 +5343,7 @@ public class BitDropdownTests : BunitTestContext
             Description = "Test description text",
             DropDirection = BitDropDirection.All,
             FitWidth = true,
-            IsLoading = true,
+            Loading = true,
             Items = items,
             ItemSize = 40,
             Label = "Test label",
@@ -5214,7 +5391,7 @@ public class BitDropdownTests : BunitTestContext
         Assert.AreEqual("Test description text", instance.Description);
         Assert.AreEqual(BitDropDirection.All, instance.DropDirection);
         Assert.IsTrue(instance.FitWidth);
-        Assert.IsTrue(instance.IsLoading);
+        Assert.IsTrue(instance.Loading);
         Assert.AreSame(items, instance.Items);
         Assert.AreEqual(40, instance.ItemSize);
         Assert.AreEqual("Test label", instance.Label);
@@ -5387,13 +5564,64 @@ public class BitDropdownTests : BunitTestContext
         searched.Find(".bit-drp-wrp").Click();
         searched.Find(".bit-drp-sin").Input("zzz");
 
-        Assert.AreEqual("No results found", searched.Find(".bit-drp-emp").TextContent.Trim());
+        Assert.AreEqual("No results found", searched.Find(".bit-drp-nor").TextContent.Trim());
+        Assert.AreEqual("presentation", searched.Find(".bit-drp-nor").GetAttribute("role"));
+        Assert.AreEqual(0, searched.FindAll(".bit-drp-emp").Count);
+
+        // The text of an empty list is not the text of a search: it never stands in for the no-results one.
+        searched.Render(parameters => parameters.Add(p => p.EmptyText, "Nothing here"));
+        Assert.AreEqual("No results found", searched.Find(".bit-drp-nor").TextContent.Trim());
 
         searched.Render(parameters => parameters.Add(p => p.NoResultsText, "No match"));
-        Assert.AreEqual("No match", searched.Find(".bit-drp-emp").TextContent.Trim());
+        Assert.AreEqual("No match", searched.Find(".bit-drp-nor").TextContent.Trim());
 
         searched.Render(parameters => parameters.Add(p => p.NoResultsTemplate, (RenderFragment)(builder => builder.AddMarkupContent(0, "<i class=\"my-none\">None</i>"))));
-        Assert.AreEqual("None", searched.Find(".bit-drp-emp .my-none").TextContent);
+        Assert.AreEqual("None", searched.Find(".bit-drp-nor .my-none").TextContent);
+    }
+
+    [TestMethod]
+    public void BitDropdownWithNoItemsShouldStayEmptyWhileSearched()
+    {
+        // There is nothing a search could have missed: the list is empty, searched or not.
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.ShowSearchBox, true);
+            parameters.Add(p => p.Items, new List<BitDropdownItem<string>>());
+            parameters.Add(p => p.NoResultsText, "No match");
+        });
+
+        component.Find(".bit-drp-wrp").Click();
+        component.Find(".bit-drp-sin").Input("zzz");
+
+        Assert.AreEqual("No items found", component.Find(".bit-drp-emp").TextContent.Trim());
+        Assert.AreEqual(0, component.FindAll(".bit-drp-nor").Count);
+    }
+
+    [TestMethod]
+    public void BitDropdownShouldApplyTheClassesAndStylesOfItsEmptyAndNoResultsParts()
+    {
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.ShowSearchBox, true);
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+            parameters.Add(p => p.Classes, new BitDropdownClassStyles { Empty = "c-empty", NoResults = "c-none" });
+            parameters.Add(p => p.Styles, new BitDropdownClassStyles { Empty = "margin:1px", NoResults = "margin:2px" });
+        });
+
+        component.Find(".bit-drp-wrp").Click();
+        component.Find(".bit-drp-sin").Input("zzz");
+
+        var none = component.Find(".bit-drp-nor");
+        Assert.IsTrue(none.ClassList.Contains("c-none"));
+        Assert.AreEqual("margin:2px", none.GetAttribute("style"));
+
+        component.Render(parameters => parameters.Add(p => p.Items, new List<BitDropdownItem<string>>()));
+
+        var empty = component.Find(".bit-drp-emp");
+        Assert.IsTrue(empty.ClassList.Contains("c-empty"));
+        Assert.AreEqual("margin:1px", empty.GetAttribute("style"));
     }
 
     [TestMethod]
@@ -5401,7 +5629,7 @@ public class BitDropdownTests : BunitTestContext
     {
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingText, "Fetching");
             parameters.Add(p => p.Items, GetShortDropdownItems());
         });

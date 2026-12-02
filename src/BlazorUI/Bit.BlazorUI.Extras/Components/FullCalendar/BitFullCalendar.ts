@@ -265,7 +265,7 @@
             if ((el as any)[boundKey]) return;
             (el as any)[boundKey] = true;
 
-            // A resize is serialized per event (per dotNetRef), not per handle: BitFcTimelineEventBlock
+            // A resize is serialized per event (per dotNetRef), not per handle: _BitFcTimelineEventBlock
             // wires both resize handles (start/end) to the same dotNetRef, so this shared flag ensures
             // only one resize runs at a time across both handles. Cleared on end/cancel/abort.
             const activeKey = "__bitFcResizeActive";
@@ -598,61 +598,60 @@
         }
 
         /**
-         * Focus management for the calendar's modal dialogs. Stores the element that was focused
-         * before the dialog opened, moves focus into the dialog, and keeps Tab/Shift+Tab navigation
-         * contained within it. Pair every setupDialog call with teardownDialog so focus is restored
-         * to the previously focused element when the dialog closes. Both are called with the same key rather than
-         * the element: the teardown runs as the dialog is disposed, once its element has already left the DOM, where
-         * an element reference no longer resolves - keyed by the element, the focus was never given back.
+         * Focus management for the calendar's modal dialogs, on the pieces every surface of the library shares: the
+         * element that was focused before the dialog opened is stored (Utils.storeFocus), the focus moves into the
+         * dialog, Tab/Shift+Tab stay inside it (Utils.setupFocusTrap, which also leaves the key to a dialog opened on
+         * top of this one inside it), and closing the dialog hands the focus back (Utils.restoreFocus). Pair every
+         * setupDialog call with teardownDialog. Both are called with the id of the dialog element rather than the
+         * element: the teardown runs as the dialog is disposed, once its element has already left the DOM, where an
+         * element reference no longer resolves - keyed by the element, the focus was never given back.
          */
-        private static dialogFocusState = new Map<string, { container: HTMLElement; previous: Element | null; root: HTMLElement | null; handler: (e: KeyboardEvent) => void }>();
+        private static dialogFocusState = new Map<string, { root: HTMLElement | null; stored: boolean; previous: Element | null; enteredFirst: boolean }>();
 
-        public static setupDialog(container: HTMLElement, key: string): void {
-            if (!container || !key || FullCalendar.dialogFocusState.has(key)) return;
+        public static setupDialog(id: string): void {
+            if (!id || FullCalendar.dialogFocusState.has(id)) return;
 
-            const previous = document.activeElement;
+            const container = document.getElementById(id);
+            if (!container) return;
 
-            const handler = (e: KeyboardEvent) => {
-                if (e.key !== 'Tab') return;
-                const focusable = Utils.getFocusables(container);
-                if (focusable.length === 0) {
-                    e.preventDefault();
-                    container.focus();
-                    return;
-                }
-                const first = focusable[0];
-                const last = focusable[focusable.length - 1];
-                const active = document.activeElement as HTMLElement | null;
-                if (e.shiftKey) {
-                    if (active === first || active == null || !container.contains(active)) {
-                        e.preventDefault();
-                        last.focus();
-                    }
-                } else if (active === last || active == null || !container.contains(active)) {
-                    e.preventDefault();
-                    first.focus();
-                }
-            };
+            // The setup runs once the dialog has rendered, a round trip after it shows on a server circuit, and the user
+            // can be in it by then - a click or a Tab into one of its fields, the typing under way. The focus is left
+            // where they put it rather than taken back to the first control, which would take the keys typed next, and
+            // an Escape that clears the field would close the dialog instead. Nothing inside the dialog is stored as
+            // the element to hand the focus back to, as it leaves with the dialog: closing it recovers the focus the
+            // way it does for an opener that is gone (see teardownDialog).
+            const active = document.activeElement;
+            const enteredFirst = !!active && active !== container && container.contains(active);
 
-            container.addEventListener('keydown', handler);
-            FullCalendar.dialogFocusState.set(key, { container, previous, root: container.closest<HTMLElement>('.bit-bfc'), handler });
+            // Nothing is stored when the focus was on nothing (the body): there is nothing to hand it back to then.
+            // The element itself is kept here as well, for the event it tells the calendar about once it has left
+            // the page (see teardownDialog).
+            const previous = enteredFirst ? null : active;
+            const stored = enteredFirst ? false : Utils.storeFocus(id, id);
+
+            Utils.setupFocusTrap(id);
+            FullCalendar.dialogFocusState.set(id, { root: container.closest<HTMLElement>('.bit-bfc'), stored, previous, enteredFirst });
+
+            if (enteredFirst) return;
 
             (Utils.firstFocusable(container) ?? container).focus();
         }
 
-        public static teardownDialog(key: string): void {
-            if (!key) return;
-            const state = FullCalendar.dialogFocusState.get(key);
+        public static teardownDialog(id: string): void {
+            if (!id) return;
+            const state = FullCalendar.dialogFocusState.get(id);
             if (!state) return;
 
-            state.container.removeEventListener('keydown', state.handler);
-            FullCalendar.dialogFocusState.delete(key);
+            Utils.disposeFocusTrap(id);
+            FullCalendar.dialogFocusState.delete(id);
 
-            const previous = state.previous as HTMLElement | null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-                return;
-            }
+            // A dialog the user was in before its setup ran stored no opener (see setupDialog), and recovers the focus
+            // below all the same, rather than leaving it on the body.
+            if (!state.stored && !state.enteredFirst) return;
+
+            if (state.stored && Utils.restoreFocus(id, false)) return;
+
+            const previous = state.previous;
 
             // The element that opened the dialog is gone - the event was deleted, or saved and re-rendered - so the
             // focus goes to the same event where it now is, or to the grid, once the render has landed. Only while

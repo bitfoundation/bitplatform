@@ -33,6 +33,17 @@
         <code>Microsoft.ApplicationInsights.&lt;Type&gt;</code>, <code>baseType</code> is <code>&lt;Type&gt;Data</code>,
         and the type-specific fields live in <code>baseData</code>.
     </p>
+    <p>
+        <code>sampleRate</code> is the percentage of such items sampling kept, so Application Insights counts each one
+        <code>100 / sampleRate</code> times (<code>itemCount</code>) and request, page view and dependency counts stay
+        true. It is <code>100 / N</code>, as Application Insights counts items only in whole numbers, so a
+        <code>1 / N</code> ratio (0.5, 0.25, 0.1) keeps the counts exact. A browser record carries the ratio its page
+        sampled sessions at (<code>Browser.SessionSampleRatio</code>; on a server never a smaller one than the
+        server's). A span carries the ratio its trace was kept at, which the trace takes along in its
+        <code>tracestate</code> to downstream services and jobs, but never below its own process's
+        <code>Traces.SamplingRatio</code>. A span whose caller's ratio is not known carries 100. Its exceptions and
+        events carry the span's rate. .NET logs and metrics are not sampled (100).
+    </p>
     <CodeSnippet Code="@EnvelopeCode" Language="JSON" Expanded="true" />
 </div>
 
@@ -106,7 +117,7 @@
                     <td><code>eventName == "browser.page_view"</code></td>
                     <td><code>PageView</code></td>
                     <td><code>pageViews</code></td>
-                    <td><code>name</code> (<code>page.title</code>, else <code>url.path</code>, else <code>url.full</code>), <code>url</code>, <code>id</code></td>
+                    <td><code>name</code> (the body - the name given to <code>TrackPageView</code> - else <code>page.title</code>, else <code>url.template</code>, else <code>url.path</code>, else <code>url.full</code>), <code>url</code>, <code>id</code></td>
                 </tr>
                 <tr>
                     <td><code>eventName == "browser.web_vital"</code></td>
@@ -118,7 +129,7 @@
                     <td><code>eventName == "browser.page_visit_time"</code></td>
                     <td><code>Event</code></td>
                     <td><code>customEvents</code></td>
-                    <td><code>name</code> = <code>PageVisitTime</code>, <code>measurements:{PageVisitTime:&lt;ms&gt;}</code>, properties <code>PageName</code> and <code>PageUrl</code> - the Application Insights JS SDK's <code>autoTrackPageVisitTime</code> shape</td>
+                    <td><code>name</code> = <code>PageVisitTime</code>, <code>measurements:{PageVisitTime:&lt;ms&gt;}</code>, properties <code>PageName</code> (the page view's name) and <code>PageUrl</code> - the Application Insights JS SDK's <code>autoTrackPageVisitTime</code> shape</td>
                 </tr>
                 <tr>
                     <td>Any other <code>eventName</code></td>
@@ -234,7 +245,7 @@
               "name": "Checkout",
               "url": "https://myapp.example.com/checkout",
               "duration": "00:00:00",
-              "properties": { "url.path": "/checkout", "browser.navigation.type": "push" }
+              "properties": { "url.path": "/checkout", "url.template": "/checkout", "browser.navigation.type": "push" }
             }
           }
         }

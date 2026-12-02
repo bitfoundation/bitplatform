@@ -20,6 +20,10 @@
         private static readonly VIRTUALIZE_SETTLE_TIME = 1000;
         private static readonly VIRTUALIZE_SETTLE_FRAMES = 10;
 
+        // How long the focus waits for a callout that opened hidden to be shown (see _waitForShown): about as long as a
+        // smooth scroll of the page takes to bring its trigger into view.
+        private static readonly SHOW_WAIT_TIME = 1000;
+
         // The number of items PageDown/PageUp move the focus by when the whole list is rendered (in
         // virtualize mode the jump is a scroll of one visible window instead, see _scrollFor).
         private static readonly PAGE_STEP = 10;
@@ -186,7 +190,8 @@
         }
 
         public static async focusItem(calloutId: string, mode: string, char: string | null, virtualize: boolean,
-                                      selectedIndex: number = -1, itemSize: number = 0, noWrap: boolean = false) {
+                                      selectedIndex: number = -1, itemSize: number = 0, noWrap: boolean = false,
+                                      fromCurrent: boolean = false, culture: string | null = null) {
             const callout = document.getElementById(calloutId);
             if (!callout) return;
 
@@ -194,6 +199,15 @@
 
             const generation = (Dropdowns._focusGenerations.get(callout) ?? 0) + 1;
             Dropdowns._focusGenerations.set(callout, generation);
+
+            // A callout opened while the page was still scrolling its trigger into view - an Enter pressed right after
+            // the Tab - is hidden until the trigger is on the screen (Callouts.reposition), and a hidden row takes no
+            // focus, which would leave it on the trigger with the list open.
+            if (callout.style.visibility === 'hidden') {
+                if (await Dropdowns._waitForShown(callout) === false) return;
+
+                if (Dropdowns._focusGenerations.get(callout) !== generation) return;
+            }
 
             // Only the jump that opens a virtualized list on its selection waits for that list: it is the
             // one whose rows are rendered by the very reveal it follows, and the one that has a row to
@@ -224,6 +238,10 @@
                 if (Dropdowns._focusGenerations.get(callout) !== generation) return;
 
                 if (scrolled) {
+                    // A Home or an End whose end of the list never arrived is left where it is: a row of the window the
+                    // list was scrolled from would be replaced under the focus as the rows of that end arrive.
+                    if ((mode === 'first' || mode === 'last') && Dropdowns._holdsEnd(scrolled.items, mode) === false) return;
+
                     items = scrolled.items;
                     current = scrolled.items.indexOf(document.activeElement as HTMLElement);
                     mode = scrolled.mode;
@@ -234,7 +252,7 @@
                 }
             }
 
-            const index = Dropdowns._resolveIndex(items, current, mode, char, virtualize, noWrap);
+            const index = Dropdowns._resolveIndex(items, current, mode, char, virtualize, noWrap, fromCurrent, culture);
 
             if (index > -1) {
                 items[index].focus();
@@ -246,6 +264,17 @@
         // means "not yet" rather than "nothing to focus", and giving up on it is what would leave that
         // first opening on the top of the list with the focus still on the trigger. A list that really
         // is empty costs the frames below once and focuses nothing either way.
+        // Whether the callout was shown before the wait ran out, rather than closed or still hidden.
+        private static async _waitForShown(callout: HTMLElement) {
+            const deadline = performance.now() + Dropdowns.SHOW_WAIT_TIME;
+
+            while (callout.style.visibility === 'hidden' && callout.style.display !== 'none' && performance.now() < deadline) {
+                await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+            }
+
+            return callout.style.visibility !== 'hidden' && callout.style.display !== 'none';
+        }
+
         private static async _waitForItems(callout: HTMLElement) {
             let items = Dropdowns._getItems(callout);
 
@@ -314,6 +343,24 @@
                     el.offsetParent !== null);
         }
 
+        // The rows of the list among the items: the select all item is not one of them - it is rendered above the list
+        // whatever window of it is rendered, so it says nothing of which rows have arrived.
+        private static _rows(items: HTMLElement[]) {
+            return items.filter(item => item.classList.contains('bit-drp-sab') === false);
+        }
+
+        // Whether the rendered rows include the first or the last option of the whole list, which every option of a
+        // virtualized one states (aria-posinset of aria-setsize). Rows that state no position are taken as holding it.
+        private static _holdsEnd(items: HTMLElement[], end: 'first' | 'last') {
+            const rows = Dropdowns._rows(items);
+            const options = rows.filter(item => item.hasAttribute('aria-posinset'));
+            if (options.length === 0) return rows.length > 0;
+
+            return options.some(option => end === 'first'
+                ? option.getAttribute('aria-posinset') === '1'
+                : option.getAttribute('aria-posinset') === option.getAttribute('aria-setsize'));
+        }
+
         private static _isScrollable(scroller: HTMLElement | null) {
             return !!scroller && scroller.scrollHeight > scroller.clientHeight + 1;
         }
@@ -365,17 +412,49 @@
             }
 
             top = Math.max(0, Math.min(max, top));
-            if (top === scroller.scrollTop) return null;
+
+            if (top === scroller.scrollTop) {
+                // The list can already be at the end a Home or an End asks for - the Virtualize of .NET 11 scrolls
+                // itself for those two keys before this runs - while the rows rendered are still those of the window it
+                // was scrolled from. The focus would land on one of them and be lost as the rows of that end replace
+                // them, so it waits for rows that hold that end of the list instead.
+                if ((mode === 'first' || mode === 'last') && Dropdowns._holdsEnd(items, mode) === false) {
+                    for (let i = 0; i < Dropdowns.VIRTUALIZE_RENDER_FRAMES; i++) {
+                        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+                        const rendered = Dropdowns._getItems(callout);
+                        if (Dropdowns._holdsEnd(rendered, mode)) return { items: rendered, mode: nextMode };
+                    }
+
+                    return { items: Dropdowns._getItems(callout), mode: nextMode };
+                }
+
+                return null;
+            }
 
             // Which window is rendered, rather than which elements: Blazor updates the reused rows of a
             // Virtualize in place, so the ends of the new window are usually the same elements carrying
             // different items - a comparison by identity alone would never see the re-render and would
-            // wait out every frame below before falling back.
-            const windowOf = (rendered: HTMLElement[]) => rendered.length === 0 ? '' :
-                [rendered[0].id, rendered[0].textContent,
-                 rendered[rendered.length - 1].id, rendered[rendered.length - 1].textContent].join('\0');
+            // wait out every frame below before falling back. Read off the rows alone, since the select all
+            // item above them is there in every window.
+            const windowOf = (rendered: HTMLElement[]) => {
+                const rows = Dropdowns._rows(rendered);
+
+                return rows.length === 0 ? '' :
+                    [rows[0].id, rows[0].textContent, rows[rows.length - 1].id, rows[rows.length - 1].textContent].join('\0');
+            };
 
             const before = windowOf(items);
+
+            // A window is taken once it holds rows and differs from the one the scroll left - and, for a Home or an End,
+            // once it holds that end of the list: a window rendered on the way there would have the focus land on a row
+            // the next one replaces.
+            const isTarget = (rendered: HTMLElement[]) => {
+                const shown = windowOf(rendered);
+
+                return shown !== '' && shown !== before &&
+                    ((mode !== 'first' && mode !== 'last') || Dropdowns._holdsEnd(rendered, mode));
+            };
 
             scroller.scrollTop = top;
 
@@ -410,7 +489,7 @@
                 await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
                 const rendered = Dropdowns._getItems(callout);
-                if (rendered.length > 0 && windowOf(rendered) !== before) {
+                if (isTarget(rendered)) {
                     return { items: rendered, mode: nextMode };
                 }
             }
@@ -419,7 +498,7 @@
         }
 
         private static _resolveIndex(items: HTMLElement[], current: number, mode: string, char: string | null,
-                                    virtualize: boolean, noWrap: boolean = false) {
+                                    virtualize: boolean, noWrap: boolean = false, fromCurrent: boolean = false, culture: string | null = null) {
             // Wrapping around is only correct when every item is rendered; in virtualize mode the ends
             // of the rendered window are not the ends of the list, so the focus stops there instead -
             // and so it does when the dropdown was asked to stop there (noWrap).
@@ -449,19 +528,18 @@
             }
 
             if (mode === 'char' && char) {
-                // Type-ahead per the APG: a repeated single character cycles through the options starting
-                // with it, while a multi-character buffer matches the accumulated string without leaving
-                // the current option (so typing a longer prefix refines the match instead of jumping).
-                const buffer = char.toLowerCase();
-                const sameChar = buffer.split('').every(c => c === buffer[0]);
-                const query = sameChar ? buffer[0] : buffer;
-                const start = current < 0 ? 0 : (sameChar ? current + 1 : current);
+                // Type-ahead per the APG, with the search the .NET side built (BitTypeahead): a repeated single
+                // character arrives as that character, searched from the option after the focused one so it cycles,
+                // and a real string arrives with fromCurrent, searched from the focused option so typing a longer
+                // prefix refines the match instead of jumping. The match is the one of the current culture.
+                const matches = Utils.typeaheadMatcher(char, culture);
+                const start = current < 0 ? 0 : (fromCurrent ? current : current + 1);
                 for (let i = 0; i < items.length; i++) {
                     const candidate = (start + i) % items.length;
                     // The select all item is not an option, so its text must not be matched.
                     if (items[candidate].getAttribute('role') !== 'option') continue;
 
-                    if ((items[candidate].textContent || '').trim().toLowerCase().indexOf(query) === 0) {
+                    if (matches(items[candidate].textContent || '')) {
                         return candidate;
                     }
                 }

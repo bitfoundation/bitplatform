@@ -26,7 +26,7 @@
 // is why Color and Size publish nothing while they are left unset: a class that always carried the default would be
 // indistinguishable from one that was asked for.
 
-$acb-private-properties: clr-ico, clr-hover, clr-active, clr-focus, clr-dis-text, pad-y, min-height, fontsize,
+$acb-private-properties: clr-ico, clr-fg, clr-hover, clr-active, clr-focus, clr-dis-text, pad-y, min-height, fontsize,
                          ico-size, padding,
                          // The colors the hover and press states below move, unset at rest so an action button nested
                          // in another one never inherits the outer one's state.
@@ -72,17 +72,20 @@ $acb-private-properties: clr-ico, clr-hover, clr-active, clr-focus, clr-dis-text
 
     // The states change the variables the button is painted from rather than its colors, so the rule at rest is the
     // only one that paints: an action button the app paints through Class keeps that paint under the pointer and
-    // while pressed, instead of losing it to a state that outranks the app's class.
+    // while pressed, instead of losing it to a state that outranks the app's class. Under an explicit Color the label
+    // of a hovered or pressed button is the role's text color (clr-fg): it is still read on the page, where a
+    // secondary or a warning hover color - picked to fill a surface - falls under the 4.5:1 of body text on white.
+    // The icon moves through the hover and press colors.
     @media (hover: hover) {
         &:hover {
-            --bit-acb-sfg: var(--bit-acb-clr-hover, var(--bit-ActionButton-hover-color, #{$clr-pri-hover}));
+            --bit-acb-sfg: var(--bit-acb-clr-fg, var(--bit-ActionButton-hover-color, #{$clr-pri-hover}));
             --bit-acb-ico: var(--bit-acb-clr-hover, var(--bit-ActionButton-hover-color, #{$clr-pri-hover}));
             --bit-acb-sbg: var(--bit-ActionButton-hover-background, var(--bit-ActionButton-background, transparent));
         }
     }
 
     &:active {
-        --bit-acb-sfg: var(--bit-acb-clr-active, var(--bit-ActionButton-active-color, #{$clr-pri-active}));
+        --bit-acb-sfg: var(--bit-acb-clr-fg, var(--bit-ActionButton-active-color, #{$clr-pri-active}));
         --bit-acb-ico: var(--bit-acb-clr-active, var(--bit-ActionButton-active-color, #{$clr-pri-active}));
         --bit-acb-sbg: var(--bit-ActionButton-active-background, var(--bit-ActionButton-hover-background, var(--bit-ActionButton-background, transparent)));
     }
@@ -110,6 +113,10 @@ $acb-private-properties: clr-ico, clr-hover, clr-active, clr-focus, clr-dis-text
 }
 
 .bit-acb-inn {
+    // The containing block of the visually hidden .bit-acb-icn inside it, which is absolutely positioned: held
+    // here, its pixel stays inside the button instead of adding to the scrollable overflow of a positioned
+    // ancestor outside it.
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: var(--bit-ActionButton-gap, #{spacing(1)});
@@ -117,12 +124,41 @@ $acb-private-properties: clr-ico, clr-hover, clr-active, clr-focus, clr-dis-text
 
 // The hover/active/disabled states retarget --bit-acb-ico on the button, which changes the
 // computed color here, so the transition has to sit on the icon to animate along with the label.
-.bit-acb-ico {
+// The box an IconTemplate is drawn in is painted and sized the same way: its font size is the icon size, so markup
+// sized in em - an inline svg of 1em, a glyph of another icon font - comes out exactly as big as the icon it stands
+// in for, while markup with a size of its own keeps it; and an svg reaches the icon color through currentColor.
+.bit-acb-ico,
+.bit-acb-ict {
     line-height: 1;
     flex-shrink: 0;
     color: var(--bit-acb-ico);
     font-size: var(--bit-acb-ico-size, var(--bit-ActionButton-icon-size, #{$siz-icon-md}));
     transition: color $mot-duration-short $mot-easing;
+}
+
+.bit-acb-ict {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+// An inline svg given no size of its own would be drawn at the 300x150 a browser defaults it to, so it takes the icon's
+// square instead - anywhere in the template, inside the wrapper an icon component renders around it included (an svg
+// nested in another svg is left to fill its parent). A side given as an attribute is kept: the other follows it through
+// the viewBox when there is one, and is the icon size when there is none, where the browser would make it 150px.
+// The selectors are inside :where(), which weighs nothing, so any rule of the app's that sizes the svg wins - a class of
+// its own, and just as well a plain svg rule of a reset, which sizes these the way it sizes every other svg of the page.
+:where(.bit-acb-ict svg:not([width]):not([height]):not(svg svg)) {
+    width: 1em;
+    height: 1em;
+}
+
+:where(.bit-acb-ict svg[width]:not([height]):not([viewBox]):not(svg svg)) {
+    height: 1em;
+}
+
+:where(.bit-acb-ict svg[height]:not([width]):not([viewBox]):not(svg svg)) {
+    width: 1em;
 }
 
 .bit-acb-icu {
@@ -145,11 +181,13 @@ $acb-private-properties: clr-ico, clr-hover, clr-active, clr-focus, clr-dis-text
     flex-grow: 1;
 }
 
-// The two pieces of text the button carries for a screen reader and for nobody else: the live region that
-// announces the loading label, and the description it is pointed at through aria-describedby. Both are taken
-// out of the flow rather than hidden, since display:none is also hidden from the readers they are written for.
+// The pieces the button carries for a screen reader and for nobody else: the live region that announces the
+// loading label, the description it is pointed at through aria-describedby, and an IconTemplate that names the
+// button kept while the spinner holds its slot. All are taken out of the flow rather than hidden, since
+// display:none is also hidden from the readers they are written for.
 .bit-acb-sts,
-.bit-acb-dsc {
+.bit-acb-dsc,
+.bit-acb-icn {
     @include visually-hidden;
 }
 
@@ -227,9 +265,12 @@ $acb-private-properties: clr-ico, clr-hover, clr-active, clr-focus, clr-dis-text
 
 // Role classes are generated from the shared $bit-color-roles map (see color-role-maps.scss). Published only by an
 // explicit Color; an unset one is the primary role, which the fallbacks above spell out after the public variables.
+// The label of a hovered or pressed button is drawn in the role's text color (role-text), the icon in its main and
+// its hover and press colors.
 @each $role, $tokens in $bit-color-roles {
     .bit-acb-#{$role} {
         --bit-acb-clr-ico: #{role($tokens, main)};
+        --bit-acb-clr-fg: #{role-text($role, $tokens)};
         --bit-acb-clr-hover: #{role($tokens, hover)};
         --bit-acb-clr-active: #{role($tokens, active)};
         --bit-acb-clr-focus: #{role($tokens, focus)};

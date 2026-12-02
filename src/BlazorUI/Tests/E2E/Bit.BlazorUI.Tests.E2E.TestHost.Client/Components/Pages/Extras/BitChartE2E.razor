@@ -66,7 +66,7 @@
     </div>
     <span id="key-clicks">@_keyClicks</span>
     <span id="key-last">@(_lastKeyClick ?? "none")</span>
-    <div class="box"><BitChart Id="cht-texts" Type="BitChartType.Bar" Data="_barData" Options="NoAnim()" Texts="_texts" AriaLabel="Custom chart name" NavigationHint="Custom hint." /></div>
+    <div class="box"><BitChart Id="cht-strings" Type="BitChartType.Bar" Data="_barData" Options="NoAnim()" Strings="_strings" AriaLabel="Custom chart name" NavigationHint="Custom hint." /></div>
     <div class="box"><BitChart Id="cht-titled" Type="BitChartType.Line" Data="_lineData" Options="Titled()" /></div>
 </E2ESection>
 
@@ -119,18 +119,18 @@
 </E2ESection>
 
 <E2ESection Id="states" Title="Loading & no data">
-    <div class="box"><BitChart Id="cht-loading" Type="BitChartType.Bar" Data="_barData" Options="NoAnim()" IsLoading="_loading" LoadingLabel="Fetching sales" /></div>
+    <div class="box"><BitChart Id="cht-loading" Type="BitChartType.Bar" Data="_barData" Options="NoAnim()" Loading="_loading" LoadingLabel="Fetching sales" /></div>
     <button id="btn-toggle-loading" @onclick="() => _loading = !_loading">Toggle loading</button>
     <div class="box">
-        <BitChart Id="cht-loading-template" Type="BitChartType.Bar" Data="_barData" Options="NoAnim()" IsLoading>
+        <BitChart Id="cht-loading-template" Type="BitChartType.Bar" Data="_barData" Options="NoAnim()" Loading>
             <LoadingTemplate><span class="custom-loading">Please wait</span></LoadingTemplate>
         </BitChart>
     </div>
     <div class="box"><BitChart Id="cht-nodata" Type="BitChartType.Bar" Data="_emptyData" Options="NoAnim()" /></div>
-    <div class="box"><BitChart Id="cht-nodata-text" Type="BitChartType.Bar" Data="_emptyData" Options="NoAnim()" NoDataText="Nothing yet" /></div>
+    <div class="box"><BitChart Id="cht-nodata-text" Type="BitChartType.Bar" Data="_emptyData" Options="NoAnim()" EmptyText="Nothing yet" /></div>
     <div class="box">
         <BitChart Id="cht-nodata-template" Type="BitChartType.Bar" Data="_emptyData" Options="NoAnim()">
-            <NoDataTemplate><b class="custom-nodata">Empty!</b></NoDataTemplate>
+            <EmptyTemplate><b class="custom-nodata">Empty!</b></EmptyTemplate>
         </BitChart>
     </div>
 </E2ESection>
@@ -159,7 +159,7 @@
                   Classes="@(new() { Root = "custom-root", Plot = "custom-plot", Legend = "custom-legend", LegendItem = "custom-legend-item", Title = "custom-title" })"
                   Styles="@(new() { Plot = "background: rgb(250, 250, 210);", Legend = "outline: 1px solid rgb(4, 5, 6);" })" />
     </div>
-    <div class="box" id="vars-scope" style="--bit-Chart-series-color-1: rgb(255, 0, 255); --bit-Chart-series-color-2: rgb(0, 255, 255); --bit-Chart-no-data-color: rgb(128, 0, 0); --bit-Chart-tooltip-background: rgb(0, 0, 128); --bit-Chart-legend-color: rgb(0, 100, 0);">
+    <div class="box" id="vars-scope" style="--bit-Chart-series-color-1: rgb(255, 0, 255); --bit-Chart-series-color-2: rgb(0, 255, 255); --bit-Chart-empty-color: rgb(128, 0, 0); --bit-Chart-tooltip-background: rgb(0, 0, 128); --bit-Chart-legend-color: rgb(0, 100, 0);">
         <BitChart Id="cht-vars" Type="BitChartType.Bar" Data="_paletteData" Options="NoAnim()" />
         <BitChart Id="cht-vars-nodata" Type="BitChartType.Bar" Data="_emptyData" Options="NoAnim()" />
     </div>
@@ -361,7 +361,7 @@
         Datasets = { new BitChartDataset { Label = "Config", Data = [3, 6] } }
     }, new BitChartOptions { Animation = new() { Animate = false } });
 
-    private readonly BitChartTexts _texts = new()
+    private readonly BitChartStrings _strings = new()
     {
         RoleDescription = "graph",
         LegendAriaLabel = "Series of the graph",
@@ -372,7 +372,7 @@
     [
         new()
         {
-            NoDataText = "Cascaded empty text",
+            EmptyText = "Cascaded empty text",
             Height = "200px",
             Type = BitChartType.Line
         }

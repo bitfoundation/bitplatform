@@ -1,0 +1,253 @@
+﻿@page "/components/blockeditor"
+@page "/components/block-editor"
+
+<PageOutlet Url="components/blockeditor"
+            Title="BlockEditor"
+            Description="BitBlockEditor edits a document of typed blocks - paragraphs, headings, lists, tasks, quotes, code, dividers and your own - bound to a BitBlockDocument you can store as JSON and convert to and from Markdown and HTML." />
+
+<DemoPage Name="BlockEditor"
+          SecondaryNames="@(["DocumentEditor", "BlocksEditor"])"
+          Description="BitBlockEditor edits a document made of blocks, the way Notion-style editors do: each paragraph, heading, list item, quote or code block is edited in place, Enter splits a block and Backspace at its start joins it to the one before, and Markdown shortcuts (# , - , 1. , [] , > , ```, ---) turn a block into another type as you type, and a slash opens a menu of every block type, images included. Whole blocks are selected, moved, nested and turned into other types from the keyboard or a block menu, and dragged by their grips. The value is a BitBlockDocument, a typed model your app can read, build and store, which converts to and from JSON, Markdown and HTML without the component. The undo history is the editor's own, and an app adds block types of its own with Blazor views."
+          Parameters="componentParameters"
+          PublicMembers="componentPublicMembers"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          SubEnums="componentSubEnums"
+          GitHubExtrasUrl="BlockEditor/BitBlockEditor.razor"
+          GitHubDemoUrl="Extras/BlockEditor/BitBlockEditorDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            The text of a block holds the formatting Markdown can express: bold, italic, strikethrough, inline code,
+            links, subscript, superscript, highlight and underline. It is sanitized on every way in, so a document built
+            in code or read from HTML never renders more than that.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                Bind <b>Value</b> to a <b>BitBlockDocument</b>; without one the editor starts with an empty paragraph and shows its
+                <b>Placeholder</b>. Type, press Enter for a new block, and Backspace at the start of a block to join it to
+                the one before.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitBlockEditor @bind-Value="basicDocument" Placeholder="Write something..." />
+                <div>Blocks: @(basicDocument?.Blocks.Count ?? 0)</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Markdown shortcuts" RazorCode="@example2RazorCode" Id="example2">
+            <div>
+                Typed at the start of a paragraph, a Markdown marker turns it into another block, and Ctrl+Z gives back
+                what you typed:
+                <b>#</b> to <b>######</b> and a space for a heading, <b>-</b>, <b>*</b> or <b>+</b> and a space for a
+                bulleted item, <b>1.</b> and a space for a numbered one, <b>[]</b> or <b>[x]</b> and a space for a task,
+                <b>&gt;</b> and a space for a quote, <b>```</b> (and a language) with a space or Enter for code, and
+                <b>---</b> for a divider. Enter on an empty item ends the list; Enter on an empty last line of code, or
+                Ctrl+Enter, leaves the code block. A <b>Label</b> names the editor.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitBlockEditor Label="Shortcuts" Placeholder="Type # and a space..." />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Document" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
+            <div>
+                A <b>BitBlockDocument</b> is built in code or read with <b>FromMarkdown</b>, <b>FromHtml</b> or
+                <b>FromJson</b>, and written with <b>ToMarkdown</b>, <b>ToHtml</b> or <b>ToJson</b> - JSON being the form to
+                store, since it keeps everything. The bound value follows every edit.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitBlockEditor @bind-Value="markdownDocument" />
+                <pre class="output">@markdownDocument?.ToMarkdown()</pre>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Commands" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                The editor's history is its own: <b>UndoAsync</b>, <b>RedoAsync</b>, <b>CanUndo</b> and <b>CanRedo</b>, as
+                well as Ctrl+Z and Ctrl+Y. <b>ExecuteCommandAsync</b> runs a <b>BitBlockEditorCommand</b> on the block that
+                holds the caret: <b>TurnInto</b> with the type to turn it into (<b>heading:2</b>, <b>listItem:task</b>,
+                <b>code:csharp</b>, ...) and <b>InsertBlock</b> with the type of a new block after it.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton OnClick="() => commandsEditor.UndoAsync()" Variant="BitVariant.Outline">Undo</BitButton>
+                    <BitButton OnClick="() => commandsEditor.RedoAsync()" Variant="BitVariant.Outline">Redo</BitButton>
+                    <BitButton OnClick="@(() => commandsEditor.ExecuteCommandAsync(BitBlockEditorCommand.TurnInto, "heading:2"))" Variant="BitVariant.Outline">Heading</BitButton>
+                    <BitButton OnClick="@(() => commandsEditor.ExecuteCommandAsync(BitBlockEditorCommand.TurnInto, "listItem:task"))" Variant="BitVariant.Outline">Task</BitButton>
+                    <BitButton OnClick="@(() => commandsEditor.ExecuteCommandAsync(BitBlockEditorCommand.InsertBlock, "divider"))" Variant="BitVariant.Outline">Divider</BitButton>
+                </div>
+                <BitBlockEditor @ref="commandsEditor" @bind-Value="commandsDocument" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Inline formatting" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                Select text to show the inline toolbar: bold, italic, underline, strikethrough, inline code, highlight,
+                subscript, superscript, a link and clearing the formatting. Alt+F10 moves to it, the arrow keys along it, and
+                Escape back to the text. The shortcuts are Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Shift+X, Ctrl+E, Ctrl+K for a link,
+                Ctrl+Shift+K to unlink and Ctrl+\ to clear; pressed at a caret, a mark is set for what you type next.
+                Markdown works inline too: <b>**bold**</b>, <b>_italic_</b>, <b>~~strike~~</b> and <b>`code`</b> become
+                marks as you type the closing delimiter. <b>ExecuteCommandAsync</b> runs the same commands, and
+                <b>CreateLink</b> takes the address (one typed without its scheme is taken as https).
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton OnClick="() => formatEditor.ExecuteCommandAsync(BitBlockEditorCommand.Bold)" Variant="BitVariant.Outline">Bold</BitButton>
+                    <BitButton OnClick="() => formatEditor.ExecuteCommandAsync(BitBlockEditorCommand.Highlight)" Variant="BitVariant.Outline">Highlight</BitButton>
+                    <BitButton OnClick="@(() => formatEditor.ExecuteCommandAsync(BitBlockEditorCommand.CreateLink, "bitplatform.dev"))" Variant="BitVariant.Outline">Link to bitplatform.dev</BitButton>
+                    <BitButton OnClick="() => formatEditor.ExecuteCommandAsync(BitBlockEditorCommand.RemoveFormat)" Variant="BitVariant.Outline">Clear formatting</BitButton>
+                </div>
+                <BitBlockEditor @ref="formatEditor" @bind-Value="formatDocument" />
+                <pre class="output">@formatDocument?.ToMarkdown()</pre>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Blocks" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                A block is selected, moved and nested as a whole. Escape selects the block of the caret and Escape again
+                clears the selection; Shift and the arrow keys extend it, Ctrl+A selects the text of the block and then every
+                block, and a drag from one block into another selects the blocks between. Selected blocks are a tree to a
+                screen reader: Home and End go to the first and last block, and Right and Left into a block's first child and
+                out to its parent. On selected blocks, Delete removes
+                them, Ctrl+C and Ctrl+X copy them as Markdown and HTML, Ctrl+V pastes blocks after them and Enter goes back to
+                editing. The grip beside a block, or Ctrl+/, opens the block menu: turn into another type, duplicate, move up
+                or down, delete. Tab nests a list item under the one before it and Shift+Tab brings it out, and Alt+Shift with
+                Up or Down moves the block (or the selection) with what it holds, announcing where it went. The pointer, a
+                finger or a pen drags a block by its grip, into a list or out of one, and drops it where it shows: one step
+                Ctrl+Z takes back. Escape, or a release outside the document, puts it back.
+                <b>ExecuteCommandAsync</b> runs <b>MoveUp</b>, <b>MoveDown</b>, <b>Indent</b>, <b>Outdent</b>,
+                <b>Duplicate</b> and <b>Delete</b> on the selected blocks, or on the block of the caret.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton OnClick="() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.MoveUp)" Variant="BitVariant.Outline">Move up</BitButton>
+                    <BitButton OnClick="() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.MoveDown)" Variant="BitVariant.Outline">Move down</BitButton>
+                    <BitButton OnClick="() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.Indent)" Variant="BitVariant.Outline">Indent</BitButton>
+                    <BitButton OnClick="() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.Outdent)" Variant="BitVariant.Outline">Outdent</BitButton>
+                    <BitButton OnClick="() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.Duplicate)" Variant="BitVariant.Outline">Duplicate</BitButton>
+                    <BitButton OnClick="() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.Delete)" Variant="BitVariant.Outline">Delete</BitButton>
+                </div>
+                <BitBlockEditor @ref="blocksEditor" @bind-Value="blocksDocument" />
+                <pre class="output">@blocksDocument?.ToMarkdown()</pre>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Slash menu and images" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                A slash typed at the start of a block, or after a space, opens a menu of every block type: type to filter it,
+                pick with the arrow keys and Enter (or a click), and Escape leaves the slash as text. A text type turns the
+                block into it; an image or a divider goes after the block, or in its place when the block held nothing else.
+                An image asks for its address, or a file to upload, in a panel that also takes its alternative text, its
+                caption and its width; the block menu's <b>Edit image</b>, Enter on a selected image or a click on an empty
+                one opens it again. An image file pasted or dropped on the editor goes in as an image block.
+                <b>OnImageUpload</b> stores each file (the RichTextEditor's <b>BitRichTextEditorImageUpload</b>) and returns
+                the address to show it from - without one, the image goes into the document as a data URL - and
+                <b>MaxImageSize</b> caps how large a file may be.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitBlockEditor @bind-Value="slashDocument" OnImageUpload="UploadImageAsync" MaxImageSize="2 * 1024 * 1024" />
+                <pre class="output">@slashDocument?.ToMarkdown()</pre>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Custom blocks" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                <b>BlockTypes</b> adds types of your own. An <b>Atom</b> type is a Blazor view (<b>View</b>), handed the block
+                and a <b>BitBlockContext</b> whose <b>UpdateAsync</b> changes it as one step of the history. Its props are
+                strings, so the document still stores as JSON; <b>ToHtml</b> and <b>ToMarkdown</b> decide how it exports, and
+                <b>SlashLabel</b>, <b>SlashKeywords</b> and <b>Icon</b> put it in the slash menu (type / to see it). A
+                block of a type the editor does not know is kept and shown as such.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitBlockEditor @bind-Value="customDocument" BlockTypes="customTypes" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="ReadOnly & Disabled" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                A <b>ReadOnly</b> editor shows the document without letting it be changed, and a <b>Disabled</b> one is
+                unavailable altogether.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitBlockEditor Value="readOnlyDocument" ReadOnly />
+                <BitBlockEditor Value="readOnlyDocument" Disabled />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                <b>Style</b> and <b>Class</b> reach the root, and <b>Styles</b> and <b>Classes</b> its parts. The public
+                <b>--bit-BlockEditor-*</b> variables restyle it from :root, an ancestor or Style.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitBlockEditor Value="styleDocument"
+                                Style="--bit-BlockEditor-background:var(--bit-clr-bg-sec);--bit-BlockEditor-border-radius:1rem;--bit-BlockEditor-quote-border-color:var(--bit-clr-pri)" />
+                <BitBlockEditor Value="styleDocument"
+                                Classes="@(new() { Document = "custom-document", Text = "custom-text" })" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>Use BitBlockEditor in right-to-left (RTL).</div>
+            <br />
+            <div dir="rtl" class="example-content">
+                <BitBlockEditor Dir="BitDir.Rtl" Value="rtlDocument" Placeholder="چیزی بنویسید..." />
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>
+
+@code {
+    private static readonly string[] statuses = ["Todo", "Doing", "Done"];
+
+    // An atom type of the app's own: a status the reader moves on with a click, stored as a prop. Built on first use,
+    // since its view handles a click of the page's.
+    private BitBlockType[]? _customTypes;
+    private BitBlockType[] customTypes => _customTypes ??=
+    [
+        new()
+        {
+            Name = "status",
+            Kind = BitBlockKind.Atom,
+            SlashLabel = "Status",
+            View = context =>
+                @<div class="status-block">
+                    <span>Status:</span>
+                    <BitButton Size="BitSize.Small"
+                               Variant="BitVariant.Outline"
+                               Disabled="context.ReadOnly"
+                               OnClick="@(() => context.UpdateAsync(context.Block.WithProp("value", NextStatus(context.Block.GetProp("value")))))">
+                        @(context.Block.GetProp("value") ?? "Todo")
+                    </BitButton>
+                </div>,
+            ToMarkdown = (block, _) => $"**Status:** {block.GetProp("value") ?? "Todo"}",
+            ToHtml = (block, _) => $"<p><b>Status:</b> {System.Net.WebUtility.HtmlEncode(block.GetProp("value") ?? "Todo")}</p>"
+        }
+    ];
+
+    private static string NextStatus(string? status)
+        => statuses[(Array.IndexOf(statuses, status ?? "Todo") + 1) % statuses.Length];
+}

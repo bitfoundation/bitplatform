@@ -1,9 +1,10 @@
 ﻿@import "../../../Styles/functions.scss";
+@import "../../../Styles/media-queries.scss";
 
 // Every private variable the mixin below starts out unset, so an instance never inherits one from an instance
 // it is nested in. A private variable added to the component goes in this list.
-$mnb-private-properties: clr, clr-txt, clr-hover, clr-active, clr-dark, clr-dark-hover, clr-dark-active, clr-focus,
-                         clr-dis, clr-dis-text, font-size, min-height, icon-size, item-height, pad-y, padding,
+$mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, clr-dark-hover, clr-dark-active,
+                         clr-focus, clr-dis, clr-dis-text, font-size, min-height, icon-size, item-height, pad-y, padding,
                          item-padding;
 
 // The values the Color and Size classes publish, started out unset on each element those classes land on - the
@@ -44,6 +45,9 @@ $mnb-private-properties: clr, clr-txt, clr-hover, clr-active, clr-dark, clr-dark
 //   --bit-MenuButton-focus-color               focus ring color                                (default: $clr-pri-focus)
 //   --bit-MenuButton-min-height                smallest height of the button, and the width of
 //                                              the chevron half and of an IconOnly header       (default: $siz-ctrl-md)
+//   --bit-MenuButton-min-width                 smallest width of the button; 0 lets a row
+//                                              shrink it past its icon and chevron             (default: min-content, the icon, the chevron
+//                                                                                              and the padding, the label ellipsized away)
 //   --bit-MenuButton-padding                   padding of each half of the button              (default: $siz-ctrl-pad-y-md $siz-ctrl-pad-x-sm,
 //                                                                                              $siz-ctrl-pad-y-md on a square half)
 //   --bit-MenuButton-gap                       room between the icon, the text and the chevron (default: spacing(1))
@@ -111,11 +115,15 @@ $mnb-private-properties: clr, clr-txt, clr-hover, clr-active, clr-dark, clr-dark
 //   --bit-MenuButton-item-focus-color          focus ring color of the focused item           (default: $clr-pri-focus)
 //   --bit-MenuButton-item-separator-color      the hairline of a separator item                (default: $clr-brd-sec)
 //   --bit-MenuButton-item-secondary-color      the secondary text of an item (a shortcut)     (default: $clr-fg-sec)
+//   --bit-MenuButton-item-description-color    the description under the text of an item      (default: $clr-fg-sec)
+//   --bit-MenuButton-item-current-color        text and icon color of the item pointing at
+//                                              the current page, and of the row of the
+//                                              submenu that holds it                          (default: $clr-pri)
 //   --bit-MenuButton-item-header-color         the label of a group header item               (default: $clr-fg-sec)
 //
 // A parameter written on the menu button wins over the variable that restyles what it sets: an explicit Color
 // over every color above that the role paints - the button's resting, hovered, pressed, open, toggled, disabled
-// and focus colors, its divider, and the focus ring and check mark of the items - an explicit Size over the
+// and focus colors, its divider, and the focus ring, check mark and current color of the items - an explicit Size over the
 // min-height, padding, font size, icon size and chevron width of the button and the min-height and padding of
 // the items, and an explicit Background over the callout background. The variables keep what a Color leaves
 // alone: the transparent background of the Outline and Text variants and the transparent border of Text. The
@@ -128,6 +136,13 @@ $mnb-private-properties: clr, clr-txt, clr-hover, clr-active, clr-dark, clr-dark
     display: flex;
     overflow: hidden;
     width: fit-content;
+    // The floor of the root is the parts that never give up room: the icon, the chevron, the chevron half and the
+    // padding and gaps around them. The label is the one part that does, all the way down, since its min-content
+    // width is zero (see .bit-mnb-btl), so a row narrower than the button ellipsizes the label and stops at the
+    // floor. Without one, the automatic minimum of the scroll container overflow: hidden makes is zero, which let a
+    // flex row too narrow for the button shrink the root under its own icon and chevron - the part left outside was
+    // clipped away, and a tap there reached nothing. The same rule holds in a grid track, a table cell and a block.
+    min-width: var(--bit-MenuButton-min-width, min-content);
     position: relative;
     outline: transparent;
     box-sizing: border-box;
@@ -176,6 +191,8 @@ $mnb-private-properties: clr, clr-txt, clr-hover, clr-active, clr-dark, clr-dark
     }
 }
 
+// A full-width menu button keeps the same floor: its label still gives up its room, so it shrinks with the row or
+// the grid track that holds it, down to its icon and chevron.
 .bit-mnb-flw {
     width: 100%;
 }
@@ -347,6 +364,23 @@ $mnb-private-properties: clr, clr-txt, clr-hover, clr-active, clr-dark, clr-dark
     text-overflow: ellipsis;
 }
 
+// The label of the header is a one-column grid around its text, whose column can give up all of its width: the
+// min-content width of the label is zero while its max-content width is still the text, so the button keeps its
+// width at rest but its floor (see .bit-mnb) is made of the parts that never shrink. A flex item or a block cannot
+// do that - the min-content width of either is the whole line of a nowrap text. The column is a fraction rather
+// than max-content so the text still spans a label wider than it (a full-width one), centered as before. Held in
+// :where() so the rule weighs a single class, and one an app hands the label still wins over it.
+:where(.bit-mnb-opb) > .bit-mnb-btx {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.bit-mnb-btl {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 // The two pieces of text the button carries for a screen reader and for nobody else: the description it is
 // pointed at through aria-describedby, and the live region that announces the loading label. Both are taken
 // out of the flow rather than hidden, since display:none is also hidden from the readers they are written for.
@@ -354,6 +388,14 @@ $mnb-private-properties: clr, clr-txt, clr-hover, clr-active, clr-dark, clr-dark
 .bit-mnb-sts,
 .bit-mnb-nth {
     @include visually-hidden;
+}
+
+// The point a menu opened with OpenAt is placed against: a spot on the screen, taking no room and no clicks.
+.bit-mnb-pnt {
+    width: 0;
+    height: 0;
+    position: fixed;
+    pointer-events: none;
 }
 
 .bit-mnb-ovl {
@@ -435,7 +477,7 @@ $mnb-cal-private-properties: cal-bg;
     // this class with transitions suppressed, forces it into effect, then drops it, which leaves the
     // callout transitioning from here to the open state above. Declared last so it wins over
     // .bit-mnb-ocl, which is already on the element by the time the callout is positioned.
-    &.bit-cal-ent {
+    &.bit--entry {
         transition: none;
         --bit-mnb-cal-opa: 0;
         --bit-mnb-cal-tra: var(--bit-mnb-cal-tra-ent);
@@ -467,6 +509,33 @@ $mnb-cal-private-properties: cal-bg;
 .bit-mnb-cal.bit-mnb-mxh {
     max-height: min(var(--bit-MenuButton-callout-max-height), calc(100vh - #{spacing(2)}));
     max-height: min(var(--bit-MenuButton-callout-max-height), calc(100dvh - #{spacing(2)}));
+}
+
+// A Responsive menu on a small screen: a sheet that slides up from the bottom edge of the screen (an action sheet),
+// sized against the screen rather than placed against the button - Callouts.position caps its height to the screen
+// and shows it, and slides it back out once it closes. Only the menu the button opens carries the class; a submenu
+// stays a callout beside its item. Declared after .bit-mnb-cal, whose display, transform, sizes and corners it
+// takes over at the same weight.
+.bit-mnb-res {
+    @include lt-sm {
+        @include responsive-panel-closed;
+        @include responsive-panel-safe-area(mnb);
+        bottom: 0;
+        inset-inline: 0;
+        // The positioning code writes the width of the button onto the callout (setCalloutWidth), which a
+        // min-width outranks, so the sheet runs the full width of the screen whatever the width of the button.
+        min-width: 100%;
+        max-width: 100%;
+        box-shadow: $box-shadow-sheet;
+        transform: translateY(100%);
+        transition: transform $mot-duration $mot-easing-decelerate, opacity $mot-duration-short linear;
+        border-radius: var(--bit-MenuButton-callout-radius, #{$shp-radius-popup}) var(--bit-MenuButton-callout-radius, #{$shp-radius-popup}) 0 0;
+        // The sheet lies against the bottom edge, which a phone's home indicator (or an app shell's bottom bar)
+        // covers, so its items end above the safe area there. Drawn as a border, which the background of the sheet
+        // still paints, which stays outside the items it scrolls, and which no padding a consumer gives the callout
+        // takes away.
+        border-bottom: var(--bit-callout-sa-bottom) solid transparent;
+    }
 }
 
 .bit-mnb-cul {
@@ -571,7 +640,7 @@ $mnb-cal-private-properties: cal-bg;
     flex-shrink: 0;
     line-height: 1;
     visibility: hidden;
-    color: var(--bit-mnb-clr, var(--bit-MenuButton-item-checked-color, #{$clr-pri}));
+    color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-item-checked-color, #{$clr-pri}));
     font-size: var(--bit-mnb-icon-size, var(--bit-MenuButton-icon-size, #{$siz-icon-md}));
     width: var(--bit-mnb-icon-size, var(--bit-MenuButton-icon-size, #{$siz-icon-md}));
 }
@@ -624,6 +693,32 @@ $mnb-cal-private-properties: cal-bg;
     color: var(--bit-MenuButton-item-secondary-color, #{$clr-fg-sec});
 }
 
+// The text of an item with a description, and the description under it: one column taking the room the label alone
+// takes otherwise, so the secondary text and the chevron stay at the far end of the row.
+.bit-mnb-ilb {
+    min-width: 0;
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+// The description is a line of its own under the text, in a quieter type, and gives way to an ellipsis like the
+// label does rather than widening the menu.
+.bit-mnb-ids {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: max(#{$tg-fs-2xs}, 0.85em);
+    color: var(--bit-MenuButton-item-description-color, #{$clr-fg-sec});
+}
+
+// The item pointing at the current page, and the row of the submenu that holds it, are drawn in the color of the
+// menu button, so the way to where the user is can be read off the menu. It is declared after .bit-mnb-itm at the
+// same weight, so the disabled color, which weighs more, still wins over it.
+.bit-mnb-cur {
+    color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-item-current-color, #{$clr-pri}));
+}
+
 // Every color the Color role paints is read from the role first - published only by an explicit Color (see
 // .bit-mnb) - then from the public variables, then from the primary role an unset Color stands for. A color the
 // role leaves alone (the transparent background of Outline and Text, the transparent border of Text) is the
@@ -671,7 +766,7 @@ $mnb-cal-private-properties: cal-bg;
 }
 
 .bit-mnb-otl {
-    color: var(--bit-mnb-clr, var(--bit-MenuButton-outline-color, var(--bit-MenuButton-color, #{$clr-pri})));
+    color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-outline-color, var(--bit-MenuButton-color, #{$clr-pri})));
     border-color: var(--bit-mnb-sbr, var(--bit-mnb-clr, var(--bit-MenuButton-outline-border-color, var(--bit-MenuButton-border-color, #{$clr-pri}))));
     background-color: var(--bit-MenuButton-outline-background, var(--bit-MenuButton-background, transparent));
     --bit-mnb-clr-spb: var(--bit-mnb-clr, var(--bit-MenuButton-outline-divider-color, var(--bit-MenuButton-divider-color, var(--bit-MenuButton-outline-border-color, var(--bit-MenuButton-border-color, #{$clr-pri})))));
@@ -703,7 +798,7 @@ $mnb-cal-private-properties: cal-bg;
 }
 
 .bit-mnb-txt {
-    color: var(--bit-mnb-clr, var(--bit-MenuButton-text-color, var(--bit-MenuButton-color, #{$clr-pri})));
+    color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-text-color, var(--bit-MenuButton-color, #{$clr-pri})));
     border-color: var(--bit-MenuButton-text-border-color, var(--bit-MenuButton-border-color, transparent));
     background-color: var(--bit-MenuButton-text-background, var(--bit-MenuButton-background, transparent));
     --bit-mnb-clr-spb: var(--bit-mnb-clr, var(--bit-MenuButton-text-divider-color, var(--bit-MenuButton-divider-color, #{$clr-pri})));
@@ -728,10 +823,14 @@ $mnb-cal-private-properties: cal-bg;
 // rendered on the callout as well as on the root, which is a sibling of it rather than an ancestor: the focus
 // ring of an item and the glyph of a checked one are what follows the color the menu button was given inside it.
 // Published only by an explicit Color, on both; an unset one is the primary role, which the fallbacks above spell
-// out after the public variables.
+// out after the public variables. The label of an Outline or Text menu button and the glyph of a checked item are
+// read on the page or the callout rather than over the role's fill, so they are drawn in the role's text color
+// (role-text) - a secondary or a warning main is picked to fill a surface and falls under the 4.5:1 of body text on
+// white - while the border, the divider and the fills keep the main.
 @each $role, $tokens in $bit-color-roles {
     .bit-mnb-#{$role} {
         --bit-mnb-clr: #{role($tokens, main)};
+        --bit-mnb-clr-fg: #{role-text($role, $tokens)};
         --bit-mnb-clr-txt: #{role($tokens, on)};
         --bit-mnb-clr-hover: #{role($tokens, hover)};
         --bit-mnb-clr-active: #{role($tokens, active)};
@@ -881,8 +980,16 @@ $mnb-cal-private-properties: cal-bg;
     // on does not include.
     .bit-mnb-ick,
     .bit-mnb-sch,
-    .bit-mnb-isc {
+    .bit-mnb-isc,
+    .bit-mnb-ids {
         color: currentColor;
+    }
+
+    // The color that marks the current item is replaced by the system pair, so the mark is drawn in a way of its
+    // own: an underline of its label.
+    .bit-mnb-cur > .bit-mnb-btx,
+    .bit-mnb-cur > .bit-mnb-ilb > .bit-mnb-btx {
+        text-decoration: underline;
     }
 
     .bit-mnb.bit-dis {

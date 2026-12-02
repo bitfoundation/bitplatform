@@ -8,7 +8,10 @@ namespace Bit.BlazorUI.Legacy;
 public partial class BitPdfReaderLegacy : BitComponentBase
 {
     private bool _allPageRendered;
+    private const int MaxRenderedPages = 10_000;
+
     private int _numberOfPages = 1;
+    private int RenderedPageCount => Math.Clamp(_numberOfPages, 0, MaxRenderedPages);
     private int _currentPageNumber = 1;
     private bool _parametersInitialized;
 
@@ -45,14 +48,14 @@ public partial class BitPdfReaderLegacy : BitComponentBase
     [Parameter] public int InitialPageNumber { get; set; } = 1;
 
     /// <summary>
-    /// The callback for when the pdf page is done rendering.
-    /// </summary>
-    [Parameter] public EventCallback OnPdfPageRendered { get; set; }
-
-    /// <summary>
     /// The callback for when the pdf document is done loading and processing.
     /// </summary>
     [Parameter] public EventCallback OnPdfLoaded { get; set; }
+
+    /// <summary>
+    /// The callback for when the pdf page is done rendering.
+    /// </summary>
+    [Parameter] public EventCallback OnPdfPageRendered { get; set; }
 
     /// <summary>
     /// Whether render all pages at start.
@@ -212,7 +215,7 @@ public partial class BitPdfReaderLegacy : BitComponentBase
 
         List<Task> tasks = [];
 
-        for (int i = 0; i < _numberOfPages; i++)
+        for (int i = 0; i < RenderedPageCount; i++)
         {
             tasks.Add(_js.BitPdfReaderRenderPage(Config.Id, i + 1).AsTask());
         }
@@ -235,7 +238,7 @@ public partial class BitPdfReaderLegacy : BitComponentBase
 
         List<Task> tasks = [];
 
-        for (int i = 0; i < _numberOfPages; i++)
+        for (int i = 0; i < RenderedPageCount; i++)
         {
             tasks.Add(_js.BitPdfReaderRefreshPage(Config, i + 1).AsTask());
         }

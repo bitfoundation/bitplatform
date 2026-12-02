@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Bit.BlazeDb.Generators;
+namespace Bit.BlazeDb;
 
 /// <summary>
 /// Emits a <c>BlazeDbTableDescriptor</c> (binary row/key serializers, key extractor, index
@@ -25,20 +25,23 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        // The transform emits the source itself and hands on only strings and detached positions (see
+        // BlazeDbGeneratedOutput), so the step compares by value: an edit that leaves a table's output as it was
+        // goes no further, and no symbol, tree or compilation outlives the run that read it.
         var results = context.SyntaxProvider.ForAttributeWithMetadataName(
             TableAttributeName,
             static (node, _) => node is TypeDeclarationSyntax,
-            static (ctx, ct) => BuildModel(ctx, ct));
+            static (ctx, ct) => BlazeDbGeneratedOutput.From(BuildModel(ctx, ct)));
 
-        context.RegisterSourceOutput(results, static (spc, result) =>
+        context.RegisterSourceOutput(results, static (spc, output) =>
         {
-            foreach (var diagnostic in result.Diagnostics)
+            foreach (var diagnostic in output.Diagnostics)
             {
-                spc.ReportDiagnostic(Diagnostic.Create(diagnostic.Descriptor, diagnostic.Location, diagnostic.Args));
+                spc.ReportDiagnostic(diagnostic);
             }
-            if (result.Model != null)
+            if (output.HintName != null)
             {
-                spc.AddSource(result.Model.HintName, BlazeDbSourceEmitter.Emit(result.Model));
+                spc.AddSource(output.HintName, output.Source!);
             }
         });
     }
@@ -52,20 +55,27 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
 
         if (ctx.TargetNode is TypeDeclarationSyntax tds && !tds.Modifiers.Any(SyntaxKind.PartialKeyword))
         {
-            result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbDiagnostics.NotPartial, location, typeName));
+            result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbGeneratorDiagnostics.NotPartial, location, typeName));
             return result;
         }
 
         if (symbol.TypeParameters.Length > 0 || symbol.ContainingType != null)
         {
-            result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbDiagnostics.UnsupportedTypeShape, location, typeName));
+            result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbGeneratorDiagnostics.UnsupportedTypeShape, location, typeName));
+            return result;
+        }
+
+        if (FindReservedName(symbol) is { } reserved)
+        {
+            result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
+                BlazeDbGeneratorDiagnostics.ReservedName, reserved.Locations.FirstOrDefault() ?? location, typeName, reserved.Name));
             return result;
         }
 
         if (FindInheritedProperty(symbol) is { } inherited)
         {
             result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                BlazeDbDiagnostics.InheritedProperties, location, typeName,
+                BlazeDbGeneratorDiagnostics.InheritedProperties, location, typeName,
                 inherited.ContainingType.Name, inherited.Name));
             return result;
         }
@@ -87,7 +97,8 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
             // from the attribute that caused it; "no name given" is what it means.
             TableName = string.IsNullOrWhiteSpace(tableName) ? typeName : tableName!,
         };
-        model.HintName = (model.Namespace is null ? "" : model.Namespace + ".") + typeName + ".BlazeDb.g.cs";
+        // A namespace part that is a keyword is displayed escaped (App.@event), and '@' is not allowed in a hint name.
+        model.HintName = (model.Namespace is null ? "" : model.Namespace.Replace("@", "") + ".") + typeName + ".BlazeDb.g.cs";
 
         var usedNumbers = new HashSet<int>();
         var pendingAuto = new List<BlazeDbPropModel>();
@@ -100,9 +111,12 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
         foreach (var member in symbol.GetMembers())
         {
             ct.ThrowIfCancellationRequested();
+            // An explicit interface implementation (string IHasTenant.Tenant) cannot be named on the row, so it
+            // is not a column: CanBeReferencedByName leaves it out, as it does compiler-generated members.
             if (member is IPropertySymbol prop &&
                 !prop.IsStatic &&
                 !prop.IsIndexer &&
+                prop.CanBeReferencedByName &&
                 prop.GetMethod is not null &&
                 !prop.IsImplicitlyDeclared &&
                 !HasAttribute(prop.GetAttributes(), IgnoreAttributeName))
@@ -114,7 +128,7 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
         var constructor = ChooseConstructor(symbol, candidates);
         if (constructor is null)
         {
-            result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbDiagnostics.NoParameterlessConstructor, location, typeName));
+            result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbGeneratorDiagnostics.NoParameterlessConstructor, location, typeName));
             return result;
         }
         var boundByConstructor = new HashSet<string>();
@@ -133,6 +147,15 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
             var orderedAttr = FindAttribute(attrs, OrderedIndexAttributeName);
             if (indexOnly && indexAttr is null && orderedAttr is null && !compoundMembers.Contains(prop.Name))
             {
+                // A computed property (=> ...) is rightly left out. A get-only auto-property holds a value of its
+                // own - from a constructor or an initializer - that a reload would not restore, which is worth a
+                // word: a struct, whose parameterless constructor is always the one rows are built with, or a
+                // class that also declares one, loses it without any other sign.
+                if (IsAutoProperty(symbol, prop))
+                {
+                    result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
+                        BlazeDbGeneratorDiagnostics.UnstoredGetOnlyProperty, prop.Locations.FirstOrDefault() ?? location, typeName, prop.Name));
+                }
                 continue;
             }
 
@@ -143,18 +166,21 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
                 // reader does not run - so it is not computed from what is stored. Indexing it without storing it
                 // would find the row today and lose the value on the next open.
                 result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                    BlazeDbDiagnostics.UnstorableIndexedProperty, propLocation, typeName, prop.Name));
+                    BlazeDbGeneratorDiagnostics.UnstorableIndexedProperty, propLocation, typeName, prop.Name));
                 continue;
             }
             var propModel = Categorize(prop.Type);
             if (propModel is null)
             {
                 result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                    BlazeDbDiagnostics.UnsupportedPropertyType, propLocation, typeName, prop.Name, prop.Type.ToDisplayString()));
+                    BlazeDbGeneratorDiagnostics.UnsupportedPropertyType, propLocation, typeName, prop.Name, prop.Type.ToDisplayString()));
                 continue;
             }
 
             propModel.Name = prop.Name;
+            // A struct's string is null whenever the row was made with new S { ... } without it - the compiler does not
+            // warn about that - so a struct keeps storing such a null as empty, as it always did.
+            propModel.RejectsNull &= symbol.TypeKind != TypeKind.Struct;
             propModel.IndexOnly = indexOnly;
             propModel.BoundByConstructor = bound;
             propModel.IsRequired = prop.IsRequired;
@@ -164,14 +190,14 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
                 (propModel.Category != BlazeDbPropCategory.Scalar || propModel.Kind == BlazeDbScalarKind.ByteArray || indexOnly))
             {
                 result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                    BlazeDbDiagnostics.UnsupportedKeyType, propLocation, typeName, prop.Name));
+                    BlazeDbGeneratorDiagnostics.UnsupportedKeyType, propLocation, typeName, prop.Name));
                 continue;
             }
 
             if ((indexAttr != null || orderedAttr != null || indexOnly) && !IsIndexable(propModel))
             {
                 result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                    BlazeDbDiagnostics.UnindexableProperty, propLocation, typeName, prop.Name, prop.Type.ToDisplayString()));
+                    BlazeDbGeneratorDiagnostics.UnindexableProperty, propLocation, typeName, prop.Name, prop.Type.ToDisplayString()));
                 continue;
             }
             propModel.HashIndexName = indexAttr is null ? null : GetIndexName(indexAttr) ?? prop.Name;
@@ -195,13 +221,13 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
                     // The number is shifted into a varint tag alongside the wire type, so it has to
                     // fit; and it names a local in the generated reader, so it cannot be negative.
                     result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                        BlazeDbDiagnostics.InvalidFieldNumber, propLocation, typeName, prop.Name, explicitNumber, MaxFieldNumber));
+                        BlazeDbGeneratorDiagnostics.InvalidFieldNumber, propLocation, typeName, prop.Name, explicitNumber, MaxFieldNumber));
                     continue;
                 }
                 if (!usedNumbers.Add(explicitNumber))
                 {
                     result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                        BlazeDbDiagnostics.DuplicateFieldNumber, propLocation, typeName, explicitNumber));
+                        BlazeDbGeneratorDiagnostics.DuplicateFieldNumber, propLocation, typeName, explicitNumber));
                     continue;
                 }
                 propModel.FieldNumber = explicitNumber;
@@ -225,7 +251,7 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
                 if (required && !model.Props.Any(p => !p.IndexOnly && p.Name == member.Name))
                 {
                     result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                        BlazeDbDiagnostics.RequiredMemberNotStored, member.Locations.FirstOrDefault() ?? location, typeName, member.Name));
+                        BlazeDbGeneratorDiagnostics.RequiredMemberNotStored, member.Locations.FirstOrDefault() ?? location, typeName, member.Name));
                     return result;
                 }
             }
@@ -250,7 +276,7 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
             // Explicit numbers say the author cares about the wire format; the automatic ones beside
             // them are the ones that will silently shift under it.
             result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                BlazeDbDiagnostics.MixedFieldNumbering, location, typeName, pendingAuto[0].Name, pendingAuto.Count - 1));
+                BlazeDbGeneratorDiagnostics.MixedFieldNumbering, location, typeName, pendingAuto[0].Name, pendingAuto.Count - 1));
         }
 
         var next = 1;
@@ -266,7 +292,7 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
         var keys = model.Props.Where(p => p.IsKey && !p.IndexOnly).ToList();
         if (keys.Count != 1)
         {
-            result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbDiagnostics.MissingOrMultipleKey, location, typeName));
+            result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbGeneratorDiagnostics.MissingOrMultipleKey, location, typeName));
             return result;
         }
         model.Key = keys[0];
@@ -313,14 +339,14 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
                 if (target is null)
                 {
                     result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                        BlazeDbDiagnostics.CompoundIndexPropertyNotFound, location, name!, typeName, propName ?? "<null>"));
+                        BlazeDbGeneratorDiagnostics.CompoundIndexPropertyNotFound, location, name!, typeName, propName ?? "<null>"));
                     resolved = false;
                     break;
                 }
                 if (!IsIndexable(target))
                 {
                     result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                        BlazeDbDiagnostics.UnindexableProperty, location, typeName, target.Name, target.TypeDisplay));
+                        BlazeDbGeneratorDiagnostics.UnindexableProperty, location, typeName, target.Name, target.TypeDisplay));
                     resolved = false;
                     break;
                 }
@@ -329,7 +355,7 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
                     // The index key is a value tuple named after its members, and a tuple cannot
                     // name two elements the same - the generated code would not compile.
                     result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                        BlazeDbDiagnostics.CompoundIndexDuplicateProperty, location, name!, typeName, target.Name));
+                        BlazeDbGeneratorDiagnostics.CompoundIndexDuplicateProperty, location, name!, typeName, target.Name));
                     resolved = false;
                     break;
                 }
@@ -343,7 +369,7 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
             if (compound.Props.Count < 2)
             {
                 result.Diagnostics.Add(new BlazeDbDiagnosticInfo(
-                    BlazeDbDiagnostics.CompoundIndexNeedsTwoProperties, location, name!, typeName));
+                    BlazeDbGeneratorDiagnostics.CompoundIndexNeedsTwoProperties, location, name!, typeName));
                 continue;
             }
 
@@ -372,13 +398,13 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
             // type's name (CS0542).
             if (!SyntaxFacts.IsValidIdentifier(name) || name == "Indexes")
             {
-                result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbDiagnostics.InvalidIndexName, location, typeName, name));
+                result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbGeneratorDiagnostics.InvalidIndexName, location, typeName, name));
                 valid = false;
                 continue;
             }
             if (!seen.Add(name))
             {
-                result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbDiagnostics.DuplicateIndexName, location, typeName, name));
+                result.Diagnostics.Add(new BlazeDbDiagnosticInfo(BlazeDbGeneratorDiagnostics.DuplicateIndexName, location, typeName, name));
                 valid = false;
             }
         }
@@ -386,10 +412,25 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
     }
 
     /// <summary>
+    /// The type, or the first of its own members, named like a member the generated partial declares. Emitting
+    /// anyway would surface as a duplicate member (CS0102) or a member named after its type (CS0542) in generated
+    /// code, instead of as a diagnostic on the declaration at fault.
+    /// </summary>
+    private static ISymbol? FindReservedName(INamedTypeSymbol symbol) =>
+        BlazeDbSourceEmitter.IsReserved(symbol.Name)
+            ? symbol
+            : symbol.GetMembers().FirstOrDefault(member => BlazeDbSourceEmitter.IsReserved(member.Name));
+
+    /// <summary>
     /// The first property a table type inherits that a reader would expect to be persisted. The
     /// generator only walks a type's own members, so an inherited one would be left out of every
     /// row without a word - refusing the type is the lesser evil. <c>[BlazeDbIgnore]</c> on the
-    /// base property says the omission is intended.
+    /// base property says the omission is intended. A public setter counts wherever the base type is
+    /// declared. A non-public one counts when the base type is declared in source, where the property
+    /// can be marked: a table's own <c>{ get; private set; }</c> property is stored, so an inherited
+    /// <c>{ get; protected set; }</c> one - the usual audit-field base class - is just as much data.
+    /// A base type from a referenced assembly cannot be marked, so refusing it would leave no way to
+    /// use the table at all; its non-public setters are left alone, as before.
     /// </summary>
     private static IPropertySymbol? FindInheritedProperty(INamedTypeSymbol symbol)
     {
@@ -404,10 +445,13 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
                         IsStatic: false,
                         IsIndexer: false,
                         IsImplicitlyDeclared: false,
-                        DeclaredAccessibility: Accessibility.Public,
+                        CanBeReferencedByName: true,
+                        DeclaredAccessibility: not Accessibility.Private,
                         GetMethod: not null,
-                        SetMethod: { DeclaredAccessibility: Accessibility.Public },
+                        SetMethod: { } setter,
                     } prop &&
+                    (setter.DeclaredAccessibility == Accessibility.Public && prop.DeclaredAccessibility == Accessibility.Public ||
+                     prop.Locations.Any(l => l.IsInSource)) &&
                     !HasAttribute(prop.GetAttributes(), IgnoreAttributeName) &&
                     Categorize(prop.Type) is not null)
                 {
@@ -518,6 +562,7 @@ public sealed class BlazeDbTableGenerator : IIncrementalGenerator
             return new BlazeDbPropModel
             {
                 Category = isAnnotatedRef ? BlazeDbPropCategory.NullableRefScalar : BlazeDbPropCategory.Scalar,
+                RejectsNull = type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.NotAnnotated,
                 Kind = kind.Value,
                 TypeDisplay = BlazeDbTypeMap.Display(type),
                 ScalarTypeDisplay = BlazeDbTypeMap.Display(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated)),

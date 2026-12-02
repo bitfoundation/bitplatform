@@ -16,6 +16,7 @@ namespace Bit.BlazorUI.Tests.E2E.Navs;
 /// unmount.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitPivotE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/pivot";
@@ -161,7 +162,7 @@ public class BitPivotE2ETests : E2ETestBase
 
         var id = $"pv-align-{alignment}";
         var tablist = Root(id).Locator("> .bit-pvt-hwr > [role='tablist']");
-        await Expect(tablist).ToHaveCSSAsync("justify-content", justify);
+        await Expect(tablist).ToHaveCSSAsync("justify-content", Alignment(justify));
         await Expect(tablist).ToHaveCSSAsync("align-items", align);
 
         var header = await BoxAsync(tablist);

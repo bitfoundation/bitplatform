@@ -7,7 +7,7 @@ namespace Bit.BlazorUI.Demo.Server.Services.Mcp;
 /// resource template, filtered by what has been typed so far.
 /// <para>
 /// Every one of those arguments is drawn from a closed set this server already holds - four hosting
-/// models, 110 component names, the public type names, the theming reference's own chapters - and
+/// models, 150 component names, the public type names, the theming reference's own chapters - and
 /// without this handler a client has no way to learn any of them except by calling a tool and
 /// reading it. That is fine for an agent and useless for the person picking "build a screen" out of
 /// a menu in their editor. The sets come from the same catalogs the tools answer from, so a
@@ -55,6 +55,7 @@ public static class BlazorUICompletions
             // goes wrong - are prose, and offering a menu of prose would be worse than silence.
             "add-bit-blazorui-to-app" when argument is "hostingModel" => [.. BlazorUISetupGuide.HostingModels, "unknown"],
             "migrate-to-bit-blazorui" when argument is "current" => ["MudBlazor", "Radzen", "Syncfusion", "Telerik", "Bootstrap markup", "hand-written HTML and CSS"],
+            "upgrade-bit-blazorui" when argument is "fromVersion" => [.. BlazorUIBreakingChanges.FromVersions, "unknown"],
             _ => []
         },
 

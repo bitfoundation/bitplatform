@@ -1,9 +1,9 @@
 ﻿using System.Collections.Immutable;
-using Bit.BlazeDb.Generators;
 using Bit.BlazeDb.Demo.Server.Dtos;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using ModelContextProtocol;
 
 namespace Bit.BlazeDb.Demo.Server.Services;
 
@@ -21,13 +21,26 @@ namespace Bit.BlazeDb.Demo.Server.Services;
 /// </para>
 /// <para>
 /// The submitted source is compiled and never run: everything reported is read off the compilation and
-/// the generated syntax, so nothing a caller sends can execute on this server.
+/// the generated syntax, so nothing a caller sends can execute on this server. Nor can what it costs to
+/// compile reach the server: the compile happens in a worker process with a capped heap, killed when it
+/// runs out of time - see <see cref="BlazeDbInspectionWorker"/>.
 /// </para>
 /// </summary>
 public static class BlazeDbTableInspector
 {
     /// <summary>A table type is a few dozen lines; anything far past that was pasted by mistake.</summary>
     public const int MaxSourceLength = 50_000;
+
+    public const int MaxNameLength = 256;
+
+    public const int MaxAttributeTokens = 2_000;
+
+    /// <summary>Far more members than a table type has; every one is work for the generator and the compiler.</summary>
+    public const int MaxMembers = 500;
+
+    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(20);
+
+    private static readonly SemaphoreSlim _gate = new(2, 2);
 
     private const string TableAttribute = "Bit.BlazeDb.BlazeDbTableAttribute";
     private const string FieldAttribute = "Bit.BlazeDb.BlazeDbFieldAttribute";
@@ -70,7 +83,33 @@ public static class BlazeDbTableInspector
         return references.ToImmutable();
     }
 
-    public static BlazeDbTableInspectionDto Inspect(string? source, bool includeGeneratedCode)
+    public static async Task<BlazeDbTableInspectionDto> InspectAsync(string? source, bool includeGeneratedCode, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_timeout);
+
+        try
+        {
+            // The gate bounds the workers busy at once, and so the memory they can take between them.
+            await _gate.WaitAsync(timeout.Token);
+            try
+            {
+                return await BlazeDbInspectionWorker.InspectAsync(source, includeGeneratedCode, timeout.Token);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested is false)
+        {
+            throw new McpException($"The source was not inspected: it did not finish within {_timeout.TotalSeconds} seconds. " +
+                                   "Send one table type at a time, or try again if the server is busy.");
+        }
+    }
+
+    /// <summary>The inspection itself, run inside a <see cref="BlazeDbInspectionWorker"/>.</summary>
+    internal static BlazeDbTableInspectionDto Inspect(string? source, bool includeGeneratedCode, CancellationToken cancellationToken)
     {
         source ??= string.Empty;
 
@@ -92,8 +131,15 @@ public static class BlazeDbTableInspector
             _references.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
+        if (ExceededLimit(compilation.GetSemanticModel(userTree), cancellationToken) is { } limit)
+        {
+            // An McpException is the one error the SDK hands a client with its message; any other arrives
+            // as a bare "an error occurred", which tells the caller nothing about what to change.
+            throw new McpException($"The source was not inspected: {limit}. A table type needs nothing near that - send the type on its own.");
+        }
+
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new BlazeDbTableGenerator()).WithUpdatedParseOptions(_parseOptions);
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var updated, out _);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var updated, out _, cancellationToken);
 
         var run = driver.GetRunResult();
         var generated = run.Results.SelectMany(result => result.GeneratedSources).ToArray();
@@ -102,7 +148,7 @@ public static class BlazeDbTableInspector
 
         // Only what the compiler says is broken: a pasted fragment trips over nullable and unused-variable
         // warnings that say nothing about BlazeDb. Generator diagnostics are kept whatever their severity.
-        var compilerErrors = updated.GetDiagnostics()
+        var compilerErrors = updated.GetDiagnostics(cancellationToken)
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             .ToArray();
 
@@ -155,6 +201,75 @@ public static class BlazeDbTableInspector
         };
     }
 
+    /// <summary>
+    /// The limit the source goes past, or null. The limits bound what the generator emits and what a report
+    /// carries; what compiling the source costs is bounded by the worker it runs in.
+    /// </summary>
+    private static string? ExceededLimit(SemanticModel model, CancellationToken cancellationToken)
+    {
+        var root = model.SyntaxTree.GetRoot(cancellationToken);
+
+        // One walk over the syntax for every limit it can tell on its own, picking up what the checks that
+        // need the compiler look at.
+        var members = 0;
+        var attributeTokens = 0;
+        var attributeEnd = -1;
+        var types = new List<BaseTypeDeclarationSyntax>();
+        var arguments = new List<AttributeArgumentSyntax>();
+
+        foreach (var item in root.DescendantNodesAndTokens())
+        {
+            if (item.AsNode() is { } node)
+            {
+                if (node is MemberDeclarationSyntax) members++;
+
+                switch (node)
+                {
+                    case BaseTypeDeclarationSyntax type:
+                        types.Add(type);
+                        break;
+                    case AttributeListSyntax:
+                        attributeEnd = Math.Max(attributeEnd, node.Span.End);
+                        break;
+                    case AttributeArgumentSyntax argument:
+                        arguments.Add(argument);
+                        break;
+                }
+
+                continue;
+            }
+
+            var token = item.AsToken();
+
+            if (token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText.Length > MaxNameLength) return $"a name is longer than {MaxNameLength} characters";
+
+            // A node comes before its tokens, so every token short of where the last attribute list ends is that list's.
+            if (token.SpanStart < attributeEnd && ++attributeTokens > MaxAttributeTokens) return $"its attributes run to more than {MaxAttributeTokens} tokens";
+        }
+
+        // A table type and the declarations around it hold its members rather than add to them, so a table of
+        // MaxMembers members is within the limit wherever it is declared; anything else declared counts.
+        var holders = new HashSet<SyntaxNode>();
+
+        foreach (var type in types)
+        {
+            if (model.GetDeclaredSymbol(type, cancellationToken) is not { } symbol) continue;
+
+            if (symbol.ToDisplayString().Length > MaxNameLength) return $"a type's full name is longer than {MaxNameLength} characters";
+
+            if (symbol.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == TableAttribute)) holders.UnionWith(type.AncestorsAndSelf().OfType<MemberDeclarationSyntax>());
+        }
+
+        if (members - holders.Count > MaxMembers) return $"it declares more than {MaxMembers} members";
+
+        foreach (var argument in arguments)
+        {
+            if (model.GetConstantValue(argument.Expression, cancellationToken) is { HasValue: true, Value: string { Length: > MaxNameLength } }) return $"an attribute argument is longer than {MaxNameLength} characters";
+        }
+
+        return null;
+    }
+
     private static BlazeDbInspectedTableDto[] FindTables(Compilation compilation, SyntaxTree userTree, GeneratedSourceResult[] generated)
     {
         var model = compilation.GetSemanticModel(userTree);
@@ -182,9 +297,12 @@ public static class BlazeDbTableInspector
     /// <summary>The table the generated partial of <paramref name="type"/> describes, read off its syntax.</summary>
     private static BlazeDbInspectedTableDto Describe(INamedTypeSymbol type, Compilation compilation, SyntaxTree generatedTree)
     {
-        var generated = generatedTree.GetRoot();
-        var tableField = generated.DescendantNodes().OfType<VariableDeclaratorSyntax>().FirstOrDefault(v => v.Identifier.ValueText == "Table");
-        var tableArguments = (tableField?.Initializer?.Value as BaseObjectCreationExpressionSyntax)?.ArgumentList?.Arguments;
+        // The descriptor and the index definitions are fields of a nested class the generator emits; the type's
+        // Table and its Indexes class only expose them as properties. Following Table to the field it returns finds
+        // that class without naming anything the generator keeps to itself.
+        var descriptor = DescriptorField(type, compilation, generatedTree);
+        var holder = descriptor?.FirstAncestorOrSelf<ClassDeclarationSyntax>();
+        var tableArguments = (descriptor?.Initializer?.Value as BaseObjectCreationExpressionSyntax)?.ArgumentList?.Arguments;
 
         var tableName = tableArguments is { Count: > 0 } ? (tableArguments.Value[0].Expression as LiteralExpressionSyntax)?.Token.ValueText : null;
         var keyName = tableArguments?.FirstOrDefault(argument => argument.NameColon?.Name.Identifier.ValueText == "keyMember")?.Expression is LiteralExpressionSyntax keyLiteral
@@ -194,7 +312,7 @@ public static class BlazeDbTableInspector
         var keyProperty = keyName is null ? null : type.GetMembers(keyName).OfType<IPropertySymbol>().FirstOrDefault();
 
         var fields = ReadFields(type, compilation, generatedTree);
-        var indexes = ReadIndexes(type, generated);
+        var indexes = ReadIndexes(type, holder);
 
         string[] members =
         [
@@ -213,6 +331,23 @@ public static class BlazeDbTableInspector
             Indexes = indexes,
             GeneratedMembers = members
         };
+    }
+
+    /// <summary>
+    /// The field the generated <c>Table</c> property of <paramref name="type"/> returns, as the compiler binds it -
+    /// not the <c>Table</c> index an <c>Indexes</c> class may declare.
+    /// </summary>
+    private static VariableDeclaratorSyntax? DescriptorField(INamedTypeSymbol type, Compilation compilation, SyntaxTree generatedTree)
+    {
+        if (compilation.ContainsSyntaxTree(generatedTree) is false) return null;
+
+        var table = generatedTree.GetRoot().DescendantNodes().OfType<PropertyDeclarationSyntax>()
+            .FirstOrDefault(property => property.Identifier.ValueText == "Table" && property.Parent is TypeDeclarationSyntax parent && parent.Identifier.ValueText == type.Name);
+        if (table?.ExpressionBody is null) return null;
+
+        var field = compilation.GetSemanticModel(generatedTree).GetSymbolInfo(table.ExpressionBody.Expression).Symbol as IFieldSymbol;
+
+        return field?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() as VariableDeclaratorSyntax;
     }
 
     /// <summary>
@@ -299,18 +434,18 @@ public static class BlazeDbTableInspector
     }
 
     /// <summary>
-    /// The indexes of the generated <c>Indexes</c> class. Each member is declared as
+    /// The indexes the generated <c>Indexes</c> class exposes, read off the holder's fields behind it. Each is declared as
     /// <c>BlazeDbHashIndexDefinition&lt;TRow, TKey&gt;</c> or <c>BlazeDbOrderedIndexDefinition&lt;TRow, TKey&gt;</c> and
-    /// constructed as <c>new("Name", selector, comparer, unique, new string[] { members })</c>.
+    /// constructed as <c>new("Name", selector, comparer, unique, new string[] { members })</c>; the field's own name
+    /// carries a prefix, so the index's name is the first argument.
     /// </summary>
-    private static BlazeDbInspectedIndexDto[] ReadIndexes(INamedTypeSymbol type, SyntaxNode generated)
+    private static BlazeDbInspectedIndexDto[] ReadIndexes(INamedTypeSymbol type, ClassDeclarationSyntax? holder)
     {
-        var indexesClass = generated.DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault(c => c.Identifier.ValueText == "Indexes");
-        if (indexesClass is null) return [];
+        if (holder is null) return [];
 
         var indexes = new List<BlazeDbInspectedIndexDto>();
 
-        foreach (var field in indexesClass.Members.OfType<FieldDeclarationSyntax>())
+        foreach (var field in holder.Members.OfType<FieldDeclarationSyntax>())
         {
             if (field.Declaration.Type is not QualifiedNameSyntax { Right: GenericNameSyntax definition } || definition.TypeArgumentList.Arguments.Count != 2) continue;
 
@@ -325,7 +460,7 @@ public static class BlazeDbTableInspector
             foreach (var variable in field.Declaration.Variables)
             {
                 var arguments = (variable.Initializer?.Value as BaseObjectCreationExpressionSyntax)?.ArgumentList?.Arguments;
-                if (arguments is not { Count: >= 5 } args) continue;
+                if (arguments is not { Count: >= 5 } args || args[0].Expression is not LiteralExpressionSyntax name) continue;
 
                 var unique = args[3].Expression.IsKind(SyntaxKind.TrueLiteralExpression);
                 var members = args[4].Expression.DescendantNodes().OfType<LiteralExpressionSyntax>()
@@ -335,12 +470,13 @@ public static class BlazeDbTableInspector
 
                 indexes.Add(new BlazeDbInspectedIndexDto
                 {
-                    Name = variable.Identifier.ValueText,
+                    Name = name.Token.ValueText,
                     Kind = kind,
                     Unique = unique,
                     Members = members,
                     KeyType = KeyTypeOf(type, members, definition.TypeArgumentList.Arguments[1]),
-                    Reference = $"{type.Name}.Indexes.{variable.Identifier.ValueText}"
+                    // An index named after a keyword is a member the generator escapes: Indexes.@event.
+                    Reference = $"{type.Name}.Indexes.{(SyntaxFacts.GetKeywordKind(name.Token.ValueText) is SyntaxKind.None ? "" : "@")}{name.Token.ValueText}"
                 });
             }
         }

@@ -11,6 +11,17 @@ namespace Bit.BlazorUI;
 /// (Up/Down arrows, PageUp/PageDown, Home/End), mouse wheel interaction, non-Latin digit normalization and full
 /// form validation integration.
 /// </summary>
+/// <remarks>
+/// The words the field says by itself - the names of its increment, decrement and clear buttons, its busy
+/// announcement and the "Invalid input" an <see cref="ErrorMessageTemplate"/> is announced as - come from
+/// <see cref="BitStrings.Current"/> while <see cref="IncrementAriaLabel"/>, <see cref="DecrementAriaLabel"/>,
+/// <see cref="ClearButtonAriaLabel"/>, <see cref="LoadingAriaLabel"/> or <see cref="ErrorMessageAriaLabel"/> is unset
+/// or blank, so an app translates them for every component at once by setting a <see cref="BitStrings"/> of its own.
+/// One field can still say something else through those parameters, set on it or on a
+/// <see cref="BitNumberFieldParams"/> cascaded to it (by a <see cref="BitParams"/>, for instance); cascaded params
+/// only reach the number fields rendered inside the component that cascades them, and only for what a field does
+/// not set in its own markup. <see cref="ParsingErrorMessage"/> has an English default of its own.
+/// </remarks>
 public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue> : BitTextInputBase<TValue>
 {
     private int? _precision;
@@ -29,10 +40,13 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private TValue _pageStep = default!;
     private bool _hasPageStep;
     private string? _registeredPreventKeys;
+    private bool? _registeredSelectOnFocus;
+    private bool _plainTextSwappedInBrowser;
     private string _inputMode;
     private readonly string _labelId;
     private readonly string _inputId;
     private readonly string _errorId;
+    private readonly string _errorLabelId;
     private readonly string _prefixId;
     private readonly string _ariaDescriptionId;
     private readonly string _suffixId;
@@ -43,13 +57,15 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private ElementReference _buttonIncrement;
     private ElementReference _buttonDecrement;
     private bool _announceValue;
-    private bool _isSpinButtonPressed;
+    private int _liveTextKey;
+    private bool _wasRejected;
+    private TValue? _rejectedValue;
     private bool _isSpinButtonClick;
     private bool _isSelfValueChangePending;
     private string? _uncommittedImmediateText;
     private int _selfValueChangeVersion;
     private Task _pendingKeyDown = Task.CompletedTask;
-    private CancellationTokenSource _continuousChangeValueCts = new();
+    private readonly BitSpinPress _spinPress = new();
 
 
 
@@ -79,6 +95,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _inputId = $"BitNumberField-{UniqueId}-input";
         _labelId = $"BitNumberField-{UniqueId}-label";
         _errorId = $"BitNumberField-{UniqueId}-error";
+        _errorLabelId = $"BitNumberField-{UniqueId}-error-label";
         _ariaDescriptionId = $"BitNumberField-{UniqueId}-aria-description";
         _prefixId = $"BitNumberField-{UniqueId}-prefix";
         _suffixId = $"BitNumberField-{UniqueId}-suffix";
@@ -171,6 +188,42 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter, ResetClassBuilder] public BitNumberFieldClassStyles? Classes { get; set; }
 
     /// <summary>
+    /// Accessible label text for the clear button (for screen reader users), useful for localization.
+    /// Unset or blank, the button is named <see cref="BitStrings.ClearValue"/> ("Clear value" by default), whatever a
+    /// <see cref="ClearButtonTemplate"/> shows in it.
+    /// </summary>
+    [Parameter] public string? ClearButtonAriaLabel { get; set; }
+
+    /// <summary>
+    /// Gets or sets the icon to display on the clear button using custom CSS classes for external icon libraries.
+    /// Takes precedence over <see cref="ClearButtonIconName"/> when both are set.
+    /// </summary>
+    /// <remarks>
+    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
+    /// For built-in Fluent UI icons, use <see cref="ClearButtonIconName"/> instead.
+    /// </remarks>
+    /// <example>
+    /// Bootstrap: ClearButtonIcon="BitIconInfo.Bi("x-circle-fill")"
+    /// FontAwesome: ClearButtonIcon="BitIconInfo.Fa("solid xmark")"
+    /// Custom CSS: ClearButtonIcon="BitIconInfo.Css("my-icon-class")"
+    /// </example>
+    [Parameter] public BitIconInfo? ClearButtonIcon { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the icon for the clear button from the built-in Fluent UI icons.
+    /// For external icon libraries, use <see cref="ClearButtonIcon"/> instead. Unset, the button shows Cancel.
+    /// </summary>
+    [Parameter] public string? ClearButtonIconName { get; set; }
+
+    /// <summary>
+    /// A custom template rendered inside the clear button in place of its icon. The button itself - its
+    /// accessible name, its click and Escape handling - stays the same, so only what it looks like changes.
+    /// That name is <see cref="ClearButtonAriaLabel"/>, not the template: a template showing words (a visible
+    /// "Reset") needs ClearButtonAriaLabel to contain them, or a voice-control user saying what they see finds no button.
+    /// </summary>
+    [Parameter] public RenderFragment? ClearButtonTemplate { get; set; }
+
+    /// <summary>
     /// The delay in milliseconds before the value starts changing continuously while an
     /// increment/decrement button is held down.
     /// </summary>
@@ -194,7 +247,8 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public CultureInfo? Culture { get; set; }
 
     /// <summary>
-    /// Accessible label text for the decrement button (for screen reader users).
+    /// Accessible label text for the decrement button (for screen reader users), useful for localization.
+    /// Unset or blank, the button is named <see cref="BitStrings.DecreaseValue"/> ("Decrease value" by default).
     /// </summary>
     [Parameter] public string? DecrementAriaLabel { get; set; }
 
@@ -215,7 +269,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     /// <summary>
     /// Gets or sets the name of the icon for the decrement button from the built-in Fluent UI icons.
-    /// For external icon libraries, use <see cref="DecrementIcon"/> instead.
+    /// For external icon libraries, use <see cref="DecrementIcon"/> instead. Unset, the button shows ChevronDownSmall.
     /// </summary>
     [Parameter] public string? DecrementIconName { get; set; }
 
@@ -263,14 +317,32 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// through a polite live region the moment it appears. It is the way to report what a validator outside
     /// of an <see cref="Microsoft.AspNetCore.Components.Forms.EditContext"/> found - a server-side check, a
     /// business rule - without having to build a form around the field. A failing EditContext validation
-    /// already marks the field on its own, so the two never have to be combined.
+    /// already marks the field on its own, so the two never have to be combined, and its messages are shown in
+    /// this same place by <see cref="ShowValidationMessage"/> - giving way to this message while it is set.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public string? ErrorMessage { get; set; }
 
     /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the field the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for
+    /// the forced state, whose reason is usually explained (and announced) elsewhere - and the input references
+    /// it through its aria-describedby attribute, so the same reason is read out on every later focus too.
+    /// A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a
+    /// template switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// A custom template rendered in place of the <see cref="ErrorMessage"/>, marking the field invalid and
-    /// referenced by the input through its aria-describedby attribute just the same.
+    /// referenced by the input through its aria-describedby attribute just the same. It replaces the message
+    /// for a screen reader as well: a template is free to render anything at all, so the live region announces
+    /// <see cref="ErrorMessageAriaLabel"/> for it, or a bare "Invalid input" when that is not set.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public RenderFragment? ErrorMessageTemplate { get; set; }
@@ -291,11 +363,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     public bool HideInput { get; set; }
 
     /// <summary>
-    /// The aria label of the icon for the benefit of screen readers.
-    /// </summary>
-    [Parameter] public string? IconAriaLabel { get; set; }
-
-    /// <summary>
     /// Gets or sets the icon to display alongside the number field using custom CSS classes for external icon libraries.
     /// Takes precedence over <see cref="IconName"/> when both are set.
     /// </summary>
@@ -311,13 +378,19 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public BitIconInfo? Icon { get; set; }
 
     /// <summary>
+    /// The aria label of the icon for the benefit of screen readers.
+    /// </summary>
+    [Parameter] public string? IconAriaLabel { get; set; }
+
+    /// <summary>
     /// Gets or sets the name of the icon to display alongside the number field from the built-in Fluent UI icons.
     /// For external icon libraries, use <see cref="Icon"/> instead.
     /// </summary>
     [Parameter] public string? IconName { get; set; }
 
     /// <summary>
-    /// Accessible label text for the increment button (for screen reader users).
+    /// Accessible label text for the increment button (for screen reader users), useful for localization.
+    /// Unset or blank, the button is named <see cref="BitStrings.IncreaseValue"/> ("Increase value" by default).
     /// </summary>
     [Parameter] public string? IncrementAriaLabel { get; set; }
 
@@ -338,7 +411,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     /// <summary>
     /// Gets or sets the name of the icon for the increment button from the built-in Fluent UI icons.
-    /// For external icon libraries, use <see cref="IncrementIcon"/> instead.
+    /// For external icon libraries, use <see cref="IncrementIcon"/> instead. Unset, the button shows ChevronDownSmall turned upside down.
     /// </summary>
     [Parameter] public string? IncrementIconName { get; set; }
 
@@ -358,9 +431,17 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     public BitInputMode? InputMode { get; set; }
 
     /// <summary>
+    /// Makes only the text input part read-only, preventing typing, while the value can still be
+    /// changed using the increment/decrement buttons, the arrow keys and the mouse wheel
+    /// (unlike ReadOnly, which blocks all of them).
+    /// </summary>
+    [Parameter] public bool InputReadOnly { get; set; }
+
+    /// <summary>
     /// Marks the field as invalid without a message of its own, for a rejection that is already explained
     /// elsewhere (a summary at the top of the form, a message beside a group of fields). It paints the field
-    /// and renders aria-invalid exactly as a failing validation does.
+    /// and renders aria-invalid exactly as a failing validation does, and says nothing more to a screen reader
+    /// unless <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool Invalid { get; set; }
@@ -372,11 +453,10 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public bool InvertMouseWheel { get; set; }
 
     /// <summary>
-    /// Makes only the text input part read-only, preventing typing, while the value can still be
-    /// changed using the increment/decrement buttons, the arrow keys and the mouse wheel
-    /// (unlike ReadOnly, which blocks all of them).
+    /// Descriptive label for the number field, rendered next to it (per LabelPlacement) and read by screen readers.
     /// </summary>
-    [Parameter] public bool IsInputReadOnly { get; set; }
+    [Parameter, ResetClassBuilder]
+    public string? Label { get; set; }
 
     /// <summary>
     /// The position of the label in regards to the field (Top by default).
@@ -387,12 +467,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitPlacement? LabelPlacement { get; set; }
-
-    /// <summary>
-    /// Descriptive label for the number field, rendered next to it (per LabelPlacement) and read by screen readers.
-    /// </summary>
-    [Parameter, ResetClassBuilder]
-    public string? Label { get; set; }
 
     /// <summary>
     /// Shows the custom Label for number field. If you don't call default label, ensure that you give your custom label an id and that you set the input's aria-labelledby prop to that id.
@@ -407,9 +481,10 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public bool Loading { get; set; }
 
     /// <summary>
-    /// What a screen reader announces while <see cref="Loading"/> is on, in place of the default "Loading".
-    /// It is announced whichever indicator is drawn, so a <see cref="LoadingTemplate"/> drawing a bare
-    /// spinner of its own still tells an assistive technology that something is running.
+    /// What a screen reader announces while <see cref="Loading"/> is on, useful for localization.
+    /// Unset or blank, it is <see cref="BitStrings.Loading"/> ("Loading" by default). It is announced whichever indicator is drawn, and along with
+    /// any error message shown at the time, so a <see cref="LoadingTemplate"/> drawing a bare spinner of its own,
+    /// or a rejected value being checked again, still tells an assistive technology that something is running.
     /// </summary>
     [Parameter] public string? LoadingAriaLabel { get; set; }
 
@@ -419,20 +494,20 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public RenderFragment? LoadingTemplate { get; set; }
 
     /// <summary>
-    /// The minimum value of the number field. Values below it get clamped to it, both when typed and when spinning.
-    /// It is a string to support any numeric type of the field; an unparsable value falls back to the type's MinValue.
-    /// </summary>
-    [Parameter]
-    [CallOnSet(nameof(OnSetMin))]
-    public string? Min { get; set; }
-
-    /// <summary>
     /// The maximum value of the number field. Values above it get clamped to it, both when typed and when spinning.
     /// It is a string to support any numeric type of the field; an unparsable value falls back to the type's MaxValue.
     /// </summary>
     [Parameter]
     [CallOnSet(nameof(OnSetMax))]
     public string? Max { get; set; }
+
+    /// <summary>
+    /// The minimum value of the number field. Values below it get clamped to it, both when typed and when spinning.
+    /// It is a string to support any numeric type of the field; an unparsable value falls back to the type's MinValue.
+    /// </summary>
+    [Parameter]
+    [CallOnSet(nameof(OnSetMin))]
+    public string? Min { get; set; }
 
     /// <summary>
     /// Determines how the increment/decrement buttons render: Compact (stacked at the end of the input),
@@ -465,11 +540,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public bool NoMouseWheel { get; set; }
 
     /// <summary>
-    /// Disables the automatic select-all of the input's text when the field receives focus.
-    /// </summary>
-    [Parameter] public bool NoSelectOnFocus { get; set; }
-
-    /// <summary>
     /// Normalizes non-Latin (e.g. Persian "۱۲۳" or Arabic "١٢٣") decimal digits to their Latin (0-9) equivalents before parsing.
     /// This is culture-agnostic and works for any Unicode decimal digit system, including digits in the supplementary planes
     /// (surrogate pairs). The Arabic decimal separator (U+066B) is mapped to '.', and the Arabic thousands separator (U+066C) is stripped.
@@ -477,6 +547,11 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// non-Latin constraints (e.g. <c>Min="۱۰"</c>) are parsed consistently with user input.
     /// </summary>
     [Parameter] public bool NormalizeDigits { get; set; }
+
+    /// <summary>
+    /// Disables the automatic select-all of the input's text when the field receives focus.
+    /// </summary>
+    [Parameter] public bool NoSelectOnFocus { get; set; }
 
     /// <summary>
     /// The format of the number in the number field, using the standard or custom .NET numeric format strings
@@ -604,38 +679,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public RenderFragment? PrefixTemplate { get; set; }
 
     /// <summary>
-    /// Gets or sets the icon to display on the clear button using custom CSS classes for external icon libraries.
-    /// Takes precedence over <see cref="ClearButtonIconName"/> when both are set.
-    /// </summary>
-    /// <remarks>
-    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
-    /// For built-in Fluent UI icons, use <see cref="ClearButtonIconName"/> instead.
-    /// </remarks>
-    /// <example>
-    /// Bootstrap: ClearButtonIcon="BitIconInfo.Bi("x-circle-fill")"
-    /// FontAwesome: ClearButtonIcon="BitIconInfo.Fa("solid xmark")"
-    /// Custom CSS: ClearButtonIcon="BitIconInfo.Css("my-icon-class")"
-    /// </example>
-    [Parameter] public BitIconInfo? ClearButtonIcon { get; set; }
-
-    /// <summary>
-    /// Gets or sets the name of the icon for the clear button from the built-in Fluent UI icons.
-    /// For external icon libraries, use <see cref="ClearButtonIcon"/> instead.
-    /// </summary>
-    [Parameter] public string? ClearButtonIconName { get; set; }
-
-    /// <summary>
-    /// A custom template rendered inside the clear button in place of its icon. The button itself - its
-    /// accessible name, its click and Escape handling - stays the same, so only what it looks like changes.
-    /// </summary>
-    [Parameter] public RenderFragment? ClearButtonTemplate { get; set; }
-
-    /// <summary>
-    /// Accessible label text for the clear button (for screen reader users), useful for localization.
-    /// </summary>
-    [Parameter] public string? ClearButtonAriaLabel { get; set; }
-
-    /// <summary>
     /// Whether to show the clear button whenever the field is showing something,
     /// resetting the value to null with a single click (most useful with nullable value types).
     /// "Showing something" covers a string the user typed that failed to parse as well as a real value,
@@ -645,6 +688,24 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// the keyboard equivalent of clicking it.
     /// </summary>
     [Parameter] public bool ShowClearButton { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations,
+    /// the <see cref="ParsingErrorMessage"/> of a text that is not a number, or those of any other validator of the
+    /// form - under the number field, where <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no
+    /// <c>ValidationMessage</c> component beside the field. The input (the group of the buttons, with
+    /// <see cref="HideInput"/>) references them through its aria-describedby attribute, so they are read out
+    /// whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the field: a submit
+    /// validates every field of the form at once, and a message from each of them read out in a row would bury the
+    /// form under its own errors - the field that takes the focus says what is wrong with it. A field that validates
+    /// nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Sets the preset size (Small, Medium, Large) of the number field: the height of the control, its type
@@ -792,8 +853,8 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
         // The description and the error message are further children of the root flex box, which the row
         // label layouts have to wrap onto a line of their own; the class is what scopes that to the fields
-        // that need it.
-        ClassBuilder.Register(() => HasDescription || HasErrorMessage ? "bit-nfl-hds" : string.Empty);
+        // that need it. The messages of the EditContext take the error line as well (ShowValidationMessage).
+        ClassBuilder.Register(() => HasDescription || HasErrorLine ? "bit-nfl-hds" : string.Empty);
 
         // Size, Accent, Background and Border publish nothing while they are unset, which is what lets the stylesheet
         // tell a default from a choice: the public --bit-NumberField-* variables restyle the default and never an
@@ -886,6 +947,22 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             OnSetPrecision();
         }
 
+        // A value the field is still rejecting is a rejection of its own, but one that reads exactly as the
+        // last one did ("Invalid input" again, or the same reason), and a live region whose text did not change
+        // is a live region nothing is read out of. So the region is keyed afresh, which makes it announce its
+        // text again. It is only done once the parent has had its say on the new value, as it is the parent
+        // that decides whether the value is rejected - doing it as the value changes would announce a
+        // rejection the parent is just about to take back.
+        var isRejected = ErrorLiveText is not null;
+
+        if (isRejected && _wasRejected && EqualityComparer<TValue>.Default.Equals(Value, _rejectedValue) is false)
+        {
+            _liveTextKey++;
+        }
+
+        _wasRejected = isRejected;
+        _rejectedValue = Value;
+
         base.OnParametersSet();
     }
 
@@ -898,6 +975,34 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _isSelfValueChangePending = false;
 
         await RegisterPreventKeys();
+
+        await RegisterSelectOnFocus();
+    }
+
+    /// <summary>
+    /// Selects the text of the input as it takes the focus, unless <see cref="NoSelectOnFocus"/> is set. The selection
+    /// is made by the browser at the focus event itself: one sent from here in answer to the focus would arrive a round
+    /// trip later, when the first keys typed are already in the input (selected, and replaced by the next key) or the
+    /// user has moved on - and select() focuses the input again in Chromium and WebKit. A <see cref="NumberFormat"/>'s
+    /// plain number is swapped in by the same listener, for the same reason (see <see cref="GetInputValueAsString"/>).
+    /// The listener is registered once per input, and again only when NoSelectOnFocus or HideInput (which swaps the
+    /// input) changes.
+    /// </summary>
+    private async Task RegisterSelectOnFocus()
+    {
+        if (IsDisposed) return;
+
+        var active = NoSelectOnFocus is false && HideInput is false;
+
+        // A field that never selects on focus never asks for the listener at all.
+        if (_registeredSelectOnFocus == active || (_registeredSelectOnFocus is null && active is false)) return;
+
+        try
+        {
+            await _js.BitUtilsRegisterSelectOnFocus(InputElement, active);
+            _registeredSelectOnFocus = active;
+        }
+        catch { } // JS is unavailable (e.g. a disconnected circuit); the field only goes without the select-all.
     }
 
     /// <summary>
@@ -1217,6 +1322,17 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     }
 
     /// <summary>
+    /// The text the value attribute of the input carries, which is what it shows (<see cref="GetDisplayValueAsString"/>)
+    /// but for the time a <see cref="NumberFormat"/>'s plain number was swapped in by the browser as the focus came in
+    /// (<see cref="GetPlainText"/>, data-bit-focus-value): until something is typed or the value changes, the attribute
+    /// keeps the formatted text it carried before the focus. Blazor writes an attribute into the element only when it
+    /// differs from the one rendered before, so the render the focus causes - a round trip later, when the first keys
+    /// typed are already in the input - writes nothing over them; swapped in by that render, the plain number would
+    /// replace what was typed. The browser puts the formatted text back as the focus leaves untouched.
+    /// </summary>
+    private string? GetInputValueAsString() => _plainTextSwappedInBrowser ? CurrentValueAsString : GetDisplayValueAsString();
+
+    /// <summary>
     /// The text of the committed value, which is what the input shows whenever nothing typed is
     /// waiting on its commit (see <see cref="GetDisplayValueAsString"/>).
     /// </summary>
@@ -1233,17 +1349,26 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
         // A NumberFormat is a presentation concern: "$1,234" or "001363" is how the value should read,
         // not what the user should have to edit around. While the field is focused the plain number is
-        // shown instead, and the formatted rendering comes back on the way out. This is skipped when
-        // NoSelectOnFocus is set: without the select-all, swapping the text on focus would move the
-        // caret the user just placed, and keeping the text stable then matters more.
-        if (_hasFocus is false || NumberFormat is null || NoSelectOnFocus) return current;
+        // shown instead, and the formatted rendering comes back on the way out.
+        if (_hasFocus is false) return current;
 
-        // Only the formatted rendering is swapped out. A string the user typed that failed to parse is
-        // still sitting in the input (CurrentValueAsString returns it verbatim) and must stay there for
-        // them to correct.
-        if (string.Equals(current, FormatValueAsString(CurrentValue), StringComparison.Ordinal) is false) return current;
+        return GetPlainText() ?? current;
+    }
 
-        return CurrentValue is null ? null : BindConverter.FormatValue(CurrentValue, ValueCulture)?.ToString();
+    /// <summary>
+    /// The plain number a field with a <see cref="NumberFormat"/> shows in place of its formatted text while it is
+    /// focused, or null where nothing is swapped: without a NumberFormat, with <see cref="NoSelectOnFocus"/> (without
+    /// the select-all, swapping the text on focus would move the caret the user just placed, and keeping the text
+    /// stable then matters more), on an empty field, and on a string the user typed that failed to parse, which is
+    /// still sitting in the input (CurrentValueAsString returns it verbatim) and must stay there for them to correct.
+    /// </summary>
+    private string? GetPlainText()
+    {
+        if (NumberFormat is null || NoSelectOnFocus || CurrentValue is null) return null;
+
+        if (string.Equals(CurrentValueAsString, FormatValueAsString(CurrentValue), StringComparison.Ordinal) is false) return null;
+
+        return BindConverter.FormatValue(CurrentValue, ValueCulture)?.ToString();
     }
 
     /// <summary>
@@ -1317,9 +1442,31 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     private bool HasErrorMessage => ErrorMessage.HasValue() || ErrorMessageTemplate is not null;
 
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the field is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
     // A message saying what is wrong with the value is a rejection of it, so it marks the field the same way
     // the forced state does instead of drawing a red line under a field that still looks accepted.
     protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain
+    // message (see the markup) and is free to render anything at all, or the forced state without a message.
+    // A whitespace label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own
+    // text, while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than
+    // left in silence. The forced state is the one rejection only announced with a label of its own, its reason
+    // being explained - and announced - elsewhere.
+    private string? ErrorLiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
 
     /// <summary>
     /// The ids the input points aria-describedby at, in reading order: what is wrong with the value first,
@@ -1334,7 +1481,12 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             var ids = string.Join(' ', new[]
             {
                 GetSplattedInputAttribute("aria-describedby"),
-                HasErrorMessage ? _errorId : null,
+                // A label stands in for the template on focus as well, which may well be a bare icon with no
+                // text to describe the field with at all. The forced state's label gives way to a message of the
+                // EditContext on screen, which is the text the reader can see.
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
+                    : HasErrorLine ? _errorId
+                    : null,
                 HasDescription ? _descriptionId : null,
                 AriaDescription.HasValue() ? _ariaDescriptionId : null,
                 // The unit or the currency sits beside the field rather than inside its value, so without
@@ -1359,18 +1511,30 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     // exposed to assistive technologies at all and nothing else would ever announce the spinning.
     // The same goes for a step taken while the input is not focused (a tap on a touch screen, a button an
     // assistive technology activated), until the input takes the focus back and announces the value itself.
-    // An ErrorMessageTemplate has no text on this side of the DOM to read out, so the region says that the
-    // value was rejected rather than staying silent and leaving the field sounding accepted.
-    private string? LiveText => HasErrorMessage ? (ErrorMessage.HasValue() ? ErrorMessage : "Invalid input")
-                              : Loading ? (LoadingAriaLabel ?? "Loading")
-                              : HideInput || _announceValue ? GetDisplayValueAsString()
-                              : null;
+    // A rejection or a busy state is said along with that value rather than in place of it: the region is the
+    // only thing announcing the value then, and a state that hid it would leave every step taken in silence.
+    // For the same reason the two states are said along with each other: a rejected value is often exactly the
+    // one being checked again, and a rejection that hid the busy state would leave that check unannounced.
+    private string? LiveText
+    {
+        get
+        {
+            var busy = Loading ? (LoadingAriaLabel.HasValue() ? LoadingAriaLabel : BitStrings.Current.Loading) : null;
+            var error = ErrorLiveText;
+            var state = error is not null && busy is not null ? $"{error}, {busy}" : error ?? busy;
+            var value = HideInput || _announceValue ? GetDisplayValueAsString() : null;
+
+            if (state.HasNoValue()) return value;
+
+            return value.HasValue() ? $"{value}, {state}" : state;
+        }
+    }
 
     private string? AriaBusy => Loading ? "true" : GetSplattedInputAttribute("aria-busy");
 
     // The spinbutton role replaces the native role of the input, and with it the readonly attribute's own
     // mapping into the accessibility tree, so the state is written out - the same reasoning that writes out
-    // aria-required. IsInputReadOnly is deliberately not included: it only stops the text being typed into,
+    // aria-required. InputReadOnly is deliberately not included: it only stops the text being typed into,
     // while the arrows and the buttons go on changing the value, so the widget is not read-only at all.
     private string? AriaReadOnly => ReadOnly ? "true" : GetSplattedInputAttribute("aria-readonly");
 
@@ -1427,6 +1591,11 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private async Task HandleOnStringValueSet(string? value)
     {
         var args = new ChangeEventArgs() { Value = value };
+
+        // The text typed is what the value attribute stands for from here (Blazor took it in as the attribute's
+        // value as the event came in), so the plain number the browser swapped in is no longer one to keep the
+        // formatted text in place of (see GetInputValueAsString).
+        _plainTextSwappedInBrowser = false;
 
         if (Immediate)
         {
@@ -1810,8 +1979,8 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _announceValue = false;
         ClassBuilder.Reset();
         StyleBuilder.Reset();
-        // The text selection is handled in HandleOnFocus; the focus event always accompanies
-        // focusin, so selecting here too would just issue a duplicate JS call.
+        // The text is selected by the browser as the focus comes in (see RegisterSelectOnFocus), and what
+        // that means for a NumberFormat is decided in HandleOnFocus, which always accompanies this.
         await OnFocusIn.InvokeAsync(e);
     }
 
@@ -1822,6 +1991,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _hasFocus = false;
 
         _uncommittedImmediateText = null;
+
+        // The browser put the formatted text back itself, if it was still untouched (see GetInputValueAsString).
+        _plainTextSwappedInBrowser = false;
 
         // The text kept visible only to keep the caret usable while typing (Immediate mode) has served
         // its purpose; leaving the field is the commit point where the canonical value must show.
@@ -1843,10 +2015,10 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         ClassBuilder.Reset();
         StyleBuilder.Reset();
 
-        if (NoSelectOnFocus is false)
-        {
-            await _js.BitUtilsSelectText(InputElement);
-        }
+        // The text was selected by the browser as the focus came in, and a NumberFormat's plain number swapped in
+        // there too (see RegisterSelectOnFocus), which the render this focus causes must not do again; without the
+        // listener (it is registered after the first render) that render is still what swaps it.
+        _plainTextSwappedInBrowser = _registeredSelectOnFocus is true && GetPlainText() is not null;
 
         await OnFocus.InvokeAsync(e);
     }
@@ -1857,10 +2029,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
         // The release is what ends the press, and it can arrive before this handler is done: everything
         // below awaits at least one interop round trip, and the pointerup event is dispatched in that
-        // gap. Recording the press here - and clearing it in HandleOnPointerUpOrOut - is what lets the
-        // continuous spin below see a release that has already happened. Without it a quick click
-        // cancels a token source that is then replaced by a fresh one, leaving a spin nothing can stop.
-        _isSpinButtonPressed = true;
+        // gap. Recording the press before anything is awaited is what lets the hold below see a release
+        // that has already happened.
+        _spinPress.Press();
 
         // Focus belongs on the input: it is the element carrying the spinbutton role and its value, so
         // keeping it focused is what lets a screen reader announce each change and lets the user carry
@@ -1906,39 +2077,13 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         if (IsDisposed) return;
 
         // A click short enough to be released while the awaits above were pending is over: the single
-        // step it asked for has been taken and there is nothing left to hold down.
-        if (_isSpinButtonPressed is false) return;
-
-        ResetCts();
-
-        // The press-and-hold spin is deliberately not awaited: it lives as long as the button is held,
-        // so awaiting it would leave the pointerdown event handler (and the render it drives) pending
-        // for the whole duration of the press. Its lifetime is owned by the cancellation token source
-        // instead, which HandleOnPointerUpOrOut and DisposeAsync cancel.
-        _ = ContinuousChangeValueAfterDelay(isIncrement, _continuousChangeValueCts);
-    }
-
-    /// <summary>
-    /// Waits out the <see cref="ContinuousSpinDelay"/> and then starts the continuous spin, unless the
-    /// button was released (or the component went away) in the meantime.
-    /// </summary>
-    private async Task ContinuousChangeValueAfterDelay(bool isIncrement, CancellationTokenSource cts)
-    {
-        try
-        {
-            await Task.Delay(Math.Max(1, ContinuousSpinDelay), cts.Token);
-
-            await InvokeAsync(() => ContinuousChangeValue(isIncrement, cts));
-        }
-        catch (OperationCanceledException) { } // the button was released before the continuous spin started
-        catch (ObjectDisposedException) { } // the component was disposed while the delay was pending
+        // step it asked for has been taken, and the hold does not start (see BitSpinPress).
+        _spinPress.Hold(ContinuousSpinDelay, token => InvokeAsync(() => ContinuousChangeValue(isIncrement, token)));
     }
 
     private void HandleOnPointerUpOrOut()
     {
-        _isSpinButtonPressed = false;
-
-        ResetCts();
+        _spinPress.Release();
     }
 
     private async Task HandleOnMouseWheel(WheelEventArgs e)
@@ -2002,9 +2147,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// loop rather than a self-recursive call so that a long press cannot pile up an ever growing
     /// chain of pending async continuations.
     /// </summary>
-    private async Task ContinuousChangeValue(bool isIncrement, CancellationTokenSource cts)
+    private async Task ContinuousChangeValue(bool isIncrement, CancellationToken token)
     {
-        while (cts.IsCancellationRequested is false && IsDisposed is false)
+        while (token.IsCancellationRequested is false && IsDisposed is false)
         {
             // A held button that has run the value into its bound has nothing left to do; stopping the
             // loop keeps it from spending the rest of the press re-raising OnIncrement/OnDecrement for
@@ -2015,7 +2160,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
             await ChangeValueAndInvokeEvents(isIncrement);
 
-            if (cts.IsCancellationRequested || IsDisposed) return;
+            if (token.IsCancellationRequested || IsDisposed) return;
 
             // A step that moved nothing will not move anything on the next pass either, so the press
             // has run out of room even though no explicit bound reports it. That happens whenever the
@@ -2028,7 +2173,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
             try
             {
-                await Task.Delay(Math.Max(1, ContinuousSpinInterval), cts.Token);
+                await Task.Delay(Math.Max(1, ContinuousSpinInterval), token);
             }
             catch (OperationCanceledException)
             {
@@ -2150,15 +2295,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         StateHasChanged();
 
         await NotifyBoundReached(previousValue);
-    }
-
-    private void ResetCts()
-    {
-        if (IsDisposed) return;
-
-        _continuousChangeValueCts?.Cancel();
-        _continuousChangeValueCts?.Dispose();
-        _continuousChangeValueCts = new();
     }
 
     /// <summary>
@@ -2627,6 +2763,10 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     private void HandleOnValueChanged(object? sender, EventArgs args)
     {
+        // A value changed while the plain number the browser swapped in is on screen (a step, a parent's new
+        // value) is rendered as the plain number it is shown as while focused (see GetInputValueAsString).
+        _plainTextSwappedInBrowser = false;
+
         if (_keepDisplayValueOnNextChange)
         {
             // This change is the one produced by the user input we intentionally preserved
@@ -2652,8 +2792,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
         OnValueChanged -= HandleOnValueChanged;
 
-        _continuousChangeValueCts?.Cancel();
-        _continuousChangeValueCts?.Dispose();
+        _spinPress.Dispose();
 
         await base.DisposeAsync(disposing);
     }

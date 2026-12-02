@@ -513,9 +513,18 @@
 <DemoExample Title="Validation" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12" PreventRenderForMcpClient>
     <div>
         BitDropdown is a regular form input: inside an <b>EditForm</b> it takes part in data annotations validation,
-        turns red and reports itself as invalid to assistive technologies when its field has an error, and renders a
+        turns red and reports itself as invalid to assistive technologies when its field has an error, and works with
         <b>ValidationMessage</b> like any other input. This example requires a value in the single select dropdown and
         keeps the number of selected items of the multi select one within a range.
+        <br /><br />
+        <b>ShowValidationMessage</b> shows the messages of the form under the dropdown instead, where <b>ErrorMessage</b>
+        goes - those of <b>Value</b> in a single select dropdown and of <b>Values</b> in a multi select one - so the form
+        below needs no <b>ValidationMessage</b> component. The dropdown is described by them through
+        <code>aria-describedby</code>, so they are read out when it takes the focus, and an <b>ErrorMessage</b> of the
+        app's own wins the place while it is set. They are not announced as they appear: a submit validates every field
+        at once, and a message from each of them read out in a row would bury the form under its own errors. A
+        <b>BitParams</b> holding a <b>BitDropdownParams</b> with <b>ShowValidationMessage</b> turns it on for every
+        dropdown inside it.
         <br /><br />
         For a rejection the app decided on its own - a server response, a rule spanning two fields -
         <b>ErrorMessage</b> shows the reason under the field, marks the dropdown invalid, ties the message to it with
@@ -532,9 +541,8 @@
                 <BitDropdown @bind-Value="validationModel.Category"
                              Label="Select 1 item"
                              Items="GetBasicItems()"
-                             Placeholder="Select an item" />
-
-                <ValidationMessage For="@(() => validationModel.Category)" />
+                             Placeholder="Select an item"
+                             ShowValidationMessage />
 
                 <br />
 
@@ -542,9 +550,8 @@
                              MultiSelect
                              Items="GetBasicItems()"
                              Placeholder="Select items"
-                             Label="Select min 1 and max 2 items" />
-
-                <ValidationMessage For="@(() => validationModel.Products)" />
+                             Label="Select min 1 and max 2 items"
+                             ShowValidationMessage />
 
                 <br />
 
@@ -1108,7 +1115,9 @@
             <li>
                 <b>Printable characters</b> - run a typeahead on a dropdown with no text field of its own: the
                 accumulated characters jump to the item starting with them, repeating one character cycles through
-                those items, and the buffer resets after a short pause. A <b>ShowSearchBox</b> or ComboBox dropdown
+                those items, and the buffer resets after a pause of a second. What is typed is matched by the rules of
+                the current culture: case is ignored, and so are the accents that culture treats as marks on a letter
+                ("e" finds "Éclair" in English). A <b>ShowSearchBox</b> or ComboBox dropdown
                 filters instead. The typeahead wraps even with <b>NoWrapNavigation</b>, since it looks for the item
                 that matches rather than for the one that comes next, and in virtualize mode it only sees the items
                 that are actually rendered.
@@ -1281,28 +1290,28 @@
 
 <DemoExample Title="Loading" RazorCode="@example23RazorCode" CsharpCode="@example23CsharpCode" Id="example23" PreventRenderForMcpClient>
     <div>
-        The <b>IsLoading</b> parameter reports that the items are still on their way: a spinner replaces the caret
+        The <b>Loading</b> parameter reports that the items are still on their way: a spinner replaces the caret
         down element and the callout shows a loading indicator in place of the item list, while the dropdown itself
         stays enabled so the user can still open it and see what is happening. The message is customized with the
         <b>LoadingText</b> parameter and the whole indicator with the <b>LoadingTemplate</b> parameter.
     </div>
     <br />
     <div class="example-content">
-        <BitDropdown Label="IsLoading"
-                     IsLoading
+        <BitDropdown Label="Loading"
+                     Loading
                      Items="GetBasicItems()"
                      DefaultValue="@string.Empty"
                      Placeholder="Select an item" />
         <br /><br />
         <BitDropdown Label="LoadingText"
-                     IsLoading
+                     Loading
                      Items="GetBasicItems()"
                      DefaultValue="@string.Empty"
                      Placeholder="Select an item"
                      LoadingText="Fetching the products..." />
         <br /><br />
         <BitDropdown Label="LoadingTemplate"
-                     IsLoading
+                     Loading
                      Items="GetBasicItems()"
                      DefaultValue="@string.Empty"
                      Placeholder="Select an item">
@@ -1316,10 +1325,10 @@
         <br /><br /><br /><br />
         <div><b>A real fetch</b>: the items get loaded when the button is clicked.</div>
         <br />
-        <BitButton OnClick="LoadDelayedItems" IsLoading="isLoadingItems">Load the items</BitButton>
+        <BitButton OnClick="LoadDelayedItems" Loading="isLoadingItems">Load the items</BitButton>
         <br /><br />
         <BitDropdown Label="Products"
-                     IsLoading="isLoadingItems"
+                     Loading="isLoadingItems"
                      Items="delayedItems"
                      DefaultValue="@string.Empty"
                      Placeholder="Select an item" />
@@ -1459,7 +1468,7 @@
                      EmptyText="Es gibt hier nichts"
                      TItem="BitDropdownItem<string>" TValue="string" />
         <br /><br />
-        <BitDropdown IsLoading
+        <BitDropdown Loading
                      Label="Wird geladen"
                      Items="emptyItems"
                      LoadingText="Wird geladen..."

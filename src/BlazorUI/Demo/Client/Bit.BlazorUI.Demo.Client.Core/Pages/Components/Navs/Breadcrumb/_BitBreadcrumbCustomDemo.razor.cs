@@ -75,6 +75,16 @@ public partial class _BitBreadcrumbCustomDemo
         new() { Name = "Custom 6", IsCurrent = true }
     ];
 
+    private readonly List<PageInfo> ResponsiveCustomBreadcrumbItems =
+    [
+        new() { Name = "Home", Address = "/components/breadcrumb" },
+        new() { Name = "Documents", Address = "/components/breadcrumb" },
+        new() { Name = "Projects", Address = "/components/breadcrumb" },
+        new() { Name = "2026", Address = "/components/breadcrumb" },
+        new() { Name = "Reports", Address = "/components/breadcrumb" },
+        new() { Name = "Q3", Address = "/components/breadcrumb", IsCurrent = true }
+    ];
+
     private readonly List<PageInfo> CustomBreadcrumbItemsWithCustomized =
     [
         new() { Name = "Custom 1" },
@@ -134,6 +144,16 @@ public partial class _BitBreadcrumbCustomDemo
             OverflowIndex = 1,
             SelectedItemAsText = true,
         }
+    ];
+
+    private readonly List<PageInfo> CustomBreadcrumbItemsWithCategories =
+    [
+        new() { Icon = BitIconName.Home, Label = "Home", Address = "/components/breadcrumb" },
+        new() { Name = "Products", Address = "/components/breadcrumb" },
+        new() { Name = "Electronics", Address = "/components/breadcrumb" },
+        new() { Name = "Computers", Address = "/components/breadcrumb" },
+        new() { Name = "Laptops", Address = "/components/breadcrumb" },
+        new() { Name = "Gaming laptops", Address = "/components/breadcrumb", IsCurrent = true }
     ];
 
     private BitBreadcrumbNameSelectors<PageInfo> nameSelectors = new()

@@ -18,11 +18,11 @@ public class BitModalTests : BunitTestContext
         DataRow(false),
         DataRow(true)
     ]
-    public void BitModalIsAlertTest(bool? isAlert)
+    public void BitModalAlertTest(bool? isAlert)
     {
         var com = RenderComponent<BitModal>(parameters =>
         {
-            parameters.Add(p => p.IsAlert, isAlert);
+            parameters.Add(p => p.Alert, isAlert);
             parameters.Add(p => p.IsOpen, true);
         });
 
@@ -762,7 +762,7 @@ public class BitModalTests : BunitTestContext
             {
                 AriaLabel = "Cascaded label",
                 FullWidth = true,
-                IsAlert = true,
+                Alert = true,
                 Modeless = true,
             });
             parameters.Add(p => p.IsOpen, true);
@@ -782,10 +782,10 @@ public class BitModalTests : BunitTestContext
     {
         var com = RenderComponent<BitModal>(parameters =>
         {
-            parameters.AddCascadingValue(new BitModalParameters { AriaLabel = "Cascaded label", IsAlert = false });
+            parameters.AddCascadingValue(new BitModalParameters { AriaLabel = "Cascaded label", Alert = false });
             parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AriaLabel, "Own label");
-            parameters.Add(p => p.IsAlert, true);
+            parameters.Add(p => p.Alert, true);
         });
 
         var content = com.Find(".bit-mdl-ctn");
@@ -1045,14 +1045,16 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.AutoToggleScroll, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.toggleOverflow"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Utils.toggleOverflow"][0].Arguments;
+        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0].Arguments;
 
         // The first argument is the key the hold is counted under; the scroller is the second.
         Assert.AreEqual(shell, arguments[1]);
-        // The two holds are never both taken: the Modal that toggles the overflow itself holds its scroller.
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        // The two holds are never both taken: the one taken is the Modal's own, which has always let the
+        // scroller shift by the width of its scrollbar rather than giving the room back as padding.
+        Assert.AreEqual(3, arguments.Count);
+        Assert.AreEqual(false, arguments[2]);
     }
 
     [TestMethod]
@@ -1180,7 +1182,7 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.AutoToggleScroll, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.toggleOverflow"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
 
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count);
     }

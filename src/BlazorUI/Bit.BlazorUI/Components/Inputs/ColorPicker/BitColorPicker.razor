@@ -2,7 +2,7 @@
 @inherits BitInputBase<string?>
 
 @{
-    var texts = _Texts;
+    var strings = _Strings;
     var disabled = _IsInputDisabled;
     var readOnly = _IsReadOnly;
     var eyeDropperIcon = BitIconInfo.From(EyeDropperIcon, EyeDropperIconName ?? "Eyedropper");
@@ -16,13 +16,16 @@
     var aaLarge = BitThemeColorContrast.MeetsWcagAaLargeText(contrast);
     @* The contrast readout describes the first widget the panel renders, so the verdict is read out with the
        control the user is standing on rather than waiting at the bottom of the panel to be found. Every part
-       above the text fields is optional, so which one that is has to be worked out rather than assumed. *@
-    var describes = ShowContrast ? _ContrastId : null;
+       above the text fields is optional, so which one that is has to be worked out rather than assumed.
+       The error line describes every widget that holds the value, the text fields included: each of them says
+       it is invalid, so each of them has to be able to say why. *@
+    var describes = GetDescribedBy(withContrast: true);
+    var errorDescribes = GetDescribedBy(withContrast: false);
     var sliders = ShowHueSlider || ShowAlphaSlider;
     var (rootLabel, rootLabelledBy) = GetRootName();
-    @* A failed validation is declared on the widgets that hold the value, the same ones aria-readonly goes on:
-       a group carries neither state. *@
-    var ariaInvalid = ValueInvalid is true ? "true" : null;
+    @* A rejected value - by the cascading EditContext, or by the app (Invalid, an error message) - is declared on
+       the widgets that hold the value, the same ones aria-readonly goes on: a group carries neither state. *@
+    var ariaInvalid = IsInvalid ? "true" : null;
 }
 
 @* The group role is the picker's own and is written after the splatted attributes on purpose. The disabled state is
@@ -72,10 +75,10 @@
              aria-valuemax="100"
              tabindex="@_TabIndex"
              style="@_SaturationPickerStyle"
-             aria-roledescription="@texts.SaturationAreaRoleDescription"
+             aria-roledescription="@strings.SaturationAreaRoleDescription"
              aria-valuenow="@_SaturationValueNow"
              aria-valuetext="@_SaturationValueText"
-             aria-label="@texts.SaturationAreaLabel"
+             aria-label="@strings.SaturationAreaLabel"
              aria-readonly="@(readOnly ? "true" : null)"
              aria-invalid="@ariaInvalid"
              aria-describedby="@describes"
@@ -103,19 +106,22 @@
                             <input @ref="_hueInputRef"
                                    @oninput="e => HandleOnHueInput(e, false)"
                                    @onchange="e => HandleOnHueInput(e, true)"
+                                   @onpointerdown="_onHueSliderPointerDown"
+                                   @onpointerup="ReleaseHueSlider"
+                                   @onpointercancel="ReleaseHueSlider"
                                    min="0"
                                    max="360"
                                    step="1"
                                    type="range"
-                                   aria-label="@texts.HueLabel"
-                                   value="@_HueValue"
+                                   aria-label="@strings.HueLabel"
+                                   value="@_HueSliderValue"
                                    tabindex="@_TabIndex"
                                    disabled="@disabled"
                                    aria-disabled="@(disabled ? "true" : null)"
                                    style="@Styles?.SliderInput"
                                    class="bit-clp-inp @Classes?.SliderInput"
                                    aria-valuetext="@_HueValueText"
-                                   aria-describedby="@(ShowSaturationArea ? null : describes)"
+                                   aria-describedby="@(ShowSaturationArea ? errorDescribes : describes)"
                                    aria-readonly="@(readOnly ? "true" : null)"
                                    aria-invalid="@ariaInvalid" />
                         </div>
@@ -131,19 +137,22 @@
                             <input @ref="_alphaSliderRef"
                                    @oninput="e => HandleOnAlphaInput(e, false)"
                                    @onchange="e => HandleOnAlphaInput(e, true)"
+                                   @onpointerdown="_onAlphaSliderPointerDown"
+                                   @onpointerup="ReleaseAlphaSlider"
+                                   @onpointercancel="ReleaseAlphaSlider"
                                    min="0"
                                    max="1"
                                    step="0.01"
                                    type="range"
-                                   aria-label="@texts.AlphaLabel"
-                                   value="@_AlphaValue"
+                                   aria-label="@strings.AlphaLabel"
+                                   value="@_AlphaSliderValue"
                                    tabindex="@_TabIndex"
                                    disabled="@disabled"
                                    aria-disabled="@(disabled ? "true" : null)"
                                    style="@Styles?.SliderInput"
                                    class="bit-clp-inp @Classes?.SliderInput"
                                    aria-valuetext="@_AlphaValueText"
-                                   aria-describedby="@(ShowSaturationArea || ShowHueSlider ? null : describes)"
+                                   aria-describedby="@(ShowSaturationArea || ShowHueSlider ? errorDescribes : describes)"
                                    aria-readonly="@(readOnly ? "true" : null)"
                                    aria-invalid="@ariaInvalid" />
                         </div>
@@ -160,8 +169,8 @@
                         tabindex="@(disabled ? "-1" : TabIndex)"
                         aria-disabled="@((disabled || readOnly) ? "true" : null)"
                         style="@Styles?.EyeDropper"
-                        title="@texts.EyeDropperLabel"
-                        aria-label="@texts.EyeDropperLabel"
+                        title="@strings.EyeDropperLabel"
+                        aria-label="@strings.EyeDropperLabel"
                         class="bit-clp-eyd @Classes?.EyeDropper">
                     <i aria-hidden="true"
                        style="@Styles?.EyeDropperIcon"
@@ -200,11 +209,12 @@
                            aria-disabled="@(disabled ? "true" : null)"
                            readonly="@readOnly"
                            aria-invalid="@ariaInvalid"
+                           aria-describedby="@errorDescribes"
                            tabindex="@(disabled ? "-1" : TabIndex)"
                            id="@($"{_Id}-hex")"
                            style="@Styles?.FieldInput"
                            class="bit-clp-fin @Classes?.FieldInput" />
-                    <label for="@($"{_Id}-hex")" style="@Styles?.FieldLabel" class="bit-clp-flb @Classes?.FieldLabel">@texts.HexFieldLabel</label>
+                    <label for="@($"{_Id}-hex")" style="@Styles?.FieldLabel" class="bit-clp-flb @Classes?.FieldLabel">@strings.HexFieldLabel</label>
                 </div>
             }
 
@@ -227,6 +237,7 @@
                            aria-disabled="@(disabled ? "true" : null)"
                            readonly="@readOnly"
                            aria-invalid="@ariaInvalid"
+                           aria-describedby="@errorDescribes"
                            tabindex="@(disabled ? "-1" : TabIndex)"
                            id="@($"{_Id}-{name}")"
                            style="@Styles?.FieldInput"
@@ -244,18 +255,19 @@
                            max="100"
                            step="1"
                            type="number"
-                           title="@texts.AlphaLabel"
+                           title="@strings.AlphaLabel"
                            autocomplete="off"
                            disabled="@disabled"
                            aria-disabled="@(disabled ? "true" : null)"
                            readonly="@readOnly"
                            aria-invalid="@ariaInvalid"
+                           aria-describedby="@errorDescribes"
                            value="@_AlphaPercentValue"
                            tabindex="@(disabled ? "-1" : TabIndex)"
                            id="@($"{_Id}-alpha")"
                            style="@Styles?.FieldInput"
                            class="bit-clp-fin @Classes?.FieldInput" />
-                    <label for="@($"{_Id}-alpha")" title="@texts.AlphaLabel" style="@Styles?.FieldLabel" class="bit-clp-flb @Classes?.FieldLabel">@texts.AlphaFieldLabel</label>
+                    <label for="@($"{_Id}-alpha")" title="@strings.AlphaLabel" style="@Styles?.FieldLabel" class="bit-clp-flb @Classes?.FieldLabel">@strings.AlphaFieldLabel</label>
                 </div>
             }
 
@@ -271,8 +283,8 @@
                             aria-disabled="@(Disabled ? "true" : null)"
                             tabindex="@(Disabled ? "-1" : TabIndex)"
                             style="@Styles?.InputsModeSwitch"
-                            title="@string.Format(texts.InputsModeFormat, _InputsModeLabel)"
-                            aria-label="@string.Format(texts.InputsModeSwitchFormat, _InputsModeLabel)"
+                            title="@string.Format(strings.InputsModeFormat, _InputsModeLabel)"
+                            aria-label="@string.Format(strings.InputsModeSwitchFormat, _InputsModeLabel)"
                             class="bit-clp-swb @Classes?.InputsModeSwitch">
                         <i aria-hidden="true"
                            style="@Styles?.InputsModeSwitchIcon"
@@ -294,17 +306,17 @@
             <span role="img"
                   style="@Styles?.ContrastRatio"
                   class="bit-clp-cnv @Classes?.ContrastRatio"
-                  aria-label="@string.Format(texts.ContrastRatioFormat, contrastText)">@contrastText:1</span>
+                  aria-label="@string.Format(strings.ContrastRatioFormat, contrastText)">@contrastText:1</span>
             @* Both bars, because a color that is fine for a heading is not necessarily fine for body text,
                and the whole point of showing the number here is to answer that before the page ships. *@
             <span role="img"
                   style="@Styles?.ContrastBadge"
                   class="bit-clp-cnb @(aaNormal ? "bit-clp-cnp" : "bit-clp-cnf") @Classes?.ContrastBadge"
-                  aria-label="@string.Format(texts.ContrastAaFormat, aaNormal ? texts.ContrastPassLabel : texts.ContrastFailLabel)">@texts.ContrastAaBadge</span>
+                  aria-label="@string.Format(strings.ContrastAaFormat, aaNormal ? strings.ContrastPassLabel : strings.ContrastFailLabel)">@strings.ContrastAaBadge</span>
             <span role="img"
                   style="@Styles?.ContrastBadge"
                   class="bit-clp-cnb @(aaLarge ? "bit-clp-cnp" : "bit-clp-cnf") @Classes?.ContrastBadge"
-                  aria-label="@string.Format(texts.ContrastAaLargeFormat, aaLarge ? texts.ContrastPassLabel : texts.ContrastFailLabel)">@texts.ContrastAaLargeBadge</span>
+                  aria-label="@string.Format(strings.ContrastAaLargeFormat, aaLarge ? strings.ContrastPassLabel : strings.ContrastFailLabel)">@strings.ContrastAaLargeBadge</span>
         </div>
     }
 
@@ -317,7 +329,7 @@
              class="bit-clp-prs @(PresetsPerRow > 0 ? "bit-clp-prg" : null) @Classes?.Presets"
              style="@presetsStyle"
              role="toolbar"
-             aria-label="@texts.PresetsLabel">
+             aria-label="@strings.PresetsLabel">
             @{
                 var tabStop = _PresetTabStop;
                 var presets = _Presets;
@@ -345,13 +357,51 @@
                         disabled="@disabled"
                         aria-disabled="@((disabled || readOnly) ? "true" : null)"
                         style="@presetStyle"
-                        aria-label="@string.Format(texts.PresetLabelFormat, preset.Color.ColorDescription, preset.Value)"
+                        aria-label="@string.Format(strings.PresetLabelFormat, preset.Color.ColorDescription, preset.Value)"
                         tabindex="@(disabled || index != tabStop ? "-1" : TabIndex ?? "0")"
                         aria-pressed="@(isSelected ? "true" : "false")"
                         class="bit-clp-prt @(isSelected ? "bit-clp-prt-sel" : null) @Classes?.Preset @(isSelected ? Classes?.SelectedPreset : null)">
                 </button>
             }
         </div>
+    }
+
+    @* The error line is the last row of the panel, under the palette too, the way the message of every other input
+       sits right under the control it is about - and here the whole panel is that control. It is one line for the
+       whole picker, since the picker holds one color. It carries no live role of its own - the region below is what
+       announces the app's message, so it is never read out twice. The messages of the EditContext
+       (ShowValidationMessage) take the same line while the app has none of its own. *@
+    @if (_HasErrorLine)
+    {
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-clp-erm @Classes?.ErrorMessageContainer">
+            @if (ErrorMessageTemplate is not null)
+            {
+                @ErrorMessageTemplate
+            }
+            else
+            {
+                <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(_HasErrorMessage ? ErrorMessage : _ShownValidationMessage)</span>
+            }
+        </div>
+    }
+
+    @if (_HasErrorAriaLabel)
+    {
+        @* The text a template (or the forced state) is described by, which the template itself may not have at all.
+           It is visually hidden: the template is what is seen, this is what is read. *@
+        <span id="@_ErrorLabelId" class="bit-clp-vhd">@ErrorMessageAriaLabel</span>
+    }
+
+    @* A status rather than an alert: a rejected color must not steal the focus or interrupt what is being read, only
+       be announced once the reader is done with the current sentence. Once a picker is wired for an error message it
+       is rendered whether or not it has anything to say, because a live region that arrives with its text already in
+       it is the one thing screen readers are known to miss.
+       Only a new message is announced, not the same one again after another move: a drag moves the color at every
+       frame, and a reason that holds for each of them would be read out at each of them. The widgets carry
+       aria-invalid, so every step still says the color is rejected. *@
+    @if (_hasLiveRegion)
+    {
+        <span role="status" aria-live="polite" aria-atomic="true" class="bit-clp-vhd">@_ErrorLiveText</span>
     }
 
     @* The value's carrier in a form: what a post reads under Name and where the InputHtmlAttributes land. It is

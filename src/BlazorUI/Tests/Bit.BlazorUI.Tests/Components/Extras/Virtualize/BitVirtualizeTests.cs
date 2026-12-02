@@ -177,7 +177,28 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitVirtualizeShouldBeAGroupWhileItsItemsAreReplacedByTheEmptyContent()
+    public void BitVirtualizeShouldSayItHasNoItemsInTheDefaultWordsOrItsOwn()
+    {
+        var component = RenderComponent<BitVirtualize<int>>(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<int>());
+            parameters.Add(p => p.ItemTemplate, itemTemplate);
+        });
+
+        Assert.AreEqual("No items found", component.Find(".bit-vir-emp").TextContent.Trim());
+        Assert.AreEqual(0, component.FindAll(".bit-vir-spc").Count);
+
+        component.Render(parameters => parameters.Add(p => p.EmptyText, "Nothing yet"));
+        Assert.AreEqual("Nothing yet", component.Find(".bit-vir-emp").TextContent.Trim());
+
+        component.Render(parameters => parameters.Add(p => p.EmptyTemplate, builder => builder.AddContent(0, "No data")));
+        Assert.AreEqual("No data", component.Find(".bit-vir-emp").TextContent.Trim());
+
+        component.Render(parameters => parameters.Add(p => p.Items, new List<int> { 1, 2, 3 }));
+        Assert.AreEqual(0, component.FindAll(".bit-vir-emp").Count);
+    }
+    [TestMethod]
+    public void BitVirtualizeShouldBeAGroupWhileItsItemsAreReplacedByTheEmptyTemplate()
     {
         SetupViewport(300);
 
@@ -508,6 +529,36 @@ public class BitVirtualizeTests : BunitTestContext
         // Unknown keys change nothing.
         await component.InvokeAsync(() => component.Instance._KeyNavigate("Enter"));
         Assert.AreEqual(0, Active());
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeShouldCapTheWindowAReportedViewportAsksFor()
+    {
+        SetupViewport(300);
+
+        var component = RenderList(100_000, 50);
+
+        await component.InvokeAsync(() => component.Instance._Scroll(0, 50_000_000));
+        Assert.IsTrue(RenderedIndices(component).Length <= 1_000);
+
+        var before = RenderedIndices(component).Length;
+        await component.InvokeAsync(() => component.Instance._Scroll(0, double.PositiveInfinity));
+        await component.InvokeAsync(() => component.Instance._Scroll(double.NaN, 300));
+        Assert.AreEqual(before, RenderedIndices(component).Length);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeShouldKeepTheViewportRenderedWithAHugeOverscan()
+    {
+        SetupViewport(300);
+
+        var component = RenderList(100_000, 50, p => p.Add(x => x.OverscanCount, 5_000));
+
+        await component.InvokeAsync(() => component.Instance._Scroll(1_000_000, 300));
+
+        var rendered = RenderedIndices(component);
+        Assert.IsTrue(rendered.Length <= 2_000);
+        CollectionAssert.IsSubsetOf(Enumerable.Range(20_000, 6).ToArray(), rendered);
     }
 
     [TestMethod]

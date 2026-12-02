@@ -614,10 +614,10 @@ public class BitChartTests : BunitTestContext
         var component = RenderComponent<BitChart>(p =>
         {
             p.Add(c => c.Data, new BitChartData());
-            p.Add(c => c.NoDataText, "Nothing here");
+            p.Add(c => c.EmptyText, "Nothing here");
         });
 
-        Assert.AreEqual("Nothing here", component.Find(".bit-cht-nodata").TextContent.Trim());
+        Assert.AreEqual("Nothing here", component.Find(".bit-cht-emp").TextContent.Trim());
     }
 
     [TestMethod]
@@ -626,7 +626,7 @@ public class BitChartTests : BunitTestContext
         var component = RenderComponent<BitChart>(p =>
         {
             p.Add(c => c.Data, new BitChartData());
-            p.Add(c => c.NoDataTemplate, (builder) =>
+            p.Add(c => c.EmptyTemplate, (builder) =>
             {
                 builder.OpenElement(0, "b");
                 builder.AddAttribute(1, "class", "empty");
@@ -635,13 +635,13 @@ public class BitChartTests : BunitTestContext
             });
         });
 
-        Assert.AreEqual("none", component.Find(".bit-cht-nodata .empty").TextContent);
+        Assert.AreEqual("none", component.Find(".bit-cht-emp .empty").TextContent);
     }
 
     [TestMethod]
     public void AChartWithDataShouldNotShowTheEmptyState()
     {
-        Assert.AreEqual(0, RenderChart().FindAll(".bit-cht-nodata").Count);
+        Assert.AreEqual(0, RenderChart().FindAll(".bit-cht-emp").Count);
     }
 
     // ---- titles ----
@@ -2027,11 +2027,11 @@ public class BitChartTests : BunitTestContext
     {
         var component = RenderComponent<BitChart>(p =>
         {
-            p.Add(c => c.Classes, new BitChartClassStyles { NoData = "c-empty" });
-            p.Add(c => c.Styles, new BitChartClassStyles { NoData = "margin:8px" });
+            p.Add(c => c.Classes, new BitChartClassStyles { Empty = "c-empty" });
+            p.Add(c => c.Styles, new BitChartClassStyles { Empty = "margin:8px" });
         });
 
-        StringAssert.Contains(component.Find(".bit-cht-nodata.c-empty").GetAttribute("style"), "margin:8px");
+        StringAssert.Contains(component.Find(".bit-cht-emp.c-empty").GetAttribute("style"), "margin:8px");
     }
 
     // ---- enabled state ----
@@ -2126,9 +2126,9 @@ public class BitChartTests : BunitTestContext
         Assert.AreEqual("0", component.Find("svg").GetAttribute("tabindex"), "it stays keyboard reachable");
     }
 
-    // ---- texts ----
+    // ---- strings ----
 
-    private static readonly BitChartTexts PersianTexts = new()
+    private static readonly BitChartStrings PersianStrings = new()
     {
         DefaultAriaLabelFormat = "نمودار {0} با {1} سری",
         LegendAriaLabel = "راهنمای نمودار",
@@ -2140,7 +2140,7 @@ public class BitChartTests : BunitTestContext
     };
 
     [TestMethod]
-    public void TextsShouldLocalizeWhatTheChartWritesForAssistiveTechnologies()
+    public void StringsShouldLocalizeWhatTheChartWritesForAssistiveTechnologies()
     {
         var data = new BitChartData
         {
@@ -2150,7 +2150,7 @@ public class BitChartTests : BunitTestContext
         var component = RenderComponent<BitChart>(p =>
         {
             p.Add(c => c.Data, data);
-            p.Add(c => c.Texts, PersianTexts);
+            p.Add(c => c.Strings, PersianStrings);
             p.Add(c => c.MaxTableRows, 1);
         });
 
@@ -2170,7 +2170,7 @@ public class BitChartTests : BunitTestContext
     }
 
     [TestMethod]
-    public void TheEnglishTextsShouldBeTheDefault()
+    public void TheEnglishStringsShouldBeTheDefault()
     {
         var data = new BitChartData { Labels = { "Jan" }, Datasets = { new BitChartDataset { Data = { 1 } } } };
         var component = RenderChart(BitChartType.Bar, data);
@@ -2186,7 +2186,7 @@ public class BitChartTests : BunitTestContext
         var component = RenderComponent<BitChart>(p =>
         {
             p.Add(c => c.Data, TwoSeries());
-            p.Add(c => c.Texts, new BitChartTexts { PositionFormat = "{0} of {1" });
+            p.Add(c => c.Strings, new BitChartStrings { PositionFormat = "{0} of {1" });
         });
 
         component.Find("svg").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
@@ -2227,7 +2227,7 @@ public class BitChartTests : BunitTestContext
         var component = RenderComponent<BitChart>(p =>
         {
             p.Add(c => c.Data, new BitChartData());
-            p.Add(c => c.IsLoading, true);
+            p.Add(c => c.Loading, true);
             p.Add(c => c.LoadingLabel, "Fetching");
         });
 
@@ -2237,13 +2237,13 @@ public class BitChartTests : BunitTestContext
         Assert.AreEqual("Fetching", component.Find(".bit-cht-sr[role=status]").TextContent.Trim());
         Assert.IsNull(loading.GetAttribute("role"));
         StringAssert.Contains(loading.TextContent, "Fetching");
-        Assert.AreEqual(0, component.FindAll(".bit-cht-nodata").Count, "a chart still loading claimed it has no data");
+        Assert.AreEqual(0, component.FindAll(".bit-cht-emp").Count, "a chart still loading claimed it has no data");
 
-        component.Render(p => p.Add(c => c.IsLoading, false));
+        component.Render(p => p.Add(c => c.Loading, false));
 
         Assert.IsNull(component.Find(".bit-cht").GetAttribute("aria-busy"));
         Assert.AreEqual(0, component.FindAll(".bit-cht-ldg").Count);
-        Assert.AreEqual(1, component.FindAll(".bit-cht-nodata").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-cht-emp").Count);
     }
 
     [TestMethod]
@@ -2257,7 +2257,7 @@ public class BitChartTests : BunitTestContext
         component.Find("svg").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
         Assert.AreNotEqual(string.Empty, component.Find(".bit-cht-sr[role=status]").TextContent.Trim());
 
-        component.Render(p => p.Add(c => c.IsLoading, true));
+        component.Render(p => p.Add(c => c.Loading, true));
 
         // The keyboard position is let go of - the live region says the loading label instead - the plot leaves the
         // tab order, and the template replaces the spinner.
@@ -2334,7 +2334,7 @@ public class BitChartTests : BunitTestContext
         // A disabled legend button need not fire mouseleave, so the fade cannot wait for one.
         component.Render(p =>
         {
-            if (loading) p.Add(c => c.IsLoading, true);
+            if (loading) p.Add(c => c.Loading, true);
             else p.Add(c => c.Disabled, true);
         });
         Assert.AreEqual(0, component.FindAll(".bit-cht-dim").Count);
@@ -2457,12 +2457,12 @@ public class BitChartTests : BunitTestContext
         var component = RenderChart(BitChartType.PolarArea);
         Assert.AreEqual("Polar area chart with 2 data series.", component.Find("svg").GetAttribute("aria-label"));
 
-        var texts = new BitChartTexts { TypeNames = { [BitChartType.PolarArea] = "قطبی" }, DefaultAriaLabelFormat = "نمودار {0}", RoleDescription = "نمودار" };
+        var strings = new BitChartStrings { TypeNames = { [BitChartType.PolarArea] = "قطبی" }, DefaultAriaLabelFormat = "نمودار {0}", RoleDescription = "نمودار" };
         var localized = RenderComponent<BitChart>(p =>
         {
             p.Add(c => c.Type, BitChartType.PolarArea);
             p.Add(c => c.Data, TwoSeries());
-            p.Add(c => c.Texts, texts);
+            p.Add(c => c.Strings, strings);
         });
         Assert.AreEqual("نمودار قطبی", localized.Find("svg").GetAttribute("aria-label"));
         Assert.AreEqual("نمودار", localized.Find("svg").GetAttribute("aria-roledescription"));

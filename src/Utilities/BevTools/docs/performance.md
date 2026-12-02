@@ -45,7 +45,7 @@ Read these carefully:
   the fixed per-render bookkeeping dominates. In absolute terms BevTools adds roughly **0.4 µs and ~0.4 KB per
   component render**; a real component that formats text, evaluates conditions or renders children costs far more
   than that, and the relative overhead falls accordingly. The About panel in the demo reports 10–40 µs per *batch*.
-* **The cost is one object graph per render**, by design: one `BevRenderSample` (kept in the component's bounded render
+* **The cost is one object graph per render**, by design: one `BevToolsRenderSample` (kept in the component's bounded render
   history) plus one timeline event (kept in the bounded timeline). Nothing is formatted into a string on the hot
   path — titles are pre-built per component, cause descriptions come from a cache, and the timeline event's data bag
   is projected from the sample instead of copied into a dictionary.
@@ -62,6 +62,50 @@ Read these carefully:
 | `ValueAccess = Shallow` or `None` | Reads less on inspection, and skips the parameter walk of forced-render detection altogether. |
 | `UseFrameworkInstrumentation = false` | Stops BevTools registering the framework's ActivitySource and meters. Render causes degrade to *StateHasChanged*. |
 | Pause capture (header button, `session.PauseCapture()`) | Stops all recording at runtime without uninstalling anything: the render wrapper degrades to one flag check and one counter increment, and every other path returns before allocating. |
+
+### Allocations per render
+
+Measuring what each render allocates adds two reads of the runtime's per-thread allocation counter around each
+recorded `BuildRenderTree` (an internal call, no allocation) and a field on the sample that was already allocated; the
+render path's allocations are the same with it (23.7, 23.7, 142.6 and 209.7 MB). Renders BevTools does not record -
+its own, those while capture is paused - read nothing.
+
+### Responsiveness
+
+The page hub's observers are the browser's own (`PerformanceObserver`): nothing runs per frame or per event in
+BevTools' code until the browser hands over entries, at most one per long frame and one per event of 16 ms or more.
+They are reported once a second; on WebAssembly each entry is matched against the timeline snapshot (a scan of at most
+`MaxEvents` events per report). `TrackResponsiveness = false` installs no observer.
+
+### Memory over time
+
+One reading a second while the panel component is on the page: three of the runtime's counters and, on
+WebAssembly, one in-process call for the linear memory; a sample of four numbers in a 600-entry ring. Nothing on the
+render path.
+
+### Log entries
+
+`TrackLogs` costs nothing on the render path (allocations above are unchanged with it on: 23.7, 23.7, 142.6 and 209.8 MB
+before the logs round, 23.7, 23.8, 142.6 and 209.7 MB after, on the same machine back to back). Its cost is per
+recorded entry, measured by the same harness (one structured Information entry with two values, written on the
+renderer's dispatcher, 20 000 times; net11.0, Release):
+
+| Configuration | Per entry | Allocated per entry |
+|---|---|---|
+| Without BevTools (the logging framework with no provider) | 0.03 µs | 64 B |
+| BevTools, `TrackLogs = false` | 0.02 µs | 64 B |
+| Recording, `CaptureLogCallers = false` | 2.9 µs | 1.8-1.9 KB |
+| Recording everything | 7.9 µs | 6.4 KB |
+| `Bit.BevTools.Loader` with `AutoStart = BevToolsAutoStart.Logs`, before the attach | 0.71 µs | 688 B |
+
+The stack walk that names the sending component is most of it, as for HTTP senders. An entry below
+`MinimumLogLevel` (or filtered by the host) is refused in `IsEnabled`, before the message is formatted. `log.flood`
+reads the buffer (at most `MaxLogs` entries) once per evaluation.
+
+The loader's auto-started capture (last row, measured in a later run of the same harness, in which recording
+everything took 9.5 µs and 6.8 KB per entry) reads the entry and its values as text and keeps it, nothing else: no
+stack walk, no session, no timeline. What it holds is bounded by `MaxLogs` entries per process, or per circuit on a
+server, until a session takes them over.
 
 Forced-render detection (parameter flattening and diffing before a render) runs for the component selected in the
 inspector, like the field diff it sits next to, and is bounded the same way (depth 2, 25 items, 150 entries per
@@ -96,7 +140,7 @@ None of these run per render; each is bounded and runs only when asked or at a f
   component's ancestors and scans each parent's frames up to the child; measured on the demo's `/products` (132
   components, a 120-row list): 0.03 ms per lookup on a Server circuit, 0.38 ms on WebAssembly (interpreted), every one
   of the 132 located and 400 of 400 sampled elements resolved back. *Flash renders* is opt-in and locates at most 60
-  components per refresh tick through one `BevDomMapBatch`, which walks each parent's frames once, so a list's rows cost
+  components per refresh tick through one `BevToolsDomMapBatch`, which walks each parent's frames once, so a list's rows cost
   one scan of the list, not one per row. In the browser the cost is the outline itself (a layout read per component).
   All of it is reported as *page mapping* in About.
 * **HTTP senders** (`CaptureHttpCallers`, on by default): one stack walk per recorded request (none while capture is

@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.InfiniteScrolling;
@@ -96,14 +97,14 @@ public class BitInfiniteScrollingTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitInfiniteScrollingShouldShowCustomEmptyMessageWhenNoItems()
+    public void BitInfiniteScrollingShouldShowCustomEmptyTextWhenNoItems()
     {
         var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
         {
             parameters.Add(p => p.ItemsProvider, _ => ValueTask.FromResult<IEnumerable<int>>(new List<int>()));
             parameters.Add(p => p.ItemTemplate, ItemTemplate());
             parameters.Add(p => p.Preload, true);
-            parameters.Add(p => p.EmptyMessage, "Nothing here");
+            parameters.Add(p => p.EmptyText, "Nothing here");
         });
 
         component.WaitForAssertion(() =>
@@ -114,7 +115,7 @@ public class BitInfiniteScrollingTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitInfiniteScrollingShouldNotShowEmptyMessageBeforeTheFirstLoad()
+    public void BitInfiniteScrollingShouldNotShowEmptyTextBeforeTheFirstLoad()
     {
         // Nothing is loaded yet, so the list is not empty - it is unknown. Rendering the empty state here
         // would flash "there is no item" on every first paint.
@@ -124,7 +125,7 @@ public class BitInfiniteScrollingTests : BunitTestContext
             parameters.Add(p => p.ItemTemplate, ItemTemplate());
         });
 
-        Assert.IsFalse(component.Markup.Contains("There is no item"));
+        Assert.IsFalse(component.Markup.Contains("No items found"));
     }
 
     [TestMethod]
@@ -1042,7 +1043,7 @@ public class BitInfiniteScrollingTests : BunitTestContext
             parameters.Add(p => p.ItemsProvider, _ => new ValueTask<IEnumerable<int>>(tcs.Task));
             parameters.Add(p => p.ItemTemplate, ItemTemplate());
             parameters.Add(p => p.LoadingMessage, "Loading the next page");
-            parameters.Add(p => p.EmptyMessage, "Nothing here");
+            parameters.Add(p => p.EmptyText, "Nothing here");
             parameters.Add(p => p.Preload, true);
         });
 
@@ -1064,10 +1065,51 @@ public class BitInfiniteScrollingTests : BunitTestContext
         {
             parameters.Add(p => p.ItemsProvider, Provider);
             parameters.Add(p => p.ItemTemplate, ItemTemplate());
-            parameters.Add(p => p.TabIndex, "0");
+            parameters.Add(p => p.TabIndex, "-1");
         });
 
-        Assert.AreEqual("0", component.Find(".bit-isc").GetAttribute("tabindex"));
+        Assert.AreEqual("-1", component.Find(".bit-isc").GetAttribute("tabindex"));
+    }
+
+    [TestMethod,
+        DataRow(false, null, "auto"),
+        DataRow(true, null, "none"),
+        DataRow(false, "window", "none"),
+        DataRow(false, "#outer", "none")]
+    public void BitInfiniteScrollingShouldLeaveItsTabStopToTheScriptWhileItScrollsItsOwnContent(bool feed, string? scrollerSelector, string expected)
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.InfiniteScrolling.setup");
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, Provider);
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.Feed, feed);
+            parameters.Add(p => p.ScrollerSelector, scrollerSelector);
+        });
+
+        // A keyboard can only scroll the box it is in, so a list scrolling its own content is a tab stop while that
+        // content overflows it - which only the script can measure: a list of no height, scrolled by the page, scrolls
+        // nothing. A feed's articles and an outer scroller need no stop of the list.
+        Assert.IsFalse(component.Find(".bit-isc").HasAttribute("tabindex"));
+        Assert.AreEqual(expected, Context.JSInterop.VerifyInvoke("BitBlazorUI.InfiniteScrolling.setup").Arguments[9]);
+    }
+
+    [TestMethod]
+    public void BitInfiniteScrollingShouldKeepATabIndexThePageWritesAsAnAttribute()
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.InfiniteScrolling.setup");
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, Provider);
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.HtmlAttributes, new Dictionary<string, object> { ["tabindex"] = "-1" });
+        });
+
+        // The page's own tab index is the page's: rendered as it is, and never touched by the script.
+        Assert.AreEqual("-1", component.Find(".bit-isc").GetAttribute("tabindex"));
+        Assert.AreEqual("page", Context.JSInterop.VerifyInvoke("BitBlazorUI.InfiniteScrolling.setup").Arguments[9]);
     }
 
     [TestMethod]
@@ -1902,7 +1944,7 @@ public class BitInfiniteScrollingTests : BunitTestContext
             parameters.Add(p => p.ItemsProvider, PagedProvider(100));
             parameters.Add(p => p.ItemTemplate, ItemTemplate());
             parameters.Add(p => p.MaxItems, 0);
-            parameters.Add(p => p.EmptyMessage, "Nothing here");
+            parameters.Add(p => p.EmptyText, "Nothing here");
             parameters.Add(p => p.Preload, true);
         });
 
@@ -1984,6 +2026,34 @@ public class BitInfiniteScrollingTests : BunitTestContext
         await component.Instance.DisposeAsync();
 
         Context.JSInterop.VerifyInvoke("BitBlazorUI.InfiniteScrolling.dispose");
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingDisposeShouldKeepItsDotNetReferenceUntilTheObserverIsDisconnected()
+    {
+        // The script answers later, the way it does in a browser: until the observer is disconnected it still asks for
+        // the next page through the reference it was set up with.
+        var dispose = Context.JSInterop.SetupVoid("BitBlazorUI.InfiniteScrolling.dispose", _ => true);
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, Provider);
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+        });
+
+        var setup = Context.JSInterop.Invocations.First(i => i.Identifier == "BitBlazorUI.InfiniteScrolling.setup");
+        var reference = (DotNetObjectReference<BitInfiniteScrolling<int>>)setup.Arguments[10]!;
+        var infiniteScrolling = component.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        Assert.HasCount(1, dispose.Invocations);
+        Assert.AreSame(infiniteScrolling, reference.Value);
+
+        dispose.SetVoidResult();
+        await disposal;
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
     }
 
     [TestMethod]
@@ -2079,7 +2149,7 @@ public class BitInfiniteScrollingTests : BunitTestContext
             parameters.Add(p => p.ItemsProvider, PagedProvider(100));
             parameters.Add(p => p.ItemTemplate, ItemTemplate());
             parameters.Add(p => p.MaxItems, 0);
-            parameters.Add(p => p.EmptyMessage, "Nothing here");
+            parameters.Add(p => p.EmptyText, "Nothing here");
         });
 
         Assert.IsFalse(component.Markup.Contains("Nothing here"));

@@ -81,9 +81,11 @@ public sealed class ResilienceTests : BonboardingTest
 
         await Assertions.Expect(page.Locator(".bit-bonboarding-waiting")).ToBeVisibleAsync();
         Assert.AreEqual(0, await page.Locator(".bit-bonboarding-spotlight").CountAsync(), "There is nothing to put a spotlight around.");
+        await Assertions.Expect(page.Locator(".bit-bonboarding-root")).ToHaveAttributeAsync("data-bonboarding-target-issue", "hidden");
 
         await page.EvaluateAsync("() => document.querySelector(\"[data-bonboarding-anchor='new-project']\").style.display = ''");
         await WaitForStepAsync(page, "Create a project");
+        Assert.IsNull(await page.Locator(".bit-bonboarding-root").GetAttributeAsync("data-bonboarding-target-issue"), "Found, so nothing is missing.");
 
         var target = await BoxOfAsync(page, "[data-bonboarding-anchor='new-project']");
         var spotlight = await BoxOfAsync(page, ".bit-bonboarding-spotlight");
@@ -102,6 +104,7 @@ public sealed class ResilienceTests : BonboardingTest
         // A panel collapsing, say: the element stays in the DOM, its box goes.
         await page.EvaluateAsync("() => document.querySelector(\"[data-bonboarding-anchor='new-project']\").style.visibility = 'hidden'");
         await Assertions.Expect(page.Locator(".bit-bonboarding-waiting")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".bit-bonboarding-root")).ToHaveAttributeAsync("data-bonboarding-target-issue", "hidden");
 
         await page.EvaluateAsync("() => document.querySelector(\"[data-bonboarding-anchor='new-project']\").style.visibility = ''");
         await WaitForStepAsync(page, "Create a project");
@@ -219,5 +222,38 @@ public sealed class ResilienceTests : BonboardingTest
         await page.Locator("[data-bonboarding-anchor='do-it']").FocusAsync();
         await page.Keyboard.PressAsync("Enter");
         await WaitForStepAsync(page, "Nicely done");
+    }
+
+    [TestMethod]
+    public async Task No_key_moves_an_interactive_step_on_and_the_control_it_asks_for_keeps_its_keys()
+    {
+        var page = await OpenAsync("/dynamic");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Run the interactive tour" }).ClickAsync();
+        await WaitForStepAsync(page, "Try it yourself");
+        await page.Locator("[data-bonboarding-action='next']").ClickAsync();
+        var card = await WaitForStepAsync(page, "Now click this button");
+        var control = page.Locator("[data-bonboarding-anchor='do-it']");
+        // what reaches the control: a radio group's arrows, a menu's Escape
+        await control.EvaluateAsync("el => { window.controlKeys = []; el.addEventListener('keydown', e => window.controlKeys.push(e.key + (e.defaultPrevented ? '!' : ''))); }");
+
+        // Focus in the application's control: the keys are the control's own, and the tour stays.
+        await control.FocusAsync();
+        foreach (var key in new[] { "ArrowRight", "End", "Escape" }) await page.Keyboard.PressAsync(key);
+        await WaitForSettledAsync(page);
+        await Assertions.Expect(card.Locator(".bit-bonboarding-title")).ToHaveTextAsync("Now click this button");
+        CollectionAssert.AreEqual(new[] { "ArrowRight", "End", "Escape" }, await page.EvaluateAsync<string[]>("() => window.controlKeys"));
+
+        // Focus in the card, which shows no Next: the keys stand in for its buttons, so they do not move it on either.
+        await card.FocusAsync();
+        foreach (var key in new[] { "ArrowRight", "End" }) await page.Keyboard.PressAsync(key);
+        await WaitForSettledAsync(page);
+        await Assertions.Expect(card.Locator(".bit-bonboarding-title")).ToHaveTextAsync("Now click this button");
+
+        // Using the control is the way on - once End, which was the page's, has scrolled it back from the page's end.
+        await control.EvaluateAsync("el => el.scrollIntoView({ block: 'center', behavior: 'instant' })");
+        await WaitForSettledAsync(page);
+        await control.ClickAsync();
+        await WaitForStepAsync(page, "Nicely done");
+        AssertNoConsoleErrors("the interactive tour");
     }
 }

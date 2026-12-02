@@ -3,20 +3,33 @@
 namespace Bit.Bcrdt;
 
 /// <summary>
-/// A collaborative add-wins observed-remove set.
+/// A collaborative set of values, where an add usually wins over a concurrent remove.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Membership is keyed by the canonical encoding of each element, so two replicas that add equal
-/// values converge on one member rather than two. The semantics are <i>add-wins</i>: if one client
-/// removes an element while another concurrently adds it, the element remains. That falls out of
-/// the underlying model rather than being bolted on - a removal deletes the specific block it
-/// observed, and a concurrent addition creates a different block that the removal never saw. An
-/// addition only creates a block when the element is absent, though: adding an element this replica
-/// already holds writes nothing, so a concurrent removal of that element stands.
+/// values converge on one member rather than two. Equal means an equal
+/// <see cref="BcrdtAnyCodec.CanonicalKey"/>, which tells numbers apart by type and representation:
+/// <c>1</c> and <c>1.0</c>, or <c>1.0m</c> and <c>1.00m</c>, are two members. If one client removes an element while another
+/// concurrently adds it, the element mostly remains: a removal deletes the specific block it
+/// observed, and a concurrent addition creates a different block that the removal never saw.
 /// </para>
 /// <para>
-/// Add-wins is the right default because removal is usually the destructive operation, and
+/// That holds only as far as the blocks do, though, which makes it narrower than a true add-wins
+/// observed-remove set:
+/// </para>
+/// <list type="bullet">
+/// <item>An addition only creates a block when the element is absent: adding an element this replica
+/// already holds writes nothing, so a concurrent removal of that element stands.</item>
+/// <item>Elements are entries of a map, and concurrent additions of one element converge on one block,
+/// the way concurrent writes of one map key keep one value - which one follows the order the engine
+/// integrates them in, the same on every replica. A removal of the block that is kept removes the
+/// element, even though the other addition was never observed: A and B add <c>x</c> while apart, A
+/// then removes it, and <c>x</c> is gone everywhere when A's addition is the one kept, and stays when
+/// B's is.</item>
+/// </list>
+/// <para>
+/// Mostly-add-wins is the right default because removal is usually the destructive operation, and
 /// resurrecting an element a user re-added is less surprising than silently discarding it. A
 /// remove-wins set would need a different type; the underlying engine supports building one.
 /// </para>
@@ -189,74 +202,4 @@ public sealed class BcrdtSet : BcrdtAbstractType, IEnumerable<object?>
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-}
-
-/// <summary>
-/// A root type whose kind has not been declared yet.
-/// </summary>
-/// <remarks>
-/// A document can receive content for a root type before the application ever asks for it - remote
-/// updates arrive by name, and the name alone does not say whether it is a map or an array. Content
-/// lands here until the application calls for the root by a specific kind, at which point the
-/// accumulated blocks are re-parented onto a properly typed instance. Nested types never need this,
-/// because their kind travels with them on the wire.
-/// </remarks>
-public sealed class BcrdtUntypedType : BcrdtAbstractType
-{
-    /// <inheritdoc/>
-    public override BcrdtTypeKind Kind => BcrdtTypeKind.Untyped;
-
-    protected internal override BcrdtAbstractType CreateInstance() => new BcrdtUntypedType();
-
-    protected internal override BcrdtEvent CreateEvent(BcrdtTransaction transaction, HashSet<string?> changedKeys) =>
-        new BcrdtGenericEvent(this, transaction);
-
-    /// <summary>
-    /// Projects the accumulated content, inferring its shape from what it actually contains.
-    /// </summary>
-    /// <remarks>
-    /// The kind is unknown by definition here, so it is inferred rather than declared: keyed content
-    /// is a map, character content is text, anything else is a sequence. This keeps a document
-    /// inspectable and comparable even for roots the application has not asked for yet, which is
-    /// exactly the situation a replica is in right after receiving its first update.
-    /// </remarks>
-    public override object ToJson()
-    {
-        if (KeyIndex.Count > 0)
-        {
-            var map = new SortedDictionary<string, object?>(StringComparer.Ordinal);
-            foreach ((string key, object? value) in BcrdtTypeOperations.MapEntries(this))
-            {
-                map[key] = value is BcrdtAbstractType nested ? nested.ToJson() : value;
-            }
-            return map;
-        }
-
-        if (Start is null) return new SortedDictionary<string, object?>(StringComparer.Ordinal);
-
-        bool looksLikeText = false;
-        for (BcrdtItem? item = Start; item is not null; item = item.Right)
-        {
-            if (item.Deleted) continue;
-            if (item.Content is BcrdtContentString or BcrdtContentFormat)
-            {
-                looksLikeText = true;
-                break;
-            }
-        }
-
-        if (looksLikeText)
-        {
-            var builder = new System.Text.StringBuilder();
-            for (BcrdtItem? item = Start; item is not null; item = item.Right)
-            {
-                if (!item.Deleted && item.Content is BcrdtContentString text) builder.Append(text.Text);
-            }
-            return builder.ToString();
-        }
-
-        return BcrdtTypeOperations.ListToArray(this)
-            .Select(value => value is BcrdtAbstractType nested ? nested.ToJson() : value)
-            .ToList();
-    }
 }

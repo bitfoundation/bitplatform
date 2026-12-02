@@ -33,11 +33,26 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     // added to, which is then the one aria-invalid taken off again once the field is valid.
     private bool _hasAddedAriaInvalid;
 
+    // The classes the cascading EditContext gives the field (UpdateFieldCssClass), as last read.
+    private string? _fieldCssClass;
+
+    // The messages the cascading EditContext holds for the field (FieldValidationMessage), as last read.
+    private string? _fieldValidationMessage;
+
     // What an input that arrives at its value on its own (PublishValueAsync) last wrote into the Value or was last
     // handed from outside, which is how a value the app pushed in is told apart from the one the binding hands back.
     private TValue? _knownValue;
     // What PublishValueAsync last arrived at, which is what a value bound one way - and so never written - moved from.
     private TValue? _publishedValue;
+    // Counts the publications that moved the value, so one still awaiting the app's ValueChanged when a newer one went
+    // out reports nothing more: its value is no longer the input's.
+    private int _publishVersion;
+
+    // How many commits are still waiting on the ValueChanged and OnChange of the app, and the value the last one of them
+    // to finish reported: a value is only ever left unreported once every commit has settled on it, since the handlers
+    // of an app can finish in another order than the commits started (see SetCurrentValueAsStringAsync).
+    private int _runningCommits;
+    private TValue? _settledValue;
 
     // The parameters of this class are taken out of the ParameterView below before it reaches
     // BitComponentBase, so the set that BitComponentBase tracks never sees them, and the one the source
@@ -283,6 +298,12 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
             UpdateValidationAttributes();
         }
+        else
+        {
+            // Takes off the field classes and the messages an input read while it still validated.
+            UpdateFieldCssClass();
+            FieldValidationMessage = null;
+        }
 
         // For derived components, retain the usual lifecycle with OnInit/OnParametersSet/etc. What is left reaches the
         // base through ParametersCache, handed over right before the call and taken by the base as it starts, so a pass
@@ -295,8 +316,26 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     {
         // One class for both kinds of rejection, so an input the app marks invalid never carries it twice.
         ClassBuilder.Register(() => IsInvalid ? "bit-inv" : string.Empty);
+        ClassBuilder.Register(() => _fieldCssClass);
 
         base.OnInitialized();
+    }
+
+    /// <summary>
+    /// Reads the field classes again before every render but the first, which the parameters pass ahead of it has
+    /// read them for, so the root carries the state the field is in as it is drawn, as a framework input's does.
+    /// </summary>
+    /// <remarks>
+    /// The one hook a render passes through that a derived component's markup does not replace: the classes are
+    /// cached in the <see cref="BitComponentBase.ClassBuilder"/> until it is reset, and a change of the field that
+    /// raises no event (<see cref="Microsoft.AspNetCore.Components.Forms.EditContext.MarkAsUnmodified()"/>) would
+    /// otherwise wait for the next parameters pass, missing a render the input does on its own.
+    /// </remarks>
+    protected override bool ShouldRender()
+    {
+        UpdateFieldCssClass();
+
+        return base.ShouldRender();
     }
 
 
@@ -329,6 +368,29 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     /// cascading EditContext (<see cref="ValueInvalid"/>).
     /// </summary>
     protected bool IsInvalid => ValueInvalid is true || HasError;
+
+    /// <summary>
+    /// The messages the cascading EditContext holds for the field of the input, one after another, or null while it
+    /// holds none: the text an input that shows them in its error slot puts there.
+    /// </summary>
+    /// <remarks>
+    /// Read again wherever the validation state is - on every parameters pass and every change of the validation
+    /// state - so a message that changes while the field stays invalid is followed too. An input that validates nothing
+    /// (<see cref="NoValidate"/>) or has no field to report holds none. A change of it rebuilds the classes of the
+    /// input, so a class that follows whether the error slot has anything to show follows the message as well.
+    /// </remarks>
+    protected string? FieldValidationMessage
+    {
+        get => _fieldValidationMessage;
+        private set
+        {
+            if (string.Equals(_fieldValidationMessage, value, StringComparison.Ordinal)) return;
+
+            _fieldValidationMessage = value;
+
+            ClassBuilder.Reset();
+        }
+    }
 
     protected EditContext EditContext { get; set; } = default!;
 
@@ -422,7 +484,18 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     }
 
 
-    protected async Task SetCurrentValueAsStringAsync(string? value, bool bypass = false)
+    protected Task SetCurrentValueAsStringAsync(string? value, bool bypass = false) => SetCurrentValueAsStringAsync(value, bypass, reportSettledValue: true);
+
+    /// <param name="value">The text to commit.</param>
+    /// <param name="bypass">Whether the parsed value is only written into the Value, with nobody told.</param>
+    /// <param name="reportSettledValue">
+    /// Whether text that parses to a value every commit has already settled on is still reported. A change event is the
+    /// browser's word that the user finished an edit, so it is reported whatever it carries - unless the input events of
+    /// an Immediate input reported that edit already as it was typed, and the change event raised on blur only carries
+    /// the same text again. A value the handlers of the app have not all finished with yet, or that the last of them to
+    /// finish was told something else about, is reported either way, so the app always ends on the value the input holds.
+    /// </param>
+    protected async Task SetCurrentValueAsStringAsync(string? value, bool bypass, bool reportSettledValue)
     {
         if (Disabled) return;
 
@@ -436,7 +509,12 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             // not reject Nullable<T> based on the type itself).
             _parsingFailed = false;
 
-            CurrentValue = default;
+            // Awaited rather than handed to CurrentValue, which cannot wait on the commit: what the app's ValueChanged
+            // or OnChange throws reaches the caller as it does for any other value, and the caller goes on once they ran.
+            if (EqualityComparer<TValue>.Default.Equals(default, Value) is false)
+            {
+                await SetCurrentValueAsync(default);
+            }
         }
         else if (TryParseValueFromString(value, out var parsedValue, out var parsingErrorMessage))
         {
@@ -446,7 +524,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             {
                 Value = parsedValue;
             }
-            else
+            else if (reportSettledValue || IsSettledOn(parsedValue) is false)
             {
                 await SetCurrentValueAsync(parsedValue);
             }
@@ -485,11 +563,32 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
         Value = value;
 
-        await ValueChanged.InvokeAsync(value);
+        _runningCommits++;
+        try
+        {
+            await ValueChanged.InvokeAsync(value);
 
-        NotifyFieldChanged();
+            NotifyFieldChanged();
 
-        await OnChange.InvokeAsync(value);
+            await OnChange.InvokeAsync(value);
+
+            _settledValue = value;
+        }
+        finally
+        {
+            _runningCommits--;
+        }
+    }
+
+    // Whether every commit has settled on the value: none of them is still running, and the value held and the one the
+    // last of them to finish reported are both this one - equal and reading the same, since 1.5m and 1.50m are equal
+    // and yet a binding keeps the scale it is handed.
+    private bool IsSettledOn(TValue? value)
+    {
+        return _runningCommits == 0 && IsSameValue(value, Value) && IsSameValue(value, _settledValue);
+
+        static bool IsSameValue(TValue? x, TValue? y)
+            => EqualityComparer<TValue>.Default.Equals(x, y) && string.Equals(x?.ToString(), y?.ToString(), StringComparison.Ordinal);
     }
 
     protected bool InvalidValueBinding()
@@ -509,6 +608,9 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         if (EditContext is null || NoValidate || FieldIdentifier.Model is null) return;
 
         EditContext.NotifyFieldChanged(FieldIdentifier);
+
+        // The field is modified now, which a form validating nothing raises no event for.
+        UpdateFieldCssClass();
     }
 
     /// <summary>
@@ -549,6 +651,8 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
         if (moved is false) return;
 
+        var version = ++_publishVersion;
+
         if (writable)
         {
             // Recorded before the binding is told, since the app re-renders from inside the callback and the value it
@@ -557,6 +661,8 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             Value = value;
 
             await ValueChanged.InvokeAsync(value);
+
+            if (version != _publishVersion) return;
 
             if (notifyField)
             {
@@ -585,11 +691,18 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         // the lookup would throw out of the validation of every other field of the form.
         if (EditContext is null || NoValidate || FieldIdentifier.Model is null) return;
 
+        UpdateFieldCssClass();
+
         // The dictionary is the app's own, possibly shared by several inputs, so the attribute is added to and taken off
         // a copy of it, never the dictionary itself.
         if (EditContext.GetValidationMessages(FieldIdentifier).Any())
         {
             ValueInvalid = true;
+
+            // Every message, in the order the validators added them, as the framework's ValidationMessage lists them
+            // all: each one is a sentence of its own, so they read on from one another.
+            var message = string.Join(' ', EditContext.GetValidationMessages(FieldIdentifier).Where(m => m.HasValue()));
+            FieldValidationMessage = message.HasValue() ? message : null;
 
             if (_hasAddedAriaInvalid) return;
 
@@ -605,6 +718,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         else
         {
             ValueInvalid = false;
+            FieldValidationMessage = null;
 
             // No validation errors. Need to remove `aria-invalid` if it was rendered already, and only the one added here.
             if (_hasAddedAriaInvalid is false) return;
@@ -615,6 +729,32 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             InputHtmlAttributes = inputHtmlAttributes.Count == 0 ? null : inputHtmlAttributes;
             _hasAddedAriaInvalid = false;
         }
+    }
+
+    /// <summary>
+    /// Reads the classes the cascading EditContext gives the field onto the root, as every input of the framework
+    /// carries them: <c>valid</c> or <c>invalid</c>, with <c>modified</c> once the field has changed - or whatever the
+    /// app's <see cref="FieldCssClassProvider"/> (<see cref="EditContextFieldClassExtensions.SetFieldCssClassProvider"/>)
+    /// names instead - so a stylesheet written for the framework's inputs styles these too.
+    /// </summary>
+    /// <remarks>
+    /// Read on every parameters pass, every change of the validation state, every change the input reports and every
+    /// render (<see cref="ShouldRender"/>), so an
+    /// <see cref="Microsoft.AspNetCore.Components.Forms.EditContext.MarkAsUnmodified()"/>, which raises no event,
+    /// shows on the input's next render, as it shows on a framework input's. An input that validates nothing or has no
+    /// field to report carries none - nor the classes it read before <see cref="NoValidate"/> was turned on.
+    /// </remarks>
+    private void UpdateFieldCssClass()
+    {
+        var fieldCssClass = EditContext is null || NoValidate || FieldIdentifier.Model is null
+            ? null
+            : EditContext.FieldCssClass(FieldIdentifier);
+
+        if (string.Equals(_fieldCssClass, fieldCssClass, StringComparison.Ordinal)) return;
+
+        _fieldCssClass = fieldCssClass;
+
+        ClassBuilder.Reset();
     }
 
 

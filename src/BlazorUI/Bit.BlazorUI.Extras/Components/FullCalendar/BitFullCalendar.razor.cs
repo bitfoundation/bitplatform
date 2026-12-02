@@ -2,6 +2,11 @@
 
 namespace Bit.BlazorUI;
 
+/// <summary>
+/// An event calendar and scheduler: day, week, month, year, agenda and resource timeline views of
+/// <see cref="BitFullCalendarEvent"/>s, with recurring events, built-in add/edit/details dialogs, and events dragged,
+/// resized and edited by pointer and keyboard.
+/// </summary>
 public partial class BitFullCalendar : BitComponentBase
 {
     /// <summary>
@@ -63,6 +68,7 @@ public partial class BitFullCalendar : BitComponentBase
     /// <summary>
     /// Optional template for customizing event rendering in the day view.
     /// When provided, replaces the default event card content inside the time-grid blocks.
+    /// The event is then named by the text the template shows followed by its title, time and date ("Pin: Planning Planning, 09:00 - 10:00, 7/16/2025").
     /// </summary>
     [Parameter] public RenderFragment<BitFullCalendarEvent>? DayEventTemplate { get; set; }
 
@@ -102,14 +108,6 @@ public partial class BitFullCalendar : BitComponentBase
     [Parameter] public IReadOnlyList<BitFullCalendarColorOption>? EventColorOptions { get; set; }
 
     /// <summary>
-    /// Events displayed in the calendar. Assign a list from parent state; updates are synced on each
-    /// render when the reference or contents change. User-driven add, edit, and delete actions are
-    /// reported through <see cref="OnChange"/> - update this list (or your backing store) in the handler
-    /// to keep the UI in sync.
-    /// </summary>
-    [Parameter] public List<BitFullCalendarEvent>? Events { get; set; }
-
-    /// <summary>
     /// Optional extra content for the built-in event details dialog, under the built-in rows - a location, a meeting
     /// link, whatever the application keeps in <see cref="BitFullCalendarEvent.Data"/>.
     /// </summary>
@@ -123,6 +121,14 @@ public partial class BitFullCalendar : BitComponentBase
     /// leaves the event as it was.
     /// </summary>
     [Parameter] public RenderFragment<BitFullCalendarEvent>? EventEditorTemplate { get; set; }
+
+    /// <summary>
+    /// Events displayed in the calendar. Assign a list from parent state; updates are synced on each
+    /// render when the reference or contents change. User-driven add, edit, and delete actions are
+    /// reported through <see cref="OnChange"/> - update this list (or your backing store) in the handler
+    /// to keep the UI in sync.
+    /// </summary>
+    [Parameter] public List<BitFullCalendarEvent>? Events { get; set; }
 
     /// <summary>
     /// When <c>true</c>, the built-in color and attendee filter dropdowns are hidden from the calendar header.
@@ -149,7 +155,7 @@ public partial class BitFullCalendar : BitComponentBase
     /// marked busy for assistive technology. Set it while the events of a newly reported range (see
     /// <see cref="OnDateChange"/>) are being fetched; the calendar stays fully interactive meanwhile.
     /// </summary>
-    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public bool Loading { get; set; }
 
     /// <summary>
     /// The latest date the calendar can navigate to and display. Navigation past it is refused, the
@@ -188,6 +194,7 @@ public partial class BitFullCalendar : BitComponentBase
     /// <summary>
     /// Optional template for customizing event rendering in the month view.
     /// When provided, replaces the default event badge content inside month grid cells.
+    /// The event is then named by the text the template shows followed by its title, time and date ("Pin: Planning Planning, 09:00 - 10:00, 7/16/2025").
     /// </summary>
     [Parameter] public RenderFragment<BitFullCalendarEvent>? MonthEventTemplate { get; set; }
 
@@ -196,8 +203,9 @@ public partial class BitFullCalendar : BitComponentBase
     /// <see cref="BitFullCalendarEvent"/> with <see cref="BitFullCalendarEvent.StartDate"/> and
     /// <see cref="BitFullCalendarEvent.EndDate"/> set from the interaction (for example the clicked day/week slot);
     /// <see cref="BitFullCalendarEvent.Id"/> is empty and other fields are left at defaults.
-    /// Consumers should show their own UI and
-    /// raise <see cref="OnChange"/> (or mutate <see cref="Events"/> bound to parent state) after persisting changes.
+    /// Consumers should show their own UI and, once the new event is saved, add it to the list they pass to
+    /// <see cref="Events"/>: the calendar only shows what that list holds, and <see cref="OnChange"/> is raised for the
+    /// changes made through its own dialogs, drags and resizes, not for this one.
     /// </summary>
     [Parameter] public EventCallback<BitFullCalendarEvent?> OnAddClick { get; set; }
 
@@ -218,7 +226,9 @@ public partial class BitFullCalendar : BitComponentBase
     /// <summary>
     /// Raised when the visible date range changes - on first render, and afterwards whenever the user
     /// navigates with the prev/next/today buttons, switches views, or the grid shape changes. The
-    /// callback receives the inclusive start and end dates of the new range together with the active view.
+    /// callback receives the inclusive start and end dates of the new range together with the active view. The range is
+    /// every day the view shows: the month view's includes the days its grid borrows from the neighbouring months, which
+    /// show their events too, unless <see cref="BitFullCalendarSettings.ShowNonCurrentDates"/> leaves them blank.
     /// A prerendered or statically rendered calendar has no first render in the browser, so there the first
     /// range is raised as the calendar initializes, and awaited, so the events fetched for it are in the HTML
     /// sent before the page is interactive; a handler failing there (calling JavaScript, fetching a URL meant for
@@ -280,18 +290,18 @@ public partial class BitFullCalendar : BitComponentBase
     [Parameter] public bool ReadOnly { get; set; }
 
     /// <summary>
-    /// Optional template for the header cell of a resource row in the timeline view (the sticky gutter on the
-    /// leading side). When provided, it replaces the default title and subtitle - an avatar, a capacity, a status.
-    /// The "Unassigned" row keeps its built-in label.
-    /// </summary>
-    [Parameter] public RenderFragment<BitFullCalendarResource>? ResourceTemplate { get; set; }
-
-    /// <summary>
     /// Resources displayed as rows in the resource timeline view. When <c>null</c> or empty,
     /// the resource timeline tab is hidden from the header. Each event's
     /// <see cref="BitFullCalendarEvent.Resource"/> is matched against the resource <c>Id</c>.
     /// </summary>
     [Parameter] public IReadOnlyList<BitFullCalendarResource>? Resources { get; set; }
+
+    /// <summary>
+    /// Optional template for the header cell of a resource row in the timeline view (the sticky gutter on the
+    /// leading side). When provided, it replaces the default title and subtitle - an avatar, a capacity, a status.
+    /// The "Unassigned" row keeps its built-in label.
+    /// </summary>
+    [Parameter] public RenderFragment<BitFullCalendarResource>? ResourceTemplate { get; set; }
 
     /// <summary>
     /// Configuration settings controlling calendar preferences such as the time format, the visible
@@ -303,16 +313,23 @@ public partial class BitFullCalendar : BitComponentBase
     [Parameter] public BitFullCalendarSettings Settings { get; set; } = new();
 
     /// <summary>
+    /// Localized strings for calendar UI labels, buttons, dialogs, filters, and accessibility text.
+    /// Defaults to English; override individual properties on a <see cref="BitFullCalendarStrings"/>
+    /// instance to localize the component without replacing built-in dialogs.
+    /// </summary>
+    [Parameter] public BitFullCalendarStrings Strings { get; set; } = new();
+
+    /// <summary>
     /// Custom CSS styles for different parts of the calendar.
     /// </summary>
     [Parameter, ResetStyleBuilder] public BitFullCalendarClassStyles? Styles { get; set; }
 
     /// <summary>
-    /// Localized strings for calendar UI labels, buttons, dialogs, filters, and accessibility text.
-    /// Defaults to English; override individual properties on a <see cref="BitFullCalendarTexts"/>
-    /// instance to localize the component without replacing built-in dialogs.
+    /// Optional template for customizing event rendering in the resource timeline view.
+    /// When provided, replaces the default event card content inside the timeline blocks.
+    /// The event is then named by the text the template shows followed by its title, time and date ("Pin: Planning Planning, 09:00 - 10:00, 7/16/2025").
     /// </summary>
-    [Parameter] public BitFullCalendarTexts Texts { get; set; } = new();
+    [Parameter] public RenderFragment<BitFullCalendarEvent>? TimelineEventTemplate { get; set; }
 
     /// <summary>
     /// The clock the calendar reads "now" and "today" from: the today highlight, the current-time line, the
@@ -322,12 +339,6 @@ public partial class BitFullCalendar : BitComponentBase
     /// fake one to pin the date in tests and screenshots.
     /// </summary>
     [Parameter] public TimeProvider? TimeProvider { get; set; }
-
-    /// <summary>
-    /// Optional template for customizing event rendering in the resource timeline view.
-    /// When provided, replaces the default event card content inside the timeline blocks.
-    /// </summary>
-    [Parameter] public RenderFragment<BitFullCalendarEvent>? TimelineEventTemplate { get; set; }
 
     /// <summary>
     /// The currently active view of the calendar (day, week, month, year, or agenda). (two-way bound)
@@ -356,14 +367,16 @@ public partial class BitFullCalendar : BitComponentBase
     /// <summary>
     /// Optional template for customizing event rendering in the week view.
     /// When provided, replaces the default event card content inside the time-grid blocks.
+    /// The event is then named by the text the template shows followed by its title, time and date ("Pin: Planning Planning, 09:00 - 10:00, 7/16/2025").
     /// </summary>
     [Parameter] public RenderFragment<BitFullCalendarEvent>? WeekEventTemplate { get; set; }
 
     /// <summary>
     /// The calendar's live state: the active view, mode, selected date, resolved settings, and the
     /// event/resource projections every inner view renders from. Exposed so consumers can read what
-    /// the calendar is currently showing; drive it through the parameters and the navigation methods
-    /// rather than mutating it directly.
+    /// the calendar is currently showing, and set its color and attendee filters
+    /// (<see cref="BitFullCalendarState.SetColorFilter"/>, <see cref="BitFullCalendarState.SetAttendeeFilter"/>);
+    /// everything else is driven through the parameters, <see cref="Settings"/> and the navigation methods.
     /// </summary>
     public BitFullCalendarState State { get; } = new();
 
@@ -371,7 +384,7 @@ public partial class BitFullCalendar : BitComponentBase
 
     private BitFullCalendarChangeNotifier _changeNotifier = default!;
     private BitFullCalendarColorScheme _colorScheme = new(null);
-    private BitFcToast? _toast;
+    private _BitFcToast? _toast;
     private bool _rootSetUp;
     private bool _readAutoDirection;
     private SettingsSnapshot? _appliedSettings;
@@ -415,7 +428,7 @@ public partial class BitFullCalendar : BitComponentBase
     private BitCascadingValueList BuildCascadingValues() => new()
     {
         { State },
-        { Texts },
+        { Strings },
         { _changeNotifier },
         { _colorScheme },
         { Settings },
@@ -459,10 +472,10 @@ public partial class BitFullCalendar : BitComponentBase
         // culture, the date bounds and the settings the state is initialized from.
         CascadingParameters?.UpdateParameters(this);
 
-        // Settings/Texts have default instances but can be set to null when bound externally.
-        // Normalize before any downstream use (ApplySettings, cascaded Texts) to avoid NREs.
+        // Settings/Strings have default instances but can be set to null when bound externally.
+        // Normalize before any downstream use (ApplySettings, cascaded Strings) to avoid NREs.
         Settings ??= new();
-        Texts ??= new();
+        Strings ??= new();
 
         State.SetTimeProvider(TimeProvider);
         State.Initialize(Events ?? [], ResolveCulture());
@@ -490,11 +503,11 @@ public partial class BitFullCalendar : BitComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        // A null Settings/Texts can arrive from external binding, overriding the default instances;
+        // A null Settings/Strings can arrive from external binding, overriding the default instances;
 
-        // restore valid defaults before ApplySettings and the cascaded Texts are consumed downstream.
+        // restore valid defaults before ApplySettings and the cascaded Strings are consumed downstream.
         Settings ??= new();
-        Texts ??= new();
+        Strings ??= new();
 
         // Mark the parameter-application window. The state changes made below (events, resources,
         // views, view, mode, date) are held in one update of the state, announced once when it ends,
@@ -578,7 +591,7 @@ public partial class BitFullCalendar : BitComponentBase
         if (_pendingDateChange is { } pending)
         {
             _pendingDateChange = null;
-            if (_initialDateChangeRaised || _js.IsRuntimeInvalid() is false)
+            if (_initialDateChangeRaised || IsStaticRender(_js) is false)
             {
                 _initialDateChangeRaised = true;
                 InvokeAsync(() => OnDateChange.InvokeAsync(pending));
@@ -605,7 +618,7 @@ public partial class BitFullCalendar : BitComponentBase
         // make it into the HTML sent before the page is interactive. The range is the state's alone, so nothing it
         // needs waits for the browser. An interactive calendar keeps reporting it after its first render, where a
         // handler is free to call JavaScript and to use the calendar's own.
-        if (_initialDateChangeRaised is false && OnDateChange.HasDelegate && _js.IsRuntimeInvalid())
+        if (_initialDateChangeRaised is false && OnDateChange.HasDelegate && IsStaticRender(_js))
         {
             try
             {
@@ -1014,10 +1027,10 @@ public partial class BitFullCalendar : BitComponentBase
     {
         var message = showNotice is false ? null : refusal switch
         {
-            BitFullCalendarChangeRefusal.Overlap => Texts.EventOverlapMessage,
-            BitFullCalendarChangeRefusal.OutOfRange => Texts.OutOfRangeMessage,
-            BitFullCalendarChangeRefusal.OutsideBusinessHours => Texts.OutsideBusinessHoursMessage,
-            BitFullCalendarChangeRefusal.Blocked => Texts.BlockedMessage,
+            BitFullCalendarChangeRefusal.Overlap => Strings.EventOverlapMessage,
+            BitFullCalendarChangeRefusal.OutOfRange => Strings.OutOfRangeMessage,
+            BitFullCalendarChangeRefusal.OutsideBusinessHours => Strings.OutsideBusinessHoursMessage,
+            BitFullCalendarChangeRefusal.Blocked => Strings.BlockedMessage,
             _ => null
         };
 
@@ -1103,7 +1116,10 @@ public partial class BitFullCalendar : BitComponentBase
         }
     }
 
-    /// <summary>The inclusive start and end dates the calendar is currently showing.</summary>
+    /// <summary>
+    /// The inclusive start and end dates the calendar is currently showing - the range <see cref="OnDateChange"/>
+    /// reports, which for the month view includes the days its grid borrows from the neighbouring months.
+    /// </summary>
     public (DateTime Start, DateTime End) GetVisibleRange()
         => State.GetVisibleRange();
 

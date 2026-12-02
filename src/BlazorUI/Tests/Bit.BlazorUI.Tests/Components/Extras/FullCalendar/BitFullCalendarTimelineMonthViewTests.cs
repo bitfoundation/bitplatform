@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.Extras.FullCalendar;
 
 /// <summary>
-/// Covers <see cref="BitFcTimelineMonthView"/> through the calendar that renders it (the Timeline mode's Month view):
+/// Covers <see cref="_BitFcTimelineMonthView"/> through the calendar that renders it (the Timeline mode's Month view):
 /// the day axis, one lane area per resource plus the unassigned row, how events are laned and placed on the day
 /// columns, the day cells as add targets and as one roving tab stop, and the day-precision moves by pointer and key.
 /// </summary>
@@ -152,11 +152,11 @@ public class BitFullCalendarTimelineMonthViewTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitFullCalendarTimelineMonthShouldNameTheUnassignedRowThroughTheTexts()
+    public void BitFullCalendarTimelineMonthShouldNameTheUnassignedRowThroughTheStrings()
     {
         var component = RenderTimelineMonth(
             [Event("nobody", Anchor.AddHours(9), Anchor.AddHours(10), resource: null)],
-            p => p.Add(c => c.Texts, new BitFullCalendarTexts { NoResourceLabel = "Nobody", ResourceColumnHeader = "Room" }));
+            p => p.Add(c => c.Strings, new BitFullCalendarStrings { NoResourceLabel = "Nobody", ResourceColumnHeader = "Room" }));
 
         Assert.AreEqual("Nobody", component.Find(".bit-bfc-tl-resource-cell-unassigned").TextContent.Trim());
         Assert.AreEqual("Room", component.Find(".bit-bfc-tl-corner").TextContent.Trim());

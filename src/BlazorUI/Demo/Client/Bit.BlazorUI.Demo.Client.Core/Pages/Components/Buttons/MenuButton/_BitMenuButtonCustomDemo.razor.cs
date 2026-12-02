@@ -5,7 +5,7 @@ public partial class _BitMenuButtonCustomDemo
     private string? eventsChangedCustom;
     private string? eventsClickedCustom;
 
-    private bool customIsToggled;
+    private bool customToggled;
     private bool customToggledValue;
 
     private Operation twoWaySelectedCustom = default!;
@@ -13,9 +13,12 @@ public partial class _BitMenuButtonCustomDemo
     private bool oneWayIsOpen;
     private bool twoWayIsOpen;
 
-    private bool customIsLoading;
+    private bool customLoading;
 
     private string? submenuClickedCustom;
+
+    private string? contextClickedCustom;
+    private BitMenuButton<Operation> contextMenuButton = default!;
 
     private readonly BitMenuButtonParams[] menuButtonParams =
     [
@@ -44,6 +47,8 @@ public partial class _BitMenuButtonCustomDemo
         IsChecked = { Name = nameof(Operation.Checked) },
         ChildItems = { Name = nameof(Operation.Children) },
         RadioGroup = { Name = nameof(Operation.SortGroup) },
+        Description = { Name = nameof(Operation.Summary) },
+        Match = { Name = nameof(Operation.UrlMatch) },
         // Without this the selector falls back to a property named OnClick, which Operation does not
         // have, so an item's own click handler would never be found - and the Events and Checkable
         // sections below both rely on one.
@@ -216,6 +221,51 @@ public partial class _BitMenuButtonCustomDemo
 
     private static List<Operation> dropDirectionCustoms =
         Enumerable.Range(1, 8).Select(i => new Operation { Name = $"Custom {i}", Id = i.ToString() }).ToList();
+
+    private static List<Operation> navigationCustoms =
+    [
+        new()
+        {
+            Name = "MenuButton", Id = "menubutton", Image = BitIconName.ContextMenu,
+            Summary = "A button that opens a menu of actions or links",
+            Url = "/components/menubutton", UrlMatch = BitNavMatch.Exact
+        },
+        new()
+        {
+            Name = "DropMenu", Id = "dropmenu", Image = BitIconName.Dropdown,
+            Summary = "A button that opens any content",
+            Url = "/components/dropmenu", UrlMatch = BitNavMatch.Exact
+        },
+        new()
+        {
+            Name = "Navs", Id = "navs", Image = BitIconName.Nav2DMapView,
+            Summary = "The ways around an app",
+            Children =
+            [
+                new() { Name = "Nav", Id = "nav", Summary = "A tree of links", Url = "/components/nav", UrlMatch = BitNavMatch.Exact },
+                new() { Name = "NavBar", Id = "navbar", Summary = "A bar of links", Url = "/components/navbar", UrlMatch = BitNavMatch.Exact },
+                new() { Name = "Breadcrumb", Id = "breadcrumb", Summary = "The path to the current page", Url = "/components/breadcrumb", UrlMatch = BitNavMatch.Exact }
+            ]
+        }
+    ];
+
+    private static List<Operation> contextCustoms =
+    [
+        new() { Name = "Cut", Id = "cut", Image = BitIconName.Cut },
+        new() { Name = "Copy", Id = "copy", Image = BitIconName.Copy },
+        new() { Name = "Paste", Id = "paste", Image = BitIconName.Paste },
+        new() { IsDivider = true },
+        new() { Name = "Delete", Id = "delete", Image = BitIconName.Delete }
+    ];
+
+    private static List<Operation> responsiveCustoms =
+    [
+        new() { Name = "Copy link", Id = "copy", Image = BitIconName.Link },
+        new() { Name = "Email", Id = "email", Image = BitIconName.Mail },
+        new() { Name = "Download", Id = "download", Image = BitIconName.Download },
+        new() { IsDivider = true },
+        new() { Name = "Report", Id = "report", Image = BitIconName.Flag }
+    ];
 
     private static List<Operation> rtlCustoms =
     [

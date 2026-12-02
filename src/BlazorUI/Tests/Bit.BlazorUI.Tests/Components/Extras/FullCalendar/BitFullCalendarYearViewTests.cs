@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.Extras.FullCalendar;
 
 /// <summary>
-/// Covers <see cref="BitFcYearView"/> through the calendar that renders it: the twelve month grids and their headers,
+/// Covers <see cref="_BitFcYearView"/> through the calendar that renders it: the twelve month grids and their headers,
 /// which days are marked busy and how they are named, the bullets, the drill-down of a month title, the event list a
 /// busy day opens, and the roving tab stop the keys walk across the busy days of the year.
 /// </summary>
@@ -188,9 +188,9 @@ public class BitFullCalendarYearViewTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitFullCalendarYearViewShouldFormatTheCountThroughTheTexts()
+    public void BitFullCalendarYearViewShouldFormatTheCountThroughTheStrings()
     {
-        var component = RenderYear(configure: p => p.Add(c => c.Texts, new BitFullCalendarTexts { EventListCountFormat = "{0} meetings" }));
+        var component = RenderYear(configure: p => p.Add(c => c.Strings, new BitFullCalendarStrings { EventListCountFormat = "{0} meetings" }));
 
         var today = component.FindAll(".bit-bfc-year-day.has-events").Single(d => d.Id.EndsWith("20260318"));
         Assert.AreEqual("Wednesday, March 18, 2026, 1 meetings", today.GetAttribute("aria-label"));

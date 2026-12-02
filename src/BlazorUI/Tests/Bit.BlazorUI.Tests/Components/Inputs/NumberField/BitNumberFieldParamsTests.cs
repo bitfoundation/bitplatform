@@ -258,7 +258,7 @@ public class BitNumberFieldParamsTests : BunitTestContext
             IncrementIconName = "Up",
             DecrementIconName = "Down",
             HideInput = false,
-            IsInputReadOnly = true,
+            InputReadOnly = true,
             LoadingAriaLabel = "Cascaded loading",
         }, builder => builder.AddAttribute(1, nameof(BitNumberField<int?>.DefaultValue), (int?)3));
 
@@ -448,6 +448,7 @@ public class BitNumberFieldParamsTests : BunitTestContext
             Description = "Cascaded description",
             DigitsNormalizer = normalizer,
             EnterKeyHint = "done",
+            ErrorMessageAriaLabel = "Cascaded error",
             FullWidth = true,
             HideInput = true,
             Icon = BitIconInfo.Bi("hash"),
@@ -459,7 +460,7 @@ public class BitNumberFieldParamsTests : BunitTestContext
             IncrementTitle = "One more",
             InputMode = BitInputMode.Text,
             InvertMouseWheel = true,
-            IsInputReadOnly = true,
+            InputReadOnly = true,
             LabelPlacement = BitPlacement.End,
             LoadingAriaLabel = "Cascaded loading",
             Max = "90",
@@ -477,6 +478,7 @@ public class BitNumberFieldParamsTests : BunitTestContext
             Precision = 3,
             Prefix = "Cascaded prefix",
             ShowClearButton = true,
+            ShowValidationMessage = true,
             Size = BitSize.Small,
             SnapToStep = true,
             Step = "3",
@@ -513,6 +515,7 @@ public class BitNumberFieldParamsTests : BunitTestContext
         Assert.AreEqual("Cascaded description", instance.Description);
         Assert.AreEqual((Func<string?, string?>)normalizer, instance.DigitsNormalizer);
         Assert.AreEqual("done", instance.EnterKeyHint);
+        Assert.AreEqual("Cascaded error", instance.ErrorMessageAriaLabel);
         Assert.IsTrue(instance.FullWidth);
         Assert.IsTrue(instance.HideInput);
         Assert.AreEqual(@params.Icon, instance.Icon);
@@ -524,7 +527,7 @@ public class BitNumberFieldParamsTests : BunitTestContext
         Assert.AreEqual("One more", instance.IncrementTitle);
         Assert.AreEqual(BitInputMode.Text, instance.InputMode);
         Assert.IsTrue(instance.InvertMouseWheel);
-        Assert.IsTrue(instance.IsInputReadOnly);
+        Assert.IsTrue(instance.InputReadOnly);
         Assert.AreEqual(BitPlacement.End, instance.LabelPlacement);
         Assert.AreEqual("Cascaded loading", instance.LoadingAriaLabel);
         Assert.AreEqual("90", instance.Max);
@@ -542,6 +545,7 @@ public class BitNumberFieldParamsTests : BunitTestContext
         Assert.AreEqual(3, instance.Precision);
         Assert.AreEqual("Cascaded prefix", instance.Prefix);
         Assert.IsTrue(instance.ShowClearButton);
+        Assert.IsTrue(instance.ShowValidationMessage);
         Assert.AreEqual(BitSize.Small, instance.Size);
         Assert.IsTrue(instance.SnapToStep);
         Assert.AreEqual("3", instance.Step);

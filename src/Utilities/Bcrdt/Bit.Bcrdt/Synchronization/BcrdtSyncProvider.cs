@@ -2,79 +2,6 @@
 
 namespace Bit.Bcrdt;
 
-/// <summary>The connection lifecycle as an application sees it.</summary>
-public enum BcrdtConnectionStatus
-{
-    /// <summary>Not connected and not trying.</summary>
-    Disconnected,
-    /// <summary>Establishing a connection.</summary>
-    Connecting,
-    /// <summary>Connected, exchanging state with the peer.</summary>
-    Handshaking,
-    /// <summary>Connected and up to date.</summary>
-    Synced,
-    /// <summary>Connection lost; waiting to retry.</summary>
-    Reconnecting,
-    /// <summary>Gave up, or was refused.</summary>
-    Faulted,
-}
-
-/// <summary>Settings for a <see cref="BcrdtSyncProvider"/>.</summary>
-public sealed class BcrdtSyncProviderOptions
-{
-    /// <summary>
-    /// How often to refresh this replica's presence and expire participants that have gone quiet.
-    /// </summary>
-    /// <remarks>
-    /// This is a presence heartbeat, not a connection probe: detecting a dead connection is the
-    /// transport's job (SignalR's server timeout, the WebSocket transport's keep-alive). Probing at
-    /// this layer would be broadcast through any relay to every peer in the room, and every peer's
-    /// answer broadcast back again - traffic that grows with the square of the room's size.
-    /// </remarks>
-    public TimeSpan HeartbeatInterval { get; init; } = TimeSpan.FromSeconds(10);
-
-    /// <summary>
-    /// How often to re-run the handshake even while apparently connected.
-    /// </summary>
-    /// <remarks>
-    /// Off by default, because the protocol repairs itself on reconnect. Worth enabling over a
-    /// transport that can silently drop a message without dropping the connection, where a lost
-    /// update would otherwise go unnoticed until the next disconnection. Runs on its own schedule,
-    /// whether or not <see cref="HeartbeatInterval"/> is enabled and whichever of the two is shorter.
-    /// </remarks>
-    public TimeSpan ResyncInterval { get; init; } = TimeSpan.Zero;
-
-    /// <summary>
-    /// How long to wait for any peer to answer the opening handshake before concluding that none is
-    /// present and treating this replica as synced.
-    /// </summary>
-    /// <remarks>
-    /// A replica that is first into a room behind a relay - the SignalR hub and the WebSocket endpoint
-    /// both relay without holding state - has nobody to answer it, and without this would stay in
-    /// <see cref="BcrdtConnectionStatus.Handshaking"/> until someone else arrived. If a peer does answer
-    /// but its state has not been fully received by then, the handshake is repeated instead.
-    /// <see cref="TimeSpan.Zero"/> disables the fallback.
-    /// </remarks>
-    public TimeSpan HandshakeTimeout { get; init; } = TimeSpan.FromSeconds(2);
-
-    /// <summary>How reconnection is paced.</summary>
-    public BcrdtReconnectPolicy Reconnect { get; init; } = new();
-
-    /// <summary>Whether presence is exchanged over the same connection, in both directions.</summary>
-    public bool SyncAwareness { get; init; } = true;
-
-    /// <summary>
-    /// The largest message the provider sends, in bytes; a larger change or handshake answer goes out as
-    /// several. Zero sends every message whole.
-    /// </summary>
-    /// <remarks>
-    /// Relays limit what a client may send - a message over the limit gets the client disconnected - and
-    /// a document's full state, or one large paste, can exceed any limit. Keep this below the relay's.
-    /// Defaults to <see cref="BcrdtSyncProtocol.DefaultMaxMessageSize"/>.
-    /// </remarks>
-    public int MaxMessageSize { get; init; } = BcrdtSyncProtocol.DefaultMaxMessageSize;
-}
-
 /// <summary>
 /// Keeps a document, and optionally its presence state, in sync with a peer over a transport.
 /// </summary>
@@ -101,15 +28,19 @@ public sealed class BcrdtSyncProviderOptions
 /// in Blazor, the renderer's context - and runs every transport callback, heartbeat tick, resync and
 /// handshake on it: inline when already there, posted otherwise. Construct it on the thread that
 /// edits the document. When there is no context to capture, the provider serializes its own access
-/// to the document under a private lock; the application must then not mutate the document
-/// concurrently with the provider.
+/// to the document under a private lock, and applies what arrives on whichever thread delivered it;
+/// the application then reads and edits the document through <see cref="InvokeAsync(Action, CancellationToken)"/>,
+/// which runs its work under that lock. Touching it any other way races the provider - even a read:
+/// asking for a root whose content arrived before the application declared it, with
+/// <see cref="BcrdtDocument.GetText"/> say, moves that content to the root it returns.
 /// </para>
 /// <para>
 /// Transport sends and the provider's own <see cref="StatusChanged"/>, <see cref="Synced"/> and
 /// <see cref="AuthorizationDenied"/> events are queued and run once that lock is released, on the
-/// context when there is one. Two things do run under it: the document's and the awareness store's
-/// own observers, which applying an update or publishing presence raises synchronously - so an
-/// observer must not block waiting on another thread that needs this provider - and nothing else.
+/// context when there is one. What does run under it is the work handed to
+/// <see cref="InvokeAsync(Action, CancellationToken)"/>, and the document's and the awareness store's
+/// own observers, which applying an update or publishing presence raises synchronously - so neither
+/// may block waiting on another thread that needs this provider - and nothing else.
 /// <see cref="Error"/> may additionally be raised from a background continuation, such as a failed
 /// send, so its handlers must not assume they are on the context.
 /// </para>
@@ -148,6 +79,7 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
     private bool _repairResyncPending;
     private long _handshakeStarted;
     private long _lastSynced;
+    private Activity? _handshakeSpan;
     private BcrdtStateVector? _awaitedVector;
     private List<(BcrdtStateVector Vector, ulong Digest)>? _deferredAnswers;
     private IReadOnlyDictionary<string, object?>? _stashedPresence;
@@ -178,6 +110,7 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
         _context = SynchronizationContext.Current;
 
         _doc.Updated += OnDocumentUpdated;
+        _doc.PendingUpdatesDiscarded += OnPendingUpdatesDiscarded;
         _transport.MessageReceived += OnMessageReceived;
         _transport.StateChanged += OnTransportStateChanged;
 
@@ -357,6 +290,7 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
             _stopRequested = true;
             CancelPendingConnects();
             _handshakeGeneration++;
+            EndHandshakeSpan("disconnected");
             SayGoodbye();
         }, cancellationToken).ConfigureAwait(false);
 
@@ -391,10 +325,58 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Runs the application's own work on the document - a read or an edit - where it cannot overlap what the
+    /// provider applies.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// With a synchronization context the work runs on it, inline when the caller is already there, which is
+    /// where the provider applies everything anyway: a Blazor component, already on the renderer's context, can
+    /// touch the document directly and has no need of this.
+    /// </para>
+    /// <para>
+    /// Without one - in a console app, a worker or a server-side replica - the work runs on the calling thread
+    /// under the provider's lock, and this is how such an application reads or edits a connected document
+    /// safely. The provider applies what arrives on whichever thread delivered it, so even a read can race it:
+    /// <see cref="BcrdtDocument.GetText"/> on a root whose content arrived before the application declared it
+    /// moves that content to the root it returns.
+    /// </para>
+    /// <para>
+    /// What the work changes is sent once it returns, like any other local change. The document's own observers
+    /// run inside it, so neither the work nor they may block waiting on another thread that needs this provider.
+    /// Cancelling stops the wait for the provider's context, never work already running.
+    /// </para>
+    /// </remarks>
+    public async ValueTask InvokeAsync(Action work, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await RunAsync(work, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs the application's own work on the document - a read, say - where it cannot overlap what the provider
+    /// applies, and returns what it produced.
+    /// </summary>
+    /// <remarks>See <see cref="InvokeAsync(Action, CancellationToken)"/>.</remarks>
+    public async ValueTask<T> InvokeAsync<T>(Func<T> work, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        T result = default!;
+        await InvokeAsync(() => { result = work(); }, cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
     private void OnDocumentUpdated(BcrdtUpdateEventArgs args)
     {
         // Never echo a peer's own update back to it.
         if (ReferenceEquals(args.Origin, this)) return;
+
+        // Left to another provider of the same document, by the application's choice.
+        if (_options.ShouldForward is { } shouldForward && !shouldForward(args)) return;
 
         if (IsReadOnly)
         {
@@ -461,6 +443,7 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
                 // that handshake's progress or its timeout.
                 if (_transport.State == BcrdtTransportState.Connected) break;
 
+                EndHandshakeSpan("disconnected", change.Error);
                 _handshakeGeneration++;
                 _awaitedVector = null;
                 _deferredAnswers = null;
@@ -482,6 +465,8 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
     private void BeginHandshake()
     {
         int generation = ++_handshakeGeneration;
+        EndHandshakeSpan("restarted");
+        _handshakeSpan = BcrdtDiagnostics.StartDetached(BcrdtDiagnostics.HandshakeSpan);
         _handshakeStarted = Stopwatch.GetTimestamp();
         _handshakeRetries = 0;
         _handshakeAnswered = false;
@@ -561,6 +546,7 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
         if (!_handshakeAnswered)
         {
             // Nobody answered: there is no peer to be behind, so this replica's state is the shared one.
+            EndHandshakeSpan("timeout");
             SetStatus(BcrdtConnectionStatus.Synced);
             return;
         }
@@ -632,14 +618,22 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
     {
         List<byte[]> replies = [];
         BcrdtSyncExchangeResult result = default;
+        Activity? span = BcrdtDiagnostics.StartUpdateApply(message, _handshakeSpan);
         try
         {
             result = BcrdtSyncExchange.Handle(_doc, message, this, replies, _options.MaxMessageSize, deferDeletionAnswer: true);
             if (result.DeferredDigest != 0) HoldBackAnswer(result.PeerStateVector!, result.DeferredDigest);
             else if (result.AppliedDelta) AnswerDeferred(replies);
         }
+        catch (Exception ex)
+        {
+            BcrdtDiagnostics.Fail(span, ex);
+            throw;
+        }
         finally
         {
+            BcrdtDiagnostics.Stop(span);
+
             // A reader answers nobody. Its content would be dropped by the relay, and its statement of what
             // it holds would promise others content they will never receive - a local edit it made, or one
             // it made offline before it learned it was read-only - so they would wait for it for ever. It
@@ -804,6 +798,7 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
         _stopRequested = true;
         CancelPendingConnects();
         _handshakeGeneration++;
+        EndHandshakeSpan("refused");
         _awaitedVector = null;
         SetStatus(BcrdtConnectionStatus.Faulted);
         Defer(() => AuthorizationDenied?.Invoke(reason));
@@ -868,20 +863,30 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
     private async Task ReconnectAsync(CancellationTokenSource attempt, int number)
     {
         Exception? failure = null;
+        Activity? span = null;
         try
         {
             await Task.Delay(_options.Reconnect.NextDelay(number), attempt.Token).ConfigureAwait(false);
+            span = BcrdtDiagnostics.StartReconnect(number);
             await _transport.ConnectAsync(attempt.Token).ConfigureAwait(false);
+            BcrdtDiagnostics.SetOutcome(span, "connected");
         }
         catch (OperationCanceledException) when (attempt.IsCancellationRequested)
         {
             // Disposed, or the application disconnected while this attempt was pending.
+            BcrdtDiagnostics.SetOutcome(span, "cancelled");
         }
         catch (Exception ex)
         {
             // Including an OperationCanceledException the transport raised for reasons of its own -
             // a handshake or negotiation timeout - which is a failed attempt, not a shutdown.
             failure = ex;
+            BcrdtDiagnostics.SetOutcome(span, "failed");
+            BcrdtDiagnostics.Fail(span, ex);
+        }
+        finally
+        {
+            span?.Stop();
         }
 
         try
@@ -1065,6 +1070,10 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
         if (CurrentStatus == value) return;
         Volatile.Write(ref _status, (int)value);
 
+        // Whatever moves the connection on from handshaking ends the handshake's span, if nothing more
+        // specific ended it first.
+        if (value != BcrdtConnectionStatus.Handshaking) EndHandshakeSpan(BcrdtDiagnostics.HandshakeOutcome(value));
+
         // A connection that got as far as a completed handshake was a success; the next drop starts
         // the backoff afresh.
         if (value == BcrdtConnectionStatus.Synced)
@@ -1085,6 +1094,10 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
             if (value == BcrdtConnectionStatus.Synced) Synced?.Invoke();
         });
     }
+
+    /// <summary>Ends the span of the handshake under way, if there is one; it ends once, whichever path gets there first.</summary>
+    private void EndHandshakeSpan(string outcome, Exception? error = null) =>
+        BcrdtDiagnostics.EndHandshake(ref _handshakeSpan, outcome, _handshakeRetries, error);
 
     private void Send(byte[] message)
     {
@@ -1120,6 +1133,13 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
             Post(ScheduleRepair);
         }
     }
+
+    /// <summary>
+    /// The document dropped changes that waited for something they build on, because they outgrew its
+    /// bound. Nothing asks for them again by itself - the deletions among them in particular never show in
+    /// a state vector - so a handshake does.
+    /// </summary>
+    private void OnPendingUpdatesDiscarded(BcrdtDocument _) => Post(ScheduleRepair);
 
     /// <summary>Re-runs the handshake soon, once, however many sends failed meanwhile.</summary>
     private void ScheduleRepair()
@@ -1342,7 +1362,11 @@ public sealed class BcrdtSyncProvider : IAsyncDisposable
 
         _disposed = true;
 
+        // Also when the context never ran the goodbye: a handshake under way ends with the provider.
+        lock (_gate) EndHandshakeSpan("disposed");
+
         _doc.Updated -= OnDocumentUpdated;
+        _doc.PendingUpdatesDiscarded -= OnPendingUpdatesDiscarded;
         _transport.MessageReceived -= OnMessageReceived;
         _transport.StateChanged -= OnTransportStateChanged;
         if (_awareness is not null) _awareness.Updated -= OnAwarenessUpdated;

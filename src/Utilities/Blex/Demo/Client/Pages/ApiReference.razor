@@ -45,7 +45,7 @@
 
     <div class="bb-card">
         <h2 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Blex - queries</h2>
-        <p>Namespace <code>Bit.Blex.Query</code>: the server-state cache, kept apart from stores on purpose.</p>
+        <p>The server-state cache, kept apart from stores on purpose.</p>
         <ApiTable Rows="@QueryTypes" MemberHeader="Type" />
     </div>
 
@@ -56,19 +56,19 @@
 
     <div class="bb-card">
         <h2 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Blex - Blazor</h2>
-        <p>Namespace <code>Bit.Blex.Blazor</code>, in the same <code>Bit.Blex</code> package. Everything that touches JavaScript or the Blazor render tree lives here; the rest of Blex never does.</p>
+        <p>In the same <code>Bit.Blex</code> package. Everything that touches JavaScript or the Blazor render tree lives here; the rest of Blex never does.</p>
         <ApiTable Rows="@BlazorTypes" MemberHeader="Type" />
     </div>
 
     <div class="bb-card">
         <h2 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Bit.Blex.Maui</h2>
-        <p>Namespace <code>Bit.Blex.Maui</code>. A native .NET MAUI app has no <code>&lt;BlexProvider&gt;</code> and no DI scopes, so these register Blex as singletons; a Blazor Hybrid app keeps the scoped core registrations and only takes the preferences storage from here.</p>
+        <p>A native .NET MAUI app has no <code>&lt;BlexProvider&gt;</code> and no DI scopes, so these register Blex as singletons; a Blazor Hybrid app keeps the scoped core registrations and only takes the preferences storage from here.</p>
         <ApiTable Rows="@MauiTypes" MemberHeader="Type" />
     </div>
 
     <div class="bb-card">
         <h2 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Bit.Blex.Testing</h2>
-        <p>Namespace <code>Bit.Blex.Testing</code>.</p>
+        <p>A separate package, in the same <code>Bit.Blex</code> namespace.</p>
         <ApiTable Rows="@TestingTypes" MemberHeader="Type" />
     </div>
 
@@ -94,6 +94,10 @@
                         <td><code>override bool Persist =&gt; true</code></td>
                     </tr>
                     <tr>
+                        <td><code>[BlexStore(Persist = true, Version = 2)]</code></td>
+                        <td><code>override int PersistVersion =&gt; 2</code> - the store's saved state is versioned on its own, not by <code>options.Version</code></td>
+                    </tr>
+                    <tr>
                         <td><code>[BlexStore(EnforceActions = true)]</code></td>
                         <td>every state setter is <code>private set</code>, <code>override bool EnforcesActions =&gt; true</code>, and no <code>"Set Foo"</code> descriptors</td>
                     </tr>
@@ -108,6 +112,10 @@
                     <tr>
                         <td><code>[BlexState(Persist = false)] private T _foo;</code></td>
                         <td>the same property, and <code>"Foo"</code> in an <code>override TransientStateKeys</code> - kept out of durable persistence</td>
+                    </tr>
+                    <tr>
+                        <td><code>[BlexState(Comparer = nameof(C))] private T _foo;</code></td>
+                        <td>the same property, whose setter passes <code>C</code> to <code>SetState</code> to decide whether an assignment changes anything</td>
                     </tr>
                     <tr>
                         <td><code>[BlexComputed] T ComputeFoo()</code></td>
@@ -158,6 +166,9 @@
             A generated member may not take one of these - they are inherited from <code>BlexStoreBase</code>
             or emitted by the generator itself. Collisions are reported as <code>BLEX005</code>. The name
             <code>Actions</code> is different: taking it costs only the typed descriptors (<code>BLEX020</code>).
+            A store may write its own override of one of them only where the generator writes none: its own
+            <code>PersistVersion</code> next to <code>[BlexStore(Version = n)]</code>, or its own
+            <code>SerializeState</code> in any store, is <code>BLEX026</code>.
         </p>
         <CodeBlock Code="@Reserved" Language="text" Title="Reserved" />
     </div>
@@ -178,7 +189,7 @@
 @code {
     private static readonly IReadOnlyList<ApiTable.Row> Attributes =
     [
-        new("BlexStoreAttribute", "Marks a partial class as a store. Properties: <code>Name</code>, <code>Persist</code>, <code>EnforceActions</code>, <code>RollbackOnError</code>. See <a href=\"stores\">Stores &amp; state</a>."),
+        new("BlexStoreAttribute", "Marks a partial class as a store. Properties: <code>Name</code>, <code>Persist</code>, <code>Version</code>, <code>EnforceActions</code>, <code>RollbackOnError</code>. See <a href=\"stores\">Stores &amp; state</a>."),
         new("BlexStateAttribute", "Marks a field as reactive state. Property: <code>Persist</code> (set <code>false</code> to keep the field out of storage). See <a href=\"stores\">Stores &amp; state</a> and <a href=\"persistence#transient\">Persisting only part of a store</a>."),
         new("BlexComputedAttribute", "Marks a parameterless <code>ComputeXxx()</code>/<code>GetXxx()</code> method as memoized derived state. See <a href=\"computed\">Computed state</a>."),
         new("BlexActionAttribute", "Marks an <code>OnXxx</code> method as an action. Property: <code>Name</code>. See <a href=\"actions\">Actions</a>."),
@@ -314,18 +325,19 @@
 
     // The generator's own ReservedNames list (Bit.Blex.Generators/BlexGenerator.cs), in its order.
     private const string Reserved = """
-        Name                    Persist                 StateChanged
-        PropertyChanged         SerializeState          DeserializeState
-        InvalidateComputed      NotifyRestored          SetState
-        SetEffectState          BeginEffect             EndEffect
-        DebounceEffectAsync     RunEffectAttemptsAsync  Dispatch
-        DispatchAsync           BeginAction             DispatchApprovedAsync
-        Batch                   ResetState              RestoreState
-        IsRestoring             IsObserved              Dispose
-        IsDisposed              CancelEffects           InstanceKey
-        WithInstanceKey         TimeProvider            ActionDescriptors
-        FindAction              DescribeActions         EnforcesActions
-        TransientStateKeys      CaptureRollbackState    ApplyRollbackState
+        Name                    Persist                 PersistVersion
+        StateChanged            PropertyChanged         SerializeState
+        DeserializeState        InvalidateComputed      NotifyRestored
+        SetState                SetEffectState          BeginEffect
+        EndEffect               DebounceEffectAsync     RunEffectAttemptsAsync
+        Dispatch                DispatchAsync           BeginAction
+        DispatchApprovedAsync   Batch                   ResetState
+        RestoreState            IsRestoring             IsObserved
+        Dispose                 IsDisposed              CancelEffects
+        InstanceKey             WithInstanceKey         TimeProvider
+        ActionDescriptors       FindAction              DescribeActions
+        EnforcesActions         TransientStateKeys      CaptureRollbackState
+        ApplyRollbackState
         """;
 
     private const string JsonShape = """
@@ -341,5 +353,8 @@
 
         // A persisted slice with options.Version > 0
         { "__blexVersion": 1, "state": { "Accent": "violet" } }
+
+        // A persisted slice of a store with a version of its own ([BlexStore(Version = n)])
+        { "__blexStoreVersion": 2, "state": { "View": "grid" } }
         """;
 }

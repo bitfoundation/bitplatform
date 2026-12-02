@@ -17,7 +17,7 @@ namespace Bit.BlazorUI;
 /// </remarks>
 /// <typeparam name="TItem">The type of the items of the dropdowns these parameters are provided for.</typeparam>
 /// <typeparam name="TValue">The type of the value of the dropdowns these parameters are provided for.</typeparam>
-public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem, TValue> : BitInputBaseParams<TValue>, IBitComponentParams where TItem : class, new()
+public partial class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem, TValue> : BitInputBaseParams<TValue>, IBitComponentParams where TItem : class, new()
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitDropdown{TItem, TValue}"/> cascading parameters within <see cref="BitParams"/>.
@@ -227,6 +227,9 @@ public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     /// <summary>
     /// The function for generating value in a custom item when a new item is on added Dynamic ComboBox mode.
+    /// A built-in item of another T than TValue takes the value as its own T, and one that cannot hold it is not added:
+    /// a BitDropdownItem&lt;Guid&gt; of a dropdown of Guid? has no null to hold, so without this function no such item
+    /// is offered, and one it returns null for is not added.
     /// </summary>
     public Func<TItem?, TValue>? DynamicValueGenerator { get; set; }
 
@@ -234,6 +237,17 @@ public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     /// The text to render in the callout when there is no item to show.
     /// </summary>
     public string? EmptyText { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every dropdown the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// dropdowns announce it too. A reason that fits one dropdown alone belongs on that dropdown.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
 
     /// <summary>
     /// Decides whether the text committed in the ComboBox mode already stands for one of the selected
@@ -287,7 +301,7 @@ public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     /// Shows a loading indicator in the callout (and in place of the caret down element) while the items are being fetched.
     /// The dropdown stays interactive, so the user can still open the callout and see the loading state.
     /// </summary>
-    public bool? IsLoading { get; set; }
+    public bool? Loading { get; set; }
 
     /// <summary>
     /// The icon of the check mark in the multi-select items.
@@ -305,6 +319,8 @@ public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     /// <summary>
     /// The list of items to display in the callout.
+    /// The values of built-in items of another T than TValue are read as TValue when they are one or convert to one, like
+    /// those of BitDropdownItem&lt;Guid&gt; items in a dropdown of Guid?, unless NameSelectors say how the items are read.
     /// </summary>
     public ICollection<TItem>? Items { get; set; }
 
@@ -333,7 +349,7 @@ public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     public string? Label { get; set; }
 
     /// <summary>
-    /// The text to render in the callout in place of the items while <see cref="IsLoading"/> is enabled.
+    /// The text to render in the callout in place of the items while <see cref="Loading"/> is enabled.
     /// </summary>
     public string? LoadingText { get; set; }
 
@@ -591,6 +607,12 @@ public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     public bool? ShowSelectAll { get; set; }
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the dropdown, where its
+    /// ErrorMessage goes, so the fields of an <c>EditForm</c> need no <c>ValidationMessage</c> component beside them.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// The size of the dropdown.
     /// </summary>
     public BitSize? Size { get; set; }
@@ -825,6 +847,11 @@ public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMe
             bitDropdown.TakeFromCascade(nameof(EmptyText), EmptyText, static d => d.EmptyText, static (d, v) => d.EmptyText = v);
         }
 
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitDropdown.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static d => d.ErrorMessageAriaLabel, static (d, v) => d.ErrorMessageAriaLabel = v);
+        }
+
         if (ExistsSelectedItemFunction is not null)
         {
             bitDropdown.TakeFromCascade(nameof(ExistsSelectedItemFunction), ExistsSelectedItemFunction, static d => d.ExistsSelectedItemFunction, static (d, v) => d.ExistsSelectedItemFunction = v);
@@ -855,9 +882,9 @@ public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMe
             bitDropdown.TakeFromCascade(nameof(Immediate), Immediate.Value, static d => d.Immediate, static (d, v) => d.Immediate = v);
         }
 
-        if (IsLoading.HasValue)
+        if (Loading.HasValue)
         {
-            bitDropdown.TakeFromCascade(nameof(IsLoading), IsLoading.Value, static d => d.IsLoading, static (d, v) => d.IsLoading = v);
+            bitDropdown.TakeFromCascade(nameof(Loading), Loading.Value, static d => d.Loading, static (d, v) => d.Loading = v);
         }
 
 
@@ -1102,6 +1129,11 @@ public class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         if (ShowSelectAll.HasValue)
         {
             bitDropdown.TakeFromCascade(nameof(ShowSelectAll), ShowSelectAll.Value, static d => d.ShowSelectAll, static (d, v) => d.ShowSelectAll = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitDropdown.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static d => d.ShowValidationMessage, static (d, v) => d.ShowValidationMessage = v);
         }
 
         if (Size.HasValue)

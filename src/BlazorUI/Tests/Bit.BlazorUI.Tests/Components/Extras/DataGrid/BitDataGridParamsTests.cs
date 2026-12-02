@@ -77,9 +77,11 @@ public class BitDataGridParamsTests : BunitTestContext
         nameof(BitDataGrid<Row>.OnDetailToggle),
         nameof(BitDataGrid<Row>.OnFilterChange),
         nameof(BitDataGrid<Row>.OnGroupChange),
+        nameof(BitDataGrid<Row>.OnLoadChildren),
         nameof(BitDataGrid<Row>.OnLoadMore),
         nameof(BitDataGrid<Row>.OnPageChange),
         nameof(BitDataGrid<Row>.OnRead),
+        nameof(BitDataGrid<Row>.OnReadError),
         nameof(BitDataGrid<Row>.OnRowCancel),
         nameof(BitDataGrid<Row>.OnRowClick),
         nameof(BitDataGrid<Row>.OnRowCreate),
@@ -89,6 +91,7 @@ public class BitDataGridParamsTests : BunitTestContext
         nameof(BitDataGrid<Row>.OnRowSave),
         nameof(BitDataGrid<Row>.OnSortChange),
         nameof(BitDataGrid<Row>.OnStateChange),
+        nameof(BitDataGrid<Row>.OnViewChange),
         nameof(BitDataGrid<Row>.RowClass),
         nameof(BitDataGrid<Row>.RowHeightSelector),
         nameof(BitDataGrid<Row>.RowReorderable),
@@ -246,11 +249,36 @@ public class BitDataGridParamsTests : BunitTestContext
 
         Assert.IsNotNull(component.Find(".bit-dtg-hcell-rownumber"));
         Assert.IsNotNull(component.Find(".bit-dtg-footer-row"));
-        Assert.AreEqual("Cascaded label", component.Find("[role=grid]").GetAttribute("aria-label"));
+        Assert.AreEqual("Cascaded label", component.Find(".bit-dtg-table").GetAttribute("aria-label"));
 
         var nameCell = BodyRows(component)[0].QuerySelector(".bit-dtg-cell:not(.bit-dtg-cell-rownumber)")!;
         Assert.AreEqual("Banana", nameCell.GetAttribute("title"));
         Assert.IsTrue(nameCell.ClassList.Contains("bit-dtg-cell-wrap"));
+    }
+
+    [TestMethod]
+    public void BitDataGridShouldTakeTheToolbarIconsFromTheCascadeUnlessItSetsItsOwn()
+    {
+        var component = RenderWithParams(new BitDataGridParams
+        {
+            ShowCsvExport = true,
+            ShowExcelExport = true,
+            ShowColumnChooser = true,
+            ToolbarIconOnly = true,
+            CsvExportIcon = BitIconInfo.Css("cascaded-csv"),
+            ExcelExportIconName = "ExcelLogo",
+            ColumnChooserIconName = "TripleColumn",
+        }, builder => builder.AddComponentParameter(3, nameof(BitDataGrid<Row>.ExcelExportIcon), BitIconInfo.Css("own-excel")));
+
+        var buttons = component.FindAll(".bit-dtg-toolbar-end .bit-dtg-btn");
+
+        Assert.AreEqual("Export CSV", buttons[0].GetAttribute("aria-label"));
+        Assert.IsNotNull(buttons[0].QuerySelector("i.cascaded-csv"));
+        Assert.IsNotNull(buttons[2].QuerySelector("i.bit-icon--TripleColumn"));
+
+        // The grid's own icon and the cascaded name are one setting, so the name does not land beside the icon.
+        Assert.IsNotNull(buttons[1].QuerySelector("i.own-excel"));
+        Assert.IsNull(Grid(component).ExcelExportIconName);
     }
 
     [TestMethod]
@@ -515,7 +543,7 @@ public class BitDataGridParamsTests : BunitTestContext
         StringAssert.Contains(viewportStyle, "height:200px;");
         Assert.IsFalse(viewportStyle.Contains("480px"));
 
-        Assert.AreEqual("Own label", component.Find("[role=grid]").GetAttribute("aria-label"));
+        Assert.AreEqual("Own label", component.Find(".bit-dtg-table").GetAttribute("aria-label"));
     }
 
     [TestMethod]
@@ -535,7 +563,7 @@ public class BitDataGridParamsTests : BunitTestContext
         Assert.AreEqual(0, component.FindAll(".bit-dtg-toolbar, .bit-dtg-pager, .bit-dtg-filter-row, .bit-dtg-footer-row, .bit-dtg-resizer, .bit-dtg-group-btn, .bit-dtg-hcell-rownumber").Count);
         Assert.IsTrue(component.FindAll(".bit-dtg-header-row .bit-dtg-hcell").All(h => h.GetAttribute("draggable") == "false"));
         Assert.AreEqual(0, component.FindAll(".bit-dtg-body .bit-dtg-cell[tabindex]").Count);
-        Assert.AreEqual("Data grid", component.Find("[role=grid]").GetAttribute("aria-label"));
+        Assert.AreEqual("Data grid", component.Find(".bit-dtg-table").GetAttribute("aria-label"));
     }
 
     private static object SampleValue(Type type, object? defaultValue)
@@ -551,6 +579,7 @@ public class BitDataGridParamsTests : BunitTestContext
         if (valueType == typeof(RenderFragment)) return (RenderFragment)(_ => { });
         if (valueType == typeof(BitDataGridClassStyles)) return new BitDataGridClassStyles();
         if (valueType == typeof(BitDataGridStrings)) return new BitDataGridStrings();
+        if (valueType == typeof(BitIconInfo)) return BitIconInfo.Css("fa-solid fa-file");
 
         throw new NotSupportedException($"No sample value for {type}.");
     }

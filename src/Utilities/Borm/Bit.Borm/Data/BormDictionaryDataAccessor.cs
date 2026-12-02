@@ -224,6 +224,8 @@ public sealed class BormDictionaryDataAccessor : IBormDataAccessor
                 return true;
             }
 
+            if (index - list.Count > BormPath.MaxPadding) return false;
+
             if (list is Array array)
             {
                 // An array cannot grow, so a longer copy of it takes its place in whatever holds it.

@@ -38,7 +38,7 @@ public static class SiteInfo
         "field and one [BlexAction] method, with effects, persistence, undo/redo and Redux DevTools time-travel " +
         "built in. This site is itself a Blex app.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["effect", "persist", "selector", "undo", "devtools"];
@@ -104,7 +104,7 @@ public static class DocsCatalog
                 "A complete, reactive, time-travelable counter in three files and about twenty lines.",
                 "quick start counter first store tutorial Subscribe BlexComponentBase",
                 typeof(Pages.QuickStart)),
-            // Pages. here too: Bit.Blex.Maui is a namespace as well.
+            // Pages. here too, to match the other entries.
             new("/maui", ".NET MAUI",
                 "Blazor Hybrid and native XAML apps: UseBitBlex, singleton registrations, binding XAML to stores, Preferences persistence, queries and the UI thread.",
                 "maui xaml blazor hybrid BlazorWebView native mobile android ios windows mac catalyst UseBitBlex AddBitBlexPreferencesPersistence Preferences BlexPreferencesStorage INotifyPropertyChanged PropertyChanged binding singleton ValidateScopes IMauiInitializeService AddBitBlexMauiInitializer Connectivity IBlexDispatcher",
@@ -125,8 +125,8 @@ public static class DocsCatalog
                 "BlexAction action dispatch batch ResetState ResetAll reducer mutation Set arguments payload async typed actions descriptor BlexAction Actions TryGetPayload DispatchAsync EnforceActions strict private setter optional default BLEX020 BLEX021 RollbackOnError rollback transaction throw exception undo partial Transaction cross-store atomic unit of work",
                 typeof(Pages.Actions)),
             new("/effects", "Effects",
-                "[BlexEffect]: async work with a generated loading flag, error slot, cancellation, concurrency policy, debounce, retries and timeouts.",
-                "BlexEffect effect async loading error cancel CancellationToken Latest Drop Queue Parallel debounce side effect retry RetryCount backoff timeout TimeoutMilliseconds TimeoutException BLEX022 BLEX023",
+                "[BlexEffect]: async work with a generated loading flag, error slot, cancellation, concurrency policy, debounce, throttling, retries and timeouts.",
+                "BlexEffect effect async loading error cancel CancellationToken Latest Drop Queue Parallel debounce side effect retry RetryCount backoff timeout TimeoutMilliseconds TimeoutException BLEX022 BLEX023 throttle ThrottleMilliseconds BLEX027 BLEX028",
                 typeof(Pages.Effects)),
             new("/queries", "Server state & queries",
                 "BlexQueryClient: a cache for server data - shared fetches, freshness, retries, invalidation, mutations with optimistic rollback, and the prerender handoff.",
@@ -167,7 +167,7 @@ public static class DocsCatalog
         [
             new("/persistence", "Persistence",
                 "Persist = true: rehydration on startup and on late registration, transient fields, debounced writes, versioning, migrations, sync across tabs and encrypted storage.",
-                "persistence persist localStorage sessionStorage rehydrate hydrate debounce version migrate SyncAcrossTabs IBlexStorage transient Persist = false late registration scoped Protector IBlexStateProtector encrypt encryption DataProtection tamper",
+                "persistence persist localStorage sessionStorage rehydrate hydrate debounce version migrate store version PersistVersion __blexStoreVersion BLEX024 BLEX025 BLEX026 SyncAcrossTabs IBlexStorage transient Persist = false late registration scoped Protector IBlexStateProtector encrypt encryption DataProtection tamper",
                 typeof(Pages.Persistence)),
             new("/history", "Undo & redo",
                 "BlexHistory: in-app undo and redo over the state tree or a chosen scope of it, with labels, jumps, grouping and filters.",
@@ -193,7 +193,7 @@ public static class DocsCatalog
         [
             new("/api", "API reference",
                 "Every public type Blex ships, grouped by assembly and namespace, with the page that explains it.",
-                "api reference types members namespace Bit.Blex.Blazor Bit.Blex.Testing reserved json",
+                "api reference types members namespace Bit.Blex Bit.Blex.Maui Bit.Blex.Testing reserved json",
                 typeof(Pages.ApiReference)),
             new("/mcp", "MCP server",
                 "The Model Context Protocol server this site hosts, so an AI agent works against Blex's real API, docs and generator.",

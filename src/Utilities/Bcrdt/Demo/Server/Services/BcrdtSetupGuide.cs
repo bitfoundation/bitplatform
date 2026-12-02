@@ -8,7 +8,8 @@ namespace Bit.Bcrdt.Demo.Server.Services;
 /// own sections on that model, and - for the Blazor Web App this demo is - the demo's real hosting files.
 /// <para>
 /// Collaboration fails in ways no compiler catches, and each hosting model has its own: a Blazor Web App
-/// that registers the services in only one of its two containers fails while prerendering; a relative hub
+/// that registers the services in only one of its two containers fails while prerendering when the server's
+/// is missing, and only in the browser, once the page is interactive, when the client's is; a relative hub
 /// URL is rejected when the SignalR connection is built; a bare <c>AddSignalR</c> disconnects every client
 /// once a document outgrows 32 KB; a WebSocket relay mapped without <c>UseWebSockets</c> answers a flat 400;
 /// a Blazor Server page that opens a document while prerendering opens it for a request that is already over;
@@ -29,8 +30,15 @@ public static partial class BcrdtSetupGuide
         "Demo/Server/Program.cs",
         "Demo/Client/Program.cs",
         "Demo/Server/Components/App.razor",
-        "Demo/Client/Pages/Live.razor",
     ];
+
+    /// <summary>
+    /// The demo's page over that wiring, named rather than quoted. It is longer than all of the hosting files together,
+    /// and most of it is the demo's own - its explanations and its room, relay and sharing controls - so quoting it
+    /// pushed the guide past the length an answer is cut at, and the cut fell in the guide's own sections after it.
+    /// <c>GetBcrdtSourceFile</c> returns it whole.
+    /// </summary>
+    private const string LivePage = "Demo/Client/Pages/Live.razor";
 
     private sealed record Mode(string Key, string Title, string Summary, string Checklist, string[] GuideSections, string? Files, bool IncludeDemo);
 
@@ -116,7 +124,10 @@ public static partial class BcrdtSetupGuide
                 separate ASP.NET Core app - with CORS, because the app and the hub are on different origins - and the hub
                 address is absolute. With no transport at all the document is purely local, which is the right way to build
                 a feature first. `UseIndexedDbStore()` keeps documents in the browser, so they - and edits made offline -
-                survive a reload; with `UseInMemoryStore()` they last as long as the tab.
+                survive a reload; with `UseInMemoryStore()` they last as long as the tab. `UseCrossTabSync()` keeps the
+                tabs of one browser in sync with each other directly, offline too. This is the setup for an app that
+                loads Bit.Bcrdt at startup; one that lazy loads it registers nothing and configures the service in a page
+                instead - a different setup, in `GetBcrdtGuideSection(heading: "Lazy loading on WebAssembly")`.
                 """,
                 UiChecklist,
                 ["Getting started", "Hosting models"],
@@ -134,7 +145,8 @@ public static partial class BcrdtSetupGuide
                 `BcrdtHub` with a SignalR backplane and connect every circuit to it with `BcrdtSignalRTransportFactory` at an
                 absolute address instead. Pages are prerendered first, and a document opened then belongs to a request that
                 is already over: open it once `RendererInfo.IsInteractive`. A circuit outlives its browser tab by the circuit
-                retention period, so a `CircuitHandler` suspends presence the moment the connection drops.
+                retention period, so `AddBitBcrdtCircuitPresence()` from `Bit.Bcrdt.Server` registers a `CircuitHandler`
+                that suspends presence the moment the connection drops.
                 """,
                 UiChecklist,
                 ["Hosting models", "The five-minute version", "Presence"],
@@ -180,7 +192,8 @@ public static partial class BcrdtSetupGuide
                 thread-safe while a transport raises its events on I/O threads, so a peer that edits owns the document from
                 one loop, as below. A peer that only listens - an archiver, an indexer - can use `BcrdtSyncProvider`, which
                 adds reconnection with backoff and presence: without a synchronization context to capture it serializes its
-                own access to the document, and the application must then not edit the document concurrently with it.
+                own access to the document under a lock, and the application then reads and edits the document only through
+                `provider.InvokeAsync(...)`, which runs its work under that same lock.
                 """,
                 ConsoleChecklist,
                 ["Working with documents", "The synchronization protocol"],
@@ -206,7 +219,7 @@ public static partial class BcrdtSetupGuide
             builder.AppendLine("## The files, from this demo").AppendLine();
             builder.AppendLine("Everything below compiles as-is once the projects and namespaces are renamed to your own - except what is the ")
                    .AppendLine("demo's own: `DemoWorkspace` and the side-by-side replicas `AddDemoServices` registers serve the other demo pages, ")
-                   .AppendLine("`ConnectionBadge` is a badge, and the room and relay switching of the live page are there to let visitors share a link.")
+                   .AppendLine("and the relay switching of `LiveRelay` is there to let visitors of the live page pick one.")
                    .AppendLine();
 
             foreach (var path in _hostingFiles)
@@ -215,6 +228,17 @@ public static partial class BcrdtSetupGuide
                 if (content is null) continue;
 
                 AppendFile(builder, path, content);
+            }
+
+            if (BcrdtSourceCatalog.GetSourceFile(LivePage) is { } page)
+            {
+                builder.AppendLine($"### `{LivePage}`").AppendLine();
+                builder.AppendLine("The page over this wiring: `BcrdtCollaborationScope` opens the document once the page is interactive and ")
+                       .AppendLine("cascades it to `BcrdtTextArea` and `BcrdtPresenceView`, through whichever relay `LiveRelay` names. It is ")
+                       .AppendLine($"{page.Length:N0} characters, most of them the demo's explanations and its room and sharing controls, so it is not ")
+                       .AppendLine($"quoted here: `GetBcrdtSourceFile(path: \"{LivePage}\")` returns it whole, and ")
+                       .AppendLine("`GetBcrdtSourceFile(path: \"Demo/Samples/Notes.razor\")` is the same editor as an application writes it.")
+                       .AppendLine();
             }
         }
 
@@ -255,12 +279,11 @@ public static partial class BcrdtSetupGuide
            `builder.Services.AddBitBcrdtDocumentHost(...)` to keep every document on the server as well. The hub picks
            the host up from the container; the WebSocket mapping does not, so pass it in `options: new() { DocumentHost =
            app.Services.GetRequiredService<BcrdtDocumentHost>() }`.
-        5. Add `@using Bit.Bcrdt` and `@using Bit.Bcrdt.Blazor` to `_Imports.razor`.
+        5. Add `@using Bit.Bcrdt` to `_Imports.razor`.
         6. Open a document with `<BcrdtCollaborationScope DocumentId="..." User="...">`, which opens it, cascades it and
-           releases it - and on .NET 9 and later waits until the page is interactive by itself - or with
+           releases it - and waits until the page is interactive by itself - or with
            `IBcrdtCollaborationService.OpenAsync` paired with `CloseAsync`, and then only once the component
-           is interactive wherever pages are prerendered: `RendererInfo.IsInteractive` on .NET 9 and later,
-           `OnAfterRenderAsync` on .NET 8.
+           is interactive wherever pages are prerendered: `RendererInfo.IsInteractive`.
         7. Derive your own collaborative components from `BcrdtComponentBase` and `Track` what they render, so a change from
            anyone re-renders them, coalesced onto a frame. There is no script tag to add: `BcrdtTextArea` imports its small
            caret module from `_content/Bit.Bcrdt/bit-bcrdt.js` itself.
@@ -290,12 +313,12 @@ public static partial class BcrdtSetupGuide
 
         The demo below maps its relays open to anyone. Before a document is anything but a demo, decide who may join it -
         the hub consults `AuthorizeAsync` before a client joins a document, and a refusal reaches the client as a final
-        `BcrdtTransportAuthorizationException` rather than a failure to retry:
+        refusal - the provider reports `AuthorizationDenied`, then `Faulted` - rather than a failure to retry:
 
         ### `CollaborationHub.cs` (server project)
 
         ```csharp
-        using Bit.Bcrdt.Server;
+        using Bit.Bcrdt;
 
         public sealed class CollaborationHub : BcrdtHub
         {
@@ -315,7 +338,6 @@ public static partial class BcrdtSetupGuide
 
         ```csharp
         using Bit.Bcrdt;
-        using Bit.Bcrdt.SignalR;
         using Microsoft.AspNetCore.Components.Web;
         using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 
@@ -325,10 +347,11 @@ public static partial class BcrdtSetupGuide
         builder.RootComponents.Add<HeadOutlet>("head::after");
 
         // The relay below runs on its own origin, and the .NET SignalR client only takes an absolute address.
-        // IndexedDB keeps documents - and edits made offline - across a reload.
+        // IndexedDB keeps documents - and edits made offline - across a reload; the tabs of one browser sync directly.
         builder.Services.AddBitBcrdtServices(collaboration => collaboration
             .UseTransport(new BcrdtSignalRTransportFactory("https://collab.example.com/hub/bcrdt"))
-            .UseIndexedDbStore());
+            .UseIndexedDbStore()
+            .UseCrossTabSync());
 
         await builder.Build().RunAsync();
         ```
@@ -337,7 +360,6 @@ public static partial class BcrdtSetupGuide
 
         ```csharp
         using Bit.Bcrdt;
-        using Bit.Bcrdt.Server;
 
         var builder = WebApplication.CreateBuilder(args);
 
@@ -369,7 +391,6 @@ public static partial class BcrdtSetupGuide
 
         ```razor
         @using Bit.Bcrdt
-        @using Bit.Bcrdt.Blazor
         ```
 
         ### `Pages/Notes.razor`
@@ -403,7 +424,6 @@ public static partial class BcrdtSetupGuide
 
         ```csharp
         using Bit.Bcrdt;
-        using Microsoft.AspNetCore.Components.Server.Circuits;
 
         var builder = WebApplication.CreateBuilder(args);
 
@@ -416,8 +436,10 @@ public static partial class BcrdtSetupGuide
             .UseTransport(documentId => BcrdtInMemoryNetwork.Shared.CreateTransport(documentId))
             .UseStore(new BcrdtFileSystemDocumentStore(Path.Combine(builder.Environment.ContentRootPath, "documents"))));
 
-        // Resolved from each circuit's own scope, so it sees that circuit's documents.
-        builder.Services.AddScoped<CircuitHandler, PresenceCircuitHandler>();
+        // A circuit outlives its tab by the retention period, and would keep the user listed until then. This
+        // registers a CircuitHandler - resolved from each circuit's own scope, so it sees that circuit's documents -
+        // that withdraws them the moment the connection drops, and publishes them again if it comes back.
+        builder.Services.AddBitBcrdtCircuitPresence();
 
         var app = builder.Build();
 
@@ -427,30 +449,6 @@ public static partial class BcrdtSetupGuide
             .AddInteractiveServerRenderMode();
 
         app.Run();
-        ```
-
-        ### `PresenceCircuitHandler.cs`
-
-        ```csharp
-        using Bit.Bcrdt;
-        using Microsoft.AspNetCore.Components.Server.Circuits;
-
-        // A circuit outlives its tab by the retention period, and would keep the user listed until then. This
-        // withdraws them the moment the connection drops, and publishes them again if it comes back.
-        public sealed class PresenceCircuitHandler(IBcrdtCollaborationService collaboration) : CircuitHandler
-        {
-            public override Task OnConnectionDownAsync(Circuit circuit, CancellationToken cancellationToken)
-            {
-                foreach (BcrdtCollaborativeDocument document in collaboration.OpenDocuments) document.Presence.Suspend();
-                return Task.CompletedTask;
-            }
-
-            public override Task OnConnectionUpAsync(Circuit circuit, CancellationToken cancellationToken)
-            {
-                foreach (BcrdtCollaborativeDocument document in collaboration.OpenDocuments) document.Presence.Resume();
-                return Task.CompletedTask;
-            }
-        }
         ```
 
         ### `Components/Pages/Notes.razor`
@@ -482,7 +480,6 @@ public static partial class BcrdtSetupGuide
 
         ```razor
         @using Bit.Bcrdt
-        @using Bit.Bcrdt.Blazor
         ```
 
         Behind a load balancer the circuits of one document are in different processes. Keep the same wiring, but map the
@@ -497,7 +494,6 @@ public static partial class BcrdtSetupGuide
 
         ```csharp
         using Bit.Bcrdt;
-        using Bit.Bcrdt.SignalR;
 
         public static class MauiProgram
         {
@@ -525,7 +521,6 @@ public static partial class BcrdtSetupGuide
 
         ```razor
         @using Bit.Bcrdt
-        @using Bit.Bcrdt.Blazor
         ```
 
         The pages are the ones a WebAssembly app would write - `GetBcrdtSetupGuide(hostingModel: "standalone-wasm")` has one -
@@ -555,7 +550,7 @@ public static partial class BcrdtSetupGuide
         ### `Program.cs` of the server (with `Bit.Bcrdt.Server`)
 
         ```csharp
-        using Bit.Bcrdt.Server;
+        using Bit.Bcrdt;
 
         var builder = WebApplication.CreateBuilder(args);
 
@@ -564,7 +559,8 @@ public static partial class BcrdtSetupGuide
         // Before the mapping: without it every connection is answered with a flat 400.
         app.UseWebSockets();
 
-        // A refusal is answered with 403, which the client reports as a final BcrdtTransportAuthorizationException.
+        // A refused socket is accepted, sent an Auth message granting nothing, and closed - which a browser hears too -
+        // and the client's provider reports it as a final refusal: AuthorizationDenied, then Faulted.
         // Leave authorize out only for a demo: then anyone may join any document.
         app.MapBitBcrdtWebSocket("/ws/bcrdt/{documentId}", authorize: (context, documentId) =>
             ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true));

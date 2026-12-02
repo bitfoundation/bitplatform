@@ -139,10 +139,10 @@ public partial class BitMenuButtonDemo
         },
         new()
         {
-            Name = "DefaultIsToggled",
+            Name = "DefaultToggled",
             Type = "bool?",
             DefaultValue = "null",
-            Description = "Default value of the IsToggled parameter in toggle mode.",
+            Description = "Default value of the Toggled parameter in toggle mode.",
         },
         new()
         {
@@ -183,6 +183,20 @@ public partial class BitMenuButtonDemo
         },
         new()
         {
+            Name = "HoverCloseDelay",
+            Type = "int",
+            DefaultValue = "150",
+            Description = "The delay in milliseconds before the menu closes once the pointer leaves the menu button and its menus in the OpenOnHover mode. It bridges the gap between the button and the menu, and between the menu and a submenu, so moving the pointer from one to the other does not close what the pointer is on its way to.",
+        },
+        new()
+        {
+            Name = "HoverOpenDelay",
+            Type = "int",
+            DefaultValue = "0",
+            Description = "The delay in milliseconds before the menu opens once the pointer enters the menu button in the OpenOnHover mode, so that passing over the button on the way somewhere else does not open it.",
+        },
+        new()
+        {
             Name = "Icon",
             Type = "BitIconInfo?",
             DefaultValue = "null",
@@ -206,24 +220,10 @@ public partial class BitMenuButtonDemo
         },
         new()
         {
-            Name = "IsLoading",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "Determines whether the menu button is in the loading state. It replaces the default icon of the header button with a spinner and ignores its click; in split mode the chevron still opens the menu.",
-        },
-        new()
-        {
             Name = "IsOpen",
             Type = "bool",
             DefaultValue = "false",
             Description = "Determines the opening state of the callout.",
-        },
-        new()
-        {
-            Name = "IsToggled",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "Determines whether the header button is in the toggled state when Toggle is enabled.",
         },
         new()
         {
@@ -240,6 +240,13 @@ public partial class BitMenuButtonDemo
             Type = "RenderFragment<TItem?>?",
             DefaultValue = "null",
             Description = "The custom template content to render each item.",
+        },
+        new()
+        {
+            Name = "Loading",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Determines whether the menu button is in the loading state. It replaces the default icon of the header button with a spinner and ignores its click; in split mode the chevron still opens the menu.",
         },
         new()
         {
@@ -301,9 +308,10 @@ public partial class BitMenuButtonDemo
         },
         new()
         {
-            Name = "OnClick",
-            Type = "EventCallback<TItem?>",
-            Description = "The callback that is called when the header button is clicked, with the selected item in Sticky mode and null otherwise, and when an item of the menu is activated outside of Sticky mode, with that item."
+            Name = "NoOverlay",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Leaves the page its own clicks while the menu is open, by not rendering the overlay that otherwise covers it. A click or a right-click outside of the menu and its button dismisses it; a right-click the page takes for itself (preventDefault) can move a menu opened with OpenAt instead.",
         },
         new()
         {
@@ -313,9 +321,22 @@ public partial class BitMenuButtonDemo
         },
         new()
         {
+            Name = "OnClick",
+            Type = "EventCallback<TItem?>",
+            Description = "The callback that is called when the header button is clicked, with the selected item in Sticky mode and null otherwise, and when an item of the menu is activated outside of Sticky mode, with that item."
+        },
+        new()
+        {
             Name = "OnToggleChange",
             Type = "EventCallback<bool>",
-            Description = "The callback that is called when the IsToggled value changes in toggle mode.",
+            Description = "The callback that is called when the Toggled value changes in toggle mode.",
+        },
+        new()
+        {
+            Name = "OpenOnHover",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Opens the menu when the pointer enters the menu button and closes it when the pointer leaves both the button and the menu - and any submenu opened from it - which is what a navigation menu is usually expected to do. The button keeps toggling the menu on a click, so the keyboard and the touch screens - where hovering does not exist and this mode turns itself off - are left with a way to reach it. A menu opened by hovering leaves the focus where it is, and Escape closes it wherever the focus is, until an arrow key, Enter or Space on the button, or the keyboard moving the focus into it, hands it to the keyboard. A menu the keyboard holds is left open when the pointer leaves it. No overlay is rendered in this mode, as with NoOverlay.",
         },
         new()
         {
@@ -344,6 +365,13 @@ public partial class BitMenuButtonDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Enables re-clicking the header button while the menu button is in the loading state. By default its click is ignored, which is what protects against a double submission.",
+        },
+        new()
+        {
+            Name = "Responsive",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the menu as a sheet that slides up from the bottom edge of the screen on screens narrower than 600px (an action sheet), instead of the callout under the button. The sheet runs the full width of the screen, grows with its items up to the height of the screen, where the items that do not fit scroll (MaxHeight does not cap it), and closes the ways the callout does. A submenu still opens beside its item.",
         },
         new()
         {
@@ -428,12 +456,35 @@ public partial class BitMenuButtonDemo
         },
         new()
         {
+            Name = "Toggled",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Determines whether the header button is in the toggled state when Toggle is enabled.",
+        },
+        new()
+        {
             Name = "Variant",
             Type = "BitVariant?",
             DefaultValue = "null",
             Description = "The visual variant of the menu button.",
             LinkType = LinkType.Link,
             Href = "#variant-enum"
+        },
+    ];
+
+    private readonly List<ComponentParameter> componentPublicMembers =
+    [
+        new()
+        {
+            Name = "FocusAsync",
+            Type = "ValueTask",
+            Description = "Gives focus to the header button of the menu button.",
+        },
+        new()
+        {
+            Name = "OpenAt",
+            Type = "Task",
+            Description = "Opens the menu at a point on the screen rather than against the menu button, which is what a context menu needs, and moves the focus to its first item. It takes the coordinates (double x, double y) or the MouseEventArgs they came from, and moves a menu already open at a point to the new one. Closing the menu hands the focus back to where it was when the menu was opened.",
         },
     ];
 
@@ -711,6 +762,12 @@ public partial class BitMenuButtonDemo
         },
         new()
         {
+            Name = "--bit-MenuButton-min-width",
+            DefaultValue = "min-content",
+            Description = "Smallest width of the button. By default it is the parts that never give up room - the icon, the chevron, the chevron half and the padding and gaps around them - while the label is ellipsized all the way down, so a row too narrow for the button never clips them away. Set it to 0 to let a row shrink the button past them, or to a length to keep more of the label.",
+        },
+        new()
+        {
             Name = "--bit-MenuButton-padding",
             DefaultValue = "--bit-siz-ctrl-pad-y-md --bit-siz-ctrl-pad-x-sm",
             Description = "Padding of each half of the button. The chevron half drops the side padding, since it is a square. The Size parameter wins over it.",
@@ -879,6 +936,18 @@ public partial class BitMenuButtonDemo
         },
         new()
         {
+            Name = "--bit-MenuButton-item-description-color",
+            DefaultValue = "--bit-clr-fg-sec",
+            Description = "The description under the text of an item.",
+        },
+        new()
+        {
+            Name = "--bit-MenuButton-item-current-color",
+            DefaultValue = "--bit-clr-pri",
+            Description = "Text and icon color of the item pointing at the current page (see Match), and of the row of the submenu that holds it. The Color parameter wins over it.",
+        },
+        new()
+        {
             Name = "--bit-MenuButton-item-header-color",
             DefaultValue = "--bit-clr-fg-sec",
             Description = "The label of a group header item.",
@@ -920,6 +989,13 @@ public partial class BitMenuButtonDemo
                    Type = "string?",
                    DefaultValue = "null",
                    Description = "The custom CSS classes of the item.",
+               },
+               new()
+               {
+                   Name = "Description",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The description of the item: a second line under its text - what an entry of a navigation (mega) menu says about where it leads. It is announced as a description (aria-describedby) rather than as part of the name, and a template renders the item without it.",
                },
                new()
                {
@@ -985,6 +1061,15 @@ public partial class BitMenuButtonDemo
                    Type = "string?",
                    DefaultValue = "null",
                    Description = "A unique value to use as a Key of the item.",
+               },
+               new()
+               {
+                   Name = "Match",
+                   Type = "BitNavMatch?",
+                   DefaultValue = "null",
+                   Description = "Marks the item as the one pointing at the current page by matching its Href against the current URL in the given mode: it carries aria-current=\"page\" and the Current class-style part, while the row of the submenu it sits in carries the Current class-style part alone. Left unset, the item is never marked.",
+                   LinkType = LinkType.Link,
+                   Href = "#nav-match-enum",
                },
                new()
                {
@@ -1089,6 +1174,13 @@ public partial class BitMenuButtonDemo
                },
                new()
                {
+                   Name = "Description",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The description of the option: a second line under its text - what an entry of a navigation (mega) menu says about where it leads. It is announced as a description (aria-describedby) rather than as part of the name, and a template renders the option without it.",
+               },
+               new()
+               {
                    Name = "Href",
                    Type = "string?",
                    DefaultValue = "null",
@@ -1158,6 +1250,15 @@ public partial class BitMenuButtonDemo
                    Type = "string?",
                    DefaultValue = "null",
                    Description = "A unique value to use as a key of the option.",
+               },
+               new()
+               {
+                   Name = "Match",
+                   Type = "BitNavMatch?",
+                   DefaultValue = "null",
+                   Description = "Marks the option as the one pointing at the current page by matching its Href against the current URL in the given mode: it carries aria-current=\"page\" and the Current class-style part, while the row of the submenu it sits in carries the Current class-style part alone. Left unset, the option is never marked.",
+                   LinkType = LinkType.Link,
+                   Href = "#nav-match-enum",
                },
                new()
                {
@@ -1283,6 +1384,13 @@ public partial class BitMenuButtonDemo
                },
                new()
                {
+                   Name = "Current",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for the item that points at the current page (see Match), and for the row of the submenu that holds it."
+               },
+               new()
+               {
                    Name = "ChevronDownButton",
                    Type = "string?",
                    DefaultValue = "null",
@@ -1350,6 +1458,13 @@ public partial class BitMenuButtonDemo
                    Type = "string?",
                    DefaultValue = "null",
                    Description = "Custom CSS classes/styles for the chevron of each item of the BitMenuButton that opens a submenu."
+               },
+               new()
+               {
+                   Name = "ItemDescription",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for the description of each item of the BitMenuButton."
                },
                new()
                {
@@ -1453,6 +1568,15 @@ public partial class BitMenuButtonDemo
                 },
                 new()
                 {
+                    Name = "Description",
+                    Type = "BitNameSelectorPair<TItem, string?>",
+                    DefaultValue = "new(nameof(BitMenuButtonItem.Description))",
+                    Description = "Description field name and selector of the custom input class.",
+                    Href = "#name-selector-pair",
+                    LinkType = LinkType.Link,
+                },
+                new()
+                {
                     Name = "Href",
                     Type = "BitNameSelectorPair<TItem, string?>",
                     DefaultValue = "new(nameof(BitMenuButtonItem.Href))",
@@ -1529,6 +1653,15 @@ public partial class BitMenuButtonDemo
                     Type = "BitNameSelectorPair<TItem, string?>",
                     DefaultValue = "new(nameof(BitMenuButtonItem.Key))",
                     Description = "Key field name and selector of the custom input class.",
+                    Href = "#name-selector-pair",
+                    LinkType = LinkType.Link,
+                },
+                new()
+                {
+                    Name = "Match",
+                    Type = "BitNameSelectorPair<TItem, BitNavMatch?>",
+                    DefaultValue = "new(nameof(BitMenuButtonItem.Match))",
+                    Description = "Match field name and selector of the custom input class.",
                     Href = "#name-selector-pair",
                     LinkType = LinkType.Link,
                 },
@@ -1673,6 +1806,7 @@ public partial class BitMenuButtonDemo
         DemoSharedEnums.BitColor(),
         DemoSharedEnums.BitDropDirection(),
         DemoSharedEnums.BitLinkRels(),
+        DemoSharedEnums.BitNavMatch(),
         DemoSharedEnums.BitSize(),
         DemoSharedEnums.BitVariant(),
     ];

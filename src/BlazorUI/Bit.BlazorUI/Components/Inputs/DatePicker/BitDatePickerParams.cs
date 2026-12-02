@@ -6,7 +6,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// The parameters for <see cref="BitDatePicker"/> component.
 /// </summary>
-public class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComponentParams
+public partial class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitDatePicker"/> cascading parameters within <see cref="BitParams"/>.
@@ -232,6 +232,17 @@ public class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComp
     public BitDropDirection? DropDirection { get; set; }
 
     /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every DatePicker the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// DatePickers announce it too. A reason that fits one DatePicker alone belongs on that DatePicker.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// Overrides the first day of the week of the day picker. If not set, the first day of the week
     /// of the <see cref="Culture"/> is used.
     /// </summary>
@@ -394,12 +405,6 @@ public class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComp
     /// Custom function to determine if a specific date is disabled (not selectable) in the DatePicker.
     /// </summary>
     public Func<DateTimeOffset, bool>? IsDateDisabled { get; set; }
-
-    /// <summary>
-    /// Whether the month picker is shown next to the day picker or hidden.
-    /// It has no effect in the MonthPicker mode, where the month picker is the only view.
-    /// </summary>
-    public bool? IsMonthPickerVisible { get; set; }
 
     /// <summary>
     /// The text of the DatePicker's label.
@@ -598,6 +603,12 @@ public class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComp
     public bool? ShowGoToToday { get; set; }
 
     /// <summary>
+    /// Whether the month picker is shown next to the day picker or hidden.
+    /// It has no effect in the MonthPicker mode, where the month picker is the only view.
+    /// </summary>
+    public bool? ShowMonthPicker { get; set; }
+
+    /// <summary>
     /// Show month picker on top of date picker when visible.
     /// </summary>
     public bool? ShowMonthPickerAsOverlay { get; set; }
@@ -643,6 +654,12 @@ public class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComp
     /// The title of the ShowTimePicker button (tooltip).
     /// </summary>
     public string? ShowTimePickerTitle { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the DatePicker, where its
+    /// ErrorMessage goes, so the fields of an <c>EditForm</c> need no <c>ValidationMessage</c> component beside them.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Whether the week number (weeks 1 to 53) should be shown before each week row.
@@ -807,7 +824,7 @@ public class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComp
     public CalendarWeekRule? WeekNumberRule { get; set; }
 
     /// <summary>
-    /// The accessible name of the empty column header above the week numbers.
+    /// The accessible name of the column header above the week numbers, which shows a number sign (#).
     /// </summary>
     public string? WeekNumbersHeaderTitle { get; set; }
 
@@ -1026,6 +1043,11 @@ public class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComp
             bitDatePicker.TakeFromCascade(nameof(DropDirection), DropDirection.Value, static d => d.DropDirection, static (d, v) => d.DropDirection = v);
         }
 
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitDatePicker.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static d => d.ErrorMessageAriaLabel, static (d, v) => d.ErrorMessageAriaLabel = v);
+        }
+
         if (FirstDayOfWeek.HasValue)
         {
             bitDatePicker.TakeFromCascade(nameof(FirstDayOfWeek), FirstDayOfWeek.Value, static d => d.FirstDayOfWeek, static (d, v) => d.FirstDayOfWeek = v);
@@ -1169,9 +1191,9 @@ public class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComp
             bitDatePicker.TakeFromCascade(nameof(IsDateDisabled), IsDateDisabled, static d => d.IsDateDisabled, static (d, v) => d.IsDateDisabled = v);
         }
 
-        if (IsMonthPickerVisible.HasValue)
+        if (ShowMonthPicker.HasValue)
         {
-            bitDatePicker.TakeFromCascade(nameof(IsMonthPickerVisible), IsMonthPickerVisible.Value, static d => d.IsMonthPickerVisible, static (d, v) => d.IsMonthPickerVisible = v);
+            bitDatePicker.TakeFromCascade(nameof(ShowMonthPicker), ShowMonthPicker.Value, static d => d.ShowMonthPicker, static (d, v) => d.ShowMonthPicker = v);
         }
 
         if (Label.HasValue())
@@ -1400,6 +1422,11 @@ public class BitDatePickerParams : BitInputBaseParams<DateTimeOffset?>, IBitComp
         if (ShowTimePickerTitle.HasValue())
         {
             bitDatePicker.TakeFromCascade(nameof(ShowTimePickerTitle), ShowTimePickerTitle!, static d => d.ShowTimePickerTitle, static (d, v) => d.ShowTimePickerTitle = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitDatePicker.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static d => d.ShowValidationMessage, static (d, v) => d.ShowValidationMessage = v);
         }
 
         if (ShowWeekNumbers.HasValue)

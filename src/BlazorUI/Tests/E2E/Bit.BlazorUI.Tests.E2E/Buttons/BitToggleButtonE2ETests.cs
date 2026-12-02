@@ -5,10 +5,10 @@ namespace Bit.BlazorUI.Tests.E2E.Buttons;
 /// <summary>
 /// The end-to-end tests of BitToggleButton against /e2e/toggle-button and /e2e/toggle-button/autofocus: toggling by
 /// pointer and keyboard, every Variant checked and unchecked, Text/OnText/OffText and the titles, the icons per state
-/// and IconPlacement, IconOnly and its name, DefaultIsChecked, the two-way bound IsChecked, OnChange, ToggleAsync and
+/// and IconPlacement, IconOnly and its name, DefaultChecked, the two-way bound Checked, OnChange, ToggleAsync and
 /// FocusAsync, OnColor/OffColor and OnVariant/OffVariant, the check mark (ShowCheckMark, FixedCheckMark, a custom
 /// icon), ChildContent and OnTemplate/OffTemplate, the order of OnClick, OnChanging and OnChange and the veto of
-/// OnChanging, StopPropagation, the loading states (IsLoading, Reclickable, AutoLoading, LoadingDelay, the label
+/// OnChanging, StopPropagation, the loading states (Loading, Reclickable, AutoLoading, LoadingDelay, the label
 /// placements, the live region, LoadingTemplate), FullWidth and NoWrap, FixedColor, every AriaMode and the automatic
 /// aria-pressed rule, OnAriaLabel/OffAriaLabel, AriaLabelledBy, AriaControls, a page role, AriaDescription, the
 /// disabled contract, the BitParams cascade, every Color and Size, Style/Class/Styles/Classes, the public CSS
@@ -16,6 +16,7 @@ namespace Bit.BlazorUI.Tests.E2E.Buttons;
 /// AutoFocus and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitToggleButtonE2ETests : E2ETestBase
 {
     private const string Transparent = "rgba(0, 0, 0, 0)";
@@ -180,7 +181,7 @@ public class BitToggleButtonE2ETests : E2ETestBase
     // ---------- binding ----------
 
     [TestMethod]
-    public async Task DefaultIsChecked_SeedsTheStateOnceAndLeavesItToTheButton()
+    public async Task DefaultChecked_SeedsTheStateOnceAndLeavesItToTheButton()
     {
         await OpenAsync("/e2e/toggle-button");
 
@@ -194,7 +195,7 @@ public class BitToggleButtonE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsChecked_BoundTwoWay_FollowsTheButtonAndThePage()
+    public async Task Checked_BoundTwoWay_FollowsTheButtonAndThePage()
     {
         await OpenAsync("/e2e/toggle-button");
 
@@ -368,7 +369,7 @@ public class BitToggleButtonE2ETests : E2ETestBase
     // ---------- loading ----------
 
     [TestMethod]
-    public async Task IsLoading_TurnedOn_CoversTheContentAnnouncesItAndRefusesTheClick()
+    public async Task Loading_TurnedOn_CoversTheContentAnnouncesItAndRefusesTheClick()
     {
         await OpenAsync("/e2e/toggle-button");
 
@@ -551,7 +552,9 @@ public class BitToggleButtonE2ETests : E2ETestBase
 
         var on = await Token("fg-pri");
 
-        await Expect(Btn("fxc-notfixed")).ToHaveCSSAsync("color", await Token("bg-ter"));
+        // A background role's main is the page itself, so an unfilled label already reads the role's text color - the
+        // on-color it is paired with (role-text) - and FixedColor keeps that one under the pointer too.
+        await Expect(Btn("fxc-notfixed")).ToHaveCSSAsync("color", await Token(E2EColors.TextToken("tbg")));
         await Expect(Btn("fxc-fixed")).ToHaveClassAsync(HasClass("bit-tgb-fxc"));
         await Expect(Btn("fxc-fixed")).ToHaveCSSAsync("color", on);
         await Expect(Btn("fxc-fixed-text")).ToHaveCSSAsync("color", on);

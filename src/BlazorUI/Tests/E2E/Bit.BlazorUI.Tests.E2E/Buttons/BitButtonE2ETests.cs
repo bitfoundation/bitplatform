@@ -5,15 +5,17 @@ namespace Bit.BlazorUI.Tests.E2E.Buttons;
 /// <summary>
 /// The end-to-end tests of BitButton against /e2e/button, /e2e/button/float and /e2e/button/autofocus: the content
 /// (primary and secondary text, templates, icons), every Variant, Color and Size with the colors and lengths the real
-/// stylesheet resolves, Rounded, IconOnly and its accessible name, the loading states (IsLoading, AutoLoading,
+/// stylesheet resolves, Rounded, IconOnly and its accessible name, the loading states (Loading, AutoLoading,
 /// Reclickable, LoadingDelay, the live region and the label placements), links (Href, Target, Rel, Download), the form
 /// types inside an EditForm and through FormId, OnClick and StopPropagation, FullWidth and NoWrap, FixedColor, the
 /// floating and draggable button (every FloatPosition, FloatOffset, FloatAbsolute, pointer drag, arrow keys, clamping,
 /// reset on anchor change), the accessibility attributes, FocusAsync and AutoFocus, the disabled contract, the
 /// BitParams cascade, Style/Class/Styles/Classes/HtmlAttributes, the public CSS variables and their variant twins,
-/// RTL, Visibility, reduced motion, forced colors, prerendering, re-rendering and unmounting.
+/// RTL, Visibility, reduced motion, forced colors, prerendering, re-rendering and unmounting, and an axe-core scan of
+/// each section.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitButtonE2ETests : E2ETestBase
 {
     private const string Transparent = "rgba(0, 0, 0, 0)";
@@ -56,7 +58,7 @@ public class BitButtonE2ETests : E2ETestBase
         await Expect(compound).ToHaveClassAsync(HasClass("bit-btn-hsc"));
         await Expect(compound.Locator(".bit-btn-prt")).ToHaveTextAsync("Primary text");
         await Expect(compound.Locator(".bit-btn-sct")).ToHaveTextAsync("this is the secondary text");
-        await Expect(compound).ToHaveCSSAsync("align-items", "flex-start");
+        await Expect(compound).ToHaveCSSAsync("align-items", Alignment("flex-start"));
 
         var primarySize = await compound.Locator(".bit-btn-prt").PxAsync("font-size");
         var secondarySize = await compound.Locator(".bit-btn-sct").PxAsync("font-size");
@@ -223,6 +225,7 @@ public class BitButtonE2ETests : E2ETestBase
 
         var main = await Token(token);
         var on = await Token(onToken);
+        var label = await Token(E2EColors.TextToken(suffix));
         var dis = await Token($"{token}-dis");
         var disText = await Token($"{token}-dis-text");
 
@@ -234,13 +237,15 @@ public class BitButtonE2ETests : E2ETestBase
 
         var outline = Btn($"color-outline-{name}");
         await Expect(outline).ToHaveClassAsync(HasClass($"bit-btn-{suffix}"));
-        await Expect(outline).ToHaveCSSAsync("color", main);
+        // The label of an unfilled variant sits on the page, so it is drawn in the role's text color; the outline keeps
+        // the main.
+        await Expect(outline).ToHaveCSSAsync("color", label);
         await Expect(outline).ToHaveCSSAsync("border-top-color", main);
         await Expect(outline).ToHaveCSSAsync("background-color", Transparent);
 
         var text = Btn($"color-text-{name}");
         await Expect(text).ToHaveClassAsync(HasClass($"bit-btn-{suffix}"));
-        await Expect(text).ToHaveCSSAsync("color", main);
+        await Expect(text).ToHaveCSSAsync("color", label);
         await Expect(text).ToHaveCSSAsync("border-top-color", Transparent);
 
         var disabled = Btn($"color-dis-{name}");
@@ -408,7 +413,7 @@ public class BitButtonE2ETests : E2ETestBase
     // ---------- loading ----------
 
     [TestMethod]
-    public async Task IsLoading_TurnedOn_StacksTheSpinnerOverTheContentAndRefusesTheClick()
+    public async Task Loading_TurnedOn_StacksTheSpinnerOverTheContentAndRefusesTheClick()
     {
         await OpenAsync("/e2e/button");
 
@@ -515,11 +520,14 @@ public class BitButtonE2ETests : E2ETestBase
         await Expect(button.Locator(".bit-btn-spn")).ToBeVisibleAsync();
 
         // The spinner is drawn at the icon size with its stroke outside it on a page without a border-box reset (the
-        // ring leaves box-sizing to the page), which is a pixel taller than a line of text in this host; the width
-        // holds exactly.
+        // ring leaves box-sizing to the page), which is taller than a line of text in this host - by a pixel in Segoe
+        // UI, by four in the Liberation Sans Linux falls back to - so the box is as tall as the taller of the two
+        // stacked over each other, never the two of them added up; the width holds exactly.
         var during = await button.BoxAsync();
         ButtonsE2EHelpers.AreClose(before.Width, during.Width, 0.5, "The spinner is stacked over the content: the width holds");
-        ButtonsE2EHelpers.AreClose(before.Height, during.Height, 1.5, "The spinner is stacked over the content: the height holds");
+        var loading = await button.Locator(".bit-btn-ldg").BoxAsync();
+        var frame = await button.EvaluateAsync<double>("b => { const s = getComputedStyle(b); return parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) + parseFloat(s.borderTopWidth) + parseFloat(s.borderBottomWidth); }");
+        ButtonsE2EHelpers.AreClose(Math.Max(before.Height, loading.Height + frame), during.Height, 0.5, "The spinner is stacked over the content: the height is the taller one's");
 
         await button.ClickAsync(new() { Force = true });
         await Btn("btn-release-auto").ClickAsync();
@@ -578,7 +586,7 @@ public class BitButtonE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsLoading_BoundTwoWay_FollowsTheAutoLoadingRun()
+    public async Task Loading_BoundTwoWay_FollowsTheAutoLoadingRun()
     {
         await OpenAsync("/e2e/button");
 
@@ -953,15 +961,17 @@ public class BitButtonE2ETests : E2ETestBase
     {
         await OpenAsync("/e2e/button");
 
-        var main = await Token("bg-ter");
         var on = await Token("fg-pri");
         var hover = await Token("bg-ter-hover");
 
+        // A background role's main is the page itself, so an unfilled label already reads the role's text color - the
+        // on-color it is paired with (role-text) - and FixedColor keeps that one under the pointer too.
+        var text = await Token(E2EColors.TextToken("tbg"));
         await Expect(Btn("fixed-outline")).ToHaveClassAsync(HasClass("bit-btn-fxc"));
         await Expect(Btn("fixed-outline")).ToHaveCSSAsync("color", on);
-        await Expect(Btn("notfixed-outline")).ToHaveCSSAsync("color", main);
+        await Expect(Btn("notfixed-outline")).ToHaveCSSAsync("color", text);
         await Expect(Btn("fixed-text")).ToHaveCSSAsync("color", on);
-        await Expect(Btn("notfixed-text")).ToHaveCSSAsync("color", main);
+        await Expect(Btn("notfixed-text")).ToHaveCSSAsync("color", text);
         await Expect(Btn("fixed-fill")).ToHaveCSSAsync("color", on);
 
         foreach (var id in new[] { "fixed-outline", "fixed-text", "fixed-fill" })
@@ -1031,6 +1041,64 @@ public class BitButtonE2ETests : E2ETestBase
         await Expect(Btn("autofocus-hidden")).Not.ToHaveAttributeAsync("autofocus", ButtonsE2EHelpers.AnyValue);
         await Expect(Btn("autofocus-disabled")).Not.ToHaveAttributeAsync("autofocus", ButtonsE2EHelpers.AnyValue);
         await Expect(Btn("autofocus-btn")).ToBeFocusedAsync();
+    }
+
+    // ---------- axe-core scan ----------
+
+    // The violations the page renders on purpose, by section. Not scanned: #style-class and #css-vars, whose colors are
+    // the page's own, picked to tell one restyle from another rather than to be read; and #color, until the PrimaryBorder
+    // fill is fixed or has an issue to suppress it under (E2EAxe): it paints the dark fg-pri text the shared pbr role
+    // pairs it with (color-role-maps.scss) on the mid-grey brd-pri, 3.51:1 in the light theme.
+    private static readonly Dictionary<string, AxeSuppression[]> AxeFixtures = new()
+    {
+        ["basic"] = [AxeSuppression.Fixture("button-name", "#basic-empty", "A button with no content and no name, kept to check the class of an empty button.")],
+        ["rtl"] = [AxeSuppression.Fixture("button-name", "#rtl-loading", "A loading button with no content: its LoadingLabel is announced from the status region and never names it, and it is here for the label's place in RTL.")],
+    };
+
+    [TestMethod]
+    [DataRow("basic")]
+    [DataRow("variant")]
+    [DataRow("rounded")]
+    [DataRow("size")]
+    [DataRow("icon")]
+    [DataRow("loading")]
+    [DataRow("auto-loading")]
+    [DataRow("loading-delay")]
+    [DataRow("href")]
+    [DataRow("form")]
+    [DataRow("templates")]
+    [DataRow("events")]
+    [DataRow("full-width")]
+    [DataRow("fixed-color")]
+    [DataRow("a11y")]
+    [DataRow("disabled")]
+    [DataRow("params")]
+    [DataRow("rtl")]
+    [DataRow("visibility")]
+    [DataRow("rerender")]
+    [DataRow("lifecycle")]
+    [DataRow("motion")]
+    public async Task Axe_EachSection_HasNoWcagAOrAAViolation(string section)
+    {
+        await OpenAsync("/e2e/button");
+
+        await AssertNoAxeViolationsAsync($"#{section}", AxeFixtures.GetValueOrDefault(section) ?? []);
+    }
+
+    [TestMethod]
+    public async Task Axe_ANamelessButtonOrAStaleSuppression_FailsTheScan()
+    {
+        await OpenAsync("/e2e/button");
+
+        // The scan sees what the page renders: the empty button of #basic has no name.
+        var unnamed = await Assert.ThrowsAsync<AssertFailedException>(() => AssertNoAxeViolationsAsync("#basic"));
+        StringAssert.Contains(unnamed.Message, "button-name");
+        StringAssert.Contains(unnamed.Message, "#basic-empty");
+
+        // And a suppression outlives the violation it was written for by failing, not by passing quietly.
+        var stale = await Assert.ThrowsAsync<AssertFailedException>(() => AssertNoAxeViolationsAsync("#variant",
+            AxeSuppression.Fixture("button-name", "#variant-default", "A suppression with nothing to suppress.")));
+        StringAssert.Contains(stale.Message, "matched nothing");
     }
 
     // ---------- disabled ----------

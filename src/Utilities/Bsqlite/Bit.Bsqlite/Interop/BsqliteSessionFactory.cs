@@ -1,9 +1,7 @@
-﻿using Bit.Bsqlite.Data;
-using Bit.Bsqlite.Storage;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace Bit.Bsqlite.Interop;
+namespace Bit.Bsqlite;
 
 /// <summary>
 /// Resolves a storage backend, opens a transport against it, and only then records the binding.
@@ -30,6 +28,8 @@ public sealed class BsqliteSessionFactory : IBsqliteSessionFactory
     private readonly BsqliteStorageMigrator _migrator;
     private readonly IBsqliteStorageBindingStore _bindings;
     private readonly ILogger _logger;
+    private readonly SemaphoreSlim _beforeFirstOpenGate = new(1, 1);
+    private bool _ranBeforeFirstOpen;
 
     public BsqliteSessionFactory(
         BsqliteStorageProviderResolver resolver,
@@ -52,6 +52,12 @@ public sealed class BsqliteSessionFactory : IBsqliteSessionFactory
         _logger = logger ?? NullLogger<BsqliteSessionFactory>.Instance;
     }
 
+    /// <summary>
+    /// The steps <c>BsqliteBuilder.BeforeFirstOpen</c> added, bound to this scope's services: run
+    /// before the first open, and again on the next one if they fail.
+    /// </summary>
+    internal Func<CancellationToken, Task>? BeforeFirstOpen { get; init; }
+
     /// <inheritdoc />
     public async Task<BsqliteSession> OpenAsync(
         string databaseName,
@@ -59,10 +65,63 @@ public sealed class BsqliteSessionFactory : IBsqliteSessionFactory
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
 
-        var resolution = await _resolver
-            .ResolveAsync(databaseName, _selection, cancellationToken)
-            .ConfigureAwait(false);
+        if (BeforeFirstOpen is { } beforeFirstOpen && !_ranBeforeFirstOpen)
+        {
+            await _beforeFirstOpenGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (!_ranBeforeFirstOpen)
+                {
+                    await beforeFirstOpen(cancellationToken).ConfigureAwait(false);
+                    _ranBeforeFirstOpen = true;
+                }
+            }
+            finally
+            {
+                _beforeFirstOpenGate.Release();
+            }
+        }
 
+        // A method of its own: on WebAssembly the runtime prepares the whole of a method before running
+        // any of it, the connection type included - and that type needs what the steps above may load.
+        return await OpenCoreAsync(databaseName, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<BsqliteSession> OpenCoreAsync(string databaseName, CancellationToken cancellationToken)
+    {
+        // Where the database may move on open, opens run one tab at a time, from resolving where it lives to
+        // opening it: two tabs migrating at once would both copy it, one import landing over the other's, and a
+        // tab that resolved before another flipped the binding would open the copy that is about to be deleted.
+        // Every such open waits, not only one that finds a better backend to move to: while another tab moves a
+        // database that has lost its binding, the copy it is still checking already sits on the preferred
+        // backend, so a resolve that ran then would find the database there - nothing to move - and open the
+        // copy the other tab deletes if the check fails. Resolved only once the lock is held, so what it finds
+        // is what the last tab to hold it left. Which backend the binding names is all the transport factory can
+        // learn before then, and it decides by that whether there is anything to take turns with.
+        IAsyncDisposable? openLock = null;
+        if (_selection.MigrationMode is BsqliteStorageMigrationMode.AutomaticOnOpen
+            && _transports is IBsqliteOpenLock locks)
+        {
+            openLock = await locks
+                .AcquireOpenLockAsync(databaseName, ct => _resolver.BoundProviderAsync(databaseName, ct), cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        await using (openLock)
+        {
+            var resolution = await _resolver
+                .ResolveAsync(databaseName, _selection, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await OpenResolvedAsync(databaseName, resolution, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<BsqliteSession> OpenResolvedAsync(
+        string databaseName,
+        BsqliteStorageResolution resolution,
+        CancellationToken cancellationToken)
+    {
         if (_selection.MigrationMode is BsqliteStorageMigrationMode.AutomaticOnOpen
             && resolution.BetterProviderAvailable is { } better)
         {
@@ -89,22 +148,157 @@ public sealed class BsqliteSessionFactory : IBsqliteSessionFactory
             throw;
         }
 
-        // Only after the open: a failed open must not leave a binding claiming the database exists
-        // somewhere it does not.
-        await _resolver.CommitBindingAsync(resolution, cancellationToken).ConfigureAwait(false);
-
-        var capabilities = resolution.Provider.Capabilities;
-        var connection = new BsqliteConnection(transport, databaseName)
+        BsqliteConnection? connection = null;
+        try
         {
-            RuntimeLimits = new BsqliteRuntimeLimits
+            // Only after the open: a failed open must not leave a binding claiming the database exists
+            // somewhere it does not.
+            await _resolver.CommitBindingAsync(resolution, cancellationToken).ConfigureAwait(false);
+
+            var capabilities = resolution.Provider.Capabilities;
+            connection = new BsqliteConnection(transport, databaseName)
             {
-                SupportsMultiDatabaseTransactions = capabilities.SupportsMultiDatabaseTransactions,
-                CanChangePageSize = capabilities.CanChangePageSize,
-            },
-        };
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                RuntimeLimits = new BsqliteRuntimeLimits
+                {
+                    SupportsMultiDatabaseTransactions = capabilities.SupportsMultiDatabaseTransactions,
+                    CanChangePageSize = capabilities.CanChangePageSize,
+                },
+            };
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Nothing owns the open transport yet: left open, it would keep the file - and, on a device,
+            // its place among the sessions the admin surface waits for - for the life of the process.
+            if (connection is not null)
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+            }
+
+            await transport.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
 
         return new BsqliteSession(connection, transport, resolution);
+    }
+
+    /// <summary>
+    /// Where <paramref name="databaseName"/> lives - or would be created - without opening it or changing
+    /// anything: no worker, no engine, no migration, no binding.
+    /// </summary>
+    internal async Task<BsqliteStorageResolution> ResolveAsync(string databaseName, CancellationToken cancellationToken)
+        => await _resolver.ResolveAsync(databaseName, _selection, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Deletes <paramref name="databaseName"/> from every backend that can be reached, then its binding.
+    /// The database must be closed - <see cref="BsqliteDatabase.DeleteAsync"/> sees to that.
+    /// </summary>
+    /// <remarks>
+    /// Every backend, not only the bound one: a copy a failed migration left on another backend would
+    /// otherwise be found once the binding is gone - that is how a database whose binding was lost is
+    /// recovered - and a database deleted on sign-out would come back with the previous user's rows.
+    /// The binding goes last, so a failure part way leaves it naming where the data still is. A backend
+    /// that cannot be reached is skipped with a warning, unless it is the one the binding names - and the binding
+    /// is then marked deleted rather than removed, so a copy left there is not found again. One that cannot take
+    /// the name at all holds no copy and is skipped too - found out before anything is deleted.
+    /// </remarks>
+    internal async Task DeleteEverywhereAsync(string databaseName, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+
+        var bound = await _bindings.GetProviderNameAsync(databaseName, cancellationToken).ConfigureAwait(false);
+
+        // Every backend is probed before any is touched, so a database whose own backend cannot be reached is
+        // left whole - not stripped of the copies elsewhere first.
+        var probes = new List<(IBsqliteStorageProvider Provider, BsqliteProbeResult Probe)>();
+        foreach (var provider in _resolver.Providers)
+        {
+            probes.Add((provider, await _resolver.ProbeHolderAsync(provider, cancellationToken).ConfigureAwait(false)));
+        }
+
+        foreach (var (provider, probe) in probes)
+        {
+            if (!probe.IsAvailable && string.Equals(provider.Name, bound, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BsqliteStorageUnavailableException(
+                    databaseName,
+                    [
+                        new BsqliteStorageCandidateOutcome
+                        {
+                            ProviderName = provider.Name,
+                            Status = BsqliteStorageCandidateStatus.Unavailable,
+                            Probe = probe,
+                            Explanation = "The database lives here, and it cannot be reached to delete it.",
+                        },
+                    ]);
+            }
+        }
+
+        // And every backend that can be reached is asked whether it holds the database before any is touched: a
+        // backend that cannot take the name at all - the file system refuses 'CON.db' or a ':', which a browser
+        // backend keeps - holds no copy to delete, and finding that out part way would leave the delete half done.
+        var holders = new List<IBsqliteStorageProvider>();
+        foreach (var (provider, probe) in probes)
+        {
+            if (!probe.IsAvailable)
+            {
+                continue;
+            }
+
+            try
+            {
+                await provider.Admin.ExistsAsync(databaseName, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ArgumentException ex) when (!string.Equals(provider.Name, bound, StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogDebug(
+                    ex,
+                    "Storage provider {Provider} cannot keep a database named {DatabaseName}, so it holds no copy to delete.",
+                    provider.Name,
+                    databaseName);
+                continue;
+            }
+
+            holders.Add(provider);
+        }
+
+        foreach (var (provider, probe) in probes)
+        {
+            if (!probe.IsAvailable)
+            {
+                _logger.LogWarning(
+                    "Storage provider {Provider} is unavailable ({Reason}), so database {DatabaseName} was not "
+                    + "deleted from it. Its binding names {Bound}; a copy left there would be found if the "
+                    + "binding were lost.",
+                    provider.Name,
+                    probe.UnavailableReason,
+                    databaseName,
+                    bound ?? "no backend");
+            }
+        }
+
+        foreach (var provider in holders)
+        {
+            await provider.Admin.DeleteAsync(databaseName, cancellationToken).ConfigureAwait(false);
+        }
+
+        // A persistent backend that could not be reached may still hold a copy, and a database with no binding is
+        // looked for on every backend - so once that backend answered again, the next open would find the deleted
+        // database and bring its rows back. The binding is marked deleted instead: the next open starts a new
+        // database, whose binding replaces the mark.
+        var unreached = probes.Any(entry => !entry.Probe.IsAvailable
+            && entry.Provider.Capabilities.IsPersistent
+            && _resolver.CanHoldData(entry.Provider));
+        if (unreached)
+        {
+            await _bindings
+                .SetProviderNameAsync(databaseName, BsqliteStorageProviderResolver.DeletedBinding, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        else
+        {
+            await _bindings.RemoveAsync(databaseName, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

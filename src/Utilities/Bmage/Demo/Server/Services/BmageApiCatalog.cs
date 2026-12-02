@@ -9,16 +9,14 @@ namespace Bit.Bmage.Demo.Server.Services;
 
 /// <summary>
 /// Builds the API reference the MCP tools serve, by reflecting over the public surface of the
-/// Bit.Bmage assembly - the engine, the browser integration and the editor components - and pairing
-/// every type and member with its XML documentation.
+/// Bit.Bmage assembly - the engine - and the Bit.Bmage.Blazor assembly - the browser integration and
+/// the editor components - and pairing every type and member with its XML documentation.
 /// <para>
 /// Reflection rather than a hand-maintained table: the reference then cannot drift from the shipped
 /// library - a new pipeline method shows up the moment it is written, with its real parameter list
-/// and defaults instead of ones someone remembered to copy into a document. That matters here
-/// because Bmage's types are spread over a dozen namespaces: an agent that guesses
-/// <c>using Bit.Bmage.Codecs</c> for <c>ImagePipeline</c>, or <c>using Bit.Bmage.Editor</c> for
-/// <c>BmageEditor</c>, writes code that does not compile - so every type carries its namespace
-/// and its package.
+/// and defaults instead of ones someone remembered to copy into a document. Every type is in the one
+/// <c>Bit.Bmage</c> namespace, whichever package ships it, so an agent needs only <c>using Bit.Bmage</c>;
+/// what it has to get right is the package - so every type still carries its namespace and its package.
 /// </para>
 /// </summary>
 public static class BmageApiCatalog
@@ -26,12 +24,13 @@ public static class BmageApiCatalog
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     /// <summary>
-    /// The assemblies whose types are listed: Bit.Bmage alone, which ships the engine, the browser
-    /// integration and the editor components.
+    /// The assemblies whose types are listed: Bit.Bmage, which ships the engine, and Bit.Bmage.Blazor,
+    /// which ships the browser integration and the editor components.
     /// </summary>
     public static readonly Assembly[] Assemblies =
     [
         typeof(BitBmage).Assembly,
+        typeof(BitBmageBlazor).Assembly,
     ];
 
     private static readonly Lazy<Type[]> _publicTypes = new(() =>
@@ -103,7 +102,7 @@ public static class BmageApiCatalog
 
     /// <summary>
     /// The full reference of one type, or null when no public type goes by that name. Accepts the
-    /// simple name ("ImagePipeline"), the full name ("Bit.Bmage.Pipeline.ImagePipeline") or a
+    /// simple name ("BmageImagePipeline"), the full name ("Bit.Bmage.BmageImagePipeline") or a
     /// generic spelling ("Foo&lt;T&gt;").
     /// </summary>
     public static BmageApiTypeDetailsDto? GetTypeDetails(string typeName)
@@ -117,7 +116,7 @@ public static class BmageApiCatalog
     }
 
     /// <summary>
-    /// One member of a type, written "Type.Member" - "ImagePipeline.Cover", "ImageExportOptions.Quality".
+    /// One member of a type, written "Type.Member" - "BmageImagePipeline.Cover", "BmageImageExportOptions.Quality".
     /// Every overload of a method comes back. Null when the type or the member does not exist.
     /// </summary>
     public static BmageApiTypeDetailsDto? GetMemberDetails(string qualifiedName)
@@ -300,6 +299,11 @@ public static class BmageApiCatalog
             if (method.Name.Contains('<', StringComparison.Ordinal)) continue;
             if (method.DeclaringType == typeof(object)) continue;
             if (IsCompilerGenerated(method)) continue;
+            // An override of what every object has, which the type does not document, says nothing about the
+            // type - and split into words it answers questions it has nothing to do with: to a search,
+            // GetHashCode is "code", and the top hit for anything done from code.
+            var summary = BmageXmlDocs.GetSummary(DocumentationId(method));
+            if (summary is null && method.Name is "Equals" or "GetHashCode" or "ToString") continue;
 
             var signature = Signature(method.GetParameters(), method.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), false));
             if (seen.Add($"{method.Name}{signature}") is false) continue;
@@ -310,7 +314,7 @@ public static class BmageApiCatalog
                 Kind = "Method",
                 Type = FriendlyName(method.ReturnType),
                 Signature = signature,
-                Summary = BmageXmlDocs.GetSummary(DocumentationId(method)),
+                Summary = summary,
                 Remarks = BmageXmlDocs.GetRemarks(DocumentationId(method))
             };
         }
@@ -358,8 +362,8 @@ public static class BmageApiCatalog
         if (property.GetMethod is null || property.GetMethod.IsPublic is false) return null;
         if (property.GetMethod.IsStatic is false && instance is null) return null;
 
-        // A static property of the type's own type is a preset (ImageExportOptions.Png, Rgba32.White,
-        // AspectRatio.Square), and printing it as "new ImageExportOptions()" would say nothing.
+        // A static property of the type's own type is a preset (BmageImageExportOptions.Png, BmageRgba32.White,
+        // BmageAspectRatio.Square), and printing it as "new BmageImageExportOptions()" would say nothing.
         if (property.GetMethod.IsStatic && property.PropertyType == property.DeclaringType) return null;
 
         try
@@ -395,7 +399,7 @@ public static class BmageApiCatalog
         string text => $"\"{text}\"",
         bool flag => flag ? "true" : "false",
         Enum enumValue => $"{enumValue.GetType().Name}.{enumValue}",
-        Rgba32 color => color == Rgba32.White ? "Rgba32.White" : color == Rgba32.Black ? "Rgba32.Black" : color == Rgba32.Transparent ? "Rgba32.Transparent" : $"Rgba32.ParseHex(\"{color.ToHex()}\")",
+        BmageRgba32 color => color == BmageRgba32.White ? "BmageRgba32.White" : color == BmageRgba32.Black ? "BmageRgba32.Black" : color == BmageRgba32.Transparent ? "BmageRgba32.Transparent" : $"BmageRgba32.ParseHex(\"{color.ToHex()}\")",
         float single => single.ToString("0.###", CultureInfo.InvariantCulture),
         double number => number.ToString("0.###", CultureInfo.InvariantCulture),
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
@@ -440,7 +444,7 @@ public static class BmageApiCatalog
     }
 
     /// <summary>
-    /// A parameter's default as C# would print it. A defaulted struct (Rgba32 background = default)
+    /// A parameter's default as C# would print it. A defaulted struct (BmageRgba32 background = default)
     /// reads as "default", which is what the source says, rather than as transparent black.
     /// </summary>
     private static string FormatDefault(ParameterInfo parameter)
@@ -487,7 +491,7 @@ public static class BmageApiCatalog
         _ => 7
     };
 
-    /// <summary>The C# spelling of a type: "double?", "string[]", "IReadOnlyList&lt;ImageFormat&gt;".</summary>
+    /// <summary>The C# spelling of a type: "double?", "string[]", "IReadOnlyList&lt;BmageImageFormat&gt;".</summary>
     public static string FriendlyName(Type type)
     {
         if (type.IsByRef) return FriendlyName(type.GetElementType()!);

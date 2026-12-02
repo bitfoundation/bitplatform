@@ -35,20 +35,21 @@ public static class McpPrompts
             1. If the hosting model is 'unknown', determine it from the project before writing anything: look for
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, a separate .Client
                project, AddMauiBlazorWebView in MauiProgram.cs (hybrid), or no Blazor at all (an API, a console app). It
-               decides which registration to use and whether WebP/AVIF exist at all.
+               decides which registration to use and whether AVIF can be written at all.
             2. Call `GetBmageRecipes` and look for a recipe that already covers the request. If one does, fetch it with
                `GetBmageRecipe` and follow its shape - including its Notes, which carry the caveat the code cannot show.
                If none fits, call `SearchBmage` with the request as written.
-            3. Call `GetBmageSetupGuide` with the hosting model if the app does not reference Bit.Bmage yet.
+            3. Call `GetBmageSetupGuide` with the hosting model if the app does not reference Bit.Bmage.Blazor (or, with no
+               browser, Bit.Bmage) yet.
             4. Call `GetBmageApiDetails` for every Bmage type you are about to use, and match its namespace, package,
                parameter names and defaults exactly. Do not carry over APIs from ImageSharp, SkiaSharp or a JavaScript
                library - several names are close enough to look right.
             5. Choose the numbers with evidence: call `RunBmagePipeline` with the pipeline you intend, the formats you
                may export and two or three qualities (and maxFileSize if there is a byte budget), on the source kind
                that matches the content. Pick the dimensions, format and quality from the measured bytes.
-            6. Write the code. Browser work goes in event handlers or OnAfterRenderAsync, every ImageBuffer you are
-               handed is disposed, WebP/AVIF go through EncodeWithFallbackAsync, and user files keep the default
-               MetadataPolicy.Remove unless there is a reason.
+            6. Write the code. Browser work goes in event handlers or OnAfterRenderAsync, every BmageImageBuffer you are
+               handed is disposed, AVIF goes through EncodeWithFallbackAsync, and user files keep the default
+               BmageMetadataPolicy.Remove unless there is a reason.
             7. Call `ReviewBmageCode` on everything you wrote - components, Program.cs, the .csproj, App.razor - and fix
                every Error and Warning it reports.
             8. Build the app and fix what the compiler says.
@@ -72,13 +73,14 @@ public static class McpPrompts
             1. If the hosting model is 'unknown', determine it from the project first: look for
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, a separate .Client
                project, AddMauiBlazorWebView in MauiProgram.cs (hybrid), or no Blazor at all. Continue with what you find.
-            2. Call `GetBmageSetupGuide` with that hosting model and follow it: the package (Bit.Bmage, in the project that
-               runs in the browser), the registration, and the namespaces for _Imports.razor.
+            2. Call `GetBmageSetupGuide` with that hosting model and follow it: the package (Bit.Bmage.Blazor, in the project
+               that runs in the browser; Bit.Bmage alone with no browser), the registration, and the namespaces for
+               _Imports.razor.
             3. Register in the right containers. A Blazor Web App registers AddBitBmageServices in BOTH the server and the
                client project, through one shared extension method - the prerender pass needs it on the server. A Blazor
                Hybrid app registers it once, in MauiProgram.cs. A server, console app or worker registers
                AddBitBmageHeadlessServices instead.
-            4. If the editor is used, link `_content/Bit.Bmage/bit-bmage-editor.css` from App.razor or index.html,
+            4. If the editor is used, link `_content/Bit.Bmage.Blazor/bit-bmage-editor.css` from App.razor or index.html,
                and do not add a script tag for bit-bmage.js.
             5. If any project runs on WebAssembly, enable RunAOTCompilation for publishing in that project.
             6. Add the `thumbnail` recipe from `GetBmageRecipe` (or `headless-upload-endpoint` for a server) to prove the
@@ -94,7 +96,7 @@ public static class McpPrompts
     [McpServerPrompt(Name = "tune-bmage-output")]
     [Description("Chooses the dimensions, format, quality and byte budget for a Bit.Bmage export by measuring the alternatives on the real engine instead of guessing at numbers.")]
     public static string TuneBmageOutput(
-        [Description("The pipeline as it is written today, e.g. 'ImagePipeline.Create().AutoOrient().MaxSize(1920, 1920)'.")] string pipeline,
+        [Description("The pipeline as it is written today, e.g. 'BmageImagePipeline.Create().AutoOrient().MaxSize(1920, 1920)'.")] string pipeline,
         [Description("What the output has to achieve - e.g. 'under 150 KB', 'smallest file that still looks good', 'fastest on a phone'.")] string goal,
         [Description("What the images are: 'photo', 'screenshot' or 'graphic' (transparent).")] string content = "photo")
     {
@@ -114,13 +116,13 @@ public static class McpPrompts
                format (PNG for flat graphics and transparency, JPEG or WebP for photographs), a lower quality, or a
                reordered pipeline (cap the dimensions before the adjustments; group adjustments so they fuse). Measure
                each with `RunBmagePipeline`.
-            4. WebP cannot be measured on the server. If WebP is the choice, plan it as
-               `EncodeWithFallbackAsync([WebP, Jpeg])` and use the JPEG numbers as the upper bound.
-            5. Check the export options you settle on with `GetBmageApiDetails` (typeName 'ImageExportOptions'), then
-               call `ReviewBmageCode` on the final code - an unhandled ImageEncodeException from a budget, or WebP on a
+            4. AVIF cannot be measured on the server. If AVIF is the choice, plan it as
+               `EncodeWithFallbackAsync([Avif, WebP])` and use the WebP numbers as the upper bound.
+            5. Check the export options you settle on with `GetBmageApiDetails` (typeName 'BmageImageExportOptions'), then
+               call `ReviewBmageCode` on the final code - an unhandled BmageImageEncodeException from a budget, or AVIF on a
                server, are the usual findings.
 
-            Give me the replacement pipeline and ImageExportOptions, the before-and-after bytes and timings, and one
+            Give me the replacement pipeline and BmageImageExportOptions, the before-and-after bytes and timings, and one
             sentence on what a user would notice.
             """;
     }
@@ -138,8 +140,8 @@ public static class McpPrompts
 
             1. Call `ReviewBmageCode` on the component involved, and on Program.cs (both of them in a Blazor Web App),
                the .csproj and App.razor/index.html. Its rules check exactly the silent causes: browser calls in
-               OnInitialized during prerendering, the wrong registration for the host, @inject ImageProcessor in a
-               browser app, the missing stylesheet, undisposed or double-disposed buffers, WebP without a fallback.
+               OnInitialized during prerendering, the wrong registration for the host, @inject BmageImageProcessor in a
+               browser app, the missing stylesheet, undisposed or double-disposed buffers, AVIF without a fallback.
             2. Call `GetBmageDocument` with name 'troubleshooting' and find the symptom: it lists the exact exception
                messages ("Could not load the Bmage browser module", "This browser cannot encode Avif", "Cannot reach N
                bytes") with their causes.
@@ -148,7 +150,7 @@ public static class McpPrompts
             4. If it is about output - size, format, quality, orientation - reproduce it with `RunBmagePipeline`; if it
                is about metadata, with `CompareBmageMetadataPolicies`.
             5. Confirm the API you rely on with `GetBmageApiDetails` before concluding it is a bug - check the default
-               value of the option involved (DecodeOptions.AutoOrient, ImageExportOptions.Metadata, Background).
+               value of the option involved (BmageDecodeOptions.AutoOrient, BmageImageExportOptions.Metadata, Background).
             6. If it is slow, check RunAOTCompilation in the WebAssembly project and measure the pipeline with
                `RunBmagePipeline`: the optimiser notes say what was fused and what was not.
 
@@ -166,9 +168,9 @@ public static class McpPrompts
 
             Work in this order:
 
-            1. Find every export: ImageExportOptions, ImageExporter calls, BmageEditor's ExportOptions, ProcessAsync and
-               ProcessBatchAsync on the server. Call `ReviewBmageCode` on each file - MetadataPolicy.Preserve,
-               RedactionMode.Blur/Pixelate and SVG inputs are reported there.
+            1. Find every export: BmageImageExportOptions, BmageImageExporter calls, BmageEditor's ExportOptions, ProcessAsync and
+               ProcessBatchAsync on the server. Call `ReviewBmageCode` on each file - BmageMetadataPolicy.Preserve,
+               BmageRedactionMode.Blur/Pixelate and SVG inputs are reported there.
             2. Call `CompareBmageMetadataPolicies` and use what it measured to decide the policy per export: Remove for
                anything published or uploaded (the default), StripSensitive only where camera details are a feature.
             3. Read `GetBmageDocument` with name 'metadata-and-privacy' and section 'A checklist for user uploads', and

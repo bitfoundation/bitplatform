@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using Bunit;
@@ -573,11 +574,11 @@ public class BitCountryPickerTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitCountryPickerShouldRespectNoResultsMessageAndTemplate()
+    public void BitCountryPickerShouldRespectNoResultsTextAndTemplate()
     {
         var component = RenderComponent<BitCountryPicker>(parameters =>
         {
-            parameters.Add(p => p.NoResultsMessage, "nothing here");
+            parameters.Add(p => p.NoResultsText, "nothing here");
         });
 
         component.Find("button.bit-cnp-fld").Click();
@@ -800,7 +801,25 @@ public class BitCountryPickerTests : BunitTestContext
 
         keys.SetVoidResult();
 
+        // The letter the list was opened with is the term it opens with, and the ones typed while it opened are typed
+        // into the box after it, in order - where the browser appends them to whatever the box holds by then, rather than
+        // a render writing a term a round trip old over the letters typed into the box since.
+        component.WaitForAssertion(() => Assert.AreEqual("n", component.Find(".bit-cnp-srch").GetAttribute("value")));
+        CollectionAssert.AreEqual(new[] { "o", "r" }, TypedIntoTheSearchBox());
+
+        // The box reports what it holds through its binding, which is what searches for it.
+        component.Find(".bit-cnp-srch").Input("nor");
+
+        // The open's continuations, released above, may still hold the renderer's dispatcher, in which case the input is
+        // queued behind them rather than dispatched at once, so its render is waited for.
         component.WaitForAssertion(() => Assert.AreEqual("nor", component.Find(".bit-cnp-srch").GetAttribute("value")));
+        StringAssert.StartsWith(component.Find("button.bit-cnp-act").GetAttribute("title"), "Nor");
+    }
+
+    // The letters a component typed into its search box by script (Extras.typeInto), in order.
+    private string[] TypedIntoTheSearchBox()
+    {
+        return [.. Context.JSInterop.Invocations.Where(i => i.Identifier == "BitBlazorUI.Extras.typeInto").Select(i => (string)i.Arguments[1]!)];
     }
 
     [TestMethod]
@@ -827,6 +846,55 @@ public class BitCountryPickerTests : BunitTestContext
 
         Assert.AreEqual("DE", component.Instance.Value?.Iso2);
         Assert.IsFalse(component.Instance.IsOpen);
+    }
+
+    [TestMethod]
+    public void BitCountryPickerShouldCycleThroughTheCountriesStartingWithALetterTypedAgain()
+    {
+        var component = RenderComponent<BitCountryPicker>(parameters =>
+        {
+            parameters.Add(p => p.Countries, [BitCountries.Germany, BitCountries.Ghana, BitCountries.Greece, BitCountries.France]);
+            parameters.Add(p => p.NoSearchBox, true);
+        });
+
+        component.Find("button.bit-cnp-fld").Click();
+
+        component.Find("button.bit-cnp-fld").KeyDown("g");
+        Assert.AreEqual(BitCountries.Ghana.Name, component.Find("button.bit-cnp-act").GetAttribute("title"));
+
+        // The same letter again is the next country starting with it, not a search for one starting with "gg".
+        component.Find("button.bit-cnp-fld").KeyDown("g");
+        Assert.AreEqual(BitCountries.Greece.Name, component.Find("button.bit-cnp-act").GetAttribute("title"));
+    }
+
+    [TestMethod]
+    [DataRow("en-US", "AX")]
+    [DataRow("sv-SE", "AL")]
+    public void BitCountryPickerShouldMatchTheTypeAheadInTheCurrentCulture(string name, string expected)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(name);
+
+        try
+        {
+            var component = RenderComponent<BitCountryPicker>(parameters =>
+            {
+                parameters.Add(p => p.Countries, [BitCountries.Germany, BitCountries.AlandIslands, BitCountries.Albania]);
+                parameters.Add(p => p.NoSearchBox, true);
+            });
+
+            component.Find("button.bit-cnp-fld").Click();
+            component.Find("button.bit-cnp-fld").KeyDown("a");
+            component.Find("button.bit-cnp-fld").KeyDown("Enter");
+
+            // The ring of Åland is a mark on its letter in English, so "a" finds it; in Swedish å is a letter of its
+            // own, so "a" goes on to Albania.
+            Assert.AreEqual(expected, component.Instance.Value?.Iso2);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     [TestMethod]
@@ -966,7 +1034,13 @@ public class BitCountryPickerTests : BunitTestContext
 
         Assert.IsTrue(component.FindAll("button.bit-cnp-itm")[1].ClassList.Contains("bit-cnp-act"));
 
+        // A letter is typed into the search box where it is (after whatever the box holds by the time it arrives), and
+        // reaches the search through the box's own input event, as a letter typed there does.
         component.Find("button.bit-cnp-fld").KeyDown("f");
+
+        Assert.AreEqual("f", TypedIntoTheSearchBox().Single());
+
+        component.Find(".bit-cnp-srch").Input("f");
 
         Assert.AreEqual("f", searched);
 

@@ -1,10 +1,11 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace Bit.Bcrdt.Server;
+namespace Bit.Bcrdt;
 
 /// <summary>Registers the collaboration hub with a server's dependency injection container.</summary>
 public static class BitBcrdtServer
@@ -28,6 +29,11 @@ public static class BitBcrdtServer
     /// </para>
     /// <para>
     /// Map the hub as usual afterwards: <c>app.MapHub&lt;BcrdtHub&gt;("/hub/collaboration")</c>.
+    /// </para>
+    /// <para>
+    /// Also registers <see cref="BcrdtRelayConnections"/> (<see cref="AddBitBcrdtRelayConnections"/>), where the hub
+    /// lists the connections it admits, and the default <see cref="BcrdtHubOptions"/> - how many documents one
+    /// connection may join, and how long an identifier may be - unless the container already has some.
     /// </para>
     /// </remarks>
     /// <param name="services">The container to register with.</param>
@@ -55,9 +61,30 @@ public static class BitBcrdtServer
         ArgumentNullException.ThrowIfNull(services);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumReceiveMessageSize, 1);
 
+        services.AddBitBcrdtRelayConnections();
+        services.TryAddSingleton(new BcrdtHubOptions());
         ISignalRServerBuilder builder = services.AddSignalR();
         builder.AddHubOptions<THub>(options => options.MaximumReceiveMessageSize = maximumReceiveMessageSize);
         return builder;
+    }
+
+    /// <summary>
+    /// Registers the <see cref="BcrdtRelayConnections"/> the relays list their connections in, so that a grant can be
+    /// revoked or narrowed while the connection is open.
+    /// </summary>
+    /// <remarks>
+    /// <c>AddBitBcrdtHub()</c> calls this already; an application that maps only the WebSocket endpoint calls it
+    /// itself, and every <c>MapBitBcrdtWebSocket</c> then uses it. A singleton, registered once however often this is
+    /// called.
+    /// </remarks>
+    /// <param name="services">The container to register with.</param>
+    /// <returns>The container, for chaining.</returns>
+    public static IServiceCollection AddBitBcrdtRelayConnections(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton<BcrdtRelayConnections>();
+        return services;
     }
 
     /// <summary>
@@ -85,6 +112,24 @@ public static class BitBcrdtServer
         services.TryAddSingleton(provider => new BcrdtDocumentHost(
             options?.Invoke(provider),
             provider.GetService<ILogger<BcrdtDocumentHost>>()));
+        return services;
+    }
+
+    /// <summary>
+    /// Registers a <see cref="BcrdtPresenceCircuitHandler"/>, so that a Blazor Server user whose browser connection
+    /// drops stops being listed as present at once, rather than when their circuit expires.
+    /// </summary>
+    /// <remarks>
+    /// Scoped, as Blazor expects every <see cref="CircuitHandler"/> to be: each circuit resolves its own, beside its
+    /// own <see cref="IBcrdtCollaborationService"/>. Registering it more than once adds it once.
+    /// </remarks>
+    /// <param name="services">The container to register with.</param>
+    /// <returns>The container, for chaining.</returns>
+    public static IServiceCollection AddBitBcrdtCircuitPresence(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, BcrdtPresenceCircuitHandler>());
         return services;
     }
 }

@@ -15,6 +15,7 @@ namespace Bit.BlazorUI.Tests.E2E.Navs;
 /// RTL (explicit and inherited), the public API, aria-current, the new-tab hint, SafeArea, the lifecycle and reduced motion.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitNavBarE2ETests : E2ETestBase
 {
     private const string PAGE = "/e2e/nav-bar";
@@ -408,7 +409,7 @@ public class BitNavBarE2ETests : E2ETestBase
             await Expect(bar).ToHaveAttributeAsync("class", "bit-nbr");
         }
 
-        await Expect(bar.Locator("> ul")).ToHaveCSSAsync("justify-content", justify);
+        await Expect(bar.Locator("> ul")).ToHaveCSSAsync("justify-content", Alignment(justify));
 
         var list = await BoxAsync(bar.Locator("> ul"));
         var first = await BoxAsync(bar.Locator(".bit-nbr-lit").First);
@@ -1181,7 +1182,8 @@ public class BitNavBarE2ETests : E2ETestBase
         var success = await ResolveColorAsync("var(--bit-clr-suc)");
         var selected = Item("nbr-vars-explicit", "Selected");
 
-        await Expect(selected).ToHaveCSSAsync("color", success);
+        // The label is text read on the page, so it takes the role's foreground shade; the indicator keeps the main.
+        await Expect(selected).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-suc-fg)"));
         Assert.AreEqual(success, await AfterStyleAsync(selected, "background-color"));
         await Expect(selected).Not.ToHaveCSSAsync("min-height", "70px");
         await Expect(selected.Locator(".bit-nbr-ico")).Not.ToHaveCSSAsync("font-size", "25px");

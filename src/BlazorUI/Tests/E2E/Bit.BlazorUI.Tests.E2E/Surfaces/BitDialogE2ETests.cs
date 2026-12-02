@@ -11,6 +11,7 @@
 /// parameters and Disabled; prerendering and unmounting while open.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitDialogE2ETests : E2ETestBase
 {
     private const string PagePath = "/e2e/dialog";
@@ -297,7 +298,7 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task Buttons_IsOkButtonEnabledFalse_HoldsOkShutUntilTheAnswerExists()
+    public async Task Buttons_OkButtonDisabled_HoldsOkShutUntilTheAnswerExists()
     {
         await OpenAsync(PagePath);
         await OpenDialogAsync("btn-gated-open", "gated-dialog");
@@ -317,7 +318,7 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task Buttons_IsCancelButtonEnabledFalse_DisablesCancelAndLeavesTheOtherWaysOut()
+    public async Task Buttons_CancelButtonDisabled_DisablesCancelAndLeavesTheOtherWaysOut()
     {
         await OpenAsync(PagePath);
         await OpenDialogAsync("btn-gated-open", "gated-dialog");
@@ -616,7 +617,7 @@ public class BitDialogE2ETests : E2ETestBase
     [TestMethod]
     [DataRow("btn-notalert-open", "notalert-dialog", "dialog")]
     [DataRow("btn-alert-open", "alert-dialog", "alertdialog")]
-    public async Task IsAlert_OverridesTheRoleBlockingWouldGive(string buttonId, string dialogId, string role)
+    public async Task Alert_OverridesTheRoleBlockingWouldGive(string buttonId, string dialogId, string role)
     {
         await OpenAsync(PagePath);
         await OpenDialogAsync(buttonId, dialogId);
@@ -971,7 +972,7 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsDraggable_HeaderDraggedWithTheMouse_MovesTheSurface()
+    public async Task Draggable_HeaderDraggedWithTheMouse_MovesTheSurface()
     {
         await OpenAsync(PagePath);
         await OpenDialogAsync("btn-drag-open", "drag-dialog");
@@ -989,7 +990,7 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsDraggable_TurnedOffWhileOpen_StopsTheDrag()
+    public async Task Draggable_TurnedOffWhileOpen_StopsTheDrag()
     {
         await OpenAsync(PagePath);
         await OpenDialogAsync("btn-drag-open", "drag-dialog");
@@ -1010,7 +1011,7 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsDraggable_DraggedPastTheEdge_StaysInsideItsArea()
+    public async Task Draggable_DraggedPastTheEdge_StaysInsideItsArea()
     {
         await OpenAsync(PagePath);
         await OpenDialogAsync("btn-drag-open", "drag-dialog");
@@ -1024,7 +1025,7 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsDraggable_ShownAgain_ComesBackWhereItWasLaidOut()
+    public async Task Draggable_ShownAgain_ComesBackWhereItWasLaidOut()
     {
         await OpenAsync(PagePath);
         await OpenDialogAsync("btn-drag-open", "drag-dialog");
@@ -1069,7 +1070,7 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsDraggable_WithoutAHeader_TheWholeSurfaceIsTheHandle()
+    public async Task Draggable_WithoutAHeader_TheWholeSurfaceIsTheHandle()
     {
         await OpenAsync(PagePath);
         await OpenDialogAsync("btn-draghead-open", "draghead-dialog");
@@ -1607,8 +1608,9 @@ public class BitDialogE2ETests : E2ETestBase
         await Expect(ok).ToHaveCSSAsync("background-color", error);
         await Expect(ok).ToHaveCSSAsync("border-top-left-radius", "9px");
 
+        // The label of the outlined Cancel button is read on the dialog's surface, so it is the role's text color.
         var cancel = Part("varscolor-dialog", ".bit-dlg-cnb");
-        await Expect(cancel).ToHaveCSSAsync("color", error);
+        await Expect(cancel).ToHaveCSSAsync("color", await ResolveColorAsync($"--bit-clr-{E2EColors.TextToken("err")}"));
         await Expect(cancel).ToHaveCSSAsync("background-color", "rgb(21, 22, 23)");
 
         // Under the pointer the role's hover fill wins over the hover variable as well.

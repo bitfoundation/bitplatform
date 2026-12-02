@@ -15,7 +15,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
     private static readonly JsonSerializerOptions PrefsJson = new(JsonSerializerDefaults.Web);
     private readonly CancellationTokenSource _cts = new();
     private IJSObjectReference? _module;
-    private DotNetObjectReference<BevJsBridge>? _bridgeRef;
+    private DotNetObjectReference<BevToolsJsBridge>? _bridgeRef;
     private long _lastVersion = -1;
     private long _lastUiVersion = -1;
     private long _viewRevision;
@@ -28,7 +28,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
     /// <summary>The scope's session: the one registered with <c>AddBitBevToolsServices</c>, or the one attached since.</summary>
     public BevToolsSession Session { get; private set; } = default!;
 
-    public BitBevToolsOptions Options { get; private set; } = default!;
+    public BevToolsOptions Options { get; private set; } = default!;
 
     /// <summary>Part of <see cref="IBevToolsCommandContext"/>: commands contributed by extensions resolve services through it.</summary>
     [Inject] public IServiceProvider Services { get; set; } = default!;
@@ -39,7 +39,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
     public BevToolsUiState Ui => Session.Ui;
 
-    public BevServiceGraph? Graph => Session.Registry.ServiceGraph;
+    public BevToolsServiceGraph? Graph => Session.Registry.ServiceGraph;
 
     private IReadOnlyList<BevToolsPanelDescriptor>? _extensionPanels;
     private string? _extensionPanelsPlatform;
@@ -70,6 +70,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         ("network", "Network"),
         ("interop", "JS Interop"),
         ("errors", "Errors"),
+        ("logs", "Logs"),
         ("services", "Services"),
         ("diagnostics", "Diagnostics"),
         ("runtime", "Runtime"),
@@ -79,7 +80,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
     protected override void OnInitialized()
     {
-        Session = RuntimeAttachment.Resolve(Services)
+        Session = BevToolsRuntimeAttacher.Resolve(Services)
             ?? throw new InvalidOperationException("BevTools is not available in this scope: register it with AddBitBevToolsServices, call BitBevTools.Attach before rendering BevToolsPanel, or render BevToolsLoaderPanel (Bit.BevTools.Loader) instead.");
         Options = Session.Options;
         if (!Session.IsEnabled)
@@ -91,19 +92,17 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         _interactive = interactive;
         Session.Platform ??= platform;
         Session.IsInteractive = interactive;
-#if NET9_0_OR_GREATER
         Session.RenderModeName = AssignedRenderMode?.GetType().Name.Replace("RenderMode", "");
-#endif
         if (!_interactive)
         {
             // Prerendering: this session ends with the response, so what it saw is handed to the interactive one.
-            _prerenderHandoff = BevPrerenderHandoff.RegisterWhilePrerendering(Session, Services, this, Navigation);
+            _prerenderHandoff = BevToolsPrerenderHandoff.RegisterWhilePrerendering(Session, Services, this, Navigation);
             return;
         }
 
-        Session.Prerender ??= BevPrerenderHandoff.TakeWhenInteractive(Services);
+        Session.Prerender ??= BevToolsPrerenderHandoff.TakeWhenInteractive(Services);
         Session.PanelComponent = this;
-        RuntimeAttachment.AttachToRenderer(Session, this);
+        BevToolsRuntimeAttacher.AttachToRenderer(Session, this);
         Session.EnsureActivated();
         Navigation.LocationChanged += OnLocationChanged;
         Ui.OpenedFromCode += OnOpenedFromCode;
@@ -123,6 +122,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         if (_prefsApplied)
         {
             Ui.OpenRequested = false;
+            Ui.PanelRequested = false;
             _ = SavePrefsAsync();
         }
 
@@ -133,19 +133,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
     private (string? Platform, bool Interactive) ResolveRenderer()
     {
-#if NET9_0_OR_GREATER
         return (RendererInfo.Name, RendererInfo.IsInteractive);
-#else
-        // .NET 8 has no RendererInfo, but the JS runtime each host hands its renderer tells the same story: prerendering
-        // and static SSR get one that refuses every call, and each interactive host has its own.
-        return JS.GetType().Name switch
-        {
-            "UnsupportedJavaScriptRuntime" => ("Static", false),
-            "RemoteJSRuntime" => ("Server", true),
-            "WebViewJSRuntime" => ("WebView", true),
-            _ => (OperatingSystem.IsBrowser() ? "WebAssembly" : null, true),
-        };
-#endif
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -153,6 +141,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         if (!firstRender)
         {
             await FocusAfterRenderAsync();
+            await RevealActiveTabAsync();
             return;
         }
 
@@ -163,10 +152,10 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
         try
         {
-            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Bit.BevTools/bit-bevtools.js");
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
             if (Options.EnableBrowserBridge)
             {
-                _bridgeRef = DotNetObjectReference.Create(new BevJsBridge(
+                _bridgeRef = DotNetObjectReference.Create(new BevToolsJsBridge(
                     Session,
                     () => InvokeAsync(() => { Toggle(); StateHasChanged(); }),
                     () => InvokeAsync(() => { OpenPalette(); StateHasChanged(); }),
@@ -191,16 +180,17 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
                         }
                     }),
                 });
-                var snapshot = await _module.InvokeAsync<BevBrowserSnapshot>("attach", _bridgeRef, new
+                var snapshot = await _module.InvokeAsync<BevToolsBrowserSnapshot>("attach", _bridgeRef, new
                 {
                     shortcut = Options.Ui.ToggleShortcut,
                     trackJsToDotNet = Options.TrackJsInterop,
                     trackTraffic = Options.TrackWebSockets,
+                    trackResponsiveness = Options.TrackResponsiveness,
                     // The hub redacts URLs it shows itself (sockets, failed resources) with the same patterns.
                     sensitivePatterns = Options.SensitiveNamePatterns,
                     sessionId = Session.Id,
                     // Calls into this module name it by this id over a circuit: the hub counts them as BevTools' own.
-                    moduleObjectId = BlazorReflection.JSObjectId(_module),
+                    moduleObjectId = BevToolsBlazorReflection.JSObjectId(_module),
                     platform = Session.Platform,
                     renderMode = Session.RenderModeName,
                     label = RuntimeLabel(),
@@ -218,7 +208,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
             // Whatever attaching fails with - a JS error, a disconnect, an interop timeout while the tab is throttled or
             // paused in the browser's debugger, a result that does not deserialize - must not escape a lifecycle method:
             // on Blazor Server that terminates the circuit, and the diagnostics tool would take the app down with it.
-            Session.Browser.BridgeError = ex.Message;
+            Session.Browser.BridgeError = BevToolsRedactor.RedactText(ex.Message);
         }
 
         // Settled whether or not preferences were saved or could be read: an open request left pending would
@@ -226,6 +216,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         _prefsApplied = true;
         var openRequested = Ui.OpenRequested;
         Ui.OpenRequested = false;
+        Ui.PanelRequested = false;
 
         if (_cts.IsCancellationRequested)
         {
@@ -274,6 +265,8 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
     private void ApplyPendingChanges()
     {
+        SampleMemory();
+
         // A notification leaves when its time is up, not when something else happens to re-render the panel.
         if (Ui.Notification is not null && DateTimeOffset.UtcNow - Ui.NotificationAt >= BevToolsUiState.NotificationLifetime)
         {
@@ -332,6 +325,40 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         }
     }
 
+    /// <summary>
+    /// Reads the memory counters at most once a second (<see cref="BevToolsMemoryTrend"/>), and on WebAssembly the linear
+    /// memory, through the in-process module - a synchronous call into the same thread, not a round trip.
+    /// </summary>
+    private void SampleMemory()
+    {
+        if (_memorySamplingFailed)
+        {
+            return;
+        }
+
+        try
+        {
+            var sampled = Session.Memory.Sample(Session, DateTimeOffset.UtcNow, () => BevToolsMemoryReading.Now(
+                OperatingSystem.IsBrowser() && _module is IJSInProcessObjectReference inProcess ? (long?)inProcess.Invoke<double?>("wasmMemory") : null));
+            if (sampled && Ui.IsOpen && Ui.ActivePanelId == "runtime")
+            {
+                // The open Runtime tab draws the trend: it re-reads with each sample, nothing else does.
+                Session.Touch();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // No trend rather than a failing loop - said once, not every second.
+            if (!_memorySamplingFailed)
+            {
+                _memorySamplingFailed = true;
+                Session.Errors.Record(ex, "bevtools", "Reading the memory counters failed; the memory trend stops.");
+            }
+        }
+    }
+
+    private bool _memorySamplingFailed;
+
     /// <summary>"Server circuit", "WebAssembly": how the runtime switcher and the companion window name this runtime.</summary>
     private string RuntimeLabel() => Session.Platform switch
     {
@@ -343,7 +370,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
     } + " · session #" + Session.Id;
 
     /// <summary>The other runtimes on the page this panel's header can switch to.</summary>
-    internal IReadOnlyList<BevTargetInfo> OtherTargets => Session.Browser.Targets.Where(t => t.Id != Session.Browser.TargetId).ToArray();
+    internal IReadOnlyList<BevToolsTargetInfo> OtherTargets => Session.Browser.Targets.Where(t => t.Id != Session.Browser.TargetId).ToArray();
 
     /// <summary>Opens this runtime's panel and asks the hub to close the others', so one panel shows at a time.</summary>
     private async Task SwitchToAsync(string targetId)
@@ -426,20 +453,20 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         string? error = null;
         try
         {
-            var location = BevDomMap.Locate(Session, record, out error);
+            var location = BevToolsDomMap.Locate(Session, record, out error);
             if (location is null)
             {
                 await _module.InvokeVoidAsync("clearHighlight");
             }
             else
             {
-                var result = await _module.InvokeAsync<BevHighlightResult>("highlight", target, location, new { scroll = explicitRequest, durationMs = explicitRequest ? 2500 : 0 });
+                var result = await _module.InvokeAsync<BevToolsHighlightResult>("highlight", target, location, new { scroll = explicitRequest, durationMs = explicitRequest ? 2500 : 0 });
                 error = result is { Ok: false } ? result.Error : result is { Visible: false } ? record.DisplayName + " renders nothing visible right now." : null;
             }
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
         {
-            error = ex.Message;
+            error = BevToolsRedactor.RedactText(ex.Message);
         }
         catch (Exception ex)
         {
@@ -462,7 +489,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
     /// </summary>
     internal async Task LoadSymbolsAsync(System.Reflection.Assembly assembly)
     {
-        if (_module is null || !BevSourceLocator.NeedsDownload(assembly) || !_symbolsRequested.Add(assembly.FullName ?? ""))
+        if (_module is null || !BevToolsSourceLocator.NeedsDownload(assembly) || !_symbolsRequested.Add(assembly.FullName ?? ""))
         {
             return;
         }
@@ -479,7 +506,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
             return;
         }
 
-        BevSourceLocator.Provide(assembly, pdb);
+        BevToolsSourceLocator.Provide(assembly, pdb);
         Refresh();
     }
 
@@ -543,11 +570,11 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         }
 
         // One pass, one batch: the rows of a list share their parent's frames, walked once.
-        var batch = new BevDomMapBatch();
+        var batch = new BevToolsDomMapBatch();
         var items = new List<object>(rendered.Count);
         foreach (var (record, count) in rendered)
         {
-            if (BevDomMap.Locate(Session, record, out _, batch) is { } location)
+            if (BevToolsDomMap.Locate(Session, record, out _, batch) is { } location)
             {
                 items.Add(new { location, count });
             }
@@ -624,7 +651,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         }
 
         // The router handles LocationChanged before this panel and renders the new page right there, so on this path (no
-        // Navigate activity: .NET 8 and 9, or framework instrumentation off) the page's first renders have happened, in
+        // Navigate activity: framework instrumentation off) the page's first renders have happened, in
         // the batch still open now. Dated from that batch the navigation comes before them, as it did; dated now, each
         // page's first render would be put on the page it left (Profiler → Renders per page).
         var startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -658,7 +685,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         }
     }
 
-    private void ApplySnapshot(BevBrowserSnapshot? s)
+    private void ApplySnapshot(BevToolsBrowserSnapshot? s)
     {
         if (s is null)
         {
@@ -674,6 +701,10 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         b.NavigationLoadMs = s.NavigationLoadMs;
         b.DomContentLoadedMs = s.DomContentLoadedMs;
         b.ResourceCount = s.ResourceCount;
+        if (s.Responsiveness is not null)
+        {
+            b.Responsiveness.Support = s.Responsiveness;
+        }
     }
 
     private void ApplyPrefs(string? json)
@@ -706,12 +737,13 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
                 Ui.Theme = theme;
             }
 
-            if (Enum.TryParse<BevPanelSize>(prefs.Size, true, out var size))
+            if (Enum.TryParse<BevToolsPanelSize>(prefs.Size, true, out var size))
             {
                 Ui.Size = size;
             }
 
-            if (!string.IsNullOrEmpty(prefs.Panel) && IsPanelAvailable(prefs.Panel))
+            // A panel the app opened on (BevToolsUiState.Open with a panel) wins over the one used last time.
+            if (!string.IsNullOrEmpty(prefs.Panel) && !Ui.PanelRequested && IsPanelAvailable(prefs.Panel))
             {
                 Ui.ActivePanelId = prefs.Panel;
             }
@@ -732,8 +764,28 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         }
     }
 
+    /// <summary>The panel's module, as it imports it; <c>BevToolsLoader.PrefetchAsync</c> imports the same, so the import finds it.</summary>
+    internal const string ModulePath = "./_content/Bit.BevTools/bit-bevtools.js";
+
+    /// <summary>The panel's stylesheet, as its link names it.</summary>
+    internal const string StylesheetPath = "_content/Bit.BevTools/bit-bevtools.css";
+
+    /// <summary>
+    /// Set once <c>BevToolsLoader.PrefetchAsync</c> put the stylesheet into the page (in a browser, where one process
+    /// serves one page) as an adopted stylesheet, which stays there for the page's life, enhanced navigation included: a
+    /// link of the panel's own would request it again, and fail offline, which is what the prefetch is for.
+    /// </summary>
+    internal static bool StylesheetInPage { get; set; }
+
+    /// <summary>The built-in panels' ids, in the order of their tabs.</summary>
+    internal static IEnumerable<string> BuiltInPanelIds => BuiltInPanels.Select(p => p.Id);
+
+    /// <summary>Whether <paramref name="panelId"/> is a built-in panel's, which the host shows before it looks at extensions.</summary>
+    internal static bool IsBuiltInPanelId(string panelId) =>
+        BuiltInPanels.Any(p => string.Equals(p.Id, panelId, StringComparison.Ordinal));
+
     private bool IsPanelAvailable(string panelId) =>
-        BuiltInPanels.Any(p => string.Equals(p.Id, panelId, StringComparison.Ordinal)) ||
+        IsBuiltInPanelId(panelId) ||
         ExtensionPanels.Any(p => string.Equals(p.Id, panelId, StringComparison.Ordinal));
 
     private async Task SavePrefsAsync()
@@ -849,6 +901,12 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
     {
         Ui.SelectedErrorId = errorId;
         ShowPanel("errors");
+    }
+
+    public void SelectLog(long logId)
+    {
+        Ui.SelectedLogId = logId;
+        ShowPanel("logs");
     }
 
     public void SelectHttp(long requestId)
@@ -991,16 +1049,17 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         {
             var patterns = Options.SensitiveNamePatterns.ToArray();
             // Under ValueAccess None no value leaves the browser: keys and sizes only.
-            var previews = Session.ValueAccess != BevValueAccess.None;
-            Session.Browser.LocalStorage = await _module.InvokeAsync<BevStorageEntry[]>("getStorage", "local", patterns, previews);
-            Session.Browser.SessionStorage = await _module.InvokeAsync<BevStorageEntry[]>("getStorage", "session", patterns, previews);
+            var previews = Session.ValueAccess != BevToolsValueAccess.None;
+            Session.Browser.LocalStorage = await _module.InvokeAsync<BevToolsStorageEntry[]>("getStorage", "local", patterns, previews);
+            Session.Browser.SessionStorage = await _module.InvokeAsync<BevToolsStorageEntry[]>("getStorage", "session", patterns, previews);
+            Session.Browser.AppStorage = Clean(await _module.InvokeAsync<BevToolsAppStorage>("getAppStorage"));
             Session.Browser.StorageReadAt = DateTimeOffset.UtcNow;
             Session.Browser.StorageError = null;
-            ApplySnapshot(await _module.InvokeAsync<BevBrowserSnapshot>("refresh"));
+            ApplySnapshot(await _module.InvokeAsync<BevToolsBrowserSnapshot>("refresh"));
         }
         catch (Exception ex)
         {
-            Session.Browser.StorageError = ex.GetType().Name + ": " + ex.Message;
+            Session.Browser.StorageError = ex.GetType().Name + ": " + BevToolsRedactor.RedactText(ex.Message);
             Session.Errors.Record(ex, "bevtools", "Reading browser storage failed.");
         }
         finally
@@ -1009,6 +1068,34 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         }
 
         Ui.Touch();
+    }
+
+    /// <summary>What the page reported is the page's text: bounded and redacted before anything shows or exports it.</summary>
+    internal static BevToolsAppStorage? Clean(BevToolsAppStorage? storage)
+    {
+        if (storage is null)
+        {
+            return null;
+        }
+
+        static string Text(string? value, int max = 400) => BevToolsRedactor.RedactText(value is null ? "" : value.Length <= max ? value : value[..max]);
+        static string? Optional(string? value) => value is null ? null : Text(value);
+        storage.Cookies = (storage.Cookies ?? []).Take(200).Select(c => new BevToolsCookieInfo { Name = Text(c.Name, 200), Size = Math.Max(0, c.Size) }).ToArray();
+        storage.IndexedDb = storage.IndexedDb?.Take(200).Select(d => new BevToolsIndexedDbInfo { Name = Text(d.Name, 200), Version = d.Version }).ToArray();
+        storage.Caches = storage.Caches?.Take(200).Select(c => new BevToolsCacheInfo { Name = Text(c.Name, 200), Entries = Math.Max(0, c.Entries) }).ToArray();
+        storage.ServiceWorkers = storage.ServiceWorkers?.Take(200).Select(w => new BevToolsServiceWorkerInfo
+        {
+            Scope = Text(w.Scope),
+            Active = Optional(w.Active),
+            ActiveState = Optional(w.ActiveState),
+            Waiting = Optional(w.Waiting),
+            Installing = Optional(w.Installing),
+        }).ToArray();
+        storage.Controller = Optional(storage.Controller);
+        // Two names can clean to one (cut at the same length, redacted alike): the first of them is kept.
+        storage.UsageDetails = storage.UsageDetails?.Take(20).GroupBy(p => Text(p.Key, 60)).ToDictionary(g => g.Key, g => g.First().Value);
+        storage.Errors = (storage.Errors ?? []).Take(20).Select(e => Text(e, 300)).ToArray();
+        return storage;
     }
 
     /// <summary>Runs the page hub's accessibility checks and keeps the findings for the Browser panel, the rule and exports.</summary>
@@ -1023,13 +1110,13 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
         try
         {
-            Session.Browser.Accessibility = await _module.InvokeAsync<BevA11yFinding[]>("auditPage", new { includeBevTools });
+            Session.Browser.Accessibility = await _module.InvokeAsync<BevToolsA11yFinding[]>("auditPage", new { includeBevTools });
             Session.Browser.AccessibilityCheckedAt = DateTimeOffset.UtcNow;
             Session.Browser.AccessibilityError = null;
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
         {
-            Session.Browser.AccessibilityError = ex.GetType().Name + ": " + ex.Message;
+            Session.Browser.AccessibilityError = ex.GetType().Name + ": " + BevToolsRedactor.RedactText(ex.Message);
         }
 
         Session.Diagnostics.Evaluate(force: true);
@@ -1069,7 +1156,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
     private void SetSize()
     {
-        Ui.Size = Ui.Size switch { BevPanelSize.Small => BevPanelSize.Medium, BevPanelSize.Medium => BevPanelSize.Large, _ => BevPanelSize.Small };
+        Ui.Size = Ui.Size switch { BevToolsPanelSize.Small => BevToolsPanelSize.Medium, BevToolsPanelSize.Medium => BevToolsPanelSize.Large, _ => BevToolsPanelSize.Small };
         Ui.Touch();
         _ = SavePrefsAsync();
     }
@@ -1150,6 +1237,46 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         }
     }
 
+    /// <summary>
+    /// The tab last brought into view, so the call happens once per tab shown, not on every refresh. A row that cannot
+    /// scroll yet (the wide layout, or hidden while picking) is not forgotten: the hub watches its size and brings the
+    /// active tab into view once it starts to scroll.
+    /// </summary>
+    private string? _revealedTab;
+
+    /// <summary>
+    /// On a narrow panel the tabs are one row that scrolls sideways: a tab shown from elsewhere than its own button (the
+    /// palette, a link in another panel, the saved preferences) is brought into view.
+    /// </summary>
+    private async Task RevealActiveTabAsync()
+    {
+        if (!Ui.IsOpen)
+        {
+            _revealedTab = null;
+            return;
+        }
+
+        if (_revealedTab == Ui.ActivePanelId || _module is null || Session.Browser.TargetId is not { } target)
+        {
+            return;
+        }
+
+        // Remembered before the call, so a render while it is in flight does not ask again.
+        var revealing = _revealedTab = Ui.ActivePanelId;
+        try
+        {
+            await _module.InvokeVoidAsync("revealActiveTab", target);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            // Not shown after all (a reconnecting circuit, say): the next render asks again.
+            if (_revealedTab == revealing)
+            {
+                _revealedTab = null;
+            }
+        }
+    }
+
     private string ThemeAttribute => Ui.Theme.ToString().ToLowerInvariant();
 
     // While picking, the panel shrinks to its header: what it covers of the page has to be reachable.
@@ -1167,7 +1294,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         _prerenderHandoff?.Dispose();
         if (Session is not null)
         {
-            RuntimeAttachment.OnPanelDisposed(Session);
+            BevToolsRuntimeAttacher.OnPanelDisposed(Session);
         }
 
         if (_loop is not null)

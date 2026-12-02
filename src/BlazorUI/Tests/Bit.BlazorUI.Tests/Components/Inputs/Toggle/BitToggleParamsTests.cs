@@ -44,6 +44,7 @@ public class BitToggleParamsTests : BunitTestContext
             Color = BitColor.Warning,
             Description = "Cascaded description",
             ErrorMessage = "Cascaded error",
+            ErrorMessageAriaLabel = "Cascaded error label",
             FullWidth = true,
             Inline = true,
             Invalid = true,
@@ -58,10 +59,12 @@ public class BitToggleParamsTests : BunitTestContext
             OnText = "Cascaded on",
             Reversed = true,
             Role = "checkbox",
+            ShowValidationMessage = true,
             Size = BitSize.Small,
             StopPropagation = true,
             Text = "Cascaded text",
             Title = "Cascaded title",
+            Variant = BitVariant.Outline,
             AriaLabel = "Cascaded aria label",
             TabIndex = "4",
         });
@@ -79,6 +82,8 @@ public class BitToggleParamsTests : BunitTestContext
         Assert.AreEqual("Accept", instance.OnIconName);
         Assert.AreEqual("Cascaded on", instance.OnText);
         Assert.AreEqual("Cascaded text", instance.Text);
+        Assert.AreEqual("Cascaded error label", instance.ErrorMessageAriaLabel);
+        Assert.IsTrue(instance.ShowValidationMessage);
 
         // ... and the ones the markup shows are checked where they land.
         Assert.IsTrue(root.ClassList.Contains("bit-tgl-wrn"));
@@ -90,6 +95,9 @@ public class BitToggleParamsTests : BunitTestContext
         Assert.IsTrue(root.ClassList.Contains("bit-tgl-ldg"));
         Assert.IsTrue(root.ClassList.Contains("bit-tgl-tic"));
         Assert.IsTrue(root.ClassList.Contains("bit-inv"));
+        Assert.IsTrue(root.ClassList.Contains("bit-tgl-otl"));
+        Assert.AreEqual(BitVariant.Outline, instance.Variant);
+        Assert.AreEqual(1, component.FindAll(".bit-tgl-hit").Count);
 
         Assert.AreEqual("Cascaded label", component.Find(".bit-tgl-lbl").TextContent.Trim());
         Assert.AreEqual("Cascaded off", component.Find(".bit-tgl-stx").TextContent.Trim());

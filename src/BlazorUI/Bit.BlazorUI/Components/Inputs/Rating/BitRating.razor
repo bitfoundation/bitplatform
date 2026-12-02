@@ -20,7 +20,8 @@
     // what the page wrote by hand (see BitComponentBase.GetSplattedAttribute). A read-only one writes none of them,
     // the page's included: the img role it takes supports none of them. Nor does a disabled one write the page's
     // aria-required: a disabled field asks for nothing, which is why _IsRequired drops it in the first place.
-    var ariaInvalid = ReadOnly ? null : (ValueInvalid is true ? "true" : GetSplattedAttribute("aria-invalid"));
+    // A rejection by the cascading EditContext or by the app (Invalid, an error message) says "true".
+    var ariaInvalid = ReadOnly ? null : (IsInvalid ? "true" : GetSplattedAttribute("aria-invalid"));
     var ariaRequired = ReadOnly || Disabled ? null : (_IsRequired ? "true" : GetSplattedAttribute("aria-required"));
     var ariaDisabled = ReadOnly ? null : (Disabled ? "true" : GetSplattedAttribute("aria-disabled"));
     var ariaOrientation = ReadOnly ? null : (Vertical ? "vertical" : GetSplattedAttribute("aria-orientation"));
@@ -168,6 +169,31 @@
         }
     </div>
 
+    @* The error line sits right under the items, ahead of the description, the way it sits right under the control
+       of every other input. It carries no live role of its own - the region below is what announces the app's
+       message, so it is never read out twice. The messages of the EditContext (ShowValidationMessage) take the same
+       line while the app has none of its own. *@
+    @if (HasErrorLine)
+    {
+        <div id="@_errorId" style="@Styles?.ErrorMessageContainer" class="bit-rtg-erm @Classes?.ErrorMessageContainer">
+            @if (ErrorMessageTemplate is not null)
+            {
+                @ErrorMessageTemplate
+            }
+            else
+            {
+                <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(HasErrorMessage ? ErrorMessage : ShownValidationMessage)</span>
+            }
+        </div>
+    }
+
+    @if (HasErrorAriaLabel)
+    {
+        @* The text a template (or the forced state) is described by, which the template itself may not have at all.
+           It is visually hidden: the template is what is seen, this is what is read. *@
+        <span id="@_errorLabelId" class="bit-rtg-alb">@ErrorMessageAriaLabel</span>
+    }
+
     @if (HasDescription)
     {
         <div id="@_descriptionId"
@@ -193,6 +219,17 @@
         <span class="bit-rtg-alb" aria-live="polite" aria-atomic="true">@_LiveValueText</span>
     }
 
+    @* A region of its own rather than the value's: the two say different things and change at different times, and
+       a status rather than an alert, since a rejected value must not steal the focus or interrupt what is being
+       read. Once a rating is wired for an error message it is rendered whether or not it has anything to say,
+       because a live region that arrives with its text already in it is the one thing screen readers are known to
+       miss. Only a new message is announced, not the same one again after another pick: the arrow keys pick a
+       value at every step, and a reason that holds for each of them would be read out at each of them. *@
+    @if (_hasLiveRegion)
+    {
+        <span role="status" aria-live="polite" aria-atomic="true" class="bit-rtg-alb">@_LiveErrorText</span>
+    }
+
     @* A read-only rating named by reference - its own visible label or an element elsewhere on the page -
        would announce that name and lose the value it exists to show, so the value joins the name from here
        instead of through aria-label. *@
@@ -201,10 +238,14 @@
         <span id="@_valueTextId" class="bit-rtg-alb">@_ValueText</span>
     }
 
+    @* A read-only rating is an img, whose content is presentational, and a number input inside it is still a
+       control a screen reader can move to, whatever its tabindex says (nested-interactive). Its value goes with
+       the form all the same - a read-only field is submitted, it is only left out of constraint validation - so
+       there it is carried by a hidden input, which nothing reaches, rather than by a number one. *@
     <input @attributes="InputHtmlAttributes"
            max="@max"
            name="@Name"
-           type="number"
+           type="@(ReadOnly ? "hidden" : "number")"
            tabindex="-1"
            aria-hidden="true"
            required="@Required"

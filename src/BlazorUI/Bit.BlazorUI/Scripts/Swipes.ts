@@ -31,6 +31,9 @@
             // The transform the drag itself last left on the element, told apart from one written over it since.
             let dragTransform: string;
             let orientation = BitSwipeOrientation.None;
+            // Set once the swipe is disposed: a gesture that dismissed the surface is still awaiting OnClose by then,
+            // and the reference it would report its end through goes along with the swipe.
+            let disposed = false;
             // Which way Start and End face. A direction the component was given is taken as it is; one it was
             // not given (or left to its content to decide) is the one the element is laid out in - inherited from the page or from whatever box
             // it sits in - read when the gesture starts, so a page whose direction changes is followed.
@@ -40,25 +43,72 @@
             // is registered - a panel given a new size, a callout whose content grew - would otherwise be
             // weighed against a box it no longer has.
             let bcr = element.getBoundingClientRect();
-            const isTouchDevice = Utils.isTouchDevice();
+            // Whether the gesture under way is a mouse's or a pen's rather than a finger's.
+            let isPointerGesture = false;
+            // The events the gesture under way is followed through: 'touch' for the touch events, or the pointerType
+            // of the pointer events. A gesture is only ever followed through one of the two, since a pen raises both
+            // on most touch screens and the two read different coordinates (see getX).
+            let gestureSource: string | null = null;
+            // The identifier of the touch a gesture followed through the touch events is read off (the first one
+            // down, which getX and getY read), so a touchcancel that takes away another finger is told apart from one
+            // that takes away the gesture's own.
+            let touchId: number | null = null;
+            // The snap points of a bottom sheet (BitPanel's SnapPoints), read off the element when a gesture starts so a
+            // sheet given new ones is followed: each as the value it was given (a fraction of the viewport's height, or
+            // pixels) and the height in pixels it stands for. Null on every other surface, which this leaves as it was.
+            let snaps: { raw: number, px: number }[] | null = null;
+            // The height of the sheet when the gesture started: the snap point it was at.
+            let startHeight = 0;
+            // Whether the gesture started on the sheet's grabber (data-bit-swipe-handle), which drags the sheet whatever
+            // its content is scrolled to, and whose click a drag ends in is not a press of it.
+            let fromHandle = false;
+            let moved = false;
 
             // The physical edge the surface is pinned to: the logical pair is read against the direction it is
             // laid out in, the physical pair stays where it is named in both.
             const onLeftEdge = () => position === 'left' || (!rtl && position === 'start') || (rtl && position === 'end');
             const onRightEdge = () => position === 'right' || (!rtl && position === 'end') || (rtl && position === 'start');
 
-            const getX = (e: TouchEvent | PointerEvent) => isTouchDevice ? (e as TouchEvent).touches[0].screenX : (e as PointerEvent).screenX;
-            const getY = (e: TouchEvent | PointerEvent) => isTouchDevice ? (e as TouchEvent).touches[0].screenY : (e as PointerEvent).screenY;
+            // A finger is followed on the screen, where the viewport a mobile browser's own bars move under it does
+            // not drag the gesture along. A mouse or a pen is followed in the viewport, which nothing moves under
+            // one - and whose coordinates are always there to read, where WebKit gives the mouse events it
+            // synthesizes no screen position (0, 0) at all.
+            const isTouch = (e: TouchEvent | PointerEvent): e is TouchEvent => 'touches' in e;
+            const getX = (e: TouchEvent | PointerEvent) => isTouch(e) ? e.touches[0].screenX : e.clientX;
+            const getY = (e: TouchEvent | PointerEvent) => isTouch(e) ? e.touches[0].screenY : e.clientY;
+
+            const readSnaps = () => {
+                if (position !== 'bottom') return null;
+
+                const value = element.getAttribute('data-bit-snaps');
+                if (!value) return null;
+
+                const points = value.split(' ').map(Number).filter(v => v > 0 && isFinite(v));
+                if (points.length === 0) return null;
+
+                return points.map(raw => ({ raw, px: raw <= 1 ? raw * window.innerHeight : raw }));
+            };
+
+            // The CSS height a snap point stands for, written exactly as the component writes it (BitPanel.ToSnapHeight).
+            const toSnapHeight = (raw: number) => raw <= 1 ? `${raw * 100}dvh` : `${raw}px`;
 
             const onStart = async (e: TouchEvent | PointerEvent): Promise<void> => {
                 if (belongsElsewhere(e.target)) return;
 
                 rtl = isRtl ?? Utils.isRtl(element);
+                isPointerGesture = isTouch(e) === false;
+                gestureSource = isTouch(e) ? 'touch' : e.pointerType;
+                touchId = isTouch(e) ? e.touches[0].identifier : null;
 
                 startX = getX(e);
                 startY = getY(e);
 
                 bcr = element.getBoundingClientRect();
+
+                snaps = readSnaps();
+                startHeight = bcr.height;
+                fromHandle = e.target instanceof Element && e.target.closest('[data-bit-swipe-handle]') !== null;
+                moved = false;
 
                 element.style.transitionDuration = '0s';
                 originalTransform = element.style.transform;
@@ -73,7 +123,7 @@
                 // A mouse dragged across text is selecting it, which is what a mouse drag inside a surface
                 // nearly always means: the drag is given back to the selection before it can throw the
                 // surface away with the text the user was about to copy.
-                if (!isTouchDevice && isSelectingText()) return abort();
+                if (isPointerGesture && isSelectingText()) return abort();
 
                 diffX = getX(e) - startX;
                 diffY = getY(e) - startY;
@@ -82,6 +132,7 @@
                 const absY = Math.abs(diffY);
                 const thresX = absX > 5;
                 const thresY = absY > 5;
+                if (thresX || thresY) moved = true;
 
 
                 if (orientation === BitSwipeOrientation.None) {
@@ -134,7 +185,27 @@
                     }
                 }
 
-                if (position === 'bottom') {
+                if (position === 'bottom' && snaps) {
+                    // A bottom sheet with snap points follows the finger up and down between the smallest and the largest,
+                    // and slides off the screen below the smallest, the way a sheet without them is dismissed. A content
+                    // scrolled down is scrolled back first, unless the sheet is held by its grabber.
+                    if (diffY > 0 && !fromHandle && canScrollAway()) {
+                        element.style.height = '';
+                        element.style.transform = originalTransform;
+                    } else {
+                        const min = snaps[0].px;
+                        const max = snaps[snaps.length - 1].px;
+                        const height = startHeight - diffY;
+
+                        if (height >= min) {
+                            element.style.height = `${Math.min(height, max)}px`;
+                            element.style.transform = originalTransform;
+                        } else {
+                            element.style.height = `${min}px`;
+                            element.style.transform = `translateY(${min - height}px)`;
+                        }
+                    }
+                } else if (position === 'bottom') {
                     if (diffY > 0 && !canScrollAway()) {
                         element.style.transform = `translateY(${diffY}px)`;
                     } else {
@@ -169,7 +240,11 @@
                         if (diffX > 0 && (rtl ? isScrollAtLeft : isScrollAtRight)) return;
                     }
 
-                    e.preventDefault();
+                    // Only a finger's move has a default the swipe takes over - the scroll it would make. A mouse's is
+                    // the selection its drag extends, which the swipe gives the drag back to (see isSelectingText)
+                    // rather than prevents: WebKit stops extending a selection under a move that is prevented, and
+                    // the swipe would then throw the surface away with the text being selected.
+                    if (isTouch(e)) e.preventDefault();
                     e.stopPropagation();
                 }
             };
@@ -180,8 +255,60 @@
                 if (startX === -1 || startY === -1) return;
 
                 startX = startY = -1;
+                gestureSource = null;
                 element.style.transitionDuration = '';
+
+                // A drag that started on the grabber ends in a click on it, which is not a press of the button: the press
+                // moves the sheet to the next snap point, and the drag has already put it where it was let go.
+                if (fromHandle && moved) swallowNextClick();
+
                 try {
+                    if (position === 'bottom' && snaps && diffY !== 0) {
+                        const scrollableNow = element.scrollHeight - element.clientHeight;
+                        const scrolledNow = !fromHandle && scrollableNow > 1 && element.scrollTop > 1;
+
+                        if (!scrolledNow) {
+                            const points = snaps;
+                            const min = points[0].px;
+                            const height = startHeight - diffY;
+
+                            if (height < min && (min - height) / min > trigger) {
+                                // The height the sheet was dragged down to is kept while it slides away, and given back to
+                                // its snap point once it is gone, so the next time it opens it is the height it was at.
+                                const restore = () => { element.style.height = ''; };
+                                element.addEventListener('transitionend', restore, { once: true });
+                                window.setTimeout(restore, 1000);
+
+                                return await dotnetObj.invokeMethodAsync('OnClose');
+                            }
+
+                            let target = 0;
+                            let nearest = Infinity;
+                            points.forEach((point, i) => {
+                                const distance = Math.abs(point.px - height);
+                                if (distance < nearest) {
+                                    nearest = distance;
+                                    target = i;
+                                }
+                            });
+
+                            // The sheet moves to the snap point it was let go nearest to, and settles at the one the
+                            // component answers with: the app may hold it where it was (a SnapPoint bound one way).
+                            element.style.height = `${points[target].px}px`;
+                            if (element.style.transform === dragTransform) element.style.transform = originalTransform;
+
+                            if (!disposed) {
+                                const at: number = await dotnetObj.invokeMethodAsync('OnSnap', target);
+                                const settled = points[Math.min(Math.max(at ?? target, 0), points.length - 1)];
+
+                                element.style.setProperty('--bit-pnl-snp', toSnapHeight(settled.raw));
+                                element.style.height = '';
+                            }
+
+                            return;
+                        }
+                    }
+
                     if (onLeftEdge() && diffX < 0) {
                         if ((Math.abs(diffX) / bcr.width) > trigger) {
                             return await dotnetObj.invokeMethodAsync('OnClose');
@@ -225,7 +352,7 @@
                         element.style.transform = originalTransform;
                     }
 
-                    await dotnetObj.invokeMethodAsync('OnEnd', diffX, diffY);
+                    if (!disposed) await dotnetObj.invokeMethodAsync('OnEnd', diffX, diffY);
                     diffX = diffY = 0;
                     orientation = BitSwipeOrientation.None;
                 }
@@ -235,12 +362,24 @@
             // the consumer hears the gesture end where it began.
             const abort = () => {
                 startX = startY = -1;
+                gestureSource = null;
                 diffX = diffY = 0;
                 orientation = BitSwipeOrientation.None;
                 element.style.transitionDuration = '';
                 element.style.transform = originalTransform;
+                if (snaps) element.style.height = '';
+                stopFollowingWindow();
 
                 dotnetObj.invokeMethodAsync('OnEnd', 0, 0);
+            };
+
+            const swallowNextClick = () => {
+                const swallow = (e: Event) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                };
+                element.addEventListener('click', swallow, { capture: true, once: true });
+                window.setTimeout(() => element.removeEventListener('click', swallow, true), 400);
             };
 
             // A drag that starts on something that takes the pointer for itself is that thing's to handle:
@@ -262,49 +401,129 @@
                 return element.contains(selection.anchorNode) && selection.toString().length > 0;
             };
 
-            if (isTouchDevice) {
-                if (scrollContainer) {
-                    scrollContainer.addEventListener('touchstart', e => {
-                        touchOnScrollContainer = true;
+            // A finger is heard through the touch events and a mouse or a pen through the pointer events, both of them
+            // on every device: a touch screen laptop, a tablet with a mouse, a phone with a stylus each have the two,
+            // and listening for only the one the device was guessed to have left the other dead there. A finger
+            // raises pointer events as well, which are left to the touch events it also raises.
+            const onScrollContainerTouchStart = (e: TouchEvent) => {
+                touchOnScrollContainer = true;
 
-                        // This runs before the surface's own touchstart, so the direction is read here as well.
-                        rtl = isRtl ?? Utils.isRtl(element);
+                // This runs before the surface's own touchstart, so the direction is read here as well.
+                rtl = isRtl ?? Utils.isRtl(element);
 
-                        // The two flags are the start and the end of the scroll (scrollLeft is 0 at the start in
-                        // both directions), while the gesture that dismisses the surface runs toward the physical
-                        // edge it is pinned to. A drag toward the right asks the content to scroll to its left,
-                        // which is the start left to right and the end right to left, so it is the surface's to
-                        // take once the content has no further to go that way; a drag toward the left mirrors it.
-                        const [isScrollAtLeft, isScrollAtRight] = calcScrolls();
+                // The two flags are the start and the end of the scroll (scrollLeft is 0 at the start in
+                // both directions), while the gesture that dismisses the surface runs toward the physical
+                // edge it is pinned to. A drag toward the right asks the content to scroll to its left,
+                // which is the start left to right and the end right to left, so it is the surface's to
+                // take once the content has no further to go that way; a drag toward the left mirrors it.
+                const [isScrollAtLeft, isScrollAtRight] = calcScrolls();
 
-                        if (onRightEdge() && (rtl ? isScrollAtRight : isScrollAtLeft)) return;
-                        if (onLeftEdge() && (rtl ? isScrollAtLeft : isScrollAtRight)) return;
+                if (onRightEdge() && (rtl ? isScrollAtRight : isScrollAtLeft)) return;
+                if (onLeftEdge() && (rtl ? isScrollAtLeft : isScrollAtRight)) return;
 
-                        e.stopPropagation();
-                    });
+                e.stopPropagation();
+            };
+            // A pen raises both on most touch screens - its pointer events first, then the touch events of the same
+            // contact - so its touches take over the gesture its pointerdown has just started, read again in the
+            // coordinates the touch events are followed in, and its pointer events are left alone from there on: its
+            // pointer events stop the moment the browser pans under it, where its touch events go on. A pen that raises
+            // no touch events (Windows) is followed through its pointer events from start to end.
+            const onTouchStart = (e: TouchEvent) => {
+                if (gestureSource === 'pen' && startX !== -1 && startY !== -1) {
+                    gestureSource = 'touch';
+                    touchId = e.touches[0].identifier;
+                    isPointerGesture = false;
+                    startX = getX(e);
+                    startY = getY(e);
+                    return;
                 }
-                element.addEventListener('touchstart', onStart);
-                element.addEventListener('touchmove', onMove);
-                element.addEventListener('touchend', onEnd);
-            } else {
-                element.addEventListener('pointerdown', onStart);
-                element.addEventListener('pointermove', onMove);
-                element.addEventListener('pointerup', onEnd);
-                element.addEventListener('pointerleave', onEnd, false);
-            }
+
+                void onStart(e);
+            };
+            const ownsTouches = () => gestureSource === null || gestureSource === 'touch';
+            const onTouchMove = (e: TouchEvent) => { if (ownsTouches()) void onMove(e); };
+            const onTouchEnd = (e: TouchEvent) => { if (ownsTouches()) void onEnd(e); };
+            const ownsPointer = (e: PointerEvent) => e.pointerType !== 'touch' && e.pointerType === gestureSource;
+            // A mouse or a pen dragging a bottom sheet with snap points is followed on the window rather than on the
+            // sheet: the sheet only grows under the pointer once the move has been seen, so a pointer moving up passes
+            // over its top edge first, and the leave of the sheet would end the drag right there. (A finger needs none
+            // of it: its touch events keep coming to the element it went down on.)
+            let followingWindow = false;
+            const onWindowPointerMove = (e: PointerEvent) => { if (ownsPointer(e)) void onMove(e); };
+            const onWindowPointerEnd = (e: PointerEvent) => {
+                if (!ownsPointer(e)) return;
+
+                stopFollowingWindow();
+                void onEnd(e);
+            };
+            const stopFollowingWindow = () => {
+                if (!followingWindow) return;
+
+                followingWindow = false;
+                window.removeEventListener('pointermove', onWindowPointerMove);
+                window.removeEventListener('pointerup', onWindowPointerEnd);
+            };
+            const onPointerStart = (e: PointerEvent) => {
+                if (e.pointerType === 'touch' || (gestureSource === 'touch' && startX !== -1)) return;
+
+                void onStart(e);
+
+                if (snaps && startX !== -1 && !followingWindow) {
+                    followingWindow = true;
+                    window.addEventListener('pointermove', onWindowPointerMove);
+                    window.addEventListener('pointerup', onWindowPointerEnd);
+                }
+            };
+            const onPointerMove = (e: PointerEvent) => { if (!followingWindow && ownsPointer(e)) void onMove(e); };
+            const onPointerEnd = (e: PointerEvent) => { if (!followingWindow && ownsPointer(e)) void onEnd(e); };
+            // A gesture the browser takes away - a system gesture, an alert, the contact of a pen it starts panning
+            // under - ends in a cancel rather than an end, and is given up rather than weighed: nothing the gesture
+            // did by then was a decision to dismiss the surface. Left unfinished, it would keep the drag's transform
+            // on the element, which the next gesture would then record as where the surface sits, and it would keep
+            // the pointer events of a mouse turned away as if a finger were still down. The pointerleave that follows
+            // a pointercancel then finds no gesture left to end. A touchcancel names the contacts it takes away, and one
+            // that leaves the gesture's own touch down (another finger on the surface) leaves the gesture going.
+            const onTouchCancel = (e: TouchEvent) => {
+                const following = ownsTouches() && startX !== -1;
+
+                if (following && touchId !== null && Array.from(e.changedTouches).every(t => t.identifier !== touchId)) return;
+
+                touchOnScrollContainer = false;
+
+                if (following) abort();
+            };
+            const onPointerCancel = (e: PointerEvent) => {
+                if (!ownsPointer(e) || startX === -1) return;
+
+                stopFollowingWindow();
+                abort();
+            };
+
+            scrollContainer?.addEventListener('touchstart', onScrollContainerTouchStart);
+            element.addEventListener('touchstart', onTouchStart);
+            element.addEventListener('touchmove', onTouchMove);
+            element.addEventListener('touchend', onTouchEnd);
+            element.addEventListener('touchcancel', onTouchCancel);
+            element.addEventListener('pointerdown', onPointerStart);
+            element.addEventListener('pointermove', onPointerMove);
+            element.addEventListener('pointerup', onPointerEnd);
+            element.addEventListener('pointerleave', onPointerEnd, false);
+            element.addEventListener('pointercancel', onPointerCancel);
 
             const swipe = new BitSwipe(id, element, trigger, dotnetObj);
             swipe.setDisposer(() => {
-                if (isTouchDevice) {
-                    element.removeEventListener('touchstart', onStart);
-                    element.removeEventListener('touchmove', onMove);
-                    element.removeEventListener('touchend', onEnd);
-                } else {
-                    element.removeEventListener('pointerdown', onStart);
-                    element.removeEventListener('pointermove', onMove);
-                    element.removeEventListener('pointerup', onEnd);
-                    element.removeEventListener('pointerleave', onEnd, false);
-                }
+                disposed = true;
+                scrollContainer?.removeEventListener('touchstart', onScrollContainerTouchStart);
+                element.removeEventListener('touchstart', onTouchStart);
+                element.removeEventListener('touchmove', onTouchMove);
+                element.removeEventListener('touchend', onTouchEnd);
+                element.removeEventListener('touchcancel', onTouchCancel);
+                element.removeEventListener('pointerdown', onPointerStart);
+                element.removeEventListener('pointermove', onPointerMove);
+                element.removeEventListener('pointerup', onPointerEnd);
+                element.removeEventListener('pointerleave', onPointerEnd, false);
+                element.removeEventListener('pointercancel', onPointerCancel);
+                stopFollowingWindow();
             });
             Swipes._swipes.push(swipe);
 

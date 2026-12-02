@@ -149,7 +149,7 @@
 </DemoExample>
 
 <DemoExample Title="Validation" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
-    <div>Integrates with EditForm and data annotations. While the field is invalid the radiogroup and its inputs carry aria-invalid and the radio circles turn red, until a choice is made. Required is separate from the validation attribute of the model: it adds the required asterisk to the label, the aria-required of the group and the native required check of the inputs, so set both. A read-only group is barred from that native check the way a read-only control is in HTML, so it cannot block a submit with an error no one can clear. Pointing the aria-describedby of the group at the ValidationMessage is what has the error read out with the group: the group keeps its own description as well, since aria-describedby is a list.</div>
+    <div>Integrates with EditForm and data annotations. While the field is invalid the radiogroup and its inputs carry aria-invalid and the radio circles turn red, until a choice is made. Required is separate from the validation attribute of the model: it adds the required asterisk to the label, the aria-required of the group and the native required check of the inputs, so set both. A read-only group is barred from that native check the way a read-only control is in HTML, so it cannot block a submit with an error no one can clear.<br /><br />ShowValidationMessage shows the messages of the form under the items, where ErrorMessage goes, so the form below needs no ValidationMessage component. The group is described by them through aria-describedby, after its own description, so they are read out whenever the group is entered, and an ErrorMessage of the app's own wins the place while it is set. They are not announced as they appear: a submit validates every field at once, and a message from each of them read out in a row would bury the form under its own errors. A BitParams holding a BitChoiceGroupParams with ShowValidationMessage turns it on for every choice group inside it.</div>
     <br />
     @if (string.IsNullOrEmpty(successMessage))
     {
@@ -157,13 +157,7 @@
             <DataAnnotationsValidator />
 
             <BitChoiceGroup Label="Pick one" Required Items="basicItems" @bind-Value="validationModel.Value"
-                            aria-describedby="chg-item-error" />
-            @* A wrapper rather than an id on the ValidationMessage itself: it renders one element per
-               message, so an id there would be duplicated the moment a second rule fails, and it renders
-               nothing at all while the field is valid, which would leave a dangling reference behind. *@
-            <div id="chg-item-error">
-                <ValidationMessage For="@(() => validationModel.Value)" />
-            </div>
+                            ShowValidationMessage />
 
             <br />
 
@@ -176,6 +170,35 @@
     }
     <br />
     <BitButton Variant="BitVariant.Outline" OnClick="() => { validationModel = new(); successMessage=string.Empty; }">Reset</BitButton>
+    <br /><br /><br />
+    <div>
+        Not every rejection comes from an <b>EditForm</b>. <b>Invalid</b> forces the error styling and <b>aria-invalid</b>,
+        on the group and on each of its radios, on a choice something else refused - a server, a rule spanning two fields -
+        and <b>ErrorMessage</b> adds the line that says why, right under the items. A message implies <b>Invalid</b>, so
+        the flag on its own is for marking a group whose explanation lives somewhere else. The group is described by the
+        line, and a live region announces it the moment it appears, rather than waiting for the group to be entered again.
+        <b>ErrorMessageTemplate</b> puts arbitrary markup there instead. A template has no text a screen reader can be
+        handed, so it is announced as a bare "Invalid input" unless <b>ErrorMessageAriaLabel</b> says what it shows.
+    </div>
+    <br />
+    <div>
+        <BitChoiceGroup Label="Shipping"
+                        Items="shippingItems"
+                        @bind-Value="shippingValue"
+                        ErrorMessage="@(shippingValue == "Express" ? "Express shipping is not available to your address." : null)" />
+        <br />
+        <BitChoiceGroup Label="Marked invalid, explained elsewhere" Items="basicItems" DefaultValue="basicItems[0].Value" Invalid />
+        <br />
+        <BitChoiceGroup Label="Plan"
+                        Items="basicItems"
+                        DefaultValue="basicItems[2].Value"
+                        ErrorMessageAriaLabel="This plan is not available in your region.">
+            <ErrorMessageTemplate>
+                This plan is not available in your
+                <BitLink Href="https://bitplatform.dev" Target="_blank">region</BitLink>.
+            </ErrorMessageTemplate>
+        </BitChoiceGroup>
+    </div>
 </DemoExample>
 
 <DemoExample Title="Item descriptions" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
@@ -387,7 +410,28 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="Color" RazorCode="@example22RazorCode" CsharpCode="@example22CsharpCode" Id="example22">
+<DemoExample Title="Columns & MinItemWidth" RazorCode="@example22RazorCode" CsharpCode="@example22CsharpCode" Id="example22">
+    <div>Lays the items out in a grid of equal columns instead of a single column or a wrapping row. <b>Columns</b> sets how many columns there are; <b>MinItemWidth</b> sets how narrow a column may get and fits as many of them on a row as the width of the group allows, so the number of columns follows the room the group is given (resize the window to watch them wrap). MinItemWidth wins when both are set, and a group with it set fills its container. The items keep their order, which the arrow keys still follow, and Gap spaces the rows and the columns alike. Both stack with the rest: FullWidth to spread the columns over the container, and the Variant cards for a grid of selectable tiles.</div>
+    <br />
+    <div class="example-content column">
+        <BitChoiceGroup Label="Two columns" Items="basicItems" DefaultValue="@("A")" Columns="2" />
+
+        <BitChoiceGroup Label="Three columns of Outline cards, full width"
+                        Variant="BitVariant.Outline"
+                        Items="descriptionItems"
+                        DefaultValue="@("Daily")"
+                        Columns="3"
+                        FullWidth />
+
+        <BitChoiceGroup Label="As many columns of at least 14rem as fit"
+                        Variant="BitVariant.Outline"
+                        Items="descriptionItems"
+                        DefaultValue="@("Daily")"
+                        MinItemWidth="14rem" />
+    </div>
+</DemoExample>
+
+<DemoExample Title="Color" RazorCode="@example23RazorCode" CsharpCode="@example23CsharpCode" Id="example23">
         <div>Colors the radio circle and the checked state of the items using the BitColor palette, with Primary being the default.</div>
         <br />
         <div>
@@ -692,7 +736,7 @@
     </div>
     </DemoExample>
 
-<DemoExample Title="External Icons" RazorCode="@example23RazorCode" CsharpCode="@example23CsharpCode" Id="example23">
+<DemoExample Title="External Icons" RazorCode="@example24RazorCode" CsharpCode="@example24CsharpCode" Id="example24">
     <div>Renders icons from external libraries like Font Awesome or Bootstrap Icons using the Icon parameter, instead of the built-in icon font used by IconName.</div>
 
     <br />
@@ -711,7 +755,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="Size" RazorCode="@example24RazorCode" CsharpCode="@example24CsharpCode" Id="example24">
+<DemoExample Title="Size" RazorCode="@example25RazorCode" CsharpCode="@example25CsharpCode" Id="example25">
     <div>Comes in Small, Medium (default), and Large sizes that scale the radio circle, text, icons, and item spacing together.</div>
     <br /><br />
     <div>Basic ChoiceGroup</div>
@@ -775,7 +819,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="Style & Class" RazorCode="@example25RazorCode" CsharpCode="@example25CsharpCode" Id="example25">
+<DemoExample Title="Style & Class" RazorCode="@example26RazorCode" CsharpCode="@example26CsharpCode" Id="example26">
     <div>Customizes the appearance at every level: Style and Class on the root element, per-item styles and classes, and the Styles and Classes objects that target the internal parts of the component, including the checked state of the items.</div>
     <br /><br />
     <div>Component's Style & Class:</div>
@@ -847,7 +891,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="RTL" RazorCode="@example26RazorCode" CsharpCode="@example26CsharpCode" Id="example26" PreventRenderForMcpClient>
+<DemoExample Title="RTL" RazorCode="@example27RazorCode" CsharpCode="@example27CsharpCode" Id="example27" PreventRenderForMcpClient>
     <div>Renders the ChoiceGroup in right-to-left mode; the layout is mirrored, and the arrow keys follow the text direction in Chromium and Firefox, where ArrowLeft moves to the next item. That mirroring is the native behavior of a radio group in those engines rather than something the component does, and WebKit does not do it: there the arrows keep the order of the markup, so ArrowRight moves to the next item and ArrowLeft to the previous one.</div>
     <br />
     <div dir="rtl" class="example-content">

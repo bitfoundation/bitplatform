@@ -22,6 +22,9 @@ public partial class BitRichTextEditor : BitComponentBase
     private ElementReference _editorRef = default!;
     private BitRichTextEditorContentFacts _facts;
     private BitRichTextEditorSelectionState _state = new();
+    // What the editor's own undo history holds, as the bridge last reported it (see _OnHistoryChanged).
+    private bool _canUndo;
+    private bool _canRedo;
     private DotNetObjectReference<BitRichTextEditor>? _dotnetObj = null;
 
     /// <summary>Transient inline error message shown in the editor chrome.</summary>
@@ -96,8 +99,9 @@ public partial class BitRichTextEditor : BitComponentBase
     /// </summary>
     /// <remarks>
     /// It is meant for a rejection the app itself knows about (a server response, a rule spanning two fields). An
-    /// editor inside an <c>EditForm</c> already gets its messages from the cascading EditContext through the
-    /// <c>ValidationMessage</c> component.
+    /// editor inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public string? ErrorMessage { get; set; }
@@ -292,9 +296,35 @@ public partial class BitRichTextEditor : BitComponentBase
     public BitRichTextEditorSelectionState SelectionState => _state;
 
     /// <summary>
-    /// Runs a raw editing command against the editor.
+    /// Whether there is an edit to undo: a command, a paste, a value set after the first edit, or text typed since the
+    /// last step. The editor keeps its own history rather than the browser's, so this is what <see cref="UndoAsync"/>,
+    /// Ctrl+Z and the toolbar's Undo button go by. <c>false</c> until the editor is set up in the browser.
     /// </summary>
-    public Task ExecuteCommandAsync(string command, string? value = null) => ExecAsync(command, value);
+    public bool CanUndo => _canUndo;
+
+    /// <summary>
+    /// Whether there is an undone edit to redo; any new edit clears it. <c>false</c> until the editor is set up in the
+    /// browser.
+    /// </summary>
+    public bool CanRedo => _canRedo;
+
+    /// <summary>
+    /// Runs one of the editor's commands, the ones its toolbar and shortcuts use, with the value the command takes (a
+    /// tag for <see cref="BitRichTextEditorCommand.FormatBlock"/>, a color, a font, a size or an address). Content goes in
+    /// through <see cref="InsertHtmlAsync"/> and <see cref="InsertTextAsync"/>, which sanitize it and hold it to
+    /// <see cref="MaxLength"/>.
+    /// </summary>
+    public Task ExecuteCommandAsync(BitRichTextEditorCommand command, string? value = null)
+        => Enum.IsDefined(command) ? RunCommandAsync(command, value) : RefuseCommandAsync(command.ToString());
+
+    /// <summary>
+    /// Runs one of the editor's commands by name: the name of a <see cref="BitRichTextEditorCommand"/> member with its
+    /// first letter in lower case (<c>bold</c>, <c>strikeThrough</c>, <c>formatBlock</c>, <c>insertOrderedList</c>,
+    /// <c>justifyCenter</c>, <c>foreColor</c>, <c>createLink</c>, <c>undo</c>, ...). A name the editor does not have
+    /// changes nothing and raises <see cref="OnError"/> with the <c>command-failed</c> code.
+    /// </summary>
+    public Task ExecuteCommandAsync(string command, string? value = null)
+        => CommandNames.TryGetValue(command ?? string.Empty, out var typed) ? RunCommandAsync(typed, value) : RefuseCommandAsync(command ?? string.Empty);
 
     /// <summary>
     /// Inserts plain text at the current caret position, honoring <see cref="MaxLength"/>.
@@ -340,10 +370,13 @@ public partial class BitRichTextEditor : BitComponentBase
     /// <summary>Clears the editor content.</summary>
     public Task ClearAsync() => SetHtmlAsync(null);
 
-    /// <summary>Undoes the last edit.</summary>
+    /// <summary>
+    /// Undoes the last edit - a command, a paste, a word typed, or a value set after the first edit - from the editor's
+    /// own history (see <see cref="CanUndo"/>).
+    /// </summary>
     public Task UndoAsync() => ExecAsync("undo");
 
-    /// <summary>Redoes the last undone edit.</summary>
+    /// <summary>Redoes the last undone edit (see <see cref="CanRedo"/>).</summary>
     public Task RedoAsync() => ExecAsync("redo");
 
     /// <summary>Selects the whole editor content.</summary>
@@ -366,6 +399,10 @@ public partial class BitRichTextEditor : BitComponentBase
 
     private bool UnlinkDisabled => ControlsDisabled || _state.InLink is false;
 
+    private bool UndoDisabled => ControlsDisabled || _canUndo is false;
+
+    private bool RedoDisabled => ControlsDisabled || _canRedo is false;
+
     // The source toggle is the one control still live in the source view, which is how a read-only editor leaves it.
     private bool SourceToggleDisabled => Disabled || (EffectiveReadOnly && _inSourceView is false);
 
@@ -385,7 +422,7 @@ public partial class BitRichTextEditor : BitComponentBase
     {
         get
         {
-            var ids = (ErrorMessage.HasValue() ? $"{ErrorMessageId} " : "")
+            var ids = (HasErrorLine ? $"{ErrorMessageId} " : "")
                     + (Description.HasValue() ? $"{DescriptionId} " : "")
                     + (ShowCount ? $"{UniqueId}-count " : "")
                     + (_inlineError is null ? "" : $"{UniqueId}-error");
@@ -455,6 +492,10 @@ public partial class BitRichTextEditor : BitComponentBase
     [JSInvokable("OnContentChanged")]
     public async Task _OnContentChanged(string html, BitRichTextEditorContentFacts facts)
     {
+        // The bridge goes on reporting until the teardown reaches it (a blur flushing a pending notify, for one), by
+        // which time the editor is going away and already untracked from its form, so no callback from JS acts on it.
+        if (IsDisposing) return;
+
         _currentHtml = html;
         _facts = facts;
         if (ShowCount)
@@ -476,6 +517,8 @@ public partial class BitRichTextEditor : BitComponentBase
     [JSInvokable("OnFactsChanged")]
     public void _OnFactsChanged(BitRichTextEditorContentFacts facts)
     {
+        if (IsDisposing) return;
+
         _facts = facts;
         if (ShowCount)
         {
@@ -487,6 +530,8 @@ public partial class BitRichTextEditor : BitComponentBase
     [JSInvokable("OnSelectionChanged")]
     public Task _OnSelectionChanged(BitRichTextEditorSelectionState state)
     {
+        if (IsDisposing) return Task.CompletedTask;
+
         _state = state;
         StateHasChanged();
         return OnSelectionChange.InvokeAsync(state);
@@ -499,19 +544,38 @@ public partial class BitRichTextEditor : BitComponentBase
     [JSInvokable("OnTaskToggled")]
     public void _OnTaskToggled(bool isChecked)
     {
+        if (IsDisposing) return;
+
         Announce(isChecked ? Loc("task-checked", "Task checked") : Loc("task-unchecked", "Task unchecked"));
     }
 
+    /// <summary>
+    /// Reported by the bridge when the undo history gains or loses something to undo or redo, which enables and disables
+    /// the toolbar's Undo and Redo buttons.
+    /// </summary>
+    [JSInvokable("OnHistoryChanged")]
+    public void _OnHistoryChanged(bool canUndo, bool canRedo)
+    {
+        if (IsDisposing) return;
+        if (_canUndo == canUndo && _canRedo == canRedo) return;
+
+        _canUndo = canUndo;
+        _canRedo = canRedo;
+        StateHasChanged();
+    }
+
     [JSInvokable("OnFocused")]
-    public Task _OnFocused() => OnFocus.InvokeAsync();
+    public Task _OnFocused() => IsDisposing ? Task.CompletedTask : OnFocus.InvokeAsync();
 
     [JSInvokable("OnBlurred")]
-    public Task _OnBlurred() => OnBlur.InvokeAsync();
+    public Task _OnBlurred() => IsDisposing ? Task.CompletedTask : OnBlur.InvokeAsync();
 
     /// <summary>Reported by the bridge when a formatting command fails; content is unchanged.</summary>
     [JSInvokable("OnCommandError")]
     public Task _OnCommandError(string command, string message)
     {
+        if (IsDisposing) return Task.CompletedTask;
+
         // Keep the raw JS bridge detail (browser internals) out of the user-facing message; log
         // it for diagnostics instead. Use Trace (not Debug) so it is still recorded in Release.
         System.Diagnostics.Trace.TraceError($"BitRichTextEditor command '{command}' failed: {message}");
@@ -524,6 +588,51 @@ public partial class BitRichTextEditor : BitComponentBase
 
 
     // ---- commands ----
+
+    // The name each command has in the script, which the string overload of ExecuteCommandAsync takes: the member's name
+    // with its first letter in lower case.
+    private static readonly Dictionary<string, BitRichTextEditorCommand> CommandNames =
+        Enum.GetValues<BitRichTextEditorCommand>().ToDictionary(ScriptName, StringComparer.Ordinal);
+
+    private static string ScriptName(BitRichTextEditorCommand command)
+    {
+        var name = command.ToString();
+        return char.ToLowerInvariant(name[0]) + name[1..];
+    }
+
+    // The commands that take a value go the way the toolbar's own controls do, through the checks that come with them:
+    // the policy's tags for a color or a font, and its schemes for a link.
+    private async Task RunCommandAsync(BitRichTextEditorCommand command, string? value)
+    {
+        if (ControlsDisabled) return;
+        switch (command)
+        {
+            case BitRichTextEditorCommand.FormatBlock:
+                await ExecBlockAsync(string.IsNullOrWhiteSpace(value) ? "p" : value);
+                break;
+            case BitRichTextEditorCommand.ForeColor:
+            case BitRichTextEditorCommand.BackColor:
+                if (string.IsNullOrWhiteSpace(value)) return;
+                await _js.BitRichTextEditorApplyColor(_editorRef, command == BitRichTextEditorCommand.BackColor ? "back" : "fore", value);
+                break;
+            case BitRichTextEditorCommand.FontName:
+            case BitRichTextEditorCommand.FontSize:
+                if (string.IsNullOrWhiteSpace(value)) return;
+                await _js.BitRichTextEditorApplyFont(_editorRef, command == BitRichTextEditorCommand.FontSize ? "size" : "family", value);
+                break;
+            case BitRichTextEditorCommand.CreateLink:
+                if (string.IsNullOrWhiteSpace(value)) return;
+                await _js.BitRichTextEditorCreateLink(_editorRef, value, false, null);
+                break;
+            default:
+                await ExecAsync(ScriptName(command), value);
+                break;
+        }
+    }
+
+    private Task RefuseCommandAsync(string command)
+        => RaiseErrorAsync(new BitRichTextEditorError("command-failed",
+            string.Format(Loc("command-failed", "Command '{0}' failed."), command)));
 
     private async Task ExecAsync(string command, string? value = null)
     {
@@ -739,6 +848,7 @@ public partial class BitRichTextEditor : BitComponentBase
 
                 _lastSetupSnapshot = snapshot;
                 _lastPolicySnapshot = policySnapshot;
+                var liveHtml = policyChanged ? await ReadLiveHtmlAsync() : null;
                 await _js.BitRichTextEditorUpdateOptions(_editorRef, options);
 
                 // A changed (e.g. tightened) policy must also clean the content already in the
@@ -747,7 +857,7 @@ public partial class BitRichTextEditor : BitComponentBase
                 // policy and push the cleaned result back through the same sync path as OnValueSet.
                 if (policyChanged)
                 {
-                    await ResanitizeCurrentContentAsync();
+                    await ResanitizeCurrentContentAsync(liveHtml!);
                 }
             }
         }
@@ -839,9 +949,11 @@ public partial class BitRichTextEditor : BitComponentBase
         // focus in the editor.
         await FocusSlashIfPendingAsync();
         await FocusMentionIfPendingAsync();
-        await FocusPanelIfPendingAsync();
+        // A grid's arrow keys are wired before the focus goes into it: a key pressed as soon as the focus shows would
+        // otherwise reach the grid before its keys do anything.
         await EnableEmojiGridIfPendingAsync();
         await EnableColorGridIfPendingAsync();
+        await FocusPanelIfPendingAsync();
         await FocusEditorIfPendingAsync();
     }
 
@@ -897,18 +1009,22 @@ public partial class BitRichTextEditor : BitComponentBase
 
 
 
-    // Re-runs the editor's current content through the bridge under the now-active policy and
-    // synchronizes the cleaned result across _currentHtml, the source-view text, the editor DOM,
-    // and the bound Value, mirroring OnValueSet's sync path so a policy change leaves no stale
-    // markup behind. Invoked from OnParametersSetAsync when the policy actually changes.
-    private async Task ResanitizeCurrentContentAsync()
+    private async Task<string> ReadLiveHtmlAsync()
     {
         // Sanitize the live content rather than the cached _currentHtml: read the source-view text
         // when it is driving the visible content, otherwise pull the latest DOM HTML so newer user
         // input is not overwritten by stale cached markup.
-        var html = (_inSourceView
+        return (_inSourceView
             ? _sourceText
             : (_initialized ? await _js.BitRichTextEditorGetHtml(_editorRef) : _currentHtml)) ?? "";
+    }
+
+    // Re-runs the editor's current content through the bridge under the now-active policy and
+    // synchronizes the cleaned result across _currentHtml, the source-view text, the editor DOM,
+    // and the bound Value, mirroring OnValueSet's sync path so a policy change leaves no stale
+    // markup behind. Invoked from OnParametersSetAsync when the policy actually changes.
+    private async Task ResanitizeCurrentContentAsync(string html)
+    {
         if (string.IsNullOrEmpty(html)) return;
 
         var sanitized = await _js.BitRichTextEditorSanitizeHtml(_editorRef, html);
@@ -944,13 +1060,8 @@ public partial class BitRichTextEditor : BitComponentBase
 
         UntrackEditContext();
 
-        _dotnetObj?.Dispose();
-
-        try
-        {
-            await _js.BitRichTextEditorDispose(_editorRef);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
+        // The editor's listeners still call back through the reference until they are removed.
+        await _dotnetObj.DisposeAfterAsync(() => _js.BitRichTextEditorDispose(_editorRef));
 
         await base.DisposeAsync(disposing);
     }

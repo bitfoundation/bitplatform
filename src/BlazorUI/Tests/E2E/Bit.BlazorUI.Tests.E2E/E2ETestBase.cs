@@ -13,7 +13,7 @@ namespace Bit.BlazorUI.Tests.E2E;
 /// run (<c>chromium</c> by default, <c>edge</c>, <c>firefox</c> or <c>webkit</c>; <c>HEADED=1</c> to watch), and gives
 /// each test a fresh context and page. <see cref="OpenAsync"/> navigates to a page of the host and waits for its
 /// first interactive render. Every uncaught error the page raises and every console error it logs during the test
-/// fails it at cleanup, unless the test opted out through <see cref="AllowConsoleErrors"/>.
+/// fails it at cleanup, unless the test opted out through <see cref="AllowConsoleErrors"/> or ended inconclusive.
 /// </summary>
 public abstract class E2ETestBase
 {
@@ -24,15 +24,28 @@ public abstract class E2ETestBase
 
     private static readonly SemaphoreSlim _browserLock = new(1, 1);
     private static IPlaywright? _playwright;
-    private static IBrowser? _browser;
-    // How many tests have a context open on each browser, guarded by _browserLock: the test classes run beside each
-    // other on one browser, so one that is retired is closed only once the last of them has let go of it.
-    private static readonly Dictionary<IBrowser, int> _browserUsers = [];
+    // Every test runs on a browser of its own, which it hands on to the next test to start once it is done; these are
+    // the ones no test is on, guarded by _browserLock. The test classes that run beside each other never share one:
+    // Firefox drops and merges the pointer moves of a page while other pages of its browser are being driven, so a
+    // drag delivers a fraction of its moves and lands short of where it was taken, and a swipe ends somewhere else.
+    private static readonly Stack<IBrowser> _idleBrowsers = new();
+    // Every browser launched and not retired, for the run to close at its end.
+    private static readonly List<IBrowser> _browsers = [];
 
     private IBrowser? _contextBrowser;
     private IBrowserContext? _context;
     private readonly List<string> _pageErrors = [];
+    private bool _isNamedAsFailing;
     private readonly List<string> _consoleErrors = [];
+    // The stretches of _pageErrors and _consoleErrors (from, to) raised while the test was taking the page somewhere
+    // else, through OpenAsync or ReloadAsync: what of them only says the connection of the page being left is gone is
+    // not an error of the test (see LeaveThePageAsync).
+    private readonly List<(int From, int To)> _leavingPageErrors = [];
+    private readonly List<(int From, int To)> _leavingConsoleErrors = [];
+    // What the pages arrived on through OpenAsync or ReloadAsync recorded of their own connection being gone, on the way
+    // to their first interactive render: those stretches let go of such errors whichever page raised them, so the
+    // arriving page's are read off the page itself (see ConnectionErrorsRecorder) and fail the test all the same.
+    private readonly List<string> _arrivingConnectionErrors = [];
     private int _serverErrorsBefore;
     private readonly HashSet<string> _visitedPaths = new(StringComparer.OrdinalIgnoreCase);
 
@@ -71,6 +84,11 @@ public abstract class E2ETestBase
     protected bool AllowPageErrors { get; set; }
 
     /// <summary>
+    /// The context MSTest gives the current test, which the cleanup reads the test's outcome off.
+    /// </summary>
+    public TestContext TestContext { get; set; } = null!;
+
+    /// <summary>
     /// The browser the run drives, as <c>BROWSER</c> named it: chromium, edge, firefox or webkit.
     /// </summary>
     protected static string BrowserName => (Environment.GetEnvironmentVariable("BROWSER") ?? "chromium").ToLowerInvariant() switch
@@ -102,6 +120,13 @@ public abstract class E2ETestBase
     [TestInitialize]
     public async Task E2EInitializeAsync()
     {
+        // MSTest reads the retry off the class itself, so a class that leaves it out would fail the job on one stalled
+        // step where every other class gets its second attempt.
+        if (Attribute.IsDefined(GetType(), typeof(E2ERetryAttribute), inherit: false) is false)
+        {
+            Assert.Fail($"{GetType().Name} carries no [E2ERetry]: every E2E test class does, next to its [TestClass] (see E2ERetryAttribute).");
+        }
+
         lock (_hostLock)
         {
             if (_isHostStarted is false)
@@ -115,8 +140,13 @@ public abstract class E2ETestBase
         await _browserLock.WaitAsync();
         try
         {
-            browser = _browser ??= await LaunchBrowserAsync();
-            _browserUsers[browser] = _browserUsers.GetValueOrDefault(browser) + 1;
+            if (_idleBrowsers.TryPop(out var idle) is false)
+            {
+                idle = await LaunchBrowserAsync();
+                _browsers.Add(idle);
+            }
+
+            browser = idle;
             _contextBrowser = browser;
         }
         finally
@@ -126,6 +156,7 @@ public abstract class E2ETestBase
 
         _context = await browser.NewContextAsync(ContextOptions);
         await _context.AddCookiesAsync([new Cookie { Name = "e2e-render-mode", Value = RenderMode, Url = BaseUrl }]);
+        await _context.AddInitScriptAsync(ConnectionErrorsRecorder);
         Page = await _context.NewPageAsync();
         Page.SetDefaultTimeout(DefaultTimeout);
         Page.PageError += (_, error) => _pageErrors.Add(error);
@@ -145,12 +176,26 @@ public abstract class E2ETestBase
     [TestCleanup]
     public async Task E2ECleanupAsync()
     {
+        if (TestContext?.CurrentTestOutcome is not (null or UnitTestOutcome.Passed or UnitTestOutcome.Inconclusive))
+        {
+            NameTheFailingTest();
+        }
+
         try
         {
             var broken = false;
 
             if (_context is not null)
             {
+                // Closing the context leaves the page as a navigation does (see LeaveThePageAsync): a page still at work
+                // when the test ends - a reply streaming in, a timer about to report - calls .NET over a closed
+                // connection in Firefox, which is not an error of the test. What the page raised before is caught up
+                // with first, so the test's own errors - a connection that dropped under its last step - stay its own.
+                await CatchUpWithThePageAsync();
+
+                _leavingPageErrors.Add((_pageErrors.Count, int.MaxValue));
+                _leavingConsoleErrors.Add((_consoleErrors.Count, int.MaxValue));
+
                 try
                 {
                     await _context.CloseAsync();
@@ -175,16 +220,44 @@ public abstract class E2ETestBase
         }
         finally
         {
-            if (AllowPageErrors is false && _pageErrors.Count > 0)
+            // A test that gave up (Assert.Inconclusive) has verified nothing, and what its page raised is most often why
+            // it gave up: a library that could not be loaded from its CDN fails its request and throws on the way down.
+            // Failing it here would turn "could not tell" into a failure, so its errors are written to its output instead.
+            var gaveUp = TestContext?.CurrentTestOutcome == UnitTestOutcome.Inconclusive;
+
+            var pageErrors = WithoutTheConnectionsLeftBehind(_pageErrors, _leavingPageErrors);
+            if (AllowPageErrors is false && pageErrors.Count > 0)
             {
-                Assert.Fail($"The page raised {_pageErrors.Count} uncaught error(s):{Environment.NewLine}{string.Join(Environment.NewLine, _pageErrors)}");
+                var message = $"The page raised {pageErrors.Count} uncaught error(s):{Environment.NewLine}{string.Join(Environment.NewLine, pageErrors)}";
+                if (gaveUp) TestContext!.WriteLine(message);
+                else FailInCleanup(message);
             }
 
-            if (AllowConsoleErrors is false && _consoleErrors.Count > 0)
+            var consoleErrors = WithoutTheConnectionsLeftBehind(_consoleErrors, _leavingConsoleErrors);
+            consoleErrors.AddRange(_arrivingConnectionErrors.Select(error => $"(raised by a page arriving) {error}"));
+            if (AllowConsoleErrors is false && consoleErrors.Count > 0)
             {
-                Assert.Fail($"The page logged {_consoleErrors.Count} console error(s):{Environment.NewLine}{string.Join(Environment.NewLine, _consoleErrors)}");
+                var message = $"The page logged {consoleErrors.Count} console error(s):{Environment.NewLine}{string.Join(Environment.NewLine, consoleErrors)}";
+                if (gaveUp) TestContext!.WriteLine(message);
+                else FailInCleanup(message);
             }
         }
+    }
+
+    // A test result does not carry the name of its test, so a failing test names itself in its output, where
+    // E2ERetryAttribute reads it to report the test should it pass on its second attempt.
+    private void NameTheFailingTest()
+    {
+        if (_isNamedAsFailing || TestContext is null) return;
+
+        _isNamedAsFailing = true;
+        TestContext.WriteLine($"{E2ERetryAttribute.TestNameMarker}{TestContext.FullyQualifiedTestClassName}.{TestContext.TestName}");
+    }
+
+    private void FailInCleanup(string message)
+    {
+        NameTheFailingTest();
+        Assert.Fail(message);
     }
 
     /// <summary>
@@ -200,8 +273,146 @@ public abstract class E2ETestBase
 
         // Not WaitForLoadStateAsync(NetworkIdle): Blazor Server keeps its SignalR connection open, which Playwright
         // counts as network activity, so it would never fire.
-        await Page.GotoAsync(url, new() { WaitUntil = waitForLoad ? WaitUntilState.Load : WaitUntilState.Commit });
-        await WaitForStatusAsync(status);
+        await LeaveThePageAsync(() => Page.GotoAsync(url, new() { WaitUntil = waitForLoad ? WaitUntilState.Load : WaitUntilState.Commit }), status);
+    }
+
+    /// <summary>
+    /// Reloads the page and waits until its first interactive render has run again ("Ready", or the status given), as
+    /// <see cref="OpenAsync"/> does for the page it opens. A test reloads through here rather than through
+    /// Page.ReloadAsync, so what the page being left raises over its closed connection is not taken for its error.
+    /// </summary>
+    protected Task ReloadAsync(string status = "Ready")
+    {
+        return LeaveThePageAsync(() => Page.ReloadAsync(), status);
+    }
+
+    // Takes the page somewhere else and waits for the status of the page it arrives on. Firefox closes the connection of
+    // the page it leaves first and keeps running that page's scripts until the next page commits, so a call to .NET the
+    // page makes in that time - a debounced report of the caret, a resize, a blur - fails with an error that only says
+    // the connection is gone (some of which Firefox reports only after the next page has committed), and part of it
+    // is raised by Blazor's own unawaited send, which no script of the page can catch. Those errors are told apart from
+    // the rest of what the test raises (HostE2ETests reads every page's the same way); a page whose own connection
+    // drops while it is on screen is still failed for it, since what it raised is caught up with before the stretch
+    // starts. The stretch ends once the next page has reported its status, which it does from its first interactive
+    // render: before that render it holds no reference to call .NET through, and one whose connection never comes up
+    // never reports its status, which fails the test on its own. One whose connection is lost on the way and comes back
+    // before that render still reports it, so what the stretch lets go of is read again off the page arrived on, which
+    // records its own (see ConnectionErrorsRecorder) - after which the stretch ends, so everything it raised before that
+    // read lies inside the stretch and is counted once, off its record.
+    private async Task LeaveThePageAsync(Func<Task> navigate, string status)
+    {
+        var leaving = Page.Url.StartsWith(BaseUrl, StringComparison.OrdinalIgnoreCase);
+
+        if (leaving)
+        {
+            await CatchUpWithThePageAsync();
+        }
+
+        (int Page, int Console) from = (_pageErrors.Count, _consoleErrors.Count);
+
+        try
+        {
+            await navigate();
+            await WaitForStatusAsync(status);
+            await ReadTheArrivingPagesConnectionErrorsAsync();
+        }
+        finally
+        {
+            if (leaving)
+            {
+                _leavingPageErrors.Add((from.Page, _pageErrors.Count));
+                _leavingConsoleErrors.Add((from.Console, _consoleErrors.Count));
+            }
+        }
+    }
+
+    // Waits until what the page has raised so far is in _pageErrors and _consoleErrors. Playwright hands the page's
+    // errors over as events, after the page raised them, and the answer to an evaluation comes after every event the
+    // page raised before answering it; the timeout lets a rejection nobody handled be reported first. A page that does
+    // not answer (closed, crashed, busy past the wait) is left as it is: this only narrows what the leaving stretches
+    // that start next can take in.
+    protected async Task CatchUpWithThePageAsync()
+    {
+        try
+        {
+            var answered = Page.EvaluateAsync("() => new Promise(resolve => setTimeout(resolve))");
+
+            await Task.WhenAny(answered, Task.Delay(TimeSpan.FromSeconds(5)));
+
+            if (answered.IsCompleted)
+            {
+                await answered;
+            }
+            else
+            {
+                // Observed later, so a page that answers (or fails) after the wait raises nothing unobserved.
+                _ = answered.ContinueWith(t => t.Exception, TaskScheduler.Default);
+            }
+        }
+        catch (PlaywrightException) { }
+    }
+
+    private static List<string> WithoutTheConnectionsLeftBehind(List<string> errors, List<(int From, int To)> leaving)
+    {
+        return errors.Where((error, index) => IsTheConnectionGone(error) is false
+                                              || leaving.Any(stretch => index >= stretch.From && index < stretch.To) is false)
+                     .ToList();
+    }
+
+    // The connection-gone errors the page arrived on recorded itself, from its first script on: the stretch of the
+    // navigation that brought it lets go of them, as the page being left raises the same ones (see LeaveThePageAsync).
+    // A page that cannot be read (closed, crashed) has failed the test some other way.
+    private async Task ReadTheArrivingPagesConnectionErrorsAsync()
+    {
+        try
+        {
+            _arrivingConnectionErrors.AddRange(await Page.EvaluateAsync<string[]>("() => (window.__e2eConnectionErrors ?? []).slice()"));
+        }
+        catch (PlaywrightException) { }
+    }
+
+    // The messages Blazor and SignalR raise for a call made over a connection that has already been closed, or by a
+    // circuit the page has already let go of (blazor.web.js, throwIfDispatchingWhenDisposed).
+    private static readonly string[] _connectionGoneMessages =
+    [
+        "Cannot send data if the connection is not in the 'Connected' State",
+        "WebSocket is not in the OPEN state",
+        "The circuit associated with this dispatcher is no longer available",
+    ];
+
+    // Run in every document of the context before its own scripts: records the errors of that document that say its
+    // connection is gone - logged, thrown or rejected - so the ones of a page arriving can be told apart from the same
+    // ones the page being left raises, which reach the test interleaved with them. The record is the document's own,
+    // so a page left behind (Firefox reports some of its errors after the next page has committed) adds nothing to it.
+    private static readonly string ConnectionErrorsRecorder = $$"""
+        (() => {
+            if (window.__e2eConnectionErrors) return;
+            const seen = window.__e2eConnectionErrors = [];
+            const gone = {{System.Text.Json.JsonSerializer.Serialize(_connectionGoneMessages)}};
+            const text = value => value instanceof Error ? `${value.name}: ${value.message}` : String(value);
+            const note = values => {
+                try {
+                    const message = values.map(text).join(' ');
+                    if (gone.some(g => message.includes(g))) seen.push(message);
+                } catch { }
+            };
+            const error = console.error;
+            console.error = function (...args) {
+                note(args);
+                return error.apply(this, args);
+            };
+            window.addEventListener('error', e => note([e.error ?? e.message]), true);
+            window.addEventListener('unhandledrejection', e => note([e.reason]), true);
+        })();
+        """;
+
+    /// <summary>
+    /// Whether an error is one Blazor and SignalR raise for a call made over a connection that has already been closed,
+    /// or by a circuit the page has already let go of (blazor.web.js, throwIfDispatchingWhenDisposed).
+    /// </summary>
+    protected static bool IsTheConnectionGone(string error)
+    {
+        return _connectionGoneMessages.Any(message => error.Contains(message, StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -262,6 +473,16 @@ public abstract class E2ETestBase
     }
 
     /// <summary>
+    /// Fails the test with every WCAG 2.0-2.2 A and AA violation axe-core finds under the one element the selector finds
+    /// (a component's root, or a section of the page: <c>#color</c>), once every animation that ends has ended, but for
+    /// those the suppressions let through. <see cref="E2EAxe"/> has the policy a scan and its suppressions follow.
+    /// </summary>
+    protected Task AssertNoAxeViolationsAsync(string scope, params AxeSuppression[] suppressions)
+    {
+        return E2EAxe.AssertNoViolationsAsync(Page, scope, suppressions);
+    }
+
+    /// <summary>
     /// Reads a computed style of the first element the selector finds.
     /// </summary>
     protected Task<string> ComputedStyleAsync(string selector, string property)
@@ -270,9 +491,34 @@ public abstract class E2ETestBase
     }
 
     /// <summary>
+    /// A regular expression matching the computed value of a box-alignment property (<c>justify-content</c>,
+    /// <c>align-items</c>, <c>align-self</c>, <c>align-content</c>), for ToHaveCSSAsync and StringAssert.Matches: the
+    /// <c>flex-start</c> and <c>flex-end</c> in it also match the <c>flow-start</c> and <c>flow-end</c> that Chromium
+    /// serializes them as from version 159 on (Playwright 1.65), where Firefox and WebKit still read them back as written,
+    /// so only a Chromium run (chromium, edge) accepts the <c>flow-*</c> form. Either is the same alignment; the value a
+    /// stylesheet or an inline style sets is still <c>flex-start</c>.
+    /// </summary>
+    protected static Regex Alignment(string value)
+    {
+        var pattern = Regex.Escape(value);
+        if (IsChromium)
+        {
+            pattern = pattern.Replace("flex-start", "(?:flex|flow)-start").Replace("flex-end", "(?:flex|flow)-end");
+        }
+        return new($"^{pattern}$");
+    }
+
+    /// <summary>
     /// A regular expression matching one class among the classes of an element, for ToHaveClassAsync.
     /// </summary>
     protected static Regex HasClass(string className) => new($@"(^|\s){Regex.Escape(className)}(\s|$)");
+
+    /// <summary>
+    /// A regular expression matching a text with a 12-hour time in it, for ToHaveValueAsync and ToHaveTextAsync: the
+    /// space before each AM and PM may also be the narrow no-break space (U+202F) the en-US patterns of ICU's data carry,
+    /// which .NET reads on Linux, where on Windows it reads a plain space.
+    /// </summary>
+    protected static Regex TwelveHour(string text) => new($"^{Regex.Escape(text).Replace(@"\ AM", "[  ]AM").Replace(@"\ PM", "[  ]PM")}$");
 
     /// <summary>
     /// Waits for two animation frames, the way a layout a script takes after a render is waited for.
@@ -283,23 +529,88 @@ public abstract class E2ETestBase
     }
 
     /// <summary>
-    /// Closes the browser and stops the test host the run started, once every test of it is done.
+    /// Wheels a scroller - the element the selector finds, or the page itself for "window" - with the mouse where it
+    /// already is, to where one wheel of that delta takes it in Chromium: as far as asked, or to the end it has when the
+    /// wheel starts. Firefox moves a scroller by no more than a page for one wheel event however large its delta is, so
+    /// the way there is wheeled a page at a time, each step let come to rest - a step sent while the last one is still
+    /// animating only moves that animation's target - and it stops at that end even when reaching it loads more content.
+    /// </summary>
+    protected async Task WheelInPagesAsync(string selector, int deltaY)
+    {
+        var range = await Page.EvaluateAsync<double[]>(@"s => {
+            const el = s === 'window' ? document.scrollingElement : document.querySelector(s);
+            return [el.scrollTop, el.scrollHeight - el.clientHeight, el.clientHeight * 0.8];
+        }", selector);
+        var target = Math.Clamp(range[0] + deltaY, 0, range[1]);
+        for (var now = range[0]; Math.Abs(target - now) >= 1;)
+        {
+            await Page.Mouse.WheelAsync(0, (int)(Math.Sign(target - now) * Math.Min(Math.Abs(target - now), Math.Max(1, range[2]))));
+            var after = await WaitForWheelToSettleAsync(selector, now);
+            if (after == now) break;
+            now = after;
+        }
+    }
+
+    /// <summary>
+    /// Waits for a wheel scroll to have moved the scroller and come to rest, and returns where it came to rest: a wheel
+    /// scroll is animated, and a second wheel sent while the first is still running only moves the target of the same
+    /// animation.
+    /// </summary>
+    protected Task<double> WaitForWheelToSettleAsync(string selector, double before)
+    {
+        return Page.EvaluateAsync<double>(@"([selector, before]) => new Promise(resolve => {
+            const el = selector === 'window' ? document.scrollingElement : document.querySelector(selector);
+            let last = el.scrollTop, stable = 0, frames = 0;
+            const tick = () => {
+                frames++;
+                const now = el.scrollTop;
+                if (now === last) stable++; else { stable = 0; last = now; }
+                if ((now !== before && stable >= 5) || frames > 120) return resolve(now);
+                requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+        })", new object[] { selector, before });
+    }
+
+    /// <summary>
+    /// Gives the page the safe areas of a phone - its status bar and notch at the top, its home indicator at the bottom -
+    /// as env(safe-area-inset-*) reads them, through the Chrome DevTools Protocol, which only Chromium speaks.
+    /// </summary>
+    protected async Task SetSafeAreaInsetsAsync(int top, int bottom)
+    {
+        var cdp = await Page.Context.NewCDPSessionAsync(Page);
+
+        await cdp.SendAsync("Emulation.setSafeAreaInsetsOverride", new Dictionary<string, object>
+        {
+            ["insets"] = new Dictionary<string, object> { ["top"] = top, ["topMax"] = top, ["bottom"] = bottom, ["bottomMax"] = bottom }
+        });
+    }
+
+    /// <summary>
+    /// Closes the browsers and stops the test host the run started, once every test of it is done.
     /// </summary>
     internal static async Task ShutdownAsync()
     {
         await _browserLock.WaitAsync();
         try
         {
-            if (_browser is not null) await _browser.CloseAsync();
-        }
-        catch (PlaywrightException)
-        {
-            // already unusable; the driver reaps it with the Playwright instance
+            foreach (var browser in _browsers)
+            {
+                try
+                {
+                    await browser.CloseAsync();
+                }
+                catch (PlaywrightException)
+                {
+                    // already unusable; the driver reaps it with the Playwright instance
+                }
+            }
         }
         finally
         {
             _playwright?.Dispose();
-            _browser = null;
+            _browsers.Clear();
+            _idleBrowsers.Clear();
             _playwright = null;
             _browserLock.Release();
         }
@@ -314,14 +625,23 @@ public abstract class E2ETestBase
     {
         var query = paths is null ? string.Empty : $"&paths={Uri.EscapeDataString(string.Join(',', paths))}";
 
-        // A read that fails is tried again, and then fails the test, rather than being taken for "no errors": an empty
-        // answer would let the test's own errors through, and a baseline of 0 would blame it for every error the host
-        // logged before it began.
+        // A read that fails fails the test rather than being taken for "no errors": an empty answer would let the
+        // test's own errors through, and a baseline of 0 would blame it for every error the host logged before it began.
+        return await ReadFromHostAsync<ServerErrors>($"/api/server-errors?after={after}&level={level}{query}") ?? new(0, []);
+    }
+
+    /// <summary>
+    /// Reads what an endpoint of the test host answers (an <c>/api/...</c> path with its query), for what only the host
+    /// knows - what it logged, the culture data it formats with on the machine it runs on, which need not be the one the
+    /// tests run on (<c>E2E_HOST_URL</c>). A read that fails is tried again, and then fails the test.
+    /// </summary>
+    protected static async Task<T?> ReadFromHostAsync<T>(string pathAndQuery)
+    {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await _http.GetFromJsonAsync<ServerErrors>($"{BaseUrl}/api/server-errors?after={after}&level={level}{query}") ?? new(0, []);
+                return await _http.GetFromJsonAsync<T>($"{BaseUrl}/{pathAndQuery.TrimStart('/')}");
             }
             catch (Exception ex) when ((ex is HttpRequestException or TaskCanceledException) && attempt < 3)
             {
@@ -331,42 +651,30 @@ public abstract class E2ETestBase
     }
 
     /// <summary>
-    /// Lets go of the browser a test ran on. A broken one is retired - the next test to start launches a fresh
-    /// browser - but closed only once no test is left on it: the tests of the other classes running beside this one
-    /// share it, and closing it under them would fail every one of them as if the component had.
+    /// Lets go of the browser a test ran on, for the next test to start to run on. A broken one is retired and closed
+    /// instead - no other test is on it - and the next test to find no browser left launches a fresh one.
     /// </summary>
     private static async Task ReleaseBrowserAsync(IBrowser browser, bool broken)
     {
-        IBrowser? retired = null;
-
         await _browserLock.WaitAsync();
         try
         {
-            if (broken && ReferenceEquals(_browser, browser)) _browser = null;
-
-            var users = _browserUsers.GetValueOrDefault(browser) - 1;
-
-            if (users > 0)
+            if (broken is false)
             {
-                _browserUsers[browser] = users;
+                _idleBrowsers.Push(browser);
+                return;
             }
-            else
-            {
-                _browserUsers.Remove(browser);
 
-                if (ReferenceEquals(_browser, browser) is false) retired = browser;
-            }
+            _browsers.Remove(browser);
         }
         finally
         {
             _browserLock.Release();
         }
 
-        if (retired is null) return;
-
         try
         {
-            await retired.CloseAsync();
+            await browser.CloseAsync();
         }
         catch (PlaywrightException)
         {

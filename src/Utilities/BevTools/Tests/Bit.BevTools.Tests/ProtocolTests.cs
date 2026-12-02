@@ -27,6 +27,29 @@ public class ProtocolTests : BunitContext
         JsonDocument.Parse(BevToolsProtocol.Handle(Session, method, args is null ? null : JsonSerializer.Serialize(args))).RootElement;
 
     [TestMethod]
+    public void Batch_answers_what_one_render_batch_rendered_as_a_tree_and_on_a_time_axis()
+    {
+        var cut = Render<ParentComponent>();
+        cut.InvokeAsync(cut.Instance.Increment);
+        Session.RenderTracker.CloseBatch();
+        var parent = Session.Components.All.Single(c => c.Type == typeof(ParentComponent));
+        var batchId = parent.LastRender!.BatchId;
+
+        var batch = Ask("batch", new { batchId });
+        Assert.AreEqual(batchId, batch.GetProperty("batchId").GetInt64());
+        var rows = batch.GetProperty("rows").EnumerateArray().ToList();
+        Assert.AreEqual("ParentComponent", rows[0].GetProperty("name").GetString());
+        Assert.AreEqual(0, rows[0].GetProperty("depth").GetInt32());
+        var child = rows.Single(r => r.GetProperty("name").GetString() == "ChildComponent");
+        Assert.AreEqual(1, child.GetProperty("depth").GetInt32());
+        Assert.IsTrue(rows[0].GetProperty("totalMs").GetDouble() >= child.GetProperty("totalMs").GetDouble());
+        Assert.AreEqual(2, batch.GetProperty("timeline").GetProperty("bars").GetArrayLength());
+
+        Assert.AreEqual(0, Ask("batch", new { batchId = 999_999 }).GetProperty("rows").GetArrayLength(), "a batch no sample remembers rendered nothing BevTools still holds");
+        Assert.IsTrue(Ask("batch", new { }).TryGetProperty("error", out _));
+    }
+
+    [TestMethod]
     public void Hello_names_the_runtime_and_the_versions_spoken()
     {
         var hello = Ask("hello");
@@ -34,7 +57,7 @@ public class ProtocolTests : BunitContext
         Assert.AreEqual(BevToolsProtocol.Version, hello.GetProperty("protocol").GetInt32());
         Assert.AreEqual(Session.Id, hello.GetProperty("sessionId").GetInt64());
         Assert.AreEqual("Full", hello.GetProperty("valueAccess").GetString());
-        Assert.AreEqual(BevSessionExporter.Format, hello.GetProperty("exportFormat").GetString());
+        Assert.AreEqual(BevToolsSessionExporter.Format, hello.GetProperty("exportFormat").GetString());
     }
 
     [TestMethod]
@@ -46,7 +69,7 @@ public class ProtocolTests : BunitContext
         var version = first.GetProperty("version").GetInt64();
         var again = Ask("snapshot", new { since = version });
 
-        Assert.AreEqual(BevSessionExporter.Format, first.GetProperty("session").GetProperty("format").GetString());
+        Assert.AreEqual(BevToolsSessionExporter.Format, first.GetProperty("session").GetProperty("format").GetString());
         Assert.IsTrue(first.GetProperty("session").GetProperty("components").GetProperty("items").GetArrayLength() >= 2);
         Assert.IsTrue(again.GetProperty("unchanged").GetBoolean());
         Assert.IsFalse(first.GetProperty("session").TryGetProperty("profile", out _), "polls leave the render profile out");
@@ -103,11 +126,11 @@ public class ProtocolTests : BunitContext
         var expanded = Ask("expand", new { instanceId = record.InstanceId, section = "parameters", name = nameof(SecretHolder.Settings), path = "" });
 
         Assert.AreEqual("SecretHolder", inspected.GetProperty("displayName").GetString());
-        Assert.AreEqual(BevRedactor.RedactedValue, parameters.Single(p => p.GetProperty("name").GetString() == nameof(SecretHolder.ApiKey)).GetProperty("display").GetString());
+        Assert.AreEqual(BevToolsRedactor.RedactedValue, parameters.Single(p => p.GetProperty("name").GetString() == nameof(SecretHolder.ApiKey)).GetProperty("display").GetString());
         Assert.IsTrue(settings.GetProperty("expandable").GetBoolean());
         var children = expanded.GetProperty("children").EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!, c => c.GetProperty("display").GetString());
         Assert.AreEqual("\"smtp.example.com\"", children["Host"]);
-        Assert.AreEqual(BevRedactor.RedactedValue, children["Password"]);
+        Assert.AreEqual(BevToolsRedactor.RedactedValue, children["Password"]);
         Assert.IsTrue(record.CaptureState, "inspecting from outside captures its state like selecting it in the panel");
         Assert.AreEqual("No such member.", Ask("expand", new { instanceId = record.InstanceId, section = "parameters", name = "Nope", path = "" }).GetProperty("error").GetString());
     }
@@ -138,7 +161,7 @@ public class ProtocolTests : BunitContext
 
         var trace = Ask("export", new { format = "trace" });
         StringAssert.EndsWith(trace.GetProperty("fileName").GetString(), ".json");
-        Assert.AreEqual(BevTraceExporter.Format, JsonDocument.Parse(trace.GetProperty("content").GetString()!).RootElement.GetProperty("otherData").GetProperty("format").GetString());
+        Assert.AreEqual(BevToolsTraceExporter.Format, JsonDocument.Parse(trace.GetProperty("content").GetString()!).RootElement.GetProperty("otherData").GetProperty("format").GetString());
         StringAssert.StartsWith(Ask("export", new { format = "markdown" }).GetProperty("content").GetString(), "# BevTools report");
         Assert.AreEqual("Unknown method 'nope'.", Ask("nope").GetProperty("error").GetString());
     }
@@ -146,16 +169,16 @@ public class ProtocolTests : BunitContext
     [TestMethod]
     public void Traffic_reports_become_timeline_events_and_a_large_batch_finding()
     {
-        var bridge = new BevJsBridge(Session, () => { });
-        var socket = new BevSocketStats
+        var bridge = new BevToolsJsBridge(Session, () => { });
+        var socket = new BevToolsSocketStats
         {
             Id = 1,
             Url = "wss://app.example/_blazor?id=«redacted»",
             Kind = "blazor-circuit",
             OpenedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             ObservedFrom = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-            RenderBatches = new BevRenderBatchTraffic { Count = 3, Bytes = 400_000, MaxBytes = 300_000, ApplyMs = 90, MaxApplyMs = 60 },
-            Largest = [new BevLargeMessage { Direction = "←", Kind = "JS.RenderBatch", Bytes = 300_000, At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }],
+            RenderBatches = new BevToolsRenderBatchTraffic { Count = 3, Bytes = 400_000, MaxBytes = 300_000, ApplyMs = 90, MaxApplyMs = 60 },
+            Largest = [new BevToolsLargeMessage { Direction = "←", Kind = "JS.RenderBatch", Bytes = 300_000, At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }],
         };
 
         bridge.ReportTraffic([socket]);
@@ -169,6 +192,41 @@ public class ProtocolTests : BunitContext
         Assert.Contains(f => f.Diagnostic.RuleId == "circuit.large-render-batch", Session.Diagnostics.Findings);
     }
 
+    [TestMethod]
+    public void A_traffic_snapshot_sent_in_parts_is_read_once_whole()
+    {
+        var bridge = new BevToolsJsBridge(Session, () => { });
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        BevToolsSocketStats Socket(int id, bool closed = false) => new()
+        {
+            Id = id,
+            Url = "wss://app.example/hub" + id,
+            Kind = "signalr",
+            OpenedAt = now,
+            ObservedFrom = now,
+            ClosedAt = closed ? now : null,
+            CloseCode = closed ? 1006 : null,
+        };
+
+        bridge.ReportTraffic([Socket(1)], 0, 2);
+        Assert.IsEmpty(Session.Browser.Sockets, "nothing is read before the last part");
+        bridge.ReportTraffic([Socket(2)], 1, 2);
+        Assert.HasCount(2, Session.Browser.Sockets);
+
+        bridge.ReportTraffic([Socket(1, closed: true)], 0, 2);
+        bridge.ReportTraffic([Socket(2)], 1, 2);
+        // A run cut off (the connection dropped after its first part) is dropped; the next run starts at its part 0.
+        bridge.ReportTraffic([Socket(1, closed: true)], 0, 2);
+        bridge.ReportTraffic([Socket(3)], 0, 2);
+        bridge.ReportTraffic([Socket(2)], 1, 2);
+
+        var events = Session.Timeline.Snapshot().Where(e => e.Category == "websocket").ToList();
+        Assert.AreEqual(3, events.Count(e => e.Title.StartsWith("WebSocket opened", StringComparison.Ordinal)), "each socket opened once");
+        var closed = Assert.ContainsSingle(e => e.Title.StartsWith("WebSocket closed", StringComparison.Ordinal), events);
+        Assert.AreEqual(BevToolsSeverity.Warning, closed.Severity);
+        CollectionAssert.AreEqual(new[] { 3, 2 }, Session.Browser.Sockets.Select(s => s.Id).ToArray());
+    }
+
     /// <summary>
     /// The states of a dropped connection reach a circuit only once it is back, so each carries its age: the reconnect
     /// is counted, and each state is put on the timeline when the browser saw it, by the server's own clock.
@@ -176,7 +234,7 @@ public class ProtocolTests : BunitContext
     [TestMethod]
     public void Reconnect_states_are_counted_and_dated_by_their_age()
     {
-        var bridge = new BevJsBridge(Session, () => { });
+        var bridge = new BevToolsJsBridge(Session, () => { });
         var before = DateTimeOffset.UtcNow;
 
         bridge.OnReconnectState("show", 0, 0, 3000);
@@ -194,10 +252,10 @@ public class ProtocolTests : BunitContext
     [TestMethod]
     public void Resource_failures_CSP_violations_and_enhanced_navigation_are_recorded_by_kind()
     {
-        var bridge = new BevJsBridge(Session, () => { });
+        var bridge = new BevToolsJsBridge(Session, () => { });
 
-        bridge.OnJsError(new BevJsErrorPayload { Type = "ResourceLoadError", Message = "Failed to load <script> /_framework/app.wasm", Source = "/_framework/app.wasm" });
-        bridge.OnJsError(new BevJsErrorPayload { Type = "CspViolation", Message = "Content Security Policy blocked inline (script-src)" });
+        bridge.OnJsError(new BevToolsJsErrorPayload { Type = "ResourceLoadError", Message = "Failed to load <script> /_framework/app.wasm", Source = "/_framework/app.wasm" });
+        bridge.OnJsError(new BevToolsJsErrorPayload { Type = "CspViolation", Message = "Content Security Policy blocked inline (script-src)" });
         bridge.OnBrowserEvent("enhancedload", "/products?token=abc123");
 
         Assert.AreEqual(1, Session.Browser.ResourceLoadErrors);
@@ -208,6 +266,32 @@ public class ProtocolTests : BunitContext
         var navigation = Session.Timeline.Snapshot().Single(e => e.Category == "enhanced-navigation");
         Assert.AreEqual(BevToolsEventKind.Navigation, navigation.Kind);
         Assert.IsFalse(navigation.Title.Contains("abc123", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void A_JavaScript_error_longer_than_the_page_hub_ever_sends_is_refused()
+    {
+        var bridge = new BevToolsJsBridge(Session, () => { });
+
+        bridge.OnJsError(new BevToolsJsErrorPayload { Message = new string('e', 4001) });
+        bridge.OnJsError(new BevToolsJsErrorPayload { Message = "TypeError: x is undefined", Stack = new string('s', 4001) });
+        bridge.OnJsError(new BevToolsJsErrorPayload { Message = "TypeError: x is undefined", Source = new string('u', 4001) });
+        bridge.OnJsError(new BevToolsJsErrorPayload { Message = "TypeError: x is undefined", Type = new string('t', 201) });
+        bridge.OnJsError(new BevToolsJsErrorPayload { Message = "TypeError: x is undefined", Stack = "at app.js:1:1" });
+
+        Assert.AreEqual(1, Session.Browser.JsErrorCount);
+        Assert.ContainsSingle(Session.Errors.Snapshot());
+    }
+
+    [TestMethod]
+    public void The_name_of_a_JavaScript_error_is_redacted_like_its_message()
+    {
+        const string jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl";
+        var bridge = new BevToolsJsBridge(Session, () => { });
+
+        bridge.OnJsError(new BevToolsJsErrorPayload { Message = "failed", Type = "Error " + jwt });
+
+        Assert.IsFalse(Session.Errors.Snapshot().Single().ExceptionType.Contains(jwt, StringComparison.Ordinal));
     }
 
     public sealed class SecretHolder : ComponentBase

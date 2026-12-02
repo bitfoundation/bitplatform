@@ -15,6 +15,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// weeks and months whatever day they run on.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public partial class BitFullCalendarE2ETests : E2ETestBase
 {
     private const string MainPage = "/e2e/full-calendar";
@@ -26,9 +27,17 @@ public partial class BitFullCalendarE2ETests : E2ETestBase
     // What the culture data says differs by where the page runs: the ICU data .NET ships for WebAssembly is trimmed, so
     // in the browser GetShortestDayName has no narrow (one-letter) day names and gives the short ones ("Su", "Mo."), and
     // the Persian and Hijri calendars have no month names in their own language. The server reads the full ICU data.
-    private static string[] ServerOrWasm(string[] server, string[] wasm) => IsWasm ? wasm : server;
-
     private static string ServerOrWasm(string server, string wasm) => IsWasm ? wasm : server;
+
+    // The day names a page writes from the given day on: in the browser the ones given (see ServerOrWasm), on the server
+    // the ones the host's culture data has, asked of the host itself - .NET gives GetShortestDayName the narrow names of
+    // that data on Windows ("S", "M") and its short ones on Linux ("Su", "Mo."), and the host need not run on the machine
+    // the tests do (E2E_HOST_URL).
+    private static async Task<string[]> DayNamesAsync(string culture, DayOfWeek first, int count, string[] wasm)
+        => IsWasm ? wasm : await ReadFromHostAsync<string[]>(FormattableString.Invariant($"/api/day-names?culture={Uri.EscapeDataString(culture)}&first={(int)first}&count={count}")) ?? [];
+
+    private static async Task<string> DayNameAsync(string culture, DayOfWeek day, string wasm)
+        => (await DayNamesAsync(culture, day, 1, [wasm]))[0];
 
     private ILocator Dialog(ILocator calendar) => calendar.Locator(".bit-bfc-dialog[role='dialog']");
 
@@ -103,14 +112,15 @@ public partial class BitFullCalendarE2ETests : E2ETestBase
         await Expect(Title(Cal)).ToHaveTextAsync("July 2025");
         await Expect(Cal.Locator(".bit-bfc-month-cell-day.today")).ToHaveTextAsync("16");
         await Expect(Cal.Locator(".bit-bfc-month-cell:not(.bit-bfc-month-cell-blank)")).ToHaveCountAsync(35);
-        await Expect(Cal.Locator(".bit-bfc-month-header-cell")).ToHaveTextAsync(ServerOrWasm(["S", "M", "T", "W", "T", "F", "S"], ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]));
+        await Expect(Cal.Locator(".bit-bfc-month-header-cell")).ToHaveTextAsync(await DayNamesAsync("en-US", DayOfWeek.Sunday, 7, ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]));
 
         var body = Page.Locator("#cal-body");
         await Expect(body).ToHaveAttributeAsync("role", "tabpanel");
         await Expect(body).ToHaveAttributeAsync("aria-labelledby", "cal-mode-0 cal-view-2");
 
-        // the events of the month are drawn on their days, each a named button
-        await Expect(Badge(Cal, "e1")).ToHaveAttributeAsync("aria-label", "Team Standup, 7/16/2025 09:00 - 7/16/2025 09:45");
+        // the events of the month are drawn on their days, each a named button: the title and the clock range it shows,
+        // then the day, which a badge does not show by where it sits the way a block in a day column does
+        await Expect(Badge(Cal, "e1")).ToHaveAttributeAsync("aria-label", "Team Standup, 09:00 - 09:45, 7/16/2025");
         await Expect(MonthCell(Cal, "Wednesday, July 16, 2025").Locator(".bit-bfc-event-badge-title")).ToHaveTextAsync(["Team Standup", "Focus Time", "Design Review"]);
 
         // the first range is reported once, on the first render
@@ -146,14 +156,16 @@ public partial class BitFullCalendarE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task Views_TheMonthViewRange_IsTheMonthItself()
+    public async Task Views_TheMonthViewRange_IsTheWholeGrid()
     {
         await OpenMainAsync("Week");
 
         await SwitchViewAsync(Cal, "Month");
 
         await Expect(Cal.Locator(".bit-bfc-month")).ToBeVisibleAsync();
-        await Expect(Page.Locator("#last-range")).ToHaveTextAsync(new Regex(@"^2025-0[67]-\d\d\|2025-0[78]-\d\d\|Month$"));
+        // July 2025 in en-US: the grid runs from Sunday, June 29 to Saturday, August 2, and those borrowed days show
+        // their events, so they are in the range an app loads the events of.
+        await Expect(Page.Locator("#last-range")).ToHaveTextAsync("2025-06-29|2025-08-02|Month");
     }
 
     [TestMethod]

@@ -209,17 +209,17 @@ public partial class BitDropdownDemo
         },
         new()
         {
-            Name = "DefaultValues",
-            Type = "IEnumerable<TValue?>?",
-            DefaultValue = "null",
-            Description = "The default values that will be initially used to set selected items in multi select mode if the Values parameter is not set.",
-        },
-        new()
-        {
             Name = "DebounceTime",
             Type = "int",
             DefaultValue = "0",
             Description = "The debounce time in milliseconds for the search and combo box inputs (applied when Immediate is enabled).",
+        },
+        new()
+        {
+            Name = "DefaultValues",
+            Type = "IEnumerable<TValue?>?",
+            DefaultValue = "null",
+            Description = "The default values that will be initially used to set selected items in multi select mode if the Values parameter is not set.",
         },
         new()
         {
@@ -270,21 +270,21 @@ public partial class BitDropdownDemo
             Name = "DynamicValueGenerator",
             Type = "Func<TItem?, TValue>?",
             DefaultValue = "null",
-            Description = "The function for generating value in a custom item when a new item is on added Dynamic ComboBox mode.",
+            Description = "The function for generating value in a custom item when a new item is on added Dynamic ComboBox mode. A built-in item of another T than TValue takes the value as its own T, and one that cannot hold it is not added: a BitDropdownItem<Guid> of a dropdown of Guid? has no null to hold, so without this function no such item is offered, and one it returns null for is not added.",
         },
         new()
         {
             Name = "EmptyTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "The custom template to render in the callout when there is no item to show.",
+            Description = "The custom template to render in the callout when there is no item at all, which takes the place of EmptyText.",
         },
         new()
         {
             Name = "EmptyText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The text to render in the callout when there is no item to show.",
+            Description = "The text to render in the callout when there is no item at all. Default: BitStrings.NoItemsFound (\"No items found\").",
         },
         new()
         {
@@ -295,10 +295,17 @@ public partial class BitDropdownDemo
         },
         new()
         {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection that has no text of its own: an ErrorMessageTemplate, which is free to render anything at all, or the forced Invalid state. It is announced through the live region the moment the rejection shows up - in place of the default \"Invalid input\" for a template, and only when it is set for the forced state - and the dropdown references it through aria-describedby, so the same reason is read out on every later focus too. A plain ErrorMessage is its own text and never uses it. Give it the reason the template shows, in the language of the page: a template switching to another reason is only announced again when this text switches along with it. Cascaded through BitParams it reaches every dropdown under it, so set it there only as a generic replacement for \"Invalid input\".",
+        },
+        new()
+        {
             Name = "ErrorMessageTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "The custom content of the error message, which replaces the plain ErrorMessage text and marks the dropdown invalid in the same way. Only the plain text is announced by the live region, since a template is free to render anything at all.",
+            Description = "The custom content of the error message, which replaces the plain ErrorMessage text and marks the dropdown invalid in the same way. It replaces the message for a screen reader as well: a template is free to render anything at all, so the live region announces ErrorMessageAriaLabel for it, or a bare \"Invalid input\" when that is not set.",
         },
         new()
         {
@@ -344,13 +351,6 @@ public partial class BitDropdownDemo
         },
         new()
         {
-            Name = "InitialSelectedItems",
-            Type = "IEnumerable<TItem>?",
-            DefaultValue = "null",
-            Description = "The initial items that will be used to set selected items when using an ItemProvider.",
-        },
-        new()
-        {
             Name = "Immediate",
             Type = "bool",
             DefaultValue = "false",
@@ -358,17 +358,17 @@ public partial class BitDropdownDemo
         },
         new()
         {
-            Name = "Invalid",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "Marks the dropdown as invalid without an EditContext having said so, which is what a rejection the app decided on its own (a server response, a rule spanning two fields) needs. It gives the dropdown the same look and the same aria-invalid attribute an invalid bound value does. Setting ErrorMessage implies it.",
+            Name = "InitialSelectedItems",
+            Type = "IEnumerable<TItem>?",
+            DefaultValue = "null",
+            Description = "The initial items that will be used to set selected items when using an ItemProvider.",
         },
         new()
         {
-            Name = "IsLoading",
+            Name = "Invalid",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Shows a loading indicator in the callout (and in place of the caret down element) while the items are being fetched. The dropdown stays interactive, so the user can still open the callout and see the loading state.",
+            Description = "Marks the dropdown as invalid without an EditContext having said so, which is what a rejection the app decided on its own (a server response, a rule spanning two fields) needs. It gives the dropdown the same look and the same aria-invalid attribute an invalid bound value does. Setting ErrorMessage implies it. It says nothing more to a screen reader unless ErrorMessageAriaLabel gives it a reason to announce.",
         },
         new()
         {
@@ -398,7 +398,7 @@ public partial class BitDropdownDemo
             Name = "Items",
             Type = "ICollection<TItem>?",
             DefaultValue = "null",
-            Description = "The list of items to display in the callout.",
+            Description = "The list of items to display in the callout. The values of built-in items of another T than TValue are read as TValue when they are one or convert to one, like those of BitDropdownItem<Guid> items in a dropdown of Guid?, unless NameSelectors say how the items are read.",
             LinkType = LinkType.Link,
             Href = "#dropdown-item"
         },
@@ -446,17 +446,24 @@ public partial class BitDropdownDemo
         },
         new()
         {
+            Name = "Loading",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows a loading indicator in the callout (and in place of the caret down element) while the items are being fetched. The dropdown stays interactive, so the user can still open the callout and see the loading state.",
+        },
+        new()
+        {
             Name = "LoadingTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "The custom template to render in the callout in place of the items while IsLoading is enabled.",
+            Description = "The custom template to render in the callout in place of the items while Loading is enabled.",
         },
         new()
         {
             Name = "LoadingText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The text to render in the callout in place of the items while IsLoading is enabled. Defaults to \"Loading...\".",
+            Description = "The text to render in the callout in place of the items while Loading is enabled. Defaults to \"Loading...\".",
         },
         new()
         {
@@ -542,14 +549,14 @@ public partial class BitDropdownDemo
             Name = "NoResultsTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "The custom template to render in the callout when the current search has no result. Falls back to the EmptyTemplate when not set.",
+            Description = "The custom template to render in the callout when the current search matched none of the items, which takes the place of NoResultsText.",
         },
         new()
         {
             Name = "NoResultsText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The text to render in the callout when the current search has no result. Falls back to the EmptyText when not set.",
+            Description = "The text to render in the callout when the current search matched none of the items. Default: BitStrings.NoResultsFound (\"No results found\").",
         },
         new()
         {
@@ -848,6 +855,13 @@ public partial class BitDropdownDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Shows the select all item in the callout in multi select mode. It has no effect when the items are provided by an ItemsProvider, since the items that are not loaded yet cannot be selected.",
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field (Value, or Values in the multi select mode) under the dropdown, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside it. The dropdown references them through aria-describedby, so they are read out when it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
         },
         new()
         {
@@ -1710,10 +1724,17 @@ public partial class BitDropdownDemo
                },
                new()
                {
-                   Name = "EmptyContent",
+                   Name = "Empty",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Custom CSS classes/styles for the empty state content of the BitDropdown."
+                   Description = "Custom CSS classes/styles for what the callout of the BitDropdown shows when it has no item at all."
+               },
+               new()
+               {
+                   Name = "NoResults",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for what the callout of the BitDropdown shows when a search matched none of its items."
                },
                new()
                {

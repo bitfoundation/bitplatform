@@ -25,13 +25,17 @@ public sealed partial class BonboardingTourList : ComponentBase, IDisposable
     private bool _disposed;
     private int _refreshVersion;
 
-    [Inject] private IBonboardingService BonboardingService { get; set; } = default!;
-
-    [Inject] private BonboardingGuidanceRegistry Guidance { get; set; } = default!;
-
-    [Inject] private IBonboardingLocalizer Localizer { get; set; } = default!;
+    [Inject] private IServiceProvider Services { get; set; } = default!;
 
     [Inject] private ILogger<BonboardingTourList> Logger { get; set; } = default!;
+
+    // Resolved rather than injected, so the list also works in an app that lazy loads Bit.Bonboarding.
+    private readonly BonboardingRuntime.Handle _runtime = new(typeof(BonboardingTourList),
+        BonboardingRuntime.Needs.Service | BonboardingRuntime.Needs.Guidance | BonboardingRuntime.Needs.Localizer);
+    private BonboardingRuntime Runtime => _runtime.Get(Services);
+    private IBonboardingService BonboardingService => Runtime.Service;
+    private BonboardingGuidanceRegistry Guidance => Runtime.Guidance;
+    private IBonboardingLocalizer Localizer => Runtime.Localizer;
 
     /// <summary>The tours to list, in order. Defaults to every registered tour, by title.</summary>
     [Parameter] public IEnumerable<BonboardingTourDefinition>? Tours { get; set; }
@@ -113,23 +117,35 @@ public sealed partial class BonboardingTourList : ComponentBase, IDisposable
         var tours = (Tours ?? BonboardingService.RegisteredTours.OrderBy(tour => tour.Title ?? tour.Id, StringComparer.CurrentCulture)).ToArray();
         var items = new List<BonboardingTourListItem>(tours.Length);
 
-        try
+        foreach (var tour in tours)
         {
-            foreach (var tour in tours)
+            BonboardingTourProgress progress;
+
+            try
             {
                 // This definition decides which of its records are current, whether or not it is registered.
-                var progress = ProgressOf(BonboardingRecordMigration.Apply(tour, await BonboardingService.GetRecordAsync(tour.Id), Logger));
-                if (HideCompleted && progress == BonboardingTourProgress.Completed) continue;
-
-                // A tour the user walked away from is not running as far as they can tell: it can be resumed from here.
-                var running = BonboardingService.FindSession(tour.Id) is { } session && BonboardingTourSession.IsUnderway(session);
-
-                items.Add(new BonboardingTourListItem(tour, progress, running) { StartAsync = () => StartAsync(tour, progress) });
+                progress = ProgressOf(BonboardingRecordMigration.Apply(tour, await BonboardingService.GetRecordAsync(tour.Id), Logger));
             }
-        }
-        catch (Exception ex) when (BonboardingInteropFailure.IsTransient(ex))
-        {
-            Logger.Log(BonboardingInteropFailure.LevelFor(ex), ex, "BonboardingTourList could not read the tours' progress.");
+            // The browser is out of reach (prerendering, a circuit gone): every other read would fail the same way.
+            catch (Exception ex) when (BonboardingInteropFailure.IsExpected(ex))
+            {
+                Logger.Log(BonboardingInteropFailure.LevelFor(ex), ex, "BonboardingTourList could not read the tours' progress.");
+                break;
+            }
+            // Any other failure is this tour's own - a custom store that cannot read its record, a Migrate that throws:
+            // the tour is left out, the others are listed. This runs after a render, where an exception ends the circuit.
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "BonboardingTourList could not read the progress of tour {TourId}; it is left out.", tour.Id);
+                continue;
+            }
+
+            if (HideCompleted && progress == BonboardingTourProgress.Completed) continue;
+
+            // A tour the user walked away from is not running as far as they can tell: it can be resumed from here.
+            var running = BonboardingService.FindSession(tour.Id) is { } session && BonboardingTourSession.IsUnderway(session);
+
+            items.Add(new BonboardingTourListItem(tour, progress, running) { StartAsync = () => StartAsync(tour, progress) });
         }
 
         if (version != _refreshVersion || _disposed) return;
@@ -190,6 +206,10 @@ public sealed partial class BonboardingTourList : ComponentBase, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+
+        // Nothing was subscribed to when the services were never reached - resolving them failed, say.
+        // Closed from here on: nothing is resolved for a component that is gone.
+        if (_runtime.Close() is null) return;
 
         BonboardingService.SessionsChanged -= OnChanged;
         BonboardingService.EventRaised -= OnTourEvent;

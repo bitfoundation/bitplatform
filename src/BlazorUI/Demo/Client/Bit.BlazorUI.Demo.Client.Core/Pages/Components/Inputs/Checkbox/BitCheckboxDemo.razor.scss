@@ -8,7 +8,7 @@
     width: fit-content;
     align-items: center;
 
-    @include sm {
+    @include demo-sm {
         flex-direction: column;
     }
 }
@@ -30,6 +30,15 @@
     border-radius: 0.25rem;
     flex-direction: column;
     border: 1px solid $bit-color-border-secondary;
+}
+
+// A column of cards, which FullWidth stretches into.
+.card-panel {
+    gap: 0.5rem;
+    width: 24rem;
+    display: flex;
+    max-width: 100%;
+    flex-direction: column;
 }
 
 .clickable-box {
@@ -84,10 +93,5 @@
 
     .custom-checked:hover .custom-box {
         border-color: mediumseagreen;
-    }
-
-    .validation-message {
-        font-size: 0.75rem;
-        color: $bit-color-error;
     }
 }

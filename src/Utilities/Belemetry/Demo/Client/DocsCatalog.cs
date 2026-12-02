@@ -39,7 +39,7 @@ public static class SiteInfo
         "fetch spans from the browser, ILogger, Activity and Meter from .NET - OpenTelemetry-native without the " +
         "OpenTelemetry packages, under per-feature consent. This site measures itself with it.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["consent", "otlp", "web vitals", "ilogger", "azure"];
@@ -151,10 +151,21 @@ public static class DocsCatalog
                 "The native Application Insights exporter: connection string, Entra ID token provider, MaskIp and Live Metrics.",
                 "azure monitor application insights appinsights connection string entra id token maskip live metrics quickpulse track",
                 typeof(AzureMonitorPage)),
+            new("/sentry", "Sentry",
+                "Errors as Sentry Issues: the DSN, what becomes an event, .NET frames symbolicated from uploaded PDBs, JS stacks of every engine, trace links, and the crash reporter on mobile.",
+                "sentry issues errors exceptions dsn envelope symbolication pdb debug files sentry-cli source maps release crash reporter android ios maui unhandled",
+                typeof(SentryPage)),
             new("/exporters", "Console, in-memory and custom",
                 "The console exporter for development, BelemetryInMemoryExporter for tests and in-app viewers, and writing your own IBelemetryExporter.",
                 "console in-memory memory custom exporter ibelemetryexporter belemetrybatch tests viewer",
                 typeof(ExportersPage)),
+        ]),
+        new("Production diagnostics",
+        [
+            new("/diagnostics", "Support bundles",
+                "Production diagnostics: a bounded, consent-aware timeline of routes, components, event handlers, failed requests, browser errors and circuit transitions; exception grouping by fingerprint; captures previewed, narrowed and confirmed by the user, exported as versioned support bundles with an issue report - live, with a capture of your own session.",
+                "diagnostics production support bundle report a problem capture preview export download zip issue report timeline exception grouping fingerprint release commit snapshot provider classifier circuit component errorboundary ibelemetrydiagnostics belemetrycapturepreview bevtools",
+                typeof(DiagnosticsPage)),
         ]),
         new("Shaping the data",
         [

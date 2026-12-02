@@ -97,14 +97,17 @@ public class BelemetryComponentsTests
         await using var context = CreateContext(o => o.Browser.Transport = BelemetryBrowserTransport.Relay);
         context.JSInterop.Mode = JSRuntimeMode.Strict;
         var module = context.JSInterop.SetupModule(ModulePath);
+        module.Setup<bool>("isStarted").SetResult(false);
         module.SetupVoid("start", _ => true).SetVoidResult();
         // The attach options are a JsonDocument the bridge disposes once the call is made, so read them in the matcher.
         string? attachOptions = null;
-        module.SetupVoid("attachDotNet", invocation =>
+        module.Setup<int>("attachDotNet", invocation =>
         {
             attachOptions = ((JsonElement)invocation.Arguments[1]!).GetRawText();
             return true;
-        }).SetVoidResult();
+        }).SetResult(1);
+        // The bridge takes its callbacks off the page as the context disposes it.
+        module.SetupVoid("detachDotNet", invocation => Equals(invocation.Arguments.Single(), 1)).SetVoidResult();
         using var contextJson = JsonDocument.Parse("""{"consent":3,"decided":true,"sessionId":"s-1","pseudoId":null,"userId":null}""");
         module.Setup<JsonElement>("getContext").SetResult(contextJson.RootElement.Clone());
         var ready = 0;
@@ -127,6 +130,33 @@ public class BelemetryComponentsTests
         Assert.IsTrue(consent.IsDecided);
         Assert.AreEqual(BelemetryFeatures.Errors | BelemetryFeatures.PageViews, consent.Granted);
         Assert.AreEqual("s-1", consent.SessionId);
+    }
+
+    [TestMethod]
+    [DataRow(BelemetryHostKind.Server, 16 * 1024, """{"relay":true,"unloadDrain":false,"maxRelayBytes":16384}""")]
+    [DataRow(BelemetryHostKind.Server, 0, """{"relay":true,"unloadDrain":false}""")]
+    [DataRow(BelemetryHostKind.Hybrid, 16 * 1024, """{"relay":true,"unloadDrain":false}""")]
+    public async Task Initializer_LimitsRelayMessages_OnlyOnACircuit(BelemetryHostKind host, int maxRelayMessageBytes, string expected)
+    {
+        // A circuit's connection closes on a message over its size limit; a WebView's interop has no such limit.
+        await using var context = CreateContext(o =>
+        {
+            o.Host = host;
+            o.Browser.Transport = BelemetryBrowserTransport.Relay;
+            o.Browser.MaxRelayMessageBytes = maxRelayMessageBytes;
+        });
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        var module = context.JSInterop.SetupModule(ModulePath);
+        string? attachOptions = null;
+        module.Setup<int>("attachDotNet", invocation =>
+        {
+            attachOptions = ((JsonElement)invocation.Arguments[1]!).GetRawText();
+            return true;
+        }).SetResult(1);
+
+        context.Render<BelemetryInitializer>();
+
+        Assert.AreEqual(expected, attachOptions);
     }
 
     [TestMethod]
@@ -163,6 +193,36 @@ public class BelemetryComponentsTests
         Assert.HasCount(1, module.Invocations["start"]);
         Assert.HasCount(1, module.Invocations["attachDotNet"]);
         Assert.AreEqual("direct", ((JsonElement)module.Invocations["start"][0].Arguments[0]!).GetProperty("transport").GetString());
+    }
+
+    [TestMethod]
+    public async Task Initializer_ListsTheDiscoveredRoutes_OnlyToAScriptNotStartedYet()
+    {
+        foreach (var (started, configured) in new[] { (false, true), (true, true), (true, false) })
+        {
+            await using var context = CreateContext(o =>
+            {
+                if (configured) o.Browser.PageRoutes.Add("/orders/{id:int}");
+                o.Browser.DiscoverPageRoutes = true;
+            });
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            var module = context.JSInterop.SetupModule(ModulePath);
+            module.Setup<bool>("isStarted").SetResult(started);
+
+            context.Render<BelemetryInitializer>();
+
+            var pageViews = ((JsonElement)module.Invocations["start"].Single().Arguments[0]!).GetProperty("pageViews");
+            if (started && configured is false)
+            {
+                Assert.IsFalse(pageViews.TryGetProperty("routes", out _), "Nothing of its own to add to a started script's routes.");
+                continue;
+            }
+
+            var routes = pageViews.GetProperty("routes").EnumerateArray().Select(e => e.GetString()).ToArray();
+            CollectionAssert.AreEqual(started ? new[] { "/orders/{id:int}" } : context.Services.GetRequiredService<BelemetrySettings>().PageRoutes.ToArray(), routes,
+                                      started ? "A started script has its page's discovered routes (a server rendered it, Auto): only the configured ones are added."
+                                              : "A script started here needs the discovered routes too.");
+        }
     }
 
     [TestMethod]

@@ -17,6 +17,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// left alone, AutoGoToTop and ClearPersistedScroll.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitAppShellE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/app-shell";
@@ -782,8 +783,7 @@ public class BitAppShellE2ETests : E2ETestBase
 
         Assert.IsNotNull(await Page.EvaluateAsync<string?>("() => sessionStorage.getItem('bit-appshell-scrolls')"));
 
-        await Page.ReloadAsync();
-        await WaitForStatusAsync("Ready");
+        await ReloadAsync();
         await Expect(Page.Locator("#nav-page")).ToHaveTextAsync("B");
         await Expect(Main("ash-nav")).ToHaveJSPropertyAsync("scrollTop", 200);
     }

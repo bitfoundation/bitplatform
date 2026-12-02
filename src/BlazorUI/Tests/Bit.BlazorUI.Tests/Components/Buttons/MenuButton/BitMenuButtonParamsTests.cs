@@ -35,9 +35,9 @@ public class BitMenuButtonParamsTests : BunitTestContext
         nameof(BitMenuButton<BitMenuButtonItem>.Options),
         nameof(BitMenuButton<BitMenuButtonItem>.IsOpen),
         nameof(BitMenuButton<BitMenuButtonItem>.IsOpenChanged),
-        nameof(BitMenuButton<BitMenuButtonItem>.IsToggled),
-        nameof(BitMenuButton<BitMenuButtonItem>.IsToggledChanged),
-        nameof(BitMenuButton<BitMenuButtonItem>.IsLoadingChanged),
+        nameof(BitMenuButton<BitMenuButtonItem>.Toggled),
+        nameof(BitMenuButton<BitMenuButtonItem>.ToggledChanged),
+        nameof(BitMenuButton<BitMenuButtonItem>.LoadingChanged),
         nameof(BitMenuButton<BitMenuButtonItem>.SelectedItem),
         nameof(BitMenuButton<BitMenuButtonItem>.SelectedItemChanged),
     ];
@@ -186,24 +186,29 @@ public class BitMenuButtonParamsTests : BunitTestContext
             Classes = classes,
             CloseOnItemClick = false,
             Color = BitColor.Warning,
-            DefaultIsToggled = true,
+            DefaultToggled = true,
             DisabledInteractive = true,
             DropDirection = BitDropDirection.All,
             FormId = "my-form",
             FullWidth = true,
+            HoverCloseDelay = 400,
+            HoverOpenDelay = 200,
             Icon = icon,
             IconName = "Share",
             IconOnly = true,
-            IsLoading = true,
+            Loading = true,
             LoadingDelay = 300,
             LoadingLabel = "Loading...",
             MaxHeight = "12rem",
             NewTabHint = "(new window)",
             NoIcon = true,
             NoNewTabHint = true,
+            NoOverlay = true,
+            OpenOnHover = true,
             RadioIcon = radioIcon,
             RadioIconName = "RadioBtnOn",
             Reclickable = true,
+            Responsive = true,
             Size = BitSize.Small,
             Split = true,
             Sticky = true,
@@ -239,24 +244,29 @@ public class BitMenuButtonParamsTests : BunitTestContext
         Assert.AreSame(classes, instance.Classes);
         Assert.IsFalse(instance.CloseOnItemClick);
         Assert.AreEqual(BitColor.Warning, instance.Color);
-        Assert.IsTrue(instance.DefaultIsToggled);
+        Assert.IsTrue(instance.DefaultToggled);
         Assert.IsTrue(instance.DisabledInteractive);
         Assert.AreEqual(BitDropDirection.All, instance.DropDirection);
         Assert.AreEqual("my-form", instance.FormId);
         Assert.IsTrue(instance.FullWidth);
+        Assert.AreEqual(400, instance.HoverCloseDelay);
+        Assert.AreEqual(200, instance.HoverOpenDelay);
         Assert.AreSame(icon, instance.Icon);
         Assert.AreEqual("Share", instance.IconName);
         Assert.IsTrue(instance.IconOnly);
-        Assert.IsTrue(instance.IsLoading);
+        Assert.IsTrue(instance.Loading);
         Assert.AreEqual(300, instance.LoadingDelay);
         Assert.AreEqual("Loading...", instance.LoadingLabel);
         Assert.AreEqual("12rem", instance.MaxHeight);
         Assert.AreEqual("(new window)", instance.NewTabHint);
         Assert.IsTrue(instance.NoIcon);
         Assert.IsTrue(instance.NoNewTabHint);
+        Assert.IsTrue(instance.NoOverlay);
+        Assert.IsTrue(instance.OpenOnHover);
         Assert.AreSame(radioIcon, instance.RadioIcon);
         Assert.AreEqual("RadioBtnOn", instance.RadioIconName);
         Assert.IsTrue(instance.Reclickable);
+        Assert.IsTrue(instance.Responsive);
         Assert.AreEqual(BitSize.Small, instance.Size);
         Assert.IsTrue(instance.Split);
         Assert.IsTrue(instance.Sticky);
@@ -372,11 +382,11 @@ public class BitMenuButtonParamsTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitMenuButtonParamsShouldSeedTheToggledStateThroughDefaultIsToggled()
+    public void BitMenuButtonParamsShouldSeedTheToggledStateThroughDefaultToggled()
     {
         // The toggled state itself is left out of the params class on purpose: a split toggle button writes to it on
         // every click, so a cascaded value would be written back over the click on the next render.
-        var component = RenderWithParams(new BitMenuButtonParams { Split = true, Toggle = true, DefaultIsToggled = true });
+        var component = RenderWithParams(new BitMenuButtonParams { Split = true, Toggle = true, DefaultToggled = true });
 
         Assert.IsTrue(component.Find(".bit-mnb").ClassList.Contains("bit-mnb-tgl"));
         Assert.AreEqual("true", component.Find(".bit-mnb-opb").GetAttribute("aria-pressed"));

@@ -12,6 +12,7 @@
 /// RTL, prerendering, a runtime Reveal toggle and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitFooterE2ETests : E2ETestBase
 {
     private const double Tolerance = 1;
@@ -136,6 +137,10 @@ public class BitFooterE2ETests : E2ETestBase
             var mainColor = await ResolveAsync("color", $"var({main})");
             Assert.AreNotEqual(transparent, mainColor, $"{main} resolves to a color");
 
+            // The text of the borderless variants is read on the page rather than over the role's fill, so it is drawn in
+            // the role's text color (role-text).
+            var textColor = await ResolveAsync("color", $"var(--bit-clr-{E2EColors.TextToken(suffix)})");
+
             var fill = Page.Locator($"#color-fill-{name}");
             await Expect(fill).ToHaveClassAsync(HasClass($"bit-ftr-{suffix}"));
             await Expect(fill).ToHaveCSSAsync("background-color", mainColor);
@@ -143,10 +148,10 @@ public class BitFooterE2ETests : E2ETestBase
 
             var outline = Page.Locator($"#color-outline-{name}");
             await Expect(outline).ToHaveCSSAsync("border-top-color", mainColor);
-            await Expect(outline).ToHaveCSSAsync("color", mainColor);
+            await Expect(outline).ToHaveCSSAsync("color", textColor);
 
             var text = Page.Locator($"#color-text-{name}");
-            await Expect(text).ToHaveCSSAsync("color", mainColor);
+            await Expect(text).ToHaveCSSAsync("color", textColor);
             await Expect(text).ToHaveCSSAsync("background-color", transparent);
 
             var disabled = Page.Locator($"#color-dis-{name}");
@@ -192,7 +197,7 @@ public class BitFooterE2ETests : E2ETestBase
         await Expect(Page.Locator("#al-state")).ToContainTextAsync($"al={value};");
 
         if (cls.Length > 0) await Expect(Page.Locator("#al-footer")).ToHaveClassAsync(HasClass(cls));
-        await Expect(Page.Locator("#al-footer > .bit-ftr-gut")).ToHaveCSSAsync("justify-content", justify);
+        await Expect(Page.Locator("#al-footer > .bit-ftr-gut")).ToHaveCSSAsync("justify-content", Alignment(justify));
         var footer = await BoxAsync("#al-footer");
         AssertClose(firstX, (await BoxAsync("#al-1")).X - footer.X, $"{value}: first child x");
         if (value == "SpaceBetween") AssertClose(footer.Right, (await BoxAsync("#al-3")).Right, "the last at the end");
@@ -218,7 +223,7 @@ public class BitFooterE2ETests : E2ETestBase
         await Expect(Page.Locator("#al-state")).ToContainTextAsync($"va={value};");
 
         if (cls.Length > 0) await Expect(Page.Locator("#al-footer")).ToHaveClassAsync(HasClass(cls));
-        await Expect(Page.Locator("#al-footer > .bit-ftr-gut")).ToHaveCSSAsync("align-items", alignItems);
+        await Expect(Page.Locator("#al-footer > .bit-ftr-gut")).ToHaveCSSAsync("align-items", Alignment(alignItems));
         if (y >= 0) AssertClose(y, (await BoxAsync("#al-1")).Y - (await BoxAsync("#al-footer")).Y, $"{value}: y");
     }
 
@@ -713,37 +718,11 @@ public class BitFooterE2ETests : E2ETestBase
         var box = Page.Locator(selector);
         await box.ScrollIntoViewIfNeededAsync();
         var rect = await box.BoundingBoxAsync();
-        var before = await box.EvaluateAsync<double>("el => el.scrollTop");
         await Page.Mouse.MoveAsync(rect!.X + rect.Width / 2, rect.Y + 20);
-        await Page.Mouse.WheelAsync(0, deltaY);
-        await WaitForScrollToSettleAsync(selector, before);
+        await WheelInPagesAsync(selector, deltaY);
     }
 
-    private async Task WheelWindowAsync(int deltaY)
-    {
-        var before = await Page.EvaluateAsync<double>("() => document.scrollingElement.scrollTop");
-        await Page.Mouse.WheelAsync(0, deltaY);
-        await WaitForScrollToSettleAsync("window", before);
-    }
-
-    // Waits for a wheel scroll to have moved the element and come to rest: a wheel scroll is animated, and a second
-    // wheel sent while the first is still running only moves the target of the same animation.
-    private Task WaitForScrollToSettleAsync(string selector, double before)
-    {
-        return Page.EvaluateAsync(@"([selector, before]) => new Promise(resolve => {
-            const el = selector === 'window' ? document.scrollingElement : document.querySelector(selector);
-            let last = el.scrollTop, stable = 0, frames = 0;
-            const tick = () => {
-                frames++;
-                const now = el.scrollTop;
-                if (now === last) stable++; else { stable = 0; last = now; }
-                if ((now !== before && stable >= 5) || frames > 120) return resolve(now);
-                requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-        })", new object[] { selector, before });
-    }
-
+    private Task WheelWindowAsync(int deltaY) => WheelInPagesAsync("window", deltaY);
 
     private async Task SyncAsync()
     {

@@ -15,6 +15,7 @@ namespace Bit.BlazorUI.Tests.E2E.Notifications;
 /// the BitParams cascade, mirrors in RTL with the initials in reading order, and unmounts without an error.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitPersonaE2ETests : E2ETestBase
 {
     private const string Transparent = "rgba(0, 0, 0, 0)";
@@ -296,10 +297,13 @@ public class BitPersonaE2ETests : E2ETestBase
         await Expect(Coin("var-fill")).ToHaveCSSAsync("color", await Page.ResolveColorAsync("--bit-clr-inf-text"));
         await Expect(Coin("var-outline")).ToHaveCSSAsync("background-color", Transparent);
         await Expect(Coin("var-outline")).ToHaveCSSAsync("border-top-color", info);
-        await Expect(Coin("var-outline")).ToHaveCSSAsync("color", info);
+
+        // The initials of an unfilled coin are read on the page, so they take the role's text color; the ring keeps the main.
+        var infoText = await Page.ResolveColorAsync($"--bit-clr-{E2EColors.TextToken("inf")}");
+        await Expect(Coin("var-outline")).ToHaveCSSAsync("color", infoText);
         await Expect(Coin("var-text")).ToHaveCSSAsync("background-color", Transparent);
         await Expect(Coin("var-text")).ToHaveCSSAsync("border-top-color", Transparent);
-        await Expect(Coin("var-text")).ToHaveCSSAsync("color", info);
+        await Expect(Coin("var-text")).ToHaveCSSAsync("color", infoText);
     }
 
     [TestMethod]
@@ -414,8 +418,10 @@ public class BitPersonaE2ETests : E2ETestBase
         await Expect(Page.Locator("#image-click-empty .bit-prs-imo")).ToHaveCountAsync(0);
         await Expect(Page.Locator("#image-click-empty .bit-prs-cne")).ToHaveAttributeAsync("aria-label", "Xafan Salina");
 
-        // The keyboard reaches it, rings it and unveils it; Space activates it.
-        await Page.Mouse.MoveAsync(0, 0);
+        // The keyboard reaches it, rings it and unveils it; Space activates it. The pointer is clicked off the coins
+        // first rather than only moved off them: WebKit starts the keyboard from the spot last clicked while the focus
+        // is on the element around it - the coin clicked above - and the status line is a spot nothing answers.
+        await Page.Locator("#status").ClickAsync();
         await Page.Locator("#image-click-initials .bit-prs-cne").FocusAsync();
         await Page.Keyboard.PressAsync("Shift+Tab");
         await Expect(coin).ToBeFocusedAsync();
@@ -442,7 +448,7 @@ public class BitPersonaE2ETests : E2ETestBase
 
         await Expect(Page.Locator("#link-veil .bit-prs-imo")).ToHaveTextAsync("View profile");
         await Expect(Page.Locator("#link-veil a")).ToHaveAttributeAsync("aria-label", "View profile");
-        await Expect(Page.Locator("#link-hidden-details a")).ToHaveAttributeAsync("aria-label", "Xafan Salina, View profile");
+        await Expect(Page.Locator("#link-hidden-details a")).ToHaveAttributeAsync("aria-label", "Xafan Salina, View profile, XS");
 
         await link.ClickAsync();
         await Expect(Page).ToHaveURLAsync(new Regex("/e2e/persona#link-target$"));
@@ -690,9 +696,11 @@ public class BitPersonaE2ETests : E2ETestBase
             await Expect(Coin($"clr-{name}")).ToHaveCSSAsync("background-color", main);
             await Expect(Coin($"clr-{name}")).ToHaveCSSAsync("color", await Page.ResolveColorAsync(CoinTextTokens[suffix]));
 
+            // The initials of an outlined coin are read on the page, so they are drawn in the role's text color; the ring
+            // keeps the main.
             await Expect(Coin($"clr-otl-{name}")).ToHaveCSSAsync("background-color", Transparent);
             await Expect(Coin($"clr-otl-{name}")).ToHaveCSSAsync("border-top-color", main);
-            await Expect(Coin($"clr-otl-{name}")).ToHaveCSSAsync("color", main);
+            await Expect(Coin($"clr-otl-{name}")).ToHaveCSSAsync("color", await Page.ResolveColorAsync($"--bit-clr-{E2EColors.TextToken(suffix)}"));
         }
     }
 
@@ -943,6 +951,24 @@ public class BitPersonaE2ETests : E2ETestBase
         await Expect(Root("role")).ToHaveAttributeAsync("aria-label", "Item");
 
         await Expect(Root("basic-initials")).Not.ToHaveAttributeAsync("role", Any);
+    }
+
+    [TestMethod]
+    public async Task ClickableCoins_CarryTheLettersTheyShowInTheirNames_AndPassAxe()
+    {
+        await OpenAsync("/e2e/persona");
+
+        // What a speech user reads off a coin is what it is operated by (Label in Name): the initials on it are in
+        // its name, after what the overlay says. A coin showing a picture or an icon has no letters to add.
+        var initialsLink = Page.Locator("#link-hidden-details a.bit-prs-cne");
+        await Expect(initialsLink).ToHaveAccessibleNameAsync("Xafan Salina, View profile, XS");
+        await Expect(Page.Locator("#image-click-initials button.bit-prs-cne")).ToHaveAccessibleNameAsync("Add photo, SK");
+        await Expect(Page.Locator("#link-rel a.bit-prs-cne")).ToHaveAccessibleNameAsync("bit platform, bp");
+        await Expect(Page.Locator("#link-blank a.bit-prs-cne")).ToHaveAccessibleNameAsync("bit platform");
+        await Expect(Page.Locator("#image-click button.bit-prs-cne")).ToHaveAccessibleNameAsync("Change photo");
+
+        await AssertNoAxeViolationsAsync("#action");
+        await AssertNoAxeViolationsAsync("#link");
     }
 
     [TestMethod]

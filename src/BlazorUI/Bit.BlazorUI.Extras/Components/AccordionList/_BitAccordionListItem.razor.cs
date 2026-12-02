@@ -21,9 +21,9 @@ public partial class _BitAccordionListItem<[DynamicallyAccessedMembers(Dynamical
         }
     }
 
-    [Parameter] public TItem Item { get; set; } = default!;
-
     [Parameter] public BitAccordionList<TItem> AccordionList { get; set; } = default!;
+
+    [Parameter] public TItem Item { get; set; } = default!;
 
 
 
@@ -32,6 +32,10 @@ public partial class _BitAccordionListItem<[DynamicallyAccessedMembers(Dynamical
     // The root element of the accordion the item renders, which is the box the list scrolls into view: the
     // wrapper around it generates none of its own (display: contents) and could not be scrolled to.
     internal ElementReference? GetElement() => Accordion?.RootElement;
+
+    // The open the list is about to apply is the one a find-in-page reveal of this item asked for (see
+    // BitAccordion.BeginRevealExpansion).
+    internal void BeginRevealExpansion() => Accordion?.BeginRevealExpansion();
 
 
 

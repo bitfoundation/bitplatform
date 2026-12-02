@@ -1,0 +1,432 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitInputBase<BitBlockDocument?>
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+
+@{
+    CountBlocks();
+}
+
+<div @ref="RootElement"
+     @attributes="DisabledAwareHtmlAttributes"
+     id="@_Id"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir?.ToString().ToLower()"
+     role="group"
+     aria-label="@(Label is null ? ActiveStrings.Document : null)"
+     aria-labelledby="@LabelId">
+
+    @if (Label is not null)
+    {
+        @* A group of text hosts cannot be the target of a <label for>, so the label names the editor through
+           aria-labelledby, and a click on it puts the focus in the document. *@
+        <div id="@LabelId"
+             class="bit-bke-lbl @Classes?.Label"
+             style="@Styles?.Label"
+             @onclick="() => FocusAsync().AsTask()">@Label</div>
+    }
+
+    @* While blocks are selected the document is a tree of them and holds the focus (the script sends its keys to
+       .NET); it claims Escape then, which clears the selection. It carries the selected blocks as Markdown and HTML,
+       which a copy writes as the key goes down: rendered with the selection, so they are never behind it. It is the
+       first of the lists the pointer drags blocks in (BitSortable's browser layer reads data-bit-srt-*), and the lists
+       of children are the others. *@
+    <div @ref="_docRef"
+         class="bit-bke-doc @Classes?.Document"
+         style="@Styles?.Document"
+         role="@DocRole"
+         tabindex="@DocTabIndex"
+         aria-label="@(Selecting ? (Label ?? ActiveStrings.Document) : null)"
+         aria-multiselectable="@(Selecting ? "true" : null)"
+         aria-activedescendant="@ActiveDescendant"
+         data-bit-esc="@DocEscapeClaim"
+         data-bke-selecting="@(Selecting ? "" : null)"
+         data-bke-clip-text="@Clip.Text"
+         data-bke-clip-html="@Clip.Html"
+         data-bit-srt-list="@SortListId(null)">
+        @RenderBlocks(_doc.Blocks)
+    </div>
+
+    @if (_menuOpen && Selecting)
+    {
+        @* The block menu, under the handle of the cursor's block (the script places it). Escape closes it, which it
+           claims; the script moves along it with the arrows. A press on it keeps the focus on the item that has it
+           (WebKit focuses no button it clicks), so a click never reads as the focus leaving it. *@
+        <div class="bit-bke-mnu @Classes?.Menu"
+             style="@Styles?.Menu"
+             role="menu"
+             aria-label="@ActiveStrings.BlockMenu"
+             data-bit-esc="claim"
+             data-bke-for="@_cursor"
+             @onkeydown="OnMenuKeyDown"
+             @onmousedown:preventDefault="true">
+            <div class="bit-bke-mng" role="group" aria-label="@ActiveStrings.TurnIntoGroup">
+                <div class="bit-bke-mnh" aria-hidden="true">@ActiveStrings.TurnIntoGroup</div>
+                @foreach (var (target, text) in TurnIntoItems())
+                {
+                    @MenuItem("turn:" + target, text)
+                }
+            </div>
+            <div class="bit-bke-mns" role="separator"></div>
+            @if (MenuImage is not null)
+            {
+                @MenuItem("image", ActiveStrings.EditImage)
+            }
+            @MenuItem("duplicate", ActiveStrings.Duplicate)
+            @MenuItem("moveUp", ActiveStrings.MoveUp)
+            @MenuItem("moveDown", ActiveStrings.MoveDown)
+            @MenuItem("delete", ActiveStrings.Delete)
+        </div>
+    }
+
+    @if (ToolbarShown)
+    {
+        @* Over selected text. A press on it keeps the selection where it is, and the script moves along it with the
+           arrows (one tab stop) and goes back to the text on Escape, which it claims. *@
+        <div class="bit-bke-tbr @Classes?.Toolbar"
+             style="@ToolbarStyle"
+             role="toolbar"
+             aria-label="@ActiveStrings.TextFormatting"
+             data-bit-esc="claim"
+             @onmousedown:preventDefault="true">
+            @ToolbarButton(BitBlockEditorCommand.Bold, "bold", ActiveStrings.Bold, "Control+B", BitRichTextEditorIcons.Bold, first: true)
+            @ToolbarButton(BitBlockEditorCommand.Italic, "italic", ActiveStrings.Italic, "Control+I", BitRichTextEditorIcons.Italic)
+            @ToolbarButton(BitBlockEditorCommand.Underline, "underline", ActiveStrings.Underline, "Control+U", BitRichTextEditorIcons.Underline)
+            @ToolbarButton(BitBlockEditorCommand.StrikeThrough, "strikeThrough", ActiveStrings.StrikeThrough, "Control+Shift+X", BitRichTextEditorIcons.Strikethrough)
+            @ToolbarButton(BitBlockEditorCommand.InlineCode, "inlineCode", ActiveStrings.InlineCode, "Control+E", BitRichTextEditorIcons.InlineCode)
+            @ToolbarButton(BitBlockEditorCommand.Highlight, "highlight", ActiveStrings.Highlight, null, BitRichTextEditorIcons.Highlight)
+            @ToolbarButton(BitBlockEditorCommand.Subscript, "subscript", ActiveStrings.Subscript, null, BitRichTextEditorIcons.Subscript)
+            @ToolbarButton(BitBlockEditorCommand.Superscript, "superscript", ActiveStrings.Superscript, null, BitRichTextEditorIcons.Superscript)
+            <button type="button"
+                    class="bit-bke-tbb @Classes?.ToolbarButton"
+                    style="@Styles?.ToolbarButton"
+                    tabindex="-1"
+                    title="@ActiveStrings.Link"
+                    aria-label="@ActiveStrings.Link"
+                    aria-pressed="@(_selectionHref is null ? "false" : "true")"
+                    aria-keyshortcuts="Control+K"
+                    @onclick="() => ExecuteCommandAsync(BitBlockEditorCommand.CreateLink)">@BitRichTextEditorIcons.Link</button>
+            <button type="button"
+                    class="bit-bke-tbb @Classes?.ToolbarButton"
+                    style="@Styles?.ToolbarButton"
+                    tabindex="-1"
+                    title="@ActiveStrings.ClearFormatting"
+                    aria-label="@ActiveStrings.ClearFormatting"
+                    aria-keyshortcuts="Control+\"
+                    @onclick="() => ExecuteCommandAsync(BitBlockEditorCommand.RemoveFormat)">@BitRichTextEditorIcons.ClearFormatting</button>
+        </div>
+    }
+
+    @if (_linkOpen && Editable)
+    {
+        @* Asks for a link's address. Escape closes it, which it claims, and puts the selection back in the text. A press
+           on one of its buttons keeps the focus where it is, so leaving the editor is what closes it otherwise. *@
+        <div class="bit-bke-lnk @Classes?.LinkPanel"
+             style="@LinkPanelStyle"
+             role="group"
+             aria-label="@ActiveStrings.Link"
+             data-bit-esc="claim"
+             @onkeydown="OnLinkPanelKeyDown">
+            <input @ref="_linkInputRef"
+                   type="url"
+                   class="bit-bke-lni"
+                   placeholder="https://"
+                   aria-label="@ActiveStrings.LinkAddress"
+                   aria-invalid="@(_linkInvalid ? "true" : null)"
+                   aria-describedby="@(_linkInvalid ? LinkErrorId : null)"
+                   @bind="_linkUrl"
+                   @bind:event="oninput"
+                   @onkeydown="OnLinkInputKeyDown" />
+            <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="ApplyLinkAsync">@ActiveStrings.ApplyLink</button>
+            @if (_linkHref is not null)
+            {
+                <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="RemoveLinkAsync">@ActiveStrings.RemoveLink</button>
+            }
+            <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="CloseLinkAsync">@ActiveStrings.Cancel</button>
+            @if (_linkInvalid)
+            {
+                <div id="@LinkErrorId" class="bit-bke-lne" role="alert">@ActiveStrings.LinkInvalid</div>
+            }
+        </div>
+    }
+
+    @if (_slashOpen && Editable)
+    {
+        @* Under the slash that opened it. Its filter box takes the focus (the script puts it there as it appears, with what
+           was typed meanwhile) and claims the Escape that closes it, which puts the caret back after the slash. *@
+        <_BitEditorMenu TItem="SlashItem"
+                        @ref="_slashMenu"
+                        Class="@($"bit-bke-sls {Classes?.SlashMenu}")"
+                        Style="@SlashStyle"
+                        Classes="SlashClasses"
+                        Id="@($"{_Id}-sls")"
+                        Label="@ActiveStrings.SlashMenu"
+                        Placeholder="@ActiveStrings.SlashPlaceholder"
+                        EmptyText="@ActiveStrings.SlashNoResults"
+                        Filter="@_slashFilter"
+                        Items="_slashItems"
+                        OnFilterInput="OnSlashFilterInput"
+                        OnPick="PickSlashAsync"
+                        OnClose="OnSlashClose">
+            <ItemTemplate Context="item">
+                @if (item.Icon is not null)
+                {
+                    <span class="bit-bke-sic" aria-hidden="true">@item.Icon</span>
+                }
+                <span class="bit-bke-slt">@item.Label</span>
+            </ItemTemplate>
+        </_BitEditorMenu>
+    }
+
+    @if (_imageFor is not null && Editable)
+    {
+        @* Edits an image, under it (the script places it). Escape closes it, which it claims, and puts the focus back where
+           it came from. A press on one of its buttons keeps the focus where it is, so leaving the editor is what closes it
+           otherwise - except for the file picker, which takes the window's focus while it is open. *@
+        <div class="bit-bke-ipn @Classes?.ImagePanel"
+             style="@Styles?.ImagePanel"
+             role="group"
+             aria-label="@ActiveStrings.Image"
+             aria-busy="@(Uploading ? "true" : null)"
+             data-bit-esc="claim"
+             data-bke-for="@_imageFor"
+             @onkeydown="OnImagePanelKeyDown">
+            <label class="bit-bke-ipl">
+                <span>@ActiveStrings.ImageAddress</span>
+                <input @ref="_imageInputRef"
+                       type="url"
+                       class="bit-bke-ipi"
+                       placeholder="https://"
+                       aria-invalid="@(_imageInvalid ? "true" : null)"
+                       aria-describedby="@(ImageError is null ? null : ImageErrorId)"
+                       @bind="_imageUrl"
+                       @bind:event="oninput"
+                       @onkeydown="OnImageFieldKeyDown" />
+            </label>
+            @* The file input sits inside its label, which draws it as a button: the label's click opens the picker, and the
+               input keeps the focus and the keyboard. *@
+            <label class="bit-bke-ipu">
+                <InputFile class="bit-bke-ipf"
+                           accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+                           disabled="@Uploading"
+                           aria-disabled="@(Uploading ? "true" : null)"
+                           OnChange="OnImageFileChosenAsync" />
+                @BitRichTextEditorIcons.Image<span>@ActiveStrings.UploadImage</span>
+            </label>
+            <label class="bit-bke-ipl">
+                <span>@ActiveStrings.ImageAlt</span>
+                <input type="text" class="bit-bke-ipi" @bind="_imageAlt" @bind:event="oninput" @onkeydown="OnImageFieldKeyDown" />
+            </label>
+            <label class="bit-bke-ipl">
+                <span>@ActiveStrings.ImageCaption</span>
+                <input type="text" class="bit-bke-ipi" @bind="_imageCaption" @bind:event="oninput" @onkeydown="OnImageFieldKeyDown" />
+            </label>
+            <label class="bit-bke-ipl">
+                <span>@ActiveStrings.ImageWidth</span>
+                <input type="text" inputmode="numeric" class="bit-bke-ipi bit-bke-ipw" @bind="_imageWidth" @bind:event="oninput" @onkeydown="OnImageFieldKeyDown" />
+            </label>
+            <div class="bit-bke-ipa">
+                <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="ApplyImageAsync">@ActiveStrings.ApplyImage</button>
+                <button type="button" class="bit-bke-lnb" @onmousedown:preventDefault="true" @onclick="CancelImage">@ActiveStrings.Cancel</button>
+            </div>
+            @if (ImageError is { } imageError)
+            {
+                <div id="@ImageErrorId" class="bit-bke-lne" role="alert">@imageError</div>
+            }
+        </div>
+    }
+    else if (_error is not null)
+    {
+        @* What went wrong with an image pasted or dropped, until the document changes again. *@
+        <div class="bit-bke-err" role="alert">@_error</div>
+    }
+
+    <div class="bit-bke-ann" role="status" aria-live="polite">@_announcement</div>
+</div>
+
+@code {
+    private RenderFragment MenuItem(string action, string text) => __builder =>
+    {
+        <button type="button"
+                class="bit-bke-mni @Classes?.MenuItem"
+                style="@Styles?.MenuItem"
+                role="menuitem"
+                tabindex="-1"
+                @onclick="() => MenuActionAsync(action)">@text</button>
+    };
+
+    private RenderFragment ToolbarButton(BitBlockEditorCommand command, string mark, string label, string? keys, MarkupString icon, bool first = false) => __builder =>
+    {
+        var on = HasMark(mark);
+        <button type="button"
+                class="bit-bke-tbb @Classes?.ToolbarButton"
+                style="@Styles?.ToolbarButton"
+                tabindex="@(first ? "0" : "-1")"
+                title="@label"
+                aria-label="@label"
+                aria-pressed="@(on ? "true" : "false")"
+                aria-keyshortcuts="@keys"
+                @onclick="() => ExecuteCommandAsync(command)">@icon</button>
+    };
+
+    private RenderFragment RenderBlocks(IReadOnlyList<BitBlock> blocks) => __builder =>
+    {
+        var ordinal = 0;
+        foreach (var block in blocks)
+        {
+            var known = _registry.TryGetValue(block.Type, out var type);
+            var kind = known ? type!.Kind : BitBlockKind.Atom;
+            var style = block.Type == "listItem" ? BitBlockTypes.ListStyle(block) : null;
+            ordinal = style == "ordered" ? ordinal + 1 : 0;
+            var locked = Editable is false;
+            var selecting = Selecting;
+            var selected = selecting && IsSelected(block.Id);
+            var done = style == "task" && BitBlockTypes.IsChecked(block);
+            var dragged = IsDragged(block.Id);
+            var shellClass = "bit-bke-blk" + (style is null ? "" : " bit-bke-" + style) + (done ? " bit-bke-don" : "") + (selected ? " bit-bke-sel" : "") + (dragged ? " bit-bke-drg" : "");
+
+            @* An item of the document's tree while blocks are selected, and an item of its list for the pointer's drag. The
+               item is named by its own content (its text, an image's alt text; the group of its children is not part of
+               it), its type is said as what kind of item it is, and its level is written out as well as nested. A name of
+               its own would be one its visible text is not part of: the text of the blocks nested in it shows inside it. *@
+            <div @key="block.Id"
+                 id="@(selecting ? BlockElementId(block.Id) : null)"
+                 class="@shellClass @Classes?.Block @(selected ? Classes?.SelectedBlock : null) @(dragged ? Classes?.DraggedBlock : null)"
+                 style="@BlockStyle(selected, dragged)"
+                 role="@(selecting ? "treeitem" : null)"
+                 aria-roledescription="@(selecting ? TypeLabel(block) : null)"
+                 aria-level="@(selecting ? Level(block.Id).ToString(CultureInfo.InvariantCulture) : null)"
+                 aria-selected="@(selecting ? (selected ? "true" : "false") : null)"
+                 data-block-id="@block.Id"
+                 data-type="@block.Type"
+                 data-nests="@(Nests(block) ? "" : null)"
+                 data-bit-srt-item="true"
+                 data-bit-srt-key="@block.Id">
+                @if (locked is false && selecting)
+                {
+                    @* While blocks are selected each block is an item of the tree, which holds nothing focusable: the grip
+                       is the pointer's alone then, and Ctrl+/ opens the menu from the keyboard. *@
+                    <span class="bit-bke-hdl @Classes?.Handle"
+                          style="@Styles?.Handle"
+                          title="@ActiveStrings.HandleTip"
+                          aria-hidden="true"
+                          data-bke-expanded="@(_menuOpen && _cursor == block.Id ? "true" : null)"
+                          @onclick="() => OnHandleClick(block.Id)">@HandleIcon</span>
+                }
+                else if (locked is false)
+                {
+                    @* Selects the block and opens the block menu, and the pointer drags the block by it. It is out of the
+                       tab order: Escape selects a block from its text, Ctrl+/ opens the menu and Alt+Shift and the arrows
+                       move it, so the keyboard needs no stop per block. *@
+                    <button type="button"
+                            class="bit-bke-hdl @Classes?.Handle"
+                            style="@Styles?.Handle"
+                            tabindex="-1"
+                            title="@ActiveStrings.HandleTip"
+                            aria-label="@string.Format(ActiveStrings.BlockHandle, HostLabel(block))"
+                            aria-haspopup="menu"
+                            aria-expanded="@(_menuOpen && _cursor == block.Id ? "true" : "false")"
+                            @onclick="() => OnHandleClick(block.Id)">@HandleIcon</button>
+                }
+                @if (known is false || (kind == BitBlockKind.Atom && type!.View is null && block.Type is not ("divider" or "image")))
+                {
+                    @* A block the editor cannot show is kept as it is, so saving the document never drops it. *@
+                    <div class="bit-bke-unk" role="note">@string.Format(ActiveStrings.UnknownBlock, block.Type)</div>
+                }
+                else if (kind == BitBlockKind.Atom)
+                {
+                    @if (type!.View is { } view)
+                    {
+                        @* Inert while blocks are selected: an item of the tree holds nothing focusable. *@
+                        <div class="bit-bke-atm" contenteditable="false" inert="@selecting">@view(new BitBlockContext(block, locked, UpdateBlockAsync))</div>
+                    }
+                    else if (block.Type == "divider")
+                    {
+                        @* Named as a block while the texts are, and by the item of the tree around it while blocks are selected. *@
+                        <hr class="bit-bke-hr" aria-label="@(selecting ? null : HostLabel(block))" />
+                    }
+                    else
+                    {
+                        var image = ImageMarkup(block);
+                        var caption = block.GetProp("caption");
+                        @* Named as a block while the texts are; while blocks are selected the item of the tree around it is
+                           named by the image's alt text and caption. *@
+                        <figure class="bit-bke-img" aria-label="@(selecting ? null : HostLabel(block))">
+                            @if (image is not null)
+                            {
+                                @((MarkupString)image)
+                            }
+                            else if (locked is false && IsBuiltInImage(block))
+                            {
+                                @* An image with no address yet asks for one. Inert while blocks are selected, as an atom's view is. *@
+                                <button type="button"
+                                        class="bit-bke-iad"
+                                        inert="@selecting"
+                                        @onclick="() => OpenImageFromView(block.Id)">@BitRichTextEditorIcons.Image<span>@ActiveStrings.AddImage</span></button>
+                            }
+                            @if (string.IsNullOrEmpty(caption) is false)
+                            {
+                                <figcaption>@caption</figcaption>
+                            }
+                        </figure>
+                    }
+                }
+                else
+                {
+                    <div class="bit-bke-row">
+                        @if (style == "task")
+                        {
+                            @* Inert while blocks are selected, as an atom's view is. *@
+                            <input type="checkbox"
+                                   inert="@selecting"
+                                   class="bit-bke-mrk bit-bke-chk @Classes?.Marker"
+                                   style="@Styles?.Marker"
+                                   checked="@done"
+                                   disabled="@locked"
+                                   aria-disabled="@(locked ? "true" : null)"
+                                   aria-label="@ActiveStrings.TaskDone"
+                                   @onchange="e => ToggleCheckedAsync(block.Id, e.Value is true)" />
+                        }
+                        else if (style is not null)
+                        {
+                            <span class="bit-bke-mrk @Classes?.Marker" style="@Styles?.Marker" aria-hidden="true">@(style == "ordered" ? ordinal.ToString(CultureInfo.InvariantCulture) + "." : null)</span>
+                        }
+
+                        @* The script owns the host's content from the first render on: Blazor renders only what the block
+                           held then, never anything after it, and the script writes the text again whenever data-bke-rev
+                           moves. While blocks are selected it is no textbox: nothing is typed into it then, and the item of the
+                           tree around it names the block. *@
+                        <div class="bit-bke-txt @HostClass(block) @Classes?.Text"
+                             style="@Styles?.Text"
+                             role="@(selecting ? null : "textbox")"
+                             aria-multiline="@(selecting ? null : "true")"
+                             aria-label="@(selecting ? null : HostLabel(block))"
+                             aria-readonly="@(ReadOnly ? "true" : null)"
+                             aria-disabled="@(Disabled ? "true" : null)"
+                             contenteditable="@(locked || selecting ? "false" : "true")"
+                             data-bit-esc="@HostEscapeClaim"
+                             spellcheck="@(kind == BitBlockKind.Code ? "false" : null)"
+                             translate="@(kind == BitBlockKind.Code ? "no" : null)"
+                             data-placeholder="@PlaceholderOf(block)"
+                             data-bke-host="@block.Id"
+                             data-bke-kind="@(kind == BitBlockKind.Code ? "code" : "text")"
+                             data-bke-rev="@Rev(block.Id)"
+                             data-bke-text="@HostText(block, kind)">@Seed(block, kind)</div>
+                    </div>
+                }
+
+                @if (block.Children.Count > 0)
+                {
+                    <div class="bit-bke-chd @Classes?.Children"
+                         style="@Styles?.Children"
+                         role="@(selecting ? "group" : null)"
+                         data-bit-srt-list="@SortListId(block.Id)"
+                         data-bke-parent="@block.Id">
+                        @RenderBlocks(block.Children)
+                    </div>
+                }
+            </div>
+        }
+    };
+}

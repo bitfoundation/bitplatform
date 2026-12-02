@@ -23,6 +23,10 @@
        rather than one per thumb, since what it says is about the slider and not about either end of it - joined
        with whatever the caller has already pointed the inputs at. *@
     var describedBy = GetDescribedBy();
+
+    @* Every thumb is invalid when the value is: the cascading EditContext rejecting it, or the app (Invalid, an error
+       message). A ranged slider has one value for the pair, so both ends say so. *@
+    var ariaInvalid = IsInvalid ? "true" : null;
     var showThumbLabel = ThumbLabel is not null and not BitSliderThumbLabel.Off;
     var valueText = GetDisplayValue(value);
     var lowerText = GetDisplayValue(lower);
@@ -69,17 +73,15 @@
     var upperAriaMin = interactive ? upperInputMin : min;
     var upperAriaMax = interactive ? upperInputMax : max;
 
-    @* The value each input is rendered with. It is the value the component holds, except for the single pass
-       ResyncInputAsync spends on the one the browser is holding - see there for why that pass exists. *@
-    var valueAttr = _rawValue.HasValue ? ToInvariant(_rawValue.Value) : CurrentValueAsString;
-    var lowerValueAttr = ToInvariant(_rawA ?? _thumbA);
-    var upperValueAttr = ToInvariant(_rawB ?? _thumbB);
+    @* The value each input is rendered with (see GetValueAttributes), bound so that the render of an older step
+       writes nothing over a newer one the input has taken since, and held at what the input's last event carried
+       while a pointer presses it (see _press). *@
+    var (valueAttr, lowerValueAttr, upperValueAttr, trackValueAttr) = GetRenderedValueAttributes();
 
     @* The draggable band, and the room it has left to travel: its value is the lower end of the range, and
        the highest lower end there is room for is the one that puts the upper end at the end of the scale. *@
     var canDragTrack = _CanDragTrack;
     var trackInputMax = _TrackInputMax;
-    var trackValueAttr = ToInvariant(_rawBar ?? lower);
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
@@ -114,12 +116,12 @@
 
            Every value label is kept out of the accessibility tree: the thumb beside it already announces the
            same value, and the pair read one after the other is the number said twice. *@
-        @if (ShowValue && IsRanged)
+        @if (ShowValue && Ranged)
         {
             <span aria-hidden="true"
-                  style="@GetValueLabelStyle(IsVertical ? Styles?.UpperValueLabel : Styles?.LowerValueLabel)"
-                  class="bit-sld-vlb @(IsVertical ? Classes?.UpperValueLabel : Classes?.LowerValueLabel)">
-                @(IsVertical ? upperText : lowerText)
+                  style="@GetValueLabelStyle(Vertical ? Styles?.UpperValueLabel : Styles?.LowerValueLabel)"
+                  class="bit-sld-vlb @(Vertical ? Classes?.UpperValueLabel : Classes?.LowerValueLabel)">
+                @(Vertical ? upperText : lowerText)
             </span>
         }
 
@@ -138,7 +140,7 @@
                     {
                         @* A slider that only points at a value draws no fill at all, leaving the bare rail. *@
                     }
-                    else if (Inverted && IsRanged)
+                    else if (Inverted && Ranged)
                     {
                         @* An inverted range highlights what lies outside the two thumbs rather than between
                            them, which takes two segments instead of one. *@
@@ -158,7 +160,7 @@
                         </span>
                     }
 
-                    @if (IsRanged is false && NoFill is false && (IsOriginFromZero || Origin.HasValue))
+                    @if (Ranged is false && NoFill is false && (OriginFromZero || Origin.HasValue))
                     {
                         @* The origin tick marks where the fill grows out of, which is only the middle of the
                            track when the scale happens to be symmetric around it. *@
@@ -168,7 +170,7 @@
                         </span>
                     }
 
-                    @if (IsRanged)
+                    @if (Ranged)
                     {
                         <span style="@GetPointStyle(fillStart);@Styles?.Thumb;@Styles?.LowerThumb"
                               class="bit-sld-thb bit-sld-thb-lwr @Classes?.Thumb @Classes?.LowerThumb">
@@ -228,14 +230,18 @@
                    good at - the drag, the whole keyboard, the touch target, the role and the announced value -
                    while the thumb that is actually seen is drawn above from the value the component holds.
                    That is what stops the two from ever disagreeing when a constraint refuses a move. *@
-                @if (IsRanged)
+                @if (Ranged)
                 {
                     <input @ref="_lowerInputRef"
                            @attributes="InputHtmlAttributes"
-                           @oninput="@(e => HandleOnRangeInput(e, true))"
+                           @bind:get="lowerValueAttr"
+                           @bind:set="@(v => HandleOnRangeInput(v, true))"
+                           @bind:event="oninput"
                            @onchange="@(e => HandleOnRangeChange(e, true))"
-                           @onkeydown="_onKeyDown"
-                           @onpointerdown="_onPointerDown"
+                           @onkeydown="_lowerHandlers.KeyDown"
+                           @onpointerdown="_lowerHandlers.PointerDown"
+                           @onpointerup="_lowerHandlers.PointerEnd"
+                           @onpointercancel="_lowerHandlers.PointerEnd"
                            @onfocusin="HandleOnFocusIn"
                            @onfocusout="HandleOnFocusOut"
                            id="@inputId"
@@ -251,23 +257,26 @@
                            aria-labelledby="@GetThumbAriaLabelledBy(lowerThumbAriaLabel)"
                            aria-required="@(Required ? "true" : null)"
                            aria-readonly="@(ReadOnly ? "true" : null)"
-                           aria-invalid="@(ValueInvalid is true ? "true" : null)"
+                           aria-invalid="@ariaInvalid"
                            aria-describedby="@describedBy"
-                           aria-orientation="@(IsVertical ? "vertical" : null)"
+                           aria-orientation="@(Vertical ? "vertical" : null)"
                            aria-valuemin="@ToInvariant(lowerAriaMin)"
                            aria-valuemax="@ToInvariant(lowerAriaMax)"
                            aria-valuenow="@ToInvariant(_thumbA)"
                            aria-valuetext="@GetAriaValueText(_thumbA)"
                            min="@ToInvariant(lowerInputMin)"
                            max="@ToInvariant(lowerInputMax)"
-                           step="@ToInvariant(step)"
-                           value="@lowerValueAttr" />
+                           step="@ToInvariant(step)" />
 
                     <input @ref="_upperInputRef"
-                           @oninput="@(e => HandleOnRangeInput(e, false))"
+                           @bind:get="upperValueAttr"
+                           @bind:set="@(v => HandleOnRangeInput(v, false))"
+                           @bind:event="oninput"
                            @onchange="@(e => HandleOnRangeChange(e, false))"
-                           @onkeydown="_onKeyDown"
-                           @onpointerdown="_onPointerDown"
+                           @onkeydown="_upperHandlers.KeyDown"
+                           @onpointerdown="_upperHandlers.PointerDown"
+                           @onpointerup="_upperHandlers.PointerEnd"
+                           @onpointercancel="_upperHandlers.PointerEnd"
                            @onfocusin="HandleOnFocusIn"
                            @onfocusout="HandleOnFocusOut"
                            name="@upperInputName"
@@ -281,17 +290,16 @@
                            aria-labelledby="@GetThumbAriaLabelledBy(upperThumbAriaLabel)"
                            aria-required="@(Required ? "true" : null)"
                            aria-readonly="@(ReadOnly ? "true" : null)"
-                           aria-invalid="@(ValueInvalid is true ? "true" : null)"
+                           aria-invalid="@ariaInvalid"
                            aria-describedby="@describedBy"
-                           aria-orientation="@(IsVertical ? "vertical" : null)"
+                           aria-orientation="@(Vertical ? "vertical" : null)"
                            aria-valuemin="@ToInvariant(upperAriaMin)"
                            aria-valuemax="@ToInvariant(upperAriaMax)"
                            aria-valuenow="@ToInvariant(_thumbB)"
                            aria-valuetext="@GetAriaValueText(_thumbB)"
                            min="@ToInvariant(upperInputMin)"
                            max="@ToInvariant(upperInputMax)"
-                           step="@ToInvariant(step)"
-                           value="@upperValueAttr" />
+                           step="@ToInvariant(step)" />
 
                     @if (canDragTrack)
                     {
@@ -309,7 +317,9 @@
                            as the gesture ends, however it ends - left on an element outside the accessibility
                            tree it would go on moving the whole range on every arrow key with nothing to
                            announce it. *@
-                        <input @oninput="HandleOnTrackInput"
+                        <input @bind:get="trackValueAttr"
+                               @bind:set="HandleOnTrackInput"
+                               @bind:event="oninput"
                                @onchange="HandleOnTrackChange"
                                @onpointerdown="_onTrackPointerDown"
                                @onpointerup="_onTrackPointerEnd"
@@ -321,18 +331,21 @@
                                class="bit-sld-inp bit-sld-inp-bar @Classes?.TrackInput"
                                min="@ToInvariant(min)"
                                max="@ToInvariant(trackInputMax)"
-                               step="@ToInvariant(step)"
-                               value="@trackValueAttr" />
+                               step="@ToInvariant(step)" />
                     }
                 }
                 else
                 {
                     <input @ref="_lowerInputRef"
                            @attributes="InputHtmlAttributes"
-                           @oninput="HandleOnInput"
+                           @bind:get="valueAttr"
+                           @bind:set="HandleOnInput"
+                           @bind:event="oninput"
                            @onchange="HandleOnChange"
-                           @onkeydown="_onKeyDown"
-                           @onpointerdown="_onPointerDown"
+                           @onkeydown="_valueHandlers.KeyDown"
+                           @onpointerdown="_valueHandlers.PointerDown"
+                           @onpointerup="_valueHandlers.PointerEnd"
+                           @onpointercancel="_valueHandlers.PointerEnd"
                            @onfocusin="HandleOnFocusIn"
                            @onfocusout="HandleOnFocusOut"
                            id="@inputId"
@@ -348,17 +361,16 @@
                            aria-labelledby="@GetThumbAriaLabelledBy(null)"
                            aria-required="@(Required ? "true" : null)"
                            aria-readonly="@(ReadOnly ? "true" : null)"
-                           aria-invalid="@(ValueInvalid is true ? "true" : null)"
+                           aria-invalid="@ariaInvalid"
                            aria-describedby="@describedBy"
-                           aria-orientation="@(IsVertical ? "vertical" : null)"
+                           aria-orientation="@(Vertical ? "vertical" : null)"
                            aria-valuemin="@ToInvariant(min)"
                            aria-valuemax="@ToInvariant(max)"
                            aria-valuenow="@ToInvariant(value)"
                            aria-valuetext="@GetAriaValueText(value)"
                            min="@ToInvariant(valueInputMin)"
                            max="@ToInvariant(valueInputMax)"
-                           step="@ToInvariant(step)"
-                           value="@valueAttr" />
+                           step="@ToInvariant(step)" />
                 }
             </div>
 
@@ -392,12 +404,12 @@
            label sits next to either way. *@
         @if (ShowValue)
         {
-            @if (IsRanged)
+            @if (Ranged)
             {
                 <span aria-hidden="true"
-                      style="@GetValueLabelStyle(IsVertical ? Styles?.LowerValueLabel : Styles?.UpperValueLabel)"
-                      class="bit-sld-vlb @(IsVertical ? Classes?.LowerValueLabel : Classes?.UpperValueLabel)">
-                    @(IsVertical ? lowerText : upperText)
+                      style="@GetValueLabelStyle(Vertical ? Styles?.LowerValueLabel : Styles?.UpperValueLabel)"
+                      class="bit-sld-vlb @(Vertical ? Classes?.LowerValueLabel : Classes?.UpperValueLabel)">
+                    @(Vertical ? lowerText : upperText)
                 </span>
             }
             else
@@ -407,11 +419,49 @@
         }
     </div>
 
+    @* The error line sits right under the slider - under its mark labels too - the way it sits right under the
+       control of every other input. It is one line for the whole slider, since a range has one value for the pair.
+       It carries no live role of its own - the region at the end of the component is what announces the app's
+       message, so it is never read out twice. The messages of the EditContext (ShowValidationMessage) take the
+       same line while the app has none of its own. *@
+    @if (HasErrorLine)
+    {
+        <div id="@ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-sld-erm @Classes?.ErrorMessageContainer">
+            @if (ErrorMessageTemplate is not null)
+            {
+                @ErrorMessageTemplate
+            }
+            else
+            {
+                <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(HasErrorMessage ? ErrorMessage : ShownValidationMessage)</span>
+            }
+        </div>
+    }
+
+    @if (HasErrorAriaLabel)
+    {
+        @* The text a template (or the forced state) is described by, which the template itself may not have at all.
+           It is visually hidden: the template is what is seen, this is what is read. *@
+        <span id="@ErrorLabelId" class="bit-sld-dsc">@ErrorMessageAriaLabel</span>
+    }
+
     @if (AriaDescription.HasValue())
     {
         @* aria-describedby takes an id reference, so the text has to live in an element of its own. It is
            removed from the page visually and left in the accessibility tree, and sits outside the label so it
            never leaks into the accessible name of either thumb. *@
         <span id="@DescriptionId" class="bit-sld-dsc">@AriaDescription</span>
+    }
+
+    @* A status rather than an alert: a rejected value must not steal the focus or interrupt what is being read,
+       only be announced once the reader is done with the current sentence. Once a slider is wired for an error
+       message it is rendered whether or not it has anything to say, because a live region that arrives with its
+       text already in it is the one thing screen readers are known to miss.
+       Only a new message is announced, not the same one again after another move: a drag or an arrow key moves the
+       value at every step, and a reason that holds for each of them would be read out at each of them. The thumbs
+       carry aria-invalid, so every step still says the value is rejected. *@
+    @if (_hasLiveRegion)
+    {
+        <span role="status" aria-live="polite" aria-atomic="true" class="bit-sld-dsc">@LiveText</span>
     }
 </div>

@@ -92,6 +92,30 @@ public class DiagnosticsRulesTests
         }
     }
 
+    [TestMethod]
+    public void Calls_from_dotnet_at_frame_rate_are_excessive_interop_not_an_animation_loop()
+    {
+        // A .NET timer drawing every 16 ms has the rhythm of a requestAnimationFrame loop, and none of its remedies:
+        // there is no animation frame to cancel and no DotNetObjectReference to dispose.
+        var (session, scope) = TestHelpers.CreateSession(o => o.Diagnostics.ExcessiveJsInteropCount = 50);
+        using (scope)
+        {
+            var now = System.Diagnostics.Stopwatch.GetTimestamp();
+            var freq = System.Diagnostics.Stopwatch.Frequency;
+            for (var i = 0; i < 60; i++)
+            {
+                session.Timeline.Record(Interop("→ JS canvas.draw", now - 3 * freq + i * freq / 60));
+            }
+
+            session.Diagnostics.Evaluate(force: true);
+            var finding = Assert.ContainsSingle(f => f.Diagnostic.RuleId == "jsinterop.excessive", session.Diagnostics.Findings).Diagnostic;
+            Assert.AreEqual("→ JS canvas.draw called 60 times in 1 s", finding.Title);
+            Assert.AreEqual(BevToolsDiagnosticSeverity.Warning, finding.Severity);
+            StringAssert.Contains(finding.Suggestion, "the .NET code that makes the calls");
+            Assert.IsFalse(finding.Suggestion!.Contains("cancelAnimationFrame", StringComparison.Ordinal), finding.Suggestion);
+        }
+    }
+
     private static BevToolsEvent Interop(string title, long? at = null) =>
         new() { Kind = BevToolsEventKind.JsInterop, Category = "js", Title = title, DurationMs = 1, StartTicks = at ?? System.Diagnostics.Stopwatch.GetTimestamp() };
 
@@ -215,7 +239,7 @@ public class DiagnosticsRulesTests
             var firstRow = finding.TimelineEventId;
             session.Diagnostics.Dismiss(finding.Diagnostic.EffectiveFingerprint);
 
-            rule.Severity = BevDiagnosticSeverity.Warning;
+            rule.Severity = BevToolsDiagnosticSeverity.Warning;
             session.Diagnostics.Evaluate(force: true);
 
             Assert.IsFalse(finding.Dismissed);
@@ -227,17 +251,17 @@ public class DiagnosticsRulesTests
             Assert.IsTrue(escalation.TryGetData("escalatedFrom", out var from) && (string?)from == "Info");
 
             // Flapping between two severities reports nothing new: only a new high is news.
-            rule.Severity = BevDiagnosticSeverity.Info;
+            rule.Severity = BevToolsDiagnosticSeverity.Info;
             session.Diagnostics.Evaluate(force: true);
-            rule.Severity = BevDiagnosticSeverity.Warning;
+            rule.Severity = BevToolsDiagnosticSeverity.Warning;
             session.Diagnostics.Evaluate(force: true);
             Assert.AreEqual(2, session.Timeline.Snapshot().Count(e => e.Category == "diagnostic:" + rule.Id));
         }
     }
 
-    private sealed class AdjustableRule : IBevDiagnosticRule
+    private sealed class AdjustableRule : IBevToolsDiagnosticRule
     {
-        public BevDiagnosticSeverity Severity { get; set; } = BevDiagnosticSeverity.Info;
+        public BevToolsDiagnosticSeverity Severity { get; set; } = BevToolsDiagnosticSeverity.Info;
 
         public string Id => "test.adjustable";
 
@@ -245,13 +269,13 @@ public class DiagnosticsRulesTests
 
         public string Description => "";
 
-        public IEnumerable<BevDiagnostic> Evaluate(IBevDiagnosticContext context)
+        public IEnumerable<BevToolsDiagnostic> Evaluate(IBevToolsDiagnosticContext context)
         {
-            yield return new BevDiagnostic(Id, Severity, "adjustable finding", "evidence", Fingerprint: Id);
+            yield return new BevToolsDiagnostic(Id, Severity, "adjustable finding", "evidence", Fingerprint: Id);
         }
     }
 
-    private sealed class RuleExtension(IBevDiagnosticRule rule) : IBevToolsExtension
+    private sealed class RuleExtension(IBevToolsDiagnosticRule rule) : IBevToolsExtension
     {
         public string Name => "test";
 
@@ -324,7 +348,7 @@ public class DiagnosticsRulesTests
             var start = DateTimeOffset.UtcNow.AddSeconds(-2);
             foreach (var (query, offsetMs, durationMs) in new[] { ("s", 0, 400), ("sh", 150, 400), ("sho", 300, 400), ("shoe", 450, 50) })
             {
-                session.Http.Add(new BevHttpRecord
+                session.Http.Add(new BevToolsHttpRecord
                 {
                     Id = session.Http.NextId(),
                     StartedAt = start.AddMilliseconds(offsetMs),
@@ -339,7 +363,7 @@ public class DiagnosticsRulesTests
             // A steady poll of one URL is the duplicate rule's business, not a burst.
             for (var i = 0; i < 5; i++)
             {
-                session.Http.Add(new BevHttpRecord { Id = session.Http.NextId(), StartedAt = start.AddMilliseconds(i * 100), Method = "GET", Url = "/api/status", StatusCode = 200, DurationMs = 5 });
+                session.Http.Add(new BevToolsHttpRecord { Id = session.Http.NextId(), StartedAt = start.AddMilliseconds(i * 100), Method = "GET", Url = "/api/status", StatusCode = 200, DurationMs = 5 });
             }
 
             session.Diagnostics.Evaluate(force: true);
@@ -348,13 +372,13 @@ public class DiagnosticsRulesTests
             StringAssert.StartsWith(burst.Title, "GET /api/products?q: 4 requests");
             StringAssert.Contains(burst.Evidence, "oninput → FilterBar.OnQuery");
             StringAssert.Contains(burst.Evidence, "3 started while the previous one was still running");
-            Assert.AreEqual(BevDiagnosticSeverity.Warning, burst.Severity);
+            Assert.AreEqual(BevToolsDiagnosticSeverity.Warning, burst.Severity);
             StringAssert.Contains(burst.Suggestion, "cancel the superseded request");
         }
     }
 
     /// <summary>One finding that is reported on every evaluation, and one per occurrence that is reported once.</summary>
-    private sealed class PerOccurrenceRule : IBevDiagnosticRule
+    private sealed class PerOccurrenceRule : IBevToolsDiagnosticRule
     {
         public int Occurrence;
 
@@ -364,14 +388,14 @@ public class DiagnosticsRulesTests
 
         public string Description => "";
 
-        public IEnumerable<BevDiagnostic> Evaluate(IBevDiagnosticContext context)
+        public IEnumerable<BevToolsDiagnostic> Evaluate(IBevToolsDiagnosticContext context)
         {
-            yield return new BevDiagnostic(Id, BevDiagnosticSeverity.Info, "steady", "", Fingerprint: Id + ":steady");
-            yield return new BevDiagnostic(Id, BevDiagnosticSeverity.Info, "occurrence " + Occurrence, "", Fingerprint: Id + ":" + Occurrence);
+            yield return new BevToolsDiagnostic(Id, BevToolsDiagnosticSeverity.Info, "steady", "", Fingerprint: Id + ":steady");
+            yield return new BevToolsDiagnostic(Id, BevToolsDiagnosticSeverity.Info, "occurrence " + Occurrence, "", Fingerprint: Id + ":" + Occurrence);
         }
     }
 
-    private sealed class CountingRule : IBevDiagnosticRule
+    private sealed class CountingRule : IBevToolsDiagnosticRule
     {
         public int Evaluations;
 
@@ -381,10 +405,10 @@ public class DiagnosticsRulesTests
 
         public string Description => "";
 
-        public IEnumerable<BevDiagnostic> Evaluate(IBevDiagnosticContext context)
+        public IEnumerable<BevToolsDiagnostic> Evaluate(IBevToolsDiagnosticContext context)
         {
             Evaluations++;
-            yield return new BevDiagnostic(Id, BevDiagnosticSeverity.Info, "custom finding", context.Events.Count + " events");
+            yield return new BevToolsDiagnostic(Id, BevToolsDiagnosticSeverity.Info, "custom finding", context.Events.Count + " events");
         }
     }
 }

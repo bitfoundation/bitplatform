@@ -18,6 +18,7 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// activation contracts, runtime re-renders, unmounting and reduced motion.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitCalendarE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/calendar";
@@ -105,7 +106,10 @@ public class BitCalendarE2ETests : E2ETestBase
     {
         await OpenAsync(Url);
 
-        await Expect(Page.Locator("#cal-basic .bit-cal-grd").First).ToHaveAttributeAsync("aria-label", "March 2024");
+        // The days grid is named by the month title it heads.
+        var gridLabelledBy = await Page.Locator("#cal-basic .bit-cal-grd").First.GetAttributeAsync("aria-labelledby");
+        Assert.IsFalse(string.IsNullOrEmpty(gridLabelledBy), "The days grid is labelled by its title.");
+        await Expect(Page.Locator($"[id='{gridLabelledBy}']")).ToContainTextAsync("March 2024");
         var headers = Page.Locator("#cal-basic .bit-cal-dgh [role=columnheader]");
         await Expect(headers).ToHaveCountAsync(7);
         await Expect(headers.Nth(0)).ToHaveAttributeAsync("aria-label", "Sunday");
@@ -405,7 +409,10 @@ public class BitCalendarE2ETests : E2ETestBase
         await Expect(PickerToggle("cal-pickers")).ToHaveTextAsync("2024");
         await Expect(PickerToggle("cal-pickers")).ToHaveAttributeAsync("aria-label", "2024, change year");
         await Expect(Month("cal-pickers", 6)).ToHaveTextAsync("Jun");
-        await Expect(Month("cal-pickers", 6)).ToHaveAttributeAsync("aria-label", "June");
+        // a month is named by the abbreviation it shows (Label in Name) and described by its full name
+        await Expect(Month("cal-pickers", 6)).ToHaveAccessibleNameAsync("Jun");
+        await Expect(Month("cal-pickers", 6)).ToHaveAttributeAsync("title", "June");
+        await Expect(Month("cal-pickers", 6)).ToHaveAccessibleDescriptionAsync("June");
         await Expect(Month("cal-pickers", 3)).ToHaveAttributeAsync("aria-current", "date");
 
         await Month("cal-pickers", 6).ClickAsync();
@@ -671,6 +678,24 @@ public class BitCalendarE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task TimePicker_ClickOnAPageSlowToRender_StepsOnce()
+    {
+        await OpenAsync(Url);
+
+        await Page.ClickAsync("#slow-page-on");
+
+        // The render of the step outlasts the press-and-hold delay, so on WebAssembly a delay counted from the press
+        // has run out before the release of the click is handled - and Firefox runs it first, stepping again.
+        await TimeButton("cal-slow-page", 0).ClickAsync();
+
+        await Expect(Span("slow-page-value")).ToHaveTextAsync("2024-03-20 11:00 +00:00");
+        // The page settles only once it has gone past the delay without rendering again, so a spin that had started
+        // would have moved the hour (and kept the page from settling) by then.
+        await Expect(Span("slow-page-settled")).ToHaveTextAsync("settled", new() { Timeout = 30_000 });
+        await Expect(Span("slow-page-value")).ToHaveTextAsync("2024-03-20 11:00 +00:00");
+    }
+
+    [TestMethod]
     public async Task Events_MarkTheDayAndOpenADialogListingThem()
     {
         await OpenAsync(Url);
@@ -814,7 +839,7 @@ public class BitCalendarE2ETests : E2ETestBase
         await Expect(Day(id, "2024-03-15")).ToHaveTextAsync("25");
         await Expect(Day(id, "2024-03-15")).ToHaveAttributeAsync("aria-current", "date");
         await Expect(PickerToggle(id)).ToHaveTextAsync("1402");
-        await Expect(Month(id, 1)).ToHaveAttributeAsync("aria-label", IsWasm ? "Farvardin" : "فروردین");
+        await Expect(Month(id, 1)).ToHaveAttributeAsync("title", IsWasm ? "Farvardin" : "فروردین");
         await Expect(GoToToday(id)).ToHaveAttributeAsync("title", "برو به امروز");
 
         // Saturday, the first day of the Persian week, is laid out on the right.
@@ -855,7 +880,8 @@ public class BitCalendarE2ETests : E2ETestBase
         await OpenAsync(Url);
 
         var grid = Page.Locator("#cal-validation .bit-cal-grd").First;
-        await Expect(grid).ToHaveAttributeAsync("aria-required", "true");
+        await Expect(grid).Not.ToHaveAttributeAsync("aria-required", "true");
+        await Expect(grid).ToHaveAccessibleDescriptionAsync("Required");
 
         await Page.Locator("#btn-submit").ClickAsync();
 

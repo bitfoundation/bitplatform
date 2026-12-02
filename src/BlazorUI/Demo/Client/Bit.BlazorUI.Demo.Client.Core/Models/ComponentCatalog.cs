@@ -48,11 +48,20 @@ public static class ComponentCatalog
 
         // Position rather than the item itself, because the pager needs the neighbours too. Last
         // one wins is fine: no two nav entries share a Url, and a hypothetical duplicate would only
-        // ever be the same page.
+        // ever be the same page. A page's other routes (/components/date-picker) point at it too, so
+        // its topic links and canonical address are built from its Url whichever route it was reached
+        // through; a primary Url is never overwritten by another item's alias.
         _indexByUrl = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < Items.Count; i++)
         {
             _indexByUrl[Items[i].Url] = i;
+        }
+        for (var i = 0; i < Items.Count; i++)
+        {
+            foreach (var url in Items[i].AdditionalUrls)
+            {
+                _indexByUrl.TryAdd(url, i);
+            }
         }
     }
 
@@ -113,7 +122,17 @@ public static class ComponentCatalog
     {
         if (string.IsNullOrWhiteSpace(url)) return null;
 
-        return _indexByUrl.TryGetValue(Normalize(url), out var index) ? index : null;
+        var path = Normalize(url);
+
+        if (_indexByUrl.TryGetValue(path, out var index)) return index;
+
+        // A topic of a page split into topics (/components/commandpalette/search) is that component's page too.
+        // One segment up and no further, and only below /components/: /components/ai/chat is a page of its own.
+        if (path.StartsWith("/components/", StringComparison.OrdinalIgnoreCase) is false) return null;
+
+        var lastSlash = path.LastIndexOf('/');
+
+        return lastSlash > "/components".Length && _indexByUrl.TryGetValue(path[..lastSlash], out index) ? index : null;
     }
 
 
@@ -151,6 +170,7 @@ public static class ComponentCatalog
             {
                 Name = itemName,
                 Url = navItem.Url!,
+                AdditionalUrls = navItem.AdditionalUrls?.ToArray() ?? [],
                 Category = name,
                 Aliases = navItem.Description,
                 Keywords = navItem.Data?.ToString(),
@@ -158,7 +178,7 @@ public static class ComponentCatalog
                 IconName = _icons.GetValueOrDefault(itemName, categoryIcon),
                 Package = package,
                 // Built once here rather than on every keystroke of the gallery's search box: the
-                // catalog is ~110 items and the box filters on every character.
+                // catalog is ~150 items and the box filters on every character.
                 SearchText = $"{itemName} {name} {navItem.Description} {navItem.Data} {summary}".ToLowerInvariant()
             });
         }
@@ -204,12 +224,14 @@ public static class ComponentCatalog
     /// <summary>
     /// Which project a category's components are compiled into. Derived from the category rather
     /// than listed per component, because the split is exactly the nav's own grouping: the Extras
-    /// group and the two theming switchers are the Extras package, the Legacy group is the Legacy
-    /// package, and everything else is the one assembly the core stylesheet styles.
+    /// group and the two theming switchers are the Extras package, the AI group is the AI package,
+    /// the Legacy group is the Legacy package, and everything else is the one assembly the core
+    /// stylesheet styles.
     /// </summary>
     private static string PackageOf(string category) => category switch
     {
         "Extras" or "Theming" => "Bit.BlazorUI.Extras",
+        "AI" => "Bit.BlazorUI.AI",
         "Legacy" => "Bit.BlazorUI.Legacy",
         _ => "Bit.BlazorUI"
     };
@@ -228,6 +250,7 @@ public static class ComponentCatalog
         ["Surfaces"] = (BitIconName.Tiles, "Containers that hold content: cards, dialogs, panels, popovers."),
         ["Utilities"] = (BitIconName.Toolbox, "Small building blocks the other components are made of."),
         ["Extras"] = (BitIconName.Puzzle, "Larger components that ship in the separate Extras package."),
+        ["AI"] = (BitIconName.Robot, "Chat, streaming, tools, agents and generative UI for AI apps, in the AI package."),
         ["Legacy"] = (BitIconName.History, "Previous implementations, kept unchanged for backward compatibility."),
         ["Theming"] = (BitIconName.Color, "Ready-made chrome for switching design system, scheme, and accent."),
     };
@@ -247,6 +270,7 @@ public static class ComponentCatalog
         ["Button"] = BitIconName.ButtonControl,
         ["ButtonGroup"] = BitIconName.Group,
         ["MenuButton"] = BitIconName.ContextMenu,
+        ["ScrollToTop"] = BitIconName.Up,
         ["ToggleButton"] = BitIconName.PowerButton,
 
         // Inputs
@@ -256,6 +280,7 @@ public static class ComponentCatalog
         ["Dropdown"] = BitIconName.Combobox,
         ["FileInput"] = BitIconName.OpenFile,
         ["FileUpload"] = BitIconName.Upload,
+        ["ListBox"] = BitIconName.BulletedList,
         ["NumberField"] = BitIconName.NumberField,
         ["OtpInput"] = BitIconName.PasswordField,
         ["Rating"] = BitIconName.FavoriteStar,
@@ -273,6 +298,7 @@ public static class ComponentCatalog
         ["TimePicker"] = BitIconName.Timer,
 
         // Layouts
+        ["Container"] = BitIconName.SingleColumn,
         ["Footer"] = BitIconName.Footer,
         ["Grid"] = BitIconName.GridViewMedium,
         ["Header"] = BitIconName.Header,
@@ -293,9 +319,11 @@ public static class ComponentCatalog
         ["NavBar"] = BitIconName.SecondaryNav,
         ["Pagination"] = BitIconName.Page,
         ["Pivot"] = BitIconName.BrowserTab,
+        ["Stepper"] = BitIconName.NumberedList,
 
         // Notifications
         ["Badge"] = BitIconName.Badge,
+        ["EmptyState"] = BitIconName.Inbox,
         ["Message"] = BitIconName.Message,
         ["Persona"] = BitIconName.Contact,
         ["SnackBar"] = BitIconName.Feedback,
@@ -314,6 +342,7 @@ public static class ComponentCatalog
         ["Dialog"] = BitIconName.Questionnaire,
         ["Modal"] = BitIconName.FullScreen,
         ["ModalService"] = BitIconName.Code,
+        ["PanelService"] = BitIconName.Code,
         ["Panel"] = BitIconName.SidePanel,
         ["ScrollablePane"] = BitIconName.ScrollUpDown,
         ["Splitter"] = BitIconName.Split,
@@ -321,11 +350,15 @@ public static class ComponentCatalog
 
         // Utilities
         ["CascadingValueProvider"] = BitIconName.Share,
+        ["CodeBlock"] = BitIconName.FileCode,
         ["Element"] = BitIconName.WebComponents,
+        ["Embed"] = BitIconName.Embed,
+        ["FocusOnInvalidSubmit"] = BitIconName.Focus,
         ["Icon"] = BitIconName.AppIconDefault,
         ["Image"] = BitIconName.FileImage,
         ["Label"] = BitIconName.Label,
         ["Link"] = BitIconName.Link,
+        ["LongPress"] = BitIconName.TouchPointer,
         ["MediaQuery"] = BitIconName.Devices3,
         ["Overlay"] = BitIconName.HalfAlpha,
         ["Params"] = BitIconName.Settings,
@@ -338,24 +371,80 @@ public static class ComponentCatalog
         // Extras
         ["AccordionList"] = BitIconName.CollapseAll,
         ["AppShell"] = BitIconName.Devices4,
+        ["AvatarGroup"] = BitIconName.People,
+        ["BlockEditor"] = BitIconName.BulletedTreeList,
         ["Chart"] = BitIconName.BarChartVertical,
+        ["CommandPalette"] = BitIconName.CommandPrompt,
+        ["ContextMenu"] = BitIconName.ContextMenu,
+        ["CopyButton"] = BitIconName.Copy,
         ["CountryPicker"] = BitIconName.Globe,
         ["DataGrid"] = BitIconName.Table,
         ["ErrorBoundary"] = BitIconName.ErrorBadge,
         ["Flag"] = BitIconName.Flag,
         ["FullCalendar"] = BitIconName.CalendarAgenda,
+        ["ImageViewer"] = BitIconName.ZoomIn,
         ["InfiniteScrolling"] = BitIconName.DoubleChevronDown,
         ["Map"] = BitIconName.MapPin,
         ["MarkdownEditor"] = BitIconName.MarkDownLanguage,
         ["MarkdownViewer"] = BitIconName.Preview,
         ["MessageBox"] = BitIconName.MessageFill,
         ["NavPanel"] = BitIconName.DockLeft,
+        ["NotificationCenter"] = BitIconName.Ringer,
         ["PdfViewer"] = BitIconName.PDF,
         ["PhoneInput"] = BitIconName.Phone,
+        ["PopConfirm"] = BitIconName.StatusCircleQuestionMark,
+        ["ResourceTimeline"] = BitIconName.TimelineMatrixView,
         ["RichTextEditor"] = BitIconName.EditNote,
+        ["Sortable"] = BitIconName.Sort,
+        ["TextRotator"] = BitIconName.Sync,
         ["TextShimmer"] = BitIconName.ChatBot,
         ["TimeZonePicker"] = BitIconName.WorldClock,
         ["Virtualize"] = BitIconName.RowsGroup,
+        ["VirtualKeyboard"] = BitIconName.KeyboardClassic,
+
+        // AI
+        ["AiAgentRunView"] = BitIconName.FlowChart,
+        ["AiAgentStatusBadge"] = BitIconName.StatusCircleCheckmark,
+        ["AiAgentStepView"] = BitIconName.TaskList,
+        ["AiArtifactPartView"] = BitIconName.TextDocument,
+        ["AiArtifactView"] = BitIconName.Document,
+        ["AiAttachmentChip"] = BitIconName.Attach,
+        ["AiChat"] = BitIconName.Chat,
+        ["AiChatMessage"] = BitIconName.CommentActive,
+        ["AiCitationMarker"] = BitIconName.NumberSymbol,
+        ["AiCodeBlockView"] = BitIconName.FileCode,
+        ["AiCollapsible"] = BitIconName.ChevronFold10,
+        ["AiContextMeter"] = BitIconName.SpeedHigh,
+        ["AiConversationList"] = BitIconName.ViewList,
+        ["AiCopyButton"] = BitIconName.Copy,
+        ["AiDataTable"] = BitIconName.TableComputed,
+        ["AiEmptyState"] = BitIconName.Starburst,
+        ["AiErrorView"] = BitIconName.Error,
+        ["AiForm"] = BitIconName.FormLibrary,
+        ["AiGenerativeUiView"] = BitIconName.AutoEnhanceOn,
+        ["AiImagePartView"] = BitIconName.Photo2,
+        ["AiJsonView"] = BitIconName.Variable,
+        ["AiMarkdownView"] = BitIconName.ReadingMode,
+        ["AiMessageActions"] = BitIconName.Like,
+        ["AiMessageList"] = BitIconName.Comment,
+        ["AiMessagePartView"] = BitIconName.AllApps,
+        ["AiModelSelector"] = BitIconName.Processing,
+        ["AiOptionsProvider"] = BitIconName.DeveloperTools,
+        ["AiPromptInput"] = BitIconName.Send,
+        ["AiReasoningPartView"] = BitIconName.Lightbulb,
+        ["AiRendererBoundary"] = BitIconName.Shield,
+        ["AiScrollToLatest"] = BitIconName.Down,
+        ["AiSourceCard"] = BitIconName.Page,
+        ["AiSourceList"] = BitIconName.Library,
+        ["AiStreamingMarkdown"] = BitIconName.Edit,
+        ["AiStructuredDataView"] = BitIconName.Database,
+        ["AiTextPartView"] = BitIconName.PlainText,
+        ["AiThinkingIndicator"] = BitIconName.More,
+        ["AiTokenUsageView"] = BitIconName.Insights,
+        ["AiToolApproval"] = BitIconName.Permissions,
+        ["AiToolCallView"] = BitIconName.Repair,
+        ["AiToolResultView"] = BitIconName.CheckList,
+        ["AiVoiceInput"] = BitIconName.Microphone,
 
         // Legacy - the glyph of the component that replaced it, with the badge telling them apart.
         ["ChartLegacy"] = BitIconName.BarChartVertical,
@@ -381,6 +470,7 @@ public static class ComponentCatalog
         ["Button"] = "The primary way to trigger an action, in fill, outline and text variants, floating if needed.",
         ["ButtonGroup"] = "Joins related buttons into one unit, optionally single- or multi-select.",
         ["MenuButton"] = "A button that opens a menu of related actions, with submenus, check and choice items.",
+        ["ScrollToTop"] = "A button back to the top of the page or a pane, floating in a corner and revealed once the reader has scrolled away.",
         ["ToggleButton"] = "A button that stays pressed and reports its state through aria-pressed or the ARIA mode it is given.",
 
         // Inputs
@@ -390,6 +480,7 @@ public static class ComponentCatalog
         ["Dropdown"] = "Single or multi select from a list, with search, chips, grouping and virtualization.",
         ["FileInput"] = "The selection half of file handling: browse, drag and drop, capture from camera.",
         ["FileUpload"] = "The transport half: chunked, resumable uploads with per-file progress.",
+        ["ListBox"] = "An always-visible list to pick one item or several from, bound and validated like any input.",
         ["NumberField"] = "A text field dedicated to numbers, with steppers, bounds and formatting.",
         ["OtpInput"] = "The row of boxes a one-time passcode is typed into, with paste and auto-advance.",
         ["Rating"] = "Turns an opinion into a row of stars: hover to preview, click to commit.",
@@ -407,6 +498,7 @@ public static class ComponentCatalog
         ["TimePicker"] = "A drop-down for an hour and minute value, with a typeable text field.",
 
         // Layouts
+        ["Container"] = "Centers the content of a page in a column with a maximum width and side gutters.",
         ["Footer"] = "The bar at the bottom of a site or an application.",
         ["Grid"] = "Divides the available width into equal columns and lays its items out on them.",
         ["Header"] = "The bar at the top of a site or an application.",
@@ -427,9 +519,11 @@ public static class ComponentCatalog
         ["NavBar"] = "A bar of navigation links to the main areas of an app, the way a mobile app puts its top-level destinations along the bottom of the screen.",
         ["Pagination"] = "Moves between pages of a long collection.",
         ["Pivot"] = "Tabs for switching between frequently accessed, distinct content categories.",
+        ["Stepper"] = "The steps of a process in their order - done, current and upcoming - horizontally or vertically.",
 
         // Notifications
         ["Badge"] = "A small marker on another element: a count, a dot, a status.",
+        ["EmptyState"] = "What a page, a panel or a list shows when it has nothing to show: an icon, a title, a line on what to do, and the actions to get going.",
         ["Message"] = "An inline bar for an error, a warning, or something worth knowing.",
         ["Persona"] = "A person: their avatar, name, secondary text and presence.",
         ["SnackBar"] = "A brief, dismissible notification that stacks in a corner of the screen.",
@@ -448,6 +542,7 @@ public static class ComponentCatalog
         ["Dialog"] = "A temporary pop-up that takes focus and asks for a decision.",
         ["Modal"] = "A full overlay for content that has to be dealt with before anything else.",
         ["ModalService"] = "Opens modals from anywhere in the app, with any content.",
+        ["PanelService"] = "Opens panels and bottom sheets from anywhere in the app, with any content.",
         ["Panel"] = "A sheet that slides in from an edge, with an optional header and footer.",
         ["ScrollablePane"] = "A scrolling box with themed scrollbars, faded edges and a scrolling API.",
         ["Splitter"] = "Divides a container into two sections the reader can resize.",
@@ -455,11 +550,15 @@ public static class ComponentCatalog
 
         // Utilities
         ["CascadingValueProvider"] = "Cascades several values to child components without nesting providers.",
+        ["CodeBlock"] = "Shows a block of code with a button that copies it, an optional header naming it, and a terminal look for shell commands.",
         ["Element"] = "Renders any HTML tag with the library's own styling parameters.",
+        ["Embed"] = "Frames a video, a map or another site in an iframe at an aspect ratio that scales with its container, with an optional click-to-load placeholder.",
+        ["FocusOnInvalidSubmit"] = "Moves the focus to the first invalid field of an EditForm when its submit fails.",
         ["Icon"] = "Renders a Fabric glyph, or an icon from any other set you point it at.",
         ["Image"] = "An image with fit, shape and responsive sources, loading states and a fallback.",
         ["Label"] = "Gives a name to a control or a group of controls.",
         ["Link"] = "Navigates elsewhere, inside the app or out of it.",
+        ["LongPress"] = "Raises an event when its content is pressed and held - touch, pen, mouse or the context-menu keys - for the secondary action a touch screen has instead of a right-click.",
         ["MediaQuery"] = "Renders content, or reports a state, by what a media query matches.",
         ["Overlay"] = "Covers the page or a container, catching its clicks to put the emphasis on what it hosts.",
         ["Params"] = "Cascades shared parameter objects so components inherit common defaults.",
@@ -472,24 +571,80 @@ public static class ComponentCatalog
         // Extras
         ["AccordionList"] = "An accordion that builds its expandable items from a single collection.",
         ["AppShell"] = "The cross-platform application container: safe areas, scroll state, chrome.",
+        ["AvatarGroup"] = "The avatars of a group of people as overlapping coins, with a +N coin for the rest.",
+        ["BlockEditor"] = "A Notion-style editor of typed blocks, bound to a document that reads and writes Markdown, HTML and JSON.",
         ["Chart"] = "A native Blazor charting component rendered entirely with SVG.",
+        ["CommandPalette"] = "The Ctrl+K box that fuzzy-searches every page, action and setting of an app and runs the one picked.",
+        ["ContextMenu"] = "A menu opened where an area of the page is right-clicked, or with Shift+F10 or the Menu key.",
+        ["CopyButton"] = "A button that copies a value to the clipboard and says so for a moment, to the eye and to screen readers.",
         ["CountryPicker"] = "A searchable country selector with flags, bound to a BitCountry.",
         ["DataGrid"] = "An information-rich grid with sorting, filtering, paging and virtualization.",
         ["ErrorBoundary"] = "Catches exceptions thrown by its children and renders a recoverable fallback UI.",
         ["Flag"] = "Renders the flag of a country from its ISO code, dialing code or name.",
         ["FullCalendar"] = "A scheduler with day, week, month, year, agenda and resource views.",
+        ["ImageViewer"] = "An image in a frame it is zoomed and panned in, by pointer, pinch, keyboard and buttons.",
         ["InfiniteScrolling"] = "Loads the next page of a list as the reader reaches the bottom.",
         ["Map"] = "An interactive map with pluggable providers, markers, vectors and GeoJSON.",
         ["MarkdownEditor"] = "A native markdown editor with a toolbar, shortcuts and smart lists.",
         ["MarkdownViewer"] = "Renders Markdown to HTML entirely in C#, so it survives prerendering.",
         ["MessageBox"] = "A ready-made box for showing a message with a title, a body, a severity icon and the buttons it is answered with.",
         ["NavPanel"] = "A vertical navigation panel with search, grouping and a collapsed rail.",
+        ["NotificationCenter"] = "A bell with an unread count that opens a panel listing the notifications the app's snack bar showed.",
         ["PdfViewer"] = "A pure-C# PDF viewer: no pdf.js, works in every render mode.",
         ["PhoneInput"] = "A phone number field with a searchable country selector and flags.",
+        ["PopConfirm"] = "A confirmation asked in a small popup anchored to the action that needs it.",
+        ["ResourceTimeline"] = "A resource planner: allocation bars on resource rows along a zoomable, time-zone-aware time axis.",
         ["RichTextEditor"] = "A native WYSIWYG editor written in C#, with a configurable toolbar.",
+        ["Sortable"] = "A drag-and-drop sortable list: reorder items, or drag them between lists of a group, by pointer, touch or keyboard.",
+        ["TextRotator"] = "Cycles through words or phrases in one place, without moving the text around it.",
         ["TextShimmer"] = "A gradient band sweeping across text, for AI-style streaming states.",
         ["TimeZonePicker"] = "A searchable time zone selector with UTC offsets, bound to a TimeZoneInfo or its IANA id.",
         ["Virtualize"] = "Renders only the rows currently in view, for very long lists.",
+        ["VirtualKeyboard"] = "An on-screen keyboard of language layouts and purpose pads (phone, PIN, POS, ...), typing into a value or into the focused input.",
+
+        // AI
+        ["AiAgentRunView"] = "An agent's run: its goal, its plan, each step's state and timing, and the question it is waiting on.",
+        ["AiAgentStatusBadge"] = "A compact badge for the state of an agent run or one of its steps.",
+        ["AiAgentStepView"] = "One step of an agent's plan, with its state, its timing and its summary or error.",
+        ["AiArtifactPartView"] = "Marks the place in a message where it introduced an artifact.",
+        ["AiArtifactView"] = "The panel an artifact lives in: versions, copy, download and full screen around its body.",
+        ["AiAttachmentChip"] = "One attachment as a chip: a thumbnail or a glyph of its kind, its name, its size or its upload progress.",
+        ["AiChat"] = "A complete chat - transcript, composer, empty state and suggestions - over one session.",
+        ["AiChatMessage"] = "One message of a conversation, with its parts, its metadata and its actions.",
+        ["AiCitationMarker"] = "The numbered marker placed where a claim is made, linking it to its source.",
+        ["AiCodeBlockView"] = "A highlighted code block with a header naming its language or file, and a copy button.",
+        ["AiCollapsible"] = "A header that shows and hides its content, the shell of reasoning and tool panels.",
+        ["AiContextMeter"] = "How much of the model's context window a conversation has used, and when to worry.",
+        ["AiConversationList"] = "A sidebar of conversations grouped by recency, with new, switch and delete.",
+        ["AiCopyButton"] = "Copies a text to the clipboard and confirms that it did.",
+        ["AiDataTable"] = "Renders a JSON array as a table, filling in row by row as it streams.",
+        ["AiEmptyState"] = "What an empty conversation shows: a title, a line of help and starter prompts.",
+        ["AiErrorView"] = "A failure the user can act on: what went wrong, the detail, and a retry when it can help.",
+        ["AiForm"] = "A form built from a JSON Schema the model proposed, validated and confirmed by the user.",
+        ["AiGenerativeUiView"] = "Renders a component the model chose from a registry, bound to the properties it supplied.",
+        ["AiImagePartView"] = "An image a model generated or a tool returned, with its caption.",
+        ["AiJsonView"] = "A collapsible tree for any JSON value.",
+        ["AiMarkdownView"] = "Renders Markdown to HTML in C#: tables, code, math, citations, safe links.",
+        ["AiMessageActions"] = "The row under an answer: copy, regenerate and feedback, with its model, usage and time.",
+        ["AiMessageList"] = "The transcript of a conversation, following new content and virtualized when long.",
+        ["AiMessagePartView"] = "Renders one part of a message with the view, or the custom renderer, of its kind.",
+        ["AiModelSelector"] = "A picker for the model a conversation runs on, grouped by family or provider.",
+        ["AiOptionsProvider"] = "Cascades the AI components' options - strings, render interval, what a message shows.",
+        ["AiPromptInput"] = "The composer: a growing text box with attachments, slash commands, mentions and send.",
+        ["AiReasoningPartView"] = "The model's reasoning in its own collapsed panel, timed and kept out of the answer.",
+        ["AiRendererBoundary"] = "Keeps a custom renderer that throws from taking the conversation down with it.",
+        ["AiScrollToLatest"] = "The button that jumps back to the newest message once the reader has scrolled away.",
+        ["AiSourceCard"] = "One source of a citation: its title, site and link.",
+        ["AiSourceList"] = "The deduplicated, numbered sources under an answer.",
+        ["AiStreamingMarkdown"] = "Markdown that is still arriving, re-parsed only at its tail so it never flickers.",
+        ["AiStructuredDataView"] = "Structured output as it streams: partial JSON repaired into a table, a tree or a renderer.",
+        ["AiTextPartView"] = "A text part of a message, rendered as Markdown with its citations woven in.",
+        ["AiThinkingIndicator"] = "Shows that the model is working before its first token arrives.",
+        ["AiTokenUsageView"] = "A turn's tokens, cost, throughput and latency.",
+        ["AiToolApproval"] = "Stops a risky tool call for a human decision: allow once, allow always, or decline.",
+        ["AiToolCallView"] = "A tool call as a card: its arguments as they stream, its progress, its result.",
+        ["AiToolResultView"] = "A tool result that arrived without its call, as some providers send it.",
+        ["AiVoiceInput"] = "Dictation into the composer through the browser's speech recognition.",
 
         // Legacy
         ["ChartLegacy"] = "The original Chart.js based charting component.",

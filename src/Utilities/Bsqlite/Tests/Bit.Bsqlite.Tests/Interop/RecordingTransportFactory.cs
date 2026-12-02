@@ -1,7 +1,4 @@
-﻿using Bit.Bsqlite.Data;
-using Bit.Bsqlite.Storage;
-
-namespace Bit.Bsqlite.Interop.Tests;
+﻿namespace Bit.Bsqlite.Interop.Tests;
 
 /// <summary>
 /// Hands out scripted transports and remembers which provider each one was created for, so a test
@@ -40,17 +37,23 @@ internal sealed class ScriptedTransport : IBsqliteTransport
 
     public Exception? OpenThrows { get; init; }
 
-    public Task OpenAsync(string databaseName, CancellationToken cancellationToken = default)
+    /// <summary>An open that does not finish until this task does - one still under way.</summary>
+    public Task? OpenWaitsFor { get; init; }
+
+    public async Task OpenAsync(string databaseName, CancellationToken cancellationToken = default)
     {
         OpenCount++;
         OpenedAs = databaseName;
+
+        if (OpenWaitsFor is not null)
+        {
+            await OpenWaitsFor.ConfigureAwait(false);
+        }
 
         if (OpenThrows is not null)
         {
             throw OpenThrows;
         }
-
-        return Task.CompletedTask;
     }
 
     public Task CloseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -75,7 +78,7 @@ internal sealed class ConfigurableProvider : IBsqliteStorageProvider
 
     public bool IsPersistent { get; init; } = true;
 
-    public bool IsAvailable { get; init; } = true;
+    public bool IsAvailable { get; set; } = true;
 
     public BsqliteJsModule? Vfs { get; init; }
 

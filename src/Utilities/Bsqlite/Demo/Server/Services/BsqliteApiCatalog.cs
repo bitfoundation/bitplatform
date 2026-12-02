@@ -2,8 +2,6 @@
 using System.Reflection;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using Bit.Bsqlite.Data;
-using Bit.Bsqlite.Testing;
 using Bit.Bsqlite.Demo.Server.Dtos;
 
 namespace Bit.Bsqlite.Demo.Server.Services;
@@ -16,9 +14,9 @@ namespace Bit.Bsqlite.Demo.Server.Services;
 /// Reflection rather than a hand-maintained table: the reference then cannot drift from the shipped
 /// library - a new member shows up the moment it is written, with the default value it actually has
 /// (read off a freshly constructed instance) instead of one someone remembered to copy into a
-/// document. And every type carries its namespace and its package, because Bsqlite's are spread over
-/// half a dozen namespaces - two of them Microsoft's, where the DI and EF Core entry points live - and
-/// a wrong <c>using</c> is the commonest way generated code fails to compile.
+/// document. And every type carries its namespace and its package: they are all <c>Bit.Bsqlite</c>,
+/// the DI and EF Core entry points included, and showing it is what stops generated code from guessing
+/// a <c>using</c> of its own - the commonest way it fails to compile.
 /// </para>
 /// </summary>
 public static class BsqliteApiCatalog
@@ -368,6 +366,11 @@ public static class BsqliteApiCatalog
             // is the same on every record and documented nowhere; listing it on each of the library's records
             // would bury the members someone wrote on purpose.
             if (method.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)) continue;
+            // An override of what every object has, which the type does not document, says nothing about the
+            // type - and split into words it answers questions it has nothing to do with: to a search,
+            // GetHashCode is "code", and the top hit for anything done from code.
+            var summary = Documentation(method, BsqliteXmlDocs.GetSummary);
+            if (summary is null && method.Name is "Equals" or "GetHashCode" or "ToString") continue;
 
             var signature = Signature(method);
             if (seen.Add($"{method.Name}{signature}") is false) continue;
@@ -379,7 +382,7 @@ public static class BsqliteApiCatalog
                 Type = FriendlyName(method.ReturnType),
                 Signature = signature,
                 Protected = IsProtected(method),
-                Summary = Documentation(method, BsqliteXmlDocs.GetSummary),
+                Summary = summary,
                 Remarks = Documentation(method, BsqliteXmlDocs.GetRemarks)
             };
         }

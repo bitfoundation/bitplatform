@@ -99,7 +99,7 @@ public class BinkCanvasTests : BunitContext
         canvas.Instance.CurrentDocument.AddElement(new BinkStroke(TestPoints(), new BinkPenBrush()) { Description = "A test stroke" });
         canvas.Render(p => { });
 
-        Assert.Contains("Drawing with 1 elements", canvas.Markup, StringComparison.Ordinal);
+        Assert.Contains("Drawing with 1 element on 1 layer", canvas.Markup, StringComparison.Ordinal);
         Assert.Contains("A test stroke", canvas.Markup, StringComparison.Ordinal);
     }
 
@@ -217,6 +217,25 @@ public class BinkCanvasTests : BunitContext
         string svg = await canvas.Instance.ExportSvgAsync();
         Assert.StartsWith("<svg", svg, StringComparison.Ordinal);
         Assert.Contains("<path", svg, StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void Exports_pdf_from_the_component_and_the_selection_when_asked()
+    {
+        IRenderedComponent<BinkCanvas> canvas = Render<BinkCanvas>();
+        var first = new BinkStroke(TestPoints(), new BinkPenBrush());
+        var second = new BinkStroke(TestPoints(200), new BinkPenBrush());
+        canvas.Instance.CurrentDocument.AddElement(first);
+        canvas.Instance.CurrentDocument.AddElement(second);
+
+        BinkPdfExportResult whole = canvas.Instance.ExportPdf();
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(whole.Bytes, 0, 5), StringComparison.Ordinal);
+        Assert.AreEqual(1, whole.PageCount);
+
+        canvas.InvokeAsync(() => canvas.Instance.Selection.Set(second.Id)).GetAwaiter().GetResult();
+        BinkPdfExportResult selected = canvas.Instance.ExportPdf(new BinkPdfExportOptions { Region = BinkExportRegion.Selection, Padding = 0, Scale = 1 });
+        string text = System.Text.Encoding.Latin1.GetString(selected.Bytes);
+        StringAssert.Contains(text, $"/MediaBox [0 0 {BinkPdfFile.Number(second.Bounds.Width)} {BinkPdfFile.Number(second.Bounds.Height)}]", "Cropped to the selected stroke.");
     }
 
     [TestMethod]

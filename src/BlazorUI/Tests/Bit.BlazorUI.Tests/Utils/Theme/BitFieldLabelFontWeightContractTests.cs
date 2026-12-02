@@ -39,6 +39,7 @@ public sealed class BitFieldLabelFontWeightContractTests
         (".bit-dtp-lbl", "Bit.BlazorUI/Components/Inputs/DatePicker/BitDatePicker.scss"),
         (".bit-dtrp-lbl", "Bit.BlazorUI/Components/Inputs/DateRangePicker/BitDateRangePicker.scss"),
         (".bit-drp-lbl", "Bit.BlazorUI/Components/Inputs/Dropdown/BitDropdown.scss"),
+        (".bit-lbx-lbl", "Bit.BlazorUI/Components/Inputs/ListBox/BitListBox.scss"),
         (".bit-nfl-lbl", "Bit.BlazorUI/Components/Inputs/NumberField/BitNumberField.scss"),
         (".bit-otp-lbl", "Bit.BlazorUI/Components/Inputs/OtpInput/BitOtpInput.scss"),
         (".bit-rtg-lbl", "Bit.BlazorUI/Components/Inputs/Rating/BitRating.scss"),
@@ -57,6 +58,7 @@ public sealed class BitFieldLabelFontWeightContractTests
         (".bit-phi-lbl", "Bit.BlazorUI.Extras/Components/PhoneInput/BitPhoneInput.scss"),
         (".bit-phi-rlb", "Bit.BlazorUI.Extras/Components/PhoneInput/BitPhoneInput.scss"),
         (".bit-rte-lbl", "Bit.BlazorUI.Extras/Components/RichTextEditor/BitRichTextEditor.scss"),
+        (".bit-bke-lbl", "Bit.BlazorUI.Extras/Components/BlockEditor/BitBlockEditor.scss"),
     ];
 
     // The classes named like a caption that caption no field, so their weight is their own component's decision.
@@ -71,7 +73,9 @@ public sealed class BitFieldLabelFontWeightContractTests
         ".bit-ldn-lbl", // the text under a loading indicator
         ".bit-prb-lbl", // the text of a progress bar
         ".bit-pgn-lbl", // the page text of a pagination
+        ".bit-str-lbl", // the text and description of a step of a stepper
         ".bit-tag-lbl", // the text of a tag
+        ".bit-vkb-lbl", // the keycap of a virtual keyboard's key
         ".bit-dtg-chooser-label", // a checkbox row of a data grid's column chooser
         ".bit-pdv-page-label", // the page number of a pdf viewer
         ".bit-pdv-thumb-label", // the number under a pdf viewer's thumbnail
@@ -83,6 +87,9 @@ public sealed class BitFieldLabelFontWeightContractTests
         ".bit-bfc-time-slot-label", // the time of a full calendar's slot
         ".bit-bfc-timeline-label", // the time on a full calendar's timeline
         ".bit-bfc-tl-time-cell-label", // the time of a full calendar's timeline cell
+        ".bit-cpl-item-label", // the title of a command palette's row
+        ".bit-cpl-confirm-label", // the "Confirm:" before the title of a command palette's row asking for a second Enter
+        ".bit-cpt-lbl", // the text of a command palette trigger
     ];
 
     // A class named like a caption: a part of a component whose name ends in lbl, rlb or label. The name must end
@@ -253,6 +260,6 @@ public sealed class BitFieldLabelFontWeightContractTests
     }
 
     private static IEnumerable<string> EnumerateComponentStylesheets()
-        => new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras" }
+        => new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
             .SelectMany(project => Directory.EnumerateFiles(SourceFiles.GetDirectory(project, "Components"), "*.scss", SearchOption.AllDirectories));
 }

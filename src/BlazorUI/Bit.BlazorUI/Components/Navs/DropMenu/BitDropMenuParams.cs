@@ -10,7 +10,7 @@ namespace Bit.BlazorUI;
 /// (<c>ScrollContainerId</c>) are deliberately left out: each of them belongs to one drop menu, and a value
 /// cascaded to every drop menu underneath a <see cref="BitParams"/> would open, fill or wire them all at once.
 /// </remarks>
-public class BitDropMenuParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitDropMenuParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitDropMenu"/> cascading parameters within <see cref="BitParams"/>.
@@ -130,7 +130,7 @@ public class BitDropMenuParams : BitComponentBaseParams, IBitComponentParams
     /// <summary>
     /// Determines whether the drop menu is in the loading state.
     /// </summary>
-    public bool? IsLoading { get; set; }
+    public bool? Loading { get; set; }
 
     /// <summary>
     /// Keeps the content of the callout out of the page until the callout is opened for the first time.
@@ -333,9 +333,9 @@ public class BitDropMenuParams : BitComponentBaseParams, IBitComponentParams
             bitDropMenu.TakeFromCascade(nameof(IconName), IconName, static d => d.IconName, static (d, v) => d.IconName = v);
         }
 
-        if (IsLoading.HasValue)
+        if (Loading.HasValue)
         {
-            bitDropMenu.TakeFromCascade(nameof(IsLoading), IsLoading.Value, static d => d.IsLoading, static (d, v) => d.IsLoading = v);
+            bitDropMenu.TakeFromCascade(nameof(Loading), Loading.Value, static d => d.Loading, static (d, v) => d.Loading = v);
         }
 
         if (LazyRender.HasValue)

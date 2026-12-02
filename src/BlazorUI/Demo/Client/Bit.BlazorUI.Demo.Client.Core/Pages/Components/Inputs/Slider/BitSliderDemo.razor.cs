@@ -75,6 +75,27 @@ public partial class BitSliderDemo
         },
         new()
         {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "A line under the Slider saying why the value was rejected - by a server, a rule spanning two fields - which marks it invalid in the same way Invalid does. Every thumb is described by it, and a live region announces it the moment it shows up. A Slider inside an EditForm already gets its messages from the cascading EditContext, which ShowValidationMessage shows in this same place or ValidationMessage wherever the page puts it.",
+        },
+        new()
+        {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection with no text of its own: an ErrorMessageTemplate, in place of the default \"Invalid input\", or the forced Invalid state, which is only announced when this is set. Every thumb references it through its aria-describedby as well. A plain ErrorMessage is its own text and never uses it.",
+        },
+        new()
+        {
+            Name = "ErrorMessageTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Custom content of the error message, replacing the plain ErrorMessage text and marking the Slider invalid in the same way. It is announced through ErrorMessageAriaLabel, or as \"Invalid input\" when that is not set.",
+        },
+        new()
+        {
             Name = "GetValueText",
             Type = "Func<double, string>?",
             DefaultValue = "null",
@@ -82,31 +103,17 @@ public partial class BitSliderDemo
         },
         new()
         {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the value as invalid, giving a value rejected by something other than the cascading EditContext the same look and the same aria-invalid, on every thumb, that a failing data annotation gives it. Pair it with ErrorMessage to say what is wrong; a message on its own already implies this state.",
+        },
+        new()
+        {
             Name = "Inverted",
             Type = "bool",
             DefaultValue = "false",
             Description = "Fills the track from the far end instead of from the near one. A ranged slider inverts into the two outer segments, leaving the span between the thumbs unfilled.",
-        },
-        new()
-        {
-            Name = "IsOriginFromZero",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "Attaches the origin of the filled part of the track to zero. Shorthand for setting Origin to 0.",
-        },
-        new()
-        {
-            Name = "IsRanged",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "If ranged is true, display two thumbs that allow the lower and upper bounds of a range to be selected.",
-        },
-        new()
-        {
-            Name = "IsVertical",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "Whether to render the slider vertically. Its length comes from the --bit-Slider-length CSS variable, which defaults to 12rem.",
         },
         new()
         {
@@ -145,19 +152,19 @@ public partial class BitSliderDemo
         },
         new()
         {
+            Name = "MarkLabelTemplate",
+            Type = "RenderFragment<BitSliderMark>?",
+            DefaultValue = "null",
+            Description = "Replaces the text under every mark with content of your own, built from the mark it belongs to. Setting it also asks for the marks.",
+        },
+        new()
+        {
             Name = "Marks",
             Type = "IEnumerable<BitSliderMark>?",
             DefaultValue = "null",
             Description = "The marks drawn along the track of the Slider, each optionally carrying a label. Takes precedence over ShowMarks.",
             LinkType = LinkType.Link,
             Href = "#slider-mark",
-        },
-        new()
-        {
-            Name = "MarkLabelTemplate",
-            Type = "RenderFragment<BitSliderMark>?",
-            DefaultValue = "null",
-            Description = "Replaces the text under every mark with content of your own, built from the mark it belongs to. Setting it also asks for the marks.",
         },
         new()
         {
@@ -168,17 +175,17 @@ public partial class BitSliderDemo
         },
         new()
         {
+            Name = "Max",
+            Type = "double",
+            DefaultValue = "10",
+            Description = "The max value of the Slider.",
+        },
+        new()
+        {
             Name = "MaxRange",
             Type = "double?",
             DefaultValue = "null",
             Description = "The largest distance the two thumbs of a ranged slider are allowed to be apart.",
-        },
-        new()
-        {
-            Name = "MinRange",
-            Type = "double",
-            DefaultValue = "0",
-            Description = "The smallest distance the two thumbs of a ranged slider are allowed to be apart. Any value above zero also stops the thumbs from crossing.",
         },
         new()
         {
@@ -189,10 +196,10 @@ public partial class BitSliderDemo
         },
         new()
         {
-            Name = "Max",
+            Name = "MinRange",
             Type = "double",
-            DefaultValue = "10",
-            Description = "The max value of the Slider.",
+            DefaultValue = "0",
+            Description = "The smallest distance the two thumbs of a ranged slider are allowed to be apart. Any value above zero also stops the thumbs from crossing.",
         },
         new()
         {
@@ -264,10 +271,24 @@ public partial class BitSliderDemo
         },
         new()
         {
+            Name = "OriginFromZero",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Attaches the origin of the filled part of the track to zero. Shorthand for setting Origin to 0.",
+        },
+        new()
+        {
             Name = "Pushable",
             Type = "bool",
             DefaultValue = "false",
             Description = "Lets a thumb of a ranged slider push the other one along instead of stopping against it. It has nothing to do without a MinRange to keep or a NoSwap ordering to hold, and it keeps the thumbs on their own sides since pushing and crossing are opposites.",
+        },
+        new()
+        {
+            Name = "Ranged",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "If ranged is true, display two thumbs that allow the lower and upper bounds of a range to be selected.",
         },
         new()
         {
@@ -301,6 +322,13 @@ public partial class BitSliderDemo
         },
         new()
         {
+            Name = "ShowMarkLabels",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Writes each mark's own value underneath it, which also asks for the marks. A mark handed to Marks with a label of its own keeps that label.",
+        },
+        new()
+        {
             Name = "ShowMarks",
             Type = "bool",
             DefaultValue = "false",
@@ -308,10 +336,10 @@ public partial class BitSliderDemo
         },
         new()
         {
-            Name = "ShowMarkLabels",
+            Name = "ShowValidationMessage",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Writes each mark's own value underneath it, which also asks for the marks. A mark handed to Marks with a label of its own keeps that label.",
+            Description = "Shows the messages the cascading EditContext holds for the bound field (Value, or RangeValue for a ranged Slider) under the Slider, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside it. Every thumb references them through aria-describedby, so they are read out when it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
         },
         new()
         {
@@ -395,6 +423,13 @@ public partial class BitSliderDemo
             Type = "string?",
             DefaultValue = "null",
             Description = "Custom format for the displayed value of the Slider, applied to the value labels, the mark labels and the floating thumb labels alike.",
+        },
+        new()
+        {
+            Name = "Vertical",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether to render the slider vertically. Its length comes from the --bit-Slider-length CSS variable, which defaults to 12rem.",
         }
     ];
 
@@ -434,7 +469,7 @@ public partial class BitSliderDemo
         {
             Name = "--bit-Slider-invalid-color",
             DefaultValue = "--bit-clr-err",
-            Description = "The fill, the thumb ring and the focus ring while the value is invalid. The focus ring falls back to the error focus color rather than to --bit-clr-err.",
+            Description = "The fill, the thumb ring, the focus ring and the error message while the value is invalid. The focus ring falls back to the error focus color rather than to --bit-clr-err.",
         },
         new()
         {
@@ -608,7 +643,7 @@ public partial class BitSliderDemo
         {
             Name = "--bit-Slider-origin-color",
             DefaultValue = "--bit-clr-fg-sec",
-            Description = "The tick marking where the fill grows out of, drawn by Origin and IsOriginFromZero.",
+            Description = "The tick marking where the fill grows out of, drawn by Origin and OriginFromZero.",
         },
         new()
         {
@@ -771,6 +806,20 @@ public partial class BitSliderDemo
                     Type = "string?",
                     DefaultValue = "null",
                     Description = "Custom CSS classes/styles for the BitSlider's floating thumb labels."
+                },
+                new()
+                {
+                    Name = "ErrorMessageContainer",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the BitSlider's error message container."
+                },
+                new()
+                {
+                    Name = "ErrorMessage",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the BitSlider's error message text."
                 }
             ]
         },
@@ -934,6 +983,7 @@ public partial class BitSliderDemo
 
     public BitSliderDemoFormModel ValidationModel = new();
     public string? SuccessMessage;
+    private double budgetValue = 9;
 
 
 

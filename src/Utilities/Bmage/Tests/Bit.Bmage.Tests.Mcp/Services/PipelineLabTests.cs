@@ -40,27 +40,32 @@ public class PipelineLabTests
         Assert.IsNull(png.Quality, "PNG is lossless and has no quality.");
 
         using var source = BmagePipelineLab.CreateSource("photo", 640, 480);
-        using var output = Bit.Bmage.Pipeline.ImagePipeline.Create().MaxSize(320, 320).Execute(source);
-        var expected = await new Bit.Bmage.Pipeline.ImageProcessor().EncodeAsync(output, new Bit.Bmage.Codecs.ImageExportOptions { Format = ImageFormat.Png });
+        using var output = Bit.Bmage.BmageImagePipeline.Create().MaxSize(320, 320).Execute(source);
+        var expected = await new Bit.Bmage.BmageImageProcessor().EncodeAsync(output, new Bit.Bmage.BmageImageExportOptions { Format = BmageImageFormat.Png });
 
         Assert.AreEqual(expected.Length, png.Bytes, "The PNG measured is not the PNG the library encodes.");
     }
 
     [TestMethod]
-    public async Task Run_BrowserFormats_AreReportedWithGuidance_NotMeasured()
+    public async Task Run_WebPAndGifAreMeasured_Avif_IsReportedWithGuidance()
     {
         var run = await BmagePipelineLab.RunAsync("MaxSize(200, 200)", "photo", 400, 300, "jpeg, webp, avif, gif", "0.8");
 
-        foreach (var format in new[] { "WebP", "Avif", "Gif" })
-        {
-            var encoding = run.Encodings.Single(entry => entry.Format == format);
+        var avif = run.Encodings.Single(entry => entry.Format == "Avif");
+        Assert.IsNull(avif.Bytes, "Avif was measured, on a server that cannot encode it.");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(avif.Note));
 
-            Assert.IsNull(encoding.Bytes, $"{format} was measured, on a server that cannot encode it.");
-            Assert.IsFalse(string.IsNullOrWhiteSpace(encoding.Note));
-        }
+        // The managed encoder writes a single-frame GIF on the server, so it is measured, and its palette limits are explained.
+        var gif = run.Encodings.Single(entry => entry.Format == "Gif");
+        Assert.IsNotNull(gif.Bytes);
+        Assert.IsNull(gif.Quality, "GIF is not encoded at a quality.");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(gif.Note));
 
-        // WebP's estimate is drawn from the JPEG measured beside it.
-        StringAssert.Contains(run.Encodings.Single(entry => entry.Format == "WebP").Note, "against the JPEG at 0.8");
+        // The managed encoder writes WebP on the server, so it is measured like JPEG, and comes out smaller.
+        var webp = run.Encodings.Single(entry => entry.Format == "WebP");
+        var jpeg = run.Encodings.Single(entry => entry.Format == "Jpeg");
+        Assert.IsNotNull(webp.Bytes);
+        Assert.IsLessThan(jpeg.Bytes!.Value, webp.Bytes!.Value);
     }
 
     [TestMethod]
@@ -229,7 +234,18 @@ public class PipelineLabTests
     [TestMethod]
     public async Task Metadata_ABrowserOrUnknownFormat_IsExplained()
     {
-        StringAssert.Contains((await BmagePipelineLab.CompareMetadataPoliciesAsync("webp")).Error, "browser");
-        StringAssert.Contains((await BmagePipelineLab.CompareMetadataPoliciesAsync("tiff")).Error, "'jpeg', 'png' or 'bmp'");
+        StringAssert.Contains((await BmagePipelineLab.CompareMetadataPoliciesAsync("avif")).Error, "browser");
+        StringAssert.Contains((await BmagePipelineLab.CompareMetadataPoliciesAsync("tiff")).Error, "'jpeg', 'png', 'bmp' or 'webp'");
+    }
+
+    [TestMethod]
+    public async Task Metadata_WebP_IsWrittenAndReadBackOnTheServer()
+    {
+        var comparison = await BmagePipelineLab.CompareMetadataPoliciesAsync("webp");
+        var policies = comparison.Policies.ToDictionary(policy => policy.Policy);
+
+        Assert.IsNull(comparison.Error);
+        Assert.IsFalse(policies["Remove"].LeaksLocation);
+        Assert.IsTrue(policies["Preserve"].LeaksLocation);
     }
 }

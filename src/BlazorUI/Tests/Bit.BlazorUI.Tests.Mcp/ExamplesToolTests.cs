@@ -1,4 +1,5 @@
-﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using System.Text.RegularExpressions;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bit.BlazorUI.Tests.Mcp.Infrastructure;
 
 namespace Bit.BlazorUI.Tests.Mcp;
@@ -37,7 +38,7 @@ public class ExamplesToolTests : McpTestBase
         using var scope = Assert.Scope();
 
         StringAssert.Contains(answer, "## Loading");
-        StringAssert.Contains(answer, "IsLoading");
+        StringAssert.Contains(answer, "<BitButton Loading=");
         Assert.DoesNotContain("## Basic", answer, "A named section brought its neighbours with it.");
     }
 
@@ -89,6 +90,26 @@ public class ExamplesToolTests : McpTestBase
     }
 
     [TestMethod]
+    public async Task A_page_split_into_topics_names_each_topic_with_its_address()
+    {
+        // BitCommandPalette's page is split into topics, each a page of its own under the component's address: the
+        // sections are read off the DemoTopic around them, and the answer says where each topic lives.
+        var reference = await CallAsync("GetBitBlazorUIComponent", new { name = "BitCommandPalette", section = "Worked examples" });
+        var keyboard = await CallAsync("GetBitBlazorUIComponentExamples", new { name = "BitCommandPalette", example = "Keyboard & shortcuts" });
+
+        using var scope = Assert.Scope();
+
+        StringAssert.Contains(reference, "**Overview** (/components/commandpalette) - Basic,");
+        StringAssert.Contains(reference, "**Search & sources** (/components/commandpalette/search) - Fuzzy matching,");
+        Assert.DoesNotContain(" tab** - ", reference, "A topic was called a tab.");
+
+        // A topic is asked for by its title, as a tab is.
+        StringAssert.Contains(keyboard, "## Keyboard & shortcuts · Global shortcuts");
+        StringAssert.Contains(keyboard, "```razor");
+        Assert.DoesNotContain("## Overview · ", keyboard);
+    }
+
+    [TestMethod]
     public async Task A_tab_name_wins_over_a_section_whose_title_contains_it()
     {
         // "Option" is one of BitDropdown's three APIs and also a word in "Search options". A caller
@@ -129,12 +150,16 @@ public class ExamplesToolTests : McpTestBase
     {
         var component = await CallAsync("GetBitBlazorUIComponent", new { name = "BitTextField" });
 
+        // BitTextField's page is split into topics, so the list is one line per topic, each led by the topic's name
+        // and address ("**Overview** (/components/textfield) - Basics, Variants, ..."): every line is read, less its label.
         var titles = component[component.IndexOf("returns the Razor and C# for:", StringComparison.Ordinal)..]
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Split('\n', StringSplitOptions.TrimEntries)
             .Skip(1)
-            .First(line => line.Length > 0)
-            .TrimEnd('.')
-            .Split(", ", StringSplitOptions.RemoveEmptyEntries);
+            .SkipWhile(line => line.Length == 0)
+            .TakeWhile(line => line.Length > 0)
+            .Select(line => Regex.Replace(line, @"^\*\*[^*]+\*\*(?: tab)?(?: \([^)]*\))? - ", string.Empty))
+            .SelectMany(line => line.TrimEnd('.').Split(", ", StringSplitOptions.RemoveEmptyEntries))
+            .ToArray();
 
         Assert.IsGreaterThan(3, titles.Length, "BitTextField advertises almost no sections.");
 

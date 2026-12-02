@@ -12,6 +12,7 @@ public sealed class WebAssemblyTrimmingTests
 {
     private const string Core = "Bit.BlazorUI";
     private const string Extras = "Bit.BlazorUI.Extras";
+    private const string AI = "Bit.BlazorUI.AI";
 
     private static PublishResult Published => Publisher.Publish(Publisher.Consumer);
 
@@ -20,11 +21,12 @@ public sealed class WebAssemblyTrimmingTests
     {
         Published.AssertSucceeded();
 
-        // The app renders some two dozen components; the full bundles hold every one of them.
+        // The app renders some two dozen components; the full bundles hold every one of them. (Its AI chat draws a source
+        // of a citation with a BitCard, so the card is kept with it.)
         var styles = Published.KeptStyles(Core);
         Assert.IsTrue(styles.Count is > 10 and < 60, $"The trimmed core stylesheet keeps {styles.Count} components: {string.Join(", ", styles)}");
         foreach (var expected in new[] { "BitButton", "BitTextField", "BitDropdown", "BitDatePicker", "BitNav", "BitModal" }) CollectionAssert.Contains(styles, expected);
-        foreach (var unexpected in new[] { "BitCard", "BitCarousel", "BitSplitter", "BitScrollablePane" }) CollectionAssert.DoesNotContain(styles, unexpected);
+        foreach (var unexpected in new[] { "BitCarousel", "BitSplitter", "BitScrollablePane", "BitSwiper" }) CollectionAssert.DoesNotContain(styles, unexpected);
 
         var scripts = Published.KeptScripts(Core);
         foreach (var expected in new[] { "general", "Utils.Keys", "Callouts", "BitTextField", "BitNav" }) CollectionAssert.Contains(scripts, expected);
@@ -34,7 +36,11 @@ public sealed class WebAssemblyTrimmingTests
         CollectionAssert.DoesNotContain(Published.KeptStyles(Extras), "BitPdfViewer");
         CollectionAssert.DoesNotContain(Published.KeptScripts(Extras), "BitPdfViewer");
 
-        foreach (var package in new[] { Core, Extras })
+        // The AI chat, with the transcript, the composer and the messages it draws, and their scripts.
+        foreach (var expected in new[] { "BitAiChat", "BitAiMessageList", "BitAiChatMessage", "BitAiPromptInput" }) CollectionAssert.Contains(Published.KeptStyles(AI), expected);
+        foreach (var expected in new[] { "BitAiPromptInput", "BitAiMessageList" }) CollectionAssert.Contains(Published.KeptScripts(AI), expected);
+
+        foreach (var package in new[] { Core, Extras, AI })
         {
             Published.AssertScriptsAreThePiecesInOrder(package);
             Published.AssertStylesAreThePiecesInOrder(package);
@@ -86,7 +92,7 @@ public sealed class WebAssemblyTrimmingTests
         await session.WaitForAsync("() => [...document.querySelectorAll('.bit-btn')].some(b => b.textContent.trim() === 'Open' && b.classList.contains('bit-btn-otl'))",
                                    "The Outline variant the app cascades through BitParams did not reach its Open button");
 
-        await session.AssertEveryComponentIsStyledAsync(Published, Core, Extras);
+        await session.AssertEveryComponentIsStyledAsync(Published, Core, Extras, AI);
 
         // The components whose scripts the trimming had to keep for them, each doing what it relies on its scripts for.
         // A callout - the script with the most moving parts of all - opens and closes on Escape, from each kind of field.
@@ -119,6 +125,26 @@ public sealed class WebAssemblyTrimmingTests
 
         // The data grid's rows, read through the names of the app's own record.
         await session.WaitForAsync("() => document.querySelector('.bit-dtg')?.textContent.includes('Ada')", "BitDataGrid rendered no rows");
+
+        // The resource timeline (its scripts, of the Extras) selects the app's shift from the keyboard - down to the row
+        // of its bar, Enter on it - and hands the selection back as the app's own instances, which it counts. Only once
+        // its data has loaded: the rows of its ResourceTemplate are there (the engine reported them with the data) and
+        // its root is no longer busy (the component has taken in the bars it resolves the selection to).
+        await session.WaitForAsync("() => { const root = document.querySelector('.bit-rtm'); " +
+                                   "return !!root && root.getAttribute('aria-busy') !== 'true' && " +
+                                   "[...root.querySelectorAll('.bit-rtm-rrw')].some(r => r.textContent.includes('Ada')); }",
+                                   "BitResourceTimeline did not load the app's rows and bars");
+
+        var timeline = page.Locator(".bit-rtm-vpt").First;
+        await timeline.FocusAsync();
+        await timeline.PressAsync("ArrowDown");
+        await timeline.PressAsync("ArrowDown");
+        await timeline.PressAsync("Enter");
+        await session.WaitForAsync("() => document.getElementById('timeline-selection')?.textContent.trim() === '1 selected'",
+                                   "BitResourceTimeline did not select the shift, or did not hand the selection back");
+
+        // The AI chat answers a prompt sent from its composer.
+        await session.AssertAiChatAnswersAsync();
 
         session.AssertNoErrors($"The trimmed app in {engine}");
     }

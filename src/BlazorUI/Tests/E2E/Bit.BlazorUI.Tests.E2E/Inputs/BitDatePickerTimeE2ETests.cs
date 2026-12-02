@@ -9,6 +9,7 @@
 /// disabled and read-only time pickers.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitDatePickerTimeE2ETests : BitDatePickersE2ETestBase
 {
     private const string Route = "/e2e/date-picker/time";
@@ -145,7 +146,7 @@ public class BitDatePickerTimeE2ETests : BitDatePickersE2ETestBase
     {
         await OpenAsync(Route);
 
-        await Expect(Input("dp-12h")).ToHaveValueAsync("6/12/2024 3:30 PM");
+        await Expect(Input("dp-12h")).ToHaveValueAsync(TwelveHour("6/12/2024 3:30 PM"));
 
         var pid = await OpenPickerAsync("dp-12h");
         var am = Callout(pid).Locator(".bit-dtp-bam");
@@ -166,7 +167,7 @@ public class BitDatePickerTimeE2ETests : BitDatePickersE2ETestBase
         await Expect(Page.Locator("#twelve-value")).ToHaveTextAsync("2024-06-12 03:30");
         await Expect(am).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(pm).ToHaveAttributeAsync("aria-pressed", "false");
-        await Expect(Input("dp-12h")).ToHaveValueAsync("6/12/2024 3:30 AM");
+        await Expect(Input("dp-12h")).ToHaveValueAsync(TwelveHour("6/12/2024 3:30 AM"));
 
         await pm.ClickAsync();
         await Expect(Page.Locator("#twelve-value")).ToHaveTextAsync("2024-06-12 15:30");
@@ -349,6 +350,26 @@ public class BitDatePickerTimeE2ETests : BitDatePickersE2ETestBase
 
         Assert.AreEqual(released, await minute.InputValueAsync(), "The spin stopped when the button was released.");
         await Expect(Page.Locator("#spin-value")).ToHaveTextAsync($"2024-06-12 11:{int.Parse(released):D2}");
+    }
+
+    [TestMethod]
+    public async Task Time_AClickOnAPageSlowToRenderStepsOnce()
+    {
+        await OpenAsync(Route);
+
+        await Page.ClickAsync("#slow-page-on");
+
+        var pid = await OpenPickerAsync("dp-slow-page");
+
+        // The render of the step outlasts the press-and-hold delay, so on WebAssembly a delay counted from the press
+        // has run out before the release of the click is handled - and Firefox runs it first, stepping again.
+        await Spin(pid, "Increase hour").ClickAsync();
+
+        await Expect(Page.Locator("#slow-page-value")).ToHaveTextAsync("2024-06-12 11:00");
+        // The page settles only once it has gone past the delay without rendering again, so a spin that had started
+        // would have moved the hour (and kept the page from settling) by then.
+        await Expect(Page.Locator("#slow-page-settled")).ToHaveTextAsync("settled", new() { Timeout = 30_000 });
+        await Expect(Page.Locator("#slow-page-value")).ToHaveTextAsync("2024-06-12 11:00");
     }
 
     [TestMethod]

@@ -1,34 +1,5 @@
 ﻿namespace Bit.Bcrdt;
 
-/// <summary>Configuration for a new <see cref="BcrdtDocument"/>.</summary>
-public sealed class BcrdtDocumentOptions
-{
-    /// <summary>An application-level identifier for the document. Not used by the engine.</summary>
-    public string? Id { get; init; }
-
-    /// <summary>An explicit client identifier. Leave unset to have one generated.</summary>
-    /// <remarks>Set this only in tests; two live sessions sharing an identifier will not converge.</remarks>
-    public ulong? ClientId { get; init; }
-
-    /// <summary>Where generated client identifiers come from.</summary>
-    public IBcrdtClientIdProvider ClientIdProvider { get; init; } = BcrdtRandomClientIdProvider.Instance;
-
-    /// <summary>
-    /// Whether deleted content is reclaimed automatically at the end of each transaction.
-    /// </summary>
-    /// <remarks>
-    /// Leave this on unless the application needs to reconstruct historical states from tombstones.
-    /// Turning it off makes documents grow without bound in the presence of deletions.
-    /// </remarks>
-    public bool GarbageCollect { get; init; } = true;
-}
-
-/// <summary>Carries an update produced by a committed transaction.</summary>
-/// <param name="Update">The encoded delta, ready to send to peers or append to storage.</param>
-/// <param name="Origin">The <see cref="BcrdtTransaction.Origin"/> of the transaction that produced it.</param>
-/// <param name="Transaction">The transaction itself.</param>
-public readonly record struct BcrdtUpdateEventArgs(byte[] Update, object? Origin, BcrdtTransaction Transaction);
-
 /// <summary>
 /// A collaborative document: a set of named root types over one replicated CRDT state.
 /// </summary>
@@ -62,6 +33,7 @@ public sealed class BcrdtDocument : IDisposable
         Id = options.Id ?? Guid.NewGuid().ToString("N");
         ClientId = options.ClientId ?? options.ClientIdProvider.CreateClientId();
         GarbageCollect = options.GarbageCollect;
+        MaxPendingSize = options.MaxPendingSize;
     }
 
     /// <summary>Creates a document with an application-level identifier.</summary>
@@ -111,6 +83,48 @@ public sealed class BcrdtDocument : IDisposable
     public bool HasPendingUpdates => Store.PendingUpdate is not null || Store.PendingDeleteSet is not null;
 
     /// <summary>
+    /// Roughly how many bytes of received changes may wait for their dependencies before they are
+    /// discarded. See <see cref="BcrdtDocumentOptions.MaxPendingSize"/>.
+    /// </summary>
+    public long MaxPendingSize { get; set; }
+
+    /// <summary>How many times this document has discarded waiting changes for outgrowing <see cref="MaxPendingSize"/>.</summary>
+    public long PendingDiscards { get; private set; }
+
+    /// <summary>
+    /// Raised when the changes waiting for their dependencies outgrew <see cref="MaxPendingSize"/> and
+    /// were discarded. The document is missing them until a handshake brings them back.
+    /// </summary>
+    /// <remarks>Raised once the update that crossed the bound has been applied.</remarks>
+    public event Action<BcrdtDocument>? PendingUpdatesDiscarded;
+
+    /// <summary>
+    /// Discards what is waiting for its dependencies if it has outgrown the bound.
+    /// </summary>
+    /// <returns>Whether anything was discarded.</returns>
+    internal bool TrimPending()
+    {
+        if (MaxPendingSize <= 0 || !HasPendingUpdates) return false;
+
+        // Each range costs at most two ten-byte varints on the wire, plus its share of a client header.
+        long size = Store.PendingUpdate?.LongLength ?? 0;
+        if (Store.PendingDeleteSet is { } deletions)
+        {
+            foreach ((_, List<BcrdtDeleteRange> ranges) in deletions.Clients) size += 10 + 20L * ranges.Count;
+        }
+        if (size <= MaxPendingSize) return false;
+
+        Store.PendingUpdate = null;
+        Store.PendingMissing = null;
+        Store.PendingDeleteSet = null;
+        PendingDiscards++;
+        BcrdtDiagnostics.PendingDiscards.Add(1);
+        return true;
+    }
+
+    internal void OnPendingDiscarded() => PendingUpdatesDiscarded?.Invoke(this);
+
+    /// <summary>
     /// Whether a transaction is open or still being settled, so that a change made now would not
     /// settle - and raise its events - before the call making it returns.
     /// </summary>
@@ -155,6 +169,13 @@ public sealed class BcrdtDocument : IDisposable
     /// <summary>The set registered under a root name, created if absent.</summary>
     public BcrdtSet GetSet(string name = "") => GetRoot<BcrdtSet>(name);
 
+    /// <summary>The counter registered under a root name, created if absent.</summary>
+    public BcrdtCounter GetCounter(string name = "") => GetRoot<BcrdtCounter>(name);
+
+    /// <summary>The XML fragment registered under a root name, created if absent.</summary>
+    /// <remarks>The root of a collaborative tree, for a structured editor's document.</remarks>
+    public BcrdtXmlFragment GetXmlFragment(string name = "") => GetRoot<BcrdtXmlFragment>(name);
+
     /// <summary>
     /// The root type registered under a name, created as <typeparamref name="T"/> if absent.
     /// </summary>
@@ -181,6 +202,7 @@ public sealed class BcrdtDocument : IDisposable
 
         var created = new T();
         _roots[name] = created;
+        created.RootKey = name;
         created.Integrate(this, null);
         return created;
     }
@@ -206,6 +228,7 @@ public sealed class BcrdtDocument : IDisposable
         upgraded.HasFormatting = placeholder.HasFormatting;
 
         _roots[name] = upgraded;
+        upgraded.RootKey = name;
         upgraded.Integrate(this, null);
         return upgraded;
     }
@@ -217,6 +240,7 @@ public sealed class BcrdtDocument : IDisposable
 
         var created = new BcrdtUntypedType();
         _roots[name] = created;
+        created.RootKey = name;
         created.Integrate(this, null);
         return created;
     }
@@ -511,19 +535,43 @@ public sealed class BcrdtDocument : IDisposable
         }
     }
 
-    /// <summary>Repeatedly folds a block into its left neighbour for as long as they are mergeable.</summary>
+    /// <summary>Folds a block, and its left neighbours for as long as they are mergeable, into one.</summary>
+    /// <returns>How many blocks disappeared.</returns>
+    /// <remarks>
+    /// The blocks are found first and folded from the left, so the block that grows only ever appends
+    /// the one neighbour it absorbs. Folded from the right, each block in turn would copy everything
+    /// gathered so far, and a run of n blocks - one update can carry hundreds of thousands, each a value
+    /// or a character long - would cost time in the square of n.
+    /// </remarks>
     private static int TryMergeWithLefts(List<BcrdtAbstractStruct> structs, int position)
     {
         if (position <= 0 || position >= structs.Count) return 0;
 
-        BcrdtAbstractStruct right = structs[position];
-        int index = position;
-
-        while (index > 0)
+        int first = position;
+        int length = structs[position].Length;
+        while (first > 0)
         {
-            BcrdtAbstractStruct left = structs[index - 1];
+            BcrdtAbstractStruct left = structs[first - 1];
+            BcrdtAbstractStruct right = structs[first];
             if (left.Deleted != right.Deleted || left.GetType() != right.GetType()) break;
-            if (!left.TryMergeWith(right)) break;
+            if (!left.CanMergeWith(right) || !BcrdtAbstractStruct.FitsOneBlock(left.Length, length)) break;
+
+            length += left.Length;
+            first--;
+        }
+
+        int survivor = first;
+        for (int index = first + 1; index <= position; index++)
+        {
+            BcrdtAbstractStruct left = structs[survivor];
+            BcrdtAbstractStruct right = structs[index];
+
+            // Only a payload that misjudged whether it could merge gets here; it carries on as a block of its own.
+            if (!left.TryMergeWith(right))
+            {
+                structs[++survivor] = right;
+                continue;
+            }
 
             // The key index may have pointed at the block that just disappeared.
             if (right is BcrdtItem { ParentKey: not null } mapItem &&
@@ -532,13 +580,10 @@ public sealed class BcrdtDocument : IDisposable
             {
                 parent.MapSetRaw(mapItem.ParentKey, left as BcrdtItem);
             }
-
-            right = left;
-            index--;
         }
 
-        int merged = position - index;
-        if (merged > 0) structs.RemoveRange(position + 1 - merged, merged);
+        int merged = position - survivor;
+        if (merged > 0) structs.RemoveRange(survivor + 1, merged);
         return merged;
     }
 
@@ -652,6 +697,7 @@ public sealed class BcrdtDocument : IDisposable
         BeforeTransaction = null;
         AfterTransaction = null;
         Settled = null;
+        PendingUpdatesDiscarded = null;
         Destroyed = null;
     }
 }

@@ -52,15 +52,18 @@ public partial class BitCarousel : BitComponentBase
     private System.Timers.Timer? _autoPlayTimer;
     private bool _resolvedRtl;
     private string _directionStyle = string.Empty;
-    private string _goLeftButtonStyle = string.Empty;
-    private string _goRightButtonStyle = string.Empty;
+    private string _nextButtonStyle = string.Empty;
+    private string _prevButtonStyle = string.Empty;
     private readonly List<BitCarouselItem> _allItems = [];
+
+    // The navigation state OnNavigationStateChange last reported, which starts out as that of a carousel with no pages.
+    private (bool CanGoPrev, bool CanGoNext, int CurrentPage, int PagesCount) _reportedNavigationState;
 
     // What the items read off Classes and Styles for their own class and style strings, when they last built them.
     private (string?, string?, string?, string?) _lastItemClassStyles;
     private ElementReference _carouselContainer = default!;
-    private ElementReference _goLeftButtonRef = default!;
-    private ElementReference _goRightButtonRef = default!;
+    private ElementReference _nextButtonRef = default!;
+    private ElementReference _prevButtonRef = default!;
 
     // A next/prev button hides itself at the end it cannot move any further towards, which would drop
     // the keyboard focus it holds on the body. The control the focus is handed to instead is kept here
@@ -92,8 +95,8 @@ public partial class BitCarousel : BitComponentBase
     // a navigation key to say where the focus was when it was pressed. Reading it off the key spares the
     // carousel a focus and a blur event (and a render) per control the focus passes through.
     internal const string KeyOriginDot = "dot";
-    internal const string KeyOriginGoLeft = "left";
-    internal const string KeyOriginGoRight = "right";
+    internal const string KeyOriginNext = "next";
+    internal const string KeyOriginPrev = "prev";
     internal const string KeyOriginSlide = "slide";
 
 
@@ -178,6 +181,27 @@ public partial class BitCarousel : BitComponentBase
     [Parameter] public bool AutoPlayReverse { get; set; }
 
     /// <summary>
+    /// Moves the next/prev buttons out of the slides to one of their sides: Bottom, Top, Start or End. Left unset, they
+    /// sit over the edges of the slides.
+    /// </summary>
+    /// <remarks>
+    /// On the side the dots are on (<see cref="DotsPlacement"/>, Bottom by default) the buttons join the row of the dots
+    /// and flank them, the previous button before the dots and the next one after them, and they hold that row on their
+    /// own while the dots are hidden (<see cref="HideDots"/>). On any other side they get a row of their own, or a column
+    /// at Start and End, which follow the reading direction like the dots do. A row of their own on a side that comes
+    /// before the dots (Top, then Start, then End, then Bottom) also takes the play/pause button (<see cref="ShowPlayPause"/>),
+    /// so the keyboard reaches the controls in the order they are laid out in, the play/pause button first. Every other
+    /// value (Left, Right, Center and the two combined values) keeps them over the edges of the slides.
+    /// <br />
+    /// Outside the slides, a button at the end it cannot move any further towards keeps its room and only turns
+    /// invisible, so the dots beside it do not shift, and both buttons are left out while there is a single page. The
+    /// space between the slides and the buttons is the <c>--bit-Carousel-dots-margin</c> CSS variable, and
+    /// <c>--bit-Carousel-button-width</c>, the hit area of a button stretched along an edge of the slides, does not apply.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public BitPlacement? ButtonsPlacement { get; set; }
+
+    /// <summary>
     /// Items of the carousel.
     /// </summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -232,6 +256,9 @@ public partial class BitCarousel : BitComponentBase
     /// so they follow the direction of the carousel; that suits a <see cref="Vertical"/> carousel. Every other
     /// value (Left, Right, Center and the two combined values) renders the default. The space between the
     /// slides and the dots is the <c>--bit-Carousel-dots-margin</c> CSS variable.
+    /// <br />
+    /// The next/prev buttons join the dots on their side when <see cref="ButtonsPlacement"/> names the same one, and
+    /// take the play/pause button into their own row when they are placed on a side that comes before the dots.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitPlacement? DotsPlacement { get; set; }
@@ -278,74 +305,6 @@ public partial class BitCarousel : BitComponentBase
     public string? Gap { get; set; }
 
     /// <summary>
-    /// The accessible label of the go to left button of the carousel.
-    /// </summary>
-    /// <remarks>
-    /// When not set, the button is labelled after what it actually does, which is the next slide in a
-    /// left-to-right carousel and the previous one in a right-to-left carousel.
-    /// </remarks>
-    [Parameter] public string? GoLeftAriaLabel { get; set; }
-
-    /// <summary>
-    /// Gets or sets the icon for the go to left button using custom CSS classes for external icon libraries.
-    /// Takes precedence over <see cref="GoLeftIconName"/> when both are set.
-    /// </summary>
-    /// <remarks>
-    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
-    /// For built-in Fluent UI icons, use <see cref="GoLeftIconName"/> instead.
-    /// </remarks>
-    /// <example>
-    /// Bootstrap: GoLeftIcon="BitIconInfo.Bi("chevron-left")"
-    /// FontAwesome: GoLeftIcon="BitIconInfo.Fa("solid chevron-left")"
-    /// Custom CSS: GoLeftIcon="BitIconInfo.Css("my-icon-class")"
-    /// </example>
-    [Parameter] public BitIconInfo? GoLeftIcon { get; set; }
-
-    /// <summary>
-    /// Gets or sets the name of the icon for the go to left button from the built-in Fluent UI icons.
-    /// </summary>
-    /// <remarks>
-    /// The icon name should be from the Fluent UI icon set (e.g., <c>BitIconName.ChevronLeft</c>).
-    /// <br />
-    /// For external icon libraries, use <see cref="GoLeftIcon"/> instead.
-    /// </remarks>
-    [Parameter] public string? GoLeftIconName { get; set; }
-
-    /// <summary>
-    /// The accessible label of the go to right button of the carousel.
-    /// </summary>
-    /// <remarks>
-    /// When not set, the button is labelled after what it actually does, which is the previous slide in a
-    /// left-to-right carousel and the next one in a right-to-left carousel.
-    /// </remarks>
-    [Parameter] public string? GoRightAriaLabel { get; set; }
-
-    /// <summary>
-    /// Gets or sets the icon for the go to right button using custom CSS classes for external icon libraries.
-    /// Takes precedence over <see cref="GoRightIconName"/> when both are set.
-    /// </summary>
-    /// <remarks>
-    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
-    /// For built-in Fluent UI icons, use <see cref="GoRightIconName"/> instead.
-    /// </remarks>
-    /// <example>
-    /// Bootstrap: GoRightIcon="BitIconInfo.Bi("chevron-right")"
-    /// FontAwesome: GoRightIcon="BitIconInfo.Fa("solid chevron-right")"
-    /// Custom CSS: GoRightIcon="BitIconInfo.Css("my-icon-class")"
-    /// </example>
-    [Parameter] public BitIconInfo? GoRightIcon { get; set; }
-
-    /// <summary>
-    /// Gets or sets the name of the icon for the go to right button from the built-in Fluent UI icons.
-    /// </summary>
-    /// <remarks>
-    /// The icon name should be from the Fluent UI icon set (e.g., <c>BitIconName.ChevronRight</c>).
-    /// <br />
-    /// For external icon libraries, use <see cref="GoRightIcon"/> instead.
-    /// </remarks>
-    [Parameter] public string? GoRightIconName { get; set; }
-
-    /// <summary>
     /// Hides the Dots indicator at the bottom of the BitCarousel.
     /// </summary>
     /// <remarks>
@@ -362,7 +321,8 @@ public partial class BitCarousel : BitComponentBase
     /// <see cref="InfiniteScrolling"/> is enabled. A button that hides itself this way hands its keyboard
     /// focus over to the other one (or to the carousel), so the focus is never dropped on the page.
     /// </remarks>
-    [Parameter] public bool HideNextPrev { get; set; }
+    [Parameter, ResetClassBuilder]
+    public bool HideNextPrev { get; set; }
 
     /// <summary>
     /// If enabled the carousel items will navigate in an infinite loop (first item comes after last item and last item comes before first item).
@@ -380,6 +340,46 @@ public partial class BitCarousel : BitComponentBase
     /// has nothing better to be called.
     /// </remarks>
     [Parameter] public string? ItemAriaLabelFormat { get; set; }
+
+    /// <summary>
+    /// The accessible label of the next button of the carousel (the default value is "Next slide").
+    /// </summary>
+    /// <remarks>
+    /// The next button is the one that goes forward: it sits at the right edge of a left-to-right carousel, at
+    /// the left edge of a right-to-left one and at the bottom of a vertical one, and the label goes with it.
+    /// </remarks>
+    [Parameter] public string? NextAriaLabel { get; set; }
+
+    /// <summary>
+    /// Gets or sets the icon for the next button using custom CSS classes for external icon libraries.
+    /// Takes precedence over <see cref="NextIconName"/> when both are set.
+    /// </summary>
+    /// <remarks>
+    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
+    /// For built-in Fluent UI icons, use <see cref="NextIconName"/> instead.
+    /// <br />
+    /// The icon is given for a left-to-right carousel, where the button sits at the right edge, and is mirrored in a
+    /// right-to-left one, where the button sits at the left edge. When none is set, the default chevron points to
+    /// the edge the button sits at.
+    /// </remarks>
+    /// <example>
+    /// Bootstrap: NextIcon="BitIconInfo.Bi("chevron-right")"
+    /// FontAwesome: NextIcon="BitIconInfo.Fa("solid chevron-right")"
+    /// Custom CSS: NextIcon="BitIconInfo.Css("my-icon-class")"
+    /// </example>
+    [Parameter] public BitIconInfo? NextIcon { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the icon for the next button from the built-in Fluent UI icons.
+    /// </summary>
+    /// <remarks>
+    /// The icon name should be from the Fluent UI icon set (e.g., <c>BitIconName.ChevronRight</c>).
+    /// <br />
+    /// For external icon libraries, use <see cref="NextIcon"/> instead.
+    /// <br />
+    /// Like <see cref="NextIcon"/>, the icon is given for a left-to-right carousel and is mirrored in a right-to-left one.
+    /// </remarks>
+    [Parameter] public string? NextIconName { get; set; }
 
     /// <summary>
     /// Disables dragging the carousel with the pointer.
@@ -406,6 +406,19 @@ public partial class BitCarousel : BitComponentBase
     /// The provided value is the zero based index of the page the carousel moved to.
     /// </remarks>
     [Parameter] public EventCallback<int> OnChange { get; set; }
+
+    /// <summary>
+    /// The event that will be called when the navigation state of the carousel changes: <see cref="CanGoNext"/>,
+    /// <see cref="CanGoPrev"/>, <see cref="CurrentPage"/> or <see cref="PagesCount"/>.
+    /// </summary>
+    /// <remarks>
+    /// It is what keeps the controls a page draws for the carousel itself (a pair of buttons disabled at the ends, a
+    /// pager) in step with it. Unlike <see cref="OnChange"/>, which reports the moves alone, it is also called once the
+    /// carousel is first laid out, which is when that state is first known, and when a re-layout changes it without a
+    /// move (a resize across a breakpoint, a slide added or removed). It is called after the carousel has rendered the
+    /// new state, and a handler of the page, even one that does nothing (<c>StateHasChanged</c>), renders the page again.
+    /// </remarks>
+    [Parameter] public EventCallback OnNavigationStateChange { get; set; }
 
     /// <summary>
     /// The accessible label of the play/pause button while the auto scrolling is running.
@@ -456,6 +469,46 @@ public partial class BitCarousel : BitComponentBase
     [Parameter] public string? PlayIconName { get; set; }
 
     /// <summary>
+    /// The accessible label of the previous button of the carousel (the default value is "Previous slide").
+    /// </summary>
+    /// <remarks>
+    /// The previous button is the one that goes back: it sits at the left edge of a left-to-right carousel, at
+    /// the right edge of a right-to-left one and at the top of a vertical one, and the label goes with it.
+    /// </remarks>
+    [Parameter] public string? PrevAriaLabel { get; set; }
+
+    /// <summary>
+    /// Gets or sets the icon for the previous button using custom CSS classes for external icon libraries.
+    /// Takes precedence over <see cref="PrevIconName"/> when both are set.
+    /// </summary>
+    /// <remarks>
+    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
+    /// For built-in Fluent UI icons, use <see cref="PrevIconName"/> instead.
+    /// <br />
+    /// The icon is given for a left-to-right carousel, where the button sits at the left edge, and is mirrored in a
+    /// right-to-left one, where the button sits at the right edge. When none is set, the default chevron points to
+    /// the edge the button sits at.
+    /// </remarks>
+    /// <example>
+    /// Bootstrap: PrevIcon="BitIconInfo.Bi("chevron-left")"
+    /// FontAwesome: PrevIcon="BitIconInfo.Fa("solid chevron-left")"
+    /// Custom CSS: PrevIcon="BitIconInfo.Css("my-icon-class")"
+    /// </example>
+    [Parameter] public BitIconInfo? PrevIcon { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the icon for the previous button from the built-in Fluent UI icons.
+    /// </summary>
+    /// <remarks>
+    /// The icon name should be from the Fluent UI icon set (e.g., <c>BitIconName.ChevronLeft</c>).
+    /// <br />
+    /// For external icon libraries, use <see cref="PrevIcon"/> instead.
+    /// <br />
+    /// Like <see cref="PrevIcon"/>, the icon is given for a left-to-right carousel and is mirrored in a right-to-left one.
+    /// </remarks>
+    [Parameter] public string? PrevIconName { get; set; }
+
+    /// <summary>
     /// Adapts <see cref="VisibleItemsCount"/> and <see cref="ScrollItemsCount"/> to the width of the carousel.
     /// </summary>
     /// <remarks>
@@ -493,9 +546,10 @@ public partial class BitCarousel : BitComponentBase
     /// Renders a play/pause button next to the dots, so the auto scrolling can be stopped and started again.
     /// </summary>
     /// <remarks>
-    /// Only rendered while <see cref="AutoPlay"/> is enabled. Offering this control is what the "pause,
-    /// stop, hide" success criterion of WCAG asks of any content that moves on its own for more than five
-    /// seconds, so turn it on for a carousel that carries meaningful content.
+    /// Only rendered while <see cref="AutoPlay"/> is enabled. It moves to the row of the next/prev buttons when
+    /// <see cref="ButtonsPlacement"/> puts that row on a side that comes before the dots. Offering this control
+    /// is what the "pause, stop, hide" success criterion of WCAG asks of any content that moves on its own for
+    /// more than five seconds, so turn it on for a carousel that carries meaningful content.
     /// </remarks>
     [Parameter] public bool ShowPlayPause { get; set; }
 
@@ -558,14 +612,9 @@ public partial class BitCarousel : BitComponentBase
     [Parameter] public int VisibleItemsCount { get; set; } = 1;
 
     /// <summary>
-    /// Number of visible items in the extra small breakpoint (from 0 up, see <see cref="VisibleItemsCount"/>).
+    /// Number of visible items in the large breakpoint (from 1280px up, see <see cref="VisibleItemsCount"/>).
     /// </summary>
-    [Parameter] public int? VisibleItemsCountXs { get; set; }
-
-    /// <summary>
-    /// Number of visible items in the small breakpoint (from 600px up, see <see cref="VisibleItemsCount"/>).
-    /// </summary>
-    [Parameter] public int? VisibleItemsCountSm { get; set; }
+    [Parameter] public int? VisibleItemsCountLg { get; set; }
 
     /// <summary>
     /// Number of visible items in the medium breakpoint (from 960px up, see <see cref="VisibleItemsCount"/>).
@@ -573,14 +622,19 @@ public partial class BitCarousel : BitComponentBase
     [Parameter] public int? VisibleItemsCountMd { get; set; }
 
     /// <summary>
-    /// Number of visible items in the large breakpoint (from 1280px up, see <see cref="VisibleItemsCount"/>).
+    /// Number of visible items in the small breakpoint (from 600px up, see <see cref="VisibleItemsCount"/>).
     /// </summary>
-    [Parameter] public int? VisibleItemsCountLg { get; set; }
+    [Parameter] public int? VisibleItemsCountSm { get; set; }
 
     /// <summary>
     /// Number of visible items in the extra large breakpoint (from 1920px up, see <see cref="VisibleItemsCount"/>).
     /// </summary>
     [Parameter] public int? VisibleItemsCountXl { get; set; }
+
+    /// <summary>
+    /// Number of visible items in the extra small breakpoint (from 0 up, see <see cref="VisibleItemsCount"/>).
+    /// </summary>
+    [Parameter] public int? VisibleItemsCountXs { get; set; }
 
     /// <summary>
     /// Number of visible items in the extra extra large breakpoint (from 2560px up, see <see cref="VisibleItemsCount"/>).
@@ -603,6 +657,28 @@ public partial class BitCarousel : BitComponentBase
     [Parameter] public bool Wheel { get; set; }
 
 
+
+    /// <summary>
+    /// Whether the carousel can move to a page after the one it is showing, which is when its next button is shown.
+    /// </summary>
+    /// <remarks>
+    /// It is always true while <see cref="InfiniteScrolling"/> is enabled and the carousel has more than one page, since
+    /// its last page is followed by the first one, and false while it has a single page or none (before it is laid out).
+    /// It does not account for <see cref="BitComponentBase.Disabled"/>, under which no move is made at all.
+    /// <see cref="OnNavigationStateChange"/> reports every change of it.
+    /// </remarks>
+    public bool CanGoNext => _pagesCount > 1 && (InfiniteScrolling || (_currentIndices.Length > 0 && _currentIndices[^1] < _allItems.Count - 1));
+
+    /// <summary>
+    /// Whether the carousel can move to a page before the one it is showing, which is when its previous button is shown.
+    /// </summary>
+    /// <remarks>
+    /// It is always true while <see cref="InfiniteScrolling"/> is enabled and the carousel has more than one page, since
+    /// its first page is preceded by the last one, and false while it has a single page or none (before it is laid out).
+    /// It does not account for <see cref="BitComponentBase.Disabled"/>, under which no move is made at all.
+    /// <see cref="OnNavigationStateChange"/> reports every change of it.
+    /// </remarks>
+    public bool CanGoPrev => _pagesCount > 1 && (InfiniteScrolling || (_currentIndices.Length > 0 && _currentIndices[0] > 0));
 
     /// <summary>
     /// The zero based index of the page the carousel is currently showing.
@@ -788,6 +864,10 @@ public partial class BitCarousel : BitComponentBase
 
         ClassBuilder.Register(() => Vertical ? "bit-csl-vrt" : string.Empty);
 
+        // The direction the slides are laid out in (see _IsRtl), which the stylesheet places the next/prev buttons by:
+        // the class follows the slides rather than the page, so the buttons never sit at the edges they do not go to.
+        ClassBuilder.Register(() => _IsRtl ? "bit-csl-rtl" : string.Empty);
+
         ClassBuilder.Register(() => DotsPlacement switch
         {
             BitPlacement.Top => "bit-csl-dtop",
@@ -795,6 +875,8 @@ public partial class BitCarousel : BitComponentBase
             BitPlacement.End => "bit-csl-dend",
             _ => string.Empty
         });
+
+        ClassBuilder.Register(GetButtonsPlacementClass);
 
         // Size, Accent and Color publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Carousel-* variables restyle the default and never an explicit value.
@@ -911,6 +993,9 @@ public partial class BitCarousel : BitComponentBase
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // The navigation state this render put on screen, which is the one OnNavigationStateChange may report below.
+        var renderedNavigationState = NavigationState;
+
         if (firstRender)
         {
             _dotnetObj = DotNetObjectReference.Create(this);
@@ -990,6 +1075,8 @@ public partial class BitCarousel : BitComponentBase
 
             await focusTarget.FocusSafelyAsync();
         }
+
+        await ReportNavigationState(renderedNavigationState);
 
         await base.OnAfterRenderAsync(firstRender);
     }
@@ -1154,7 +1241,14 @@ public partial class BitCarousel : BitComponentBase
 
         if (rtl is not null)
         {
-            _resolvedRtl = await rtl;
+            var resolvedRtl = await rtl;
+
+            if (_resolvedRtl != resolvedRtl)
+            {
+                _resolvedRtl = resolvedRtl;
+
+                ClassBuilder.Reset();
+            }
         }
 
         if (IsDisposed) return;
@@ -1216,7 +1310,15 @@ public partial class BitCarousel : BitComponentBase
 
         _laidOutItemsCount = itemsCount;
 
+        var hadPages = _pagesCount > 1;
+
         _pagesCount = CalculatePagesCount(itemsCount, visible, scroll);
+
+        // The root only lays a row of buttons of their own out (GetButtonsPlacementClass) while there is a page to go to.
+        if (hadPages != _pagesCount > 1)
+        {
+            ClassBuilder.Reset();
+        }
 
         // The dots are only rendered while there is more than one page, one per page, so the references
         // of the dots the new count no longer renders are let go of rather than kept pointing at nothing.
@@ -1361,43 +1463,124 @@ public partial class BitCarousel : BitComponentBase
         }
     }
 
+    // The default chevrons point to the edge their button sits at, and the direction the slides are laid out in (see
+    // _IsRtl) moves the next button to the left edge of a right-to-left carousel and the previous one to its right edge.
+    private string GetDefaultNextIconName()
+    {
+        if (Vertical) return "ChevronDown";
+
+        return _IsRtl ? "ChevronRight bit-ico-r180" : "ChevronRight";
+    }
+
+    private string GetDefaultPrevIconName()
+    {
+        if (Vertical) return "ChevronUp";
+
+        return _IsRtl ? "ChevronRight" : "ChevronRight bit-ico-r180";
+    }
+
+    // A custom icon is given for the edge its button sits at in a left-to-right carousel, and it goes along with the
+    // button to the other edge of a right-to-left one, so it is mirrored there to keep pointing outwards (bit-csl-mir).
+    // A page cannot do it itself, since a direction Dir does not name is only known once the carousel has measured it.
+    private string? GetCustomIconMirrorClass(BitIconInfo? icon, string? iconName)
+    {
+        if (Vertical || _IsRtl is false) return null;
+
+        return (icon is { IsEmpty: false } || iconName.HasValue()) ? "bit-csl-mir" : null;
+    }
+
+    // A button is shown exactly while the carousel can move its way, which is also what CanGoNext and CanGoPrev tell a
+    // page: a carousel with a single page has nowhere to go, so neither button is of any use on it.
     private void SetNavigationButtonsVisibility()
     {
-        var itemsCount = _allItems.Count;
-
-        var atStart = InfiniteScrolling is false && (_currentIndices.Length == 0 || _currentIndices[0] <= 0);
-        var atEnd = InfiniteScrolling is false && (_currentIndices.Length == 0 || _currentIndices[^1] >= itemsCount - 1);
-
-        // A carousel with a single page has nowhere to go, so neither button is of any use on it.
-        var single = _pagesCount < 2;
-
-        // The button on the left of a right-to-left carousel is the one that goes back, so which end
-        // silences which button flips with the direction. The vertical axis has no direction to flip.
-        var isRtl = Vertical is false && _IsRtl;
-
-        _goLeftButtonStyle = (single || (isRtl ? atStart : atEnd)) ? "display:none" : string.Empty;
-        _goRightButtonStyle = (single || (isRtl ? atEnd : atStart)) ? "display:none" : string.Empty;
+        _nextButtonStyle = CanGoNext ? string.Empty : "display:none";
+        _prevButtonStyle = CanGoPrev ? string.Empty : "display:none";
     }
 
-    private bool CanGoNext()
+    // Over the slides a button at an end it cannot move any further towards is taken out of the layout; in a row of
+    // controls (ButtonsPlacement) it keeps its room, so the dots beside it do not shift, and is only made invisible -
+    // which takes it out of the tab sequence and the accessibility tree all the same.
+    private static string GetButtonStyle(string hideStyle, bool outsideSlides)
     {
-        if (_allItems.Count == 0) return false;
-        if (InfiniteScrolling) return true;
-
-        return _currentIndices.Length > 0 && _currentIndices[^1] < _allItems.Count - 1;
+        return outsideSlides && hideStyle.HasValue() ? "visibility:hidden" : hideStyle;
     }
 
-    private bool CanGoPrev()
+    // The side ButtonsPlacement moves the next/prev buttons to, or null for the edges of the slides they sit over.
+    private BitPlacement? ButtonsSide => ButtonsPlacement is BitPlacement.Top or BitPlacement.Bottom or BitPlacement.Start or BitPlacement.End
+                                         ? ButtonsPlacement
+                                         : null;
+
+    // The side the dots (and the play/pause button) are on, Bottom for every value DotsPlacement does not honour.
+    private BitPlacement DotsSide => DotsPlacement is BitPlacement.Top or BitPlacement.Start or BitPlacement.End
+                                     ? DotsPlacement.Value
+                                     : BitPlacement.Bottom;
+
+    // Whether a row on the first side is laid out before one on the second in the reading order of the grid of the root:
+    // the Top row, then the Start and End columns beside the slides, then the Bottom row.
+    private static bool IsBeforeInReadingOrder(BitPlacement side, BitPlacement other)
     {
-        if (_allItems.Count == 0) return false;
-        if (InfiniteScrolling) return true;
+        return GetReadingRank(side) < GetReadingRank(other);
 
-        return _currentIndices.Length > 0 && _currentIndices[0] > 0;
+        static int GetReadingRank(BitPlacement placement) => placement switch
+        {
+            BitPlacement.Top => 0,
+            BitPlacement.Start => 1,
+            BitPlacement.End => 2,
+            _ => 3
+        };
     }
 
-    private async Task GoLeft() => await ((Vertical is false && _IsRtl) ? Prev() : Next());
+    // On the side of the dots the buttons join their row, which asks nothing of the root. On another side they get a row
+    // of their own (bit-csl-bcn), and the root lays the slides and the two rows out on a grid (bit-csl-bsep), so the two
+    // rows can sit on sides of different axes.
+    // It follows the condition the markup renders that row on, so a carousel whose buttons are hidden (HideNextPrev) or
+    // left out (a single page) keeps the layout of its root.
+    private string GetButtonsPlacementClass()
+    {
+        var side = ButtonsSide;
 
-    private async Task GoRight() => await ((Vertical is false && _IsRtl) ? Next() : Prev());
+        if (HideNextPrev || _pagesCount <= 1 || side is null || side == DotsSide) return string.Empty;
+
+        return side switch
+        {
+            BitPlacement.Top => "bit-csl-bsep bit-csl-btop",
+            BitPlacement.Start => "bit-csl-bsep bit-csl-bstr",
+            BitPlacement.End => "bit-csl-bsep bit-csl-bend",
+            _ => "bit-csl-bsep bit-csl-bbot"
+        };
+    }
+
+    private (bool CanGoPrev, bool CanGoNext, int CurrentPage, int PagesCount) NavigationState => (CanGoPrev, CanGoNext, _currentPage, _pagesCount);
+
+    // The state is reported once the carousel has rendered it, whatever changed it - a move, the first layout, or a
+    // re-layout - and only when it did change, so the render of the page the report causes does not report it again. A
+    // state that changed after the render (the first layout, a re-layout or a SelectedPage move done in
+    // OnAfterRenderAsync) is not on screen yet, so it is left to the render it asks for, which reports it.
+    private async Task ReportNavigationState((bool CanGoPrev, bool CanGoNext, int CurrentPage, int PagesCount) renderedState)
+    {
+        if (IsDisposing) return;
+
+        var state = NavigationState;
+
+        if (state != renderedState)
+        {
+            StateHasChanged();
+            return;
+        }
+
+        if (_reportedNavigationState == state) return;
+
+        _reportedNavigationState = state;
+
+        await OnNavigationStateChange.InvokeAsync();
+    }
+
+    // The moves the physical gestures ask for (an arrow key, a drag, a sideways scroll), named after the way the view
+    // travels along the slides: to the right (down a vertical carousel) is the next slide of a left-to-right carousel
+    // and the previous one of a right-to-left one, whose slides run the other way.
+    private async Task GoRightOrDown() => await ((Vertical is false && _IsRtl) ? Prev() : Next());
+
+    private async Task GoLeftOrUp() => await ((Vertical is false && _IsRtl) ? Next() : Prev());
 
     // Everything the person reading the page does to the carousel by hand goes through here first, so the
     // auto scrolling can step aside for them when it was asked to.
@@ -1411,41 +1594,41 @@ public partial class BitCarousel : BitComponentBase
         UpdateAutoPlayTimer();
     }
 
-    private async Task HandleGoLeft()
+    private async Task HandleGoRightOrDown()
     {
         HandleInteraction();
 
-        await GoLeft();
+        await GoRightOrDown();
     }
 
-    private async Task HandleGoRight()
+    private async Task HandleGoLeftOrUp()
     {
         HandleInteraction();
 
-        await GoRight();
+        await GoLeftOrUp();
     }
 
-    // The buttons are handled apart from the keys, the drag and the wheel that also go left and right,
+    // The buttons are handled apart from the keys, the drag and the wheel that also go back and forth,
     // since only a button can hide itself from under the focus it holds. A click that left the focus
     // outside the carousel (a click or a tap in Safari does not focus the button) has no focus to hand
     // over, and pulling it in would scroll the page to the carousel and pause its rotation for nothing.
-    private async Task HandleGoLeftButtonClick()
+    private async Task HandleNextButtonClick()
     {
-        await HandleGoLeft();
+        await HandleNext();
 
         if (_focused)
         {
-            KeepFocusOnControls(_goLeftButtonStyle, _goRightButtonStyle, _goRightButtonRef);
+            KeepFocusOnControls(_nextButtonStyle, _prevButtonStyle, _prevButtonRef);
         }
     }
 
-    private async Task HandleGoRightButtonClick()
+    private async Task HandlePrevButtonClick()
     {
-        await HandleGoRight();
+        await HandlePrev();
 
         if (_focused)
         {
-            KeepFocusOnControls(_goRightButtonStyle, _goLeftButtonStyle, _goLeftButtonRef);
+            KeepFocusOnControls(_prevButtonStyle, _nextButtonStyle, _nextButtonRef);
         }
     }
 
@@ -1827,12 +2010,12 @@ public partial class BitCarousel : BitComponentBase
         {
             case "ArrowRight" when Vertical is false:
             case "ArrowDown" when Vertical:
-                await HandleGoLeft();
+                await HandleGoRightOrDown();
                 break;
 
             case "ArrowLeft" when Vertical is false:
             case "ArrowUp" when Vertical:
-                await HandleGoRight();
+                await HandleGoLeftOrUp();
                 break;
 
             case "Home":
@@ -1875,12 +2058,12 @@ public partial class BitCarousel : BitComponentBase
                 _pendingFocus = dot;
                 break;
 
-            case KeyOriginGoLeft:
-                KeepFocusOnControls(_goLeftButtonStyle, _goRightButtonStyle, _goRightButtonRef);
+            case KeyOriginNext:
+                KeepFocusOnControls(_nextButtonStyle, _prevButtonStyle, _prevButtonRef);
                 break;
 
-            case KeyOriginGoRight:
-                KeepFocusOnControls(_goRightButtonStyle, _goLeftButtonStyle, _goLeftButtonRef);
+            case KeyOriginPrev:
+                KeepFocusOnControls(_prevButtonStyle, _nextButtonStyle, _nextButtonRef);
                 break;
         }
     }
@@ -1928,7 +2111,7 @@ public partial class BitCarousel : BitComponentBase
         {
             // A horizontal scroll is a physical motion along the slides, so it maps to the visual
             // direction of the carousel (which is what flips it for right-to-left).
-            await (delta > 0 ? HandleGoLeft() : HandleGoRight());
+            await (delta > 0 ? HandleGoRightOrDown() : HandleGoLeftOrUp());
         }
     }
 
@@ -1954,13 +2137,14 @@ public partial class BitCarousel : BitComponentBase
 
         await EndDrag();
 
+        // The slides are grabbed, so pulling them to the left (or up) brings in the ones to their right (or below).
         if (along < 0)
         {
-            await HandleGoLeft();
+            await HandleGoRightOrDown();
         }
         else
         {
-            await HandleGoRight();
+            await HandleGoLeftOrUp();
         }
     }
 
@@ -2111,7 +2295,7 @@ public partial class BitCarousel : BitComponentBase
 
                 var forward = AutoPlayReverse is false;
 
-                if (forward ? CanGoNext() : CanGoPrev())
+                if (forward ? CanGoNext : CanGoPrev)
                 {
                     await (forward ? Next() : Prev());
                 }
@@ -2156,22 +2340,6 @@ public partial class BitCarousel : BitComponentBase
 
             UpdateAutoPlayTimer();
         });
-    }
-
-
-
-    private string? GetGoLeftAriaLabel()
-    {
-        if (GoLeftAriaLabel.HasValue()) return GoLeftAriaLabel;
-
-        return (Vertical is false && _IsRtl) ? "Previous slide" : "Next slide";
-    }
-
-    private string? GetGoRightAriaLabel()
-    {
-        if (GoRightAriaLabel.HasValue()) return GoRightAriaLabel;
-
-        return (Vertical is false && _IsRtl) ? "Next slide" : "Previous slide";
     }
 
 

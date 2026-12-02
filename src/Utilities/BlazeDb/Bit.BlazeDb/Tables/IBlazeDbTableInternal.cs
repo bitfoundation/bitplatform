@@ -1,6 +1,4 @@
-﻿using Bit.BlazeDb.Serialization;
-
-namespace Bit.BlazeDb;
+﻿namespace Bit.BlazeDb;
 
 /// <summary>
 /// Non-generic view of a table used by the database for recovery, snapshotting and replay.
@@ -23,6 +21,13 @@ internal interface IBlazeDbTableInternal
     /// before each row.
     /// </summary>
     void LoadSnapshot(ref BlazeDbBufferReader reader, byte formatVersion);
+
+    /// <summary>
+    /// A merger for this table's persisted rows, for a checkpoint built from what storage and the log buffer hold
+    /// rather than from memory (see <see cref="BlazeDbRowMerger"/>). It uses only the descriptor, never the table's
+    /// rows, so it may run outside the write lock.
+    /// </summary>
+    BlazeDbRowMerger CreateMerger();
 
     /// <summary>Drops every row and index entry, for reloading a replica from a fresh snapshot.</summary>
     void Clear();

@@ -10,7 +10,7 @@ namespace Bit.BlazorUI;
 /// and the accessible names of the two ends of a range. What each slider holds of its own is not: a value,
 /// a default value, a name, the templates and the event callbacks stay on the markup of the slider itself.
 /// </remarks>
-public class BitSliderParams : BitInputBaseParams<double>, IBitComponentParams
+public partial class BitSliderParams : BitInputBaseParams<double>, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitSlider"/> cascading parameters within <see cref="BitParams"/>.
@@ -68,10 +68,33 @@ public class BitSliderParams : BitInputBaseParams<double>, IBitComponentParams
     public bool? DraggableTrack { get; set; }
 
     /// <summary>
+    /// A line under the slider saying why its value was rejected, which marks it invalid in the same way
+    /// <see cref="Invalid"/> does and is announced the moment it shows up.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every slider the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// sliders announce it too. A reason that fits one slider alone belongs on that slider.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// Builds the text of every label the slider draws from the value it stands for. Takes precedence over
     /// <see cref="ValueFormat"/>.
     /// </summary>
     public Func<double, string>? GetValueText { get; set; }
+
+    /// <summary>
+    /// Marks the value of the slider as invalid, giving it the same look and the same <c>aria-invalid</c>
+    /// attribute that a failing data annotation gives it.
+    /// </summary>
+    public bool? Invalid { get; set; }
 
     /// <summary>
     /// Fills the track from the far end instead of from the near one.
@@ -81,17 +104,17 @@ public class BitSliderParams : BitInputBaseParams<double>, IBitComponentParams
     /// <summary>
     /// Attaches the origin of the filled part of the track to zero.
     /// </summary>
-    public bool? IsOriginFromZero { get; set; }
+    public bool? OriginFromZero { get; set; }
 
     /// <summary>
     /// Gives the slider a second thumb, so what it selects is a range rather than a single value.
     /// </summary>
-    public bool? IsRanged { get; set; }
+    public bool? Ranged { get; set; }
 
     /// <summary>
     /// Stands the slider upright and fills it from the bottom up.
     /// </summary>
-    public bool? IsVertical { get; set; }
+    public bool? Vertical { get; set; }
 
     /// <summary>
     /// The distance the larger keyboard jumps cover: <c>Page Up</c> and <c>Page Down</c>, and an arrow key
@@ -168,6 +191,13 @@ public class BitSliderParams : BitInputBaseParams<double>, IBitComponentParams
     /// Draws a mark at every <see cref="MarkStep"/> (or every <see cref="Step"/> when that is not set).
     /// </summary>
     public bool? ShowMarks { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the slider, where
+    /// <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it.
+    /// An error message of the app's own wins the place while it is set.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Whether to show the value beside the slider.
@@ -259,9 +289,24 @@ public class BitSliderParams : BitInputBaseParams<double>, IBitComponentParams
             bitSlider.TakeFromCascade(nameof(DraggableTrack), DraggableTrack.Value, static s => s.DraggableTrack, static (s, v) => s.DraggableTrack = v);
         }
 
+        if (ErrorMessage.HasValue())
+        {
+            bitSlider.TakeFromCascade(nameof(ErrorMessage), ErrorMessage, static s => s.ErrorMessage, static (s, v) => s.ErrorMessage = v);
+        }
+
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitSlider.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static s => s.ErrorMessageAriaLabel, static (s, v) => s.ErrorMessageAriaLabel = v);
+        }
+
         if (GetValueText is not null)
         {
             bitSlider.TakeFromCascade(nameof(GetValueText), GetValueText, static s => s.GetValueText, static (s, v) => s.GetValueText = v);
+        }
+
+        if (Invalid.HasValue)
+        {
+            bitSlider.TakeFromCascade(nameof(Invalid), Invalid.Value, static s => s.Invalid, static (s, v) => s.Invalid = v);
         }
 
         if (Inverted.HasValue)
@@ -269,19 +314,19 @@ public class BitSliderParams : BitInputBaseParams<double>, IBitComponentParams
             bitSlider.TakeFromCascade(nameof(Inverted), Inverted.Value, static s => s.Inverted, static (s, v) => s.Inverted = v);
         }
 
-        if (IsOriginFromZero.HasValue)
+        if (OriginFromZero.HasValue)
         {
-            bitSlider.TakeFromCascade(nameof(IsOriginFromZero), IsOriginFromZero.Value, static s => s.IsOriginFromZero, static (s, v) => s.IsOriginFromZero = v);
+            bitSlider.TakeFromCascade(nameof(OriginFromZero), OriginFromZero.Value, static s => s.OriginFromZero, static (s, v) => s.OriginFromZero = v);
         }
 
-        if (IsRanged.HasValue)
+        if (Ranged.HasValue)
         {
-            bitSlider.TakeFromCascade(nameof(IsRanged), IsRanged.Value, static s => s.IsRanged, static (s, v) => s.IsRanged = v);
+            bitSlider.TakeFromCascade(nameof(Ranged), Ranged.Value, static s => s.Ranged, static (s, v) => s.Ranged = v);
         }
 
-        if (IsVertical.HasValue)
+        if (Vertical.HasValue)
         {
-            bitSlider.TakeFromCascade(nameof(IsVertical), IsVertical.Value, static s => s.IsVertical, static (s, v) => s.IsVertical = v);
+            bitSlider.TakeFromCascade(nameof(Vertical), Vertical.Value, static s => s.Vertical, static (s, v) => s.Vertical = v);
         }
 
         if (LargeStep.HasValue)
@@ -357,6 +402,11 @@ public class BitSliderParams : BitInputBaseParams<double>, IBitComponentParams
         if (ShowMarks.HasValue)
         {
             bitSlider.TakeFromCascade(nameof(ShowMarks), ShowMarks.Value, static s => s.ShowMarks, static (s, v) => s.ShowMarks = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitSlider.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static s => s.ShowValidationMessage, static (s, v) => s.ShowValidationMessage = v);
         }
 
         if (ShowValue.HasValue)

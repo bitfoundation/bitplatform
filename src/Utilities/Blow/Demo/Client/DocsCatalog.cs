@@ -40,7 +40,7 @@ public static class SiteInfo
         "the Blazor counterpart to React Flow, with interaction, layout and edge geometry written in C#. This " +
         "site is itself a Blazor app built on it.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["custom node", "minimap", "layout", "undo", "subflow"];
@@ -98,7 +98,7 @@ public static class DocsCatalog
         [
             new("/getting-started", "Getting Started",
                 "Install the package, link the stylesheet, give the canvas a height and put a first flow on a page.",
-                "install setup nuget package quick start stylesheet bit-blow.css _Imports render mode first flow container height",
+                "install setup nuget package quick start stylesheet bit-blow.css _Imports render mode first flow container height lazy loading lazyassemblyloader blazorwebassemblylazyload aot",
                 typeof(GettingStarted)),
             new("/basic-flow", "Basic Flow",
                 "Nodes, edges and the default gestures: drag, connect, select, box-select, delete, pan and zoom.",

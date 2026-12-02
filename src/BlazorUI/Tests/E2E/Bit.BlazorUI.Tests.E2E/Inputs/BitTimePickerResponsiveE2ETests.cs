@@ -6,6 +6,7 @@
 /// dismisses, while a picker that is not responsive still opens an ordinary callout against its field.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitTimePickerResponsiveE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/time-picker";
@@ -58,6 +59,26 @@ public class BitTimePickerResponsiveE2ETests : E2ETestBase
         await callout.Locator(".bit-tpc-cbn").TapAsync();
         await Expect(Field("responsive")).ToHaveAttributeAsync("aria-expanded", "false");
         await Expect(Page.Locator("#responsive-close-count")).ToHaveTextAsync("1");
+    }
+
+    [TestMethod]
+    public async Task Responsive_AClosedSheet_IsOutOfTheAccessibilityTree()
+    {
+        await OpenAsync(Url);
+
+        // A closed sheet is laid out above the screen for the slide that brings it in, and it is out of reach of a
+        // screen reader and of the keyboard there, not only out of sight.
+        await Expect(Page.Locator("#responsive .bit-tpc-cal")).ToBeHiddenAsync();
+
+        var callout = await OpenCalloutAsync("responsive");
+        var spin = callout.Locator("button[aria-label='Increase hour']");
+        await Expect(spin).ToBeVisibleAsync();
+
+        await callout.Locator(".bit-tpc-cbn").TapAsync();
+
+        await Expect(Field("responsive")).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(spin).ToBeHiddenAsync();
     }
 
     [TestMethod]

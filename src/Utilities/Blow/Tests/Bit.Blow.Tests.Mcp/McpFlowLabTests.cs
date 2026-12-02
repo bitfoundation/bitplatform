@@ -157,6 +157,30 @@ public class McpFlowLabTests
     }
 
     [TestMethod]
+    public async Task A_parent_chain_as_long_as_the_tool_takes_is_measured_with_its_cycles()
+    {
+        var nodes = new JsonArray();
+
+        for (var i = 0; i < 9_990; i++) nodes.Add(Node($"n{i}", parent: i == 0 ? null : $"n{i - 1}"));
+
+        nodes.Add(Node("p", parent: "q"));
+        nodes.Add(Node("q", parent: "p"));
+        nodes.Add(Node("r", parent: "p"));
+
+        var report = await InspectAsync(new JsonObject { ["nodes"] = nodes }.ToJsonString());
+
+        Assert.IsTrue(report.Valid, report.Error);
+        Assert.AreEqual(9_989, report.MaxDepth);
+        Assert.AreEqual(9_988, report.SubFlows!.Single(subFlow => subFlow.ParentId == "n9988").Depth);
+
+        var looped = report.SubFlows!.Single(subFlow => subFlow.ParentId == "p");
+
+        Assert.AreEqual(1, looped.Depth);
+        CollectionAssert.AreEqual(new[] { "q", "r" }, looped.Children);
+        Assert.IsTrue(report.Notes.Any(note => note.Contains("parent cycle", StringComparison.Ordinal) && note.Contains("'p', 'q', 'r'", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
     public async Task A_measured_size_in_the_flow_is_the_size_the_canvas_uses()
     {
         var measured = Node("wide");
@@ -259,6 +283,36 @@ public class McpFlowLabTests
 
         Assert.IsFalse(report.Valid);
         Assert.Contains("2097152 bytes", report.Error!);
+    }
+
+    [TestMethod]
+    public async Task The_report_says_how_a_run_would_go()
+    {
+        var flow = new JsonObject
+        {
+            ["nodes"] = new JsonArray(Node("a"), Node("b"), Node("c"), Node("d")),
+            ["edges"] = new JsonArray(
+                new JsonObject { ["id"] = "ab", ["source"] = "a", ["target"] = "b" },
+                new JsonObject { ["id"] = "ac", ["source"] = "a", ["target"] = "c" },
+                new JsonObject { ["id"] = "bd", ["source"] = "b", ["target"] = "d" },
+                new JsonObject { ["id"] = "cd", ["source"] = "c", ["target"] = "d" }),
+        };
+
+        var execution = (await InspectAsync(flow.ToJsonString())).Execution!;
+
+        Assert.IsTrue(execution.Runnable);
+        Assert.AreEqual("a", execution.Order[0]);
+        Assert.AreEqual(3, execution.Stages);
+        Assert.AreEqual(2, execution.WidestStage);
+        CollectionAssert.AreEqual(new[] { "a" }, execution.Roots);
+        CollectionAssert.AreEqual(new[] { "d" }, execution.Leaves);
+
+        flow["edges"]!.AsArray().Add(new JsonObject { ["id"] = "da", ["source"] = "d", ["target"] = "a" });
+        var looped = await InspectAsync(flow.ToJsonString());
+
+        Assert.IsFalse(looped.Execution!.Runnable);
+        Assert.AreEqual(BlowValidationCodes.Cycle, looped.Execution.Refusals[0].Code);
+        Assert.IsTrue(looped.Notes.Any(n => n.Contains("RunSubgraphAsync")));
     }
 
     internal static Task<BlowFlowReportDto> InspectAsync(string? json, string? layout = null)

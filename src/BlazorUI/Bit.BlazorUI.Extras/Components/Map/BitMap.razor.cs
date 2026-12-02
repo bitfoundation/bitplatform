@@ -37,7 +37,11 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
     // Snapshot of the options the chrome was last attached with, so a re-render that changed
     // none of them doesn't pay an interop round-trip.
-    private (string?, bool, bool, string, string, bool, bool, bool, bool?)? _chromeSignature;
+    private (string?, bool, bool, string, string, bool, bool, bool, bool?, bool)? _chromeSignature;
+
+    // What the provider was last told about a marker's double-click (see ApplyMarkerDoubleClickAsync). A map is built
+    // with it off, so this starts false and goes back to false whenever the map is.
+    private bool _markerDoubleClick;
 
     // Last viewport the map reported. Two-way camera binding is diffed against it, which is what
     // stops the parameter -> map -> callback -> parameter round trip from looping forever.
@@ -56,14 +60,12 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     // call, leaving the JS side either double-initialized or unable to find its map id.
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
 
-    // Set at the top of DisposeAsync. IsDisposed only flips once the base class has finished
-    // tearing down, so everything that can resume after an await - the visibility wait, the
-    // asset load, the init interop - would otherwise see a live component while teardown is
+    // True once teardown has begun, whether or not the base class has finished it. IsDisposed only
+    // flips once the base class has finished tearing down, so everything that can resume after an
+    // await - the visibility wait, the asset load, the init interop - and every callback the script
+    // sends before the teardown reaches it would otherwise see a live component while teardown is
     // already disposing the gate underneath it.
-    private bool _disposing;
-
-    // True once teardown has begun, whether or not the base class has finished it.
-    private bool Gone => IsDisposed || _disposing;
+    private bool Gone => IsDisposing || IsDisposed;
 
     // Snapshot of imperatively-added state. We replay it after a destructive provider swap when
     // ReplayStateOnProviderSwap is true. Plain dictionaries - all access is serialised by
@@ -124,35 +126,21 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
 
     /// <summary>
-    /// Optional content rendered above the map canvas (overlays, custom controls, etc.).
-    /// Each direct child is sized to its content from the top-start corner, unless positioned
-    /// absolutely, and only the children take the pointer, so the map stays draggable around them.
-    /// Keep them clear of the corners the provider's controls and attribution occupy.
+    /// Announce the new centre and zoom through a polite live region after the user pans or
+    /// zooms. Announcements are throttled (see <see cref="ViewAnnouncementThrottle"/>) so a drag
+    /// cannot flood the screen reader.
     /// </summary>
-    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public bool AnnounceViewChanges { get; set; }
 
     /// <summary>
-    /// Custom CSS classes for different parts of the map.
-    /// </summary>
-    [Parameter, ResetClassBuilder] public BitMapClassStyles? Classes { get; set; }
-
-    /// <summary>
-    /// Custom CSS styles for different parts of the map.
-    /// </summary>
-    [Parameter, ResetStyleBuilder] public BitMapClassStyles? Styles { get; set; }
-
-    /// <summary>
-    /// The provider configuration (basemap, tokens, options). When null on first render, a
-    /// default <typeparamref name="TMapProvider"/> instance is created. Setting <c>Provider</c>
-    /// to <c>null</c> on a live component is a no-op (use a different non-null instance to
-    /// reconfigure).
+    /// Keep the map sized to its container automatically (via a <c>ResizeObserver</c>) instead of
+    /// requiring a manual <see cref="InvalidateSize"/> call.
     /// <para>
-    /// The parameter is compared by reference, so mutating the instance you already passed in
-    /// does not trigger a sync - assign a new instance to push changed options to the map.
+    /// This also covers the classic "map inside a hidden tab renders grey" case: a container that
+    /// starts at zero size and later becomes visible is re-measured as soon as it has a size.
     /// </para>
     /// </summary>
-    [Parameter, CallOnSetAsync(nameof(OnProviderSet))]
-    public TMapProvider? Provider { get; set; }
+    [Parameter] public bool AutoResize { get; set; } = true;
 
     /// <summary>
     /// Two-way bindable centre of the map.
@@ -166,28 +154,25 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     public BitMapLatLng? Center { get; set; }
 
     /// <summary>
-    /// Two-way bindable zoom level. Behaves like <see cref="Center"/>: assigning it zooms the map,
-    /// and zooming the map writes the new level back.
+    /// Optional content rendered above the map canvas (overlays, custom controls, etc.).
+    /// Each direct child is sized to its content from the top-start corner, unless positioned
+    /// absolutely, and only the children take the pointer, so the map stays draggable around them.
+    /// <para>
+    /// The provider's controls and attribution draw above this content, on every provider, so the
+    /// children start below the controls the provider draws in the top-start corner - its zoom
+    /// buttons, on most providers - measured as they come and go. A child taken anywhere else (to
+    /// the end side with margin-inline-start: auto, or by absolute insets) is placed where it is
+    /// put: which corners hold a provider's controls and attribution differs by provider and by
+    /// direction, and they draw over a child left in one, so keep it clear of them or turn the
+    /// control it would meet off (<see cref="BitMapProviderBase.ZoomControl"/>).
+    /// </para>
     /// </summary>
-    [Parameter, TwoWayBound, CallOnSetAsync(nameof(OnCameraParameterSet))]
-    public double? Zoom { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>
-    /// The markers the map should show, as a collection rather than a sequence of imperative
-    /// calls. Assign a new collection to change them.
-    /// <para>
-    /// Only what actually changed is sent: the incoming markers are compared by value against the
-    /// ones already rendered, so a render that moved one pin does not tear down and rebuild the
-    /// rest. When most of the set changed, it is replaced in a single batched call instead.
-    /// </para>
-    /// <para>
-    /// This parameter owns the marker set. Mixing it with <see cref="AddMarker"/> /
-    /// <see cref="RemoveMarker"/> means the next change to the collection reconciles those
-    /// imperative additions away.
-    /// </para>
+    /// Custom CSS classes for different parts of the map.
     /// </summary>
-    [Parameter, CallOnSetAsync(nameof(OnMarkersSet))]
-    public IEnumerable<BitMapMarker>? Markers { get; set; }
+    [Parameter, ResetClassBuilder] public BitMapClassStyles? Classes { get; set; }
 
     /// <summary>
     /// Groups nearby markers into a single bubble showing how many they stand for, and expands it
@@ -203,46 +188,6 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     public BitMapClustering? Clustering { get; set; }
 
     /// <summary>
-    /// Fired when the user clicks a cluster bubble. Fires instead of
-    /// <see cref="OnMarkerClick"/> - a cluster is not one of your markers.
-    /// </summary>
-    [Parameter] public EventCallback<BitMapClusterClickArgs> OnClusterClick { get; set; }
-
-    /// <summary>
-    /// When true, markers, vector layers, and tile overlays added imperatively are replayed
-    /// after a destructive provider swap (i.e. when the new provider has a different
-    /// <see cref="IBitMapProvider.JsObjectName"/>). Default is false to preserve the existing
-    /// "consumer reapplies on OnReady" behavior.
-    /// </summary>
-    [Parameter] public bool ReplayStateOnProviderSwap { get; set; }
-
-    /// <summary>
-    /// Keep the map sized to its container automatically (via a <c>ResizeObserver</c>) instead of
-    /// requiring a manual <see cref="InvalidateSize"/> call.
-    /// <para>
-    /// This also covers the classic "map inside a hidden tab renders grey" case: a container that
-    /// starts at zero size and later becomes visible is re-measured as soon as it has a size.
-    /// </para>
-    /// </summary>
-    [Parameter] public bool AutoResize { get; set; } = true;
-
-    /// <summary>
-    /// Defer creating the map until its container is at (or near) the viewport.
-    /// <para>
-    /// A map costs a few hundred KB of library plus a burst of tile requests, all competing with
-    /// the page's own first paint - worth avoiding for a map that is below the fold. While the
-    /// component is waiting, <see cref="LoadState"/> stays <see cref="BitMapLoadState.Idle"/>.
-    /// </para>
-    /// </summary>
-    [Parameter] public bool LazyLoad { get; set; }
-
-    /// <summary>
-    /// How far outside the viewport the container may be and still count as visible for
-    /// <see cref="LazyLoad"/>. Any CSS margin syntax accepted by <c>IntersectionObserver</c>.
-    /// </summary>
-    [Parameter] public string LazyLoadRootMargin { get; set; } = "200px";
-
-    /// <summary>
     /// Require a modifier before the map takes over the gesture: ctrl/⌘ + wheel to zoom on
     /// desktop, two fingers to pan on touch. A bare wheel or one-finger drag scrolls the page
     /// instead and shows a short hint.
@@ -253,11 +198,17 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </summary>
     [Parameter] public bool CooperativeGestures { get; set; }
 
+    /// <summary>Hint shown when a one-finger drag is blocked by <see cref="CooperativeGestures"/>.</summary>
+    [Parameter] public string CooperativeGesturesTouchHint { get; set; } = "Use two fingers to move the map";
+
     /// <summary>Hint shown when a bare wheel gesture is blocked by <see cref="CooperativeGestures"/>.</summary>
     [Parameter] public string CooperativeGesturesWheelHint { get; set; } = "Use ctrl + scroll to zoom the map";
 
-    /// <summary>Hint shown when a one-finger drag is blocked by <see cref="CooperativeGestures"/>.</summary>
-    [Parameter] public string CooperativeGesturesTouchHint { get; set; } = "Use two fingers to move the map";
+    /// <summary>Text of the built-in failure message.</summary>
+    [Parameter] public string ErrorLabel { get; set; } = "The map could not be loaded.";
+
+    /// <summary>Replaces the built-in failure message. Receives the exception that caused the failure, when there is one.</summary>
+    [Parameter] public RenderFragment<Exception?>? ErrorTemplate { get; set; }
 
     /// <summary>
     /// Move focus out of the map canvas when Escape is pressed. A focused map consumes the arrow
@@ -278,39 +229,60 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         "Use the arrow keys to pan the map, plus and minus to zoom, and Escape to leave the map.";
 
     /// <summary>
-    /// What a screen reader calls the map canvas in place of "region", through <c>aria-roledescription</c>.
-    /// Translate it with the rest of the texts; the canvas is named by <see cref="BitComponentBase.AriaLabel"/>.
-    /// </summary>
-    [Parameter] public string RoleDescription { get; set; } = "interactive map";
-
-    /// <summary>
-    /// Announce the new centre and zoom through a polite live region after the user pans or
-    /// zooms. Announcements are throttled (see <see cref="ViewAnnouncementThrottle"/>) so a drag
-    /// cannot flood the screen reader.
-    /// </summary>
-    [Parameter] public bool AnnounceViewChanges { get; set; }
-
-    /// <summary>
-    /// Builds the text announced when <see cref="AnnounceViewChanges"/> is on. Supply one to
-    /// announce a place name instead of coordinates - a reverse-geocoded "Central London,
-    /// zoom 13" is far more useful than a pair of decimals.
-    /// </summary>
-    [Parameter] public Func<BitMapViewState, string>? ViewAnnouncementFormatter { get; set; }
-
-    /// <summary>Minimum interval between two view announcements. Defaults to 2 seconds.</summary>
-    [Parameter] public TimeSpan ViewAnnouncementThrottle { get; set; } = TimeSpan.FromSeconds(2);
-
-    /// <summary>
-    /// Honour the operating system's reduced-motion preference: <see cref="FlyTo"/>, an animated
-    /// <see cref="SetView"/>, <see cref="FitBounds"/>, the zoom into a cluster bubble and the keyboard's
-    /// pan and zoom jump straight to the destination instead of animating.
+    /// Defer creating the map until its container is at (or near) the viewport.
     /// <para>
-    /// The camera methods take an <c>essential</c> argument to opt a specific move back into animating
-    /// (a "locate me" recentre, say, where the motion carries the meaning), and
-    /// <see cref="BitComponentBase.ForceAnimation"/> opts every move of the map back in.
+    /// A map costs a few hundred KB of library plus a burst of tile requests, all competing with
+    /// the page's own first paint - worth avoiding for a map that is below the fold. While the
+    /// component is waiting, <see cref="LoadState"/> stays <see cref="BitMapLoadState.Idle"/>.
     /// </para>
     /// </summary>
-    [Parameter] public bool RespectReducedMotion { get; set; } = true;
+    [Parameter] public bool LazyLoad { get; set; }
+
+    /// <summary>
+    /// How far outside the viewport the container may be and still count as visible for
+    /// <see cref="LazyLoad"/>. Any CSS margin syntax accepted by <c>IntersectionObserver</c>.
+    /// </summary>
+    [Parameter] public string LazyLoadRootMargin { get; set; } = "200px";
+
+    /// <summary>Text of the built-in loading indicator.</summary>
+    [Parameter] public string LoadingLabel { get; set; } = "Loading map…";
+
+    /// <summary>Replaces the built-in loading indicator.</summary>
+    [Parameter] public RenderFragment? LoadingTemplate { get; set; }
+
+    /// <summary>Label of the button that brings a marker into view. Also the hidden column heading.</summary>
+    [Parameter] public string MarkerListActionHeader { get; set; } = "Show on map";
+
+    /// <summary>Caption of the built-in marker table. Say what the markers are, not that they are markers.</summary>
+    [Parameter] public string MarkerListCaption { get; set; } = "Map markers";
+
+    /// <summary>Column heading for the marker's latitude.</summary>
+    [Parameter] public string MarkerListLatitudeHeader { get; set; } = "Latitude";
+
+    /// <summary>Column heading for the marker's longitude.</summary>
+    [Parameter] public string MarkerListLongitudeHeader { get; set; } = "Longitude";
+
+    /// <summary>
+    /// Renders a text alternative to the markers - a table of names and coordinates, each row able
+    /// to bring its marker into view.
+    /// <para>
+    /// A map is a picture, so its markers are unreachable to a screen reader no matter how well the
+    /// canvas is labelled. <see cref="BitMapMarkerListMode.ScreenReaderOnly"/> is the usual choice:
+    /// the map looks unchanged, and the same data becomes reachable.
+    /// </para>
+    /// </summary>
+    [Parameter] public BitMapMarkerListMode MarkerListMode { get; set; }
+
+    /// <summary>Column heading for the marker's name.</summary>
+    [Parameter] public string MarkerListNameHeader { get; set; } = "Name";
+
+    /// <summary>
+    /// Replaces the built-in marker table. Receives the markers in no guaranteed order.
+    /// </summary>
+    [Parameter] public RenderFragment<IReadOnlyList<BitMapMarker>>? MarkerListTemplate { get; set; }
+
+    /// <summary>Zoom applied when a marker-list row brings its marker into view. Null keeps the current zoom.</summary>
+    [Parameter] public double? MarkerListZoom { get; set; } = 15;
 
     /// <summary>
     /// Content of the popup that opens when a marker is clicked, as live Blazor markup rather than
@@ -331,94 +303,21 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [Parameter] public RenderFragment<BitMapMarker>? MarkerPopupTemplate { get; set; }
 
     /// <summary>
-    /// Pans the map as a <see cref="MarkerPopupTemplate"/> popup opens, just enough to bring the whole popup inside the
-    /// map - a marker near an edge would otherwise open a popup the map's own bounds cut off.
-    /// </summary>
-    [Parameter] public bool PopupAutoPan { get; set; } = true;
-
-    /// <summary>Accessible name of the popup when its marker has neither an <c>Alt</c> nor a <c>Title</c>.</summary>
-    [Parameter] public string PopupLabel { get; set; } = "Marker details";
-
-    /// <summary>Accessible name of the popup's close button.</summary>
-    [Parameter] public string PopupCloseLabel { get; set; } = "Close";
-
-    /// <summary>Fired when a <see cref="MarkerPopupTemplate"/> popup opens, with the marker it belongs to.</summary>
-    [Parameter] public EventCallback<BitMapMarker> OnPopupOpened { get; set; }
-
-    /// <summary>Fired when a <see cref="MarkerPopupTemplate"/> popup closes.</summary>
-    [Parameter] public EventCallback OnPopupClosed { get; set; }
-
-    /// <summary>
-    /// Renders a text alternative to the markers - a table of names and coordinates, each row able
-    /// to bring its marker into view.
+    /// The markers the map should show, as a collection rather than a sequence of imperative
+    /// calls. Assign a new collection to change them.
     /// <para>
-    /// A map is a picture, so its markers are unreachable to a screen reader no matter how well the
-    /// canvas is labelled. <see cref="BitMapMarkerListMode.ScreenReaderOnly"/> is the usual choice:
-    /// the map looks unchanged, and the same data becomes reachable.
+    /// Only what actually changed is sent: the incoming markers are compared by value against the
+    /// ones already rendered, so a render that moved one pin does not tear down and rebuild the
+    /// rest. When most of the set changed, it is replaced in a single batched call instead.
+    /// </para>
+    /// <para>
+    /// This parameter owns the marker set. Mixing it with <see cref="AddMarker"/> /
+    /// <see cref="RemoveMarker"/> means the next change to the collection reconciles those
+    /// imperative additions away.
     /// </para>
     /// </summary>
-    [Parameter] public BitMapMarkerListMode MarkerListMode { get; set; }
-
-    /// <summary>
-    /// Replaces the built-in marker table. Receives the markers in no guaranteed order.
-    /// </summary>
-    [Parameter] public RenderFragment<IReadOnlyList<BitMapMarker>>? MarkerListTemplate { get; set; }
-
-    /// <summary>Caption of the built-in marker table. Say what the markers are, not that they are markers.</summary>
-    [Parameter] public string MarkerListCaption { get; set; } = "Map markers";
-
-    /// <summary>Column heading for the marker's name.</summary>
-    [Parameter] public string MarkerListNameHeader { get; set; } = "Name";
-
-    /// <summary>Column heading for the marker's latitude.</summary>
-    [Parameter] public string MarkerListLatitudeHeader { get; set; } = "Latitude";
-
-    /// <summary>Column heading for the marker's longitude.</summary>
-    [Parameter] public string MarkerListLongitudeHeader { get; set; } = "Longitude";
-
-    /// <summary>Label of the button that brings a marker into view. Also the hidden column heading.</summary>
-    [Parameter] public string MarkerListActionHeader { get; set; } = "Show on map";
-
-    /// <summary>Zoom applied when a marker-list row brings its marker into view. Null keeps the current zoom.</summary>
-    [Parameter] public double? MarkerListZoom { get; set; } = 15;
-
-    /// <summary>Show the built-in loading indicator while the provider's assets and map instance are being created.</summary>
-    [Parameter] public bool ShowLoading { get; set; } = true;
-
-    /// <summary>Replaces the built-in loading indicator.</summary>
-    [Parameter] public RenderFragment? LoadingTemplate { get; set; }
-
-    /// <summary>Replaces the built-in failure message. Receives the exception that caused the failure, when there is one.</summary>
-    [Parameter] public RenderFragment<Exception?>? ErrorTemplate { get; set; }
-
-    /// <summary>Replaces the built-in "this browser cannot render the map" message.</summary>
-    [Parameter] public RenderFragment? UnsupportedTemplate { get; set; }
-
-    /// <summary>Text of the built-in loading indicator.</summary>
-    [Parameter] public string LoadingLabel { get; set; } = "Loading map…";
-
-    /// <summary>Text of the built-in failure message.</summary>
-    [Parameter] public string ErrorLabel { get; set; } = "The map could not be loaded.";
-
-    /// <summary>Text of the built-in unsupported-browser message.</summary>
-    [Parameter] public string UnsupportedLabel { get; set; } = "This browser cannot display the map (WebGL is unavailable).";
-
-
-
-    /// <summary>
-    /// Fired once after the map is ready and imperative methods can be called safely.
-    /// A method called before then does nothing (and returns null or false where it returns a value) rather than
-    /// throwing, since the map loads on its own schedule and a click or a lifecycle method of the page can always
-    /// run ahead of it; only <see cref="GetView"/>, which has no viewport to read, throws. Build the imperative state
-    /// of the map here.
-    /// Also fires again if the active provider is swapped to one with a different JS backend
-    /// (which destructively re-initializes the map); consumers can use this to rebuild any
-    /// imperatively-added markers/layers/overlays on the new provider.
-    /// </summary>
-    [Parameter] public EventCallback OnReady { get; set; }
-
-    /// <summary>Fired whenever <see cref="LoadState"/> changes.</summary>
-    [Parameter] public EventCallback<BitMapLoadState> OnLoadStateChanged { get; set; }
+    [Parameter, CallOnSetAsync(nameof(OnMarkersSet))]
+    public IEnumerable<BitMapMarker>? Markers { get; set; }
 
     /// <summary>
     /// Fired when the user clicks the map canvas (not on a marker or vector layer).
@@ -426,9 +325,14 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [Parameter] public EventCallback<BitMapLatLng> OnClick { get; set; }
 
     /// <summary>
-    /// Fired when the user double-clicks the map.
+    /// Fired when the user clicks a cluster bubble. Fires instead of
+    /// <see cref="OnMarkerClick"/> - a cluster is not one of your markers.
+    /// <para>
+    /// A double-click on a bubble is one click of it on every provider: it fires this once and expands the bubble once,
+    /// and the map neither raises <see cref="OnDoubleClick"/> for it nor zooms in on it.
+    /// </para>
     /// </summary>
-    [Parameter] public EventCallback<BitMapLatLng> OnDoubleClick { get; set; }
+    [Parameter] public EventCallback<BitMapClusterClickArgs> OnClusterClick { get; set; }
 
     /// <summary>
     /// Fired when the user right-clicks (or long-presses on touch) the map, with the coordinate
@@ -443,13 +347,32 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [Parameter] public EventCallback<BitMapLatLng> OnContextMenu { get; set; }
 
     /// <summary>
-    /// Fired whenever the map view (center/zoom/bounds) changes.
-    /// <para>
-    /// The providers coalesce the burst of move/zoom events a single drag produces into one
-    /// notification per idle window, so this is safe to subscribe to over a Blazor Server circuit.
-    /// </para>
+    /// Fired when the user double-clicks the map - over a marker too, unless <see cref="OnMarkerDoubleClick"/> has a
+    /// handler, which makes that double-click the marker's. A double-click on a cluster bubble is always the bubble's
+    /// (see <see cref="OnClusterClick"/>).
     /// </summary>
-    [Parameter] public EventCallback<BitMapViewState> OnViewChanged { get; set; }
+    [Parameter] public EventCallback<BitMapLatLng> OnDoubleClick { get; set; }
+
+    /// <summary>
+    /// Fired when the map enters or leaves fullscreen, including when the user leaves it with
+    /// Escape or the browser's own control rather than through <see cref="ExitFullscreen"/>.
+    /// </summary>
+    [Parameter] public EventCallback<bool> OnFullscreenChanged { get; set; }
+
+    /// <summary>
+    /// Fired when the user clicks a feature inside a GeoJSON layer.
+    /// </summary>
+    [Parameter] public EventCallback<BitMapGeoJsonFeatureClickArgs> OnGeoJsonFeatureClick { get; set; }
+
+    /// <summary>
+    /// Fired when an interop call into the underlying provider fails. Consumers can subscribe to
+    /// surface errors to telemetry/log channels - by default the component swallows interop
+    /// failures so a misbehaving provider can't tear down the host page.
+    /// </summary>
+    [Parameter] public EventCallback<BitMapInteropErrorArgs> OnInteropError { get; set; }
+
+    /// <summary>Fired whenever <see cref="LoadState"/> changes.</summary>
+    [Parameter] public EventCallback<BitMapLoadState> OnLoadStateChanged { get; set; }
 
     /// <summary>
     /// Fired when the user clicks a marker. The argument is the marker id.
@@ -457,19 +380,47 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [Parameter] public EventCallback<string> OnMarkerClick { get; set; }
 
     /// <summary>
+    /// Fired when the user double-clicks a marker. The argument is the marker id.
+    /// <para>
+    /// While this has a handler, the double-click belongs to the marker on every provider: the map does not raise
+    /// <see cref="OnDoubleClick"/> for it, nor zoom in (or, on Cesium, fly to the marker) the way a double-click
+    /// elsewhere on the map would. A double tap on a touch screen is the exception on MapLibre, Mapbox and Azure Maps,
+    /// whose touch zoom works off the taps themselves rather than the double-click, so the map may still zoom in there.
+    /// Without a handler a marker's double-click stays the map's, so a map that does not listen for this keeps its
+    /// double-click zoom and <see cref="OnDoubleClick"/> over its markers.
+    /// </para>
+    /// <para>
+    /// The two clicks of a double-click are still clicks, as they are on the map. Leaflet, MapLibre, Mapbox, Azure
+    /// Maps and Cesium report each click as it lands, so <see cref="OnMarkerClick"/> fires for both as well - the way
+    /// <see cref="OnClick"/> fires for the clicks of a double-click on the map - and a handler that opens something on a
+    /// click should expect to run then too. OpenLayers and ArcGIS hold a click back until it cannot be the start of a
+    /// double-click, so on them only this fires.
+    /// </para>
+    /// </summary>
+    [Parameter] public EventCallback<string> OnMarkerDoubleClick { get; set; }
+
+    /// <summary>
     /// Fired when a draggable marker has been dropped at a new position.
     /// </summary>
     [Parameter] public EventCallback<BitMapMarkerDragEndArgs> OnMarkerDragEnd { get; set; }
 
-    /// <summary>
-    /// Fired when the user clicks a vector layer (polyline, polygon, circle, rectangle).
-    /// </summary>
-    [Parameter] public EventCallback<BitMapVectorClickArgs> OnVectorClick { get; set; }
+    /// <summary>Fired when a <see cref="MarkerPopupTemplate"/> popup closes.</summary>
+    [Parameter] public EventCallback OnPopupClosed { get; set; }
+
+    /// <summary>Fired when a <see cref="MarkerPopupTemplate"/> popup opens, with the marker it belongs to.</summary>
+    [Parameter] public EventCallback<BitMapMarker> OnPopupOpened { get; set; }
 
     /// <summary>
-    /// Fired when the user clicks a feature inside a GeoJSON layer.
+    /// Fired once after the map is ready and imperative methods can be called safely.
+    /// A method called before then does nothing (and returns null or false where it returns a value) rather than
+    /// throwing, since the map loads on its own schedule and a click or a lifecycle method of the page can always
+    /// run ahead of it; only <see cref="GetView"/>, which has no viewport to read, throws. Build the imperative state
+    /// of the map here.
+    /// Also fires again if the active provider is swapped to one with a different JS backend
+    /// (which destructively re-initializes the map); consumers can use this to rebuild any
+    /// imperatively-added markers/layers/overlays on the new provider.
     /// </summary>
-    [Parameter] public EventCallback<BitMapGeoJsonFeatureClickArgs> OnGeoJsonFeatureClick { get; set; }
+    [Parameter] public EventCallback OnReady { get; set; }
 
     /// <summary>
     /// Fired when the browser drops the WebGL context the map renders into. Browsers cap how many
@@ -482,17 +433,102 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [Parameter] public EventCallback OnRenderContextRestored { get; set; }
 
     /// <summary>
-    /// Fired when the map enters or leaves fullscreen, including when the user leaves it with
-    /// Escape or the browser's own control rather than through <see cref="ExitFullscreen"/>.
+    /// Fired when the user clicks a vector layer (polyline, polygon, circle, rectangle).
     /// </summary>
-    [Parameter] public EventCallback<bool> OnFullscreenChanged { get; set; }
+    [Parameter] public EventCallback<BitMapVectorClickArgs> OnVectorClick { get; set; }
+
+
 
     /// <summary>
-    /// Fired when an interop call into the underlying provider fails. Consumers can subscribe to
-    /// surface errors to telemetry/log channels - by default the component swallows interop
-    /// failures so a misbehaving provider can't tear down the host page.
+    /// Fired whenever the map view (center/zoom/bounds) changes.
+    /// <para>
+    /// The providers coalesce the burst of move/zoom events a single drag produces into one
+    /// notification per idle window, so this is safe to subscribe to over a Blazor Server circuit.
+    /// </para>
     /// </summary>
-    [Parameter] public EventCallback<BitMapInteropErrorArgs> OnInteropError { get; set; }
+    [Parameter] public EventCallback<BitMapViewState> OnViewChanged { get; set; }
+
+    /// <summary>
+    /// Pans the map as a <see cref="MarkerPopupTemplate"/> popup opens, just enough to bring the whole popup inside the
+    /// map - a marker near an edge would otherwise open a popup the map's own bounds cut off.
+    /// </summary>
+    [Parameter] public bool PopupAutoPan { get; set; } = true;
+
+    /// <summary>Accessible name of the popup's close button.</summary>
+    [Parameter] public string PopupCloseLabel { get; set; } = "Close";
+
+    /// <summary>Accessible name of the popup when its marker has neither an <c>Alt</c> nor a <c>Title</c>.</summary>
+    [Parameter] public string PopupLabel { get; set; } = "Marker details";
+
+    /// <summary>
+    /// The provider configuration (basemap, tokens, options). When null on first render, a
+    /// default <typeparamref name="TMapProvider"/> instance is created. Setting <c>Provider</c>
+    /// to <c>null</c> on a live component is a no-op (use a different non-null instance to
+    /// reconfigure).
+    /// <para>
+    /// The parameter is compared by reference, so mutating the instance you already passed in
+    /// does not trigger a sync - assign a new instance to push changed options to the map.
+    /// </para>
+    /// </summary>
+    [Parameter, CallOnSetAsync(nameof(OnProviderSet))]
+    public TMapProvider? Provider { get; set; }
+
+    /// <summary>
+    /// When true, markers, vector layers, and tile overlays added imperatively are replayed
+    /// after a destructive provider swap (i.e. when the new provider has a different
+    /// <see cref="IBitMapProvider.JsObjectName"/>). Default is false to preserve the existing
+    /// "consumer reapplies on OnReady" behavior.
+    /// </summary>
+    [Parameter] public bool ReplayStateOnProviderSwap { get; set; }
+
+    /// <summary>
+    /// Honour the operating system's reduced-motion preference: <see cref="FlyTo"/>, an animated
+    /// <see cref="SetView"/>, <see cref="FitBounds"/>, the zoom into a cluster bubble and the keyboard's
+    /// pan and zoom jump straight to the destination instead of animating.
+    /// <para>
+    /// The camera methods take an <c>essential</c> argument to opt a specific move back into animating
+    /// (a "locate me" recentre, say, where the motion carries the meaning), and
+    /// <see cref="BitComponentBase.ForceAnimation"/> opts every move of the map back in.
+    /// </para>
+    /// </summary>
+    [Parameter] public bool RespectReducedMotion { get; set; } = true;
+
+    /// <summary>
+    /// What a screen reader calls the map canvas in place of "region", through <c>aria-roledescription</c>.
+    /// Translate it with the rest of the texts; the canvas is named by <see cref="BitComponentBase.AriaLabel"/>.
+    /// </summary>
+    [Parameter] public string RoleDescription { get; set; } = "interactive map";
+
+    /// <summary>Show the built-in loading indicator while the provider's assets and map instance are being created.</summary>
+    [Parameter] public bool ShowLoading { get; set; } = true;
+
+    /// <summary>
+    /// Custom CSS styles for different parts of the map.
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public BitMapClassStyles? Styles { get; set; }
+
+    /// <summary>Text of the built-in unsupported-browser message.</summary>
+    [Parameter] public string UnsupportedLabel { get; set; } = "This browser cannot display the map (WebGL is unavailable).";
+
+    /// <summary>Replaces the built-in "this browser cannot render the map" message.</summary>
+    [Parameter] public RenderFragment? UnsupportedTemplate { get; set; }
+
+    /// <summary>
+    /// Builds the text announced when <see cref="AnnounceViewChanges"/> is on. Supply one to
+    /// announce a place name instead of coordinates - a reverse-geocoded "Central London,
+    /// zoom 13" is far more useful than a pair of decimals.
+    /// </summary>
+    [Parameter] public Func<BitMapViewState, string>? ViewAnnouncementFormatter { get; set; }
+
+    /// <summary>Minimum interval between two view announcements. Defaults to 2 seconds.</summary>
+    [Parameter] public TimeSpan ViewAnnouncementThrottle { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Two-way bindable zoom level. Behaves like <see cref="Center"/>: assigning it zooms the map,
+    /// and zooming the map writes the new level back.
+    /// </summary>
+    [Parameter, TwoWayBound, CallOnSetAsync(nameof(OnCameraParameterSet))]
+    public double? Zoom { get; set; }
 
 
 
@@ -819,6 +855,11 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     }
 
     /// <summary>Add a marker to the map.</summary>
+    /// <remarks>
+    /// A marker whose <see cref="BitMapMarker.Id"/> is already on the map is updated where it stands rather than
+    /// replaced, so it keeps its element - and with it the keyboard focus, an open popup or tooltip, and the second
+    /// click of a double-click. That is what lets a marker be restyled as it is selected.
+    /// </remarks>
     public async ValueTask AddMarker(BitMapMarker marker)
     {
         ArgumentNullException.ThrowIfNull(marker);
@@ -1020,7 +1061,11 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <remarks>
     /// One interop call regardless of how many markers there are, so prefer it over a loop of
     /// <see cref="AddMarker"/> - each of those is its own round-trip (a SignalR message under
-    /// Blazor Server).
+    /// Blazor Server). Only the markers missing from the new set are removed; one that keeps its
+    /// id is updated in place, as <see cref="AddMarker"/> does. The markers are then put in the
+    /// order of the new set, as a set built from scratch would be: the order a keyboard tabs
+    /// through them in, and the one a provider that draws them in the order they were added
+    /// stacks them in.
     /// </remarks>
     public async ValueTask SyncMarkers(IEnumerable<BitMapMarker> markers)
     {
@@ -1350,9 +1395,13 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
 
 
+    // The script goes on reporting until the teardown has detached it, so every callback below returns
+    // once the teardown has begun: what it reports on is a map that is going away.
     [JSInvokable("OnClick")]
     public async Task _OnClick(JsonElement e)
     {
+        if (Gone) return;
+
         // A click on the map is a click outside the popup - the usual way to dismiss one. The
         // popup itself never reaches here: it is a sibling of the canvas, not a part of it.
         if (_openPopupMarker is not null) await ClosePopup();
@@ -1361,14 +1410,18 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     }
 
     [JSInvokable("OnDoubleClick")]
-    public Task _OnDoubleClick(JsonElement e) => InvokeUserCallback(OnDoubleClick, ReadLatLng, e, nameof(OnDoubleClick));
+    public Task _OnDoubleClick(JsonElement e) =>
+        Gone ? Task.CompletedTask : InvokeUserCallback(OnDoubleClick, ReadLatLng, e, nameof(OnDoubleClick));
 
     [JSInvokable("OnContextMenu")]
-    public Task _OnContextMenu(JsonElement e) => InvokeUserCallback(OnContextMenu, ReadLatLng, e, nameof(OnContextMenu));
+    public Task _OnContextMenu(JsonElement e) =>
+        Gone ? Task.CompletedTask : InvokeUserCallback(OnContextMenu, ReadLatLng, e, nameof(OnContextMenu));
 
     [JSInvokable("OnViewChanged")]
     public async Task _OnViewChanged(JsonElement e)
     {
+        if (Gone) return;
+
         BitMapViewState view;
         try { view = ParseViewState(e); }
         catch (Exception ex)
@@ -1424,9 +1477,11 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [JSInvokable("OnMarkerClick")]
     public async Task _OnMarkerClick(string markerId)
     {
+        if (Gone) return;
+
         // A cluster bubble is drawn as a marker, so it arrives here - but it is not one of the
         // caller's markers and must not be reported as one.
-        if (IsClustering && markerId.StartsWith(ClusterIdPrefix, StringComparison.Ordinal))
+        if (IsClusterBubble(markerId))
         {
             await HandleClusterClick(markerId);
             return;
@@ -1436,18 +1491,20 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         // wants both gets both.
         if (MarkerPopupTemplate is not null) await OpenPopup(markerId);
 
-        if (OnMarkerClick.HasDelegate is false) return;
-        try
-        {
-            await OnMarkerClick.InvokeAsync(markerId);
-        }
-        catch (Exception ex)
-        {
-            // A consumer-thrown exception in their event handler must not propagate back into JS
-            // as an unhandled exception (which would surface as a circuit-breaking error in Blazor
-            // Server / WASM). Surface via OnInteropError so observability isn't lost.
-            await RaiseInteropError(BitMapInteropErrorSource.Callback, ex, nameof(OnMarkerClick));
-        }
+        await InvokeMarkerCallback(OnMarkerClick, markerId, nameof(OnMarkerClick));
+    }
+
+    [JSInvokable("OnMarkerDoubleClick")]
+    public async Task _OnMarkerDoubleClick(string markerId)
+    {
+        if (Gone) return;
+
+        // The built-in providers keep a bubble's double-click to themselves - the click of the pair
+        // that expands it has been reported already - so this only guards against a provider that
+        // does not.
+        if (IsClusterBubble(markerId)) return;
+
+        await InvokeMarkerCallback(OnMarkerDoubleClick, markerId, nameof(OnMarkerDoubleClick));
     }
 
     /// <summary>
@@ -1455,6 +1512,29 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <c>BitMapCluster.clusterIdPrefix</c> in BitMapCluster.ts.
     /// </summary>
     private const string ClusterIdPrefix = "__bitmap_cluster_";
+
+    /// <summary>
+    /// Whether an id the provider reported is a cluster bubble's rather than one of the caller's markers.
+    /// </summary>
+    private bool IsClusterBubble(string markerId) => IsClustering && markerId.StartsWith(ClusterIdPrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Raises a callback that takes a marker's id. A consumer-thrown exception in their handler must not
+    /// propagate back into JS as an unhandled exception (which would surface as a circuit-breaking error
+    /// in Blazor Server / WASM), so it surfaces through <see cref="OnInteropError"/> instead.
+    /// </summary>
+    private async Task InvokeMarkerCallback(EventCallback<string> callback, string markerId, string callbackName)
+    {
+        if (callback.HasDelegate is false) return;
+        try
+        {
+            await callback.InvokeAsync(markerId);
+        }
+        catch (Exception ex)
+        {
+            await RaiseInteropError(BitMapInteropErrorSource.Callback, ex, callbackName);
+        }
+    }
 
     private async Task HandleClusterClick(string clusterId)
     {
@@ -1478,6 +1558,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [JSInvokable("OnMarkerDragEnd")]
     public async Task _OnMarkerDragEnd(string markerId, JsonElement position)
     {
+        if (Gone) return;
         if (OnMarkerDragEnd.HasDelegate is false && _markerState.Count == 0) return;
 
         // Keep the snapshot fresh so a replay after a provider swap drops the marker at its
@@ -1510,7 +1591,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [JSInvokable("OnVectorClick")]
     public async Task _OnVectorClick(string layerId, string kind, JsonElement position)
     {
-        if (OnVectorClick.HasDelegate is false) return;
+        if (Gone || OnVectorClick.HasDelegate is false) return;
         try
         {
             await OnVectorClick.InvokeAsync(new BitMapVectorClickArgs { LayerId = layerId, Kind = kind, Position = ReadLatLng(position) });
@@ -1524,7 +1605,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [JSInvokable("OnGeoJsonFeatureClick")]
     public async Task _OnGeoJsonFeatureClick(string layerId, JsonElement properties)
     {
-        if (OnGeoJsonFeatureClick.HasDelegate is false) return;
+        if (Gone || OnGeoJsonFeatureClick.HasDelegate is false) return;
         try
         {
             await OnGeoJsonFeatureClick.InvokeAsync(new BitMapGeoJsonFeatureClickArgs { LayerId = layerId, Properties = properties });
@@ -1538,7 +1619,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [JSInvokable("OnFullscreenChanged")]
     public async Task _OnFullscreenChanged(bool isFullscreen)
     {
-        if (_isFullscreen == isFullscreen) return;
+        if (Gone || _isFullscreen == isFullscreen) return;
         _isFullscreen = isFullscreen;
         await InvokeAsync(StateHasChanged);
 
@@ -1550,6 +1631,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [JSInvokable("OnRenderContextLost")]
     public async Task _OnRenderContextLost()
     {
+        if (Gone) return;
+
         // The map is still "initialized" from the component's point of view - the instance and
         // its state are intact, only the GPU surface is gone - so IsReady stays true and the
         // consumer decides whether to tear down or wait for a restore.
@@ -1567,6 +1650,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     [JSInvokable("OnRenderContextRestored")]
     public async Task _OnRenderContextRestored()
     {
+        if (Gone) return;
+
         if (_initialized) await SetLoadState(BitMapLoadState.Ready);
         try
         {
@@ -1741,6 +1826,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
             _initialized = true;
             await AttachChromeAsync();
+            await ApplyMarkerDoubleClickAsync();
             _prefersReducedMotion = await ReadReducedMotionPreference();
         }
         finally
@@ -1792,6 +1878,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         {
             await AttachChromeAsync();
         }
+
+        if (_initialized) await ApplyMarkerDoubleClickAsync();
     }
 
 
@@ -1931,8 +2019,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// Reconciles the live marker set with <see cref="Markers"/>.
     /// <para>
     /// Markers compare by value, so this can tell an unchanged pin from a moved one and leave the
-    /// unchanged ones alone - which matters beyond performance: re-adding a marker closes its open
-    /// popup and drops its keyboard focus.
+    /// unchanged ones alone. A changed one is updated in place by the provider, which keeps its
+    /// element, its keyboard focus and an open popup or tooltip.
     /// </para>
     /// </summary>
     private async ValueTask ApplyMarkersAsync()
@@ -1970,8 +2058,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
             foreach (var marker in changed)
             {
-                // AddMarker replaces a marker that already carries this id, so an update needs no
-                // separate remove.
+                // AddMarker updates a marker that already carries this id in place, so an update
+                // needs no separate remove.
                 await AddMarker(marker);
             }
         }
@@ -2109,6 +2197,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         // component reporting IsReady=true while pointing at a disposed backend.
         _initialized = false;
         _activeProvider = null;
+        _markerDoubleClick = false;
         await SetLoadState(BitMapLoadState.Loading);
 
         if (Gone) return;
@@ -2140,6 +2229,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         _activeProvider = effective;
         _initialized = true;
         await AttachChromeAsync();
+        await ApplyMarkerDoubleClickAsync();
         // The camera goes back first: the new map was built from the provider's own Center/Zoom,
         // which is not necessarily where the user had panned to.
         _cameraParametersDirty = false;
@@ -2301,20 +2391,53 @@ public partial class BitMap<TMapProvider> : BitComponentBase
                 ["keyboardNavigation"] = ProviderKeyboardNavigation,
                 ["respectReducedMotion"] = RespectReducedMotion && ForceAnimation is false,
                 ["explicitRtl"] = ExplicitRtl,
+                ["overlay"] = ChildContent is not null,
             });
         }
         catch (Exception ex)
         {
             // The chrome is an enhancement; a failure here must not take the map down with it.
             await RaiseInteropError(BitMapInteropErrorSource.Init, ex, nameof(AttachChromeAsync));
+            return;
         }
+
+        // Attaching starts from a clean slate, which drops the anchor of an open popup with the rest, so
+        // the popup would stay frozen where it was last drawn. No auto-pan: a re-attach follows an option
+        // change, not the user opening the popup.
+        if (_openPopupMarker is { } marker)
+        {
+            await SafeInvokeAsync(
+                _js.BitMapChromeTrackAnchor(_Id, _popupAnchorId, marker.Position.Latitude, marker.Position.Longitude,
+                                            false, ShouldAnimate(true, false)),
+                nameof(AttachChromeAsync));
+        }
+    }
+
+    /// <summary>
+    /// Tells the provider whether a marker's double-click is the marker's, which it is only while
+    /// <see cref="OnMarkerDoubleClick"/> has a handler. Taking the gesture costs the map its
+    /// <see cref="OnDoubleClick"/> and its double-click zoom over every marker, which a map that does not
+    /// listen for the marker's has no reason to give up.
+    /// <para>
+    /// Only a change is sent, and a map is built with it off - so a map without the handler never pays
+    /// the round trip.
+    /// </para>
+    /// </summary>
+    private async ValueTask ApplyMarkerDoubleClickAsync()
+    {
+        var enabled = OnMarkerDoubleClick.HasDelegate;
+        if (enabled == _markerDoubleClick) return;
+
+        // Recorded before the call, so a provider that cannot take it fails once rather than on every render.
+        _markerDoubleClick = enabled;
+        await SafeInvokeAsync(_js.BitMapSetMarkerDoubleClick(JsObject, _Id, enabled), nameof(OnMarkerDoubleClick));
     }
 
     /// <summary>
     /// Everything the chrome is configured from, as one comparable value. Used to skip a
     /// re-attach when a re-render did not actually change any of it.
     /// </summary>
-    private (string?, bool, bool, string, string, bool, bool, bool, bool?) BuildChromeSignature() => (
+    private (string?, bool, bool, string, string, bool, bool, bool, bool?, bool) BuildChromeSignature() => (
         _activeProvider?.JsObjectName,
         AutoResize,
         CooperativeGestures,
@@ -2323,7 +2446,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         EscapeToExit,
         ProviderKeyboardNavigation,
         RespectReducedMotion && ForceAnimation is false,
-        ExplicitRtl);
+        ExplicitRtl,
+        ChildContent is not null);
 
     /// <summary>
     /// Whether the active provider lets the keyboard pan and zoom. A provider that is not built on
@@ -2528,9 +2652,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (MarkerPopupTemplate is not null) await OpenPopup(markerId);
         else await OpenMarkerPopup(markerId);
 
-        if (OnMarkerClick.HasDelegate is false) return;
-        try { await OnMarkerClick.InvokeAsync(markerId); }
-        catch (Exception ex) { await RaiseInteropError(BitMapInteropErrorSource.Callback, ex, nameof(OnMarkerClick)); }
+        await InvokeMarkerCallback(OnMarkerClick, markerId, nameof(OnMarkerClick));
     }
 
     private string JsObject => _activeProvider!.JsObjectName;
@@ -2682,10 +2804,6 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     {
         if (IsDisposed || disposing is false) return;
 
-        // Flag teardown before the first await: IsDisposed is only set once the base class has
-        // run, so without this every continuation resuming below still sees a live component.
-        _disposing = true;
-
         // Acquire the lifecycle gate so we don't race with an in-flight provider swap.
         try { await _lifecycleGate.WaitAsync(); }
         catch (ObjectDisposedException) { /* already gone */ }
@@ -2696,38 +2814,41 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             _announcementCts?.Dispose();
             _announcementCts = null;
 
-            _dotnetObj?.Dispose();
-            _dotnetObj = null;
-
-            try
+            // Released only once the chrome, the clustering layer and the provider are gone: until
+            // then their listeners still call back through it.
+            await _dotnetObj.DisposeAfterAsync(async () =>
             {
-                // A map disposed while still below the fold is still being watched by the
-                // visibility observer that would have started it. Stop that first: nothing else
-                // holds a reference to it, so nothing else would ever take it down.
-                if (LazyLoad) await _js.BitMapChromeCancelWaitForVisible(_canvasId);
-                // Detach the chrome next: its observers and listeners are ours, and the
-                // provider's dispose is free to remove the container out from under them.
-                await _js.BitMapChromeDetach(_Id);
-                // The clustering layer keeps the whole marker set alive; drop it with the map.
-                // Discard rather than disable: disabling hands the full unclustered set back to
-                // the provider, and the provider is being destroyed on the next line.
-                await _js.BitMapClusterDiscard(_Id);
-            }
-            catch (JSDisconnectedException) { }
-            catch (JSException) { }
-            catch (ObjectDisposedException) { }
-            catch (InvalidOperationException) { /* runtime unavailable during prerender teardown */ }
-
-            try
-            {
-                if (_initialized && _activeProvider is not null)
+                try
                 {
-                    await _js.BitMapDispose(_activeProvider.JsObjectName, _Id);
+                    // A map disposed while still below the fold is still being watched by the
+                    // visibility observer that would have started it. Stop that first: nothing else
+                    // holds a reference to it, so nothing else would ever take it down.
+                    if (LazyLoad) await _js.BitMapChromeCancelWaitForVisible(_canvasId);
+                    // Detach the chrome next: its observers and listeners are ours, and the
+                    // provider's dispose is free to remove the container out from under them.
+                    await _js.BitMapChromeDetach(_Id);
+                    // The clustering layer keeps the whole marker set alive; drop it with the map.
+                    // Discard rather than disable: disabling hands the full unclustered set back to
+                    // the provider, and the provider is being destroyed on the next line.
+                    await _js.BitMapClusterDiscard(_Id);
                 }
-            }
-            catch (JSDisconnectedException) { }
-            catch (JSException) { /* a misbehaving provider's dispose must not crash teardown */ }
-            catch (ObjectDisposedException) { }
+                catch (JSDisconnectedException) { }
+                catch (JSException) { }
+                catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { /* runtime unavailable during prerender teardown */ }
+
+                try
+                {
+                    if (_initialized && _activeProvider is not null)
+                    {
+                        await _js.BitMapDispose(_activeProvider.JsObjectName, _Id);
+                    }
+                }
+                catch (JSDisconnectedException) { }
+                catch (JSException) { /* a misbehaving provider's dispose must not crash teardown */ }
+                catch (ObjectDisposedException) { }
+            });
+            _dotnetObj = null;
 
             _initialized = false;
             _activeProvider = null;

@@ -1,7 +1,4 @@
-﻿using Bit.BlazeDb;
-using Bit.BlazeDb.Storage;
-
-namespace Bit.BlazeDb.Tests;
+﻿namespace Bit.BlazeDb.Tests;
 
 /// <summary>
 /// Read-replica semantics. In the browser these instances live in different tabs and share the
@@ -221,9 +218,9 @@ public class ReplicaTests
         Assert.AreEqual(1, replica.GetTable(TodoItem.Table).Count);
 
         await writer.CheckpointAsync();
-        var snapshot = storage.GetFile("snapshot-2.blz")!;
+        var snapshot = storage.GetFile(storage.Snapshot(2))!;
         snapshot[^1] ^= 0xFF;
-        storage.SetFile("snapshot-2.blz", snapshot);
+        storage.SetFile(storage.Snapshot(2), snapshot);
 
         await Assert.ThrowsExactlyAsync<BlazeDbCorruptDatabaseException>(async () => await replica.ReloadAsync());
 
@@ -248,7 +245,10 @@ public class ReplicaTests
         await writer.FlushAsync();
 
         await using var replica = await OpenReplicaAsync(storage);
-        storage.BeforeRead = name => name.StartsWith("wal-") ? gate.Task : Task.CompletedTask;
+        // Only the first read of a log stalls - the replica's. The writer's checkpoint reads the log too, to roll
+        // the committed rows forward, and has to get past.
+        var gated = 0;
+        storage.BeforeRead = name => name.StartsWith("wal-") && Interlocked.Exchange(ref gated, 1) == 0 ? gate.Task : Task.CompletedTask;
 
         // The replica reads the generation-2 manifest and snapshot, then stalls on wal-2 ...
         var reload = replica.ReloadAsync().AsTask();

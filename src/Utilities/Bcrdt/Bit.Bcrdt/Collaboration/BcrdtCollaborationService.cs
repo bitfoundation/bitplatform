@@ -1,93 +1,6 @@
 ﻿namespace Bit.Bcrdt;
 
 /// <summary>
-/// Creates a transport for a document.
-/// </summary>
-/// <remarks>
-/// A factory rather than a single shared transport, because documents are usually separate
-/// conversations: one connection, room or topic per document, so that a client subscribed to one
-/// document does not receive another's traffic.
-/// </remarks>
-public interface IBcrdtTransportFactory
-{
-    /// <summary>Creates a transport for a document.</summary>
-    IBcrdtTransport Create(string documentId);
-}
-
-/// <summary>Application-wide collaboration settings.</summary>
-public sealed class BcrdtCollaborationOptions
-{
-    /// <summary>Where client session identifiers come from.</summary>
-    public IBcrdtClientIdProvider ClientIdProvider { get; set; } = BcrdtRandomClientIdProvider.Instance;
-
-    /// <summary>Whether documents reclaim deleted content. Turn off only if snapshots are needed.</summary>
-    public bool GarbageCollect { get; set; } = true;
-
-    /// <summary>How long a participant's presence survives without a refresh.</summary>
-    public TimeSpan PresenceTimeout { get; set; } = TimeSpan.FromSeconds(30);
-
-    /// <summary>Settings for the synchronization providers this service creates.</summary>
-    public BcrdtSyncProviderOptions Sync { get; set; } = new();
-
-    /// <summary>Settings for the persistence bindings this service creates.</summary>
-    public BcrdtDocumentPersistenceOptions Persistence { get; set; } = new();
-
-    /// <summary>Whether to connect a document as soon as it is opened.</summary>
-    public bool ConnectOnOpen { get; set; } = true;
-
-    /// <summary>
-    /// Whether each document gets a default undo stack (<see cref="BcrdtCollaborativeDocument.Undo"/>).
-    /// </summary>
-    public bool CreateUndoManager { get; set; } = true;
-}
-
-/// <summary>Per-document overrides applied when opening.</summary>
-public sealed class BcrdtOpenDocumentOptions
-{
-    /// <summary>Whether to connect immediately. Falls back to the service-wide setting.</summary>
-    public bool? Connect { get; init; }
-
-    /// <summary>Whether to load from and write to the store. Falls back to the service-wide setting.</summary>
-    public bool? Persist { get; init; }
-
-    /// <summary>Who the local participant is, published as soon as the document opens.</summary>
-    public BcrdtCollaboratorInfo? User { get; init; }
-
-    /// <summary>An explicit client identifier, for tests that need reproducibility.</summary>
-    public ulong? ClientId { get; init; }
-}
-
-/// <summary>Opens and tracks collaborative documents.</summary>
-public interface IBcrdtCollaborationService : IAsyncDisposable
-{
-    /// <summary>Opens a document, or returns the already-open instance.</summary>
-    /// <remarks>
-    /// Every successful call takes a reference to the document; pair it with one call to
-    /// <see cref="CloseAsync"/>. The document stays open while any reference is held. A call that
-    /// fails or is cancelled holds no reference. Options apply only to the call that actually opens
-    /// the document.
-    /// </remarks>
-    ValueTask<BcrdtCollaborativeDocument> OpenAsync(
-        string documentId,
-        BcrdtOpenDocumentOptions? options = null,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Releases a reference taken by <see cref="OpenAsync"/>. The document is closed, and everything
-    /// it owns released, when the last reference goes.
-    /// </summary>
-    /// <remarks>
-    /// References are counted per identifier, not per caller: a close without a matching open releases
-    /// somebody else's reference, and can close the document under them. Pair them exactly - or let
-    /// <c>BcrdtCollaborationScope</c> do it.
-    /// </remarks>
-    ValueTask CloseAsync(string documentId);
-
-    /// <summary>The documents currently open.</summary>
-    IReadOnlyCollection<BcrdtCollaborativeDocument> OpenDocuments { get; }
-}
-
-/// <summary>
 /// The default collaboration service: composes engine, presence, storage and transport per document.
 /// </summary>
 /// <remarks>
@@ -110,6 +23,11 @@ public interface IBcrdtCollaborationService : IAsyncDisposable
 /// renderer's. A document is not thread-safe, and this is what keeps network traffic from touching
 /// it at the same time as the UI. A failed open is not remembered: the next call tries again.
 /// </para>
+/// <para>
+/// Given a factory for connections to the other tabs of this browser, each document gets a second provider
+/// over one of them (<see cref="BcrdtCollaborativeDocument.CrossTabSync"/>), and each of the two sends on only
+/// the changes made in this tab. See <see cref="BcrdtCollaborationBuilder.UseCrossTabSync"/>.
+/// </para>
 /// </remarks>
 public sealed class BcrdtCollaborationService : IBcrdtCollaborationService
 {
@@ -119,6 +37,7 @@ public sealed class BcrdtCollaborationService : IBcrdtCollaborationService
     private readonly BcrdtCollaborationOptions _options;
     private readonly IBcrdtTransportFactory? _transports;
     private readonly IBcrdtDocumentStore? _store;
+    private readonly IBcrdtTransportFactory? _crossTabTransports;
     private bool _disposed;
 
     /// <summary>Creates a service.</summary>
@@ -134,10 +53,30 @@ public sealed class BcrdtCollaborationService : IBcrdtCollaborationService
         BcrdtCollaborationOptions? options = null,
         IBcrdtTransportFactory? transports = null,
         IBcrdtDocumentStore? store = null)
+        : this(options, transports, store, crossTabTransports: null)
+    {
+    }
+
+    /// <summary>Creates a service whose documents also sync with the other tabs - or windows - of this device.</summary>
+    /// <param name="options">Application-wide settings.</param>
+    /// <param name="transports">Where connections to the server come from, or <see langword="null"/> for none.</param>
+    /// <param name="store">Where documents are kept, or <see langword="null"/> for nowhere.</param>
+    /// <param name="crossTabTransports">
+    /// Where connections to the other tabs come from - <see cref="BcrdtBroadcastChannelTransportFactory"/> in a
+    /// browser - or <see langword="null"/> for none. Each document gets a second sync provider over one of them,
+    /// <see cref="BcrdtCollaborativeDocument.CrossTabSync"/>, next to the one over <paramref name="transports"/>; see
+    /// <see cref="BcrdtCollaborationBuilder.UseCrossTabSync"/> for how the two share the work.
+    /// </param>
+    public BcrdtCollaborationService(
+        BcrdtCollaborationOptions? options,
+        IBcrdtTransportFactory? transports,
+        IBcrdtDocumentStore? store,
+        IBcrdtTransportFactory? crossTabTransports)
     {
         _options = options ?? new BcrdtCollaborationOptions();
         _transports = transports;
         _store = store;
+        _crossTabTransports = crossTabTransports;
     }
 
     /// <inheritdoc/>
@@ -270,11 +209,24 @@ public sealed class BcrdtCollaborationService : IBcrdtCollaborationService
 
             if (options.User is not null) document.Presence.SetUser(options.User);
 
+            // With a second provider to the other tabs, each sends on only what neither received: this replica's
+            // own changes. A change the server sent reached the other tabs from the server too, and one another tab
+            // sent was sent to the server by that tab - passed on, every tab would hand the server each change again,
+            // multiplying its traffic by the number of tabs. What is not passed on that way - the server's changes to
+            // a tab that is offline, a change made in an offline tab to the server - follows with that tab's next
+            // handshake, when it reconnects. Presence crosses only the network: see
+            // BcrdtCollaborationBuilder.UseCrossTabSync.
+            BcrdtSyncProvider? network = null;
+            BcrdtSyncProvider? tabs = null;
+
             if (_transports is not null)
             {
                 IBcrdtTransport transport = _transports.Create(documentId);
                 document.Own(transport);
-                document.Sync = new BcrdtSyncProvider(crdt, transport, awareness, _options.Sync);
+                network = new BcrdtSyncProvider(crdt, transport, awareness, _crossTabTransports is null
+                    ? _options.Sync
+                    : _options.Sync.AndForwardOnly(args => tabs is null || !ReferenceEquals(args.Origin, tabs)));
+                document.Sync = network;
 
                 if (options.Connect ?? _options.ConnectOnOpen)
                 {
@@ -282,8 +234,26 @@ public sealed class BcrdtCollaborationService : IBcrdtCollaborationService
                     // captive network - a stalled negotiate, a connect timeout - must not hold it back.
                     // The handshake reconciles whatever happens in the meantime, and the status shows
                     // how far the connection has got.
-                    _ = ConnectInBackgroundAsync(document.Sync);
+                    _ = ConnectInBackgroundAsync(network);
                 }
+            }
+
+            if (_crossTabTransports is not null)
+            {
+                IBcrdtTransport transport = _crossTabTransports.Create(documentId);
+                document.Own(transport);
+                // Nor, while the server grants this tab read access only, an edit made here: the server will never
+                // take it, so passed to the other tabs it would show them a change nobody else - the server, the
+                // other people in the document - will ever have.
+                tabs = new BcrdtSyncProvider(crdt, transport, awareness: null,
+                    _options.Sync.AndForwardOnly(args => network is null ||
+                        (!ReferenceEquals(args.Origin, network) &&
+                         !(args.Transaction.Local && network.Access == BcrdtDocumentAccess.ReadOnly))));
+                document.CrossTabSync = tabs;
+
+                // Whatever Connect says: the other tabs are not the network, and an offline start is exactly when
+                // they matter. DisconnectAsync on the document leaves them connected for the same reason.
+                _ = ConnectInBackgroundAsync(tabs);
             }
 
             // Everyone who asked for the document gave up while it was being built.

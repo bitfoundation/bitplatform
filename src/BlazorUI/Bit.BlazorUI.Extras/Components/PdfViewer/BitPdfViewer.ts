@@ -6,7 +6,9 @@
         private static _canvasScales = new WeakMap<HTMLElement, number>();
         // The controls that opened the currently trapped dialogs, innermost last, so
         // closing one hands focus back to whatever the reader was on when it opened.
-        private static readonly _focusReturn: HTMLElement[] = [];
+        // `ifLost` marks a dialog that left the focus where it was (see trapFocus): its opener only gets the focus
+        // back once the reader went into the dialog on their own (`entered`) and its closing dropped them onto <body>.
+        private static readonly _focusReturn: ({ opener: HTMLElement; ifLost: boolean; entered: boolean } | null)[] = [];
         private static readonly _CAPS: CanvasLineCap[] = ["butt", "round", "square"];
         private static readonly _JOINS: CanvasLineJoin[] = ["miter", "round", "bevel"];
 
@@ -241,7 +243,7 @@
             buffered.sort((a, b) => a.d - b.d);
             const needed = visible.concat(buffered.map(b => b.n));
             if (needed.length) {
-                dotnetRef.invokeMethodAsync("EnsurePagesRendered", needed);
+                Utils.notifyDotNet(dotnetRef, "EnsurePagesRendered", needed);
             }
         }
 
@@ -269,7 +271,7 @@
                     // scrolling, and each call would otherwise run .NET on the UI thread.
                     if (!Number.isNaN(n) && (container as any).__bitPdvLastPage !== n) {
                         (container as any).__bitPdvLastPage = n;
-                        dotnetRef.invokeMethodAsync("OnPageVisible", n);
+                        Utils.notifyDotNet(dotnetRef, "OnPageVisible", n);
                     }
                 }
             };
@@ -338,10 +340,10 @@
                         const top = raw === null ? null : parseFloat(raw);
                         (container as any).__bitPdvLastPage = n;
                         if (top !== null && !Number.isNaN(top)) {
-                            dotnetRef.invokeMethodAsync("OnLinkNavigate", n, top);
+                            Utils.notifyDotNet(dotnetRef, "OnLinkNavigate", n, top);
                         } else {
                             PdfViewer.scrollToPage(container, n);
-                            dotnetRef.invokeMethodAsync("OnPageVisible", n);
+                            Utils.notifyDotNet(dotnetRef, "OnPageVisible", n);
                         }
                     }
                     return;
@@ -351,7 +353,7 @@
                 // actual text selection is not an advance.
                 const root = container.closest(".bit-pdv-presenting");
                 if (root && !target.closest("a") && !window.getSelection()?.toString()) {
-                    dotnetRef.invokeMethodAsync("OnShortcut", e.shiftKey ? "prev" : "next");
+                    Utils.notifyDotNet(dotnetRef, "OnShortcut", e.shiftKey ? "prev" : "next");
                 }
             };
             container.addEventListener("click", onClick);
@@ -375,7 +377,7 @@
                 if (e.ctrlKey) {
                     e.preventDefault();
                     PdfViewer.stashZoomAnchor(container, e.clientX, e.clientY);
-                    dotnetRef.invokeMethodAsync("OnWheelZoom", e.deltaY);
+                    Utils.notifyDotNet(dotnetRef, "OnWheelZoom", e.deltaY);
                 }
             };
             container.addEventListener("wheel", onWheel, { passive: false });
@@ -459,10 +461,10 @@
                 // frame would stall the UI thread on WebAssembly.
                 if (ratio / pinch.scale > 1.1) {
                     pinch.scale *= 1.1;
-                    dotnetRef.invokeMethodAsync("OnWheelZoom", -1);
+                    Utils.notifyDotNet(dotnetRef, "OnWheelZoom", -1);
                 } else if (pinch.scale / ratio > 1.1) {
                     pinch.scale /= 1.1;
-                    dotnetRef.invokeMethodAsync("OnWheelZoom", 1);
+                    Utils.notifyDotNet(dotnetRef, "OnWheelZoom", 1);
                 }
             };
             const onTouchEnd = (e: TouchEvent) => {
@@ -486,7 +488,7 @@
                 // The pages run the way the reading direction does, so a right-to-left
                 // viewer turns forward on a swipe to the right.
                 const forward = getComputedStyle(root).direction === "rtl" ? dx > 0 : dx < 0;
-                dotnetRef.invokeMethodAsync("OnShortcut", forward ? "next" : "prev");
+                Utils.notifyDotNet(dotnetRef, "OnShortcut", forward ? "next" : "prev");
             };
             container.addEventListener("touchstart", onTouchStart, { passive: true });
             container.addEventListener("touchmove", onTouchMove, { passive: false });
@@ -497,7 +499,7 @@
             // Notify .NET when the container resizes (used for fit-to-width/page).
             if (typeof ResizeObserver !== "undefined") {
                 const resize = new ResizeObserver(() => {
-                    dotnetRef.invokeMethodAsync("OnViewportResized");
+                    Utils.notifyDotNet(dotnetRef, "OnViewportResized");
                     PdfViewer.scheduleRender(container, dotnetRef);
                 });
                 resize.observe(container);
@@ -828,7 +830,7 @@
                 if (hit.prevent) {
                     e.preventDefault();
                 }
-                dotnetRef.invokeMethodAsync("OnShortcut", hit.command);
+                Utils.notifyDotNet(dotnetRef, "OnShortcut", hit.command);
             };
             root.addEventListener("keydown", onKeyDown);
             (root as any).__bitPdvKeys = onKeyDown;
@@ -1027,18 +1029,42 @@
         // out of is a modal in name only: focus lands behind it, on controls the dialog
         // is covering. The listener lives on the dialog element, which .NET removes from
         // the DOM when the dialog closes, so it needs no separate teardown. `initial`,
-        // when given, is the control focus starts on instead of the first one.
-        public static trapFocus(dialog: HTMLElement, initial?: HTMLElement) {
+        // when given, is the control focus starts on instead of the first one. `unasked` marks a dialog the reader did
+        // not open (the password a document asks for as it loads), which the reader may be anywhere on the page by then,
+        // away from: it takes the focus only from the viewer itself or from nobody, and when from nobody without moving
+        // the page to itself. Focus taken from another control of the page, or the page moved under the reader (or under
+        // the pointer mid-click), is a change of context the reader did not ask for and is not theirs to undo.
+        public static trapFocus(dialog: HTMLElement, initial?: HTMLElement | null, unasked?: boolean) {
             if (!dialog) {
                 return;
             }
+            const opener = document.activeElement as HTMLElement | null;
+            const root = dialog.closest(".bit-pdv");
+            const inViewer = !!opener && !!root && root.contains(opener);
+            const nobody = !opener || opener === document.body || opener === document.documentElement;
+            const takeFocus = !unasked || inViewer || nobody;
+
             // Remember where focus was, so releaseFocus can put it back: a modal that
             // closes leaving focus on <body> drops a keyboard reader out of the viewer.
-            const opener = document.activeElement as HTMLElement | null;
-            if (opener && opener !== dialog && !dialog.contains(opener)) {
-                PdfViewer._focusReturn.push(opener);
-            } else {
-                PdfViewer._focusReturn.push(null as any);
+            // Focus left where it is is remembered too, but only handed back when the reader went into the dialog
+            // on their own and its closing lost them the focus.
+            // The record of focus left where it is stays inactive until the reader goes into the dialog.
+            const record = opener && opener !== dialog && !dialog.contains(opener)
+                ? { opener, ifLost: !takeFocus, entered: takeFocus }
+                : null;
+            PdfViewer._focusReturn.push(record);
+
+            // A dialog that leaves the focus on another control of the page is not modal to assistive tech until
+            // the reader goes into it: aria-modal would hide the rest of the page, the focused control included,
+            // from a screen reader. Blazor only re-emits an attribute whose value changed, so a render keeps this.
+            if (!takeFocus) {
+                dialog.setAttribute("aria-modal", "false");
+                dialog.addEventListener("focusin", () => {
+                    dialog.setAttribute("aria-modal", "true");
+                    if (record) {
+                        record.entered = true;
+                    }
+                }, { once: true });
             }
 
             const focusables = () => Utils.getFocusables(dialog);
@@ -1049,7 +1075,17 @@
             const start = initial && dialog.contains(initial) && !(initial as any).disabled
                 ? initial
                 : focusables()[0];
-            (start || dialog).focus();
+            if (takeFocus) {
+                const preventScroll = !!unasked && !inViewer;
+                // WebKit still reveals a text field it focuses, preventScroll or not, so the boxes that scroll are put back.
+                const kept = preventScroll ? PdfViewer.scrollPositions(dialog) : [];
+                (start || dialog).focus({ preventScroll });
+                for (const [box, top, left] of kept) {
+                    if (box.scrollTop !== top || box.scrollLeft !== left) {
+                        box.scrollTo({ top, left, behavior: "instant" as ScrollBehavior });
+                    }
+                }
+            }
 
             const onKeyDown = (e: KeyboardEvent) => {
                 if (e.key !== "Tab") {
@@ -1074,11 +1110,35 @@
             dialog.addEventListener("keydown", onKeyDown);
         }
 
+        // Where every box around an element that can scroll stands, the page's own scrolling element included.
+        private static scrollPositions(element: HTMLElement): [Element, number, number][] {
+            const positions: [Element, number, number][] = [];
+            for (let box = element.parentElement; box; box = box.parentElement) {
+                if (box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth) {
+                    positions.push([box, box.scrollTop, box.scrollLeft]);
+                }
+            }
+            const page = document.scrollingElement;
+            if (page && positions.every(([box]) => box !== page)) {
+                positions.push([page, page.scrollTop, page.scrollLeft]);
+            }
+            return positions;
+        }
+
         // The other half of trapFocus: called once the dialog has left the DOM, it
         // returns focus to the control that opened it.
         public static releaseFocus() {
-            const opener = PdfViewer._focusReturn.pop();
-            if (opener && opener.isConnected && opener.focus) {
+            const entry = PdfViewer._focusReturn.pop();
+            if (!entry) {
+                return;
+            }
+            const { opener, ifLost, entered } = entry;
+            if (!entered) {
+                return;
+            }
+            const active = document.activeElement;
+            const lost = !active || active === document.body || active === document.documentElement;
+            if ((!ifLost || lost) && opener.isConnected && opener.focus) {
                 opener.focus();
             }
         }
@@ -1153,7 +1213,7 @@
                 }
             }
             if (needed.length) {
-                dotnetRef.invokeMethodAsync("EnsureThumbsRendered", needed);
+                Utils.notifyDotNet(dotnetRef, "EnsureThumbsRendered", needed);
             }
         }
 
@@ -1282,7 +1342,7 @@
                 return;
             }
             PdfViewer.disposeFullscreenSpy(root);
-            const onChange = () => dotnetRef.invokeMethodAsync("OnFullscreenChanged", document.fullscreenElement === root);
+            const onChange = () => Utils.notifyDotNet(dotnetRef, "OnFullscreenChanged", document.fullscreenElement === root);
             document.addEventListener("fullscreenchange", onChange);
             (root as any).__bitPdvFsc = onChange;
         }

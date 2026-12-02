@@ -13,6 +13,7 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// reduced motion.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitRatingE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/rating";
@@ -260,6 +261,8 @@ public class BitRatingE2ETests : E2ETestBase
         await Expect(root).ToHaveAttributeAsync("aria-label", "3.5 of 5");
         await Expect(root).Not.ToHaveAttributeAsync("aria-orientation", new Regex(".*"));
         await Expect(root.Locator("input.bit-input-hidden")).ToHaveAttributeAsync("readonly", "");
+        // The value is still carried for the form, but by an input nothing can reach inside the img.
+        await Expect(root.Locator("input.bit-input-hidden")).ToHaveAttributeAsync("type", "hidden");
         await Expect(root.Locator("[aria-live]")).ToHaveCountAsync(0);
         await Expect(root.Locator(".bit-rtg-seg")).ToHaveCountAsync(0);
 
@@ -781,7 +784,14 @@ public class BitRatingE2ETests : E2ETestBase
         await OpenAsync(Route);
 
         await ExpectFillsAsync("rtg-one-way", "0", "0", "0", "0", "0");
+
+        // The pointer previews the item first, so the click is seen to land: the refused value ends the preview, and the
+        // items go back to the value the page holds, under a pointer that is still on the item. Read right after the
+        // click instead, the items were still at rest because the click had not been answered yet.
+        await Items("rtg-one-way").Nth(3).HoverAsync();
+        await ExpectFillsAsync("rtg-one-way", "100", "100", "100", "100", "0");
         await Items("rtg-one-way").Nth(3).ClickAsync();
+        await ExpectFillsAsync("rtg-one-way", "0", "0", "0", "0", "0");
         await NextFramesAsync();
         await ExpectFillsAsync("rtg-one-way", "0", "0", "0", "0", "0");
         await ExpectTextAsync("one-way-value", "0");

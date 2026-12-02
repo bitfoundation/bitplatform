@@ -1,6 +1,4 @@
-﻿using Bit.Bsqlite.Storage;
-
-namespace Bit.Bsqlite.Storage.Tests;
+﻿namespace Bit.Bsqlite.Storage.Tests;
 
 /// <summary>
 /// A provider whose availability, persistence, and probe behaviour are dictated by the test, so that
@@ -21,6 +19,9 @@ internal sealed class FakeStorageProvider(
 
     /// <summary>How many times the provider was probed, used to assert the resolver caches.</summary>
     public int ProbeCount { get; private set; }
+
+    /// <summary>Whether the next probe finds the backend available; it can change between probes.</summary>
+    public bool IsAvailable { get; set; } = isAvailable;
 
     public BsqliteStorageCapabilities Capabilities { get; } = new()
     {
@@ -44,7 +45,7 @@ internal sealed class FakeStorageProvider(
             throw probeThrows;
         }
 
-        return ValueTask.FromResult(isAvailable
+        return ValueTask.FromResult(IsAvailable
             ? BsqliteProbeResult.Available(quotaBytes: 1024 * 1024)
             : BsqliteProbeResult.Unavailable($"'{Name}' is switched off for this test."));
     }

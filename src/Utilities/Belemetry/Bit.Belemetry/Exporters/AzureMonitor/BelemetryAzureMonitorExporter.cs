@@ -7,24 +7,28 @@ namespace Bit.Belemetry;
 internal sealed class BelemetryAzureMonitorExporter : IBelemetryHttpExporter
 {
     private readonly BelemetryAzureMonitorExporterOptions _options;
-    private readonly AzureMonitorEnvelopeSerializer.Context _context;
+    private readonly BelemetryAzureMonitorEnvelopeSerializer.Context _context;
 
     public BelemetryAzureMonitorExporter(BelemetryAzureMonitorExporterOptions options, string name)
     {
         _options = options;
         Name = name;
-        ConnectionString = AzureMonitorConnectionString.Parse(options.ConnectionString!);
-        _context = new AzureMonitorEnvelopeSerializer.Context(ConnectionString.InstrumentationKey, options.MaskIp);
+        ConnectionString = BelemetryAzureMonitorConnectionString.Parse(options.ConnectionString!);
         MinimumSeverity = BelemetryLogger.ToMinimumSeverity(options.MinimumLogLevel);
+        _context = new BelemetryAzureMonitorEnvelopeSerializer.Context(ConnectionString.InstrumentationKey, options.MaskIp,
+                                                              options.Signals.HasFlag(BelemetrySignals.Logs), MinimumSeverity);
     }
 
     public string Name { get; }
 
     public TimeSpan Timeout => _options.Timeout;
 
-    public AzureMonitorConnectionString ConnectionString { get; }
+    public BelemetryAzureMonitorConnectionString ConnectionString { get; }
 
     internal BelemetryAzureMonitorExporterOptions Options => _options;
+
+    /// <summary>What its envelopes are written under; Live Metrics samples by the same rules (<see cref="BelemetryAzureMonitorEnvelopeSerializer.IsItem(BelemetrySpanEvent, BelemetryAzureMonitorEnvelopeSerializer.Context)"/>).</summary>
+    internal BelemetryAzureMonitorEnvelopeSerializer.Context Context => _context;
 
     // Authentication is the connection string's key (in the body) or a token from PrepareAsync.
     public IReadOnlyDictionary<string, string> Headers { get; } = new Dictionary<string, string>();
@@ -33,14 +37,10 @@ internal sealed class BelemetryAzureMonitorExporter : IBelemetryHttpExporter
 
     public IEnumerable<BelemetryHttpRequest> CreateRequests(BelemetryBatch batch)
     {
-        var filtered = new BelemetryBatch(batch.Resource,
-            _options.Signals.HasFlag(BelemetrySignals.Traces) ? batch.Spans : [],
-            _options.Signals.HasFlag(BelemetrySignals.Logs) ? batch.Logs : [],
-            _options.Signals.HasFlag(BelemetrySignals.Metrics) ? batch.Metrics : []);
-
+        var filtered = Filter(batch);
         if (filtered.IsEmpty) yield break;
 
-        var body = AzureMonitorEnvelopeSerializer.Serialize(filtered, _context, out var count);
+        var body = BelemetryAzureMonitorEnvelopeSerializer.Serialize(filtered, _context, out var count);
         if (count == 0) yield break;
 
         yield return new BelemetryHttpRequest
@@ -53,6 +53,16 @@ internal sealed class BelemetryAzureMonitorExporter : IBelemetryHttpExporter
             Count = count,
         };
     }
+
+    public int CountItems(BelemetryBatch batch) => BelemetryAzureMonitorEnvelopeSerializer.Count(Filter(batch), _context);
+
+    /// <summary>The part of <paramref name="batch"/> this exporter sends (<see cref="BelemetryAzureMonitorExporterOptions.Signals"/>).</summary>
+    private BelemetryBatch Filter(BelemetryBatch batch) => new(batch.Resource,
+        _options.Signals.HasFlag(BelemetrySignals.Traces) ? batch.Spans : [],
+        _options.Signals.HasFlag(BelemetrySignals.Logs) ? batch.Logs : [],
+        _options.Signals.HasFlag(BelemetrySignals.Metrics) ? batch.Metrics : []);
+
+    public bool PostsTo(string url) => url == ConnectionString.TrackUrl;
 
     public async ValueTask PrepareAsync(HttpRequestMessage message, CancellationToken cancellationToken)
     {

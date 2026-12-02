@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -32,6 +33,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     // The width each collapsed item took while it was still in the trail, newest first, so an item is
     // only brought back when the room that freed up is at least the room it needs again.
     private readonly Stack<double> _collapsedWidths = new();
+    private readonly BitTypeahead _typeahead = new();
     private List<TItem> _items = [];
     private List<TItem> _internalItems = [];
     private readonly List<TItem> _displayItems = [];
@@ -184,6 +186,12 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
 
     /// <summary>
+    /// The maximum number of items to display before coalescing.
+    /// If not specified, all of the items will be rendered.
+    /// </summary>
+    [Parameter] public uint MaxDisplayedItems { get; set; }
+
+    /// <summary>
     /// The maximum width of the text of each item as a CSS length (for example "8rem").
     /// <br />
     /// The text of a longer item is truncated with an ellipsis, and the text of an item that carries no Title
@@ -191,12 +199,6 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     /// </summary>
     [Parameter, ResetStyleBuilder]
     public string? MaxItemWidth { get; set; }
-
-    /// <summary>
-    /// The maximum number of items to display before coalescing.
-    /// If not specified, all of the items will be rendered.
-    /// </summary>
-    [Parameter] public uint MaxDisplayedItems { get; set; }
 
     /// <summary>
     /// Names and selectors of the custom input type properties.
@@ -245,15 +247,6 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     [Parameter] public string? OverflowAriaLabel { get; set; }
 
     /// <summary>
-    /// Optional index where overflow items will be collapsed.
-    /// <br />
-    /// It is the position the overflow button takes among the displayed items, and the items that collapse are the
-    /// ones that start there. The default of 0 therefore collapses the trail from its root; setting it to 1 keeps the
-    /// root visible and collapses the middle of the trail instead, which is what a hierarchy is usually read by.
-    /// </summary>
-    [Parameter] public uint OverflowIndex { get; set; }
-
-    /// <summary>
     /// Render a custom overflow icon in place of the default icon.
     /// </summary>
     [Parameter] public BitIconInfo? OverflowIcon { get; set; }
@@ -269,9 +262,30 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     [Parameter] public RenderFragment? OverflowIconTemplate { get; set; }
 
     /// <summary>
+    /// Optional index where overflow items will be collapsed.
+    /// <br />
+    /// It is the position the overflow button takes among the displayed items, and the items that collapse are the
+    /// ones that start there. The default of 0 therefore collapses the trail from its root; setting it to 1 keeps the
+    /// root visible and collapses the middle of the trail instead, which is what a hierarchy is usually read by.
+    /// </summary>
+    [Parameter] public uint OverflowIndex { get; set; }
+
+    /// <summary>
     /// The custom template content to render each item in overflow list.
     /// </summary>
     [Parameter] public RenderFragment<TItem>? OverflowTemplate { get; set; }
+
+    /// <summary>
+    /// Shows the overflow menu as a sheet that slides up from the bottom edge of the screen on small screens,
+    /// instead of the callout under the overflow button.
+    /// </summary>
+    /// <remarks>
+    /// The sheet is shown below the small breakpoint (600px wide): it runs the full width of the screen and grows
+    /// with the collapsed steps up to the height of the screen, where the steps that do not fit scroll inside it. It
+    /// closes the ways the callout does: a step, a tap outside it, Escape. On wider screens the menu is the callout it
+    /// always is. It has nothing to do with <see cref="ExpandOverflow"/>, which opens no menu.
+    /// </remarks>
+    [Parameter] public bool Responsive { get; set; }
 
     /// <summary>
     /// Lets a long breadcrumb trail scroll sideways inside its container instead of overflowing it.
@@ -350,6 +364,8 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
         _measurePasses = 0;
         _measureRequested = true;
 
+        // The observer reports from the frame after its callback rather than from inside it (Observers.registerResize),
+        // so the height a collapse changes here is observed like any other rather than looping the observer.
         StateHasChanged();
     }
 
@@ -937,7 +953,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     // items are repeated on it.
     private string GetCalloutClasses()
     {
-        return string.Join(' ', new[] { "bit-brc-cal", GetColorClass(), GetSizeClass(), Classes?.Callout }
+        return string.Join(' ', new[] { "bit-brc-cal", Responsive ? "bit-brc-res" : null, GetColorClass(), GetSizeClass(), Classes?.Callout }
                                     .Where(c => c.HasValue()));
     }
 
@@ -1433,6 +1449,8 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
         if (_isCalloutOpen || Disabled) return;
 
         _isCalloutOpen = true;
+        // A menu opened again is a fresh one, so nothing typed into it before carries over.
+        _typeahead.Reset();
         await ToggleCallout();
 
         if (_focusFirstItemOnOpen)
@@ -1469,7 +1487,9 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
                 callout: null,
                 overlayId: _overlayId,
                 isCalloutOpen: _isCalloutOpen,
-                responsiveMode: BitResponsiveMode.None,
+                // A sheet coming up from the bottom edge, the way BitMenuButton's does: the menu is a short list
+                // of steps within reach of the thumb.
+                responsiveMode: Responsive ? BitResponsiveMode.Bottom : BitResponsiveMode.None,
                 dropDirection: BitDropDirection.TopAndBottom,
                 isRtl: ExplicitRtl,
                 scrollContainerId: _scrollContainerId,
@@ -1538,23 +1558,27 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
                 await FocusOverflowButton();
                 break;
             default:
-                // The typeahead of the menu pattern: a printable character jumps to the next item whose
-                // text starts with it. A space is left alone since it activates the focused item.
+                // The typeahead of the menu pattern, with the rules every typeahead of the library shares (BitTypeahead):
+                // the keys typed in quick succession are one search string, and the same character typed again
+                // cycles through the items starting with it. A space is left alone since it activates the focused item.
                 if (e.Key.Length == 1 && char.IsControl(e.Key[0]) is false && char.IsWhiteSpace(e.Key[0]) is false)
                 {
-                    await FocusOverflowItem("char", e.Key);
+                    var search = _typeahead.Type(e.Key);
+                    await FocusOverflowItem("char", search.Text, fromCurrent: search.FromNext is false);
                 }
                 break;
         }
     }
 
     // The items that are not actionable are part of the rotation too, they are steps of the trail the
-    // arrow keys have to reach; the script leaves the disabled ones out on its own.
-    private async Task FocusOverflowItem(string mode, string? character = null)
+    // arrow keys have to reach; the script leaves the disabled ones out on its own. A search is matched in the
+    // current culture, by the script, against the labels the items render.
+    private async Task FocusOverflowItem(string mode, string? character = null, bool fromCurrent = false)
     {
         try
         {
-            await _js.BitUtilsFocusItem(_calloutId, ".bit-brc-ofi, .bit-brc-ofn", mode, character);
+            await _js.BitUtilsFocusItem(_calloutId, ".bit-brc-ofi, .bit-brc-ofn", mode, character, fromCurrent,
+                                        mode == "char" ? CultureInfo.CurrentCulture.Name : null);
         }
         catch (JSDisconnectedException) { } // the circuit is gone, nothing to focus
         catch (JSException) { } // the callout may already be gone with the items it held

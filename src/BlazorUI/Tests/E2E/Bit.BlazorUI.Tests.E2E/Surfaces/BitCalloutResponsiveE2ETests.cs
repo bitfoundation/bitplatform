@@ -8,6 +8,7 @@
 /// outside it.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitCalloutResponsiveE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/callout/responsive";
@@ -167,6 +168,31 @@ public class BitCalloutResponsiveE2ETests : E2ETestBase
         await Expect(Page.Locator("#res")).Not.ToHaveClassAsync(HasClass("bit-clo-opn"));
     }
 
+    [TestMethod]
+    public async Task Panel_WhileClosed_IsOutOfTheAccessibilityTree()
+    {
+        await OpenAsync($"{Url}?mode=Panel");
+
+        var active = Page.Locator("#res-active");
+
+        // A closed panel is laid out beside the screen for the slide that brings it in, and it is out of reach of a
+        // screen reader and of the keyboard there, not only out of sight.
+        await Expect(Callout).ToBeHiddenAsync();
+        await Expect(active).ToBeHiddenAsync();
+
+        await OpenPanelAsync();
+        await Expect(active).ToBeVisibleAsync();
+
+        var box = await BoxAsync(Callout);
+        await Page.Touchscreen.TapAsync((float)(box.X / 2), (float)(Height / 2));
+
+        // The dismissal hides it at once; the closed state it is handed back to once it has slid out hides it too.
+        await Expect(Page.Locator("#res")).Not.ToHaveClassAsync(HasClass("bit-clo-opn"));
+        await Expect(Callout).ToHaveCSSAsync("visibility", "hidden");
+        await Expect(Callout).ToBeHiddenAsync();
+        await Expect(active).ToBeHiddenAsync();
+    }
+
     private async Task OpenPanelAsync()
     {
         await Page.Locator("#res-trigger").TapAsync();
@@ -176,9 +202,11 @@ public class BitCalloutResponsiveE2ETests : E2ETestBase
         await PollAsync(() => Callout.EvaluateAsync<bool>("el => el.getAnimations().length === 0 && getComputedStyle(el).opacity === '1'"), done => done, "the panel never settled");
     }
 
+    // WebKit has a Touch constructor that refuses to construct, so a page there cannot build the touch events a swipe
+    // is driven with; it is tried rather than only looked for.
     private async Task SkipWithoutTouchEventsAsync()
     {
-        if (await Page.EvaluateAsync<bool>("() => typeof Touch === 'function' && typeof TouchEvent === 'function'") is false)
+        if (await Page.EvaluateAsync<bool>("() => { try { new TouchEvent('touchstart', { touches: [new Touch({ identifier: 1, target: document.body })] }); return true; } catch { return false; } }") is false)
         {
             Assert.Inconclusive($"{BrowserName} cannot construct the touch events a swipe is driven with.");
         }

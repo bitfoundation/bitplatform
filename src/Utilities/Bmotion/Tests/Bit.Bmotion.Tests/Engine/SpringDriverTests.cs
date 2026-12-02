@@ -7,6 +7,42 @@ public class SpringDriverTests
     // ── Settling ──────────────────────────────────────────────────────────────
 
     [TestMethod]
+    [DataRow(100.0, 5_000.0)]
+    [DataRow(1_000_000.0, 10_000_000.0)]
+    public void AVeryHeavilyDampedSpring_StaysFinite_AndNeverOvershoots(double stiffness, double damping)
+    {
+        // The sub-step floor (1 ms) let explicit damping this heavy flip and amplify the velocity every step, until
+        // the values were non-finite and the spring could never come to rest.
+        var values = new List<double>();
+        var driver = new BmotionSpringDriver(0, 100, new BmotionTransitionConfig { Stiffness = stiffness, Damping = damping }, values.Add);
+        for (double ts = 0; ts < 2000; ts += 1000.0 / 60) driver.Tick(ts);
+
+        Assert.IsTrue(values.All(double.IsFinite), "a heavily damped spring produced non-finite values");
+        Assert.IsTrue(values.All(v => v is >= 0 and <= 100 + 1e-9), "an overdamped spring overshot");
+        for (int i = 1; i < values.Count; i++)
+            Assert.IsTrue(values[i] >= values[i - 1] - 1e-9, $"frame {i}: an overdamped spring went backwards");
+    }
+
+    [TestMethod]
+    [DataRow(0.0, 10.0)]
+    [DataRow(0.0, 0.0)]
+    [DataRow(-50.0, 10.0)]
+    [DataRow(100.0, -5.0)]
+    public void ASpringThatCouldNeverSettle_StillSettlesOnItsTarget(double stiffness, double damping)
+    {
+        // Nothing pulling it to the target, or an oscillation that grows without bound: the rest test could never
+        // pass, and an exit with this spring kept its element mounted for good.
+        double lastValue = double.NaN;
+        var driver = new BmotionSpringDriver(0, 100, new BmotionTransitionConfig { Stiffness = stiffness, Damping = damping }, v => lastValue = v);
+
+        bool done = false;
+        for (double ts = 0; !done && ts < 10_000; ts += 1000.0 / 60) done = driver.Tick(ts);
+
+        Assert.IsTrue(done, "the spring never came to rest");
+        Assert.AreEqual(100.0, lastValue, 1e-2);
+    }
+
+    [TestMethod]
     public void Tick_EventuallySettlesAtTarget()
     {
         double lastValue = double.NaN;
@@ -108,6 +144,37 @@ public class SpringDriverTests
         Assert.AreEqual(0.0, values[1], 1e-5);
     }
 
+    [TestMethod]
+    [DataRow(0.75, 8.0)]
+    [DataRow(15.0, 0.0)]
+    public void Tick_NegativeDelay_PlaysTheSkippedTimeFrameForFrame(double seconds, double damping)
+    {
+        var played = new List<double>();
+        var driver = new BmotionSpringDriver(0, 100, new BmotionTransitionConfig { Stiffness = 170, Damping = damping }, played.Add);
+        for (double t = 5_000 - seconds * 1000; t < 5_000; t += 1000.0 / 60) driver.Tick(t);
+        driver.Tick(5_000);
+
+        var sought = new List<double>();
+        var seeking = new BmotionSpringDriver(0, 100, new BmotionTransitionConfig { Stiffness = 170, Damping = damping, Delay = -seconds }, sought.Add);
+        seeking.Tick(5_000);
+
+        CollectionAssert.AreEqual(played, sought);
+    }
+
+    [TestMethod]
+    [DataRow(-1e7)]
+    [DataRow(-1e300)]
+    [DataRow(double.MinValue)]
+    public void Tick_AHugeNegativeDelay_CatchesUpABoundedNumberOfFrames(double delay)
+    {
+        int applied = 0;
+        var driver = new BmotionSpringDriver(0, 100, new BmotionTransitionConfig { Stiffness = 100, Damping = 0, Delay = delay }, _ => applied++);
+
+        Assert.IsFalse(driver.Tick(0));
+        Assert.IsTrue(applied >= (int)(BmotionFastForward.MaxMs / BmotionFastForward.FrameMs), $"only {applied} frames were applied");
+        Assert.IsTrue(applied <= BmotionFastForward.MaxFrames + 1, $"{applied} frames were applied");
+    }
+
     // ── Cancel ────────────────────────────────────────────────────────────────
 
     [TestMethod]
@@ -179,7 +246,7 @@ public class SpringDriverTests
             Damping = 20,
             Mass = 1,
             Repeat = 1,
-            RepeatType = BmRepeatType.Loop,
+            RepeatType = BmotionRepeatType.Loop,
         };
         var driver = new BmotionSpringDriver(0, 100, config, v => values.Add(v));
 
@@ -210,7 +277,7 @@ public class SpringDriverTests
             Damping = 20,
             Mass = 1,
             Repeat = 1,
-            RepeatType = BmRepeatType.Mirror,
+            RepeatType = BmotionRepeatType.Mirror,
         };
         double lastValue = double.NaN;
         var driver = new BmotionSpringDriver(0, 100, config, v => lastValue = v);
@@ -237,7 +304,7 @@ public class SpringDriverTests
             Damping = 20,
             Mass = 1,
             RepeatInfinite = true,
-            RepeatType = BmRepeatType.Loop,
+            RepeatType = BmotionRepeatType.Loop,
         };
         var driver = new BmotionSpringDriver(0, 100, config, _ => { });
 
@@ -309,5 +376,22 @@ public class SpringDriverTests
             if (driver.Tick(ts)) return ticks;
         }
         return -1;
+    }
+
+    [TestMethod]
+    [DataRow(0.0, 10.0)]
+    [DataRow(0.0, 0.0)]
+    [DataRow(-50.0, 10.0)]
+    [DataRow(100.0, -5.0)]
+    public void ASpringThatCouldNeverSettle_IsScheduledForTheSpringThatRuns(double stiffness, double damping)
+    {
+        // The driver runs it with the defaults: what waits on it (BeforeChildren, a timeline's duration) waits that
+        // long, not for the 10s cap an estimate of the configured physics would hit.
+        var config = new BmotionTransitionConfig { Type = BmotionTransitionType.Spring, Stiffness = stiffness, Damping = damping };
+        var defaults = new BmotionTransitionConfig { Type = BmotionTransitionType.Spring };
+
+        Assert.AreEqual(defaults.EstimatedDurationSeconds(), config.EstimatedDurationSeconds(), 1e-9);
+        Assert.AreEqual(defaults.TotalSeconds(), config.TotalSeconds(), 1e-9);
+        Assert.IsLessThan(10.0, config.EstimatedDurationSeconds());
     }
 }

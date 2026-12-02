@@ -10,7 +10,7 @@ namespace Bit.BlazorUI;
 /// the strings that name its parts for a screen reader. What belongs to one search box alone - the value,
 /// the label, the suggest source, the templates and the callbacks - stays in the markup of that search box.
 /// </remarks>
-public class BitSearchBoxParams : BitInputBaseParams<string?>, IBitComponentParams
+public partial class BitSearchBoxParams : BitInputBaseParams<string?>, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitSearchBox"/> cascading parameters within <see cref="BitParams"/>.
@@ -124,6 +124,17 @@ public class BitSearchBoxParams : BitInputBaseParams<string?>, IBitComponentPara
     /// action label to render on their enter key.
     /// </summary>
     public BitEnterKeyHint? EnterKeyHint { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for an error message template, which has no text of its own, in place of
+    /// the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every search box the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page. A reason that fits one search box alone
+    /// belongs on that search box.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
 
     /// <summary>
     /// Forces the suggest callout width to be always fixed at the component's width.
@@ -278,6 +289,12 @@ public class BitSearchBoxParams : BitInputBaseParams<string?>, IBitComponentPara
     /// Opens the suggest items callout as soon as the input gets focused, without waiting for the user to type.
     /// </summary>
     public bool? ShowSuggestItemsOnFocus { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the search box, where its
+    /// ErrorMessage goes, so the fields of an <c>EditForm</c> need no <c>ValidationMessage</c> component beside them.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the search box.
@@ -435,6 +452,11 @@ public class BitSearchBoxParams : BitInputBaseParams<string?>, IBitComponentPara
             bitSearchBox.TakeFromCascade(nameof(EnterKeyHint), EnterKeyHint.Value, static s => s.EnterKeyHint, static (s, v) => s.EnterKeyHint = v);
         }
 
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitSearchBox.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static s => s.ErrorMessageAriaLabel, static (s, v) => s.ErrorMessageAriaLabel = v);
+        }
+
         if (FixedCalloutWidth.HasValue)
         {
             bitSearchBox.TakeFromCascade(nameof(FixedCalloutWidth), FixedCalloutWidth.Value, static s => s.FixedCalloutWidth, static (s, v) => s.FixedCalloutWidth = v);
@@ -585,6 +607,11 @@ public class BitSearchBoxParams : BitInputBaseParams<string?>, IBitComponentPara
         if (ShowSuggestItemsOnFocus.HasValue)
         {
             bitSearchBox.TakeFromCascade(nameof(ShowSuggestItemsOnFocus), ShowSuggestItemsOnFocus.Value, static s => s.ShowSuggestItemsOnFocus, static (s, v) => s.ShowSuggestItemsOnFocus = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitSearchBox.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static s => s.ShowValidationMessage, static (s, v) => s.ShowValidationMessage = v);
         }
 
         if (Size.HasValue)

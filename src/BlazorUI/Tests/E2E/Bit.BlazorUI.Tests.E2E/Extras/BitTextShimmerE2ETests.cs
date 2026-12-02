@@ -14,6 +14,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// re-rendering and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitTextShimmerE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/text-shimmer";
@@ -232,9 +233,13 @@ public class BitTextShimmerE2ETests : E2ETestBase
         await OpenAsync(Route);
 
         // An h3 of a 2em band: the stop sits two font sizes off the middle, whatever the length of the text.
+        // Compared as a number: every engine writes the lengths it serializes to a precision of its own (37.438px for one
+        // font size in one, 37.4375px in another).
         var fontSize = ParsePx(await ComputedStyleAsync("#tsh-spread-length", "font-size"));
         var image = await ComputedStyleAsync("#tsh-spread-length", "background-image");
-        StringAssert.Contains(image, $"50% - {(fontSize * 2).ToString("0.###", CultureInfo.InvariantCulture)}px");
+        var stop = Regex.Match(image, @"50% - ([\d.]+)px");
+        Assert.IsTrue(stop.Success, $"The band has no stop off the middle: {image}");
+        Assert.AreEqual(fontSize * 2, double.Parse(stop.Groups[1].Value, CultureInfo.InvariantCulture), 0.01, image);
     }
 
     [TestMethod]
@@ -359,9 +364,24 @@ public class BitTextShimmerE2ETests : E2ETestBase
         Assert.AreEqual("3", (await AnimationAsync("#tsh-thrice"))!.Value.GetProperty("iterations").GetString());
         Assert.AreEqual("Infinity", (await AnimationAsync("#tsh-iter-zero"))!.Value.GetProperty("iterations").GetString(), "Iterations below one is ignored.");
 
-        // The single 600ms sweep finishes and leaves the band where it started its rest, outside the text.
-        await Page.WaitForFunctionAsync(
-            "() => document.getElementById('tsh-once').getAnimations().every(a => a.playState === 'finished')");
+        // The single 600ms sweep finishes and leaves the band where it started its rest, outside the text. Waited for off
+        // the band itself, still for a few frames with no animation running: the finished state alone is not enough, as
+        // WebKit has reported every animation of the element finished (or none at all) while its computed style still
+        // held a position from the middle of the sweep.
+        var rested = await Page.EvaluateAsync<bool>(@"() => new Promise(resolve => {
+            const el = document.getElementById('tsh-once');
+            const read = () => getComputedStyle(el).backgroundPositionX;
+            let last = read(), still = 0, frames = 0;
+            const tick = () => {
+                const now = read();
+                if (el.getAnimations().some(a => a.playState === 'running') || now !== last) { still = 0; last = now; }
+                else if (++still >= 3) return resolve(true);
+                if (++frames > 600) return resolve(false);
+                requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+        })");
+        Assert.IsTrue(rested, "The single sweep never came to rest.");
         var restingPosition = await ComputedStyleAsync("#tsh-once", "background-position-x");
         await NextFramesAsync();
         Assert.AreEqual(restingPosition, await ComputedStyleAsync("#tsh-once", "background-position-x"));
@@ -390,6 +410,9 @@ public class BitTextShimmerE2ETests : E2ETestBase
         await Expect(shimmer).ToHaveCSSAsync("animation-play-state", "paused");
         await Page.WaitForFunctionAsync("() => document.getElementById('tsh-paused').getAnimations()[0].playState === 'paused'");
 
+        // Read once the paused frame has been drawn: WebKit's computed style of the animated position can still be the
+        // one of the frame before the pause right after it.
+        await NextFramesAsync();
         var heldAt = (await AnimationAsync("#tsh-paused"))!.Value.GetProperty("current").GetDouble();
         var heldPosition = await ComputedStyleAsync("#tsh-paused", "background-position-x");
         await NextFramesAsync();

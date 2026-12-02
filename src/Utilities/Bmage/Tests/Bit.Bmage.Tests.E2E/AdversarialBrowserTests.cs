@@ -16,7 +16,7 @@ public class JsModuleContractTests : DemoTest
     {
         var script = $$"""
             async () => {
-                const m = await import('/_content/Bit.Bmage/bit-bmage.js');
+                const m = await import('/_content/Bit.Bmage.Blazor/bit-bmage.js');
                 {{body}}
             }
             """;
@@ -181,6 +181,112 @@ public class JsModuleContractTests : DemoTest
         // Whatever this browser supports, it must at least be able to write PNG and JPEG.
         Assert.Contains("image/png", encodable);
         Assert.Contains("image/jpeg", encodable);
+    }
+
+    /// <summary>
+    /// A fetched image is held to the source limit .NET passes, which reads a null result as the limit exceeded. A blob
+    /// URL's response declares its length, so it is refused before the body is read; a data URL's does not, so its body
+    /// is counted as it arrives.
+    /// </summary>
+    [TestMethod]
+    public async Task FetchingAnImageStopsAtTheSourceLimit()
+    {
+        var page = await OpenAsync("capabilities");
+
+        var result = await EvaluateAgainstModuleAsync(page, $$"""
+            {{MakePng}}
+            const bytes = await makePng(64, 64);
+            const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+            const dataUrl = 'data:image/png;base64,' + btoa(String.fromCharCode(...bytes));
+            const fetched = async (url, maxBytes) => {
+                const handle = await m.fetchImage(url, false, maxBytes);
+                if (!handle) return -1;
+                const length = handle.info().byteLength;
+                handle.dispose();
+                return length;
+            };
+            try {
+                return {
+                    size: bytes.length,
+                    blobAtTheLimit: await fetched(blobUrl, bytes.length),
+                    blobPastIt: await fetched(blobUrl, bytes.length - 1),
+                    dataAtTheLimit: await fetched(dataUrl, bytes.length),
+                    dataPastIt: await fetched(dataUrl, bytes.length - 1),
+                    unlimited: await fetched(dataUrl, 0),
+                };
+            } finally {
+                URL.revokeObjectURL(blobUrl);
+            }
+            """);
+
+        var size = result.GetProperty("size").GetInt32();
+        Assert.AreEqual(size, result.GetProperty("blobAtTheLimit").GetInt32());
+        Assert.AreEqual(-1, result.GetProperty("blobPastIt").GetInt32());
+        Assert.AreEqual(size, result.GetProperty("dataAtTheLimit").GetInt32());
+        Assert.AreEqual(-1, result.GetProperty("dataPastIt").GetInt32());
+        Assert.AreEqual(size, result.GetProperty("unlimited").GetInt32());
+    }
+
+    /// <summary>
+    /// Text whose bitmap would pass the pixel, width or height limit is refused before its canvas is made: the result
+    /// carries only its size, flagged tooLarge, which .NET turns into a BmageImageLimitExceededException. Every canvas the
+    /// module draws on during a call is recorded as it takes its context, and none is past the limits of that call.
+    /// </summary>
+    [TestMethod]
+    public async Task RenderingTextPastTheLimitsIsRefusedBeforeDrawing()
+    {
+        var page = await OpenAsync("capabilities");
+
+        var result = await EvaluateAgainstModuleAsync(page, """
+            const canvases = [];
+            const kinds = [HTMLCanvasElement, ...(typeof OffscreenCanvas !== 'undefined' ? [OffscreenCanvas] : [])];
+            const originals = kinds.map(kind => kind.prototype.getContext);
+            kinds.forEach((kind, i) => {
+                kind.prototype.getContext = function (...args) {
+                    canvases.push([this.width, this.height]);
+                    return originals[i].apply(this, args);
+                };
+            });
+            const render = (maxPixels, maxWidth, maxHeight) => {
+                canvases.length = 0;
+                let outcome;
+                try {
+                    const handle = m.renderText('Hello, world', '48px sans-serif', '#000', null, 0, 1.2, 'left', maxPixels, maxWidth, maxHeight);
+                    const info = handle.info();
+                    handle.dispose();
+                    outcome = info.tooLarge ? `refused:${info.width}x${info.height}:${info.byteLength}` : `${info.width}x${info.height}`;
+                } catch (e) {
+                    outcome = 'error:' + String(e.message || e);
+                }
+                const oversized = canvases
+                    .filter(([w, h]) => (maxPixels && w * h > maxPixels) || (maxWidth && w > maxWidth) || (maxHeight && h > maxHeight))
+                    .map(([w, h]) => `${w}x${h}`);
+                return { outcome, oversized, seen: canvases.map(([w, h]) => `${w}x${h}`) };
+            };
+            try {
+                return {
+                    within: render(10000000, 16384, 16384),
+                    pastPixels: render(100),
+                    pastWidth: render(10000000, 50, 0),
+                    pastHeight: render(10000000, 0, 10),
+                };
+            } finally {
+                kinds.forEach((kind, i) => { kind.prototype.getContext = originals[i]; });
+            }
+            """);
+
+        var within = result.GetProperty("within");
+        var size = within.GetProperty("outcome").GetString()!;
+        Assert.MatchesRegex(@"^\d+x\d+$", size);
+        // The text's own canvas was seen, so the recording watches the canvases the module draws on.
+        Assert.Contains(size, within.GetProperty("seen").EnumerateArray().Select(e => e.GetString()!).ToList());
+        foreach (var name in new[] { "within", "pastPixels", "pastWidth", "pastHeight" })
+        {
+            var call = result.GetProperty(name);
+            if (name != "within") Assert.MatchesRegex(@"^refused:\d+x\d+:0$", call.GetProperty("outcome").GetString()!, name);
+            var oversized = call.GetProperty("oversized").EnumerateArray().Select(e => e.GetString()).ToList();
+            Assert.IsEmpty(oversized, $"{name} made a canvas past its limits: {string.Join(", ", oversized)}");
+        }
     }
 
     /// <summary>
@@ -371,7 +477,7 @@ public class EditorLifecycleTests : DemoTest
         // The module must still work after all that churn.
         var stillWorks = await page.EvaluateAsync<bool>("""
             async () => {
-                const m = await import('/_content/Bit.Bmage/bit-bmage.js');
+                const m = await import('/_content/Bit.Bmage.Blazor/bit-bmage.js');
                 const caps = await m.getCapabilities();
                 return caps.encodableMimeTypes.includes('image/png');
             }
@@ -421,6 +527,48 @@ public class EditorLifecycleTests : DemoTest
     }
 
     /// <summary>
+    /// A control's accessible name contains the text it shows (WCAG 2.5.3), so a speech user can say what they see: the
+    /// zoom readout showed "100%" and was named "Fit to window". And no control sits inside a listbox option, whose
+    /// content is presentational: the annotation list was a listbox, which hid each annotation's Delete button.
+    /// </summary>
+    [TestMethod]
+    public async Task EditorControlsAreNamedForWhatTheyShow_AndNoneIsHiddenInsideAnOption()
+    {
+        var page = await OpenAsync("annotate");
+        await page.WaitForSelectorAsync(".bmg-editor", new PageWaitForSelectorOptions { Timeout = 60_000 });
+        await LoadSampleIntoEditorAsync(page);
+
+        // An annotation, so the annotation list on the Layers tab is there.
+        await ScrollEditorIntoViewAsync(page);
+        await page.Locator(".bmg-tool[title=Rectangle]").ClickAsync();
+        var canvas = (await page.Locator(".bmg-canvas").BoundingBoxAsync())!;
+        await page.Mouse.MoveAsync(canvas.X + 40, canvas.Y + 40);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(canvas.X + 140, canvas.Y + 110, new MouseMoveOptions { Steps = 8 });
+        await page.Mouse.UpAsync();
+        await page.GetByRole(AriaRole.Tab, new PageGetByRoleOptions { Name = "Layers" }).ClickAsync();
+        await page.Locator(".bmg-layer-name", new PageLocatorOptions { HasText = "Rectangle" }).First.WaitForAsync(new LocatorWaitForOptions { Timeout = 30_000 });
+
+        var problems = await page.EvaluateAsync<string[]>("""
+            () => {
+                const problems = [];
+                for (const el of document.querySelectorAll('.bmg-editor button')) {
+                    if (el.hidden || el.offsetParent === null) continue;
+                    const shown = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                    const label = el.getAttribute('aria-label');
+                    // A symbol such as + or − is no text label, which WCAG leaves out of label in name.
+                    const words = /[\p{L}\p{N}]/u.test(shown);
+                    if (words && label && !label.toLowerCase().includes(shown.toLowerCase())) problems.push(`"${label}" shows "${shown}"`);
+                    if (el.closest('[role=option]')) problems.push(`"${label || shown}" is inside an option`);
+                }
+                return problems;
+            }
+            """);
+        Assert.IsEmpty(problems, string.Join(", ", problems));
+        Assert.AreEqual(0, await page.Locator(".bmg-editor [role=listbox]").CountAsync());
+    }
+
+    /// <summary>
     /// The panel tabs use a roving tabindex, which is only correct if arrow keys actually move between them. Without
     /// that, four of the five panels would be unreachable for a keyboard user.
     /// </summary>
@@ -442,6 +590,15 @@ public class EditorLifecycleTests : DemoTest
         await page.WaitForTimeoutAsync(300);
         var selectedNext = await page.Locator(".bmg-panel-tab[aria-selected=true]").InnerTextAsync();
         Assert.AreNotEqual(selectedFirst, selectedNext);
+
+        // Focus follows the selection, so the next arrow goes on from there: it moved the selection only, focus stayed
+        // on the first tab, and every later arrow selected the second tab again.
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => document.activeElement?.getAttribute('aria-selected') === 'true'"),
+            "Focus stayed behind on a tab that is no longer selected.");
+        await page.Keyboard.PressAsync("ArrowRight");
+        await page.WaitForTimeoutAsync(300);
+        var allNames = await tabs.AllInnerTextsAsync();
+        Assert.AreEqual(allNames[2].Trim(), (await page.Locator(".bmg-panel-tab[aria-selected=true]").InnerTextAsync()).Trim());
 
         await page.Keyboard.PressAsync("End");
         await page.WaitForTimeoutAsync(300);

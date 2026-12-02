@@ -259,7 +259,7 @@
 
 <DemoExample Title="Toggle" RazorCode="@example7RazorCode" Id="example7" PreventRenderForMcpClient>
     <div>
-        Enable toggle behavior on the header button in Split mode. Clicking the operator button toggles the IsToggled
+        Enable toggle behavior on the header button in Split mode. Clicking the operator button toggles the Toggled
         state, while the chevron button still opens the callout. The toggled header is painted with the darker end of
         its color role in every variant, so the button that is on reads stronger than the one that is off.
     </div>
@@ -274,10 +274,10 @@
         </BitMenuButton>
     </div>
     <br /><br />
-    <div>DefaultIsToggled:</div>
+    <div>DefaultToggled:</div>
     <br />
     <div class="example-content">
-        <BitMenuButton Text="DefaultIsToggled" TItem="BitMenuButtonOption" Split Toggle DefaultIsToggled="true">
+        <BitMenuButton Text="DefaultToggled" TItem="BitMenuButtonOption" Split Toggle DefaultToggled="true">
             <BitMenuButtonOption Text="Option A" Key="A" />
             <BitMenuButtonOption Text="Option B" Key="B" IsDisabled />
             <BitMenuButtonOption Text="Option C" Key="C" />
@@ -287,17 +287,17 @@
     <div>Variant:</div>
     <br />
     <div class="example-content">
-        <BitMenuButton Text="Fill" TItem="BitMenuButtonOption" Split Toggle Variant="BitVariant.Fill" DefaultIsToggled="true">
+        <BitMenuButton Text="Fill" TItem="BitMenuButtonOption" Split Toggle Variant="BitVariant.Fill" DefaultToggled="true">
             <BitMenuButtonOption Text="Option A" Key="A" />
             <BitMenuButtonOption Text="Option B" Key="B" IsDisabled />
             <BitMenuButtonOption Text="Option C" Key="C" />
         </BitMenuButton>
-        <BitMenuButton Text="Outline" TItem="BitMenuButtonOption" Split Toggle Variant="BitVariant.Outline" DefaultIsToggled="true">
+        <BitMenuButton Text="Outline" TItem="BitMenuButtonOption" Split Toggle Variant="BitVariant.Outline" DefaultToggled="true">
             <BitMenuButtonOption Text="Option A" Key="A" />
             <BitMenuButtonOption Text="Option B" Key="B" IsDisabled />
             <BitMenuButtonOption Text="Option C" Key="C" />
         </BitMenuButton>
-        <BitMenuButton Text="Text" TItem="BitMenuButtonOption" Split Toggle Variant="BitVariant.Text" DefaultIsToggled="true">
+        <BitMenuButton Text="Text" TItem="BitMenuButtonOption" Split Toggle Variant="BitVariant.Text" DefaultToggled="true">
             <BitMenuButtonOption Text="Option A" Key="A" />
             <BitMenuButtonOption Text="Option B" Key="B" IsDisabled />
             <BitMenuButtonOption Text="Option C" Key="C" />
@@ -325,12 +325,12 @@
     <div>Two-way binding:</div>
     <br />
     <div class="example-content">
-        <BitMenuButton Text="Two-way" TItem="BitMenuButtonOption" Split Toggle @bind-IsToggled="optionIsToggled">
+        <BitMenuButton Text="Two-way" TItem="BitMenuButtonOption" Split Toggle @bind-Toggled="optionToggled">
             <BitMenuButtonOption Text="Option A" Key="A" />
             <BitMenuButtonOption Text="Option B" Key="B" IsDisabled />
             <BitMenuButtonOption Text="Option C" Key="C" />
         </BitMenuButton>
-        <BitCheckbox Label="IsToggled" @bind-Value="optionIsToggled" />
+        <BitCheckbox Label="Toggled" @bind-Value="optionToggled" />
     </div>
     <br /><br />
     <div>OnToggleChange: @optionToggledValue</div>
@@ -629,7 +629,7 @@
 <DemoExample Title="Loading" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15"
              PreventRenderForMcpClient>
     <div>
-        IsLoading replaces the header icon with a spinner and ignores the click of the header button; in Split mode the
+        Loading replaces the header icon with a spinner and ignores the click of the header button; in Split mode the
         chevron still opens the menu, and Reclickable lifts the guard where a second click is wanted. AutoLoading holds
         that state for as long as the OnClick handler runs, and LoadingDelay keeps a fast one from flashing a spinner.
         LoadingLabel replaces the text beside the spinner and is announced through a status live region, which is what
@@ -651,12 +651,12 @@
             <BitMenuButtonOption Text="Option C" Key="C" IconName="@BitIconName.Emoji2" />
         </BitMenuButton>
 
-        <BitMenuButton Text="Loading" IsLoading="optionIsLoading" TItem="BitMenuButtonOption">
+        <BitMenuButton Text="Loading" Loading="optionLoading" TItem="BitMenuButtonOption">
             <BitMenuButtonOption Text="Option A" Key="A" IconName="@BitIconName.Emoji" />
             <BitMenuButtonOption Text="Option B" Key="B" IconName="@BitIconName.Emoji" IsDisabled />
             <BitMenuButtonOption Text="Option C" Key="C" IconName="@BitIconName.Emoji2" />
         </BitMenuButton>
-        <BitCheckbox Label="IsLoading" @bind-Value="optionIsLoading" />
+        <BitCheckbox Label="Loading" @bind-Value="optionLoading" />
     </div>
     <br /><br />
     <div>LoadingTemplate:</div>
@@ -821,7 +821,105 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="Color" RazorCode="@example20RazorCode" Id="example20" PreventRenderForMcpClient>
+<DemoExample Title="Responsive" RazorCode="@example20RazorCode" Id="example20" PreventRenderForMcpClient>
+    <div>
+        With Responsive, the menu becomes a sheet on screens narrower than 600px: it slides up from the bottom edge,
+        runs the full width of the screen, scrolls the items that do not fit, and closes with an item, a tap outside
+        it or Escape. A submenu still opens beside its item. Narrow the window to try it.
+    </div>
+    <br />
+    <div class="example-content">
+        <BitMenuButton Text="Share" IconName="@BitIconName.Share" Responsive TItem="BitMenuButtonOption">
+            <BitMenuButtonOption Text="Copy link" Key="copy" IconName="@BitIconName.Link" />
+            <BitMenuButtonOption Text="Email" Key="email" IconName="@BitIconName.Mail" />
+            <BitMenuButtonOption Text="Download" Key="download" IconName="@BitIconName.Download" />
+            <BitMenuButtonOption IsSeparator />
+            <BitMenuButtonOption Text="Report" Key="report" IconName="@BitIconName.Flag" />
+        </BitMenuButton>
+
+        <BitMenuButton Text="Share" Responsive Split TItem="BitMenuButtonOption">
+            <BitMenuButtonOption Text="Copy link" Key="copy" IconName="@BitIconName.Link" />
+            <BitMenuButtonOption Text="Email" Key="email" IconName="@BitIconName.Mail" />
+            <BitMenuButtonOption Text="Download" Key="download" IconName="@BitIconName.Download" />
+            <BitMenuButtonOption IsSeparator />
+            <BitMenuButtonOption Text="Report" Key="report" IconName="@BitIconName.Flag" />
+        </BitMenuButton>
+    </div>
+</DemoExample>
+
+<DemoExample Title="Context menu" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" Id="example21"
+             PreventRenderForMcpClient>
+    <div>
+        OpenAt opens the menu at a point on the screen instead of against the button, which makes it a context menu:
+        hand it the event of a right-click, or the coordinates of a point, and the menu opens there with the focus on
+        its first item and the keys it always answers. It is still placed to stay on the screen, and Escape, Tab or an
+        item closes it and hands the focus back to where it was. NoOverlay leaves the page its own clicks while the menu
+        is open, so a second right-click on the box moves the menu there, and a click anywhere else dismisses it.
+        Right-click the box below.
+    </div>
+    <br />
+    <div class="example-content">
+        <div class="context-area" tabindex="0"
+             @oncontextmenu="e => contextMenuButton.OpenAt(e)" @oncontextmenu:preventDefault>
+            Right-click here
+        </div>
+        <BitMenuButton @ref="contextMenuButton" NoOverlay Text="Edit" TItem="BitMenuButtonOption"
+                       OnClick="(BitMenuButtonOption? item) => contextClickedOption = item?.Text ?? contextClickedOption">
+            <BitMenuButtonOption Text="Cut" Key="cut" IconName="@BitIconName.Cut" />
+            <BitMenuButtonOption Text="Copy" Key="copy" IconName="@BitIconName.Copy" />
+            <BitMenuButtonOption Text="Paste" Key="paste" IconName="@BitIconName.Paste" />
+            <BitMenuButtonOption IsSeparator />
+            <BitMenuButtonOption Text="Delete" Key="delete" IconName="@BitIconName.Delete" />
+        </BitMenuButton>
+    </div>
+    <br />
+    <div>Clicked item: <b>@contextClickedOption</b></div>
+</DemoExample>
+
+<DemoExample Title="Navigation menu" RazorCode="@example22RazorCode" Id="example22" PreventRenderForMcpClient>
+    <div>
+        OpenOnHover opens the menu as the pointer arrives and closes it once the pointer has left the button, the menu
+        and its submenus: HoverOpenDelay ignores a pointer only passing by, and HoverCloseDelay (150ms by default)
+        bridges the gaps between them. A menu opened by hovering leaves the focus where it is, and Escape closes it
+        wherever the focus is; an arrow key, Enter or Space on the button hands it to the keyboard. Touch screens and
+        the keyboard keep the click.
+        The Description of an option is a second line under its text, and an option given a Match is marked as the
+        current page - with aria-current and the Current class-style part - when its Href matches the current URL, as
+        is the row of the submenu that holds it.
+    </div>
+    <br />
+    <div class="example-content">
+        <BitMenuButton Text="Components" TItem="BitMenuButtonOption" Variant="BitVariant.Text" OpenOnHover>
+            <BitMenuButtonOption Text="MenuButton" Key="menubutton" IconName="@BitIconName.ContextMenu"
+                                 Description="A button that opens a menu of actions or links"
+                                 Href="/components/menubutton" Match="BitNavMatch.Exact" />
+            <BitMenuButtonOption Text="DropMenu" Key="dropmenu" IconName="@BitIconName.Dropdown"
+                                 Description="A button that opens any content"
+                                 Href="/components/dropmenu" Match="BitNavMatch.Exact" />
+            <BitMenuButtonOption Text="Navs" Key="navs" IconName="@BitIconName.Nav2DMapView" Description="The ways around an app">
+                <BitMenuButtonOption Text="Nav" Key="nav" Description="A tree of links" Href="/components/nav" Match="BitNavMatch.Exact" />
+                <BitMenuButtonOption Text="NavBar" Key="navbar" Description="A bar of links" Href="/components/navbar" Match="BitNavMatch.Exact" />
+                <BitMenuButtonOption Text="Breadcrumb" Key="breadcrumb" Description="The path to the current page" Href="/components/breadcrumb" Match="BitNavMatch.Exact" />
+            </BitMenuButtonOption>
+        </BitMenuButton>
+        <BitMenuButton Text="With delays" TItem="BitMenuButtonOption" Variant="BitVariant.Text" OpenOnHover
+                       HoverOpenDelay="400" HoverCloseDelay="600">
+            <BitMenuButtonOption Text="MenuButton" Key="menubutton" IconName="@BitIconName.ContextMenu"
+                                 Description="A button that opens a menu of actions or links"
+                                 Href="/components/menubutton" Match="BitNavMatch.Exact" />
+            <BitMenuButtonOption Text="DropMenu" Key="dropmenu" IconName="@BitIconName.Dropdown"
+                                 Description="A button that opens any content"
+                                 Href="/components/dropmenu" Match="BitNavMatch.Exact" />
+            <BitMenuButtonOption Text="Navs" Key="navs" IconName="@BitIconName.Nav2DMapView" Description="The ways around an app">
+                <BitMenuButtonOption Text="Nav" Key="nav" Description="A tree of links" Href="/components/nav" Match="BitNavMatch.Exact" />
+                <BitMenuButtonOption Text="NavBar" Key="navbar" Description="A bar of links" Href="/components/navbar" Match="BitNavMatch.Exact" />
+                <BitMenuButtonOption Text="Breadcrumb" Key="breadcrumb" Description="The path to the current page" Href="/components/breadcrumb" Match="BitNavMatch.Exact" />
+            </BitMenuButtonOption>
+        </BitMenuButton>
+    </div>
+</DemoExample>
+
+<DemoExample Title="Color" RazorCode="@example23RazorCode" Id="example23" PreventRenderForMcpClient>
     <div>
         The Color parameter applies the general theme colors of bit BlazorUI (Primary being the default) to the menu
         button across all variants, in both normal and Split modes.
@@ -2309,7 +2407,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="External Icons" RazorCode="@example21RazorCode" Id="example21" PreventRenderForMcpClient>
+<DemoExample Title="External Icons" RazorCode="@example24RazorCode" Id="example24" PreventRenderForMcpClient>
     <div>
         Icons from external libraries, like Font Awesome, can be used with the Icon parameter of both the menu button
         and its options, either as a plain CSS class string or a BitIconInfo instance. The ChevronDownIcon parameter
@@ -2375,7 +2473,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="Size" RazorCode="@example22RazorCode" Id="example22" PreventRenderForMcpClient>
+<DemoExample Title="Size" RazorCode="@example25RazorCode" Id="example25" PreventRenderForMcpClient>
     <div>
         The Size parameter adjusts the size of the menu button among Small, Medium (default), and Large.
     </div>
@@ -2435,7 +2533,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="Style & Class" RazorCode="@example23RazorCode" Id="example23" PreventRenderForMcpClient>
+<DemoExample Title="Style & Class" RazorCode="@example26RazorCode" Id="example26" PreventRenderForMcpClient>
     <div>
         Customize the look of the menu button at any level: the Style and Class parameters of the root element, the
         Style and Class of each option, the Styles and Classes parameters targeting the internal parts of the
@@ -2540,7 +2638,7 @@
     </BitMenuButton>
 </DemoExample>
 
-<DemoExample Title="RTL" RazorCode="@example24RazorCode" Id="example24" PreventRenderForMcpClient>
+<DemoExample Title="RTL" RazorCode="@example27RazorCode" Id="example27" PreventRenderForMcpClient>
     <div>
         Use the Dir parameter to render the menu button in right-to-left (RTL) direction.
     </div>

@@ -68,7 +68,7 @@ private readonly List<string> preferredTimeZones = [""Europe/Berlin"", ""Asia/Te
                    Label=""Search box""
                    Placeholder=""Select a time zone""
                    SearchBoxPlaceholder=""City, country or offset""
-                   NoResultsMessage=""No matching time zone"" />
+                   NoResultsText=""No matching time zone"" />
 
 <BitTimeZonePicker TValue=""string"" Label=""NoSearchBox"" NoSearchBox Placeholder=""Select a time zone"" />";
 
@@ -114,8 +114,8 @@ private static string LocalTime(BitTimeZone zone) => zone.TimeZoneInfo is { } ti
     <BitTimeZonePicker Label=""Time zone""
                        Required
                        Placeholder=""Select a time zone""
+                       ShowValidationMessage
                        @bind-Value=""validationModel.TimeZoneId"" />
-    <ValidationMessage For=""() => validationModel.TimeZoneId"" />
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
 </EditForm>
 
@@ -222,7 +222,7 @@ private TimeZoneInfo? submissionTimeZone;";
                    Placeholder=""Zeitzone auswählen""
                    SearchBoxPlaceholder=""Suchen""
                    SearchBoxAriaLabel=""Zeitzone suchen""
-                   NoResultsMessage=""Keine Zeitzone gefunden""
+                   NoResultsText=""Keine Zeitzone gefunden""
                    SearchResultsAnnouncement=""@(count => count == 1 ? ""1 Zeitzone gefunden"" : $""{count} Zeitzonen gefunden"")"" />";
     private readonly string example17CsharpCode = @"
 private readonly List<BitTimeZone> germanTimeZones =
@@ -235,6 +235,9 @@ private readonly List<BitTimeZone> germanTimeZones =
 ];";
 
     private readonly string example18RazorCode = @"
+<BitTimeZonePicker TValue=""string"" AriaLabel=""Meeting time zone"" Placeholder=""Named by AriaLabel alone"" />
+<BitTimeZonePicker TValue=""string"" Label=""Type-ahead"" NoSearchBox Placeholder=""Focus me and type a city"" />";
+    private readonly string example19RazorCode = @"
 <BitParams Parameters=""@timeZonePickerParams"">
     <BitTimeZonePicker TValue=""string"" Label=""Takes the preferred time zones"" />
     <BitTimeZonePicker TValue=""TimeZoneInfo"" Label=""So does this one, bound to a TimeZoneInfo"" />
@@ -242,7 +245,8 @@ private readonly List<BitTimeZone> germanTimeZones =
 </BitParams>
 
 <BitTimeZonePicker TValue=""string"" Label=""Outside the cascade"" />";
-    private readonly string example18CsharpCode = @"
+
+    private readonly string example19CsharpCode = @"
 private readonly BitTimeZonePickerParams[] timeZonePickerParams =
 [
     new()
@@ -253,7 +257,7 @@ private readonly BitTimeZonePickerParams[] timeZonePickerParams =
     }
 ];";
 
-    private readonly string example19RazorCode = @"
+    private readonly string example20RazorCode = @"
 <BitTimeZonePicker TValue=""string"" Color=""BitColor.Primary"" Placeholder=""Primary"" />
 <BitTimeZonePicker TValue=""string"" Color=""BitColor.Secondary"" Placeholder=""Secondary"" />
 <BitTimeZonePicker TValue=""string"" Color=""BitColor.Tertiary"" Placeholder=""Tertiary"" />
@@ -265,7 +269,7 @@ private readonly BitTimeZonePickerParams[] timeZonePickerParams =
 <BitTimeZonePicker TValue=""string"" Color=""BitColor.PrimaryForeground"" Placeholder=""PrimaryForeground"" />
 <BitTimeZonePicker TValue=""string"" Color=""BitColor.TertiaryBorder"" Placeholder=""TertiaryBorder"" />";
 
-    private readonly string example20RazorCode = @"
+    private readonly string example21RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
 <BitTimeZonePicker TValue=""string""
@@ -274,12 +278,12 @@ private readonly BitTimeZonePickerParams[] timeZonePickerParams =
                    ResponsiveCloseIcon=""@BitIconInfo.Css(""fa-solid fa-xmark"")""
                    Placeholder=""Select a time zone"" />";
 
-    private readonly string example21RazorCode = @"
+    private readonly string example22RazorCode = @"
 <BitTimeZonePicker Size=""BitSize.Small"" DefaultValue=""@(""America/Chicago"")"" />
 <BitTimeZonePicker Size=""BitSize.Medium"" DefaultValue=""@(""America/Chicago"")"" />
 <BitTimeZonePicker Size=""BitSize.Large"" DefaultValue=""@(""America/Chicago"")"" />";
 
-    private readonly string example22RazorCode = @"
+    private readonly string example23RazorCode = @"
 <BitTimeZonePicker DefaultValue=""@(""Europe/Amsterdam"")""
                    Style=""--bit-TimeZonePicker-radius: 1.5rem;
                           --bit-TimeZonePicker-focus-color: #7c4dff;
@@ -297,7 +301,7 @@ private readonly BitTimeZonePickerParams[] timeZonePickerParams =
                    Class=""custom-class""
                    Styles=""@(new() { Field = ""border-color: blueviolet;"", ItemName = ""color: blueviolet;"" })""
                    Classes=""@(new() { Text = ""custom-text"" })"" />";
-    private const string example22ScssCode = @"
+    private const string example23ScssCode = @"
 // The public custom properties are inherited, so one scope re-skins every picker inside it, and the
 // time zone list each one opens, without a rule naming a part of the component.
 .tzp-brand-scope {
@@ -322,16 +326,16 @@ private readonly BitTimeZonePickerParams[] timeZonePickerParams =
     color: blueviolet;
     font-weight: bold;
 }";
-    private readonly DemoCodeFile[] example22CodeFiles =
+    private readonly DemoCodeFile[] example23CodeFiles =
     [
-        new("BitTimeZonePickerDemo.razor.scss", example22ScssCode),
+        new("BitTimeZonePickerDemo.razor.scss", example23ScssCode),
     ];
 
-    private readonly string example23RazorCode = @"
+    private readonly string example24RazorCode = @"
 <div dir=""rtl"">
     <BitTimeZonePicker TValue=""string"" Dir=""BitDir.Rtl"" TimeZones=""persianTimeZones"" Label=""منطقه زمانی"" Placeholder=""یک منطقه زمانی انتخاب کنید"" />
 </div>";
-    private readonly string example23CsharpCode = @"
+    private readonly string example24CsharpCode = @"
 private readonly List<BitTimeZone> persianTimeZones =
 [
     new(""Asia/Tehran"", ""تهران"", ""IR"", ""Iran Standard Time"", ""ایران""),

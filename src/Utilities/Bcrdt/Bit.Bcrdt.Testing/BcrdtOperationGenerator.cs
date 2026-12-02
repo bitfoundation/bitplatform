@@ -1,29 +1,4 @@
-﻿namespace Bit.Bcrdt.Testing;
-
-/// <summary>What a randomized run is allowed to do.</summary>
-public sealed class BcrdtOperationGeneratorOptions
-{
-    /// <summary>Whether text edits are generated.</summary>
-    public bool Text { get; init; } = true;
-
-    /// <summary>Whether sequence edits are generated.</summary>
-    public bool Array { get; init; } = true;
-
-    /// <summary>Whether map edits are generated.</summary>
-    public bool Map { get; init; } = true;
-
-    /// <summary>Whether rich-text formatting is generated.</summary>
-    public bool Formatting { get; init; } = true;
-
-    /// <summary>Whether nested types are created.</summary>
-    public bool NestedTypes { get; init; } = true;
-
-    /// <summary>How many mutations a single generated transaction may contain.</summary>
-    public int MaxOperationsPerTransaction { get; init; } = 4;
-
-    /// <summary>How many distinct map keys to draw from. Fewer means more write conflicts.</summary>
-    public int KeySpace { get; init; } = 8;
-}
+﻿namespace Bit.Bcrdt;
 
 /// <summary>
 /// Generates random but valid edits, for property-based convergence testing.
@@ -81,8 +56,128 @@ public sealed class BcrdtOperationGenerator(int seed, BcrdtOperationGeneratorOpt
         if (_options.Text) choices.Add(() => TextOperation(doc));
         if (_options.Array) choices.Add(() => ArrayOperation(doc));
         if (_options.Map) choices.Add(() => MapOperation(doc));
+        if (_options.Set) choices.Add(() => SetOperation(doc));
+        if (_options.Counter) choices.Add(() => CounterOperation(doc));
+        if (_options.Xml) choices.Add(() => XmlOperation(doc));
 
         return choices.Count == 0 ? null : choices[_random.Next(choices.Count)]();
+    }
+
+    private string? SetOperation(BcrdtDocument doc)
+    {
+        BcrdtSet set = doc.GetSet("tags");
+
+        // A small domain, so concurrent adds and removes of the same element are common.
+        string element = "t" + _random.Next(_options.KeySpace);
+        if (_random.Next(3) == 0)
+        {
+            set.Remove(element);
+            return $"set.remove({element})";
+        }
+
+        set.Add(element);
+        return $"set.add({element})";
+    }
+
+    private string? CounterOperation(BcrdtDocument doc)
+    {
+        BcrdtCounter counter = doc.GetCounter("votes");
+        string target = "votes";
+
+        if (_options.NestedTypes && _random.Next(3) == 0)
+        {
+            string key = "c" + _random.Next(Math.Max(1, _options.KeySpace / 4));
+            // Creating it here races with the other replicas creating it too, which is exactly the
+            // case worth exploring: one creation wins and the increments made into the other go with it.
+            counter = doc.GetMap("meta").EnsureCounter(key);
+            target = $"meta.{key}";
+        }
+
+        long amount = _random.Next(-5, 10);
+        counter.Add(amount);
+        return $"{target}.add({amount})";
+    }
+
+    private static readonly string[] ElementNames = ["p", "h1", "li", "ul", "blockquote"];
+
+    private static readonly string[] AttributeNames = ["class", "level", "data-id"];
+
+    private string? XmlOperation(BcrdtDocument doc)
+    {
+        BcrdtXmlFragment tree = doc.GetXmlFragment("tree");
+
+        // Any container in the tree, so concurrent edits land at every depth - and often in the same
+        // element, which is where they compete.
+        List<BcrdtXmlContainer> containers = [tree, .. tree.Descendants().OfType<BcrdtXmlElement>()];
+        BcrdtXmlContainer target = containers[_random.Next(containers.Count)];
+        string where = target is BcrdtXmlElement element ? $"<{element.Name}>" : "tree";
+        int roll = _random.Next(10);
+
+        if (roll < 4 || target.Count == 0)
+        {
+            int index = _random.Next(target.Count + 1);
+            IBcrdtXmlNode node = RandomXmlNode();
+            target.Insert(index, node);
+            return $"{where}.insert({index}, {node.ToXmlString()})";
+        }
+
+        if (roll < 5)
+        {
+            int index = _random.Next(target.Count);
+            target.Delete(index);
+            return $"{where}.delete({index})";
+        }
+
+        if (roll < 7 && target is BcrdtXmlElement attributed)
+        {
+            string name = AttributeNames[_random.Next(AttributeNames.Length)];
+            if (_random.Next(4) == 0)
+            {
+                attributed.RemoveAttribute(name);
+                return $"{where}.removeAttribute({name})";
+            }
+
+            object value = _random.Next(2) == 0 ? Words[_random.Next(Words.Length)] : _random.Next(6);
+            attributed.SetAttribute(name, value);
+            return $"{where}.setAttribute({name}, {Format(value)})";
+        }
+
+        List<BcrdtXmlText> texts = [.. tree.Descendants().OfType<BcrdtXmlText>()];
+        if (texts.Count == 0) return null;
+        BcrdtXmlText text = texts[_random.Next(texts.Count)];
+
+        if (text.Count == 0 || _random.Next(3) == 0)
+        {
+            int index = _random.Next(text.Count + 1);
+            string word = Words[_random.Next(Words.Length)];
+            text.Insert(index, word);
+            return $"xmltext.insert({index}, {Format(word)})";
+        }
+
+        int start = _random.Next(text.Count);
+        int length = Math.Min(_random.Next(1, 5), text.Count - start);
+        if (_options.Formatting && _random.Next(2) == 0)
+        {
+            text.Format(start, length, new Dictionary<string, object?> { ["bold"] = _random.Next(3) == 0 ? null : true });
+            return $"xmltext.format({start}, {length})";
+        }
+
+        text.Delete(start, length);
+        return $"xmltext.delete({start}, {length})";
+    }
+
+    /// <summary>A new text, or a new element - sometimes with an attribute and a child already inside it.</summary>
+    private IBcrdtXmlNode RandomXmlNode()
+    {
+        if (_random.Next(3) == 0) return new BcrdtXmlText(Words[_random.Next(Words.Length)]);
+
+        var element = new BcrdtXmlElement(ElementNames[_random.Next(ElementNames.Length)]);
+        if (_random.Next(2) == 0)
+        {
+            element.SetAttribute(AttributeNames[_random.Next(AttributeNames.Length)], _random.Next(6));
+            element.Push(new BcrdtXmlText(Words[_random.Next(Words.Length)]));
+        }
+        return element;
     }
 
     private string? TextOperation(BcrdtDocument doc)
@@ -159,7 +254,7 @@ public sealed class BcrdtOperationGenerator(int seed, BcrdtOperationGeneratorOpt
 
     private object? RandomValue(BcrdtDocument doc)
     {
-        int roll = _random.Next(_options.NestedTypes ? 8 : 6);
+        int roll = _random.Next(_options.NestedTypes ? (_options.Counter ? 9 : 8) : 6);
         return roll switch
         {
             0 => _random.Next(1000),
@@ -169,7 +264,8 @@ public sealed class BcrdtOperationGenerator(int seed, BcrdtOperationGeneratorOpt
             4 => null,
             5 => new List<object?> { _random.Next(10), Words[_random.Next(Words.Length)] },
             6 => new BcrdtMap(),
-            _ => new BcrdtArray(),
+            7 => new BcrdtArray(),
+            _ => new BcrdtCounter(_random.Next(-3, 4)),
         };
     }
 

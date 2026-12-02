@@ -9,7 +9,7 @@ namespace Bit.BevTools.Tests;
 internal static class TestHelpers
 {
     /// <summary>Creates an enabled BevTools session backed by a fresh DI scope (no renderer).</summary>
-    public static (BevToolsSession Session, IServiceScope Scope) CreateSession(Action<BitBevToolsOptions>? configure = null, Action<IServiceCollection>? services = null)
+    public static (BevToolsSession Session, IServiceScope Scope) CreateSession(Action<BevToolsOptions>? configure = null, Action<IServiceCollection>? services = null)
     {
         var collection = new ServiceCollection();
         services?.Invoke(collection);
@@ -26,14 +26,11 @@ internal static class TestHelpers
     }
 
     /// <summary>
-    /// Tells bUnit which interactive renderer the components under test run on. <c>RendererInfo</c> arrived in .NET 9;
-    /// on .NET 8 there is nothing to set, and the panel infers interactivity from its JS runtime instead.
+    /// Tells bUnit which interactive renderer the components under test run on.
     /// </summary>
     public static void UseRenderer(this BunitContext context, string name)
     {
-#if NET9_0_OR_GREATER
         context.SetRendererInfo(new RendererInfo(name, isInteractive: true));
-#endif
     }
 }
 

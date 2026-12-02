@@ -23,7 +23,7 @@ namespace Bit.BlazorUI.Tests.Utils.Params;
 [TestClass]
 public class BitIconCascadeTests : BunitTestContext
 {
-    private static readonly Assembly[] Libraries = [typeof(BitButton).Assembly, typeof(BitMessageBox).Assembly];
+    private static readonly Assembly[] Libraries = [typeof(BitButton).Assembly, typeof(BitMessageBox).Assembly, typeof(BitAiChat).Assembly];
 
     // The ends of the names that take one icon, longest first.
     private static readonly string[] IconSuffixes = ["IconTemplate", "IconNames", "IconName", "IconUrl", "Icons", "Icon"];
@@ -34,11 +34,14 @@ public class BitIconCascadeTests : BunitTestContext
     {
         [typeof(BitAccordionList<>)] = [typeof(BitAccordionListItem)],
         [typeof(BitBreadcrumb<>)] = [typeof(BitBreadcrumbItem)],
+        [typeof(BitDataGrid<>)] = [typeof(BitBreadcrumbItem)],
         [typeof(BitDropdown<,>)] = [typeof(BitDropdownItem<string>), typeof(string)],
         [typeof(BitMenuButton<>)] = [typeof(BitMenuButtonItem)],
         [typeof(BitNav<>)] = [typeof(BitNavItem)],
+        [typeof(BitNavBar<>)] = [typeof(BitNavBarItem)],
         [typeof(BitNavPanel<>)] = [typeof(BitNavItem)],
         [typeof(BitNumberField<>)] = [typeof(int)],
+        [typeof(BitStepper<>)] = [typeof(BitStepperItem)],
         [typeof(BitTimeZonePicker<>)] = [typeof(string)],
     };
 
@@ -75,7 +78,7 @@ public class BitIconCascadeTests : BunitTestContext
 
         Assert.IsGreaterThan(150, settings.Length);
 
-        CollectionAssert.AreEquivalent(new[] { "Icon", "IconName", "IconUrl" }, Members(nameof(BitButton), "Icon").Select(m => m.Name).ToArray());
+        CollectionAssert.AreEquivalent(new[] { "Icon", "IconName", "IconTemplate", "IconUrl" }, Members(nameof(BitButton), "Icon").Select(m => m.Name).ToArray());
         CollectionAssert.AreEquivalent(new[] { "Icon", "IconName", "IconTemplate" }, Members(nameof(BitDatePicker), "Icon").Select(m => m.Name).ToArray());
         CollectionAssert.AreEquivalent(new[] { "Icon", "IconName", "IconTemplate" }, Members(nameof(BitErrorBoundary), "Icon").Select(m => m.Name).ToArray());
         CollectionAssert.AreEquivalent(new[] { "DividerIcon", "DividerIconName", "DividerIconTemplate" }, Members("BitBreadcrumb", "DividerIcon").Select(m => m.Name).ToArray());

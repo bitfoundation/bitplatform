@@ -2,6 +2,9 @@
 
 public partial class BitTimeZonePickerDemo
 {
+    /// <summary>The topic the address names (/components/timezonepicker/{Topic}); null for the overview.</summary>
+    [Parameter] public string? Topic { get; set; }
+
     private readonly List<ComponentParameter> componentParameters =
     [
         new()
@@ -75,7 +78,7 @@ public partial class BitTimeZonePickerDemo
             Name = "ErrorMessage",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The error message shown under the time zone picker, which also puts the field in its invalid state. It is referenced through aria-describedby and announced when it appears.",
+            Description = "The error message shown under the time zone picker, which also puts the field in its invalid state. It is referenced through aria-describedby and announced when it appears. Inside an EditForm, ShowValidationMessage shows the messages of the cascading EditContext in this same place while it is not set.",
         },
         new()
         {
@@ -151,17 +154,17 @@ public partial class BitTimeZonePickerDemo
         },
         new()
         {
-            Name = "NoResultsMessage",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "The message to show, and to announce, when the search result of the time zone list is empty.",
-        },
-        new()
-        {
             Name = "NoResultsTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
             Description = "The custom template to show when the search result of the time zone list is empty.",
+        },
+        new()
+        {
+            Name = "NoResultsText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The message to show, and to announce, when the search result of the time zone list is empty. Defaults to BitStrings.NoResultsFound (\"No results found\").",
         },
         new()
         {
@@ -276,6 +279,13 @@ public partial class BitTimeZonePickerDemo
             Type = "Func<int, string?>?",
             DefaultValue = "null",
             Description = "What a screen reader announces for the number of time zones a search term leaves in the list, in place of the default \"1 time zone found\" / \"{count} time zones found\". Returning null or an empty string keeps a count from being announced.",
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the field, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside it. The field references them through aria-describedby, so they are read out when it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
         },
         new()
         {

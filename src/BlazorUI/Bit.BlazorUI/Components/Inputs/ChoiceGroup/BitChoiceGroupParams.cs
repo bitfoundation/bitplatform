@@ -12,7 +12,7 @@ namespace Bit.BlazorUI;
 /// instance, which is what keeps this object usable from a single non-generic <see cref="BitParams"/> list
 /// no matter which of the three item APIs each choice group under it uses.
 /// </remarks>
-public class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitChoiceGroup{TItem, TValue}"/> cascading parameters within <see cref="BitParams"/>.
@@ -67,6 +67,12 @@ public class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
     public BitColor? Color { get; set; }
 
     /// <summary>
+    /// Lays the items of the ChoiceGroup out in a grid of this many equal columns, filled row by row in the order of
+    /// the items. <see cref="MinItemWidth"/> wins over it when both are set.
+    /// </summary>
+    public int? Columns { get; set; }
+
+    /// <summary>
     /// The description (helper text) of the ChoiceGroup, rendered under its label. The group references it
     /// through its aria-describedby, so screen readers announce it along with the name of the group.
     /// </summary>
@@ -77,6 +83,29 @@ public class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
     /// Takes precedence over <see cref="Description"/> when both are set.
     /// </summary>
     public RenderFragment? DescriptionTemplate { get; set; }
+
+    /// <summary>
+    /// A line under the items of the ChoiceGroup saying why its choice was rejected, which marks the group invalid
+    /// in the same way <see cref="Invalid"/> does and is announced the moment it shows up.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every choice group the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// choice groups announce it too. A reason that fits one choice group alone belongs on that choice group.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// Custom content of the error message, replacing the plain <see cref="ErrorMessage"/> text and marking the
+    /// group invalid in the same way.
+    /// </summary>
+    public RenderFragment? ErrorMessageTemplate { get; set; }
 
     /// <summary>
     /// Expands the ChoiceGroup to the full width of its container instead of hugging its widest item.
@@ -100,6 +129,12 @@ public class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
     public bool? Inline { get; set; }
 
     /// <summary>
+    /// Marks the choice of the ChoiceGroup as invalid, giving it the same look and the same <c>aria-invalid</c>
+    /// attribute that a failing data annotation gives it.
+    /// </summary>
+    public bool? Invalid { get; set; }
+
+    /// <summary>
     /// The label for the ChoiceGroup.
     /// </summary>
     public string? Label { get; set; }
@@ -117,9 +152,22 @@ public class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
     public RenderFragment? LabelTemplate { get; set; }
 
     /// <summary>
+    /// Lays the items of the ChoiceGroup out in a grid of equal columns no narrower than this width, fitting as many
+    /// columns on a row as the width of the group allows. Wins over <see cref="Columns"/> when both are set.
+    /// </summary>
+    public string? MinItemWidth { get; set; }
+
+    /// <summary>
     /// Removes the circle from the start of each item.
     /// </summary>
     public bool? NoCircle { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the items, where
+    /// <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside the
+    /// group. An error message of the app's own wins the place while it is set.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the BitChoiceGroup.
@@ -187,6 +235,11 @@ public class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
             bitChoiceGroup.TakeFromCascade(nameof(Color), Color.Value, static c => c.Color, static (c, v) => c.Color = v);
         }
 
+        if (Columns.HasValue)
+        {
+            bitChoiceGroup.TakeFromCascade(nameof(Columns), Columns.Value, static c => c.Columns, static (c, v) => c.Columns = v);
+        }
+
         if (Description.HasValue())
         {
             bitChoiceGroup.TakeFromCascade(nameof(Description), Description, static c => c.Description, static (c, v) => c.Description = v);
@@ -195,6 +248,21 @@ public class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
         if (DescriptionTemplate is not null)
         {
             bitChoiceGroup.TakeFromCascade(nameof(DescriptionTemplate), DescriptionTemplate, static c => c.DescriptionTemplate, static (c, v) => c.DescriptionTemplate = v);
+        }
+
+        if (ErrorMessage.HasValue())
+        {
+            bitChoiceGroup.TakeFromCascade(nameof(ErrorMessage), ErrorMessage, static c => c.ErrorMessage, static (c, v) => c.ErrorMessage = v);
+        }
+
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitChoiceGroup.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static c => c.ErrorMessageAriaLabel, static (c, v) => c.ErrorMessageAriaLabel = v);
+        }
+
+        if (ErrorMessageTemplate is not null)
+        {
+            bitChoiceGroup.TakeFromCascade(nameof(ErrorMessageTemplate), ErrorMessageTemplate, static c => c.ErrorMessageTemplate, static (c, v) => c.ErrorMessageTemplate = v);
         }
 
         if (FullWidth.HasValue)
@@ -217,6 +285,11 @@ public class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
             bitChoiceGroup.TakeFromCascade(nameof(Inline), Inline.Value, static c => c.Inline, static (c, v) => c.Inline = v);
         }
 
+        if (Invalid.HasValue)
+        {
+            bitChoiceGroup.TakeFromCascade(nameof(Invalid), Invalid.Value, static c => c.Invalid, static (c, v) => c.Invalid = v);
+        }
+
         if (Label.HasValue())
         {
             bitChoiceGroup.TakeFromCascade(nameof(Label), Label, static c => c.Label, static (c, v) => c.Label = v);
@@ -232,9 +305,19 @@ public class BitChoiceGroupParams : BitComponentBaseParams, IBitComponentParams
             bitChoiceGroup.TakeFromCascade(nameof(LabelTemplate), LabelTemplate, static c => c.LabelTemplate, static (c, v) => c.LabelTemplate = v);
         }
 
+        if (MinItemWidth.HasValue())
+        {
+            bitChoiceGroup.TakeFromCascade(nameof(MinItemWidth), MinItemWidth, static c => c.MinItemWidth, static (c, v) => c.MinItemWidth = v);
+        }
+
         if (NoCircle.HasValue)
         {
             bitChoiceGroup.TakeFromCascade(nameof(NoCircle), NoCircle.Value, static c => c.NoCircle, static (c, v) => c.NoCircle = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitChoiceGroup.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static c => c.ShowValidationMessage, static (c, v) => c.ShowValidationMessage = v);
         }
 
         if (Size.HasValue)

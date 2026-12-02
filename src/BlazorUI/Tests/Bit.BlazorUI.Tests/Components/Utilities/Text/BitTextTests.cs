@@ -84,6 +84,80 @@ public class BitTextTests : BunitTestContext
 
     }
 
+    // Each wider breakpoint is a class the stylesheet applies from that width up, named after the breakpoint and the
+    // variant; the tag stays the one Typography decides, whichever variant a breakpoint draws the text as.
+    [TestMethod]
+    public void BitTextShouldRenderAClassPerBreakpointTypography()
+    {
+        var component = RenderComponent<BitText>(parameters =>
+        {
+            parameters.Add(p => p.Typography, BitTypography.H3);
+            parameters.Add(p => p.TypographySm, BitTypography.Body1);
+            parameters.Add(p => p.TypographyMd, BitTypography.H2);
+            parameters.Add(p => p.TypographyLg, BitTypography.H1);
+            parameters.Add(p => p.TypographyXl, BitTypography.Overline);
+            parameters.Add(p => p.TypographyXxl, BitTypography.Inherit);
+        });
+
+        component.MarkupMatches(@"<h3 class=""bit-txt bit-txt-h3 bit-txt-sm-body1 bit-txt-md-h2 bit-txt-lg-h1 bit-txt-xl-overline bit-txt-xxl-inherit"" id:ignore></h3>");
+    }
+
+    [TestMethod]
+    public void BitTextShouldRenderOnlyTheBreakpointsThatWereAskedFor()
+    {
+        var component = RenderComponent<BitText>(parameters =>
+        {
+            parameters.Add(p => p.TypographyMd, BitTypography.H4);
+        });
+
+        // No Typography: the default variant and its tag, with the md look on top of it.
+        component.MarkupMatches(@"<div class=""bit-txt bit-txt-subtitle1 bit-txt-md-h4"" id:ignore></div>");
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.TypographyMd, (BitTypography?)null);
+            parameters.Add(p => p.TypographyLg, BitTypography.H2);
+        });
+
+        component.MarkupMatches(@"<div class=""bit-txt bit-txt-subtitle1 bit-txt-lg-h2"" id:ignore></div>");
+    }
+
+    // The extra small breakpoint starts at no width at all, so its variant is the plain variant class and needs no
+    // media query; the tag is still Typography's.
+    [TestMethod]
+    public void BitTextShouldDrawTheExtraSmallTypographyThroughThePlainVariantClass()
+    {
+        var component = RenderComponent<BitText>(parameters =>
+        {
+            parameters.Add(p => p.Typography, BitTypography.H1);
+            parameters.Add(p => p.TypographyXs, BitTypography.H4);
+            parameters.Add(p => p.TypographyLg, BitTypography.H1);
+        });
+
+        component.MarkupMatches(@"<h1 class=""bit-txt bit-txt-h4 bit-txt-lg-h1"" id:ignore></h1>");
+    }
+
+    [TestMethod]
+    public void BitTextShouldKeepTheElementAndHeadingSemanticsOfTypographyAtEveryBreakpoint()
+    {
+        var component = RenderComponent<BitText>(parameters =>
+        {
+            parameters.Add(p => p.Typography, BitTypography.Body1);
+            parameters.Add(p => p.TypographyXs, BitTypography.H6);
+            parameters.Add(p => p.TypographySm, BitTypography.H1);
+        });
+
+        var root = component.Find(".bit-txt");
+
+        Assert.AreEqual("P", root.TagName);
+        Assert.IsNull(root.GetAttribute("role"));
+        Assert.IsNull(root.GetAttribute("aria-level"));
+
+        component.Render(parameters => parameters.Add(p => p.Element, "h2"));
+
+        Assert.AreEqual("H2", component.Find(".bit-txt").TagName);
+    }
+
     [TestMethod,
         DataRow(true),
         DataRow(false)
@@ -157,9 +231,9 @@ public class BitTextTests : BunitTestContext
             parameters.Add(p => p.Disabled, isEnabled is false);
         });
 
-        var cssClass = isEnabled ? null : " bit-dis";
+        var disabledMarkup = isEnabled ? null : @" bit-dis"" aria-disabled=""true";
 
-        component.MarkupMatches(@$"<div class=""bit-txt bit-txt-subtitle1{cssClass}"" id:ignore></div>");
+        component.MarkupMatches(@$"<div class=""bit-txt bit-txt-subtitle1{disabledMarkup}"" id:ignore></div>");
     }
 
     [TestMethod]
@@ -174,7 +248,33 @@ public class BitTextTests : BunitTestContext
             parameters.Add(p => p.Disabled, true);
         });
 
-        component.MarkupMatches(@"<div class=""bit-txt bit-txt-subtitle1 bit-dis"" id:ignore></div>");
+        component.MarkupMatches(@"<div class=""bit-txt bit-txt-subtitle1 bit-dis"" aria-disabled=""true"" id:ignore></div>");
+    }
+
+    // Dimmed text that is not said to be disabled reads to a screen reader as ordinary text, and to a contrast checker
+    // as text failing its contrast; an aria-disabled the page wrote itself is kept while the text is enabled.
+    [TestMethod,
+        DataRow("p"),
+        DataRow("h2"),
+        DataRow("span")
+    ]
+    public void BitTextShouldSayItIsDisabledWhateverItsTag(string element)
+    {
+        var component = RenderComponent<BitText>(parameters =>
+        {
+            parameters.Add(p => p.Element, element);
+            parameters.Add(p => p.Disabled, true);
+        });
+
+        Assert.AreEqual("true", component.Find(element).GetAttribute("aria-disabled"));
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Disabled, false);
+            parameters.Add(p => p.HtmlAttributes, new Dictionary<string, object> { ["aria-disabled"] = "false" });
+        });
+
+        Assert.AreEqual("false", component.Find(element).GetAttribute("aria-disabled"));
     }
 
     [TestMethod,
@@ -584,6 +684,48 @@ public class BitTextTests : BunitTestContext
 
         Assert.IsTrue(classList.Contains("bit-txt-mno"));
         Assert.IsTrue(classList.Contains("bit-txt-num"));
+    }
+
+    // Inline code is a meaning as well as a look: a code element on a chip, in the type of the text around it.
+    [TestMethod]
+    public void BitTextShouldRenderInlineCodeAsACodeElementInTheInheritVariant()
+    {
+        var component = RenderComponent<BitText>(parameters =>
+        {
+            parameters.Add(p => p.Code, true);
+            parameters.AddChildContent("dotnet build");
+        });
+
+        component.MarkupMatches(@"<code class=""bit-txt bit-txt-inherit bit-txt-cod"" id:ignore>dotnet build</code>");
+    }
+
+    [TestMethod]
+    public void BitTextShouldLetTheElementAndTheTypographyOfInlineCodeBeChosen()
+    {
+        var component = RenderComponent<BitText>(parameters =>
+        {
+            parameters.Add(p => p.Code, true);
+            parameters.Add(p => p.Element, "kbd");
+            parameters.Add(p => p.Typography, BitTypography.Caption1);
+        });
+
+        component.MarkupMatches(@"<kbd class=""bit-txt bit-txt-caption1 bit-txt-cod"" id:ignore></kbd>");
+    }
+
+    [TestMethod]
+    public void BitTextShouldRespectCodeChangingAfterRender()
+    {
+        var component = RenderComponent<BitText>();
+
+        component.MarkupMatches(@"<div class=""bit-txt bit-txt-subtitle1"" id:ignore></div>");
+
+        component.Render(parameters => parameters.Add(p => p.Code, true));
+
+        component.MarkupMatches(@"<code class=""bit-txt bit-txt-inherit bit-txt-cod"" id:ignore></code>");
+
+        component.Render(parameters => parameters.Add(p => p.Code, false));
+
+        component.MarkupMatches(@"<div class=""bit-txt bit-txt-subtitle1"" id:ignore></div>");
     }
 
     [TestMethod,

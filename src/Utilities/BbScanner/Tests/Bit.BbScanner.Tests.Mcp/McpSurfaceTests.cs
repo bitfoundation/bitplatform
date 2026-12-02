@@ -14,9 +14,8 @@ namespace Bit.BbScanner.Tests.Mcp;
 public class McpSurfaceTests
 {
     /// <summary>
-    /// The published set, spelled out. A tool added without being added here fails on purpose: a new
-    /// tool needs its own coverage, and a renamed one breaks every client that had learned the old name -
-    /// including bitplatform.dev/mcp, which proxies these names as they are.
+    /// The published set, spelled out. A tool added without being added here fails on purpose: a new tool
+    /// needs its own coverage, and a renamed one breaks every client that had learned the old name.
     /// </summary>
     internal static readonly string[] ExpectedTools =
     [
@@ -68,7 +67,7 @@ public class McpSurfaceTests
     {
         // The package version is stamped into the assembly by Bit.Build.props; the MCP version must be
         // that, not the demo host's, since the answers are about the library.
-        var informational = typeof(BbBarcodeDecoder).Assembly
+        var informational = typeof(BbScannerBarcodeDecoder).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
             .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
             .Single().InformationalVersion;
@@ -110,9 +109,10 @@ public class McpSurfaceTests
     [TestMethod]
     public void Every_tool_name_carries_the_library_name()
     {
-        // bitplatform.dev/mcp merges the tools of every bit library into one list, where a name is the
-        // only address a client has and the first server to claim one wins. "BbScanner" in every name is
-        // what keeps these from colliding with SearchBink, GetBitBlazorUIComponent and the rest.
+        // A client connected to several bit libraries' MCP servers, as bitplatform.dev's chatbot is,
+        // gets all their tools in one list, where a name is the only address a tool has. "BbScanner" in
+        // every name is what keeps these from colliding with SearchBink, GetBitBlazorUIComponent and the
+        // rest.
         foreach (var tool in _tools) Assert.Contains("BbScanner", tool.Name, $"'{tool.Name}' would be ambiguous next to the other libraries' tools.");
     }
 
@@ -136,6 +136,8 @@ public class McpSurfaceTests
             Assert.IsNotNull(annotations, $"'{tool.Name}' has no annotations.");
             Assert.AreEqual(true, annotations.ReadOnlyHint, $"'{tool.Name}' is not marked read-only; a client will stop and ask before running it.");
             Assert.AreEqual(false, annotations.OpenWorldHint, $"'{tool.Name}' is not marked closed-world.");
+            Assert.AreEqual(false, annotations.DestructiveHint, $"'{tool.Name}' is not marked non-destructive.");
+            Assert.AreEqual(true, annotations.IdempotentHint, $"'{tool.Name}' is not marked idempotent.");
         }
     }
 

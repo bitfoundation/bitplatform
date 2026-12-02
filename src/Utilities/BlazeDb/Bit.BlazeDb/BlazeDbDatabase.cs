@@ -1,7 +1,4 @@
-﻿using Bit.BlazeDb.Storage;
-using Bit.BlazeDb.Wal;
-
-namespace Bit.BlazeDb;
+﻿namespace Bit.BlazeDb;
 
 /// <summary>
 /// A memory-first database instance. All live data resides in managed memory; reads never touch
@@ -32,6 +29,9 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
     private long _nextSeq;
     private volatile bool _disposed;
     private int _disposeState;
+    // Completes once DisposeAsync has finished, its final flush included, so a cache that finds the
+    // database disposed can wait for that flush before it opens the same storage again.
+    private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     internal readonly object SyncRoot = new();
 
@@ -66,6 +66,12 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
         if (options.Storage is not null)
         {
             db._wal = await BlazeDbWalManager.OpenAsync(db, options, cancellationToken).ConfigureAwait(false);
+            if (OperatingSystem.IsBrowser() && !db.IsReadOnly)
+            {
+                // A page that is hidden or unloaded right after a commit would otherwise lose it, the
+                // flusher's next tick never coming; see BlazeDbPageLifecycle.
+                BlazeDbPageLifecycle.Watch(db);
+            }
         }
         if (!db.IsReadOnly && options.Migrations.Count > 0)
         {
@@ -143,7 +149,7 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(destination);
         CheckDisposed();
-        ReadOnlyMemory<byte> snapshot;
+        ReadOnlyMemory<byte> snapshot = default;
         lock (SyncRoot)
         {
             if (_activeTransaction is not null)
@@ -158,7 +164,19 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
                     "Cannot export: an earlier rollback could not undo a write, so memory may hold one the log never " +
                     "recorded. Reopen the database from storage and export that.", cause);
             }
-            snapshot = BlazeDbWalManager.BuildSnapshot(_tableList, lsn: 0, sizeHint: 64 * 1024);
+            if (_wal is null || IsReadOnly)
+            {
+                // Without storage, memory is the only copy there is. A replica's memory is the generation it last
+                // loaded, while the files on storage are the writer's and move on without it, so it exports what it
+                // has - and nothing can be changed in place on a replica that the log would not have held.
+                snapshot = BlazeDbWalManager.BuildSnapshot(_tableList, lsn: 0, sizeHint: 64 * 1024);
+            }
+        }
+        if (_wal is not null && !IsReadOnly)
+        {
+            // With storage, the export is what the log committed, as a checkpoint's snapshot is - not memory, which can
+            // hold edits made in place and never saved (see BlazeDbWalManager.BuildCommittedSnapshotAsync).
+            snapshot = await _wal.ExportAsync(cancellationToken).ConfigureAwait(false);
         }
         await destination.WriteAsync(snapshot, cancellationToken).ConfigureAwait(false);
     }
@@ -233,6 +251,13 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
             QueueChanges(new BlazeDbChangeCollector(isReset: true, reportsDatabase: true));
         }
         DeliverChanges();
+    }
+
+    /// <summary>Whether storage holds a checkpoint newer than the state this database was loaded from; see <see cref="BlazeDbWalManager.HasNewerGenerationAsync"/>.</summary>
+    internal ValueTask<bool> HasNewerGenerationAsync(CancellationToken cancellationToken = default)
+    {
+        CheckDisposed();
+        return _wal?.HasNewerGenerationAsync(cancellationToken) ?? ValueTask.FromResult(false);
     }
 
     public BlazeDbTable<TKey, TRow> GetTable<TKey, TRow>(BlazeDbTableDescriptor<TKey, TRow> descriptor)
@@ -504,6 +529,18 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
         {
             return;
         }
+        try
+        {
+            await CloseAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _closed.TrySetResult();
+        }
+    }
+
+    private async ValueTask CloseAsync()
+    {
         Exception? revertFailure = null;
         lock (SyncRoot)
         {
@@ -512,6 +549,7 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
             _disposed = true;
             if (_activeTransaction is { } open)
             {
+                BlazeDbDiagnostics.Rollbacks.Add(1);
                 try
                 {
                     RevertOps(open.Ops);
@@ -541,6 +579,15 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
     }
 
     // ---- Internals used by tables, transactions and the WAL manager ----
+
+    /// <summary>Whether <see cref="DisposeAsync"/> has been called, whether or not it has finished.</summary>
+    internal bool IsDisposed => Volatile.Read(ref _disposeState) != 0;
+
+    /// <summary>Completes once <see cref="DisposeAsync"/> has finished, its final flush included.</summary>
+    internal Task Closed => _closed.Task;
+
+    /// <summary>Whether the database keeps its rows in a storage backend, rather than in memory alone.</summary>
+    internal bool IsPersistent => _wal is not null;
 
     internal bool HasActiveTransaction => _activeTransaction is not null;
 
@@ -642,6 +689,7 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
             {
                 _singleOpScratch[0] = null!;
             }
+            BlazeDbDiagnostics.Commits.Add(1);
             if (changes is not null)
             {
                 QueueChanges(changes);
@@ -662,6 +710,7 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
             {
                 // Rolling part of it back failed, so it still holds writes that were meant to be gone. Committing
                 // would journal them and report them to subscribers; it is rolled back instead.
+                BlazeDbDiagnostics.Rollbacks.Add(1);
                 RevertKeepingCause(transaction.Ops);
                 _activeTransaction = null;
                 ActiveTransactionOwner = null;
@@ -687,6 +736,7 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
                 // Memory must never run ahead of what the log will replay, exactly as for an
                 // autocommit write: a batch that could not be journaled is undone here and now,
                 // and the transaction ends, rather than staying applied until someone disposes it.
+                BlazeDbDiagnostics.Rollbacks.Add(1);
                 RevertKeepingCause(transaction.Ops);
                 throw;
             }
@@ -694,6 +744,10 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
             {
                 _activeTransaction = null;
                 ActiveTransactionOwner = null;
+            }
+            if (transaction.Ops.Count > 0)
+            {
+                BlazeDbDiagnostics.Commits.Add(1);
             }
             if (changes is not null)
             {
@@ -707,6 +761,7 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
         lock (SyncRoot)
         {
             VerifyActive(transaction);
+            BlazeDbDiagnostics.Rollbacks.Add(1);
             try
             {
                 RevertOps(transaction.Ops);

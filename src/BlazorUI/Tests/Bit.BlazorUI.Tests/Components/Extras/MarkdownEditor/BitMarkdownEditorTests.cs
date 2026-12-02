@@ -1,8 +1,10 @@
-﻿using System.Linq;
+﻿using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.MarkdownEditor;
@@ -302,6 +304,61 @@ public class BitMarkdownEditorTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitMarkdownEditorDisposeShouldKeepItsDotNetReferenceUntilTheScriptIsDisposed()
+    {
+        // The script answers later, the way it does in a browser: until its listeners are off an edit still calls back
+        // through the reference the editor was set up with.
+        var dispose = Context.JSInterop.SetupVoid("BitBlazorUI.MarkdownEditor.dispose", _ => true);
+
+        var component = RenderComponent<BitMarkdownEditor>();
+
+        var init = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.MarkdownEditor.init");
+        var reference = (DotNetObjectReference<BitMarkdownEditor>)init.Arguments[3]!;
+        var editor = component.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        Assert.HasCount(1, dispose.Invocations);
+        Assert.AreSame(editor, reference.Value);
+
+        dispose.SetVoidResult();
+        await disposal;
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
+    }
+
+    [TestMethod]
+    public async Task BitMarkdownEditorShouldIgnoreWhatItsScriptSendsWhileItIsBeingDisposed()
+    {
+        // The listeners stay on until the script's dispose reaches them, so a shortcut pressed in the meantime still
+        // calls back through the reference. Going full-screen then would take a scroll lock after the disposal has
+        // let go of the editor's, and nothing would ever release it.
+        var dispose = Context.JSInterop.SetupVoid("BitBlazorUI.MarkdownEditor.dispose", _ => true);
+        var submitted = 0;
+        var fullScreen = false;
+
+        var component = RenderComponent<BitMarkdownEditor>(parameters =>
+        {
+            parameters.Bind(p => p.FullScreen, fullScreen, v => fullScreen = v);
+            parameters.Add(p => p.OnSubmit, EventCallback.Factory.Create<string?>(this, _ => submitted++));
+        });
+
+        var editor = component.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        await component.InvokeAsync(() => editor._OnShortcut("fullscreen"));
+        await component.InvokeAsync(() => editor._OnSubmit("text"));
+
+        dispose.SetVoidResult();
+        await disposal;
+
+        Assert.IsFalse(fullScreen);
+        Assert.AreEqual(0, submitted);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+    }
+
+    [TestMethod]
     public void BitMarkdownEditorShouldRenderTextAreaAttributes()
     {
         var component = RenderComponent<BitMarkdownEditor>(parameters =>
@@ -348,7 +405,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     {
         var component = RenderComponent<BitMarkdownEditor>(parameters =>
         {
-            parameters.Add(p => p.Texts, new BitMarkdownEditorTexts { EditorAriaLabel = "ویرایشگر" });
+            parameters.Add(p => p.Strings, new BitMarkdownEditorStrings { EditorAriaLabel = "ویرایشگر" });
         });
 
         Assert.AreEqual("ویرایشگر", component.Find(".bit-mde-txa").GetAttribute("aria-label"));
@@ -459,7 +516,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     {
         var component = RenderComponent<BitMarkdownEditor>(parameters =>
         {
-            parameters.Add(p => p.Texts, new BitMarkdownEditorTexts
+            parameters.Add(p => p.Strings, new BitMarkdownEditorStrings
             {
                 ModeSplit = "دوستونه",
                 WordsFormat = "{0} واژه",
@@ -731,6 +788,24 @@ public class BitMarkdownEditorTests : BunitTestContext
 
         await component.Instance._OnEscape();
         Assert.IsFalse(component.Instance.FullScreen);
+    }
+
+    [TestMethod]
+    public async Task BitMarkdownEditorEscapeFromAPaneShouldLeaveTheFocusInThatPane()
+    {
+        // The Escape comes from the textarea or the preview pane, and the focus stays in the one it came from: the
+        // editor does not move it into the textarea, only hands a focus the closed panel took with it back to the
+        // pane it was last in (restoreFocus, which leaves a focus that is still somewhere real alone).
+        var component = RenderComponent<BitMarkdownEditor>();
+
+        await component.InvokeAsync(() => component.Instance._OnShortcut("find"));
+        Assert.AreEqual(1, component.FindAll(".bit-mde-fnd").Count);
+
+        await component.InvokeAsync(() => component.Instance._OnEscape());
+
+        Assert.AreEqual(0, component.FindAll(".bit-mde-fnd").Count);
+        component.WaitForAssertion(() => Context.JSInterop.VerifyInvoke("BitBlazorUI.MarkdownEditor.restoreFocus"));
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.MarkdownEditor.focus"));
     }
 
     [TestMethod]
@@ -1037,7 +1112,7 @@ public class BitMarkdownEditorTests : BunitTestContext
         {
             parameters.Add(p => p.MaxImageSize, 2048L);
             parameters.Add(p => p.AcceptedImageTypes, "image/png,image/jpeg");
-            parameters.Add(p => p.Texts, new BitMarkdownEditorTexts { UploadingText = "بارگذاری" });
+            parameters.Add(p => p.Strings, new BitMarkdownEditorStrings { UploadingText = "بارگذاری" });
         });
 
         Assert.AreEqual(2048L, LastInitConfigValue("MaxImageSize"));
@@ -1678,7 +1753,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     {
         var component = RenderComponent<BitMarkdownEditor>(parameters =>
         {
-            parameters.Add(p => p.Texts, new BitMarkdownEditorTexts { PreviewEmptyText = "rien" });
+            parameters.Add(p => p.Strings, new BitMarkdownEditorStrings { PreviewEmptyText = "rien" });
         });
 
         Assert.AreEqual("rien", component.Find(".bit-mde-emp").TextContent);
@@ -1811,7 +1886,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     {
         var component = RenderComponent<BitMarkdownEditor>(parameters =>
         {
-            parameters.Add(p => p.Texts, new BitMarkdownEditorTexts
+            parameters.Add(p => p.Strings, new BitMarkdownEditorStrings
             {
                 ToolbarTableTools = "Outils de tableau",
                 ToolbarTableDeleteRow = "Supprimer la ligne"
@@ -1866,7 +1941,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     {
         var component = RenderComponent<BitMarkdownEditor>(parameters =>
         {
-            parameters.Add(p => p.Texts, new BitMarkdownEditorTexts
+            parameters.Add(p => p.Strings, new BitMarkdownEditorStrings
             {
                 ReplaceAllButton = "Tout",
                 ReplaceAllAriaLabel = "Tout remplacer"

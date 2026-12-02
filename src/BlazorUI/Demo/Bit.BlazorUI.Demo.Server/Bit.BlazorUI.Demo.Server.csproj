@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <UserSecretsId>fcf350f4-eef5-430b-a5cb-144713a68932</UserSecretsId>
 
         <!-- In Debug the app renders in Blazor Server mode (see AppRenderMode.Current), so building the
@@ -24,28 +24,28 @@
     </PropertyGroup>
 
     <ItemGroup>
-		<PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.6.0" />
-		<PackageReference Include="Bit.BlazorES2019" Version="10.7.0" />
-        <PackageReference Include="Bit.CodeAnalyzers" Version="10.7.0">
+		<PackageReference Include="Bit.Belemetry" Version="11.0.0" />
+		<PackageReference Include="Bit.BlazorES2019" Version="11.0.0" />
+        <PackageReference Include="Bit.CodeAnalyzers" Version="11.0.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="10.7.0">
+        <PackageReference Include="Bit.SourceGenerators" Version="11.0.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
         <PackageReference Include="HtmlAgilityPack" Version="1.13.1" />
         <PackageReference Include="Microsoft.AspNetCore.OData" Version="9.5.0" />
-        <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
+        <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
         <PackageReference Include="MimeTypeMapOfficial" Version="1.0.17" />
         <PackageReference Include="NWebsec.AspNetCore.Middleware" Version="3.0.0" />
-        <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
+        <PackageReference Include="Swashbuckle.AspNetCore" Version="11.0.1" />
         <PackageReference Include="AspNetCore.HealthChecks.System" Version="9.0.0" />
         <PackageReference Include="AspNetCore.HealthChecks.UI.Client" Version="9.0.0" />
         <PackageReference Include="Riok.Mapperly" Version="4.3.1" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.13" />
-        <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.0" />
-        <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.3.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.0" />
+        <PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />
+        <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
     </ItemGroup>
 
     <ItemGroup>
@@ -59,6 +59,12 @@
         <ProjectReference Include="..\Client\Bit.BlazorUI.Demo.Client.Core\Bit.BlazorUI.Demo.Client.Core.csproj" />
         <ProjectReference Include="..\Client\Bit.BlazorUI.Demo.Client.Web.Shared\Bit.BlazorUI.Demo.Client.Web.Shared.csproj" />
         <ProjectReference Condition=" '$(IncludeWasm)' == 'true' " Include="..\Client\Bit.BlazorUI.Demo.Client.Web\Bit.BlazorUI.Demo.Client.Web.csproj" />
+        <!-- The server ends of the "Streaming from a server" AI scenario (/ai/scenarios/server): the SSE and WebSocket
+             endpoints, over the Microsoft.Extensions.AI adapter. Referenced by the server alone, so the clients never carry
+             either. The SignalR transport is here only for the MCP server to describe its package (BlazorUIAssemblies). -->
+        <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI.Server\Bit.BlazorUI.AI.Server.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI.ChatClient\Bit.BlazorUI.AI.ChatClient.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI.SignalR\Bit.BlazorUI.AI.SignalR.csproj" />
     </ItemGroup>
 
     <ItemGroup>
@@ -73,6 +79,14 @@
         </EmbeddedResource>
     </ItemGroup>
 
+    <!-- The names removed or renamed since 10.5.0 that GetBitBlazorUIBreakingChanges answers with: the analyzer's own
+         list, read by the analyzer's own parser (BitBreakingChanges, off the BreakingChanges.json its assembly embeds), so
+         the tool and an app's build always read the same entries the same way and say the same fix. Only those two
+         classes are used here, which touch nothing of Roslyn: the analyzer keeps Microsoft.CodeAnalysis to itself. -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\Bit.BlazorUI.Analyzers\Bit.BlazorUI.Analyzers.csproj" />
+    </ItemGroup>
+
     <!-- The demo pages the MCP server reads to answer with each component's examples: their titles,
          their explanatory prose and which code field each one shows. The parameter tables and the
          code samples themselves are reflected off the compiled page types; only the markup that
@@ -83,5 +97,8 @@
             <LogicalName>BitBlazorUIDemoSource/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
         </EmbeddedResource>
     </ItemGroup>
+
+    <!-- bitplatform's own telemetry, which the deployed site sends to Application Insights. -->
+    <Import Project="..\..\..\Websites\Telemetry\Bit.Websites.Telemetry.targets" />
 
 </Project>

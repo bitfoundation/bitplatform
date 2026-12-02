@@ -79,7 +79,7 @@ private readonly DateTimeOffset[] highlightedDates =
 
 <BitDatePicker Label=""FixedWeeks (always six weeks)"" FixedWeeks />
 
-<BitDatePicker Label=""MonthCount (2)"" MonthCount=""2"" IsMonthPickerVisible=""false"" />
+<BitDatePicker Label=""MonthCount (2)"" MonthCount=""2"" ShowMonthPicker=""false"" />
 
 <BitDatePicker Label=""MonthCount (3) with PagedNavigation""
                MonthCount=""3""
@@ -87,11 +87,11 @@ private readonly DateTimeOffset[] highlightedDates =
                ShowMonthPickerAsOverlay />";
 
     private readonly string example6RazorCode = @"
-<BitDatePicker Label=""IsMonthPickerVisible"" IsMonthPickerVisible=""@isMonthPickerVisible"" />
-<BitToggleButton OnText=""MonthPicker visible"" OffText=""MonthPicker hidden"" @bind-IsChecked=""@isMonthPickerVisible"" />
+<BitDatePicker Label=""ShowMonthPicker"" ShowMonthPicker=""@isMonthPickerVisible"" />
+<BitToggleButton OnText=""MonthPicker visible"" OffText=""MonthPicker hidden"" @bind-Checked=""@isMonthPickerVisible"" />
 
 <BitDatePicker Label=""ShowMonthPickerAsOverlay"" ShowMonthPickerAsOverlay=""@showMonthPickerAsOverlay"" />
-<BitToggleButton OnText=""Position overlay"" OffText=""Position besides"" @bind-IsChecked=""@showMonthPickerAsOverlay"" />";
+<BitToggleButton OnText=""Position overlay"" OffText=""Position besides"" @bind-Checked=""@showMonthPickerAsOverlay"" />";
     private readonly string example6CsharpCode = @"
 private bool isMonthPickerVisible = true;
 private bool showMonthPickerAsOverlay;";
@@ -136,17 +136,27 @@ private DateTimeOffset? selectedDateTime;";
                DateFormat=""dd/MM/yyyy""
                Placeholder=""Enter a date (dd/MM/yyyy)"" />
 
-<BitDatePicker Label=""With custom error messages""
-               AllowTextInput
-               DateFormat=""dd/MM/yyyy""
-               MinDate=""DateTimeOffset.Now.AddDays(-5)""
-               MaxDate=""DateTimeOffset.Now.AddDays(5)""
-               DisabledDaysOfWeek=""@weekendDays""
-               InvalidErrorMessage=""The date format must be dd/MM/yyyy.""
-               OutOfRangeErrorMessage=""Only the ±5 days around today are allowed.""
-               DisabledDateErrorMessage=""That day of the week is not available.""
-               Placeholder=""Enter a date (dd/MM/yyyy)"" />";
+<EditForm Model=""typedDateModel"">
+    <BitDatePicker Label=""With custom error messages""
+                   @bind-Value=""typedDateModel.Date""
+                   ShowValidationMessage
+                   AllowTextInput
+                   DateFormat=""dd/MM/yyyy""
+                   MinDate=""DateTimeOffset.Now.AddDays(-5)""
+                   MaxDate=""DateTimeOffset.Now.AddDays(5)""
+                   DisabledDaysOfWeek=""@weekendDays""
+                   InvalidErrorMessage=""The date format must be dd/MM/yyyy.""
+                   OutOfRangeErrorMessage=""Only the ±5 days around today are allowed.""
+                   DisabledDateErrorMessage=""That day of the week is not available.""
+                   Placeholder=""Enter a date (dd/MM/yyyy)"" />
+</EditForm>";
     private readonly string example8CsharpCode = @"
+public class TypedDateModel
+{
+    public DateTimeOffset? Date { get; set; }
+}
+
+private readonly TypedDateModel typedDateModel = new();
 private readonly DayOfWeek[] weekendDays = [DayOfWeek.Friday, DayOfWeek.Saturday];";
 
     private readonly string example9RazorCode = @"
@@ -432,18 +442,10 @@ private int closeCount;";
 <BitDatePicker Label=""Try the keyboard (month picker)"" Mode=""BitDatePickerMode.MonthPicker"" />";
 
     private readonly string example19RazorCode = @"
-<style>
-    .validation-message {
-        color: red;
-    }
-</style>
-
-
 <EditForm Model=""validationModel"" OnValidSubmit=""HandleValidSubmit"" OnInvalidSubmit=""HandleInvalidSubmit"">
     <DataAnnotationsValidator />
 
-    <BitDatePicker Label=""Required date"" @bind-Value=""validationModel.Date"" />
-    <ValidationMessage For=""@(() => validationModel.Date)"" />
+    <BitDatePicker Label=""Required date"" @bind-Value=""validationModel.Date"" ShowValidationMessage />
 
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
     <BitButton ButtonType=""BitButtonType.Reset"" Variant=""BitVariant.Outline""
@@ -466,7 +468,16 @@ private int closeCount;";
 <BitDatePicker Label=""Invalid""
                Invalid
                Description=""Marked invalid by the app.""
-               AriaDescription=""Dates are stored in UTC."" />";
+               AriaDescription=""Dates are stored in UTC."" />
+
+<BitDatePicker Label=""Templates"" ErrorMessageAriaLabel=""This date is already booked."">
+    <DescriptionTemplate>
+        Bookings open <b>three months</b> ahead.
+    </DescriptionTemplate>
+    <ErrorMessageTemplate>
+        <b>Booked:</b> this date is already booked.
+    </ErrorMessageTemplate>
+</BitDatePicker>";
     private readonly string example19CsharpCode = @"
 public class BitDatePickerValidationModel
 {

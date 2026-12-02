@@ -25,7 +25,7 @@
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir?.ToString().ToLower()"
-     tabindex="@TabIndex"
+     tabindex="@_TabIndex"
      aria-busy="@(_isLoading ? "true" : "false")">
     @if (template is not null && Feed)
     {
@@ -73,7 +73,7 @@
         <div class="bit-isc-emp @Classes?.Empty" style="@Styles?.Empty">
             @if (EmptyTemplate is null)
             {
-                @EmptyMessage
+                @(EmptyText ?? BitStrings.Current.NoItemsFound)
             }
             else
             {

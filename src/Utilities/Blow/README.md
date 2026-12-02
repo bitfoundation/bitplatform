@@ -75,9 +75,18 @@ usable on a server.
   than the graph, edits from a collaborator that local undo never takes back, and **copy and paste** that rewires
   edges and keeps groups intact.
 - **Saving and loading** as a versioned, deterministic JSON document with typed custom data, application
-  migrations, bounded and located import errors, and React Flow interchange; **SVG export** that is safe to embed.
-- **Workflows and validation on the graph**: validation problems and run states (queued, running, succeeded,
-  failed, skipped) marked on nodes, edges and ports by shape as well as colour, and read out with each element.
+  migrations, bounded and located import errors, React Flow interchange, **Mermaid and GraphML** in and out,
+  **Graphviz DOT** out, a **diff** of two versions of a graph that patches one into the other, and **SVG export**
+  that is safe to embed.
+- **A workflow engine with no UI**: `BlowRunner` runs a graph on a server, in a worker or behind the canvas -
+  dependency order, parallel branches, conditional paths and joins, retries with backoff, timeouts, cancellation,
+  pausing, human approval steps, checkpoints to resume from, sub-graphs and loops - and streams events that the
+  canvas shows as run states and that play back afterwards.
+- **Node kinds defined once**: a `BlowNodeRegistry` of definitions (label, category, tags, ports, starting data,
+  validation, how it runs, deprecation) behind a searchable catalog, a node factory, dynamic ports and upgrades.
+- **Workflows and validation on the graph**: validation problems and run states (queued, running, waiting,
+  succeeded, failed, skipped, cancelled) marked on nodes, edges and ports by shape as well as colour, and read out
+  with each element.
 - **Keyboard and screen reader support**: nodes and edges in the tab order, Enter/Space, arrow keys, Escape and
   Delete, connections made from the keyboard, a keyboard-driven minimap, search and "go to" that move focus, each
   element's state in its description, edits announced through a live region, reduced motion and Windows high
@@ -86,7 +95,8 @@ usable on a server.
 - **Fast where it counts**: a pan or zoom re-renders no node, edge or handle; a drag re-renders only what moved.
   Benchmarks are in the repository.
 - **Theming** through `--bit-blow-*` CSS custom properties, with light, dark and system colour modes.
-- Works on **Blazor WebAssembly, Blazor Server, Blazor Web App and Blazor Hybrid**, on .NET 8, 9 and 10.
+- Works on **Blazor WebAssembly, Blazor Server, Blazor Web App and Blazor Hybrid**, on .NET 10 and 11, and can be
+  [lazy loaded](#lazy-loading-on-webassembly) on WebAssembly.
 
 ## Quick start
 
@@ -114,13 +124,14 @@ Put a canvas in a container that has a height:
 </div>
 ```
 
-There are no services to register. The stylesheet is not injected for you: without the link the canvas and its
-add-ons render unstyled. The script module, `_content/Bit.Blow/bit-blow.js`, is imported by the component itself
-the first time it needs it. The full walkthrough is in [getting started](#getting-started).
+There are no services to register, which also lets a WebAssembly app [lazy load](#lazy-loading-on-webassembly)
+`Bit.Blow.wasm`. The stylesheet is not injected for you: without the link the canvas and its add-ons render
+unstyled. The script module, `_content/Bit.Blow/bit-blow.js`, is imported by the component itself the first time it
+needs it. The full walkthrough is in [getting started](#getting-started).
 
 ## Requirements
 
-- .NET 8, .NET 9 or .NET 10
+- .NET 10 or .NET 11
 - Blazor WebAssembly, Blazor Server, Blazor Web App or Blazor Hybrid
 
 ## The demo
@@ -139,6 +150,27 @@ To run it locally:
 ```bash
 dotnet run --project src/Utilities/Blow/Demo/Server
 ```
+
+[`Samples`](Samples/) is the hosting harness rather than the docs: one shared [Core](Samples/Core/) project of
+pages (an editor with its event log, a dataflow of typed ports, the layouts and graph algorithms timed on the host,
+and undo, the clipboard, the JSON document and the SVG export), hosted unchanged under [Server](Samples/Server/),
+[WASM](Samples/Wasm/), [Auto](Samples/Auto/) and [MAUI](Samples/Maui/) (Blazor Hybrid on Android, iOS, macOS and
+Windows), so each [hosting model](#hosting-models) can be tried with the same canvas. Every page says which renderer
+it is on and where a drag is handled: in the browser, on the server across the circuit, or in the app's own process.
+[Lazy](Samples/Lazy/) stands apart: a Blazor Web App of its own whose browser half downloads `Bit.Blow.wasm` only
+when its workflow page opens (see [lazy loading](#lazy-loading-on-webassembly)).
+
+```bash
+dotnet run --project src/Utilities/Blow/Samples/Server
+dotnet run --project src/Utilities/Blow/Samples/Wasm/Bit.Blow.Samples.Wasm
+dotnet run --project src/Utilities/Blow/Samples/Auto/Bit.Blow.Samples.Auto
+dotnet build -t:Run -f net10.0-android src/Utilities/Blow/Samples/Maui
+```
+
+`Bit.Blow.slnx` includes the MAUI sample, whose Android, iOS and Mac Catalyst (and, on Windows, Windows) targets need
+the `maui-*` workloads - `dotnet workload restore` from `src/Utilities/Blow` installs them. Without them the solution
+build fails with `NETSDK1147`; the library, the demo, the tests and the web samples still build as projects of their
+own.
 
 ## How it fits together
 
@@ -197,6 +229,7 @@ layout and reports what it finds, or, called with no flow, returns a sample one.
 - [The viewport](#the-viewport)
 - [Layout and alignment](#layout-and-alignment)
 - [Graph algorithms and validation](#graph-algorithms-and-validation)
+- [Running a graph](#running-a-graph)
 - [Add-ons](#add-ons)
 - [Saving, undo and clipboard](#saving-undo-and-clipboard)
 - [Theming](#theming)
@@ -231,12 +264,13 @@ WebAssembly app or a Blazor Hybrid app it is `wwwroot/index.html`:
 <link rel="stylesheet" href="_content/Bit.Blow/bit-blow.css" />
 ```
 
-On .NET 9 and later, `href="@Assets["_content/Bit.Blow/bit-blow.css"]"` in `App.razor` serves the fingerprinted
+`href="@Assets["_content/Bit.Blow/bit-blow.css"]"` in `App.razor` serves the fingerprinted
 copy. The link is required: the library does not inject its stylesheet, so leaving it out gives an unstyled
 canvas rather than an error. Put your own overrides after it.
 
 There are no services to register. The component imports its script module, `_content/Bit.Blow/bit-blow.js`, on
-demand.
+demand. With nothing in `Program.cs` to name its types, a WebAssembly app can also download the library only when a
+page with a canvas first opens - see [lazy loading](#lazy-loading-on-webassembly).
 
 ### A first flow
 
@@ -626,7 +660,8 @@ Pressing the body still selects the node. Demo: `/examples/drag-handle`.
 A node with `Hidden = true` is not drawn and takes no part in selection, box selection, select-all, connecting,
 fit-view (unless `BlowFitViewOptions.IncludeHiddenNodes` is set), alignment guides, the minimap, keyboard nudges or
 align and distribute. Its edges are hidden with it: an edge with one end gone has nothing to be a line between, so
-folding away a branch takes one flag per node and no bookkeeping over the edge list. The layout helpers do not skip
+folding away a branch takes one flag per node and no bookkeeping over the edge list. Nodes nested in it, at any depth,
+are not drawn either, nor are their edges - on screen as in the SVG export. The layout helpers do not skip
 hidden nodes - pass them only the nodes you want arranged (`LayoutAsync` does skip them). Demo: `/examples/hidden`.
 
 A node with children can be collapsed instead, which keeps its edges to the outside:
@@ -666,6 +701,43 @@ order itself: the nodes, with everything nested in them, move to the end or the 
 order among themselves. A child sent to the back goes to the back of its group - just after its parent - since
 before the parent it would be drawn beneath it. That is the order `Basic` and `Manual` mode draw by, and the order among peers in `Auto`
 mode; an explicit `ZIndex` still overrides it. The reorder is one undo step (`order`).
+
+### Node kinds and catalogs
+
+An editor with more than a few kinds of node describes each one once, apart from any node of it, as a
+`BlowNodeDefinition` in a `BlowNodeRegistry`. The nodes stay plain `BlowNode`s tied to their kind by `Type` alone, so
+documents, templates and everything else work as before:
+
+```csharp
+var registry = new BlowNodeRegistry().Register(
+    new BlowNodeDefinition
+    {
+        Type = "http", Label = "HTTP request", Category = "Integrations", Icon = "globe",
+        Tags = ["api", "rest", "fetch"], Description = "Calls a web service.",
+        Width = 160, SourcePosition = BlowPosition.Right, TargetPosition = BlowPosition.Left,
+        Ports = [new() { Type = BlowHandleType.Target, DataType = "request" }, new() { Type = BlowHandleType.Source, DataType = "json" }],
+        CreateData = () => new HttpSettings(),
+        Validate = n => ((HttpSettings)n.Data!).Url is null ? [new("missing-url", BlowValidationSeverity.Error, "No url.")] : [],
+        Run = ctx => CallAsync((HttpSettings)ctx.Node.Data!, ctx.CancellationToken),
+    });
+
+var node = registry.Create("http", position);            // label, size, sides, ports and fresh data
+var found = registry.Search("api", category: null);     // for a catalog's search box, best first
+```
+
+| Member | Does |
+| --- | --- |
+| `Register`, `Unregister`, `Changed` | Add, replace or remove kinds while the editor runs - a plugin loading - and hear about it. |
+| `Create(type, position, id)` | A node of the kind: its label, size, handle sides, ports (copied), `CreateData()` and `Configure`. |
+| `Search(query, category, filter)`, `Categories` | A catalog: kinds ranked by label, type, tags, category and description, case and accents ignored; hidden and deprecated kinds are not offered. |
+| `DynamicPorts`, `RefreshPorts(node, edges)` | Ports computed from a node's own settings (an output per case of a switch); refreshing hands back the edges left without a port. |
+| `Deprecated`, `ReplacedBy`, `Migrate`, `Upgrade(nodes)` | Retire a kind: validation warns about it, and `Upgrade` turns its nodes into the replacement. |
+| `ValidationRule(unknownType)` | For `BlowGraphValidator`: nodes of unknown kinds (`unknown-node-type`), deprecated kinds, and each kind's own `Validate`. |
+| `Run`, `RunOptions` | How the kind runs, for a `BlowRunner` given the registry with `Use(registry)` (see [running a graph](#running-a-graph)). |
+
+`Icon` and `Metadata` are never interpreted - an icon name, a schema for a properties form. Recent and favourite
+kinds are the application's state. Demo: `/examples/node-catalog` (a catalog with search, categories, favourites and
+recent picks, drag to add, a switch with dynamic outputs, a deprecated kind upgraded, validation and a run).
 
 ## Handles and connections
 
@@ -773,6 +845,9 @@ A prospective connection is refused, for the reason in brackets (a `BlowConnecti
 - the canvas's `IsValidConnection`, or the rule of either handle, returns false (`RejectedByRule`);
 - the drop handle has `IsConnectableEnd` (or `IsConnectable`) off.
 
+A connection waiting on [`OnBeforeConnect`](#confirming-a-connection-asynchronously) can also be refused by its answer
+(`RejectedByRule`), or dropped because its wiring kept changing while it was asked (`Unsettled`).
+
 The checks run in that order and the first that fails is the reason, so the application's own rules only ever see
 connections that are otherwise allowed. When a drop is refused - on a handle, or near one with no valid handle
 nearby - the reason is announced to screen readers (`AriaLabels.ConnectionRejected`) and carried by
@@ -798,10 +873,16 @@ is full, and `DescribeConnection` the connection a handle would complete. Demo: 
 ### Confirming a connection asynchronously
 
 `OnBeforeConnect` is a last word on a connection the user has just completed - asking a server whether they may
-make it, for instance. It runs once, when the user lets go on a valid handle; the line disappears at once, and the
+make it, for instance. It runs when the user lets go on a valid handle; the line disappears at once, and the
 edge is added (or the reconnected edge rewired) only if it returns true. The graph may change while it runs, so the
-connection is checked against every rule again when it returns and dropped if it is no longer allowed; either way
-`OnConnectEnd` reports the outcome, with `Rejection` set to `RejectedByRule` for a refusal. An exception it throws
+connection is checked against every rule again when it returns and dropped if it is no longer allowed. If the wiring
+itself changed meanwhile - the end of a reconnected edge that stays put was moved by another reconnect confirmed
+first - its answer, yes or no, was about a wiring that will not be made, so it is asked again about the wiring as it
+is now (whichever `OnBeforeConnect` is set by then; none, if it was removed), and only ever judges what is made. A
+wiring it has already answered about is not asked about twice, and one still changing after three answers is
+dropped. Either way `OnConnectEnd` reports the outcome, with `Start` the end that stayed as the edge has it
+now, and `Rejection` set to `RejectedByRule` for a refusal or `Unsettled` for a wiring that would not hold
+still. An exception it throws
 reaches the renderer like one from an event handler. Rules a connection must pass *while it is dragged* belong in
 `IsValidConnection`, which is synchronous because it runs for every handle on every frame. Demo:
 `/examples/confirm-connection`.
@@ -1223,6 +1304,17 @@ changes, so handling it is cheap. `OnSelectionStart` and `OnSelectionEnd` bracke
 everything from code. Setting `Selected` yourself changes what is drawn, but raises no `OnSelectionChange`. Demo:
 `/examples/use-on-selection-change`, `/examples/selection-gestures`.
 
+`BlowSelection` computes what an editor's "select" commands pick, to hand to `SelectAsync`: `Upstream` and
+`Downstream` of some nodes (themselves included or not), `Connected` (their component), `EdgesAmong` and
+`EdgesTouching` a set of nodes, a group's `Members` (one level or all), and `Invert`:
+
+```csharp
+var graph = new BlowGraphIndex(_nodes, _edges);
+var selected = _nodes.Where(n => n.Selected).Select(n => n.Id).ToList();
+var downstream = BlowSelection.Downstream(graph, selected);
+await _flow.SelectAsync(downstream, BlowSelection.EdgesAmong(graph, downstream.Select(n => n.Id)));
+```
+
 ### Dragging nodes
 
 Pressing a node and moving more than `NodeDragThreshold` screen pixels (1) starts a drag. Dragging a node that is
@@ -1281,6 +1373,16 @@ A wheel zoom is proportional to how far the wheel moved, so a trackpad's stream 
 mouse's notches, and no single event zooms by more than about 15%. Ctrl+wheel - how browsers report a trackpad
 pinch - always zooms. A wheel over a panel, the control bar or a minimap that does not zoom scrolls the page as
 ordinary content would.
+
+A finger works the same way. While a one-finger drag on the background pans (`PanOnDrag`) or draws a selection box
+(`SelectionOnDrag`), the canvas takes every touch on it (`touch-action: none`). When it does neither, a swipe on the
+background scrolls the page (`touch-action: pan-x pan-y`, plus `pinch-zoom` when `ZoomOnPinch` is off), while the
+nodes that can be dragged and the handles that can be connected keep their touches, so they still drag. What cannot
+drag lets the page scroll: `nodrag` content, the body of a node that only a `BlowDragHandle` drags, and a drag handle
+whose node cannot be dragged. A pinch that starts on the canvas stays the canvas's while `ZoomOnPinch` is on; a swipe
+the page is already scrolling with goes on scrolling it when a second finger joins. The grab cursor likewise shows
+only where dragging moves something: on the background while it pans - with the primary button, the pan-activation
+key held, or one of the other `PanButtons` - and on a node while it can be dragged.
 
 ```razor
 <BlowCanvas Nodes="_nodes" Edges="_edges" SelectionOnDrag="true" PanButtons="_panButtons" />
@@ -1393,6 +1495,7 @@ Demo: `/examples/overlay-layout`.
 | `OnReconnectStart`, `OnReconnect`, `OnReconnectEnd` | see [reconnecting](#reconnecting-an-edge) | |
 | `OnNodesDelete`, `OnEdgesDelete`, `OnDelete` | the removed elements | After a deletion. |
 | `OnMoveStart`, `OnMove`, `OnMoveEnd`, `OnViewportChanged` | `BlowViewport` | See [controlled and uncontrolled](#controlled-and-uncontrolled-viewports). |
+| `OnPaneResize` | `BlowDimensions` | The pane changed size; see [fitting the view](#fitting-the-view). |
 | `OnPaste` | `BlowFragment` | Elements were pasted. |
 | `OnHistoryChanged` | `BlowHistoryState` | The built-in history changed. |
 | `OnGraphChanged` | `BlowGraphChange` (`Kind`, `Origin`, `Nodes`, `Edges`, `RemovedNodes`, `RemovedEdges`, `Label`) | An edit of any kind completed; see [graph changes and transactions](#graph-changes-and-transactions). |
@@ -1401,7 +1504,9 @@ Demo: `/examples/overlay-layout`.
 | `OnError` | `BlowError` | Something is wrong with the graph. |
 
 A handled `OnNodeContextMenu`, `OnSelectionContextMenu` or `OnEdgeContextMenu` suppresses the browser's own menu;
-`OnPaneContextMenu` does not, so the browser's menu still opens over the empty pane.
+`OnPaneContextMenu` does not, so the browser's menu still opens over the empty pane - unless the right button pans
+(`PanButtons` lists 2), when neither the browser's menu nor `OnPaneContextMenu` comes up on the pane, as in React Flow:
+both would otherwise open at the end of every right-button pan.
 
 Demo: `/examples/event-reference` logs every one of them.
 
@@ -1423,15 +1528,20 @@ coordinates, and `FlowToScreenPosition` goes back. `BlowViewport.ScreenToFlow` a
 relative to the pane. `PaneSize` is the pane's measured size in screen pixels, and `GetViewport()` and `GetZoom()`
 read the current transform.
 
+The canvas learns where the pane is on screen from the browser, which reports it once the page stops scrolling rather
+than on every frame of a scroll. Right after a scroll - a drop at the end of a drag that scrolled the page, say - the
+two conversions can still see the pane where it was; `ScreenToFlowPositionAsync` and `FlowToScreenPositionAsync` read
+it again first when the page has scrolled since.
+
 ```razor
 <div @ondragover:preventDefault="true" @ondrop="OnDrop" style="height: 100%">
     <BlowCanvas @ref="_flow" Nodes="_nodes" Edges="_edges" />
 </div>
 
 @code {
-    private void OnDrop(DragEventArgs e)
+    private async Task OnDrop(DragEventArgs e)
     {
-        var at = _flow!.ScreenToFlowPosition(e.ClientX, e.ClientY);
+        var at = await _flow!.ScreenToFlowPositionAsync(e.ClientX, e.ClientY);
         _nodes.Add(new BlowNode { Id = Guid.NewGuid().ToString("N"), Label = "New", Position = new(at.X - 75, at.Y - 20) });
     }
 }
@@ -1455,6 +1565,24 @@ with a 10% margin, `FitView(padding)` with another, and `FitView(options)` with 
 
 `FitBounds(rect, padding)` fits an arbitrary flow-space rectangle instead. Demo: `/examples/hidden`
 (`IncludeHiddenNodes`), `/examples/viewport-transitions` (`FitBoundsAsync`).
+
+The browser reports a resize of the pane a frame after it happens, so code reacting to the resize - a
+`ResizeObserver` of your own, say - can call in before the canvas has heard of it. `FitView`, `FitBounds`,
+`SetCenter`, `ZoomTo`, `ZoomIn` and `ZoomOut` (and `SetViewport` with a `TranslateExtent`) work from the pane's size
+even then. Each moves at once, as it always has, then measures the pane behind the move and, if the size has
+changed, moves again: a transition still running is steered to the new target, and the task an async twin returns
+completes once it gets there. A viewport that something else has moved in the meantime - the user, a gesture begun,
+a later call - is left alone. A burst of calls shares one measurement.
+
+To keep the graph fitted to a container that resizes, no observer of your own is needed: `OnPaneResize` is raised
+once for each new size of the pane, after `PaneSize` has it and the nodes have been re-measured. A fit made in its
+handler, before any `await`, costs no extra measurement.
+
+```razor
+<BlowCanvas @ref="_flow" Nodes="_nodes" Edges="_edges" FitViewOnInit="true" OnPaneResize="() => _flow!.FitView()" />
+```
+
+Demo: `/examples/responsive-canvas`.
 
 ### Moving the viewport from code
 
@@ -1737,7 +1865,8 @@ the cancellation token stops a long validation. Messages are English; localize b
 ### Showing a run
 
 A workflow executing, a build, a state machine stepping: hand the canvas each node's `BlowRunState` - a
-`BlowRunStatus` (`Queued`, `Running`, `Succeeded`, `Failed`, `Skipped`, or `Idle` for nothing) and an optional
+`BlowRunStatus` (`Queued`, `Running`, `Waiting`, `Succeeded`, `Failed`, `Skipped`, `Cancelled`, or `Idle` for
+nothing) and an optional
 message - through `RunStates`, keyed by node id, and change it as the run moves on:
 
 ```razor
@@ -1758,10 +1887,11 @@ message - through `RunStates`, keyed by node id, and change it as the run moves 
 
 Each status is a class (`bit-blow-run-running`, ...) and a badge on the node's top-left corner whose glyph and
 shape say the status - a ring while running (turning, unless motion is reduced), a tick, a cross, a dash, an
-ellipsis - so it reads without colour, including in Windows high contrast. A screen reader hears the status and its
-message as part of the node's description ("Failed: The service timed out."); announce milestones yourself with
-`Announce`. The canvas only shows the run: executing it, in `BlowGraphAlgorithms.TopologicalSort` order or any
-other, is the application's. Demo: `/examples/workflow-runner`, `/examples/state-machine`.
+ellipsis, a pause bar while waiting, a square when cancelled - so it reads without colour, including in Windows high
+contrast. A screen reader hears the status and its message as part of the node's description ("Failed: The service
+timed out."); announce milestones yourself with `Announce`. The canvas only shows a run; `BlowRunner` (next section)
+executes one and keeps a `BlowRunStates` to hand to `RunStates`, or the application runs it its own way. Demo:
+`/examples/workflow-runner`, `/examples/state-machine`.
 
 ### Showing problems on the graph
 
@@ -1784,6 +1914,109 @@ high contrast the shapes stay and the colours become the system's. `Info` issues
 screen reader hears the problems, most serious first, as part of the element's description (see
 [what a screen reader hears](#what-a-screen-reader-hears)). Pair it with `FocusNodeAsync` to take the user to a
 problem. Demo: `/examples/typed-ports`.
+
+## Running a graph
+
+`BlowRunner` executes a graph with no UI: every node through the handler for its type, each once everything before
+it has settled, values passed along the edges. It runs the same on a server, in a background worker, in a test or
+behind a canvas - the canvas only shows the run. It is primitives to build a workflow product on, not a scheduler or
+a hosting platform: triggers, persistence and queues are the application's.
+
+### The runner
+
+```csharp
+var runner = new BlowRunner(new BlowRunnerOptions { MaxConcurrency = 4 })
+    .Handle("fetch", async ctx => BlowNodeResult.Done(await http.GetStringAsync(Url(ctx.Node), ctx.CancellationToken)),
+        new BlowNodeRunOptions { Timeout = TimeSpan.FromSeconds(10), Retry = new BlowRetryPolicy { MaxAttempts = 3 } })
+    .Handle("parse", ctx => Parse(ctx.GetInput<string>()))       // a value returned is passed along every edge
+    .Handle("if", ctx => BlowNodeResult.Branch(ctx.GetInput<int>() > 100 ? "big" : "small", ctx.Input));
+
+BlowRunResult result = await runner.RunAsync(_nodes, _edges, new BlowRunRequest { Input = trigger }, token);
+if (result.Succeeded) Use(result.ValueOf<Report>("summary"));
+```
+
+A handler gets a `BlowNodeRunContext` - the `Node`, its `Inputs` (by edge, and `GetInput<T>(handleId)`,
+`GetInputs<T>`), the run's `RunInput`, `Variables` shared by the run's nodes, `Services`, the `Attempt`, an
+`IdempotencyKey` that stays the same across retries and resumes, and a `CancellationToken` - and returns a
+`BlowNodeResult`:
+
+| Result | Edges from the node carry |
+| --- | --- |
+| `Done(value)` (or any value from a handler that finishes at once) | `value`, along every edge. |
+| `Branch(handleId, value)` | `value`, along the edges from that source handle only. |
+| `Outputs(dictionary)` | One value per source handle named in it. |
+| `Stop()` | Nothing. |
+
+An edge that carries nothing leaves its target waiting for nothing: a node no value reaches is **skipped**, and so is
+everything only it reaches - which is how a branch drops the path not taken. A node's `Join` says how its inputs
+combine: `Any` (the default) runs it when at least one incoming edge carried a value, the join after a branch;
+`All` runs it only when every one did, the join after a parallel split. Independent nodes run at once, up to
+`MaxConcurrency` - shared with the runs its nodes start, a node waiting for its sub-run giving its slot to the inner nodes. The graph must be acyclic; a run over a cycle is refused before anything starts.
+
+### Failures, retries and timeouts
+
+A handler that throws fails its node, and everything that depends on it is skipped ("An earlier step failed.")
+while independent branches go on; `StopOnFailure` cancels the whole run instead. With
+`BlowNodeRunOptions.ErrorOutput = "error"`, the edges from the node's `error` handle carry a `BlowRunError` to a
+handler of the failure and the run goes on along them.
+
+`Retry = new BlowRetryPolicy { MaxAttempts, Delay, BackoffFactor, MaxDelay, ShouldRetry }` tries again with
+exponential backoff; a `BlowNodeException` with `IsTransient = false` (bad input, a refusal) is not retried. `Timeout`
+cancels an attempt that takes too long and counts it as a failure; `BlowRunnerOptions.RunTimeout` bounds the run,
+which then ends `TimedOut`. `MaxExecutions` bounds the attempts of a run and its sub-runs together, `MaxDepth` how
+deep sub-runs nest. Timeouts and delays go through `BlowRunnerOptions.TimeProvider`, which a test replaces.
+
+Run messages are shown on the canvas and read out, so the runner never puts an exception's own message in them -
+exception messages carry connection strings, paths and payloads. A `BlowNodeException`'s message is shown; any other
+failure says "Failed." unless `DescribeError` decides otherwise. The exception itself is in the node's record for the
+application to log. Events never carry input or output values. The runner's own messages are `BlowRunMessages`,
+to translate.
+
+### Waiting, pausing and resuming
+
+- `await ctx.WaitAsync(approval.Task, "Waiting for a manager.")` shows the node as `Waiting` until something outside
+  the run - a person, a webhook - completes the task.
+- `BlowRunRequest.Control = new BlowRunControl()`: `Pause()` lets the working nodes finish and starts no more until
+  `Resume()`. The cancellation token stops the run: working nodes are `Cancelled`, the rest skipped.
+- `result.ToCheckpoint()` keeps the results of the nodes that succeeded; `BlowRunRequest.Resume = checkpoint` runs
+  again without repeating them, under the same run id (so idempotency keys match). Saving a checkpoint is the
+  application's, since only it knows its values' types.
+- `StartAt = ["node-id"]` with `Resume` runs a node and what depends on it again, the nodes before it keeping their
+  results - "run from here".
+- `ctx.RunSubgraphAsync(nodes, edges, input)` runs a graph of the node's own with the same handlers - a sub-flow, or
+  a loop's body once per item - and hands back its result.
+
+### Watching a run
+
+`BlowRunRequest.OnEvent` receives every `BlowRunEvent` in order - `RunStarted`, `NodeQueued`, `NodeStarted`,
+`NodeProgress` (from `ctx.Report(message, progress)`), `NodeWaiting`, `NodeRetrying`, `NodeSucceeded`, `NodeFailed`,
+`NodeSkipped`, `NodeCancelled`, `NodeRestored`, `EdgeActivated`, `RunFinished` - with timestamps, attempts and
+messages. The run continues on the context it was started on, so in a component the events update state directly:
+
+```razor
+<BlowCanvas Nodes="_nodes" Edges="_edges" RunStates="_states" />
+
+@code {
+    private readonly BlowRunStates _states = new();
+
+    private Task Run() => _runner.RunAsync(_nodes, _edges, new BlowRunRequest
+    {
+        OnEvent = e => { _states.Apply(e); StateHasChanged(); },
+    });
+}
+```
+
+`BlowRunStates` is the run states to show, kept from the events, with the `ActiveEdges` that carried a value (to
+animate them). Afterwards the `BlowRunResult` holds the `Outcome` (`Succeeded`, `Failed`, `Cancelled`, `TimedOut`,
+`Refused` with its `Problems`), each node's `BlowNodeRunRecord` (status, attempts, start, duration, message, error,
+result, inputs), the `Events`, `ToRunStates()`, and `StatesAt(n)` - the states after the first `n` events, to play
+the run back. `runner.Check(nodes, edges)` says what a run would be refused over, and `BlowRunRequest.Validator`
+refuses a run whose graph has a validation error.
+
+Nodes can also get their handlers from their kind: `runner.Use(registry)` runs each node through its
+`BlowNodeDefinition.Run` (see [node kinds and catalogs](#node-kinds-and-catalogs)). Demo: `/examples/workflow-runner`
+(parallel steps, a branch, an `All` join, retries, an approval, pause, stop, run from a node, replay),
+`/examples/node-catalog`.
 
 ## Add-ons
 
@@ -2056,6 +2289,40 @@ counterpart, such as a drag-handle selector or a custom edge type, is reported a
 
 Demo: `/examples/save-restore` (local storage, file download and upload, a migration, React Flow import and export).
 
+### Mermaid, DOT and GraphML
+
+| Format | Out | In |
+| --- | --- | --- |
+| Mermaid flowchart | `BlowMermaidFormat.Export(document, options)`: nodes (a shape per node), groups as subgraphs, links with labels, dashed for animated edges. | `BlowMermaidFormat.Import(text)`: every bracket shape, quoted and plain text, `&` lists and chains, every arrow kind with a piped label or `-- label -->`, subgraphs as groups. Laid out, as Mermaid has no positions. |
+| Graphviz DOT | `BlowDotFormat.Export(document, options)`: clusters for groups, labels, arrowheads (edges attach to the node, as a box has no ports); positions pinned for `neato -n` with `IncludePositions`. | - |
+| GraphML | `BlowGraphMLFormat.Export(document)`: label, type, position, size and JSON data per node, nested graphs for groups, ports, edge labels and data. | `BlowGraphMLFormat.Import(xml)`: that, plain GraphML from other tools, and yEd's geometry and labels; unknown attributes kept in the element's data; laid out when it has no positions. |
+
+Mermaid is the one to paste into Markdown, a pull request or a chat that renders it; DOT feeds Graphviz; GraphML
+goes to and from yEd, Gephi, Cytoscape and NetworkX. Exports escape every id and label for the format, so nothing in
+a label can break out of it. Imports return a `BlowImportResult`, as JSON import does, with issues located by line or
+element; they are bounded by `BlowDiagramImportOptions.Limits` (the same `BlowImportLimits`), and nothing in the input
+is followed: Mermaid's `click` and `style` are reported and skipped, and GraphML never loads a DTD or an external
+entity. `BlowDiagramImportOptions.Layout` (layered, in the direction the diagram asks for) lays out what came without
+positions, each group's children inside it first; null leaves them at the origin.
+
+### Comparing graphs
+
+`BlowGraphDiff.Compare(before, after)` - two documents, or two sets of lists - matches nodes and edges by id and lists
+what was added, removed and changed, naming the properties that changed:
+
+```csharp
+var diff = BlowGraphDiff.Compare(saved, _flow.ToDocument(), new BlowGraphDiffOptions { PositionTolerance = 0.5 });
+foreach (var change in diff.ChangedNodes)
+    Console.WriteLine($"{change.After.Label}: {string.Join(", ", change.Properties)}");   // "Review: Position, Label"
+
+diff.Invert().ApplyTo(_nodes, _edges);   // back to the saved version
+```
+
+Selection is not a change unless `IncludeSelection` says so, and JSON data read from documents is compared by
+content. `Ignore` leaves properties out ("Position" to compare structure only), `DataEquals` compares your own data.
+A diff is also a patch: `ApplyTo` changes only the elements it names, so two diffs touching different elements of a
+graph both apply. Demo: `/examples/diagram-formats`.
+
 ### Graph changes and transactions
 
 `OnGraphChanged` is raised once for every completed edit, whatever made it, with a `BlowGraphChange`:
@@ -2322,7 +2589,7 @@ ring, one that would not is dimmed. Reduced motion is covered under [animated tr
 | Element | Classes |
 | --- | --- |
 | Canvas | `bit-blow`, plus `bit-blow-dark` or `bit-blow-system`, plus `Class` |
-| Node | `bit-blow-node`, `bit-blow-node-{Type}`, and `selected`, `dragging`, `resizing`, `undraggable` |
+| Node | `bit-blow-node`, `bit-blow-node-{Type}`, and `selected`, `dragging`, `resizing`, `undraggable`, `custom-drag-handle` |
 | Built-in node label | `bit-blow-node-label` |
 | Handle | `bit-blow-handle`, `bit-blow-handle-{top,right,bottom,left}`, `source` or `target`, `connectable`, and while connecting `bit-blow-handle-valid`, `-invalid` or `-connectingfrom` |
 | Edge | `bit-blow-edge` (the group), `selected`, `animated`; `bit-blow-edge-path`, `bit-blow-edge-interaction` |
@@ -2343,6 +2610,12 @@ and invalid colours still win while a connection is dragged:
 ### The keyboard map
 
 The canvas is a focusable region with `role="application"`; keys work while it, or a node or edge in it, has focus.
+A canvas that has nothing for the keyboard to do - `ElementsSelectable`, `NodesDraggable`, `NodesConnectable`,
+`ClipboardShortcutsEnabled` and `HistoryEnabled` all off, as for a diagram shown as a picture, and no selection the
+app made in code for the delete keys to remove - is no Tab stop and has `role="group"` instead, so the arrow keys keep
+scrolling the page. Its description (`AriaLabels.PaneInstructions`) is left out too when it is the default Tab hint
+and neither nodes nor edges take focus. A `tabindex`, `role` or `aria-label` given to the canvas as an attribute
+replaces its own.
 
 | Key | Action |
 | --- | --- |
@@ -2690,7 +2963,161 @@ event handled in C#.
 ### Blazor WebAssembly
 
 The recommended model for editing. The canvas runs in the browser, in the same process as the UI, so every pointer
-move is handled without a network hop and dragging feels native. No configuration is needed.
+move is handled without a network hop and dragging feels native. No configuration is needed. Outside AOT builds the
+library can also be [lazy loaded](#lazy-loading-on-webassembly): downloaded only when a page with a canvas first
+opens.
+
+### Lazy loading on WebAssembly
+
+A WebAssembly app can download Blow only when someone first opens a page with a canvas. Nothing has to be taken out
+of `Program.cs`, because nothing of Blow's is registered there: the canvas takes only the framework's `IJSRuntime`
+from the app's container, and imports its script module itself the first time it renders. Mark the assembly as lazy
+loaded in the project that runs in the browser, and set a runtime switch next to the mark so the router knows the
+assembly is there to load:
+
+```xml
+<!-- AOT builds are left out: see below. -->
+<ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' ">
+  <BlazorWebAssemblyLazyLoad Include="Bit.Blow.wasm" />
+  <RuntimeHostConfigurationOption Include="MyApp.LazyLoadsBlow" Value="true" Trim="true" />
+</ItemGroup>
+```
+
+Then load it before the first page that uses Blow renders, from the router's `OnNavigateAsync`:
+
+```razor
+@* App.razor - in a Blazor Web App, the client project's Routes.razor: the router waits for OnNavigateAsync
+   before it renders the page. typeof(Program) is the project the router's file is in, in either kind of app. *@
+@using Microsoft.AspNetCore.Components.WebAssembly.Services
+@inject LazyAssemblyLoader LazyAssemblyLoader
+
+<Router AppAssembly="typeof(Program).Assembly" OnNavigateAsync="OnNavigateAsync">
+    ...
+</Router>
+
+@code {
+    // Set only where Bit.Blow.wasm is marked: loading an assembly that is not marked throws.
+    private static readonly bool LazyLoadsBlow = AppContext.TryGetSwitch("MyApp.LazyLoadsBlow", out var on) && on;
+
+    private async Task OnNavigateAsync(NavigationContext context)
+    {
+        // The pages with a canvas: fetch Blow before they render. A second call loads nothing again.
+        if (LazyLoadsBlow && IsEditorPage(context.Path))
+            await LazyAssemblyLoader.LoadAssembliesAsync(["Bit.Blow.wasm"]);
+    }
+
+    // /workflow, /workflows and the routes beneath them, such as /Workflows/42 (routes match regardless of case),
+    // but not /workflows-archive. Add every other route that renders Blow. The path keeps any query and fragment.
+    private static bool IsEditorPage(string path)
+    {
+        var page = path.Split('?', '#')[0].Split('/')[0];
+        return page.Equals("workflow", StringComparison.OrdinalIgnoreCase)
+            || page.Equals("workflows", StringComparison.OrdinalIgnoreCase);
+    }
+}
+```
+
+`Program.cs` stays as it is. The stylesheet is a plain `<link>` in the host page, served whether the assembly has
+loaded or not, so a canvas is laid out correctly from its first render. Everything else works from the lazily loaded
+assembly, trimmed or not: measuring, fitting the view, dragging and the events the canvas raises. The rest of the app
+has to keep to these rules:
+
+- Only what renders after the assembly has loaded may use Blow's types - the pages it is loaded for and a layout only
+  they use, not `App.razor`, `Routes.razor`, a layout every page shares or `Program.cs`. A page in the app's own
+  assembly can hold a `<BlowCanvas>`, its `List<BlowNode>` and `List<BlowEdge>` fields and fields of Blow's structs,
+  such as a `BlowViewport` or a `BlowHistoryState`, since the router loads Blow before it creates the page, and
+  `@using Bit.Blow` in `_Imports.razor` names no type at run time. The method that calls `LoadAssembliesAsync` cannot
+  use Blow's types either: WebAssembly resolves what a method refers to when the method first runs, which is before
+  the load, and does not retry what it failed to resolve.
+- No public type in an assembly the router reads in the browser - the app's own assembly first of all, the client
+  project's in a Blazor Web App - may derive from or implement one of Blow's, close a generic type over one of them
+  or constrain a type parameter to one: no public `IBlowEdgeRouter`, `IBlowLayout`, `BlowLayoutOptions` or
+  `IBlowValidationRule` of your own, no public class that derives from `BlowNode` or `BlowEdge`, no component that
+  `@inherits` one of Blow's (a `.razor` component is public), no public class that derives from `List<BlowNode>` or
+  implements `IComparer<BlowNode>`, and no component with `@typeparam TNode where TNode : BlowNode`. The router reads
+  the public types of those assemblies once, when it first builds its route table, which is after the first
+  navigation's `OnNavigateAsync`; on WebAssembly a type whose base type, interface or constraint needs an assembly
+  that is not loaded yet throws a `ReflectionTypeLoadException` there. So such a type goes unnoticed when the app is
+  opened at a page Blow is loaded for, and fails the app on its first page when it is opened anywhere else: try the
+  app from a page without a canvas. Only a type's declaration counts: its fields and properties can be of Blow's
+  types, structs included, and its methods can take and return them. The router reads only public types, so an
+  `internal` class - the default for a class with no modifier, like the `CurvedRouter` under
+  [routing round nodes](#routing-round-nodes) - or a `private` one nested in a page is fine: it loads the first time
+  it is used, which is after Blow. A type that has to be public belongs in a library of your own, referenced from the
+  client project and lazy loaded together with Bit.Blow: mark it in the same `ItemGroup`
+  (`<BlazorWebAssemblyLazyLoad Include="MyApp.Flows.wasm" />`) and load both
+  (`LoadAssembliesAsync(["Bit.Blow.wasm", "MyApp.Flows.wasm"])`).
+- Nothing has to be set up after the load either. Blow keeps no global registry: serializer options, aria labels,
+  layouts, routers and validators are objects the page that uses them creates and hands to the canvas or calls.
+- In a Blazor Web App only the browser lazy loads, so give `Routes` a render mode in `App.razor` that brings the
+  router - and its `OnNavigateAsync` - to the browser, as the demo's `<Routes @rendermode="InteractiveWebAssembly" />`
+  does. Under `InteractiveWebAssembly` it runs there once the app has started. Under `InteractiveAuto` it runs over a
+  server circuit on the first visit, while the WebAssembly runtime downloads, and in the browser on later visits: a
+  first visit edits on the server, and the browser downloads Blow on a later one.
+- With per-page render modes the router renders statically on the server and never runs `OnNavigateAsync` in the
+  browser, so a page that renders a canvas fails there as it becomes interactive, with `Could not load file or
+  assembly 'Bit.Blow'` - or `Could not load type of field`, naming one of the page's fields. Such a page loads Blow
+  itself. It names none of Blow's types, loads the assembly in `OnInitializedAsync`, and only then renders a
+  component of yours that holds the canvas:
+
+  ```razor
+  @* Pages/Workflows.razor, in the client project. WorkflowEditor is a component of yours without a route, in the
+     same project, that holds the canvas: the page creates it only once Blow has loaded. *@
+  @page "/workflows"
+  @rendermode InteractiveWebAssembly
+  @using Microsoft.AspNetCore.Components.WebAssembly.Services
+  @inject LazyAssemblyLoader LazyAssemblyLoader
+
+  @if (_loaded)
+  {
+      <WorkflowEditor />
+  }
+
+  @code {
+      // The switch set next to the mark: unset on the server and in an AOT build, where the editor renders at once.
+      private static readonly bool LazyLoadsBlow = AppContext.TryGetSwitch("MyApp.LazyLoadsBlow", out var on) && on;
+
+      private bool _loaded;
+
+      protected override async Task OnInitializedAsync()
+      {
+          if (LazyLoadsBlow)
+              await LazyAssemblyLoader.LoadAssembliesAsync(["Bit.Blow.wasm"]);
+
+          _loaded = true;
+      }
+  }
+  ```
+
+  While the assembly downloads, the editor the server prerendered gives way to nothing; render a placeholder in an
+  `else` branch if that matters.
+- Every host other than standalone WebAssembly registers `LazyAssemblyLoader` itself if a component it renders
+  injects it - the server project of a Blazor Web App, where `Routes.razor` runs while it is prerendered and over the
+  circuit under `InteractiveAuto`, and a Hybrid (MAUI, WPF, Windows Forms) host that shares the router's file:
+  `builder.Services.AddScoped<LazyAssemblyLoader>()`. A component's services are resolved when it is created, whether
+  or not the switch lets it load anything, and only a WebAssembly host registers this one by itself. There is still
+  nothing of Blow's to register: those hosts load Blow with the rest of the app. Outside the browser
+  `LazyAssemblyLoader` downloads nothing: it loads each assembly the call names from the ones the app already
+  references, and throws if one is not among them. Code only the server runs - an endpoint that validates or saves
+  flows with `BlowGraphValidator` or `BlowSerializer` - uses Blow as usual.
+- The condition leaves AOT builds out. AOT compiles every assembly into `dotnet.native.wasm`, so there is nothing left
+  to download later, and lazy loading an AOT-compiled assembly can fail at startup. The switch is set only where the
+  mark is, so an AOT build skips `LoadAssembliesAsync` as well - loading an assembly that is not marked throws.
+- `Could not load file or assembly 'Bit.Blow'` (or `Could not load type of field`) when a page opens means something
+  used Blow's types before the assembly loaded: load it in `OnNavigateAsync` for every route that renders a canvas -
+  from the page itself, for a page with its own render mode - and keep Blow's types out of `Program.cs`, `App.razor`,
+  the layouts every page shares and the method that loads it. If it comes in a `ReflectionTypeLoadException` from the
+  router on the first page - and only when the app is opened away from a canvas - a public type in an assembly the
+  router reads derives from, implements or is constrained to one of Blow's: make it internal, or move it into the
+  library lazy loaded with Bit.Blow. `... must be marked with 'BlazorWebAssemblyLazyLoad' item group` names an
+  assembly the call loads that the project file does not mark.
+
+The [lazy loading sample](Samples/Lazy) does all of this in a Blazor Web App - its project file leaves the mark and the
+switch out of AOT builds, and its server registers `LazyAssemblyLoader` and nothing of Blow's - and the
+[end-to-end suite](Tests/Bit.Blow.Tests.E2E) runs its published copy in a browser, trimmed and AOT-compiled: the home
+page never downloads `Bit.Blow.wasm`, and the workflow page - opened from the home page or by a deep link the server
+prerenders - downloads it once, measures and fits its nodes, and follows the mouse as it drags a node and connects two
+handles.
 
 ### Blazor Server
 
@@ -2713,10 +3140,15 @@ Put the pages that host a canvas in the `.Client` project and give them an inter
 rendered page shows the canvas's markup but never becomes interactive, so a canvas needs an interactive render mode.
 The demo itself is a Web App with `<Routes @rendermode="InteractiveWebAssembly" />`.
 
+A page with its own render mode cannot use Blow from a [lazily loaded](#lazy-loading-on-webassembly) assembly as it
+is: the router that loads it runs statically on the server, so the page fails once it is interactive. Give `Routes`
+the render mode instead, or have each such page load the assembly itself, as that section shows.
+
 ### Blazor Hybrid
 
 MAUI, WPF and Windows Forms hosts run the canvas in-process and render it in the embedded WebView. Everything works,
-through the standard `IJSRuntime`, with no network in between. Link the stylesheet from `wwwroot/index.html`.
+through the standard `IJSRuntime`, with no network in between. Link the stylesheet from `wwwroot/index.html`, as the
+[MAUI sample](Samples/Maui/wwwroot/index.html) does.
 
 ### Prerendering
 
@@ -2844,6 +3276,7 @@ These are the changes an existing application can notice.
 | A mouse click on a node raises `OnNodeClick`. In Chromium it used to raise `OnPaneClick`, because the press captures the pointer on the pane and the browser fires the click there. | Drop any workaround that treated those pane clicks as node clicks. |
 | Letting go of a drag changes `BlowCascadingNames.GeometryVersion`, not `GraphVersion`, so an add-on that shows which nodes are being dragged takes the geometry version. | Take `GeometryVersion` in such an add-on. |
 | `UpdateNodeInternals(ids)` re-reads the named nodes only; `UpdateNodeInternals()` and `Refresh(remeasure: true)` re-read all of them. | Nothing; name the nodes whose handles moved, or none. |
+| `BlowRunStatus.Waiting` and `BlowRunStatus.Cancelled` are new last members, drawn with their own badges (`bit-blow-run-waiting`, `bit-blow-run-cancelled`). | A `switch` over the enum without a default case gains two values to handle. |
 
 ## Coming from React Flow
 

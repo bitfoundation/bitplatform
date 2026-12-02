@@ -39,7 +39,7 @@ public static class SiteInfo
         "branching and multi-page tours, with every decision made in C#. Every tour on this site is the " +
         "library's own, running on it.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["spotlight", "branching", "route", "theme", "events"];
@@ -91,7 +91,7 @@ public static class DocsCatalog
         [
             new("/getting-started", "Getting started",
                 "Install the package, register the services, link the stylesheet, host one BonboardingRoot, point a first tour at an element and let people replay it.",
-                "install setup nuget package AddBitBonboardingServices quick start program.cs stylesheet BonboardingRoot render mode prerendering anchor selector ElementReference target replay StartAsync by id",
+                "install setup nuget package AddBitBonboardingServices quick start program.cs stylesheet BonboardingRoot render mode prerendering anchor selector ElementReference target replay StartAsync by id lazy load lazyassemblyloader blazorwebassemblylazyload Bit.Bonboarding.LazyLoad RuntimeHostConfigurationOption switch GetBonboardingService aot",
                 typeof(GettingStarted)),
         ]),
         new("Guides",

@@ -1,7 +1,7 @@
 ﻿namespace Bit.BlazorUI.Tests.E2E.Lists;
 
 /// <summary>
-/// BitBasicList in a real browser: Items with a RowTemplate and the default template, EmptyContent (items, provider and
+/// BitBasicList in a real browser: Items with a RowTemplate and the default template, EmptyTemplate (items, provider and
 /// virtualized), the header and footer inside the scrolling region, Loading / LoadingLabel / LoadingTemplate and
 /// OnLoadingChange around a held ItemsProvider, Virtualize with ItemSize and OverscanCount scrolled with the real mouse
 /// wheel, a virtualized ItemsProvider with its placeholders, its requests and ItemsProviderDelay, LoadMore with
@@ -14,6 +14,7 @@
 /// unmounting a list with a live AutoLoad observer.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitBasicListE2ETests : E2ETestBase
 {
     private const double Tolerance = 1;
@@ -49,7 +50,7 @@ public class BitBasicListE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task EmptyContent_ReplacesTheRowsInEveryMode()
+    public async Task EmptyTemplate_ReplacesTheRowsInEveryMode()
     {
         await OpenAsync("/e2e/basic-list");
 
@@ -217,10 +218,16 @@ public class BitBasicListE2ETests : E2ETestBase
         await Expect(Page.Locator("#provider-last")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^0:\\d+$"));
         await Expect(list.Locator(".bsl-placeholder")).ToHaveCountAsync(0);
 
-        // Scrolled far away: the placeholders hold the room until the provider answers for that region.
+        // Scrolled far away: the placeholders hold the room until the provider answers for that region. The page holds
+        // the provider back until they have been seen: on its own it answers within a few hundred milliseconds, which a
+        // loaded runner can let go by between two looks.
         var callsBefore = int.Parse(await Page.Locator("#provider-calls").InnerTextAsync());
+        await Page.ClickAsync("#btn-hold-provider");
+        await Expect(Page.Locator("#provider-held")).ToHaveTextAsync("held");
         await list.EvaluateAsync("el => el.scrollTop = 20000");
         await Expect(list.Locator(".bsl-placeholder").First).ToBeVisibleAsync();
+        await Page.ClickAsync("#btn-release-provider");
+        await Expect(Page.Locator("#provider-held")).ToHaveTextAsync("answering");
         await Expect(list.Locator("[data-id='500']")).ToHaveTextAsync("Product 500");
         await Expect(list.Locator(".bsl-placeholder")).ToHaveCountAsync(0);
         var start = int.Parse((await Page.Locator("#provider-last").InnerTextAsync()).Split(':')[0]);
@@ -683,26 +690,14 @@ public class BitBasicListE2ETests : E2ETestBase
         }", new[] { row, list });
     }
 
+    // Scrolls the list with the real wheel, the mouse over it (see WheelInPagesAsync).
     private async Task ScrollAsync(string selector, int deltaY)
     {
         var list = Page.Locator(selector);
         await list.ScrollIntoViewIfNeededAsync();
         var rect = await list.BoundingBoxAsync();
-        var before = await list.EvaluateAsync<double>("el => el.scrollTop");
         await Page.Mouse.MoveAsync(rect!.X + rect.Width / 2, rect.Y + Math.Min(rect.Height / 2, 100));
-        await Page.Mouse.WheelAsync(0, deltaY);
-        await Page.EvaluateAsync(@"([selector, before]) => new Promise(resolve => {
-            const el = document.querySelector(selector);
-            let last = el.scrollTop, stable = 0, frames = 0;
-            const tick = () => {
-                frames++;
-                const now = el.scrollTop;
-                if (now === last) stable++; else { stable = 0; last = now; }
-                if ((now !== before && stable >= 5) || frames > 120) return resolve(now);
-                requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-        })", new object[] { selector, before });
+        await WheelInPagesAsync(selector, deltaY);
     }
 
     private Task<string> ResolveAsync(string property, string value)

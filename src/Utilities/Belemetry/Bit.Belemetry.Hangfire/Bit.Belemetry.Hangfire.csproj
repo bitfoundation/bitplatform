@@ -2,12 +2,14 @@
 
     <Import Project="../../../Bit.Build.props" />
 
-    <!-- Hangfire spans for Bit.Belemetry: a job filter that carries the trace context of the enqueue into the job's
+    <!-- Hangfire spans and metrics for Bit.Belemetry: a job filter that carries the trace context of the enqueue into the job's
          parameters and starts an Activity around each execution, on the Bit.Belemetry.Hangfire source the core
-         collects by default. A separate package because Hangfire is a server-only dependency. -->
+         collects by default, and measures executions and the job storage on the Bit.Belemetry.Hangfire meter. A separate
+         package because Hangfire is a server-only dependency. -->
 
     <PropertyGroup>
-        <TargetFrameworks>net10.0;net9.0;net8.0</TargetFrameworks>
+        <RootNamespace>Bit.Belemetry</RootNamespace>
+        <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <IsTrimmable>true</IsTrimmable>
     </PropertyGroup>

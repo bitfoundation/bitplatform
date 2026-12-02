@@ -255,7 +255,11 @@
 
         }
 
-        public static browse(inputElement: HTMLInputElement) {
+        // A reset asked for goes in the same call as the click, so nothing stands between the user's click and the dialog
+        // opening: a browser opens a file dialog only while that click still counts as the user's (Firefox).
+        public static browse(inputElement: HTMLInputElement, resetId?: string | null) {
+            if (resetId) FileInput.reset(resetId, inputElement);
+
             inputElement.click();
         }
 

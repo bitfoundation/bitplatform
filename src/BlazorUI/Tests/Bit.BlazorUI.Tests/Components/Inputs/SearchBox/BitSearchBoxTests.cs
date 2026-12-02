@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
 
@@ -384,6 +385,33 @@ public class BitSearchBoxTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void BitSearchBoxTrimShouldShowTheTrimmedValueOnceTheChangeCommitsIt(bool immediate)
+    {
+        string? value = null;
+
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Trim, true);
+            parameters.Add(p => p.Immediate, immediate);
+            parameters.Bind(p => p.Value, value, v => value = v);
+        });
+
+        var input = component.Find(".bit-srb-inp");
+
+        input.Input("  bit  ");
+
+        // While typing, the input keeps the text typed, whitespace included.
+        Assert.AreEqual("  bit  ", component.Find(".bit-srb-inp").GetAttribute("value"));
+
+        component.Find(".bit-srb-inp").Change("  bit  ");
+
+        Assert.AreEqual("bit", value);
+        Assert.AreEqual("bit", component.Find(".bit-srb-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
     public void BitSearchBoxWithoutTrimShouldKeepTheWhiteSpaces()
     {
         string? value = null;
@@ -579,6 +607,66 @@ public class BitSearchBoxTests : BunitTestContext
 
         Assert.AreEqual(0, component.FindAll(".bit-srb-cbt").Count);
         Assert.IsFalse(component.Find(".bit-srb").ClassList.Contains("bit-srb-hvl"));
+    }
+
+    [TestMethod]
+    public void BitSearchBoxRendersTheTypedTextWhileAThrottleHoldsItBack()
+    {
+        // The first keystroke a throttle lets through commits at once, and the render of that commit reaches the element
+        // a round trip behind the typing on a server circuit: carrying the older value, it would write the text of that
+        // keystroke back over the keys typed since, and the next key would go onto the shorter text.
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.ThrottleTime, 10_000);
+        });
+
+        component.Find(".bit-srb-inp").Input("a");
+        component.WaitForAssertion(() => Assert.AreEqual("a", component.Instance.Value));
+
+        component.Find(".bit-srb-inp").Input("ab");
+        component.Find(".bit-srb-inp").Input("abc");
+        component.Render();
+
+        Assert.AreEqual("a", component.Instance.Value);
+        Assert.AreEqual("abc", component.Find(".bit-srb-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void BitSearchBoxRendersTheTypedTextUntilTheValueHoldsIt()
+    {
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Value, "a");
+            parameters.Add(p => p.ValueChanged, (string? _) => { });
+        });
+
+        component.Find(".bit-srb-inp").Input("abc");
+        component.Render();
+
+        Assert.AreEqual("a", component.Instance.Value);
+        Assert.AreEqual("abc", component.Find(".bit-srb-inp").GetAttribute("value"));
+
+        component.Find(".bit-srb-inp").Change("abc");
+
+        Assert.AreEqual("abc", component.Instance.Value);
+        Assert.AreEqual("abc", component.Find(".bit-srb-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void BitSearchBoxShowsAValueThePageSetsOverTheTypedText()
+    {
+        // The page emptying the field after a search, say: what it set is what the field shows, whatever was typed.
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Value, "a");
+            parameters.Add(p => p.ValueChanged, (string? _) => { });
+        });
+
+        component.Find(".bit-srb-inp").Input("abc");
+        component.Render(parameters => parameters.Add(p => p.Value, "zzz"));
+
+        Assert.AreEqual("zzz", component.Find(".bit-srb-inp").GetAttribute("value"));
     }
 
     [TestMethod]
@@ -1760,6 +1848,32 @@ public class BitSearchBoxTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitSearchBoxShouldSayAFruitlessSearchFoundNothingInItsDefaultWords()
+    {
+        // No NoResultsText of its own: the callout still opens on a search that matched nothing, and says so.
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.MinSuggestTriggerChars, 1);
+            parameters.Add(p => p.SuggestItems, Fruits);
+        });
+
+        component.Find(".bit-srb-inp").Input("zzz");
+
+        Assert.AreEqual("No results found", component.Find(".bit-srb-nor").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void BitSearchBoxWithoutSuggestionsShouldNeverSayItFoundNothing()
+    {
+        var component = RenderComponent<BitSearchBox>(parameters => parameters.Add(p => p.Immediate, true));
+
+        component.Find(".bit-srb-inp").Input("zzz");
+
+        Assert.AreEqual(0, component.FindAll(".bit-srb-nor").Count);
+    }
+
+    [TestMethod]
     public void BitSearchBoxNoResultsTextShouldRenderOnlyAfterAFruitlessSearch()
     {
         var component = RenderComponent<BitSearchBox>(parameters =>
@@ -1770,15 +1884,15 @@ public class BitSearchBoxTests : BunitTestContext
             parameters.Add(p => p.SuggestItems, Fruits);
         });
 
-        Assert.AreEqual(0, component.FindAll(".bit-srb-nrs").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-srb-nor").Count);
 
         var input = component.Find(".bit-srb-inp");
 
         input.Input("apple");
-        Assert.AreEqual(0, component.FindAll(".bit-srb-nrs").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-srb-nor").Count);
 
         input.Input("zzz");
-        Assert.AreEqual("Nothing here", component.Find(".bit-srb-nrs").TextContent.Trim());
+        Assert.AreEqual("Nothing here", component.Find(".bit-srb-nor").TextContent.Trim());
         Assert.AreEqual(0, component.FindAll(".bit-srb-itm").Count);
     }
 
@@ -1960,7 +2074,7 @@ public class BitSearchBoxTests : BunitTestContext
         // A faulted ValueTask is a search that could not run, so the message for a search that ran and
         // found nothing must not stand in for it - the live region says what actually happened.
         Assert.AreEqual(0, component.FindAll(".bit-srb-itm").Count);
-        Assert.AreEqual(0, component.FindAll(".bit-srb-nrs").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-srb-nor").Count);
     }
 
     [TestMethod]
@@ -2008,8 +2122,8 @@ public class BitSearchBoxTests : BunitTestContext
 
         component.Find(".bit-srb-inp").Input("zzz");
 
-        Assert.IsNotNull(component.Find(".bit-srb-nrs #nrs-tpl"));
-        Assert.AreEqual("true", component.Find(".bit-srb-nrs").GetAttribute("aria-hidden"));
+        Assert.IsNotNull(component.Find(".bit-srb-nor #nrs-tpl"));
+        Assert.AreEqual("true", component.Find(".bit-srb-nor").GetAttribute("aria-hidden"));
     }
 
     [TestMethod]
@@ -2220,7 +2334,7 @@ public class BitSearchBoxTests : BunitTestContext
 
         // A search that could not run must not be told as a search that found nothing.
         Assert.AreEqual("Suggestions are unavailable.", component.Find(".bit-srb-fld").TextContent.Trim());
-        Assert.AreEqual(0, component.FindAll(".bit-srb-nrs").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-srb-nor").Count);
         Assert.AreEqual(0, component.FindAll(".bit-srb-itm").Count);
 
         // The exception is the one failure an app would otherwise never get to see.
@@ -2246,7 +2360,7 @@ public class BitSearchBoxTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitSearchBoxRecoveringSuggestItemsProviderShouldClearTheFailure()
+    public async Task BitSearchBoxRecoveringSuggestItemsProviderShouldClearTheFailure()
     {
         var shouldFail = true;
 
@@ -2267,7 +2381,11 @@ public class BitSearchBoxTests : BunitTestContext
         component.WaitForState(() => component.FindAll(".bit-srb-fld").Count == 1);
 
         shouldFail = false;
-        component.Find(".bit-srb-inp").Input("apples");
+
+        // The failed search is still finishing its renders (the callout it opens re-renders the input) when the
+        // failure first shows, so the input is found and typed into on the renderer's dispatcher: found out here,
+        // its handler could be replaced by the next render before the event reaches it.
+        await component.InvokeAsync(() => component.Find(".bit-srb-inp").Input("apples"));
 
         // The next search starts from a clean slate, so a provider that recovers is not left reported as broken.
         component.WaitForState(() => component.FindAll(".bit-srb-itm").Count == 1);
@@ -2464,22 +2582,32 @@ public class BitSearchBoxTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, "Apple");
         });
 
+        // The select-all is registered with the input once and made by the browser at the focus event itself (an
+        // empty field has nothing to select, which it checks there): a select() sent from .NET in answer to the focus
+        // would land a round trip late, on the keys the user typed by then.
+        var registrations = Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"];
+        Assert.AreEqual(1, registrations.Count);
+        Assert.AreEqual(true, registrations[0].Arguments[1]);
+
         component.Find(".bit-srb-inp").FocusIn();
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
+        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"].Count);
     }
 
     [TestMethod]
-    public void BitSearchBoxSelectTextOnFocusShouldDoNothingForAnEmptyField()
+    public void BitSearchBoxSelectTextOnFocusShouldBeTurnedOffInPlace()
     {
         var component = RenderComponent<BitSearchBox>(parameters =>
         {
             parameters.Add(p => p.SelectTextOnFocus, true);
         });
 
-        component.Find(".bit-srb-inp").FocusIn();
+        component.Render(parameters => parameters.Add(p => p.SelectTextOnFocus, false));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
+        var registrations = Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"];
+        Assert.AreEqual(2, registrations.Count);
+        Assert.AreEqual(false, registrations[1].Arguments[1]);
     }
 
     [TestMethod]
@@ -2493,6 +2621,7 @@ public class BitSearchBoxTests : BunitTestContext
         component.Find(".bit-srb-inp").FocusIn();
 
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"].Count);
     }
 
     #endregion
@@ -3029,7 +3158,7 @@ public class BitSearchBoxTests : BunitTestContext
 
         FocusAndType(component, "zzz");
 
-        Assert.AreEqual("No suggestion found.", GetAnnouncement(component));
+        Assert.AreEqual("No results found", GetAnnouncement(component));
     }
 
     [TestMethod]
@@ -3085,7 +3214,7 @@ public class BitSearchBoxTests : BunitTestContext
         var second = component.Find(".bit-srb-lvr").TextContent;
 
         // the wording is identical, so the raw text has to differ for a screen reader to read it twice.
-        Assert.AreEqual("No suggestion found.", GetAnnouncement(component));
+        Assert.AreEqual("No results found", GetAnnouncement(component));
         Assert.AreNotEqual(first, second);
     }
 
@@ -3155,10 +3284,10 @@ public class BitSearchBoxTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitSearchBoxShouldAnnounceAFruitlessSearchEvenThoughTheCalloutNeverOpens()
+    public void BitSearchBoxShouldShowAndAnnounceAFruitlessSearchWithoutANoResultsTextOfItsOwn()
     {
-        // without a NoResultsText there is nothing to show, so the callout stays closed and the live
-        // region is the only thing that tells a screen reader user that the search returned nothing.
+        // Without a NoResultsText the callout still opens on a search that matched nothing, in the default words,
+        // and the live region says the same to a screen reader user.
         var component = RenderComponent<BitSearchBox>(parameters =>
         {
             parameters.Add(p => p.Immediate, true);
@@ -3172,8 +3301,9 @@ public class BitSearchBoxTests : BunitTestContext
 
         component.Find(".bit-srb-inp").Input("zzz");
 
-        WaitForClosedCallout(component);
-        Assert.AreEqual("No suggestion found.", GetAnnouncement(component));
+        Assert.AreEqual("true", component.Find(".bit-srb-inp").GetAttribute("aria-expanded"));
+        Assert.AreEqual("No results found", component.Find(".bit-srb-nor").TextContent.Trim());
+        Assert.AreEqual("No results found", GetAnnouncement(component));
     }
 
     [TestMethod]
@@ -3571,8 +3701,45 @@ public class BitSearchBoxTests : BunitTestContext
         Assert.IsNotNull(component.Find("#custom-error"));
         Assert.IsTrue(component.Find(".bit-srb").ClassList.Contains("bit-inv"));
 
-        // Only the plain text is announced, since a template is free to render anything at all.
-        Assert.AreEqual(string.Empty, component.Find(".bit-srb-elv").TextContent);
+        // A template is free to render anything at all, so the region says the value was rejected rather than
+        // staying silent and leaving the field sounding accepted.
+        Assert.AreEqual("Invalid input", component.Find(".bit-srb-elv").TextContent);
+    }
+
+    [TestMethod]
+    public void BitSearchBoxErrorMessageAriaLabelShouldSpeakForTheTemplate()
+    {
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.ErrorMessageAriaLabel, "عبارت جستجو کوتاه است");
+            parameters.Add(p => p.ErrorMessage, "the plain text");
+            parameters.Add(p => p.ErrorMessageTemplate, "<i class='warning-icon'></i>");
+        });
+
+        var label = component.Find($"#{component.Find(".bit-srb-inp").GetAttribute("aria-describedby")}");
+
+        Assert.AreEqual("عبارت جستجو کوتاه است", component.Find(".bit-srb-elv").TextContent);
+        Assert.AreEqual("عبارت جستجو کوتاه است", label.TextContent);
+        Assert.IsTrue(label.ClassList.Contains("bit-srb-ard"));
+
+        // Once the template goes, the plain text is on screen, and it is its own accessible text.
+        component.Render(parameters => parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment?)null));
+
+        Assert.AreEqual("the plain text", component.Find(".bit-srb-elv").TextContent);
+        Assert.AreEqual(component.Find(".bit-srb-erm").Id, component.Find(".bit-srb-inp").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod, DataRow(""), DataRow("  ")]
+    public void BitSearchBoxBlankErrorMessageAriaLabelShouldFallBackToTheDefault(string label)
+    {
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.ErrorMessageAriaLabel, label);
+            parameters.Add(p => p.ErrorMessageTemplate, "<i class='warning-icon'></i>");
+        });
+
+        Assert.AreEqual("Invalid input", component.Find(".bit-srb-elv").TextContent);
+        Assert.AreEqual(component.Find(".bit-srb-erm").Id, component.Find(".bit-srb-inp").GetAttribute("aria-describedby"));
     }
 
     [TestMethod]
@@ -4142,6 +4309,109 @@ public class BitSearchBoxTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitSearchBoxWithImmediateShouldNotCommitTheSameTextAgainOnBlur()
+    {
+        var changedValues = new List<string?>();
+        var changes = new List<string?>();
+
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.ValueChanged, v => changedValues.Add(v));
+            parameters.Add(p => p.OnChange, v => changes.Add(v));
+        });
+
+        component.Find(".bit-srb-inp").Input("bit");
+
+        // The change event the browser raises as the field loses focus carries the text the input event committed.
+        component.Find(".bit-srb-inp").Change("bit");
+
+        CollectionAssert.AreEqual(new List<string?> { "bit" }, changedValues);
+        CollectionAssert.AreEqual(new List<string?> { "bit" }, changes);
+    }
+
+    [TestMethod]
+    public void BitSearchBoxWithoutImmediateShouldReportEveryChangeEvent()
+    {
+        var changes = new List<string?>();
+
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.OnChange, v => changes.Add(v));
+        });
+
+        component.Find(".bit-srb-inp").Change("bit");
+
+        // Without Immediate the change event is the only word of an edit there is, so it is reported whatever it carries.
+        component.Find(".bit-srb-inp").Change("bit");
+
+        CollectionAssert.AreEqual(new List<string?> { "bit", "bit" }, changes);
+    }
+
+    [TestMethod]
+    public async Task BitSearchBoxShouldNotPutTheClearedTextBackFromADebouncedInputOnceTheFieldWasLeft()
+    {
+        var values = new List<string?>();
+
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DebounceTime, 60_000);
+            parameters.Add(p => p.ValueChanged, v => values.Add(v));
+        });
+
+        var typing = component.Find(".bit-srb-inp").InputAsync(new ChangeEventArgs { Value = "bit" });
+
+        // The change event raised on blur commits the text the keystroke is still waiting to, and drops the keystroke.
+        component.Find(".bit-srb-inp").Change("bit");
+
+        component.Find(".bit-srb-cbt").Click();
+
+        // Only a dropped keystroke ends before its minute is up, and a kept one would put "bit" back once it is.
+        await typing.WaitAsync(TimeSpan.FromSeconds(10));
+
+        CollectionAssert.AreEqual(new List<string?> { "bit", null }, values);
+        Assert.IsNull(component.Instance.Value);
+    }
+
+    [TestMethod]
+    public async Task BitSearchBoxShouldNotPutTheClearedTextBackFromADebouncedInput()
+    {
+        var values = new List<string?>();
+
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DebounceTime, 60_000);
+            parameters.Add(p => p.ValueChanged, v => values.Add(v));
+        });
+
+        var typing = component.Find(".bit-srb-inp").InputAsync(new ChangeEventArgs { Value = "bit" });
+
+        // The press on the clear button leaves the focus in the field, so no change event comes before the click.
+        component.Find(".bit-srb-cbt").Click();
+
+        await typing.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Nothing was ever committed, so the clearing moved nothing either.
+        Assert.AreEqual(0, values.Count);
+        Assert.IsNull(component.Instance.Value);
+    }
+
+    [TestMethod]
+    public void BitSearchBoxClearButtonShouldLeaveTheFocusInTheField()
+    {
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.DefaultValue, "bit");
+        });
+
+        // Taking the focus on the press would blur the field, and the commit of the change event raised for it can
+        // re-render the app between the press and the click.
+        Assert.IsTrue(component.Find(".bit-srb-cbt").Attributes.Any(a => a.Name.Equals("blazor:onmousedown:preventDefault", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [TestMethod]
     public void BitSearchBoxShouldRefuseTheTypedTextOfAOneWayBoundValue()
     {
         var component = RenderComponent<BitSearchBox>(parameters =>
@@ -4259,6 +4529,77 @@ public class BitSearchBoxTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitSearchBoxDisposeShouldKeepItsDotNetReferenceUntilTheCalloutIsCleared()
+    {
+        // The script answers later, the way it does in a browser: until the callout is cleared a click outside of it
+        // still calls back through the reference it was opened with.
+        var clear = Context.JSInterop.SetupVoid("BitBlazorUI.Callouts.clear", _ => true);
+
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.MinSuggestTriggerChars, 1);
+            parameters.Add(p => p.SuggestItems, Fruits);
+        });
+
+        component.Find(".bit-srb-inp").Input("apple");
+
+        OpenTheCallout(component);
+
+        component.WaitForAssertion(() => Assert.IsTrue(Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.Callouts.toggle")));
+
+        var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
+        var reference = (DotNetObjectReference<BitSearchBox>)toggle.Arguments[0]!;
+        var searchBox = component.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        // The disposal is dispatched to the renderer, which may still be busy with the input's debounced work, so
+        // the teardown does not necessarily reach the clear before DisposeComponentsAsync returns.
+        component.WaitForAssertion(() => Assert.HasCount(1, clear.Invocations));
+        Assert.AreSame(searchBox, reference.Value);
+
+        clear.SetVoidResult();
+        await disposal;
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
+    }
+
+    [TestMethod]
+    public async Task BitSearchBoxShouldIgnoreACloseItsCalloutSendsWhileItIsBeingDisposed()
+    {
+        // An outer callout cleared as it goes away along with the search box dismisses the suggestions too, through
+        // the reference that is alive until the teardown returns - which is no toggle of them to report.
+        var clear = Context.JSInterop.SetupVoid("BitBlazorUI.Callouts.clear", _ => true);
+        var toggles = new List<bool>();
+
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.MinSuggestTriggerChars, 1);
+            parameters.Add(p => p.SuggestItems, Fruits);
+            parameters.Add(p => p.OnSuggestItemsToggle, (bool open) => toggles.Add(open));
+        });
+
+        component.Find(".bit-srb-inp").Input("apple");
+
+        OpenTheCallout(component);
+
+        component.WaitForAssertion(() => CollectionAssert.Contains(toggles, true));
+
+        var searchBox = component.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        await component.InvokeAsync(() => searchBox._CloseCalloutBeforeAnotherCalloutIsOpened());
+
+        clear.SetVoidResult();
+        await disposal;
+
+        CollectionAssert.DoesNotContain(toggles, false);
+    }
+
+    [TestMethod]
     public async Task BitSearchBoxWithoutAFocusShortcutShouldNotUnregisterOneOnDispose()
     {
         var component = RenderComponent<BitSearchBox>();
@@ -4318,6 +4659,32 @@ public class BitSearchBoxTests : BunitTestContext
 
             Assert.AreEqual(true, toggle.Arguments[9]);
         });
+    }
+
+    [TestMethod]
+    public void BitSearchBoxShouldDropACalloutToggleCancelledAsTheCircuitGoesAway()
+    {
+        // A keystroke starts a search nobody awaits, and the circuit can go away while it is opening the list: the call
+        // into JS is then cancelled, which is no failure for the renderer to report.
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.toggle", _ => true).SetCanceled();
+
+        var component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.MinSuggestTriggerChars, 1);
+            parameters.Add(p => p.SuggestItems, Fruits);
+        });
+
+        component.Find(".bit-srb-inp").FocusIn();
+        component.Find(".bit-srb-inp").Input("apple");
+
+        // A cancelled toggle renders nothing after it, so it is waited for rather than a render - on the dispatcher, which
+        // the search runs on, so it has also run what the cancelled call left it to do by the time it is seen.
+        Assert.IsTrue(System.Threading.SpinWait.SpinUntil(
+            () => Renderer.Dispatcher.InvokeAsync(() => Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.Callouts.toggle")).GetAwaiter().GetResult(),
+            TimeSpan.FromSeconds(5)));
+
+        Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
     }
 
     #endregion

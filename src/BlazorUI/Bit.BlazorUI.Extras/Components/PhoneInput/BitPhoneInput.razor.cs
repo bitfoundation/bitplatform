@@ -61,6 +61,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
     private string _dropdownId = string.Empty;
+    private string _dropdownLabelId = string.Empty;
+    private string _dropdownTextId = string.Empty;
     private string _fieldGroupId = string.Empty;
     private string _scrollContainerId = string.Empty;
 
@@ -217,7 +219,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     /// <summary>
     /// The accessible name of the country selector, "Country" by default. The name of the selected country is
     /// appended to it ("Country: Germany"), so a selector showing only a flag still says which country it is on,
-    /// and it is also the name of the country list. Set it to translate the selector for a screen reader.
+    /// and the dial code it shows ends it ("Country: Germany, +49") unless NoDialCode is set. It is also the name of
+    /// the country list. Set it to translate the selector for a screen reader.
     /// </summary>
     [Parameter] public string? DropdownAriaLabel { get; set; }
 
@@ -228,6 +231,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
     /// <summary>
     /// The custom template for the content of the country dropdown button, receiving the selected country.
+    /// The button is then named by the country followed by the text the template shows ("Country: Portugal PT").
     /// </summary>
     [Parameter] public RenderFragment<BitCountry?>? DropdownTemplate { get; set; }
 
@@ -241,7 +245,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     /// The error message shown under the phone input, which also puts the field in its invalid state -
     /// for a rejection that comes from a server or from a rule no data annotation can express. Inside an
     /// EditContext the validation of the model is what decides the state instead, and its message is
-    /// rendered by a ValidationMessage of its own.
+    /// rendered by <see cref="ShowValidationMessage"/> in this same place - giving way to this message while it
+    /// is set - or by a ValidationMessage wherever the page puts it.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public string? ErrorMessage { get; set; }
@@ -320,11 +325,6 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     [Parameter] public RenderFragment? LabelTemplate { get; set; }
 
     /// <summary>
-    /// The maximum height of the country dropdown callout in pixels.
-    /// </summary>
-    [Parameter] public int? MaxHeight { get; set; }
-
-    /// <summary>
     /// The pattern the local number is formatted with as the user types, where every '#' is a digit
     /// slot and every other character is a literal that is inserted for them - "(###) ###-####"
     /// turns 4155550123 into "(415) 555-0123". Digits beyond the last slot are appended unformatted,
@@ -342,6 +342,11 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     /// national conventions of one country say nothing about those of the next.
     /// </summary>
     [Parameter] public Func<BitCountry?, string?>? MaskSelector { get; set; }
+
+    /// <summary>
+    /// The maximum height of the country dropdown callout in pixels.
+    /// </summary>
+    [Parameter] public int? MaxHeight { get; set; }
 
     /// <summary>
     /// Determines the maximum number of characters allowed in the number input.
@@ -379,15 +384,16 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     [Parameter] public bool NoFocusOnSelect { get; set; }
 
     /// <summary>
-    /// The message to show when the search result of the country dropdown is empty. It is also what a screen
-    /// reader announces for an empty result.
-    /// </summary>
-    [Parameter] public string? NoResultsMessage { get; set; }
-
-    /// <summary>
     /// The custom template to show when the search result of the country dropdown is empty.
     /// </summary>
     [Parameter] public RenderFragment? NoResultsTemplate { get; set; }
+
+    /// <summary>
+    /// The message to show when the search result of the country dropdown is empty. It is also what a screen
+    /// reader announces for an empty result.
+    /// Defaults to <see cref="BitStrings.NoResultsFound"/> of <see cref="BitStrings.Current"/>.
+    /// </summary>
+    [Parameter] public string? NoResultsText { get; set; }
 
     /// <summary>
     /// Hides the search box of the country dropdown.
@@ -524,7 +530,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     /// <summary>
     /// What a screen reader announces for the number of countries a search term leaves in the list, in place of
     /// the default "1 country found" / "{count} countries found" - the way to translate that announcement. An
-    /// empty result announces <see cref="NoResultsMessage"/> instead, and returning null or an empty string keeps
+    /// empty result announces <see cref="NoResultsText"/> instead, and returning null or an empty string keeps
     /// a count from being announced at all.
     /// </summary>
     [Parameter] public Func<int, string?>? SearchResultsAnnouncement { get; set; }
@@ -533,6 +539,21 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     /// Shows a clear button in the number input while it holds a value.
     /// </summary>
     [Parameter] public bool ShowClearButton { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - under the field, where <see cref="ErrorMessage"/> goes, so an
+    /// <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it. The number input references them
+    /// through its aria-describedby attribute, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the phone input: a
+    /// submit validates every field of the form at once, and a message from each of them read out in a row would bury
+    /// the form under its own errors - the field that takes the focus says what is wrong with it. A phone input that
+    /// validates nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the phone input.
@@ -633,24 +654,44 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     /// </summary>
     public Task SetNumberAsync(string? number) => InvokeAsync(async () =>
     {
+        // The number replaces whatever was typed, so an input event still waiting out its debounce or throttle
+        // carries text that is thrown away here, and landing after it would put that text straight back.
+        ResetInputRateLimiter();
+
         await SetNumber(number);
 
         StateHasChanged();
     });
 
-    private async Task SetNumber(string? number)
+    // Commits a number the way typing it does: the change event and the input events of Immediate come through here
+    // as well (see HandleOnStringValueChangeAsync). reportSettledValue is what SetCurrentValueAsStringAsync takes, and
+    // typed says the number is the text an input event carried (see UpdateValueFromParts).
+    private async Task SetNumber(string? number, bool reportSettledValue = true, bool typed = false)
     {
         if (Disabled || ReadOnly) return;
 
+        // Parse what the user typed so a full number entered with an international prefix
+        // ('+' or its "00" equivalent) selects the matching country and keeps only the local
+        // digits in the number input. Without such a prefix ParseFullNumber returns the current
+        // country unchanged and the whole input as the local number.
+        // The text is normalized first, because a value that only ever travels on the change event
+        // (a paste followed by a blur, with Immediate off) has not been through the input handler.
         var (country, local) = ParseFullNumber(NormalizeTyped(number), keepCountry: NoDropdown);
 
+        // Only switch the country when parsing actually resolved a different one. AssignCountry
+        // returns false for a one-way controlled Country (set without CountryChanged); in that
+        // case the selection can't change, so OnCountryChange must not fire (see HandleOnCountrySelect).
         if (country is not null && country.Iso2 != Country?.Iso2)
         {
-            // The local part was cut off the dialing code of the parsed country, so it is only kept once that
-            // country is actually adopted: a one-way controlled Country would otherwise keep its own country
-            // under a number parsed for another one (see HandleOnStringValueChangeAsync).
+            // 'local' is the local part stripped of the parsed country's dialing code, so it is
+            // only valid once that country is actually adopted. Defer the number assignment until
+            // the country switch succeeds; otherwise a one-way controlled Country would keep the
+            // old country while Number held a local part parsed for a different one, leaving the
+            // country and the local part out of sync (and recomposing into a wrong full value).
             if (await AssignCountry(country))
             {
+                // The pattern can be one the newly adopted country brings with it, so the number is
+                // formatted after the switch rather than before it.
                 await AssignNumber(FormatNumber(local));
 
                 await OnCountryChange.InvokeAsync(country);
@@ -661,7 +702,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             await AssignNumber(FormatNumber(local));
         }
 
-        await UpdateValueFromParts();
+        await UpdateValueFromParts(reportSettledValue, typed);
     }
 
 
@@ -693,100 +734,6 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     // The pattern the local number is currently formatted with, or null when it is left alone.
     private string? CurrentMask => MaskSelector?.Invoke(Country) ?? Mask;
 
-    // Lays the digits of the local number out over the pattern: every '#' takes the next digit and
-    // every other character is copied as it is, but only while there are still digits to place, so a
-    // half typed number never grows a trailing separator. Digits left over once the pattern runs out
-    // are appended as they are, so a number longer than the pattern is formatted as far as the
-    // pattern goes and kept whole beyond it.
-    private static string ApplyMask(string digits, string mask)
-    {
-        if (digits.Length == 0) return digits;
-
-        var builder = new StringBuilder(mask.Length + digits.Length);
-        var next = 0;
-
-        foreach (var c in mask)
-        {
-            if (next >= digits.Length) break;
-
-            if (c == '#')
-            {
-                builder.Append(digits[next++]);
-            }
-            else
-            {
-                builder.Append(c);
-            }
-        }
-
-        if (next < digits.Length)
-        {
-            builder.Append(digits, next, digits.Length - next);
-        }
-
-        return builder.ToString();
-    }
-
-    // Reads the digits of the local number back out of a text the pattern has already been laid over.
-    // Walking the text and the pattern side by side is what tells a character the pattern inserted
-    // apart from one the user typed, which the digits alone cannot say for a pattern holding a literal
-    // digit ("0## ### ####"): laying such a pattern over its own result would otherwise keep the '0'
-    // the last formatting inserted and grow the number by a digit per keystroke - until the field
-    // reads "00...", the international call prefix of most of the world, which moves the country with it.
-    private static string StripMask(string text, string mask)
-    {
-        var builder = new StringBuilder(text.Length);
-        var maskIndex = 0;
-        var textIndex = 0;
-
-        while (textIndex < text.Length)
-        {
-            var c = text[textIndex];
-
-            // Past the end of the pattern there is nothing left but the digits that did not fit in it.
-            if (maskIndex >= mask.Length)
-            {
-                if (char.IsAsciiDigit(c))
-                {
-                    builder.Append(c);
-                }
-
-                textIndex++;
-            }
-            else if (mask[maskIndex] == '#')
-            {
-                // A separator where the pattern wants a digit is one the text carries of its own, so it
-                // is dropped without spending the placeholder it was found on.
-                if (char.IsAsciiDigit(c))
-                {
-                    builder.Append(c);
-                    maskIndex++;
-                }
-
-                textIndex++;
-            }
-            else if (c == mask[maskIndex])
-            {
-                // A literal of the pattern, in the very place the pattern puts it: it belongs to the
-                // layout rather than to the number.
-                textIndex++;
-                maskIndex++;
-            }
-            else if (char.IsAsciiDigit(c))
-            {
-                // The text has not been laid out this far yet, so the literal it is missing is stepped
-                // over and the same character is measured against what the pattern has after it.
-                maskIndex++;
-            }
-            else
-            {
-                textIndex++;
-            }
-        }
-
-        return builder.ToString();
-    }
-
     // The local number as the input shows it: formatted by the current pattern when there is one,
     // and left exactly as it is when there is not. Laying a pattern over a number it has already been
     // laid over is what typing into the field does on every keystroke, so the pattern is peeled off
@@ -802,11 +749,11 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         // '+' is a literal of the pattern rather than one the number came with.
         if (mask!.Contains('+') is false && KeepDigits(number, keepLeadingPlus: true).StartsWith('+')) return number;
 
-        var digits = StripMask(number!, mask!);
+        var digits = BitMask.Strip(number!, mask!, BitMask.DigitTokens);
 
         if (digits.Length == 0) return number;
 
-        return ApplyMask(digits, mask!);
+        return BitMask.Apply(digits, mask!, BitMask.DigitTokens, appendOverflow: true);
     }
 
     // Builds the full phone number from the selected country and the local number. Both the dialing
@@ -1074,6 +1021,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         _searchId = $"BitPhoneInput-{UniqueId}-search";
         _listId = $"BitPhoneInput-{UniqueId}-list";
         _dropdownId = $"BitPhoneInput-{UniqueId}-dropdown";
+        _dropdownLabelId = $"BitPhoneInput-{UniqueId}-dropdown-label";
+        _dropdownTextId = $"BitPhoneInput-{UniqueId}-dropdown-text";
         _fieldGroupId = $"BitPhoneInput-{UniqueId}-field-group";
         _calloutId = $"BitPhoneInput-{UniqueId}-callout";
         _overlayId = $"BitPhoneInput-{UniqueId}-overlay";
@@ -1155,13 +1104,15 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             // The country is adopted before the number is laid out, because the pattern the number is
             // laid out over can be the one the newly adopted country brings with it: formatting first
             // would show the new number under the pattern of the country it is replacing
-            // (see HandleOnStringValueChangeAsync).
+            // (see SetNumber).
             if (country is not null)
             {
                 await AssignCountry(country);
             }
 
             await AssignNumber(FormatNumber(number));
+
+            ReleaseTypedTextIfMoved(Number);
 
             _lastValue = CurrentValue;
             _lastNumber = Number;
@@ -1362,6 +1313,13 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
     private bool HasErrorMessage => ErrorMessage.HasValue() || ErrorMessageTemplate is not null;
 
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the field is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
     // The invalid state the consumer forces, either as a flag or by handing the field a message to show.
     protected override bool HasError => Invalid || HasErrorMessage;
 
@@ -1369,9 +1327,15 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     // aria-label replaces the content of the button for a screen reader: without the name in it, a
     // selector showing only a flag (NoDialCode) would be announced as "country" and nothing else,
     // whatever country it is actually on - which is why a translated DropdownAriaLabel is a prefix
-    // rather than the whole name.
+    // rather than the whole name. The dial code the selector shows ends it, set off by a comma: a name
+    // that leaves out the text on the button fails Label in Name (WCAG 2.5.3), and a speech-input user
+    // reading "+1" off the button has to find it in the name. A DropdownTemplate draws content this
+    // cannot see into, so the name is the country there, and the button is named by it followed by
+    // whatever the template shows (aria-labelledby, in the markup).
     private string DropdownLabel => Country is not null
-                                        ? $"{DropdownAriaLabel ?? "Country"}: {Country.Name}"
+                                        ? (NoDialCode || DropdownTemplate is not null
+                                            ? $"{DropdownAriaLabel ?? "Country"}: {Country.Name}"
+                                            : $"{DropdownAriaLabel ?? "Country"}: {Country.Name}, +{Country.Code}")
                                         : DropdownPlaceholder ?? DropdownAriaLabel ?? "Select country";
 
     // The tooltip of the selector names the country its flag stands for.
@@ -1401,13 +1365,13 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         {
             var describesCountry = NoDropdown || ReadOnly;
 
-            if (HasErrorMessage is false && HasDescription is false && describesCountry is false) return GetSplattedInputAttribute("aria-describedby");
+            if (HasErrorLine is false && HasDescription is false && describesCountry is false) return GetSplattedInputAttribute("aria-describedby");
 
             var ids = string.Join(' ', new[]
             {
                 GetSplattedInputAttribute("aria-describedby"),
                 describesCountry ? _dropdownId : null,
-                HasErrorMessage ? _errorId : null,
+                HasErrorLine ? _errorId : null,
                 HasDescription ? _descriptionId : null
             }.Where(id => id.HasValue()));
 
@@ -1604,15 +1568,18 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
                 return true;
         }
 
-        if (_list.Navigate(e.Key, fromSearchBox: false, NoWrapNavigation) is false)
-        {
-            if (BitCountryList.IsTypeAheadKey(e) is false) return false;
-
-            await ApplySearchText(_list.SearchText + e.Key);
-        }
-
         try
         {
+            if (_list.Navigate(e.Key, fromSearchBox: false, NoWrapNavigation) is false)
+            {
+                if (BitCountryList.IsTypeAheadKey(e) is false) return false;
+
+                // Typed into the box where it is, and searched for through the box's own binding, as in BitCountryPicker.
+                await _js.BitExtrasTypeInto(_searchInputRef, e.Key);
+
+                return true;
+            }
+
             await _searchInputRef.FocusAsync();
         }
         catch (JSException) { } // the element might not be ready/visible yet
@@ -1828,8 +1795,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         _isCalloutDisplayed = shown;
     }
 
-    private Task HandleOnSearchInput(ChangeEventArgs e) => ApplySearchText(e.Value?.ToString());
-
+    // The setter of the search box's binding (see the markup), which a letter typed on the button of an open list reaches
+    // as well, typed into the box (see HandleOnButtonOfSearchableListKeyDown).
     private async Task ApplySearchText(string? text)
     {
         // The active option moves to the first match, so pressing Enter selects it instead of a stale one.
@@ -1837,7 +1804,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
         // The list the term filtered down to is inside a callout, so its length is only ever seen:
         // it is announced here for the users who cannot see it.
-        Announce(BitCountryList.GetSearchAnnouncement(count, NoResultsMessage, SearchResultsAnnouncement));
+        Announce(BitCountryList.GetSearchAnnouncement(count, NoResultsText, SearchResultsAnnouncement));
 
         await OnSearch.InvokeAsync(_list.SearchText);
     }
@@ -1901,6 +1868,10 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         // would have a consumer react to a number that is still there (see HandleOnCountrySelect).
         if (await AssignNumber(null) is false) return;
 
+        // An input event still waiting out its debounce or throttle carries the number being thrown away, and
+        // landing after the clearing it would put that number straight back.
+        ResetInputRateLimiter();
+
         await UpdateValueFromParts();
 
         // Emptying the field moves nothing and says nothing on its own, so the one interaction that throws
@@ -1930,40 +1901,52 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     {
         if (Disabled || ReadOnly) return;
 
-        // Parse what the user typed so a full number entered with an international prefix
-        // ('+' or its "00" equivalent) selects the matching country and keeps only the local
-        // digits in the number input. Without such a prefix ParseFullNumber returns the current
-        // country unchanged and the whole input as the local number.
-        // The text is normalized first, because a value that only ever travels on the change event
-        // (a paste followed by a blur, with Immediate off) has not been through the input handler.
-        var (country, number) = ParseFullNumber(NormalizeTyped(e.Value?.ToString()), keepCountry: NoDropdown);
+        // Readied as the base class readies its own commit: the change event drops the input events still waiting
+        // out their debounce or throttle, and under Immediate it does not report a number the input events already did.
+        var reportSettledValue = PrepareStringValueCommit();
 
-        // Only switch the country when parsing actually resolved a different one. AssignCountry
-        // returns false for a one-way controlled Country (set without CountryChanged); in that
-        // case the selection can't change, so OnCountryChange must not fire (see HandleOnCountrySelect).
-        if (country is not null && country.Iso2 != Country?.Iso2)
+        var text = e.Value?.ToString();
+
+        // An input event of Immediate commits the text the input holds as it is typed, which the input goes on being
+        // rendered with (see ElementValue); the change event, and every other move of the Number, puts the Number in it.
+        var typed = e is BitPhoneInputTypedEventArgs;
+        var before = Number;
+
+        await SetNumber(text, reportSettledValue, typed);
+
+        if (typed)
         {
-            // 'number' is the local part stripped of the parsed country's dialing code, so it is
-            // only valid once that country is actually adopted. Defer the number assignment until
-            // the country switch succeeds; otherwise a one-way controlled Country would keep the
-            // old country while Number held a local part parsed for a different one, leaving the
-            // country and the local part out of sync (and recomposing into a wrong full value).
-            if (await AssignCountry(country))
+            // What the commit made of the text beyond laying it out - the country a dialing code typed in front of it
+            // was taken off for - reaches the input the way the layout does: only while it still holds that text.
+            if (Number != before && Number != text)
             {
-                // The pattern can be one the newly adopted country brings with it, so the number is
-                // formatted after the switch rather than before it.
-                await AssignNumber(FormatNumber(number));
-
-                await OnCountryChange.InvokeAsync(country);
+                await WriteTypedText(Number, expected: text ?? string.Empty);
             }
-        }
-        else
-        {
-            await AssignNumber(FormatNumber(number));
+
+            return;
         }
 
-        await UpdateValueFromParts();
+        // A Number the commit moved has already let go of the typed text (UpdateValueFromParts); one that ends up
+        // showing it lets go of it as well, as BitTextField does.
+        SettleTypedText(Number, Number);
     }
+
+    // What the number input is rendered with: the text its last input event carried - which the binding takes the input
+    // to hold, so a render with it writes nothing - for as long as the Number is the one that text was typed over or
+    // committed as (Immediate off, a debounce or a throttle still waiting, a Number bound one way, a commit of the text
+    // itself), and the Number once something else has moved it: a change event, the page, a country picked for it (see
+    // TypedText). What the component makes of a typed text - its layout, a dialing code taken off it - is written into the
+    // input by a script that leaves an input typed into since alone (WriteTypedText), never by a render: a render of an
+    // older keystroke, a round trip behind the typing on a server circuit, wrote it over the keys typed since and parked
+    // the caret at the end.
+    private string? ElementValue => HoldsTypedTextFor(Number) ? TypedText : Number;
+
+    // The input event is bound rather than only handled for what the binding does before the handler runs: the renderer
+    // takes the text the event carries as what the input was last rendered with, so a render that has nothing newer to
+    // show finds no difference and leaves the element alone. Next to a plain handler, the render of a keystroke that moved
+    // the Number - a commit of Immediate, or one a throttle let through while the typing went on - wrote that keystroke's
+    // text into an input which, a round trip later, held the keys typed since, and the next key went onto the shorter text.
+    private Task HandleOnElementInput(string? text) => HandleOnStringValueInputAsync(new ChangeEventArgs { Value = text });
 
     protected override async Task HandleOnStringValueInputAsync(ChangeEventArgs e)
     {
@@ -1973,22 +1956,36 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
         var text = NormalizeTyped(typed);
 
+        // What the input holds from here on - the text the event carried, which the binding takes it to hold - typed over
+        // the current Number (see ElementValue).
+        RecordTypedText(typed ?? string.Empty, Number);
+
         if (text != typed)
         {
-            e.Value = text;
-
-            // Only written back when the text actually changed, and through the helper that keeps the
-            // caret on the digit it was on: assigning the value of an input parks the caret at the end
-            // of it, which would make the middle of a formatted number impossible to edit.
-            try
-            {
-                await _js.BitExtrasSetInputValue(InputElement, text);
-            }
-            catch (JSException) { } // the element might not be ready/visible yet
+            // Only written back when the text actually changed, and only into an input that still holds the text the
+            // event carried (see WriteTypedText).
+            await WriteTypedText(text, expected: typed ?? string.Empty);
         }
 
-        await base.HandleOnStringValueInputAsync(e);
+        // Marked as an input event's, for the commit Immediate makes of it (see HandleOnStringValueChangeAsync).
+        await base.HandleOnStringValueInputAsync(new BitPhoneInputTypedEventArgs { Value = text });
     }
+
+    // Writes what the component made of a typed text into the input, through the helper that keeps the caret on the
+    // digit it was on - assigning the value of an input parks the caret at the end of it, which would make the middle of a
+    // formatted number impossible to edit - and only while the input still holds the text it was made of: one typed into
+    // since holds a newer text, whose own input event lays it out, and written over it would lose the keys typed since.
+    private async Task WriteTypedText(string? text, string expected)
+    {
+        try
+        {
+            await _js.BitExtrasSetInputValue(InputElement, text, expected);
+        }
+        catch (JSException) { } // the element might not be ready/visible yet
+    }
+
+    // The input events the base class commits under Immediate, told apart from the change event in the commit.
+    private sealed class BitPhoneInputTypedEventArgs : ChangeEventArgs { }
 
     // What the field shows for the text that was typed into it: Strict throws away what cannot be part
     // of a number, the current pattern lays out what is left, and MaxLength caps the result - the
@@ -2004,15 +2001,27 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
     // Recomposes the full Value from the current Number and Country and pushes it out through
     // the normal value pipeline so ValueChanged/OnChange and validation fire as expected.
-    private async Task UpdateValueFromParts()
+    private async Task UpdateValueFromParts(bool reportSettledValue = true, bool typed = false)
     {
+        // Every path that moves the Number comes through here, so the input shows the new Number from now on - but for
+        // the commit of a typed text itself, whose Number is the component's own doing: the input goes on being rendered
+        // with the text it holds, and what the commit made of that text reaches it through WriteTypedText.
+        if (typed)
+        {
+            SettleTypedText(Number, Number);
+        }
+        else
+        {
+            ReleaseTypedTextIfMoved(Number);
+        }
+
         var composed = ComposeFullNumber(Country, Number, KeepNationalPrefix);
 
         _lastValue = composed;
         _lastNumber = Number;
         _lastCountryIso = Country?.Iso2;
 
-        await SetCurrentValueAsStringAsync(composed);
+        await SetCurrentValueAsStringAsync(composed, bypass: false, reportSettledValue);
     }
 
     private async Task FocusDropdown()

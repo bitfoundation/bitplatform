@@ -7,9 +7,18 @@
     flex-wrap: wrap;
     align-items: flex-start;
 
-    @include sm {
+    @include demo-sm {
         flex-direction: column;
     }
+}
+
+// A column of cards, which FullWidth stretches into.
+.card-panel {
+    gap: 0.5rem;
+    width: 24rem;
+    display: flex;
+    max-width: 100%;
+    flex-direction: column;
 }
 
 .clickable-box {
@@ -68,9 +77,5 @@
     .custom-off-content {
         opacity: 0.75;
         font-style: italic;
-    }
-
-    .validation-message {
-        color: red;
     }
 }

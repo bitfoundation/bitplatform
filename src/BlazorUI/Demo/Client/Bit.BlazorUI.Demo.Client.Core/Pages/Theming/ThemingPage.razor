@@ -415,11 +415,45 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
     --bit-clr-bg-pri-active: #061241;
     --bit-clr-fg-sec:        #DDDDDD;
 }</CodeBox>
+            </DocSection>
+
+            <DocSection Level="3" Id="scss-partials" Title="Sass variables and breakpoint mixins">
 
                 <BitText>
-                    <b>SCSS variables.</b> If you author styles in <code>scss</code>, the
-                    <BitLink Href="https://github.com/bitfoundation/bitplatform/blob/main/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Styles/abstracts/_bit-css-variables.scss" Target="_blank">_bit-css-variables.scss</BitLink>
-                    file mirrors every <code>--bit-*</code> token as an SCSS variable so you can write <code>color: $clr-pri</code> instead of <code>var(--bit-clr-pri)</code>.
+                    If you write your styles in Sass, the <code>Bit.BlazorUI</code> package ships two partials for them in its <code>scss</code> folder, so there is nothing to copy into your app and keep in step by hand:
+                </BitText>
+
+                <ul>
+                    <li><code>_bit-css-variables.scss</code> - every global token as a Sass variable: <code>$bit-color-primary</code> for <code>var(--bit-clr-pri)</code>, <code>$bit-color-foreground-secondary</code>, <code>$bit-shape-radius-control</code>, <code>$bit-box-shadow-card</code>, <code>$bit-size-control-md</code>, <code>$bit-typography-fs-sm</code>, ... Each one is the <code>var()</code> of its token, never a value of it, so it follows the preset, the scheme and any theme in force where it is used, exactly as the custom property does. The unreduced motion durations have theirs too (<code>$bit-motion-duration-full</code>, <code>-short-full</code>, <code>-long-full</code>, <code>$bit-motion-duration-spinner-full</code>, ...), for a duration that must keep its timing under <code>prefers-reduced-motion</code>, such as a change of color rather than a movement. The <code>$bit-env-*</code> variables (the safe-area insets and the window size) read tokens that the <code>Bit.BlazorUI.Extras</code> stylesheet and script declare, so they resolve only on a page that loads the Extras bundle.</li>
+                    <li><code>_bit-media-queries.scss</code> - the library's breakpoints as media-query mixins: one per range (<code>xs</code> to <code>xxl</code>), narrower than a breakpoint (<code>lt-sm</code> to <code>lt-xxl</code>) and wider than one (<code>gt-xs</code> to <code>gt-xl</code>), at the widths <code>BitMediaQuery</code> and <code>BitThemeBreakpointDefaults</code> use, so your layout switches where the components' own does.</li>
+                </ul>
+
+                <BitText>
+                    The package's MSBuild targets name that folder <code>BitBlazorUIScssPath</code>. Hand it to your Sass compiler as a load path inside a target (the targets are imported after your csproj's own properties, so a property of the csproj cannot read it) - for example, with Dart Sass run from the csproj:
+                </BitText>
+
+                <CodeBox Language="xml">&lt;Target Name="BuildScssFiles" BeforeTargets="BeforeBuild">
+    &lt;Exec Command="node_modules/.bin/sass Styles/app.scss:wwwroot/styles/app.css --style compressed --load-path=&quot;$(BitBlazorUIScssPath)&quot;" />
+&lt;/Target></CodeBox>
+
+                <BitText>
+                    and import the partials by name:
+                </BitText>
+
+                <CodeBox Language="css">@@use 'bit-css-variables' as *;
+@@use 'bit-media-queries' as mq;
+
+.app-header {
+    color: $bit-color-foreground-primary;
+    border-bottom: 1px solid $bit-color-border-secondary;
+
+    @@include mq.lt-md {
+        padding-inline: 8px;
+    }
+}</CodeBox>
+
+                <BitText>
+                    <code>@@import 'bit-css-variables';</code> and <code>@@import 'bit-media-queries';</code> work too, for a stylesheet still on <code>@@import</code> (the mixins are then global: <code>@@include lt-md { ... }</code>). Neither partial writes any CSS of its own. A media query cannot read a custom property, so the mixins keep the default widths even where a theme moves the <code>--bit-bp-*</code> tokens.
                 </BitText>
             </DocSection>
 
@@ -442,13 +476,16 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
                         <code>-text</code> holds <b>&#8805; 4.5:1</b> over <i>every</i> fill it is painted on - that is the base tier <b>and</b> the <code>-dark</code> tier, which <code>BitToggleButton</code>'s checked state and <code>BitPagination</code>'s selected page fill with while still drawing the on-color as text.
                     </li>
                     <li>
-                        The <code>-light</code> tier is a standalone tint; the on-color is never painted over it, so it is free to be as pale as it likes.
+                        The <code>-light</code> tier is a standalone tint; the on-color is never painted over it, so it is free to be as pale as it likes. In a dark palette it sits as light as <code>-fg</code>, which is why a role's text is read over <code>-tint</code> instead.
+                    </li>
+                    <li>
+                        The base tier is solved as a <i>fill</i>, not as text - a secondary orange or a warning amber is under 3:1 on white. A component that prints a role as text on the page (the label of an outlined or text-only button, tag or badge) prints its <code>-fg</code> instead, except the primary role, whose base color is the brand's link color and holds <b>&#8805; 4.5:1</b> over <code>bg-pri</code> as it is (and 3:1 over <code>bg-sec</code> and <code>bg-ter</code>). A background role's base color is the page itself, so it prints the foreground it is paired with. Over the role's <code>-tint</code> - the wash a selected outlined tag sits on - every role prints its <code>-fg</code>, the primary one included.
                     </li>
                     <li>
                         <code>-dis-text</code> holds <b>&#8805; 3:1</b> over <code>-dis</code>. Disabled controls are exempt from WCAG 1.4.3, but text nobody can read is still text nobody can read.
                     </li>
                     <li>
-                        <code>-fg</code> is <i>derived</i> rather than solved: by default it is the role's base color shaded towards <code>--bit-clr-fg-pri</code>, which keeps the hue and follows any palette in either scheme, but promises no ratio for a palette it has never seen. A preset whose role colors sit close to its page surface sets its own <code>-fg</code> values.
+                        <code>-fg</code> is <i>derived</i> rather than solved: by default it is the role's base color shaded towards <code>--bit-clr-fg-pri</code>, which keeps the hue and follows any palette in either scheme, but promises no ratio for a palette it has never seen. A preset whose role colors sit close to its page surface sets its own <code>-fg</code> values. For the packaged palettes it is held to the floor of text: every role's <code>-fg</code>, the primary one's included, clears <b>4.5:1</b> over <code>bg-pri</code> and <code>bg-sec</code> (3:1 over the deepest <code>bg-ter</code>), and 4.5:1 over its own <code>-tint</code> laid on <code>bg-pri</code>.
                     </li>
                     <li>
                         <code>--bit-clr-fg-pri</code> and <code>--bit-clr-fg-sec</code> clear <b>4.5:1</b> over <code>bg-pri</code>, <code>bg-sec</code> <i>and</i> <code>bg-ter</code> (they sit at 14.6:1 and 6.6:1 even on the deepest of the three). <code>--bit-clr-fg-ter</code>, the subtle tier, clears 4.5:1 on the page surface and stays above 4:1 on the deepest one - which is why every input paints its placeholder with <code>fg-sec</code>: a placeholder is often the only hint of what a field expects, so it is held to the floor of text. <code>--bit-clr-brd-pri</code> keeps <b>&#8805; 3:1</b> over all three (SC 1.4.11, non-text contrast). <code>brd-sec</code> and <code>brd-ter</code> are the <i>decorative</i> stroke tiers - spinner tracks, menu separators, calendar grid lines - and are tuned for definition rather than to a contrast floor. Reach for <code>brd-pri</code> when a border is a control boundary.
@@ -456,7 +493,7 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
                 </ul>
 
                 <BitText>
-                    Two roles carry a documented exception: <code>sec</code> and <code>wrn</code> are a vivid orange and a warning amber, and no tone of those hues clears 4.5:1 as <i>text on a white page</i> while still reading as itself - the same tension Fluent resolves by shipping separate fill and foreground tokens. They are fully compliant as fills; when you need them as text or as a meaningful icon on a light surface, use their <code>-dark</code> tones, which clear the 3:1 non-text floor.
+                    Two roles carry a documented exception: <code>sec</code> and <code>wrn</code> are a vivid orange and a warning amber, and no tone of those hues clears 4.5:1 as <i>text on a white page</i> while still reading as itself - the same tension Fluent resolves by shipping separate fill and foreground tokens. They are fully compliant as fills; when you need them as text, use their <code>-fg</code> tones, which clear <b>4.5:1</b> over <code>bg-pri</code> and <code>bg-sec</code>. Their <code>-dark</code> tones are for a meaningful icon or a fill on a light surface, where they clear the 3:1 non-text floor - never for text.
                 </BitText>
 
                 <BitText>
@@ -699,7 +736,7 @@ public static class BitThemePresetsExtensions
                 </BitText>
 
                 <BitText>
-                    An extension member needs C#&nbsp;14 on the reading side too, and it is a property rather than a <code>const</code>. So for a project that compiles at an older language version - the default on <code>net8.0</code> and <code>net9.0</code>, both of which <code>Bit.BlazorUI.Extras</code> still targets, where reading one is <code>CS9202</code> - and for a <code>case</code> label or an attribute argument on any target, the same nine presets are also on <code>BitExtraThemePresets</code> (<code>const</code>s), <code>BitExtraThemeName</code> and <code>BitExtraThemeSurfaces</code>. They say exactly what the extension members say.
+                    An extension member needs C#&nbsp;14 on the reading side too, and it is a property rather than a <code>const</code>. So for a project that compiles at an older language version, where reading one is <code>CS9202</code>, and for a <code>case</code> label or an attribute argument on any target, the same nine presets are also on <code>BitExtraThemePresets</code> (<code>const</code>s), <code>BitExtraThemeName</code> and <code>BitExtraThemeSurfaces</code>. They say exactly what the extension members say.
                 </BitText>
 
                 <BitText>
@@ -1188,7 +1225,7 @@ var dense = BitThemeUtilities.Merge(overrides: compact, baseline: tenantTheme);
 await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
 
             <BitText>
-                <code>BitThemeBreakpointDefaults</code> exposes the recommended widths in pixels (<code>Xs = 0px</code>, <code>Sm = 600px</code>, <code>Md = 960px</code>, <code>Lg = 1280px</code>, <code>Xl = 1920px</code>, <code>Xxl = 2560px</code>) so your media queries and theme breakpoints stay aligned.
+                <code>BitThemeBreakpointDefaults</code> exposes the recommended widths in pixels (<code>Xs = 0px</code>, <code>Sm = 600px</code>, <code>Md = 960px</code>, <code>Lg = 1280px</code>, <code>Xl = 1920px</code>, <code>Xxl = 2560px</code>) so your media queries and theme breakpoints stay aligned. In Sass, the package's <code>_bit-media-queries.scss</code> writes the same widths as mixins (see <i>Sass variables and breakpoint mixins</i> above).
             </BitText>
         </DocSection>
 
@@ -1296,6 +1333,40 @@ await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
 
 /* Every unavailable control inside it, focusable or not */
 .my-form [aria-disabled="true"] { outline: 1px dashed GrayText; }</CodeBox>
+            </DocSection>
+
+            <DocSection Level="3" Id="focus-ring" Title="Replacing the focus ring">
+
+                <BitText>
+                    Most controls - buttons, links, checkboxes, toggles and the like - show their keyboard focus (<code>:focus-visible</code>, never a mouse click) as an outward ring: a <code>box-shadow</code> of two layers, a band in the page background, then a ring in the focus color. Under forced colors it is a real outline in the system <code>Highlight</code> color instead. Two other indicators are drawn where an outward ring would be cut off or clash: an outline drawn inwards, on parts that sit flush against a clipping edge (the items of a list, a pivot's tabs, a card, a swiper's slides) and on the fields that ring their own frame (a text field, a search box, a dropdown); and a single bottom rule, on the underlined variants of the fields. Those two follow the focus colors and the ring width below, but not <code>--bit-shd-focus-ring</code>. From the widest reach to the narrowest, this is how an app changes the outward ring:
+                </BitText>
+
+                <ul>
+                    <li><b>The shape of every ring.</b> <code>--bit-shp-focus-ring-width</code> and <code>--bit-shp-focus-ring-offset</code> reach every outward ring, whether it is the global one or is composed in a color of its own; the width also reaches the inward outlines and the bottom rules.</li>
+                    <li><b>The ring itself.</b> <code>--bit-shd-focus-ring</code>, set on <code>:root</code> or a <code>[bit-theme]</code> scope, is the outward ring of every control that has not been given a focus color of its own (see <i>Color and elevation</i> above). A ring composed in a color that means something - an invalid input's error color, a disabled control's - or placed flush against its element is composed on the element too, and keeps its own shape.</li>
+                    <li><b>Its color.</b> <code>--bit-clr-pri-focus</code> and the other <code>--bit-clr-*-focus</code> role colors for the whole library, <code>--bit-&lt;Component&gt;-focus-color</code> for one component - on <code>:root</code>, an ancestor or the component's own <code>Style</code>.</li>
+                    <li><b>One element's indicator.</b> A <code>:focus-visible</code> rule of your own that sets <code>box-shadow</code> (and an <code>outline</code>, if that is the indicator you want), at least as specific as the component's own (<code>.bit-lnk:focus-visible</code> and <code>.bit-lnk.bit-dis:focus-visible</code> for a link) and loaded after the library's stylesheet. A component that has a shadow of its own keeps it by reading its variable there (<code>--bit-Link-shadow</code>).</li>
+                </ul>
+
+                <BitText>
+                    A component that keeps its own shadow while it is focused - a <code>BitLink</code> with <code>--bit-Link-shadow</code>, a <code>BitAiPromptInput</code> with <code>--bit-AiPromptInput-shadow</code> - lists that shadow after the ring in one <code>box-shadow</code>, and <code>none</code> is not a valid layer of a list: it voids the whole declaration, so the ring and the shadow both disappear. So <code>--bit-shd-focus-ring</code> is always a list of shadows: to draw no ring, write a shadow that draws nothing (<code>0 0 transparent</code>), never <code>none</code>. The same goes for such a shadow variable: leave it unset for no shadow, and cancel one inherited from an ancestor with <code>initial</code>, which reads as unset, never with <code>none</code>. Whatever replaces the ring, never take the indicator away without drawing another one: a keyboard user has nothing else to tell where the focus is (WCAG 2.4.7).
+                </BitText>
+
+                <BitText>
+                    The <code>--bit-focus-ring-*</code> properties the library composes its rings with (<code>--bit-focus-ring-own</code>, <code>--bit-focus-ring-color</code>, <code>--bit-focus-ring-offset</code>) are internal: they are declared by the component's own focus rules, only some of the rings read them, and they may change. Use the tokens and the rule above instead.
+                </BitText>
+
+                <CodeBox Language="css">/* A single ring with no band, for every control without a focus color of its own */
+:root {
+    --bit-shd-focus-ring: 0 0 0 2px var(--bit-clr-pri-focus);
+}
+
+/* An outline instead of the ring on one call to action, which keeps its own shadow */
+.cta.bit-lnk:focus-visible {
+    box-shadow: var(--bit-Link-shadow, none);
+    outline: 2px solid var(--bit-clr-pri);
+    outline-offset: 2px;
+}</CodeBox>
             </DocSection>
         </DocSection>
 
@@ -1578,6 +1649,22 @@ await BitThemeManager.ApplyBitThemeAsync(fromDesign);</CodeBox>
                     <li>layout &amp; breakpoints (<code>BitCss.Var.Layout</code>)</li>
                     <li>the semantic aliases (<code>BitCss.Var.Semantic</code>)</li>
                 </ul>
+
+                <BitText>
+                    <b>Showing something in one scheme only.</b> <code>bit-css-dark-only</code> (<code>BitCss.Class.ColorScheme.DarkOnly</code>) and <code>bit-css-light-only</code> (<code>BitCss.Class.ColorScheme.LightOnly</code>) take an element out of the layout - and so out of the accessibility tree - in the other scheme: a logo drawn for a dark page, a sun or a moon on a theme toggle. The scheme is that of the nearest element carrying <code>bit-theme</code>, the element itself included - the document's, or a <i>scoped preset</i>'s - and a theme whose name ends in <code>dark</code> is the dark one, the rule every layer of the library classifies themes by, so a dark theme of your own is named that way (<code>acme-dark</code>, not <code>midnight</code>) or reads as light; a page that names no theme is light, and following the OS is covered too, since the theme script writes the resolved theme into the attribute. It is all CSS, so prerendered markup is right before the page is interactive and every theme switch is followed without a render. The rules are <code>!important</code>, so they outweigh any <code>display</code> - a component's own, a rule of yours, an inline <code>style</code> - and the classes work on a component's <code>Class</code> as well. The scheme is that of the <i>nearest</i> theme up to four nestings deep, counting the document's own theme on a dark page (<code>html</code> dark &gt; light &gt; dark &gt; light is four). For an image, <code>BitImage</code>'s <code>DarkSrc</code> / <code>DarkSrcset</code> does the same with one component.
+                </BitText>
+
+                <CodeBox Language="razor">&lt;img class="@@BitCss.Class.ColorScheme.LightOnly" src="logo-light.svg" alt="bit platform" /&gt;
+&lt;img class="@@BitCss.Class.ColorScheme.DarkOnly"  src="logo-dark.svg"  alt="bit platform" /&gt;
+
+&lt;BitImage Src="logo-light.svg" DarkSrc="logo-dark.svg" Alt="bit platform" /&gt;</CodeBox>
+
+                <BitText>
+                    <b>Hiding per breakpoint.</b> <code>bit-css-hide-{xs..xxl}</code> (<code>BitCss.Class.Hide.Xs</code> to <code>Xxl</code>) hide an element from that breakpoint upwards, and <code>bit-css-hide-lt-{sm..xxl}</code> (<code>BitCss.Class.Hide.LtSm</code> to <code>LtXxl</code>) below it, at the default widths of the <code>--bit-bp-*</code> breakpoints. They are pure CSS, so unlike <code>BitMediaQuery</code> a prerendered page shows the right content from its first paint, not once it is interactive. A media query cannot read a custom property, so they are built from the default breakpoints and ignore a theme's <code>Layout.Breakpoints</code>: a theme that moves the breakpoints moves <code>--bit-bp-*</code> and <code>BitMediaQuery</code>, never these, and the two then disagree between the old and the new width - keep the default breakpoints wherever you mix them. The two of one breakpoint are complements, and exactly so - at every width one of them matches and the other does not:
+                </BitText>
+
+                <CodeBox Language="razor">&lt;nav class="@@BitCss.Class.Hide.Md"&gt;Mobile header&lt;/nav&gt;
+&lt;nav class="@@BitCss.Class.Hide.LtMd"&gt;Desktop header&lt;/nav&gt;</CodeBox>
             </DocSection>
 
             <DocSection Level="3" Id="css-bundles" Title="External CSS bundles">
@@ -1970,7 +2057,7 @@ BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.F
             <BitText Element="h4" Typography="BitTypography.H5">Authoring helpers in C#</BitText>
 
             <ul>
-                <li><code>BitCss.Class</code> - <code>bit-css-*</code> utility class names (colors, shadows incl. per-surface, z-index, shape incl. the radius scale <code>bit-css-shp-radius-*</code>, focus ring)</li>
+                <li><code>BitCss.Class</code> - <code>bit-css-*</code> utility class names (colors, shadows incl. per-surface, z-index, shape incl. the radius scale <code>bit-css-shp-radius-*</code>, focus ring, the color-scheme visibility classes <code>bit-css-dark-only</code> / <code>bit-css-light-only</code>, hiding per breakpoint <code>bit-css-hide-*</code>)</li>
                 <li><code>BitCss.Var</code> - <code>--bit-*</code> custom property names</li>
             </ul>
 

@@ -22,20 +22,20 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
 
 
 
-    [Parameter] public TItem Item { get; set; } = default!;
-
-    [Parameter] public BitMenuButton<TItem> MenuButton { get; set; } = default!;
-
     /// <summary>
     /// The nested options of a submenu in the Option API, which render themselves in place inside it.
     /// The Items API has no fragment to render and walks its own child items instead.
     /// </summary>
     [Parameter] public RenderFragment? ChildrenFragment { get; set; }
 
+    [Parameter] public TItem Item { get; set; } = default!;
+
     /// <summary>
     /// The level of the menu the item lives in: zero for the menu the button opens, one more per submenu.
     /// </summary>
     [Parameter] public int Level { get; set; }
+
+    [Parameter] public BitMenuButton<TItem> MenuButton { get; set; } = default!;
 
     /// <summary>
     /// Whether the menu this item is one of reserves the check column on every row. It is decided per menu
@@ -49,6 +49,7 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
     int IBitMenuButtonSubmenu.Level => Level;
 
     private string _itemId => $"BitMenuButton-{_uniqueId}-item";
+    private string _descriptionId => $"BitMenuButton-{_uniqueId}-description";
     private string _submenuId => $"BitMenuButton-{_uniqueId}-submenu";
     // The menu inside the submenu's callout, which is what the row points at: aria-controls names the
     // popup itself rather than the element that carries it.
@@ -85,11 +86,12 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
     }
 
     // The callout stack closes a submenu on its own when the page is interacted with outside of it, or
-    // when another callout takes over, so the state it was drawn from has to follow it back down.
+    // when another callout takes over, so the state it was drawn from has to follow it back down. The menu's
+    // callout cleared as the menu goes away closes it that way too, which the disposal is already doing.
     [JSInvokable("CloseCallout")]
     public async Task CloseCalloutBeforeAnotherCalloutIsOpened()
     {
-        if (_isSubmenuOpen is false) return;
+        if (_disposed || _isSubmenuOpen is false) return;
 
         _isSubmenuOpen = false;
         _openedByPointer = false;
@@ -109,6 +111,10 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
     private async Task OpenSubmenu(bool focusFirstItem, bool byPointer = false)
     {
         if (MenuButton.Disabled || MenuButton.GetIsDisabled(Item)) return;
+
+        // An open the pointer asked for is carried out after the hover delay, by which time the menu it was asked
+        // from may have closed: a submenu of a closed menu would be left showing on its own.
+        if (byPointer && MenuButton.IsOpen is false) return;
 
         if (_isSubmenuOpen)
         {
@@ -152,7 +158,7 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
 
     private async Task ToggleSubmenuCallout()
     {
-        if (_dotnetObj is null) return;
+        if (_disposed || _dotnetObj is null) return;
 
         try
         {
@@ -262,9 +268,18 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
         }
     }
 
-    private void HandleOnSubmenuPointerEnter(MouseEventArgs e)
+    // The submenu is moved to the body while it is open, so the pointer travelling into it leaves the menu it was
+    // opened from: in the OpenOnHover mode it is one more place the pointer holds the menu button open from.
+    private async Task HandleOnSubmenuPointerEnter(MouseEventArgs e)
     {
         MenuButton.NextHoverToken();
+
+        await MenuButton.HandleOnMouseEnter();
+    }
+
+    private Task HandleOnSubmenuPointerLeave(MouseEventArgs e)
+    {
+        return MenuButton.HandleOnMouseLeave();
     }
 
     private async Task RunAfterHoverDelay(int token, Func<Task> action)
@@ -293,15 +308,13 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
 
         if (_dotnetObj is not null)
         {
-            _dotnetObj.Dispose();
-            _dotnetObj = null;
-
-            try
+            // The submenu's callout still calls back through the reference until it is cleared.
+            await _dotnetObj.DisposeAfterAsync(async () =>
             {
                 await _js.BitCalloutClearCallout(_submenuId);
                 await _js.BitMenuButtonsDisposeSubmenu(MenuButton._Id, _submenuId);
-            }
-            catch (JSDisconnectedException) { } // we can ignore this exception here
+            });
+            _dotnetObj = null;
         }
 
         MenuButton.SubmenuClosed(this);

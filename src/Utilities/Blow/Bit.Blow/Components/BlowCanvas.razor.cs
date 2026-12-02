@@ -133,6 +133,12 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     [Parameter] public EventCallback<BlowEdge> OnEdgeClick { get; set; }
     /// <summary>Raised when a pan or zoom settles, with the resulting viewport.</summary>
     [Parameter] public EventCallback<BlowViewport> OnViewportChanged { get; set; }
+    /// <summary>
+    /// Raised once for each new size of the pane, with that size, once <see cref="PaneSize"/> has it and the nodes
+    /// have been re-measured. Calling <see cref="FitView()"/> here keeps the graph fitted to a container that resizes.
+    /// Not raised for the first measurement, which <see cref="OnInit"/> follows.
+    /// </summary>
+    [Parameter] public EventCallback<BlowDimensions> OnPaneResize { get; set; }
 
     /// <summary>
     /// Optional controlled viewport. When set, the flow adopts the value whenever it changes;
@@ -581,9 +587,14 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
     /// <summary>
     /// An asynchronous last word on a connection the user has just completed - asking a server whether the user
-    /// may make it, say. Runs once, after the user lets go on a valid handle and before the edge is added (or an
+    /// may make it, say. Runs after the user lets go on a valid handle and before the edge is added (or an
     /// existing edge rewired); returning false abandons it. The graph may change while it runs, so the connection
-    /// is checked against every rule again once it returns, and dropped if it is no longer allowed. Leave it null
+    /// is checked against every rule again once it returns, and dropped if it is no longer allowed. When the wiring
+    /// itself has changed - the end of a reconnected edge that stays put moved meanwhile - its answer, yes or no, is
+    /// about a wiring that will not be made, so it is asked again about the wiring as it is now (the confirmation set
+    /// then, should the app have replaced it; none, should it have removed it), and only ever judges what is made. A
+    /// wiring it has already answered about is not asked about twice, and one still changing after three answers is
+    /// dropped as <see cref="BlowConnectionRejection.Unsettled"/>. Leave it null
     /// for the ordinary synchronous connect: the rules a connection has to pass while it is dragged belong in
     /// <see cref="IsValidConnection"/>.
     /// </summary>
@@ -735,13 +746,18 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
     /// <summary>
     /// The pane's <c>aria-describedby</c>: the flow's own instructions, after whatever the app described it by
-    /// through an attribute of its own, so neither replaces the other.
+    /// through an attribute of its own, so neither replaces the other. The default instructions tell how to Tab between
+    /// the nodes and edges, so they are left out when neither takes focus; instructions of the app's own, which may
+    /// well tell about other keys, are always kept.
     /// </summary>
     private string? PaneDescribedBy
     {
         get
         {
-            var own = string.IsNullOrEmpty(AriaLabels.PaneInstructions) ? null : DescriptionId("pane");
+            var instructions = AriaLabels.PaneInstructions;
+            var tabHintOnly = instructions == BlowAriaLabels.Default.PaneInstructions
+                              && (DisableKeyboardA11y || !(NodesFocusable || EdgesFocusable));
+            var own = tabHintOnly || string.IsNullOrEmpty(instructions) ? null : DescriptionId("pane");
             var app = AdditionalAttributes?.GetValueOrDefault("aria-describedby")?.ToString();
             return string.IsNullOrWhiteSpace(app) ? own : own is null ? app : $"{app} {own}";
         }
@@ -761,6 +777,22 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
     private BlowViewport _viewport = BlowViewport.Identity;
     private BlowDomRect? _paneRect;
+    // The page is scrolling the pane: _paneRect's size still holds, its position on screen may not. Set by OnPaneMoved
+    // as a scroll burst starts and cleared only by the reading JS sends once it stops - a reading taken mid-burst is
+    // out of date as soon as the page scrolls on.
+    private bool _paneRectStale;
+    // Counts the gesture starts converted on a stale rectangle, so the reading taken for one is not applied to another
+    // begun since; see _staleGestureStart.
+    private long _paneReadSeq;
+    // A gesture that began while the rectangle was stale converted its start on that rectangle; the reading of where
+    // the pane was as its press went down moves the start onto the right one. See MarkGestureStart.
+    private (StaleGesture Kind, BlowDomRect Rect, long Seq, double Zoom)? _staleGestureStart;
+    // Advanced as each pointer gesture starts, so a move that waited on a reading of the pane can tell whether the
+    // gesture it was made in is still the one running.
+    private long _gestureId;
+
+    /// <summary>The gesture whose start <see cref="_staleGestureStart"/> converted on a stale rectangle.</summary>
+    private enum StaleGesture { Drag, Pinch, Reconnect }
     private BlowInterop _interop = default!;
 
     // resize observation (pane + node sizes change without any C#-visible event)
@@ -1055,14 +1087,16 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// <summary>Tracks the measured/unmeasured transition so OnNodesInitialized fires on the edge.</summary>
     private bool _nodesInitialized;
 
-    /// <summary>Depth guard for parent chains. Cycles are caught separately and reported as parent-cycle.</summary>
+    /// <summary>
+    /// Depth guard for walks up a parent chain that do not watch for cycles. Layout watches for them - they are reported
+    /// as parent-cycle - and follows a chain however long it is.
+    /// </summary>
     private const int MaxParentDepth = 50;
 
     // per-render caches (rebuilt by PrepareRender)
     private bool _indexDirty = true;
     private readonly Dictionary<string, BlowNode> _index = [];
-    private readonly Dictionary<string, BlowXYPosition> _rawAbsolute = [];
-    private readonly Dictionary<string, int> _depth = [];
+    private readonly Dictionary<string, BlowEdgeLayout.Nesting> _nesting = [];
     private readonly Dictionary<string, BlowEdgeContext> _edgeContexts = [];
     private readonly List<BlowNode> _renderNodes = [];
     private readonly List<BlowEdge> _renderEdges = [];
@@ -1151,7 +1185,17 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     private const int WheelIdleDelayMs = 160;
 
     // viewport animation (SetViewport/FitView with a duration)
-    private CancellationTokenSource? _viewportAnimationCts;
+    private ViewportTransition? _viewportTransition;
+
+    /// <summary>
+    /// A viewport transition in flight. Its target can be moved while it runs, for a pane found to have resized under
+    /// it; see <see cref="MovePaneViewportAsync"/>.
+    /// </summary>
+    private sealed class ViewportTransition(BlowViewport target)
+    {
+        public BlowViewport Target { get; set; } = target;
+        public CancellationTokenSource Cts { get; } = new();
+    }
 
     // auto-pan
     private CancellationTokenSource? _autoPanCts;
@@ -1172,6 +1216,9 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     private bool _pinching;
     private double _pinchStartDistance;
     private BlowViewport _pinchStartViewport;
+    // The point of the flow under the midpoint between the two fingers when the pinch began: it stays under the
+    // midpoint for the rest of the pinch, wherever the pane moves on the page meanwhile.
+    private BlowXYPosition _pinchAnchor;
 
     // connection
     private bool _connecting;
@@ -1230,6 +1277,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     public bool IsConnecting => _connecting;
     /// <summary>The live node list, exposed to overlays such as the minimap.</summary>
     public IReadOnlyList<BlowNode> CurrentNodes => Nodes;
+    /// <inheritdoc />
+    bool IBlowContext.IsNodeShown(BlowNode node) => IsShown(node);
     /// <summary>The pane's measured size in screen pixels, or <see cref="BlowDimensions.Empty"/> before the first measurement.</summary>
     public BlowDimensions PaneSize => _paneRect is { } r ? new BlowDimensions(r.Width, r.Height) : BlowDimensions.Empty;
 
@@ -1258,7 +1307,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         // do change geometry (drag stop, resize, expand-parent) set the flag themselves.
         // A wheel zoom or an animated transition moves the viewport just as continuously as a
         // drag does, and a controlled parent re-renders on every step of it too.
-        if (!IsGesturing && !_wheelActive && _viewportAnimationCts is null) _needsMeasure = true;
+        if (!IsGesturing && !_wheelActive && _viewportTransition is null) _needsMeasure = true;
 
         // The host re-rendered: its templates may draw anything differently now, and which of the node and edge
         // callbacks are wired up depends on the event parameters it just handed over.
@@ -1291,6 +1340,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         {
             _initialFitPending = FitViewOnInit;
             await RefreshPaneRectAsync();
+            // The first measurement is not a resize: OnInit follows it, not OnPaneResize.
+            _reportedPaneRect = _paneRect;
             await StartResizeObserverAsync();
             await ReadMotionPreferenceAsync();
         }
@@ -1312,6 +1363,12 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
             _keepFocusInPane = false;
             try { await _interop.KeepFocusAsync(_paneRef); }
             catch (Exception ex) when (IsInteropTeardown(ex)) { }
+        }
+
+        if (_probeConnectionHover)
+        {
+            _probeConnectionHover = false;
+            await ProbeConnectionHoverAsync();
         }
 
         await FlushErrorsAsync();
@@ -1351,7 +1408,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         var any = false;
         foreach (var n in Nodes)
         {
-            if (n.Hidden) continue;
+            // A node not drawn is never measured.
+            if (!IsShown(n)) continue;
             any = true;
             if (n.Measured.IsEmpty) return false;
         }
@@ -1502,23 +1560,42 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// False when only the pane's on-screen position moved (a scroll), where re-measuring every
     /// node would be wasted work.
     /// </param>
+    /// <param name="pane">
+    /// The pane's rectangle, read by the browser in the frame it reports; null to have it read here, at the cost of
+    /// another round trip.
+    /// </param>
+    /// <param name="pageScrolling">
+    /// True when the page was still scrolling the pane in the frame the rectangle was read in, so the reading goes out
+    /// of date as it scrolls on; false once the scrolling has stopped (see <see cref="OnPaneMoved"/>).
+    /// </param>
     [JSInvokable]
-    public async Task OnResizeObserved(bool measureNodes = true)
+    public async Task OnResizeObserved(bool measureNodes = true, BlowDomRect? pane = null, bool pageScrolling = false)
     {
-        var before = _paneRect;
-        await RefreshPaneRectAsync();
+        // A pure scroll only refreshes the cached rectangle; nothing rendered depends on it, so there is no need to
+        // re-render. A change of size re-renders what is drawn from it.
+        if (pane is not null)
+        {
+            // Read by the browser in the frame it reports.
+            AdoptPaneRect(pane);
+            _paneRectStale = pageScrolling;
+        }
+        else await RefreshPaneRectAsync();
 
-        var paneResized = before is null || _paneRect is null
-            || Math.Abs(before.Width - _paneRect.Width) > 0.5
-            || Math.Abs(before.Height - _paneRect.Height) > 0.5;
+        // The nodes before the event: a pane that changes size tends to take nodes with it (text that wraps
+        // differently, sizes in vw), and a handler fitting the graph needs their new sizes as much as the pane's.
+        if (measureNodes && await MeasureAsync()) RenderGeometry();
 
-        var nodesChanged = measureNodes && await MeasureAsync();
-
-        // A pure scroll only refreshes the cached rectangle; nothing rendered depends on it,
-        // so there is no need to re-render.
-        if (nodesChanged) RenderGeometry();
-        else if (paneResized) RenderOverlay();
+        await ReportPaneResizeAsync();
     }
+
+    /// <summary>
+    /// Called from JS as the page starts scrolling the pane, rather than reporting the rectangle on every frame of the
+    /// scroll - a message apiece over a Blazor Server circuit. Until <see cref="OnResizeObserved"/> reports the
+    /// rectangle the scrolling stopped at, whatever converts a pointer's position (a gesture's move, a wheel, a double
+    /// click, <see cref="ScreenToFlowPositionAsync"/>) reads it again first, one reading at a time.
+    /// </summary>
+    [JSInvokable]
+    public void OnPaneMoved() => _paneRectStale = true;
 
     /// <summary>
     /// True for the exceptions that simply mean "the JS side is going away" (circuit dropped,
@@ -1528,11 +1605,211 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         ex is JSDisconnectedException or ObjectDisposedException or OperationCanceledException
             or InvalidOperationException;
 
+    /// <summary>Reads the pane's rectangle afresh; see <see cref="AdoptPaneRect"/>.</summary>
     private async Task RefreshPaneRectAsync()
     {
-        try { _paneRect = await _interop.GetRectAsync(new BlowElementReferenceLike(_paneRef)); }
-        catch (Exception ex) when (IsInteropTeardown(ex)) { }
+        BlowDomRect? rect;
+        try { rect = await _interop.GetRectAsync(new BlowElementReferenceLike(_paneRef)); }
+        catch (Exception ex) when (IsInteropTeardown(ex)) { return; }
+
+        if (!_disposed) AdoptPaneRect(rect);
     }
+
+    /// <summary>
+    /// Brings the pane's rectangle up to date when the page has scrolled it (<see cref="_paneRectStale"/>), before a
+    /// pointer's position is converted on it - and, while a gesture's start is still to be moved onto where the pane
+    /// was as it began (<see cref="MarkGestureStart"/>), waits for that, so no move is converted against a start that
+    /// is not yet. A reading already on its way is shared: the pointer moves of a gesture the page scrolls under then
+    /// cost one round trip at a time, not one each.
+    /// </summary>
+    private Task RefreshStalePaneRectAsync()
+        => !_paneRectStale && _staleGestureStart is null ? Task.CompletedTask : ReadPaneForCheckAsync();
+
+    /// <summary>
+    /// Takes a reading of the pane's rectangle, re-rendering what is drawn from its size if that changed. Raising
+    /// <see cref="OnPaneResize"/> is left to the resize observer, whichever reading noticed the change first: only the
+    /// observer's comes with the nodes re-measured, and only it is sure to come for every resize.
+    /// </summary>
+    private void AdoptPaneRect(BlowDomRect? rect)
+    {
+        var before = _paneRect;
+        _paneRect = rect;
+
+        if (before is null != rect is null || (before is not null && rect is not null && PaneSizeDiffers(before, rect)))
+            RenderOverlay();
+    }
+
+    /// <summary>
+    /// Called as a pointer gesture converts where it starts on the pane's rectangle. When the page has scrolled the
+    /// pane since that rectangle was read, the start is off by however far it had scrolled by the press - not by
+    /// however far it has scrolled by the time a reading gets back, which is the moves' to follow. So the browser is
+    /// asked where the pane was in the press's own event, along with where it is now (shared with the moves that
+    /// follow, <see cref="RefreshStalePaneRectAsync"/>), and when that lands <see cref="RebaseGestureStart"/> moves the
+    /// start by the first and the moves are converted on the second.
+    /// </summary>
+    /// <param name="kind">The gesture starting.</param>
+    /// <param name="pointerId">The pointer whose press started it.</param>
+    private void MarkGestureStart(StaleGesture kind, long pointerId)
+    {
+        if (!_paneRectStale || _paneRect is not { } rect)
+        {
+            _staleGestureStart = null;
+            return;
+        }
+
+        var seq = ++_paneReadSeq;
+        _staleGestureStart = (kind, rect, seq, _viewport.Zoom);
+        _ = SurfaceFailureAsync(_paneCheck = ReadGestureStartAsync(seq, pointerId));
+    }
+
+    /// <summary>The reading <see cref="MarkGestureStart"/> asks for, applied once it lands.</summary>
+    private async Task ReadGestureStartAsync(long seq, long pointerId)
+    {
+        BlowPaneRectsAtPointerDown? rects = null;
+        try { rects = await _interop.PaneRectsAtPointerDownAsync(new BlowElementReferenceLike(_paneRef), pointerId); }
+        catch (Exception ex) when (IsInteropTeardown(ex)) { }
+        finally
+        {
+            // Only for the gesture it was asked for: one begun since has a start, and a reading, of its own.
+            if (_staleGestureStart is { } stale && stale.Seq == seq)
+            {
+                _staleGestureStart = null;
+                // A press the browser did not see (lifted already, its record dropped) falls back on where it is now.
+                if (!_disposed && (rects?.Down ?? rects?.Now) is { } at)
+                    RebaseGestureStart(stale.Kind, (at.Left - stale.Rect.Left) / stale.Zoom, (at.Top - stale.Rect.Top) / stale.Zoom);
+            }
+        }
+
+        if (!_disposed && rects is not null) AdoptPaneRect(rects.Now);
+    }
+
+    /// <summary>
+    /// Moves the start of the running gesture, converted on a stale rectangle, onto the fresh one - by the distance the
+    /// pane turned out to have moved, in flow units at the zoom it was converted at. A gesture that has ended since has
+    /// nothing to move.
+    /// </summary>
+    private void RebaseGestureStart(StaleGesture kind, double dx, double dy)
+    {
+        if (dx == 0 && dy == 0) return;
+
+        switch (kind)
+        {
+            case StaleGesture.Drag when _draggingNodes:
+                _dragStartFlow = new BlowXYPosition(_dragStartFlow.X - dx, _dragStartFlow.Y - dy);
+                break;
+            case StaleGesture.Pinch when _pinching:
+                _pinchAnchor = new BlowXYPosition(_pinchAnchor.X - dx, _pinchAnchor.Y - dy);
+                break;
+            case StaleGesture.Reconnect when _connecting && _reconnectEdge is not null:
+                // Where the line starts out ending, until the pointer first moves it.
+                _connEnd = new BlowXYPosition(_connEnd.X - dx, _connEnd.Y - dy);
+                RenderOverlay();
+                break;
+        }
+    }
+
+    private static bool PaneSizeDiffers(BlowDomRect a, BlowDomRect b)
+        => Math.Abs(a.Width - b.Width) > 0.5 || Math.Abs(a.Height - b.Height) > 0.5;
+
+    /// <summary>
+    /// The pane's rectangle when <see cref="OnPaneResize"/> last reported its size, or at the first measurement,
+    /// which is not reported. Kept apart from <see cref="_paneRect"/> so that a size is reported once, however many
+    /// readings - overlapping ones included - come back with it.
+    /// </summary>
+    private BlowDomRect? _reportedPaneRect;
+
+    /// <summary>
+    /// True while an <see cref="OnPaneResize"/> handler runs up to its first await. The pane was read in the frame
+    /// that reported the resize, so a fit made there need not have the pane measured again.
+    /// </summary>
+    private bool _paneSizeJustRead;
+
+    /// <summary>Raises <see cref="OnPaneResize"/> if the pane's size is not the one last reported.</summary>
+    private async Task ReportPaneResizeAsync()
+    {
+        if (_disposed || _paneRect is not { } pane) return;
+        if (_reportedPaneRect is { } reported && !PaneSizeDiffers(reported, pane)) return;
+
+        var first = _reportedPaneRect is null;
+        _reportedPaneRect = pane;
+        if (first || !OnPaneResize.HasDelegate) return;
+
+        await SurfaceFailureAsync(RaisePaneResizeAsync(PaneSize));
+    }
+
+    private async Task RaisePaneResizeAsync(BlowDimensions size)
+    {
+        Task handled;
+        _paneSizeJustRead = true;
+        try { handled = OnPaneResize.InvokeAsync(size); }
+        finally { _paneSizeJustRead = false; }
+
+        await handled;
+    }
+
+    /// <summary>
+    /// A reading of the pane's rectangle others may share; see <see cref="ReadPaneForCheckAsync"/> and
+    /// <see cref="MarkGestureStart"/>.
+    /// </summary>
+    private Task? _paneCheck;
+
+    /// <summary>
+    /// Reads the pane's rectangle for <see cref="MovePaneViewportAsync"/> or <see cref="RefreshStalePaneRectAsync"/>,
+    /// sharing a reading already on its way: a burst of calls - a <c>SetCenter</c> on every move of a drag, say, or the
+    /// moves of a gesture the page scrolls under - then costs one round trip at a time rather than one each. A resize
+    /// later than that reading is still the resize observer's to report.
+    /// </summary>
+    private Task ReadPaneForCheckAsync()
+        => _paneCheck is { IsCompleted: false } pending ? pending : _paneCheck = RefreshPaneRectAsync();
+
+    /// <summary>
+    /// Moves the viewport to one worked out from the pane's size - at once, or easing there over
+    /// <paramref name="durationMs"/> - then makes sure that size was current. The browser reports a resize a frame and
+    /// a round trip after it happens, so a call made in answer to the resize - from a <c>ResizeObserver</c> of the
+    /// app's own, say - can get in first and work from the old size.
+    /// <para>
+    /// The move starts as the call is made, exactly as it would without the check: it stops any transition running,
+    /// and one with no duration is applied before the call returns. The pane is then measured behind it and, if its
+    /// size has changed, the target is worked out again: a transition still running is steered to it, and a viewport
+    /// that got where it was sent is moved on. A viewport that something else has moved since - the user, a gesture
+    /// begun, a later call - is left where that put it.
+    /// </para>
+    /// </summary>
+    /// <param name="compute">The viewport for the pane's current size, or null for none. Called again should the pane prove to have resized.</param>
+    /// <param name="durationMs">How long to ease there for; zero or less jumps.</param>
+    /// <returns>A task that completes once the move, and any correction of it, has.</returns>
+    private Task MovePaneViewportAsync(Func<BlowViewport?> compute, int durationMs = 0)
+    {
+        var pane = _paneRect;
+        var target = compute();
+        var move = target is { } t ? AnimateViewportAsync(t, durationMs) : Task.CompletedTask;
+
+        // In an OnPaneResize handler the pane was read in the very frame that reported it.
+        if (_paneSizeJustRead) return move;
+
+        // Up to its first await the transition has run, so a transition of this call's is the one now in flight.
+        var transition = target is null ? null : _viewportTransition;
+        var settled = target ?? _viewport;
+        return CorrectForPaneResizeAsync(move, pane, compute, transition, settled);
+    }
+
+    private async Task CorrectForPaneResizeAsync(Task move, BlowDomRect? pane, Func<BlowViewport?> compute,
+        ViewportTransition? transition, BlowViewport settled)
+    {
+        await ReadPaneForCheckAsync();
+
+        var resized = _paneRect is not null && (pane is null || PaneSizeDiffers(pane, _paneRect));
+        if (!_disposed && resized && !IsGesturing && !_wheelActive && _autoPanCts is null && compute() is { } corrected)
+        {
+            if (transition is not null && ReferenceEquals(_viewportTransition, transition)) transition.Target = corrected;
+            else if (_viewportTransition is null && _viewport == settled && corrected != _viewport) ApplyViewport(corrected);
+        }
+
+        await move;
+    }
+
+    /// <summary>Starts a <see cref="MovePaneViewportAsync"/> for a method that does not hand back a task.</summary>
+    private void MovePaneViewport(Func<BlowViewport?> compute) => _ = SurfaceFailureAsync(MovePaneViewportAsync(compute));
 
     /// <summary>
     /// The node object the browser's last report of each id went to. It remembers its reports by id and reports only
@@ -1661,7 +1938,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
         foreach (var n in Nodes)
         {
-            if (n.Hidden) continue;
+            // Hidden with any node it is nested in, as the SVG export leaves it out.
+            if (_nesting[n.Id].Hidden) continue;
             // Elements are keyed by id, and Blazor refuses to diff a list with a repeated key.
             // Rendering only the node the id resolves to keeps a duplicated id a reported
             // mistake rather than a crash on the next render.
@@ -1849,19 +2127,35 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
     /// <summary>
     /// Resolves each node's absolute position by walking its parent chain, then applies node
-    /// origin. Runs in O(n): parent chains are memoized and the id lookup is built once.
+    /// origin. Runs in O(n): parent chains are memoized and the id lookup is built once. The SVG
+    /// export resolves them the same way, so its picture of a nesting is the one on screen.
     /// </summary>
     private void ComputeLayout()
     {
         RebuildIndex();
-        _rawAbsolute.Clear();
-        _depth.Clear();
+        _nesting.Clear();
 
-        foreach (var n in Nodes) ResolveRaw(n, 0);
+        BlowEdgeLayout.Nest(Nodes, _index, _nesting, (n, cycle) =>
+        {
+            // A cycle is cut where it is found: walking it would add the same offsets round and round, flinging
+            // every node on it far off screen, so the node there is laid out as a root.
+            if (cycle)
+            {
+                ReportError(BlowErrorCode.ParentCycle, n.Id,
+                    $"Node '{n.Id}' is its own ancestor: following its parents leads back to it. "
+                    + "It is laid out as a root node instead.");
+            }
+            else
+            {
+                ReportError(BlowErrorCode.MissingParentNode, n.Id,
+                    $"Node '{n.Id}' names parent '{n.ParentId}', which is not in the node list; "
+                    + "it is laid out as a root node instead.");
+            }
+        });
 
         foreach (var n in Nodes)
         {
-            var raw = _rawAbsolute[n.Id];
+            var raw = _nesting[n.Id].Position;
             var origin = n.Origin ?? NodeOrigin;
             if (origin.X == 0 && origin.Y == 0)
             {
@@ -1875,54 +2169,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Memoized parent-chain walk returning the un-origin-adjusted absolute position and the
-    /// nesting depth. The depth guard also breaks accidental parent cycles.
-    /// </summary>
-    private (BlowXYPosition Position, int Depth) ResolveRaw(BlowNode n, int guard)
-    {
-        if (_rawAbsolute.TryGetValue(n.Id, out var cached))
-            return (cached, _depth[n.Id]);
-
-        var pos = n.Position;
-        var depth = 0;
-
-        if (guard < MaxParentDepth && n.ParentId is { } pid)
-        {
-            if (_index.TryGetValue(pid, out var parent) && (ReferenceEquals(parent, n) || _resolving.Contains(parent.Id)))
-            {
-                // The parent is this node, or is still waiting on this node's own position: a cycle. Walking it
-                // would add the same offsets round and round until the depth guard gave up, flinging every
-                // node on it far off screen, so it is cut here and this node laid out as a root.
-                ReportError(BlowErrorCode.ParentCycle, n.Id,
-                    $"Node '{n.Id}' is its own ancestor: following its parents leads back to it. "
-                    + "It is laid out as a root node instead.");
-            }
-            else if (parent is not null)
-            {
-                _resolving.Add(n.Id);
-                var (pp, pd) = ResolveRaw(parent, guard + 1);
-                _resolving.Remove(n.Id);
-                pos = new BlowXYPosition(pp.X + n.Position.X, pp.Y + n.Position.Y);
-                depth = pd + 1;
-            }
-            else
-            {
-                ReportError(BlowErrorCode.MissingParentNode, n.Id,
-                    $"Node '{n.Id}' names parent '{pid}', which is not in the node list; "
-                    + "it is laid out as a root node instead.");
-            }
-        }
-
-        _rawAbsolute[n.Id] = pos;
-        _depth[n.Id] = depth;
-        return (pos, depth);
-    }
-
-    /// <summary>The nodes whose parent chain is being resolved right now, for <see cref="ResolveRaw"/> to spot a cycle.</summary>
-    private readonly HashSet<string> _resolving = [];
-
-    private int Depth(BlowNode n) => _depth.TryGetValue(n.Id, out var d) ? d : 0;
+    private int Depth(BlowNode n) => _nesting.TryGetValue(n.Id, out var nesting) ? nesting.Depth : 0;
 
     private int EdgeZIndex(BlowEdge e)
     {
@@ -2064,7 +2311,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     {
         var index = Index;
         var area = BlowEdgeLayout.ObstacleArea(source.GetRect(), target.GetRect());
-        var obstacles = BlowEdgeLayout.Obstacles(ShownNodesNear(area), area, source, target, index, MaxParentDepth);
+        var obstacles = BlowEdgeLayout.Obstacles(ShownNodesNear(area), area, source, target, index);
 
         // The edge's geometry is asked for again whenever any node moved; the router is only asked again when its own
         // ends, or what is near enough to be in its way, did - or the router itself was replaced.
@@ -2113,7 +2360,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
         foreach (var node in _nodeGrid.Near(area))
         {
-            if (!node.Hidden) yield return (node.Id, node.GetRect());
+            if (IsShown(node)) yield return (node.Id, node.GetRect());
         }
     }
 
@@ -2134,7 +2381,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     {
         var source = DisplayedEndpoint(edge.Source, out var sourceMoved);
         var target = DisplayedEndpoint(edge.Target, out var targetMoved);
-        if (source is { Hidden: true } || target is { Hidden: true }) return false;
+        if ((source is not null && !IsShown(source)) || (target is not null && !IsShown(target))) return false;
 
         // Both ends folded into the same collapsed node: the edge is inside it, out of sight with the rest.
         return !((sourceMoved || targetMoved) && source is not null && ReferenceEquals(source, target));
@@ -2146,7 +2393,20 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// no node.
     /// </summary>
     private BlowNode? DisplayedEndpoint(string nodeId, out bool moved)
-        => BlowEdgeLayout.DisplayedEnd(_index, nodeId, static n => !n.Hidden, MaxParentDepth, out moved);
+        => BlowEdgeLayout.DisplayedEnd(_index, nodeId, IsShown, out moved);
+
+    /// <summary>
+    /// Whether a node is drawn: neither it nor any node it is nested in is hidden, as of the last layout - the rule the
+    /// SVG export draws by; see <see cref="BlowEdgeLayout"/>. A node added since is judged by its own flag.
+    /// </summary>
+    private bool IsShown(BlowNode node) => !(_nesting.TryGetValue(node.Id, out var placed) ? placed.Hidden : node.Hidden);
+
+    /// <summary>
+    /// <see cref="IsShown"/> by the flags as they are now rather than as of the last layout - its own and its
+    /// ancestors', by the rule <see cref="BlowEdgeLayout"/> lays out by - for a check of a few nodes where laying out
+    /// the whole graph would be wasted: a node the app has just hidden is not one to act on before the render.
+    /// </summary>
+    private bool IsShownNow(BlowNode node) => BlowEdgeLayout.IsShown(node, Index.GetValueOrDefault);
 
     /// <summary>
     /// Where one end of an edge is drawn: at its handle, or - for an end folded into a collapsed node - at that node's
@@ -2242,7 +2502,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     private void NotifyConnectionChange()
     {
         if (OnConnectionChange.HasDelegate)
-            _ = OnConnectionChange.InvokeAsync(_connecting ? BuildConnectionLineContext() : null);
+            _ = SurfaceFailureAsync(OnConnectionChange.InvokeAsync(_connecting ? BuildConnectionLineContext() : null));
     }
 
     // ---- pane interactions ----
@@ -2269,7 +2529,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         _clickedNode = null;
 
         TrackPointer(e);
-        if (TryStartPinch()) return;
+        if (TryStartPinch(e.PointerId)) return;
 
         // A non-primary button can only ever pan (there is nothing to select or connect with it).
         if (e.Button != 0)
@@ -2300,25 +2560,25 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
             return;
         }
 
-        if (!PanButtons.Contains(0)) return;
-
         var multi = IsMultiSelect(e);
-
-        // Holding the pan-activation key forces a pan, overriding selection-on-drag.
-        if (PanOnDrag && _panKeyHeld)
-        {
-            await StartPanAsync(e);
-            return;
-        }
 
         // Box selection: while the selection key is held, or on a plain drag when SelectionOnDrag
         // is enabled. The two keys are separate settings but default to the same one, so holding
         // it both opens the box and adds what it catches to the existing selection. The
         // multi-selection key on its own only makes a box additive; it does not open one, which
         // is what lets a null SelectionKey really mean "only SelectionOnDrag draws a box".
+        // Holding the pan-activation key forces a pan, overriding both (see PrimaryPaneDrag).
         var selectionKeyHeld = SelectionKey is { } selKey && IsModifierHeld(selKey, e);
+        var drag = PrimaryPaneDrag(selectionKeyHeld);
 
-        if (ElementsSelectable && (selectionKeyHeld || SelectionOnDrag))
+        // A pan the pan-activation key forced is a pan, never a click that deselects.
+        if (drag == PaneDrag.Pan && _panKeyHeld)
+        {
+            await StartPanAsync(e);
+            return;
+        }
+
+        if (drag == PaneDrag.Select)
         {
             _selAdditive = multi;
 
@@ -2334,6 +2594,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
             // round trip can outlast a quick click, and a release handled in that gap would find
             // no box to finish - leaving one that follows the pointer with no button held.
             _selecting = true;
+            _gestureId++;
             _selStart = ScreenToFlow(e);
             _selEnd = _selStart;
             CapturePane(e.PointerId);
@@ -2366,7 +2627,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         // more of the graph must not throw away what was selected in it.
         _clearSelectionOnClick = ElementsSelectable;
 
-        if (PanOnDrag) await StartPanAsync(e);
+        if (drag == PaneDrag.Pan) await StartPanAsync(e);
     }
 
     private async Task StartPanAsync(PointerEventArgs e)
@@ -2379,6 +2640,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         // a quick click, and a release handled in that gap would find no pan to end - leaving one
         // that follows the pointer with no button held.
         _panning = true;
+        _gestureId++;
         _panStartX = e.ClientX;
         _panStartY = e.ClientY;
         _panStartViewport = _viewport;
@@ -2437,14 +2699,14 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         }
 
         if (_dragPrimary is not null)
-            _ = OnNodeDrag.InvokeAsync(_dragPrimary);
+            _ = SurfaceFailureAsync(OnNodeDrag.InvokeAsync(_dragPrimary));
 
         if (IsSelectionDrag && OnSelectionDrag.HasDelegate)
         {
             // Auto-pan drives this from a remembered pointer position rather than a live event,
             // so the coordinates are carried across on their own rather than a DOM event faked up.
-            _ = OnSelectionDrag.InvokeAsync(new BlowSelectionMouseEvent(
-                DraggedNodes(), new MouseEventArgs { ClientX = clientX, ClientY = clientY }));
+            _ = SurfaceFailureAsync(OnSelectionDrag.InvokeAsync(new BlowSelectionMouseEvent(
+                DraggedNodes(), new MouseEventArgs { ClientX = clientX, ClientY = clientY })));
         }
     }
 
@@ -2483,7 +2745,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         var moving = DragSubtree();
         foreach (var n in Nodes)
         {
-            if (n.Hidden || moving.Contains(n.Id)) continue;
+            if (!IsShown(n) || moving.Contains(n.Id)) continue;
             yield return n.GetRect();
         }
     }
@@ -2589,7 +2851,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         // The viewport has stopped where the auto-pan left it: the end of a move, as a pan's end is.
         if (!_autoPanned) return;
         _autoPanned = false;
-        if (!_disposed) _ = RaiseMoveEndAsync();
+        if (!_disposed) _ = SurfaceFailureAsync(RaiseMoveEndAsync());
 
         async Task RaiseMoveEndAsync()
         {
@@ -2622,7 +2884,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
                     last = now;
 
                     var (vx, vy) = _autoPanVector;
-                    if (!_autoPanned) _ = OnMoveStart.InvokeAsync(_viewport);
+                    if (!_autoPanned) _ = SurfaceFailureAsync(OnMoveStart.InvokeAsync(_viewport));
                     _autoPanned = true;
                     _viewport = ClampViewport(_viewport with { X = _viewport.X + vx * frames, Y = _viewport.Y + vy * frames });
 
@@ -2632,7 +2894,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
                     if (_draggingNodes) ApplyNodeDrag(px, py);
                     else if (_connecting) UpdateConnectionEnd(px, py);
 
-                    _ = OnMove.InvokeAsync(_viewport);
+                    _ = SurfaceFailureAsync(OnMove.InvokeAsync(_viewport));
                     if (_draggingNodes) RenderGeometry();
                     else RenderOverlay();
                 });
@@ -2652,10 +2914,12 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// Promotes a second simultaneous pointer into a pinch gesture, abandoning whatever
     /// single-pointer gesture was in progress. Returns true when a pinch took over.
     /// </summary>
-    private bool TryStartPinch()
+    /// <param name="pointerId">The pointer whose press made it two.</param>
+    private bool TryStartPinch(long pointerId)
     {
         if (!ZoomOnPinch || _activePointers.Count < 2 || _pinching) return false;
 
+        _gestureId++;
         StopViewportAnimation();
 
         // Drop any single-pointer gesture that the first finger had started, exactly the way
@@ -2671,8 +2935,11 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         _pinching = true;
         _pinchStartDistance = PointerDistance();
         _pinchStartViewport = _viewport;
-        _ = RefreshPaneRectAsync();
-        if (!wasPanning) _ = OnMoveStart.InvokeAsync(_viewport);
+        var (midX, midY) = PointerMidpoint();
+        _pinchAnchor = ScreenToFlowPosition(midX, midY);
+        MarkGestureStart(StaleGesture.Pinch, pointerId);
+        if (_staleGestureStart is null) _ = SurfaceFailureAsync(RefreshPaneRectAsync());
+        if (!wasPanning) _ = SurfaceFailureAsync(OnMoveStart.InvokeAsync(_viewport));
         StateHasChanged();
         return true;
     }
@@ -2684,16 +2951,16 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         var scale = PointerDistance() / _pinchStartDistance;
         var newZoom = Math.Clamp(_pinchStartViewport.Zoom * scale, MinZoom, MaxZoom);
 
-        // Anchor the zoom on the midpoint between the two fingers, so the content under the
-        // pinch stays put the way it does in native map/photo gestures.
+        // The point of the flow that was under the midpoint between the two fingers when the pinch began stays under
+        // that midpoint wherever the fingers take it, the way native map/photo gestures behave: spreading them zooms
+        // about it, and moving them together pans. Kept in flow space, so the pane moving on the page mid-pinch does
+        // not move it.
         var (midX, midY) = PointerMidpoint();
         var px = midX - (_paneRect?.Left ?? 0);
         var py = midY - (_paneRect?.Top ?? 0);
-        var flowX = (px - _pinchStartViewport.X) / _pinchStartViewport.Zoom;
-        var flowY = (py - _pinchStartViewport.Y) / _pinchStartViewport.Zoom;
 
-        _viewport = ClampViewport(new BlowViewport(px - flowX * newZoom, py - flowY * newZoom, newZoom));
-        _ = OnMove.InvokeAsync(_viewport);
+        _viewport = ClampViewport(new BlowViewport(px - _pinchAnchor.X * newZoom, py - _pinchAnchor.Y * newZoom, newZoom));
+        _ = SurfaceFailureAsync(OnMove.InvokeAsync(_viewport));
         RenderOverlay();
     }
 
@@ -2785,6 +3052,13 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
         if (_activePointers.ContainsKey(e.PointerId)) TrackPointer(e);
 
+        // The page scrolls under a gesture: positions are converted on the rectangle where the pane is now. A move that
+        // waited for it is dropped if a gesture began meanwhile: it was made in the one before, and would otherwise be
+        // applied to the new one's start - a pan, a pinch or a drag jumping by however far the old pointer had gone.
+        var gesture = _gestureId;
+        await RefreshStalePaneRectAsync();
+        if (gesture != _gestureId) return;
+
         if (_pinching)
         {
             ApplyPinch();
@@ -2802,7 +3076,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
                 X = _panStartViewport.X + dx,
                 Y = _panStartViewport.Y + dy,
             });
-            _ = OnMove.InvokeAsync(_viewport);
+            _ = SurfaceFailureAsync(OnMove.InvokeAsync(_viewport));
             RenderOverlay();
         }
         else if (_draggingNodes)
@@ -2968,6 +3242,11 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     {
         _activePointers.Remove(e.PointerId);
 
+        // As with a release, only the pointer driving the gesture can end it. On a pane that leaves a swipe on its
+        // background to the page, the browser takes over a second finger that scrolls it - which must not put back
+        // the node the first finger is still dragging. A pinch is driven by both of its fingers.
+        if (!_pinching && _capturedPointerId is { } captured && e.PointerId != captured) return;
+
         // The browser took the pointer over: the click a press on a node was waiting for is not coming.
         _pressedNode = null;
         CancelActiveGesture(e);
@@ -3007,8 +3286,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
             _selecting = false;
             foreach (var n in Nodes) n.Selected = _preSelected.Contains(NodeKey(n.Id));
             foreach (var ed in Edges) ed.Selected = _preSelected.Contains(EdgeKey(ed.Id));
-            _ = NotifySelectionChangedAsync();
-            _ = OnSelectionEnd.InvokeAsync(e as PointerEventArgs ?? new PointerEventArgs());
+            _ = SurfaceFailureAsync(NotifySelectionChangedAsync());
+            _ = SurfaceFailureAsync(OnSelectionEnd.InvokeAsync(e as PointerEventArgs ?? new PointerEventArgs()));
         }
         _preSelected.Clear();
 
@@ -3034,9 +3313,9 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
             _guides = [];
             _needsMeasure = true;
 
-            if (dragged is not null) _ = OnNodeDragStop.InvokeAsync(dragged);
+            if (dragged is not null) _ = SurfaceFailureAsync(OnNodeDragStop.InvokeAsync(dragged));
             if (draggedSet is not null)
-                _ = OnSelectionDragStop.InvokeAsync(new BlowSelectionMouseEvent(draggedSet, e ?? new MouseEventArgs()));
+                _ = SurfaceFailureAsync(OnSelectionDragStop.InvokeAsync(new BlowSelectionMouseEvent(draggedSet, e ?? new MouseEventArgs())));
         }
 
         if (_resizing)
@@ -3047,7 +3326,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
                 rn.Position = _resizeStartPos;
                 rn.Width = _resizeStartSize.Width;
                 rn.Height = _resizeStartSize.Height;
-                _ = OnNodeResizeEnd.InvokeAsync(rn);
+                _ = SurfaceFailureAsync(OnNodeResizeEnd.InvokeAsync(rn));
             }
             _resizing = false;
             _resizeNode = null;
@@ -3055,8 +3334,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
         if (viewportMoved)
         {
-            _ = OnViewportChanged.InvokeAsync(_viewport);
-            _ = OnMoveEnd.InvokeAsync(_viewport);
+            _ = SurfaceFailureAsync(OnViewportChanged.InvokeAsync(_viewport));
+            _ = SurfaceFailureAsync(OnMoveEnd.InvokeAsync(_viewport));
         }
 
         ReleasePane();
@@ -3113,6 +3392,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
         await OnPaneScroll.InvokeAsync(e);
         if (_paneRect is null) await RefreshPaneRectAsync();
+        else await RefreshStalePaneRectAsync();
 
         // Pinch (Ctrl/Cmd+wheel) always zooms; otherwise PanOnScroll decides pan vs zoom.
         var zoomGesture = e.CtrlKey || !PanOnScroll;
@@ -3171,7 +3451,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         if (!_wheelActive)
         {
             _wheelActive = true;
-            _ = OnMoveStart.InvokeAsync(_viewport);
+            _ = SurfaceFailureAsync(OnMoveStart.InvokeAsync(_viewport));
         }
 
         _wheelIdleCts?.Cancel();
@@ -3263,6 +3543,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
         if (!ZoomOnDoubleClick) return;
         if (_paneRect is null) await RefreshPaneRectAsync();
+        else await RefreshStalePaneRectAsync();
         var px = e.ClientX - (_paneRect?.Left ?? 0);
         var py = e.ClientY - (_paneRect?.Top ?? 0);
         ZoomAtScreenPoint(px, py, e.ShiftKey ? 1 / 1.2 : 1.2);
@@ -3339,7 +3620,10 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         var command = e.CtrlKey || e.MetaKey;
 
         var isDelete = DeleteKeyEnabled && DeleteKeys.Contains(e.Key);
-        var isArrow = !DisableKeyboardA11y && e.Key is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown";
+        // Shift moves by the coarse step; an arrow with Alt, Ctrl or Meta is the browser's or the system's (Alt+Left
+        // goes back, Ctrl+Left moves a word), as the minimap leaves it.
+        var isArrow = !DisableKeyboardA11y && !e.AltKey && !command
+                      && e.Key is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown";
         var isSelectAll = SelectAllKeyEnabled && command && e.Key is "a" or "A";
 
         var clipboard = ClipboardShortcutsEnabled && command
@@ -3460,7 +3744,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         // The same test a pointer drag applies, hidden included: a node nobody can see is not one
         // an arrow key should be quietly shifting around.
         var moving = NodesDraggable
-            ? Nodes.Where(n => n.Selected && n.Draggable && !n.Hidden).ToList()
+            ? Nodes.Where(n => n.Selected && n.Draggable && IsShownNow(n)).ToList()
             : [];
         var movingIds = moving.Select(n => n.Id).ToHashSet();
 
@@ -3544,7 +3828,19 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         await OnPaneClick.InvokeAsync(e);
     }
 
-    private Task OnPaneContextMenuHandler(MouseEventArgs e) => OnPaneContextMenu.InvokeAsync(e);
+    /// <summary>
+    /// Raises <see cref="OnPaneContextMenu"/> - except when the right button pans, as React Flow does: the menu would
+    /// otherwise open at the end of every right-button pan.
+    /// </summary>
+    private Task OnPaneContextMenuHandler(MouseEventArgs e)
+        => RightButtonPans ? Task.CompletedTask : OnPaneContextMenu.InvokeAsync(e);
+
+    /// <summary>
+    /// True when a right-button drag pans the pane: the context menu, the browser's and <see cref="OnPaneContextMenu"/>
+    /// alike, which would open as that drag is released, is then held back on the pane, as React Flow does for a
+    /// <c>panOnDrag</c> that lists the right button.
+    /// </summary>
+    private bool RightButtonPans => PanOnDrag && PanButtons.Contains(2);
 
     private Task OnNodeClickHandler(BlowNode node)
     {
@@ -3635,7 +3931,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         if (e.PointerType == "touch")
         {
             TrackPointer(e);
-            if (TryStartPinch()) return;
+            if (TryStartPinch(e.PointerId)) return;
         }
 
         OnPointerPress(node);
@@ -3666,7 +3962,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
         if (!node.Selected && !IsMultiSelect(e)) ClearSelection();
         node.Selected = true;
-        _ = NotifySelectionChangedAsync();
+        _ = SurfaceFailureAsync(NotifySelectionChangedAsync());
     }
 
     private void BeginDrag(BlowNode node, PointerEventArgs e)
@@ -3674,11 +3970,13 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         if (!NodesDraggable || !node.Draggable) return;
 
         _draggingNodes = true;
+        _gestureId++;
         _dragArmed = false;
         _dragPrimary = node;
         _dragStartClientX = e.ClientX;
         _dragStartClientY = e.ClientY;
         _dragStartFlow = ScreenToFlowPosition(e.ClientX, e.ClientY);
+        MarkGestureStart(StaleGesture.Drag, e.PointerId);
         _dragPrimaryStartRect = node.GetRect();
         _guides = [];
         _dragSet.Clear();
@@ -3687,7 +3985,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         // Multi-drag only carries the other selected nodes when the grabbed node is itself
         // part of the selection; otherwise only the grabbed node moves.
         var moving = node.Selected
-            ? Nodes.Where(n => n.Selected && n.Draggable && !n.Hidden).ToList()
+            ? Nodes.Where(n => n.Selected && n.Draggable && IsShown(n)).ToList()
             : [];
         if (moving.Count == 0) moving.Add(node);
 
@@ -3702,12 +4000,12 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         RememberDragOriginals();
 
         CapturePane(e.PointerId);
-        _ = OnNodeDragStart.InvokeAsync(node);
+        _ = SurfaceFailureAsync(OnNodeDragStart.InvokeAsync(node));
 
         // A drag that carries more than one node is a selection being moved, not a node being
         // nudged, and callers usually want to treat it as a single edit.
         if (IsSelectionDrag && OnSelectionDragStart.HasDelegate)
-            _ = OnSelectionDragStart.InvokeAsync(new BlowSelectionMouseEvent(DraggedNodes(), e));
+            _ = SurfaceFailureAsync(OnSelectionDragStart.InvokeAsync(new BlowSelectionMouseEvent(DraggedNodes(), e)));
 
         // Required: the pane's pointer-move handler is only attached while a gesture is
         // running, and a drag begun from a BlowDragHandle doesn't re-render the canvas by itself.
@@ -3754,7 +4052,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         {
             if (!IsMultiSelect(e)) ClearSelection();
             edge.Selected = true;
-            _ = NotifySelectionChangedAsync();
+            _ = SurfaceFailureAsync(NotifySelectionChangedAsync());
         }
         StateHasChanged();
     }
@@ -4005,14 +4303,14 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         }
         if (!OnGraphChanged.HasDelegate) return;
 
-        _ = OnGraphChanged.InvokeAsync(new BlowGraphChange(kind, origin)
+        _ = SurfaceFailureAsync(OnGraphChanged.InvokeAsync(new BlowGraphChange(kind, origin)
         {
             Nodes = nodes ?? [],
             Edges = edges ?? [],
             RemovedNodes = removedNodes ?? [],
             RemovedEdges = removedEdges ?? [],
             Label = label,
-        });
+        }));
     }
 
     /// <summary>
@@ -4084,12 +4382,12 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     private void NotifyHistoryChanged()
     {
         if (_history is null || !OnHistoryChanged.HasDelegate) return;
-        _ = OnHistoryChanged.InvokeAsync(new BlowHistoryState(
+        _ = SurfaceFailureAsync(OnHistoryChanged.InvokeAsync(new BlowHistoryState(
             _history.CanUndo, _history.CanRedo, _history.UndoDepth, _history.RedoDepth)
         {
             UndoLabel = _history.UndoLabel,
             RedoLabel = _history.RedoLabel,
-        });
+        }));
     }
 
     /// <summary>
@@ -4215,8 +4513,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     public async Task SelectAllAsync()
     {
         if (!ElementsSelectable) return;
-        foreach (var n in Nodes) n.Selected = n.Selectable && !n.Hidden;
-        _ = Index;
+        ComputeLayout(); // brought up to date: IsShown and IsEdgeVisible read the index and the nesting directly
+        foreach (var n in Nodes) n.Selected = n.Selectable && IsShown(n);
         foreach (var ed in Edges) ed.Selected = ed.Selectable && !ed.Hidden && IsEdgeVisible(ed);
         await NotifySelectionChangedAsync();
         StateHasChanged();
@@ -4230,7 +4528,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         var selectedNodes = new HashSet<string>();
         foreach (var n in Nodes)
         {
-            if (n.Hidden || !n.Selectable) continue;
+            if (!IsShown(n) || !n.Selectable) continue;
             var inside = NodeIntersects(n.GetRect(), rect, partial);
             n.Selected = inside || (_selAdditive && _preSelected.Contains(NodeKey(n.Id)));
             if (n.Selected) selectedNodes.Add(n.Id);
@@ -4435,16 +4733,47 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         _connStartClientY = clientY;
 
         _connecting = true;
+        _gestureId++;
         _connectionVersion++;
         _connEndValid = false;
         _connMoved = false;
         _reconnectEdge = null;
         BeginConnectionSession();
         CapturePane(pointerId);
-        _ = OnConnectStart.InvokeAsync(new BlowConnectionStartInfo(nodeId, handleId, handleType));
+        _ = SurfaceFailureAsync(OnConnectStart.InvokeAsync(new BlowConnectionStartInfo(nodeId, handleId, handleType)));
         NotifyConnectionChange();
-        _ = RefreshPaneRectAsync();
+        _ = SurfaceFailureAsync(RefreshPaneRectAsync());
+
+        // Click-to-connect leaves the pointer free to roam the handles, which report it as it enters them - but only
+        // from the render this one sends, and a pointer already over one by then never enters it.
+        _probeConnectionHover = ConnectOnClick && pointerId >= 0;
         StateHasChanged();
+    }
+
+    /// <summary>Set when the render under way should be followed by <see cref="ProbeConnectionHoverAsync"/>.</summary>
+    private bool _probeConnectionHover;
+
+    /// <summary>
+    /// Asks the browser which handle the pointer is over once the handles listen for it (see <c>BlowHandle</c>), for
+    /// the one it was already over when they started to: it reports to <see cref="SetConnectionHover"/> as an entry
+    /// would have. A handle that has reported since knows better, and a connection that has ended or been replaced
+    /// is left alone.
+    /// </summary>
+    private async Task ProbeConnectionHoverAsync()
+    {
+        var version = _connectionVersion;
+        BlowHandleHit? hit;
+        try { hit = await _interop.HoveredHandleAsync(_paneRef); }
+        catch (Exception ex) when (IsInteropTeardown(ex) || ex is JSException) { return; }
+
+        if (_disposed || !_connecting || _keyboardConnecting || _connectionVersion != version || _connHover is not null) return;
+        if (hit?.NodeId is not { Length: > 0 } nodeId) return;
+
+        var type = hit.HandleType == "target" ? BlowHandleType.Target : BlowHandleType.Source;
+        var handleId = string.IsNullOrEmpty(hit.HandleId) ? null : hit.HandleId;
+        if (IsConnectionSource(nodeId, handleId, type)) return;
+
+        SetConnectionHover(nodeId, handleId, type, true);
     }
 
     /// <summary>
@@ -4483,16 +4812,21 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         _connEndClientX = clientX;
         _connEndClientY = clientY;
         _connecting = true;
+        _gestureId++;
         _connectionVersion++;
         _connEndValid = false;
         _connMoved = pointerId is not null; // a reconnect drawn with the pointer is always a drag, never a click-to-connect
         _reconnectEdge = edge;
         BeginConnectionSession();
         if (pointerId is { } id) CapturePane(id);
-        _ = OnReconnectStart.InvokeAsync(new BlowEdgeReconnectStart(edge, movingEnd));
-        _ = OnConnectStart.InvokeAsync(new BlowConnectionStartInfo(node.Id, fixedHandle, fixedType));
+        _ = SurfaceFailureAsync(OnReconnectStart.InvokeAsync(new BlowEdgeReconnectStart(edge, movingEnd)));
+        _ = SurfaceFailureAsync(OnConnectStart.InvokeAsync(new BlowConnectionStartInfo(node.Id, fixedHandle, fixedType)));
         NotifyConnectionChange();
-        _ = RefreshPaneRectAsync();
+
+        // A pointer's end was converted on the rectangle as last read; the keyboard's is the handle's own.
+        if (pointerId is { } downId) MarkGestureStart(StaleGesture.Reconnect, downId);
+        else _staleGestureStart = null;
+        if (_staleGestureStart is null) _ = SurfaceFailureAsync(RefreshPaneRectAsync());
         StateHasChanged();
         return true;
     }
@@ -4528,7 +4862,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         var connection = fresh ?? DescribeConnection(nodeId, handleId, handleType);
         var reconnecting = _reconnectEdge;
 
-        if (OnBeforeConnect is not { } confirm)
+        if (OnBeforeConnect is null)
         {
             ApplyConnection(connection, reconnecting);
             _connEndValid = true;
@@ -4542,7 +4876,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         // without waiting on a server, and the user can start the next gesture meanwhile.
         var end = TakeConnectionEnd();
         StateHasChanged();
-        _ = SurfaceFailureAsync(ConfirmConnectionAsync(confirm, connection, drop, reconnecting, end));
+        _ = SurfaceFailureAsync(ConfirmConnectionAsync(connection, drop, reconnecting, end));
     }
 
     /// <summary>Hands an exception from work nobody awaits to the renderer, rather than losing it.</summary>
@@ -4556,26 +4890,75 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     private readonly record struct ConnectionDrop(
         string FromNode, string? FromHandle, BlowHandleType FromType, string ToNode, string? ToHandle, BlowHandleType ToType);
 
-    private async Task ConfirmConnectionAsync(Func<BlowConnection, Task<bool>> confirm, BlowConnection connection,
-        ConnectionDrop drop, BlowEdge? reconnecting, ConnectionEnd end)
+    /// <summary>
+    /// How many times <see cref="OnBeforeConnect"/> is asked about one connection whose wiring keeps changing while it
+    /// answers, before the connection is dropped as <see cref="BlowConnectionRejection.Unsettled"/>.
+    /// </summary>
+    private const int MaxConfirmations = 3;
+
+    private async Task ConfirmConnectionAsync(BlowConnection connection, ConnectionDrop drop, BlowEdge? reconnecting,
+        ConnectionEnd end)
     {
         var raised = false;
         try
         {
-            var confirmed = await confirm(connection);
-            if (_disposed) return;
+            // Each answer the app gave, by the wiring it was about: a wiring that comes back round to one already
+            // answered is not asked about again.
+            var answers = new Dictionary<BlowConnection, bool>();
+            var asked = 0;
+            BlowConnectionCheck now;
+            while (true)
+            {
+                if (!answers.TryGetValue(connection, out var confirmed))
+                {
+                    if (asked == MaxConfirmations)
+                    {
+                        now = new BlowConnectionCheck(BlowConnectionRejection.Unsettled);
+                        break;
+                    }
 
-            // The graph may have moved on while the confirmation ran - another connection made, the edge being
-            // reconnected deleted, a node removed by a collaborator - so the connection is judged again as of now.
-            BlowConnection? fresh = null;
-            var now = confirmed
-                ? RecheckConnection(drop, reconnecting, out fresh)
-                : new BlowConnectionCheck(BlowConnectionRejection.RejectedByRule);
-            if (now.IsValid) ApplyConnection(fresh ?? connection, reconnecting);
+                    // The confirmation as it is now: the app may have replaced it, or turned it off, while it answered.
+                    if (OnBeforeConnect is { } confirm)
+                    {
+                        asked++;
+                        confirmed = await confirm(connection);
+                        if (_disposed) return;
+                    }
+                    else
+                    {
+                        confirmed = true;
+                    }
+                    answers[connection] = confirmed;
+                }
+
+                // The graph may have moved on while the confirmation ran - another connection made, the edge being
+                // reconnected deleted, a node removed by a collaborator - so the connection is judged again as of now.
+                now = RecheckConnection(drop, reconnecting, out var fresh);
+
+                // Still allowed, but no longer the wiring the app answered about: the end of a reconnected edge that
+                // stays has moved meanwhile - another reconnect of the same edge confirmed first, say. A yes or a no
+                // covers only the wiring it was about, so the wiring as it is now is judged in its turn; one that will
+                // not hold still is dropped after a few answers.
+                if (now.IsValid && fresh != connection)
+                {
+                    connection = fresh!.Value;
+                    continue;
+                }
+                if (!confirmed) now = new BlowConnectionCheck(BlowConnectionRejection.RejectedByRule);
+                break;
+            }
+
+            if (now.IsValid) ApplyConnection(connection, reconnecting);
 
             raised = true;
             RaiseConnectionEnd(end with
             {
+                // The end that stays is wherever the edge has it now, not necessarily where the gesture began: it may
+                // have moved meanwhile - and on a refusal, after the wiring judged last was, so that wiring is no guide.
+                Start = reconnecting is null ? end.Start
+                    : end.Start.HandleType == BlowHandleType.Source
+                        ? end.Start with { NodeId = reconnecting.Source, HandleId = reconnecting.SourceHandle }
+                        : end.Start with { NodeId = reconnecting.Target, HandleId = reconnecting.TargetHandle },
                 Valid = now.IsValid,
                 Rewired = now.IsValid && reconnecting is not null,
                 Rejection = now.Rejection,
@@ -4646,8 +5029,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
             _needsMeasure = true;
             Commit(BlowChangeKind.Reconnected, "reconnect", edges: [re], origin: BlowChangeOrigin.User);
             Announce(AriaLabels.Reconnected(NameOf(re.Source), NameOf(re.Target)));
-            _ = OnReconnect.InvokeAsync(new BlowEdgeReconnect(re, connection));
-            _ = RaiseEdgesChangedAsync();
+            _ = SurfaceFailureAsync(OnReconnect.InvokeAsync(new BlowEdgeReconnect(re, connection)));
+            _ = SurfaceFailureAsync(RaiseEdgesChangedAsync());
             return;
         }
 
@@ -4677,8 +5060,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         _edgeIndexDirty = true;
         Commit(BlowChangeKind.Connected, "connect", edges: [edge], origin: BlowChangeOrigin.User);
         Announce(AriaLabels.Connected(NameOf(connection.Source!), NameOf(connection.Target!)));
-        _ = OnConnect.InvokeAsync(connection);
-        _ = RaiseEdgesChangedAsync();
+        _ = SurfaceFailureAsync(OnConnect.InvokeAsync(connection));
+        _ = SurfaceFailureAsync(RaiseEdgesChangedAsync());
         NotifyHandlesConnected(connection);
     }
 
@@ -4698,14 +5081,14 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
             && HandleFor(src, BlowHandleType.Source, connection.SourceHandle) is { } sourceReg
             && sourceReg.OnConnect.HasDelegate)
         {
-            _ = sourceReg.OnConnect.InvokeAsync(connection);
+            _ = SurfaceFailureAsync(sourceReg.OnConnect.InvokeAsync(connection));
         }
 
         if (connection.Target is { } tgt
             && HandleFor(tgt, BlowHandleType.Target, connection.TargetHandle) is { } targetReg
             && targetReg.OnConnect.HasDelegate)
         {
-            _ = targetReg.OnConnect.InvokeAsync(connection);
+            _ = SurfaceFailureAsync(targetReg.OnConnect.InvokeAsync(connection));
         }
     }
 
@@ -4739,7 +5122,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
         foreach (var n in Nodes)
         {
-            if (n.Hidden || !n.Connectable) continue;
+            if (!IsShown(n) || !n.Connectable) continue;
             foreach (var (_, h) in n.Handles)
             {
                 if (!h.ConnectableEnd) continue;
@@ -4820,15 +5203,15 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         if (end.Reconnected is { } reconnected && OnReconnectEnd.HasDelegate)
         {
             var movingEnd = end.Start.HandleType == BlowHandleType.Source ? BlowHandleType.Target : BlowHandleType.Source;
-            _ = OnReconnectEnd.InvokeAsync(new BlowEdgeReconnectEnd(reconnected, movingEnd, end.Rewired));
+            _ = SurfaceFailureAsync(OnReconnectEnd.InvokeAsync(new BlowEdgeReconnectEnd(reconnected, movingEnd, end.Rewired)));
         }
 
-        _ = OnConnectEnd.InvokeAsync(new BlowConnectEndInfo(end.Start, end.FlowPosition, end.ClientX, end.ClientY, end.Valid)
+        _ = SurfaceFailureAsync(OnConnectEnd.InvokeAsync(new BlowConnectEndInfo(end.Start, end.FlowPosition, end.ClientX, end.ClientY, end.Valid)
         {
             IsDropped = end.Dropped,
             IsReconnect = end.Reconnected is not null,
             Rejection = end.Rejection,
-        });
+        }));
     }
 
     /// <summary>Tells the canvas the pointer has entered or left a handle while connecting.</summary>
@@ -4969,7 +5352,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// which neither starts a drag nor shows itself as connectable when this is false.
     /// </summary>
     public bool CanStartConnection(string nodeId, string? handleId, BlowHandleType handleType)
-        => NodesConnectable && Index.TryGetValue(nodeId, out var node) && node.Connectable && !node.Hidden
+        => NodesConnectable && Index.TryGetValue(nodeId, out var node) && node.Connectable && IsShownNow(node)
            && !IsHandleAtLimit(nodeId, handleId, handleType);
 
     /// <summary>
@@ -5025,6 +5408,13 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// <summary>Applies a viewport, clamping zoom to Min/Max and honouring <see cref="TranslateExtent"/>.</summary>
     public void SetViewport(BlowViewport viewport)
     {
+        // Only the translate extent's clamp depends on the pane's size; without one there is nothing to check.
+        if (TranslateExtent is not null)
+        {
+            MovePaneViewport(() => ResolveViewport(viewport));
+            return;
+        }
+
         StopViewportAnimation();
         ApplyViewport(ResolveViewport(viewport));
     }
@@ -5036,7 +5426,9 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// keeps them oriented. A duration of zero applies the viewport immediately.
     /// </summary>
     public Task SetViewportAsync(BlowViewport viewport, int durationMs)
-        => AnimateViewportAsync(ResolveViewport(viewport), durationMs);
+        => TranslateExtent is not null
+            ? MovePaneViewportAsync(() => ResolveViewport(viewport), durationMs)
+            : AnimateViewportAsync(ResolveViewport(viewport), durationMs);
 
     /// <summary>Clamps a requested viewport into the zoom range and the translate extent.</summary>
     private BlowViewport ResolveViewport(BlowViewport viewport)
@@ -5057,8 +5449,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
             return;
         }
 
-        var cts = new CancellationTokenSource();
-        _viewportAnimationCts = cts;
+        var transition = new ViewportTransition(target);
+        _viewportTransition = transition;
 
         await OnMoveStart.InvokeAsync(from);
 
@@ -5066,15 +5458,23 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16));
-            while (await timer.WaitForNextTickAsync(cts.Token))
+            while (await timer.WaitForNextTickAsync(transition.Cts.Token))
             {
                 var t = Math.Clamp(clock.Elapsed.TotalMilliseconds / durationMs, 0, 1);
                 var e = EaseInOut(t);
 
-                await InvokeAsync(() => ApplyViewport(new BlowViewport(
-                    from.X + (target.X - from.X) * e,
-                    from.Y + (target.Y - from.Y) * e,
-                    from.Zoom + (target.Zoom - from.Zoom) * e)));
+                // The target is read on the dispatcher, where it may have been steered, and a frame that was on its way
+                // when the transition was stopped is dropped rather than undoing what stopped it. The last frame lands
+                // on the target exactly, so a transition that ran its course is seen to have got there.
+                await InvokeAsync(() =>
+                {
+                    if (!ReferenceEquals(_viewportTransition, transition)) return;
+                    var to = transition.Target;
+                    ApplyViewport(t >= 1 ? to : new BlowViewport(
+                        from.X + (to.X - from.X) * e,
+                        from.Y + (to.Y - from.Y) * e,
+                        from.Zoom + (to.Zoom - from.Zoom) * e));
+                });
 
                 if (t >= 1) break;
             }
@@ -5084,12 +5484,15 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         catch (ObjectDisposedException) { return; }
         finally
         {
-            if (ReferenceEquals(_viewportAnimationCts, cts))
+            if (ReferenceEquals(_viewportTransition, transition))
             {
-                _viewportAnimationCts = null;
-                cts.Dispose();
+                _viewportTransition = null;
+                transition.Cts.Dispose();
             }
         }
+
+        // Stopped between its last frame and here.
+        if (transition.Cts.IsCancellationRequested) return;
 
         await OnMoveEnd.InvokeAsync(_viewport);
     }
@@ -5104,17 +5507,17 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// <summary>Abandons any viewport transition in flight, leaving the viewport where it got to.</summary>
     private void StopViewportAnimation()
     {
-        if (_viewportAnimationCts is not { } cts) return;
-        _viewportAnimationCts = null;
-        cts.Cancel();
-        cts.Dispose();
+        if (_viewportTransition is not { } transition) return;
+        _viewportTransition = null;
+        transition.Cts.Cancel();
+        transition.Cts.Dispose();
     }
 
     private void ApplyViewport(BlowViewport viewport)
     {
         _viewport = viewport;
-        _ = OnViewportChanged.InvokeAsync(_viewport);
-        _ = OnMove.InvokeAsync(_viewport);
+        _ = SurfaceFailureAsync(OnViewportChanged.InvokeAsync(_viewport));
+        _ = SurfaceFailureAsync(OnMove.InvokeAsync(_viewport));
         RenderOverlay();
     }
 
@@ -5124,6 +5527,12 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     public BlowViewport GetViewport() => _viewport;
 
     /// <summary>Converts a screen-space (client) point to flow coordinates.</summary>
+    /// <remarks>
+    /// Converts on the pane's position on screen as last read. While the page scrolls, and for a moment after, that is
+    /// where the pane was when the scrolling began - the browser reports where it ended up once it stops, not on every
+    /// frame. A point taken just after a scroll - an HTML5 drop at the end of a drag that scrolled the page, say - is
+    /// converted with <see cref="ScreenToFlowPositionAsync"/>, which reads it again first when it has to.
+    /// </remarks>
     public BlowXYPosition ScreenToFlowPosition(double clientX, double clientY)
     {
         var px = clientX - (_paneRect?.Left ?? 0);
@@ -5132,34 +5541,66 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     }
 
     /// <summary>Converts a flow-space point to a screen-space (client) point.</summary>
+    /// <remarks>
+    /// Like <see cref="ScreenToFlowPosition"/>, on the pane's position as last read; see
+    /// <see cref="FlowToScreenPositionAsync"/>.
+    /// </remarks>
     public BlowXYPosition FlowToScreenPosition(BlowXYPosition flow)
     {
         var p = _viewport.FlowToScreen(flow);
         return new BlowXYPosition(p.X + (_paneRect?.Left ?? 0), p.Y + (_paneRect?.Top ?? 0));
     }
 
+    /// <summary>
+    /// Converts a screen-space (client) point to flow coordinates, reading the pane's position on screen again first
+    /// when the page has scrolled it since it was last read; see <see cref="ScreenToFlowPosition"/>.
+    /// </summary>
+    public async Task<BlowXYPosition> ScreenToFlowPositionAsync(double clientX, double clientY)
+    {
+        await EnsurePaneRectCurrentAsync();
+        return ScreenToFlowPosition(clientX, clientY);
+    }
+
+    /// <summary>
+    /// Converts a flow-space point to a screen-space (client) point, reading the pane's position on screen again first
+    /// when the page has scrolled it since it was last read; see <see cref="FlowToScreenPosition"/>.
+    /// </summary>
+    public async Task<BlowXYPosition> FlowToScreenPositionAsync(BlowXYPosition flow)
+    {
+        await EnsurePaneRectCurrentAsync();
+        return FlowToScreenPosition(flow);
+    }
+
+    /// <summary>The pane's rectangle, read when it never was or the page has scrolled it since.</summary>
+    private Task EnsurePaneRectCurrentAsync() => _paneRect is null ? ReadPaneForCheckAsync() : RefreshStalePaneRectAsync();
+
     /// <summary>Sets the absolute zoom level, keeping the pane center stationary.</summary>
     public void ZoomTo(double zoom)
     {
-        if (ComputeZoomTo(zoom) is not { } target) return;
-        StopViewportAnimation();
-        ApplyViewport(target);
+        var from = _viewport;
+        MovePaneViewport(() => ComputeZoomTo(from, zoom));
     }
 
     /// <summary>Eases to the given zoom level over <paramref name="durationMs"/> milliseconds.</summary>
     public Task ZoomToAsync(double zoom, int durationMs)
-        => ComputeZoomTo(zoom) is { } target ? AnimateViewportAsync(target, durationMs) : Task.CompletedTask;
+    {
+        var from = _viewport;
+        return MovePaneViewportAsync(() => ComputeZoomTo(from, zoom), durationMs);
+    }
 
-    /// <summary>The viewport that zooming to <paramref name="zoom"/> produces, or null for a no-op.</summary>
-    private BlowViewport? ComputeZoomTo(double zoom)
+    /// <summary>
+    /// The viewport that zooming <paramref name="from"/> to <paramref name="zoom"/> about the pane's centre produces,
+    /// or null for a no-op.
+    /// </summary>
+    private BlowViewport? ComputeZoomTo(BlowViewport from, double zoom)
     {
         var newZoom = Math.Clamp(zoom, MinZoom, MaxZoom);
-        if (Math.Abs(newZoom - _viewport.Zoom) < 1e-9) return null;
+        if (Math.Abs(newZoom - from.Zoom) < 1e-9) return null;
 
         var cx = (_paneRect?.Width ?? 0) / 2;
         var cy = (_paneRect?.Height ?? 0) / 2;
-        var flowX = (cx - _viewport.X) / _viewport.Zoom;
-        var flowY = (cy - _viewport.Y) / _viewport.Zoom;
+        var flowX = (cx - from.X) / from.Zoom;
+        var flowY = (cy - from.Y) / from.Zoom;
         return ClampViewport(new BlowViewport(cx - flowX * newZoom, cy - flowY * newZoom, newZoom));
     }
 
@@ -5169,17 +5610,20 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// <summary>Centers the viewport on the given flow point, optionally setting the zoom.</summary>
     public void SetCenter(double x, double y, double? zoom = null)
     {
-        StopViewportAnimation();
-        ApplyViewport(ComputeCenter(x, y, zoom));
+        var z = zoom ?? _viewport.Zoom;
+        MovePaneViewport(() => ComputeCenter(x, y, z));
     }
 
     /// <summary>Eases the viewport to centre on the given flow point.</summary>
     public Task SetCenterAsync(double x, double y, double? zoom, int durationMs)
-        => AnimateViewportAsync(ComputeCenter(x, y, zoom), durationMs);
-
-    private BlowViewport ComputeCenter(double x, double y, double? zoom)
     {
-        var z = Math.Clamp(zoom ?? _viewport.Zoom, MinZoom, MaxZoom);
+        var z = zoom ?? _viewport.Zoom;
+        return MovePaneViewportAsync(() => ComputeCenter(x, y, z), durationMs);
+    }
+
+    private BlowViewport ComputeCenter(double x, double y, double zoom)
+    {
+        var z = Math.Clamp(zoom, MinZoom, MaxZoom);
         var paneW = _paneRect?.Width ?? 0;
         var paneH = _paneRect?.Height ?? 0;
         return ClampViewport(new BlowViewport(paneW / 2 - x * z, paneH / 2 - y * z, z));
@@ -5187,17 +5631,11 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
     /// <summary>Pans/zooms so the given flow-space rectangle fills the pane.</summary>
     public void FitBounds(BlowRect bounds, double padding = 0.1)
-    {
-        if (ComputeFitBounds(bounds, padding) is not { } target) return;
-        StopViewportAnimation();
-        ApplyViewport(target);
-    }
+        => MovePaneViewport(() => ComputeFitBounds(bounds, padding));
 
     /// <summary>Eases the viewport so the given flow-space rectangle fills the pane.</summary>
     public Task FitBoundsAsync(BlowRect bounds, double padding, int durationMs)
-        => ComputeFitBounds(bounds, padding) is { } target
-            ? AnimateViewportAsync(target, durationMs)
-            : Task.CompletedTask;
+        => MovePaneViewportAsync(() => ComputeFitBounds(bounds, padding), durationMs);
 
     private BlowViewport? ComputeFitBounds(BlowRect bounds, double padding)
     {
@@ -5254,7 +5692,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         // Deleting through the API is an undo step, so adding through it has to be one too:
         // otherwise undoing straight after an "add" would take back whatever came before it.
         Commit(BlowChangeKind.Added, "add", nodes);
-        _ = RaiseNodesChangedAsync();
+        _ = SurfaceFailureAsync(RaiseNodesChangedAsync());
         StateHasChanged();
     }
 
@@ -5265,7 +5703,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         Edges.AddRange(edges);
         _edgeIndexDirty = true;
         Commit(BlowChangeKind.Added, "add", edges: edges);
-        _ = RaiseEdgesChangedAsync();
+        _ = SurfaceFailureAsync(RaiseEdgesChangedAsync());
         StateHasChanged();
     }
 
@@ -5331,8 +5769,16 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         await AfterNodesMovedAsync(moved, "distribute");
     }
 
+    /// <summary>
+    /// The selected nodes the align and distribute helpers may move: none when nodes cannot be dragged, and never one
+    /// out of sight - hidden, or inside a hidden or collapsed node - which a pointer or arrow-key drag leaves alone too.
+    /// </summary>
     private List<BlowNode> SelectedDraggableNodes()
-        => NodesDraggable ? Nodes.Where(n => n.Selected).ToList() : [];
+    {
+        if (!NodesDraggable) return [];
+        ComputeLayout(); // brought up to date: IsShown reads the nesting directly
+        return Nodes.Where(n => n.Selected && IsShown(n)).ToList();
+    }
 
     /// <summary>
     /// Common tail for the imperative move helpers: keep the moved nodes inside whatever
@@ -5665,9 +6111,9 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     public async Task<bool> FocusNodeAsync(string nodeId, bool select = false, double? zoom = null, int durationMs = 0)
     {
         ArgumentNullException.ThrowIfNull(nodeId);
-        if (!Index.TryGetValue(nodeId, out var node) || node.Hidden) return false;
-
         ComputeLayout();
+        if (!Index.TryGetValue(nodeId, out var node) || !IsShown(node)) return false;
+
         if (select) await SelectAsync([node]);
 
         var rect = node.GetRect();
@@ -5684,10 +6130,9 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     public async Task<bool> FocusEdgeAsync(string edgeId, bool select = false, double? zoom = null, int durationMs = 0)
     {
         ArgumentNullException.ThrowIfNull(edgeId);
-        _ = Index; // brought up to date: IsEdgeVisible reads it directly
+        ComputeLayout(); // brought up to date: IsEdgeVisible reads the index and the nesting directly
         if (!EdgeIndex.TryGetValue(edgeId, out var edge) || edge.Hidden || !IsEdgeVisible(edge)) return false;
 
-        ComputeLayout();
         if (select) await SelectAsync(edges: [edge]);
 
         var (source, target) = GetEdgeEndpoints(edge);
@@ -5719,8 +6164,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     {
         if (!ElementsSelectable) return;
         if (!additive) ClearSelection();
-        foreach (var node in nodes ?? []) if (node.Selectable && !node.Hidden) node.Selected = true;
-        _ = Index;
+        ComputeLayout(); // brought up to date: IsShown and IsEdgeVisible read the index and the nesting directly
+        foreach (var node in nodes ?? []) if (node.Selectable && IsShown(node)) node.Selected = true;
         foreach (var edge in edges ?? []) if (edge.Selectable && !edge.Hidden && IsEdgeVisible(edge)) edge.Selected = true;
         await NotifySelectionChangedAsync();
         StateHasChanged();
@@ -5730,12 +6175,15 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// The nodes matching a search, best matches first; see <see cref="BlowGraphSearch.FindNodes"/>.
     /// </summary>
     public IReadOnlyList<BlowNode> FindNodes(string query, Func<BlowNode, string?>? text = null)
-        => BlowGraphSearch.FindNodes(Nodes.Where(n => !n.Hidden), query, text);
+    {
+        ComputeLayout(); // brought up to date: IsShown reads the nesting directly
+        return BlowGraphSearch.FindNodes(Nodes.Where(n => IsShown(n)), query, text);
+    }
 
     /// <summary>The edges matching a search, best matches first; see <see cref="BlowGraphSearch.FindEdges"/>.</summary>
     public IReadOnlyList<BlowEdge> FindEdges(string query, Func<BlowEdge, string?>? text = null)
     {
-        _ = Index; // brought up to date: IsEdgeVisible reads it directly
+        ComputeLayout(); // brought up to date: IsEdgeVisible reads the index and the nesting directly
         return BlowGraphSearch.FindEdges(Edges.Where(e => !e.Hidden && IsEdgeVisible(e)), query, NameOf, text);
     }
 
@@ -5876,7 +6324,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     {
         ComputeLayout();
 
-        var selected = Nodes.Where(n => n.Selected && !n.Hidden).ToList();
+        var selected = Nodes.Where(n => n.Selected && IsShown(n)).ToList();
         var selectedIds = selected.Select(n => n.Id).ToHashSet();
 
         // Only the outermost selected nodes: a selected child goes along with its selected parent.
@@ -6026,8 +6474,8 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(layout);
         ComputeLayout();
 
-        var chosen = (nodes ?? (Nodes.Exists(n => n.Selected && !n.Hidden) ? Nodes.Where(n => n.Selected) : Nodes.Where(n => n.ParentId is null)))
-            .Where(n => !n.Hidden)
+        var chosen = (nodes ?? (Nodes.Exists(n => n.Selected && IsShown(n)) ? Nodes.Where(n => n.Selected) : Nodes.Where(n => n.ParentId is null)))
+            .Where(n => IsShown(n))
             .ToList();
         if (chosen.Count == 0) return [];
 
@@ -6133,7 +6581,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
 
         // An edge folded away with the children goes out of the selection with them, or the delete key would remove
         // what nobody can see.
-        _ = Index;
+        ComputeLayout();
         foreach (var edge in Edges)
         {
             if (edge.Selected && !IsEdgeVisible(edge)) edge.Selected = false;
@@ -6174,7 +6622,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// Where a node's position point sits in flow space: the point its <see cref="BlowNode.Position"/> names, and the
     /// one its children's positions are measured from. Valid after <see cref="ComputeLayout"/>.
     /// </summary>
-    private BlowXYPosition PositionPoint(BlowNode node) => ResolveRaw(node, 0).Position;
+    private BlowXYPosition PositionPoint(BlowNode node) => _nesting[node.Id].Position;
 
     /// <summary>
     /// Where a node's position point would sit, in flow space, with its top-left corner at <paramref name="topLeft"/> -
@@ -6205,7 +6653,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         var list = new List<BlowNode>();
         foreach (var n in Nodes)
         {
-            if (n.Hidden) continue;
+            if (!IsShown(n)) continue;
             if (NodeIntersects(n.GetRect(), area, partially)) list.Add(n);
         }
         return list;
@@ -6221,7 +6669,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         var list = new List<BlowNode>();
         foreach (var n in Nodes)
         {
-            if (n.Hidden || ReferenceEquals(n, node)) continue;
+            if (!IsShown(n) || ReferenceEquals(n, node)) continue;
             if (NodeIntersects(n.GetRect(), area, partially)) list.Add(n);
         }
         return list;
@@ -6431,21 +6879,37 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// <summary>Begins a node resize gesture. Called by <c>BlowNodeResizer</c> and <c>BlowNodeResizeControl</c>.</summary>
     public void StartResize(string nodeId, BlowResizeDirection direction,
         double clientX, double clientY, double minWidth, double minHeight, bool keepAspectRatio)
-        => StartResize(nodeId, direction, clientX, clientY, minWidth, minHeight, keepAspectRatio,
-            double.MaxValue, double.MaxValue, NoPointer);
+        => StartResize(nodeId, direction, clientX, clientY,
+            new BlowResizeOptions { MinWidth = minWidth, MinHeight = minHeight, KeepAspectRatio = keepAspectRatio }, NoPointer);
+
+    /// <summary>
+    /// Begins a node resize gesture with size bounds, capturing the pointer on the pane so the
+    /// gesture survives the pointer leaving the flow.
+    /// </summary>
+    /// <remarks>Kept on the canvas for existing callers; it is not part of <see cref="IBlowContext"/>.</remarks>
+    [Obsolete("Use StartResize(string, BlowResizeDirection, double, double, BlowResizeOptions, long).")]
+    public void StartResize(string nodeId, BlowResizeDirection direction,
+        double clientX, double clientY, double minWidth, double minHeight, bool keepAspectRatio,
+        double maxWidth, double maxHeight, long pointerId)
+        => StartResize(nodeId, direction, clientX, clientY,
+            new BlowResizeOptions
+            {
+                MinWidth = minWidth, MinHeight = minHeight, MaxWidth = maxWidth, MaxHeight = maxHeight,
+                KeepAspectRatio = keepAspectRatio,
+            }, pointerId);
 
     /// <summary>
     /// Begins a node resize gesture with size bounds, capturing the pointer on the pane so the
     /// gesture survives the pointer leaving the flow.
     /// </summary>
     public void StartResize(string nodeId, BlowResizeDirection direction,
-        double clientX, double clientY, double minWidth, double minHeight, bool keepAspectRatio,
-        double maxWidth, double maxHeight, long pointerId)
+        double clientX, double clientY, BlowResizeOptions options, long pointerId)
     {
         OnPointerPress();
         if (!Index.TryGetValue(nodeId, out var node)) return;
 
         _resizing = true;
+        _gestureId++;
         _resizeNode = node;
         _resizeDir = direction;
         _resizeStartClientX = clientX;
@@ -6453,10 +6917,10 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         _resizeStartPos = node.Position;
         _resizeStartSize = node.EffectiveSize;
         _resizeOriginalSize = (node.Width, node.Height);
-        _resizeMinW = Math.Max(1, minWidth);
-        _resizeMinH = Math.Max(1, minHeight);
-        _resizeMaxW = Math.Max(_resizeMinW, maxWidth);
-        _resizeMaxH = Math.Max(_resizeMinH, maxHeight);
+        _resizeMinW = Math.Max(1, options.MinWidth);
+        _resizeMinH = Math.Max(1, options.MinHeight);
+        _resizeMaxW = Math.Max(_resizeMinW, options.MaxWidth ?? double.MaxValue);
+        _resizeMaxH = Math.Max(_resizeMinH, options.MaxHeight ?? double.MaxValue);
 
         // A node pinned inside its parent must not be resizable straight out of it. Folding the
         // extent into the size bounds here means every later step - the clamp, the aspect-ratio
@@ -6475,10 +6939,10 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
             if (direction.HasFlag(BlowResizeDirection.Top))
                 _resizeMaxH = Math.Min(_resizeMaxH, Math.Max(_resizeMinH, _resizeStartPos.Y + startSize.Height - extent.Top));
         }
-        _resizeKeepAspect = keepAspectRatio;
+        _resizeKeepAspect = options.KeepAspectRatio;
         node.Resizing = true;
         CapturePane(pointerId);
-        _ = OnNodeResizeStart.InvokeAsync(node);
+        _ = SurfaceFailureAsync(OnNodeResizeStart.InvokeAsync(node));
         StateHasChanged();
     }
 
@@ -6533,7 +6997,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         node.Width = w;
         node.Height = h;
         node.Position = ClampNodePosition(node, new BlowXYPosition(x, y));
-        _ = OnNodeResize.InvokeAsync(node);
+        _ = SurfaceFailureAsync(OnNodeResize.InvokeAsync(node));
     }
 
     /// <summary>Pans and zooms so the whole graph fits the pane, with a 10% margin.</summary>
@@ -6547,21 +7011,14 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     /// Pans/zooms so the requested nodes fill the pane. Mirrors React Flow's <c>fitView</c>,
     /// including its options for padding, hidden nodes, a zoom range and a node subset.
     /// </summary>
-    public void FitView(BlowFitViewOptions options)
-    {
-        if (ComputeFitView(options) is not { } target) return;
-        StopViewportAnimation();
-        ApplyViewport(target);
-    }
+    public void FitView(BlowFitViewOptions options) => MovePaneViewport(() => ComputeFitView(options));
 
     /// <summary>
     /// Fits the view, easing there over <see cref="BlowFitViewOptions.Duration"/> milliseconds
     /// instead of jumping. Mirrors React Flow's <c>fitView({ duration })</c>.
     /// </summary>
     public Task FitViewAsync(BlowFitViewOptions options)
-        => ComputeFitView(options) is { } target
-            ? AnimateViewportAsync(target, options.Duration)
-            : Task.CompletedTask;
+        => MovePaneViewportAsync(() => ComputeFitView(options), options.Duration);
 
     /// <summary>Fits the whole graph, easing there over <paramref name="durationMs"/> milliseconds.</summary>
     public Task FitViewAsync(int durationMs)
@@ -6574,7 +7031,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         ComputeLayout();
 
         IEnumerable<BlowNode> source = options.Nodes ?? Nodes;
-        var candidates = (options.IncludeHiddenNodes ? source : source.Where(n => !n.Hidden)).ToList();
+        var candidates = (options.IncludeHiddenNodes ? source : source.Where(n => IsShown(n))).ToList();
         if (candidates.Count == 0) return null;
 
         // The options can only narrow the canvas's own zoom range, never widen it.
@@ -6741,6 +7198,63 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
         BlowReducedMotion.Never => "bit-blow-allow-motion",
         _ => null,
     };
+
+    /// <summary>What a drag of the primary button on the empty pane does.</summary>
+    private enum PaneDrag { None, Pan, Select }
+
+    /// <summary>
+    /// What a press of the primary button - the mouse's left one, a pen, a finger - on the empty pane starts: the one
+    /// decision the press itself (<see cref="OnPanePointerDown"/>), the cursor and the pane's <c>touch-action</c> all
+    /// follow, so none of them can tell a different story. The selection key (or <see cref="SelectionOnDrag"/>) makes
+    /// it a selection box whichever buttons pan, as React Flow's <c>selectionOnDrag</c> does beside a
+    /// <c>panOnDrag</c> of other buttons; otherwise it pans only when it is one of <see cref="PanButtons"/>, and then
+    /// the pan-activation key, held, turns a selection box back into a pan.
+    /// </summary>
+    /// <param name="selectionKeyHeld">Whether the press holds the selection key; only a press can tell.</param>
+    private PaneDrag PrimaryPaneDrag(bool selectionKeyHeld = false)
+    {
+        var primaryPans = PanOnDrag && PanButtons.Contains(0);
+        return primaryPans && _panKeyHeld ? PaneDrag.Pan
+            : ElementsSelectable && (selectionKeyHeld || SelectionOnDrag) ? PaneDrag.Select
+            : primaryPans ? PaneDrag.Pan
+            : PaneDrag.None;
+    }
+
+    /// <summary>
+    /// True when the pane has something to do with the keyboard: the selection to clear, move, delete or select all,
+    /// a node to drag or connect (and Escape to abandon either), the clipboard or the history keys - or a selection the
+    /// app made in code, which the delete keys still remove. A canvas with none of them - a picture of a graph - is no
+    /// Tab stop and no <c>role="application"</c>, which would take the arrow keys from the page for nothing. Nodes and
+    /// edges that are focusable are Tab stops of their own either way. An app can still decide otherwise with a
+    /// <c>tabindex</c> and a <c>role</c> of its own on the canvas.
+    /// </summary>
+    private bool PaneFocusable => ElementsSelectable || NodesDraggable || NodesConnectable
+                                  || ClipboardShortcutsEnabled || HistoryEnabled
+                                  || (DeleteKeyEnabled && DeleteKeys.Count > 0
+                                      && (Nodes.Any(n => n.Selected) || Edges.Any(ed => ed.Selected)));
+
+    /// <summary>
+    /// The classes that tell the stylesheet what the pane does with a pointer: a pane that pans when dragged - with the
+    /// primary button, the pan-activation key held, or only one of the other <see cref="PanButtons"/> - shows the
+    /// grab cursor (<c>bit-blow-pane-pan</c>); one whose drag with a finger is no gesture lets the page scroll under
+    /// it (<c>bit-blow-page-scroll</c>), and pinch-zoom it too when the canvas does not zoom on a pinch
+    /// (<c>bit-blow-page-zoom</c>); and with <see cref="NodesDraggable"/> off no node shows the grab cursor or keeps
+    /// the touches it would drag with (<c>bit-blow-nodes-locked</c>).
+    /// </summary>
+    private string InteractionClass
+    {
+        get
+        {
+            // While a one-finger drag on the empty pane is a gesture of the flow's own - a pan, or a selection box - the
+            // browser has to leave every touch on the pane to the canvas; otherwise the page scrolls under that finger.
+            var primary = PrimaryPaneDrag();
+            // A primary button that does nothing on the pane leaves the drag to the other pan buttons, if any.
+            var pans = primary == PaneDrag.Pan || (primary == PaneDrag.None && PanOnDrag && PanButtons.Count > 0);
+            return (pans ? "bit-blow-pane-pan" : "")
+                   + (primary != PaneDrag.None ? "" : ZoomOnPinch ? " bit-blow-page-scroll" : " bit-blow-page-scroll bit-blow-page-zoom")
+                   + (NodesDraggable ? "" : " bit-blow-nodes-locked");
+        }
+    }
 
     /// <summary>
     /// The transform of the zoomed layer, plus the zoom as a custom property: what lets the stylesheet keep hit

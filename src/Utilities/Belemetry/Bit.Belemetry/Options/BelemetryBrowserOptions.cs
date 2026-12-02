@@ -19,6 +19,32 @@ public sealed class BelemetryBrowserOptions
     /// </summary>
     public bool TrackPageVisitTime { get; set; }
 
+    /// <summary>
+    /// Route templates (<c>/orders/{id:int}</c>, relative to the app's base path) that page views are matched against, as
+    /// the Blazor router matches them, besides the ones <see cref="DiscoverPageRoutes"/> finds. A page view carries the
+    /// template of the route its path matches as <c>url.template</c> - or, when none matches, its path with the segments
+    /// that look like ids replaced (<c>/orders/{n}</c>) - so the views of one page share one name. Defaults to none.
+    /// </summary>
+    public List<string> PageRoutes { get; } = [];
+
+    /// <summary>
+    /// Whether the <c>@page</c> routes of the app's components are added to <see cref="PageRoutes"/>: those of the
+    /// <see cref="PageRouteAssemblies"/>, or without any, of the entry assembly and of the component libraries it
+    /// references (a server's client project, a shared page library). Found once, by reflection, as the Blazor router
+    /// finds them. Defaults to <see langword="true"/>.
+    /// </summary>
+    public bool DiscoverPageRoutes { get; set; } = true;
+
+    /// <summary>
+    /// The assemblies whose <c>@page</c> routes <see cref="DiscoverPageRoutes"/> reads, exactly - the router's
+    /// <c>AppAssembly</c> and <c>AdditionalAssemblies</c> (and a server's <c>AddAdditionalAssemblies</c>). Without any
+    /// (the default), discovery starts from the entry assembly and follows its references to component libraries: close
+    /// to the router's list, but a library's own pages count even when the router was not given it, and an app without
+    /// an entry assembly (.NET for Android) starts from its loaded assemblies instead. Code only: not bound from
+    /// configuration.
+    /// </summary>
+    public List<System.Reflection.Assembly> PageRouteAssemblies { get; } = [];
+
     /// <summary>The DOM events recorded as interactions. Defaults to <c>click</c>.</summary>
     public List<string> InteractionEvents { get; } = ["click"];
 
@@ -86,7 +112,11 @@ public sealed class BelemetryBrowserOptions
     /// <summary>The maximum length of a session. Defaults to 24 hours.</summary>
     public TimeSpan SessionMaxDuration { get; set; } = TimeSpan.FromHours(24);
 
-    /// <summary>The fraction of sessions whose browser telemetry is recorded (decided once per session). Defaults to 1.0.</summary>
+    /// <summary>
+    /// The fraction of sessions whose browser telemetry is recorded (decided once per session). Each record of a kept
+    /// session counts for the ones dropped (<see cref="BelemetryLogRecord.SamplingRatio"/>); Application Insights counts an
+    /// item in whole numbers, so <c>1 / N</c> (0.5, 0.25, 0.1, ...) keeps its counts exact. Defaults to 1.0.
+    /// </summary>
     public double SessionSampleRatio { get; set; } = 1.0;
 
     /// <summary>The maximum number of records the script holds; the oldest are dropped past it. Defaults to 1024.</summary>
@@ -106,6 +136,15 @@ public sealed class BelemetryBrowserOptions
     /// Defaults to 3000.
     /// </summary>
     public int MaxRelayedPerMinute { get; set; } = 3000;
+
+    /// <summary>
+    /// On Blazor Server with the <see cref="BelemetryBrowserTransport.Relay"/> transport, the most bytes of JSON one relay
+    /// call from the page may carry: the script sends a larger batch in parts, and drops a record that alone is larger
+    /// (<c>size_limit</c>). Each call is one message of the circuit's connection, which closes on a message over the hub's
+    /// <c>MaximumReceiveMessageSize</c> (32 KB by default), so keep it well below that - raise both together. Zero or less
+    /// sends every batch whole. Defaults to 16384.
+    /// </summary>
+    public int MaxRelayMessageBytes { get; set; } = 16 * 1024;
 
     /// <summary>Whether the script writes its own diagnostics to <c>console.debug</c>. Defaults to <see langword="false"/>.</summary>
     public bool Debug { get; set; }

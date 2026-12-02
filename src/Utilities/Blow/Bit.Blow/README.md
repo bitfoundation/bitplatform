@@ -23,6 +23,9 @@ register: the script module, `_content/Bit.Blow/bit-blow.js`, is imported by the
 <link rel="stylesheet" href="_content/Bit.Blow/bit-blow.css" />
 ```
 
+Having nothing to register also lets a WebAssembly app lazy load `Bit.Blow.wasm`; see
+[lazy loading](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Blow#lazy-loading-on-webassembly).
+
 ```razor
 <div style="height: 500px">
     <BlowCanvas @ref="_flow" Nodes="_nodes" Edges="_edges" FitViewOnInit="true">
@@ -75,13 +78,20 @@ Give nodes your own markup with `NodeTemplate` and `BlowHandle`, and edges with 
   and animated viewport transitions - all in C#.
 - Typed change events with origins, transactions, labelled and structurally shared undo history, edits a
   collaborator made that local undo leaves alone, and copy and paste that rewires edges and keeps groups intact.
-- Versioned JSON documents with migrations and bounded imports, React Flow interchange, and SVG export.
+- A workflow engine with no UI, `BlowRunner`: dependency order, parallel branches, conditional paths and joins,
+  retries with backoff, timeouts, cancellation, pausing, approval steps, checkpoints, sub-graphs, and an event
+  stream the canvas shows and plays back.
+- Node kinds defined once in a `BlowNodeRegistry`: a searchable catalog, a node factory, dynamic ports, validation,
+  execution and the upgrade of deprecated kinds.
+- Versioned JSON documents with migrations and bounded imports, React Flow interchange, Mermaid and GraphML import
+  and export, Graphviz DOT export, a graph diff that doubles as a patch, and SVG export.
 - Validation problems and run states shown on the graph by shape as well as colour.
 - Keyboard access including connections, reconnecting edges and the minimap, search and focus helpers, element state
   read by screen readers, reduced motion, high contrast and localizable strings.
 - `OnError` diagnostics for malformed graphs instead of exceptions.
 - Theming through `--bit-blow-*` CSS custom properties, with light, dark and system colour modes.
-- Blazor WebAssembly, Server, Web App (including prerendering) and Hybrid on .NET 8, 9 and 10.
+- Blazor WebAssembly, Server, Web App (including prerendering) and Hybrid on .NET 10 and 11; lazy loadable on
+  WebAssembly outside AOT builds.
 
 ## For AI agents
 
@@ -91,7 +101,8 @@ the demo's working pages, and it can inspect a flow you hand it.
 
 ## Documentation
 
-The full guide - nodes, handles and connections, edges, interaction, the viewport, layout and alignment, add-ons,
+The full guide - nodes and node kinds, handles and connections, edges, interaction, the viewport, layout and
+alignment, running a graph, add-ons,
 saving, undo and the clipboard, theming, keyboard and accessibility, localization, diagnostics, performance, hosting
 models, architecture and a React Flow mapping - is in the
 [Blow README](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Blow). See it running at

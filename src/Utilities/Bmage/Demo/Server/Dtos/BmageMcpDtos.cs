@@ -29,10 +29,10 @@ public record BmageApiTypeDto
 {
     public required string Name { get; init; }
 
-    /// <summary>The namespace to import, e.g. "Bit.Bmage.Pipeline".</summary>
+    /// <summary>The namespace to import, which is "Bit.Bmage" for every Bmage type.</summary>
     public required string Namespace { get; init; }
 
-    /// <summary>The NuGet package that ships it: Bit.Bmage, which holds the editor components too.</summary>
+    /// <summary>The NuGet package that ships it: Bit.Bmage (the engine) or Bit.Bmage.Blazor (the browser integration and the editor components).</summary>
     public required string Package { get; init; }
 
     /// <summary>Component, Interface, Enum, Attribute, Delegate, Static class, Class, Struct or Record.</summary>
@@ -52,7 +52,7 @@ public record BmageApiMemberDto
     /// <summary>The C# type of the member, or a method's return type.</summary>
     public string? Type { get; init; }
 
-    /// <summary>A method's parameter list, e.g. "(int maxWidth, int maxHeight, ResamplingFilter filter = ResamplingFilter.Auto)".</summary>
+    /// <summary>A method's parameter list, e.g. "(int maxWidth, int maxHeight, BmageResamplingFilter filter = BmageResamplingFilter.Auto)".</summary>
     public string? Signature { get; init; }
 
     /// <summary>The value the member holds on a freshly created instance, when it could be determined.</summary>
@@ -232,6 +232,29 @@ public record BmageSearchHitDto
     public required string Snippet { get; init; }
 }
 
+/// <summary>What SearchBmage answers: the ranked hits, or - when there are none - why, and what to try instead.</summary>
+public record BmageSearchResultDto
+{
+    /// <summary>The matches, best first. Empty when nothing matched - Message then says what to do about it.</summary>
+    public required BmageSearchHitDto[] Hits { get; init; }
+
+    /// <summary>True when the ranking was cut short at the requested limit, so a narrower query would show more.</summary>
+    public bool HasMore { get; init; }
+
+    /// <summary>
+    /// The words the query was actually searched by - punctuation, duplicates and filler words removed.
+    /// Present only when nothing matched, which is the one time it explains something the caller could
+    /// not work out from the query it just sent.
+    /// </summary>
+    public string[]? Terms { get; init; }
+
+    /// <summary>Set only when Hits is empty: the reason, and the tool to fall back to.</summary>
+    public string? Message { get; init; }
+
+    /// <summary>Titles that nearly matched, when nothing matched outright - a query worth retrying with.</summary>
+    public string[]? DidYouMean { get; init; }
+}
+
 /// <summary>The result of running a pipeline on the real Bmage engine against a generated image.</summary>
 public record BmagePipelineRunDto
 {
@@ -298,7 +321,7 @@ public record BmagePipelineRunDto
 /// <summary>One measured encode.</summary>
 public record BmageEncodingDto
 {
-    /// <summary>Jpeg, Png, Bmp - or WebP/Avif, which are reported as browser-only and not measured.</summary>
+    /// <summary>Jpeg, Png, Bmp, WebP - or Avif, which is reported as browser-only and not measured.</summary>
     public required string Format { get; init; }
 
     /// <summary>The quality asked for; null for a lossless format.</summary>
@@ -328,7 +351,7 @@ public record BmageBudgetDto
 
     public long? Bytes { get; init; }
 
-    /// <summary>The quality the search settled on - reported on EncodedImage.Quality in real code.</summary>
+    /// <summary>The quality the search settled on - reported on BmageEncodedImage.Quality in real code.</summary>
     public double? Quality { get; init; }
 
     /// <summary>The dimensions it settled on; smaller than the output when the strategy had to shrink it.</summary>
@@ -336,7 +359,7 @@ public record BmageBudgetDto
 
     public int? Height { get; init; }
 
-    /// <summary>The ImageEncodeException message when the budget could not be met.</summary>
+    /// <summary>The BmageImageEncodeException message when the budget could not be met.</summary>
     public string? Error { get; init; }
 }
 

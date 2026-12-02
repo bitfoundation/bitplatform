@@ -11,6 +11,13 @@ namespace Bit.BlazorUI;
 /// </summary>
 public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem, TValue> : BitInputBase<TValue> where TItem : class, new()
 {
+    // Why the options of this TItem never reach the dropdown (see BitItemValueType), worked out once per closed type.
+    private static readonly string? _optionValueTypeMismatch = BitItemValueType.GetOptionMismatch(nameof(BitDropdown<TItem, TValue>), typeof(TItem), typeof(TValue), typeof(BitDropdownOption<>));
+
+    // Whether the built-in items of this TItem have no null to hold for the null a new item of the Dynamic mode starts
+    // with (the BitDropdownItem<Guid> of a dropdown of Guid?), which leaves it to a DynamicValueGenerator to give one a value.
+    private static readonly bool _dynamicItemsNeedAValue = BitItemValueType.HoldsNoNullOf(typeof(TItem), typeof(TValue), typeof(BitDropdownItem<>));
+
     private int? _providerTotalItems;
     private Dictionary<TItem, int>? _providerPositions;
     private string? _searchText;
@@ -70,6 +77,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private string _labelId = string.Empty;
     private string _errorId = string.Empty;
+    private string _errorLabelId = string.Empty;
     private string _ariaDescriptionId = string.Empty;
     private string _descriptionId = string.Empty;
     private string _headerId = string.Empty;
@@ -82,8 +90,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private ElementReference _comboBoxInputRef;
     private ElementReference _comboBoxInputResponsiveRef;
 
-    private string _typeAheadBuffer = string.Empty;
-    private DateTimeOffset _lastTypeAheadStamp;
+    private readonly BitTypeahead _typeahead = new();
 
 
 
@@ -138,25 +145,6 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// matches an existing item selects that item rather than creating a new one out of it.
     /// </summary>
     [Parameter] public bool AutoSelectFirstMatch { get; set; }
-
-    /// <summary>
-    /// Removes the already selected items from the callout, which suits a multi select dropdown whose
-    /// selection is visible as chips and whose list is therefore only about what is left to pick.
-    /// A group header left naming nothing, and a divider left without items on one of its sides, are
-    /// removed along with them.
-    /// It has no effect when the items come from an <see cref="ItemsProvider"/>, which hands over the
-    /// window it was asked for and is the only place that can leave the selected items out of it.
-    /// </summary>
-    [Parameter] public bool HideSelectedItems { get; set; }
-
-    /// <summary>
-    /// Highlights the part of the item text that matched the current search text in the callout.
-    /// Only applies to the default item rendering, not to a custom <see cref="ItemTemplate"/>.
-    /// The highlighted part is found by the built-in algorithm (<see cref="SearchMode"/> and
-    /// <see cref="SearchIgnoreDiacritics"/>), so a custom <see cref="SearchFunction"/> that matches by
-    /// some other rule can produce items with nothing to highlight.
-    /// </summary>
-    [Parameter] public bool HighlightSearch { get; set; }
 
     /// <summary>
     /// Custom template to render as a footer in the callout.
@@ -236,6 +224,35 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter, ResetClassBuilder] public BitDropdownClassStyles? Classes { get; set; }
 
     /// <summary>
+    /// The accessible name (and the tooltip) of the clear button of the dropdown.
+    /// Defaults to the English message.
+    /// </summary>
+    [Parameter] public string? ClearButtonAriaLabel { get; set; }
+
+    /// <summary>
+    /// The icon of the clear button of the dropdown.
+    /// Takes precedence over <see cref="ClearButtonIconName"/> when both are set.
+    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
+    /// For built-in Fluent UI icons, use <see cref="ClearButtonIconName"/> instead.
+    /// </summary>
+    [Parameter] public BitIconInfo? ClearButtonIcon { get; set; }
+
+    /// <summary>
+    /// The icon name of the clear button of the dropdown from the Fluent UI icon set.
+    /// For external icon libraries, use <see cref="ClearButtonIcon"/> instead.
+    /// </summary>
+    [Parameter] public string? ClearButtonIconName { get; set; }
+
+    /// <summary>
+    /// Makes the Escape key take back the whole selection once there is nothing left for it to dismiss:
+    /// the first press closes the callout (and, in the ComboBox mode, drops the text that was typed into
+    /// it), and only a press with the callout already closed and nothing typed clears what is selected.
+    /// It reports itself through <see cref="OnClear"/> exactly as the clear button does, and it is
+    /// refused in the same places that button is - a read-only dropdown, a one-way binding.
+    /// </summary>
+    [Parameter] public bool ClearOnEscape { get; set; }
+
+    /// <summary>
     /// Determines whether picking an item in the callout closes it. It defaults to the behavior each
     /// mode expects: a single select dropdown closes, because the pick is the whole interaction, while
     /// a multi select one stays open so the next item can be picked right away. Set it explicitly to
@@ -253,35 +270,6 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitColor? Color { get; set; }
-
-    /// <summary>
-    /// The accessible name (and the tooltip) of the clear button of the dropdown.
-    /// Defaults to the English message.
-    /// </summary>
-    [Parameter] public string? ClearButtonAriaLabel { get; set; }
-
-    /// <summary>
-    /// Makes the Escape key take back the whole selection once there is nothing left for it to dismiss:
-    /// the first press closes the callout (and, in the ComboBox mode, drops the text that was typed into
-    /// it), and only a press with the callout already closed and nothing typed clears what is selected.
-    /// It reports itself through <see cref="OnClear"/> exactly as the clear button does, and it is
-    /// refused in the same places that button is - a read-only dropdown, a one-way binding.
-    /// </summary>
-    [Parameter] public bool ClearOnEscape { get; set; }
-
-    /// <summary>
-    /// The icon of the clear button of the dropdown.
-    /// Takes precedence over <see cref="ClearButtonIconName"/> when both are set.
-    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
-    /// For built-in Fluent UI icons, use <see cref="ClearButtonIconName"/> instead.
-    /// </summary>
-    [Parameter] public BitIconInfo? ClearButtonIcon { get; set; }
-
-    /// <summary>
-    /// The icon name of the clear button of the dropdown from the Fluent UI icon set.
-    /// For external icon libraries, use <see cref="ClearButtonIcon"/> instead.
-    /// </summary>
-    [Parameter] public string? ClearButtonIconName { get; set; }
 
     /// <summary>
     /// Activates the ComboBox feature in BitDropDown component.
@@ -359,16 +347,20 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// The function for generating value in a custom item when a new item is on added Dynamic ComboBox mode.
+    /// A built-in item of another T than TValue takes the value as its own T, and one that cannot hold it is not added:
+    /// a BitDropdownItem&lt;Guid&gt; of a dropdown of Guid? has no null to hold, so without this function no such item
+    /// is offered, and one it returns null for is not added.
     /// </summary>
     [Parameter] public Func<TItem?, TValue>? DynamicValueGenerator { get; set; }
 
     /// <summary>
-    /// The custom template to render in the callout when there is no item to show.
+    /// The custom template to render in the callout when there is no item at all, which takes the place of
+    /// <see cref="EmptyText"/>.
     /// </summary>
     [Parameter] public RenderFragment? EmptyTemplate { get; set; }
 
     /// <summary>
-    /// The text to render in the callout when there is no item to show.
+    /// The text to render in the callout when there is no item at all. Default: <see cref="BitStrings.NoItemsFound"/>.
     /// </summary>
     [Parameter] public string? EmptyText { get; set; }
 
@@ -382,15 +374,32 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <remarks>
     /// It is meant for a rejection the app itself knows about (a server response, a rule spanning two
     /// fields). A dropdown inside an <c>EditForm</c> already gets its messages from the cascading
-    /// EditContext through the <c>ValidationMessage</c> component.
+    /// EditContext, which <see cref="ShowValidationMessage"/> shows in this same place - giving way to this
+    /// message while it is set - or the <c>ValidationMessage</c> component shows wherever the page puts it.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public string? ErrorMessage { get; set; }
 
     /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the dropdown the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for
+    /// the forced state, whose reason is usually explained (and announced) elsewhere - and the input
+    /// references it through its aria-describedby attribute, so the same reason is read out on every later
+    /// focus too. A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a
+    /// template switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text
-    /// and marks the dropdown invalid in the same way. Only the plain text is announced by the live
-    /// region, since a template is free to render anything at all.
+    /// and marks the dropdown invalid in the same way. It replaces the message for a screen reader as well: a template
+    /// is free to render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for
+    /// it, or a bare "Invalid input" when that is not set.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public RenderFragment? ErrorMessageTemplate { get; set; }
@@ -423,9 +432,23 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public RenderFragment<TItem>? HeaderTemplate { get; set; }
 
     /// <summary>
-    /// The initial items that will be used to set selected items when using an ItemProvider.
+    /// Removes the already selected items from the callout, which suits a multi select dropdown whose
+    /// selection is visible as chips and whose list is therefore only about what is left to pick.
+    /// A group header left naming nothing, and a divider left without items on one of its sides, are
+    /// removed along with them.
+    /// It has no effect when the items come from an <see cref="ItemsProvider"/>, which hands over the
+    /// window it was asked for and is the only place that can leave the selected items out of it.
     /// </summary>
-    [Parameter] public IEnumerable<TItem>? InitialSelectedItems { get; set; }
+    [Parameter] public bool HideSelectedItems { get; set; }
+
+    /// <summary>
+    /// Highlights the part of the item text that matched the current search text in the callout.
+    /// Only applies to the default item rendering, not to a custom <see cref="ItemTemplate"/>.
+    /// The highlighted part is found by the built-in algorithm (<see cref="SearchMode"/> and
+    /// <see cref="SearchIgnoreDiacritics"/>), so a custom <see cref="SearchFunction"/> that matches by
+    /// some other rule can produce items with nothing to highlight.
+    /// </summary>
+    [Parameter] public bool HighlightSearch { get; set; }
 
     /// <summary>
     /// Searches the items as the user types in the search box (based on the 'oninput' HTML event)
@@ -436,19 +459,19 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public bool Immediate { get; set; }
 
     /// <summary>
+    /// The initial items that will be used to set selected items when using an ItemProvider.
+    /// </summary>
+    [Parameter] public IEnumerable<TItem>? InitialSelectedItems { get; set; }
+
+    /// <summary>
     /// Marks the dropdown as invalid without an <c>EditContext</c> having said so, which is what a
     /// rejection the app decided on its own (a server response, a rule spanning two fields) needs. It
     /// gives the dropdown the same look and the same aria-invalid attribute an invalid bound value does.
-    /// Setting <see cref="ErrorMessage"/> implies it.
+    /// Setting <see cref="ErrorMessage"/> implies it. It says nothing more to a screen reader unless
+    /// <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool Invalid { get; set; }
-
-    /// <summary>
-    /// Shows a loading indicator in the callout (and in place of the caret down element) while the items are being fetched.
-    /// The dropdown stays interactive, so the user can still open the callout and see the loading state.
-    /// </summary>
-    [Parameter] public bool IsLoading { get; set; }
 
     /// <summary>
     /// Determines the opening state of the callout. (two-way bound)
@@ -473,6 +496,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// The list of items to display in the callout.
+    /// The values of built-in items of another T than TValue are read as TValue when they are one or convert to one, like
+    /// those of BitDropdownItem&lt;Guid&gt; items in a dropdown of Guid?, unless NameSelectors say how the items are read.
     /// </summary>
     [Parameter] public ICollection<TItem>? Items { get; set; }
 
@@ -511,14 +536,27 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public RenderFragment? LabelTemplate { get; set; }
 
     /// <summary>
-    /// The custom template to render in the callout in place of the items while <see cref="IsLoading"/> is enabled.
+    /// Shows a loading indicator in the callout (and in place of the caret down element) while the items are being fetched.
+    /// The dropdown stays interactive, so the user can still open the callout and see the loading state.
+    /// </summary>
+    [Parameter] public bool Loading { get; set; }
+
+    /// <summary>
+    /// The custom template to render in the callout in place of the items while <see cref="Loading"/> is enabled.
     /// </summary>
     [Parameter] public RenderFragment? LoadingTemplate { get; set; }
 
     /// <summary>
-    /// The text to render in the callout in place of the items while <see cref="IsLoading"/> is enabled.
+    /// The text to render in the callout in place of the items while <see cref="Loading"/> is enabled.
     /// </summary>
     [Parameter] public string? LoadingText { get; set; }
+
+    /// <summary>
+    /// The maximum number of selected items rendered in the dropdown itself. Beyond it, the chips display
+    /// collapses the extra ones into an overflow indicator and the text display switches to a summary.
+    /// Zero or null renders every selected item.
+    /// </summary>
+    [Parameter] public int? MaxDisplayedItems { get; set; }
 
     /// <summary>
     /// The maximum height of the scrollable item list of the callout in pixels, which is what keeps a
@@ -542,13 +580,6 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// notice on their own. Defaults to the English message.
     /// </summary>
     [Parameter] public string? MaxSelectedItemsText { get; set; }
-
-    /// <summary>
-    /// The maximum number of selected items rendered in the dropdown itself. Beyond it, the chips display
-    /// collapses the extra ones into an overflow indicator and the text display switches to a summary.
-    /// Zero or null renders every selected item.
-    /// </summary>
-    [Parameter] public int? MaxDisplayedItems { get; set; }
 
     /// <summary>
     /// The number of characters the search text must reach before the items get filtered.
@@ -577,12 +608,6 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public string MultiSelectDelimiter { get; set; } = ", ";
 
     /// <summary>
-    /// The composite format of the overflow indicator that stands for the selected items beyond
-    /// <see cref="MaxDisplayedItems"/> in the chips display, for example "+{0}".
-    /// </summary>
-    [Parameter] public string? OverflowTextFormat { get; set; }
-
-    /// <summary>
     /// Names and selectors of the custom input type properties.
     /// </summary>
     [Parameter] public BitDropdownNameSelectors<TItem, TValue>? NameSelectors { get; set; }
@@ -594,10 +619,16 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     public bool NoBorder { get; set; }
 
     /// <summary>
-    /// The custom template to render in the callout when the current search has no result.
-    /// Falls back to the <see cref="EmptyTemplate"/> when not set.
+    /// The custom template to render in the callout when the current search matched none of the items, which takes
+    /// the place of <see cref="NoResultsText"/>.
     /// </summary>
     [Parameter] public RenderFragment? NoResultsTemplate { get; set; }
+
+    /// <summary>
+    /// The text to render in the callout when the current search matched none of the items. Default:
+    /// <see cref="BitStrings.NoResultsFound"/>.
+    /// </summary>
+    [Parameter] public string? NoResultsText { get; set; }
 
     /// <summary>
     /// Stops the arrow keys at the ends of the item list instead of letting them wrap around from the
@@ -608,12 +639,6 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// the list and the focus stops at them either way.
     /// </summary>
     [Parameter] public bool NoWrapNavigation { get; set; }
-
-    /// <summary>
-    /// The text to render in the callout when the current search has no result.
-    /// Falls back to the <see cref="EmptyText"/> when not set.
-    /// </summary>
-    [Parameter] public string? NoResultsText { get; set; }
 
     /// <summary>
     /// The callback that is called when the selection gets cleared by the clear button.
@@ -691,6 +716,12 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// Alias of ChildContent.
     /// </summary>
     [Parameter] public RenderFragment? Options { get; set; }
+
+    /// <summary>
+    /// The composite format of the overflow indicator that stands for the selected items beyond
+    /// <see cref="MaxDisplayedItems"/> in the chips display, for example "+{0}".
+    /// </summary>
+    [Parameter] public string? OverflowTextFormat { get; set; }
 
     /// <summary>
     /// Determines how many additional items are rendered before and after the visible region.
@@ -864,6 +895,22 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public bool ShowSelectAll { get; set; }
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - <see cref="BitInputBase{TValue}.Value"/>,
+    /// or <see cref="Values"/> in the multi select mode - under the dropdown, where <see cref="ErrorMessage"/> goes, so
+    /// an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside the field. The dropdown (the input of the
+    /// ComboBox mode) references them through its aria-describedby attribute, so they are read out whenever it takes
+    /// the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the dropdown: a submit
+    /// validates every field of the form at once, and a message from each of them read out in a row would bury the
+    /// form under its own errors - the field that takes the focus says what is wrong with it. A dropdown that
+    /// validates nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// The size of the dropdown.
     /// </summary>
     /// <remarks>
@@ -910,6 +957,11 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public int ThrottleTime { get; set; }
 
     /// <summary>
+    /// The title to show when the mouse hovers over the dropdown.
+    /// </summary>
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>
     /// The characters that split the text typed (or pasted) into the multi select ComboBox input into
     /// separate terms, each committed as its own selection exactly as typing it and pressing Enter
     /// would: a term naming an existing item selects it, and with <see cref="Dynamic"/> enabled a term
@@ -917,11 +969,6 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// instead of one literal term.
     /// </summary>
     [Parameter] public char[]? TokenSeparators { get; set; }
-
-    /// <summary>
-    /// The title to show when the mouse hovers over the dropdown.
-    /// </summary>
-    [Parameter] public string? Title { get; set; }
 
     /// <summary>
     /// Removes the default background color from the root element.
@@ -1486,6 +1533,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
 
 
+    // Each item reader takes the built-in item and option of the dropdown's own TValue as they are. Any other item is read
+    // through the NameSelectors when there are any, and otherwise as the built-in item of another T it may be: the
+    // BitDropdownItem<Guid> of a dropdown of Guid? (see IBitDropdownItem).
     internal string? GetAriaLabel(TItem item)
     {
         if (item is BitDropdownItem<TValue> dropdownItem)
@@ -1498,7 +1548,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.AriaLabel;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitDropdownItem)?.AriaLabel;
 
         if (NameSelectors.AriaLabel.Selector is not null)
         {
@@ -1520,7 +1570,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.Class;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitDropdownItem)?.Class;
 
         if (NameSelectors.Class.Selector is not null)
         {
@@ -1542,7 +1592,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.Id;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitDropdownItem)?.Id;
 
         if (NameSelectors.Id.Selector is not null)
         {
@@ -1564,7 +1614,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.Data;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitDropdownItem)?.Data;
 
         if (NameSelectors.Data.Selector is not null)
         {
@@ -1586,7 +1636,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.IsDisabled;
         }
 
-        if (NameSelectors is null) return false;
+        if (NameSelectors is null) return item is IBitDropdownItem { IsDisabled: true };
 
         if (NameSelectors.IsDisabled.Selector is not null)
         {
@@ -1608,7 +1658,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.IsHidden;
         }
 
-        if (NameSelectors is null) return false;
+        if (NameSelectors is null) return item is IBitDropdownItem { IsHidden: true };
 
         if (NameSelectors.IsHidden.Selector is not null)
         {
@@ -1630,7 +1680,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.ItemType;
         }
 
-        if (NameSelectors is null) return BitDropdownItemType.Normal;
+        if (NameSelectors is null) return (item as IBitDropdownItem)?.ItemType ?? BitDropdownItemType.Normal;
 
         if (NameSelectors.ItemType.Selector is not null)
         {
@@ -1652,7 +1702,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.Style;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitDropdownItem)?.Style;
 
         if (NameSelectors.Style.Selector is not null)
         {
@@ -1676,7 +1726,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.Text;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitDropdownItem)?.Text;
 
         if (NameSelectors.Text.Selector is not null)
         {
@@ -1698,7 +1748,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.Title;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitDropdownItem)?.Title;
 
         if (NameSelectors.Title.Selector is not null)
         {
@@ -1720,7 +1770,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return BitIconInfo.From(dropdownOption.Icon, dropdownOption.IconName);
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return item is IBitDropdownItem otherItem ? BitIconInfo.From(otherItem.Icon, otherItem.IconName) : null;
 
         BitIconInfo? icon = null;
         if (NameSelectors.Icon.Selector is not null)
@@ -1759,7 +1809,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return dropdownOption.Value;
         }
 
-        if (NameSelectors is null) return default;
+        if (NameSelectors is null) return item is IBitDropdownItem otherItem ? otherItem.GetValue<TValue>() : default;
 
         if (NameSelectors.Value.Selector is not null)
         {
@@ -1805,6 +1855,18 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         StyleBuilder.Register(() => FitWidth ? "width:fit-content" : string.Empty);
     }
 
+    protected override void OnInitialized()
+    {
+        // A dropdown of options that never reach it is refused before it applies a value of its own, raises a change or
+        // renders: OnInitializedAsync does all of that, and a throw from the async method would only come after a render.
+        if (_optionValueTypeMismatch is not null)
+        {
+            throw new InvalidOperationException(_optionValueTypeMismatch);
+        }
+
+        base.OnInitialized();
+    }
+
     protected override async Task OnInitializedAsync()
     {
         // The cascade is applied here as well as in OnParametersSet, because this method already reads the
@@ -1822,6 +1884,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         _labelId = $"{_dropdownId}-label";
         _errorId = $"{_dropdownId}-error";
+        _errorLabelId = $"{_dropdownId}-error-label";
         _ariaDescriptionId = $"{_dropdownId}-aria-description";
         _descriptionId = $"{_dropdownId}-description";
         _dropdownTextContainerId = $"{_dropdownId}-text-container";
@@ -2139,13 +2202,15 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             if (Values?.Any() ?? false)
             {
+                var selectedValues = new HashSet<TValue>(_selectedItems.Select(si => GetValue(si)!), comparer);
                 foreach (var item in items)
                 {
                     if (GetItemType(item) != BitDropdownItemType.Normal) continue;
                     if (ContainsValue(GetValue(item)) is false) continue;
-                    if (ItemsProvider is not null && _selectedItems.Exists(si => comparer.Equals(GetValue(si), GetValue(item)))) continue;
+                    if (ItemsProvider is not null && selectedValues.Contains(GetValue(item)!)) continue;
 
                     _selectedItems.Add(item);
+                    selectedValues.Add(GetValue(item)!);
                 }
 
                 if (ItemsProvider is not null)
@@ -2154,13 +2219,14 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 }
                 else
                 {
+                    var itemSet = items as ISet<TItem> ?? new HashSet<TItem>(items);
                     foreach (var previousItem in previousSelectedItems)
                     {
-                        if (items.Contains(previousItem)) continue;
+                        if (itemSet.Contains(previousItem)) continue;
 
                         var value = GetValue(previousItem);
                         if (ContainsValue(value) is false) continue;
-                        if (_selectedItems.Exists(si => comparer.Equals(GetValue(si), value))) continue;
+                        if (selectedValues.Add(value!) is false) continue;
 
                         _selectedItems.Add(previousItem);
                     }
@@ -2286,7 +2352,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (IsOpen is false) return;
 
         _rateLimiter.Reset();
-        _typeAheadBuffer = string.Empty;
+        _typeahead.Reset();
 
         if (await AssignIsOpenInternal(false) is false) return;
 
@@ -2519,7 +2585,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             }
             else
             {
-                await FocusItem(BitDropdownFocusMode.Char, GetTypeAheadBuffer(e.Key!));
+                await FocusItemByTypeahead(e.Key!);
             }
         }
     }
@@ -2615,7 +2681,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 // the focus away from the field the character is about to be typed into.
                 else if (Combo is false && HasSearchBox is false && IsPrintableKey(e))
                 {
-                    await FocusItem(BitDropdownFocusMode.Char, GetTypeAheadBuffer(e.Key!));
+                    await FocusItemByTypeahead(e.Key!);
                 }
                 break;
         }
@@ -2627,21 +2693,16 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         return e.Key?.Length is 1 && e.Key != " " && e.CtrlKey is false && e.AltKey is false && e.MetaKey is false;
     }
 
-    private string GetTypeAheadBuffer(string key)
+    // The type-ahead of the APG listbox, with the rules every typeahead of the library shares (BitTypeahead): the keys
+    // typed in quick succession are one search string, the same character typed again cycles through the options
+    // starting with it, and a real string is searched from the focused option, so typing further into it stays there.
+    // The string is built here and matched by the script against the rendered options, in the current culture.
+    private ValueTask FocusItemByTypeahead(string key)
     {
-        // Accumulates the keys typed in quick succession so the type-ahead matches the
-        // full string, and starts over after a pause (the common 500ms convention).
-        var now = DateTimeOffset.UtcNow;
+        var search = _typeahead.Type(key);
 
-        if ((now - _lastTypeAheadStamp).TotalMilliseconds > 500)
-        {
-            _typeAheadBuffer = string.Empty;
-        }
-
-        _lastTypeAheadStamp = now;
-        _typeAheadBuffer += key;
-
-        return _typeAheadBuffer;
+        return _js.BitDropdownsFocusItem(_calloutId, BitDropdownFocusMode.Char, search.Text, Virtualize, -1, ItemSize, NoWrapNavigation,
+                                         fromCurrent: search.FromNext is false, culture: CultureInfo.CurrentCulture.Name);
     }
 
     private ValueTask FocusItem(BitDropdownFocusMode mode, string? character = null)
@@ -2880,7 +2941,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             {
                 // A type-ahead that was left half typed must not continue into the next opening, the
                 // same way an uncommitted search term does not survive the callout.
-                _typeAheadBuffer = string.Empty;
+                _typeahead.Reset();
 
                 await ClearSearchBox();
                 await ClearComboBoxInput();
@@ -3275,9 +3336,31 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // The same, for the error element carrying _errorId.
     private bool HasErrorMessage => ErrorMessage.HasValue() || ErrorMessageTemplate is not null;
 
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the field is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
     // A rejection the app decided on its own, which the EditContext knows nothing about. A message is
     // one: a field that says what is wrong with its value is a field saying the value is wrong.
     protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain
+    // message (see the markup) and is free to render anything at all, or the forced state without a message.
+    // A whitespace label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own
+    // text, while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than
+    // left in silence. The forced state is the one rejection only announced with a label of its own, its reason
+    // being explained - and announced - elsewhere.
+    private string? ErrorLiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
 
     // Every piece of text that describes the field rather than names it, in reading order: what is wrong
     // with the value first, then the visible helper text, then the one written for a screen reader alone.
@@ -3287,7 +3370,12 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             var ids = string.Join(' ', new[]
             {
-                HasErrorMessage ? _errorId : null,
+                // A label stands in for the template on focus as well, which may well be a bare icon with
+                // no text to describe the field with at all. The forced state's label gives way to a message of
+                // the EditContext on screen, which is the text the reader can see.
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
+                    : HasErrorLine ? _errorId
+                    : null,
                 HasDescription ? _descriptionId : null,
                 AriaDescription.HasValue() ? _ariaDescriptionId : null
             }.Where(id => id.HasValue()));
@@ -3404,6 +3492,17 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         return GetDisplayItems().Any(i => GetItemType(i) == BitDropdownItemType.Normal && GetIsHidden(i) is false) is false;
     }
 
+    // Whether the empty list is a search that matched none of the items there are, rather than a list with no items to
+    // search at all. An ItemsProvider only hands over what it matched, so with one a typed search is taken for it.
+    private bool IsNoResults()
+    {
+        if (HasSearchText is false) return false;
+
+        if (ItemsProvider is not null) return true;
+
+        return Items?.Any(i => GetItemType(i) == BitDropdownItemType.Normal && GetIsHidden(i) is false) ?? false;
+    }
+
     // Read on every render of the callout, so the items are counted in place rather than collected into
     // a list first - the state only needs the counts, not the items themselves. HasCandidates comes out
     // of the same pass because the item is only rendered when there is something for it to select: an
@@ -3451,7 +3550,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     // Whether the select all item is on the screen, which the callout's own layout has to agree on: its
     // height is part of the space the scrollable item list cannot use (see GetCalloutScrollOffset).
-    private bool HasSelectAllItem => MultiSelect && ShowSelectAll && ItemsProvider is null && IsLoading is false && GetSelectAllState().HasCandidates;
+    private bool HasSelectAllItem => MultiSelect && ShowSelectAll && ItemsProvider is null && Loading is false && GetSelectAllState().HasCandidates;
 
     private bool IsSelectAllCandidate(TItem item)
     {
@@ -3946,6 +4045,23 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 await OnDynamicAdd.InvokeAsync(dropdownOption as TItem);
             }
         }
+        else if (NameSelectors is null && typeof(TItem).IsAssignableTo(typeof(IBitDropdownItem)))
+        {
+            // The built-in item of another T (read as the item readers say), which takes the value as its own T. One that
+            // cannot hold it is not added rather than given a value of its own: the null of a Guid? would be the
+            // Guid.Empty of a BitDropdownItem<Guid>, a value the dropdown would then report for an item that has none.
+            var otherItem = (IBitDropdownItem)new TItem();
+            otherItem.Text = text;
+            otherItem.Title = text;
+
+            var value = DynamicValueGenerator is null ? default : DynamicValueGenerator((TItem)otherItem);
+            if (otherItem.TrySetValue(value) is false) return;
+
+            if (await AddOrRemoveSelectedItem((TItem)otherItem, true))
+            {
+                await OnDynamicAdd.InvokeAsync((TItem)otherItem);
+            }
+        }
         else
         {
             var customItem = new TItem();
@@ -4074,6 +4190,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (ReadOnly || Disabled) return null;
         if (_comboInputText.HasNoValue()) return null;
         if (IsMaxSelectedItemsReached) return null;
+        if (_dynamicItemsNeedAValue && DynamicValueGenerator is null && NameSelectors is null) return null;
         if (IsTextAlreadySelected(_comboInputText!)) return null;
         if (GetCommitTarget() is not null) return null;
 
@@ -4209,7 +4326,15 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             dropdownOption.IsSelected = value;
         }
 
-        if (NameSelectors is null) return;
+        if (NameSelectors is null)
+        {
+            if (item is IBitDropdownItem otherItem and not BitDropdownItem<TValue>)
+            {
+                otherItem.IsSelected = value;
+            }
+
+            return;
+        }
 
         item.SetValueToProperty(NameSelectors.IsSelected, value);
     }

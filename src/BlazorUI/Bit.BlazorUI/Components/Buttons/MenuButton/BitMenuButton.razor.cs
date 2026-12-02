@@ -1,5 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Routing;
 
 namespace Bit.BlazorUI;
 
@@ -11,10 +13,6 @@ namespace Bit.BlazorUI;
 /// </summary>
 public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase where TItem : class
 {
-    // The typeahead of a menu resets after this long without a keystroke, which is what separates one
-    // search from the next (the APG menu pattern leaves the exact value to the implementation).
-    private const int TypeaheadTimeout = 1000;
-
     private int _clickId;
     private bool _internalIsOpenChange;
     private bool _repositionAfterRender;
@@ -27,15 +25,36 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     private string _menuId = default!;
     private string _calloutId = default!;
     private string _overlayId = default!;
+    // The zero-sized element a menu opened at a point is placed against (see OpenAt), and the point itself.
+    private string _pointId = default!;
+    private double? _pointX;
+    private double? _pointY;
+    private bool _openAtPointAfterRender;
+    private bool _moveToPointAfterRender;
+    // Whether the element the focus was on when the menu was opened at a point is remembered, for the menu to hand
+    // the focus back to it as it closes rather than to a trigger the user never went near.
+    private bool _focusOriginStored;
     private bool _autoFocus;
     private bool _focusFirstItemOnOpen;
     private int _hoverToken;
     private bool _hasSubmenus;
-    private string _typeahead = string.Empty;
+    // The OpenOnHover mode (see HoverDriven): whether the pointer of the device can hover at all, whether it is on
+    // the menu button or on one of its menus, the open or close it is waiting out, and who the open menu answers to.
+    private bool? _isHoverDevice;
+    private bool _hoverInside;
+    private CancellationTokenSource? _hoverCts;
+    private CalloutOwner _owner;
+    private bool _hoverKeyboardRegistered;
+    private BitNavCurrentUrlMatcher<TItem>? _currentUrlMatcher;
+    // Whether any item says how it matches the current URL, read on the first navigation after the items may have
+    // changed rather than on every one (see OnLocationChanged); null until then.
+    private bool? _hasMatches;
+    // A change of HasOverlay while the menu is open, which the JS side has to be told about (see OnAfterRenderAsync).
+    private bool _retoggleAfterRender;
+    private readonly BitTypeahead _typeahead = new();
     private string _typeaheadCalloutId = string.Empty;
     private ElementReference _operatorButtonRef;
     private ElementReference _chevronButtonRef;
-    private DateTimeOffset _typeaheadAt = DateTimeOffset.MinValue;
     private CancellationTokenSource? _loadingDelayCts;
     private IEnumerable<TItem> _oldItems = default!;
     // The submenus that are open, outermost first. It is a path rather than a set: opening one closes
@@ -46,6 +65,8 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private NavigationManager _navigationManager { get; set; } = default!;
 
 
 
@@ -184,14 +205,14 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     public BitColor? Color { get; set; }
 
     /// <summary>
-    /// Default value of the IsToggled parameter in toggle mode.
-    /// </summary>
-    [Parameter] public bool? DefaultIsToggled { get; set; }
-
-    /// <summary>
     /// Default value of the SelectedItem.
     /// </summary>
     [Parameter] public TItem? DefaultSelectedItem { get; set; }
+
+    /// <summary>
+    /// Default value of the Toggled parameter in toggle mode.
+    /// </summary>
+    [Parameter] public bool? DefaultToggled { get; set; }
 
     /// <summary>
     /// Keeps a disabled menu button, and the disabled items of any menu button, focusable: the disabled state is
@@ -212,10 +233,6 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     /// </summary>
     [Parameter] public string? FormId { get; set; }
 
-    // The form the header and the items are associated with: FormId, or the form attribute the page wrote by hand,
-    // so the two halves of the component can never name different forms.
-    internal string? ResolvedFormId => FormId ?? GetSplattedAttribute("form");
-
     /// <summary>
     /// Expands the menu button width to 100% of the available width.
     /// </summary>
@@ -228,6 +245,21 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     /// <see cref="LoadingTemplate"/>) rather than this template.
     /// </summary>
     [Parameter] public RenderFragment? HeaderTemplate { get; set; }
+
+    /// <summary>
+    /// The delay in milliseconds before the menu closes once the pointer leaves the menu button and its menus in the
+    /// <see cref="OpenOnHover"/> mode. It bridges the gap between the button and the menu, and between the menu and a
+    /// submenu, so moving the pointer from one to the other does not close what the pointer is on its way to.
+    /// Defaults to 150.
+    /// </summary>
+    [Parameter] public int HoverCloseDelay { get; set; } = 150;
+
+    /// <summary>
+    /// The delay in milliseconds before the menu opens once the pointer enters the menu button in the
+    /// <see cref="OpenOnHover"/> mode, so that passing over the button on the way somewhere else does not open it.
+    /// Defaults to 0, which opens it as soon as the pointer arrives.
+    /// </summary>
+    [Parameter] public int HoverOpenDelay { get; set; }
 
     /// <summary>
     /// Gets or sets the icon to display using custom CSS classes for external icon libraries.
@@ -259,55 +291,12 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     public bool IconOnly { get; set; }
 
     /// <summary>
-    /// Replaces the text the items opening a new tab are announced with, for translating it or for saying it
-    /// another way.
-    /// </summary>
-    /// <remarks>
-    /// A link opening a new tab takes the reader somewhere the back button no longer returns from, so one whose
-    /// target is <c>_blank</c> carries the sentence saying so - "<c>(opens in a new tab)</c>" unless this
-    /// replaces it - as visually hidden text after its content, or appended to its aria-label when it has one,
-    /// since an aria-label replaces the content rather than adding to it.
-    /// <br />
-    /// An empty value takes the announcement off, the same as <see cref="NoNewTabHint"/> does.
-    /// </remarks>
-    [Parameter] public string? NewTabHint { get; set; }
-
-    /// <summary>
-    /// If true, removes the icon from the header button.
-    /// </summary>
-    [Parameter] public bool NoIcon { get; set; }
-
-    /// <summary>
-    /// Stops the items opening a new tab from announcing that they do.
-    /// </summary>
-    /// <remarks>
-    /// Only set this where the announcement would be made twice - on items whose own labels already say they open
-    /// a new tab, or under a heading that already says every one of them does. See <see cref="NewTabHint"/> for
-    /// what is being taken off.
-    /// </remarks>
-    [Parameter] public bool NoNewTabHint { get; set; }
-
-    /// <summary>
-    /// Determines whether the menu button is in the loading state.
-    /// It replaces the default icon of the header button with a spinner and ignores its click.
-    /// In split mode the chevron still opens the menu, so the rest of the commands stay reachable.
-    /// </summary>
-    [Parameter, ResetClassBuilder, TwoWayBound]
-    public bool IsLoading { get; set; }
-
-    /// <summary>
     /// Determines the opening state of the callout.
     /// </summary>
     [Parameter]
     [CallOnSet(nameof(OnSetIsOpen))]
     [ResetClassBuilder, ResetStyleBuilder, TwoWayBound]
     public bool IsOpen { get; set; }
-
-    /// <summary>
-    /// Determines whether the header button is in the checked/toggled state when Toggle is enabled.
-    /// </summary>
-    [Parameter, ResetClassBuilder, ResetStyleBuilder, TwoWayBound]
-    public bool IsToggled { get; set; }
 
     /// <summary>
     ///  List of items to show in the menu button.
@@ -318,6 +307,14 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     /// The custom template content to render each item.
     /// </summary>
     [Parameter] public RenderFragment<TItem?>? ItemTemplate { get; set; }
+
+    /// <summary>
+    /// Determines whether the menu button is in the loading state.
+    /// It replaces the default icon of the header button with a spinner and ignores its click.
+    /// In split mode the chevron still opens the menu, so the rest of the commands stay reachable.
+    /// </summary>
+    [Parameter, ResetClassBuilder, TwoWayBound]
+    public bool Loading { get; set; }
 
     /// <summary>
     /// The delay in milliseconds before the spinner appears after the menu button enters the loading state,
@@ -351,6 +348,53 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     [Parameter] public BitMenuButtonNameSelectors<TItem>? NameSelectors { get; set; }
 
     /// <summary>
+    /// Replaces the text the items opening a new tab are announced with, for translating it or for saying it
+    /// another way.
+    /// </summary>
+    /// <remarks>
+    /// A link opening a new tab takes the reader somewhere the back button no longer returns from, so one whose
+    /// target is <c>_blank</c> carries the sentence saying so - "<c>(opens in a new tab)</c>" unless this
+    /// replaces it - as visually hidden text after its content, or appended to its aria-label when it has one,
+    /// since an aria-label replaces the content rather than adding to it.
+    /// <br />
+    /// An empty value takes the announcement off, the same as <see cref="NoNewTabHint"/> does.
+    /// </remarks>
+    [Parameter] public string? NewTabHint { get; set; }
+
+    /// <summary>
+    /// If true, removes the icon from the header button.
+    /// </summary>
+    [Parameter] public bool NoIcon { get; set; }
+
+    /// <summary>
+    /// Stops the items opening a new tab from announcing that they do.
+    /// </summary>
+    /// <remarks>
+    /// Only set this where the announcement would be made twice - on items whose own labels already say they open
+    /// a new tab, or under a heading that already says every one of them does. See <see cref="NewTabHint"/> for
+    /// what is being taken off.
+    /// </remarks>
+    [Parameter] public bool NoNewTabHint { get; set; }
+
+    /// <summary>
+    /// Leaves the page its own clicks while the menu is open, by not rendering the overlay that otherwise covers
+    /// it. Whatever is underneath the menu can be interacted with, and a click or a right-click outside of the
+    /// menu and its button dismisses it.
+    /// </summary>
+    /// <remarks>
+    /// This is what a context menu opened with <see cref="OpenAt(MouseEventArgs)"/> needs: the overlay would take
+    /// the right-click that is meant to move the menu to a new point, leaving the browser to show its own menu on
+    /// top of it instead. Without it, a right-click the page takes for itself (its handler prevents the default)
+    /// moves the menu, and any other one dismisses it.
+    /// </remarks>
+    [Parameter] public bool NoOverlay { get; set; }
+
+    /// <summary>
+    /// The callback that is called when the selected item has changed.
+    /// </summary>
+    [Parameter] public EventCallback<TItem> OnChange { get; set; }
+
+    /// <summary>
     /// The callback that is called when the header button is clicked, and when an item of the menu is activated
     /// outside of <see cref="Sticky"/> mode.
     /// </summary>
@@ -363,14 +407,24 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     [Parameter] public EventCallback<TItem?> OnClick { get; set; }
 
     /// <summary>
-    /// The callback that is called when the selected item has changed.
-    /// </summary>
-    [Parameter] public EventCallback<TItem> OnChange { get; set; }
-
-    /// <summary>
-    /// The callback that is called when the IsToggled value changes in toggle mode.
+    /// The callback that is called when the Toggled value changes in toggle mode.
     /// </summary>
     [Parameter] public EventCallback<bool> OnToggleChange { get; set; }
+
+    /// <summary>
+    /// Opens the menu when the pointer enters the menu button and closes it when the pointer leaves both the button
+    /// and the menu - and any submenu opened from it - which is what a navigation menu is usually expected to do.
+    /// The button keeps toggling the menu on a click, so the keyboard and the touch screens - where hovering does not
+    /// exist and this mode turns itself off - are left with a way to reach it.
+    /// </summary>
+    /// <remarks>
+    /// A menu opened by hovering leaves the focus where it is, and Escape closes it wherever the focus is, until an
+    /// arrow key, Enter or Space on the button, or the keyboard moving the focus into it, hands it to the keyboard.
+    /// A menu the keyboard holds is left open when the pointer leaves it. No overlay is rendered in this mode, as
+    /// with <see cref="NoOverlay"/>: it would take the pointer away from the button the menu was opened from, and a
+    /// click outside the menu and its button still dismisses it.
+    /// </remarks>
+    [Parameter] public bool OpenOnHover { get; set; }
 
     /// <summary>
     /// Alias of the ChildContent.
@@ -395,6 +449,19 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool Reclickable { get; set; }
+
+    /// <summary>
+    /// Shows the menu as a sheet that slides up from the bottom edge of the screen on small screens (an action
+    /// sheet), instead of the callout under the button.
+    /// </summary>
+    /// <remarks>
+    /// The sheet is shown below the small breakpoint (600px wide): it runs the full width of the screen and grows
+    /// with its items up to the height of the screen, where the items that do not fit scroll inside it, so
+    /// <see cref="MaxHeight"/> does not cap it. It closes the ways the callout does: an item, a tap outside it,
+    /// Escape. On wider screens the menu is the callout it always is. A submenu still opens beside the item it
+    /// belongs to.
+    /// </remarks>
+    [Parameter] public bool Responsive { get; set; }
 
     /// <summary>
     /// Determines the current selected item that acts as the header item.
@@ -427,6 +494,17 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     public bool Sticky { get; set; }
 
     /// <summary>
+    /// If true, stops the propagation of the click event of the menu button to the parent elements.
+    /// Useful when the menu button is placed inside clickable containers like rows or cards.
+    /// </summary>
+    [Parameter] public bool StopPropagation { get; set; }
+
+    /// <summary>
+    /// Custom CSS styles for different parts of the menu button.
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public BitMenuButtonClassStyles? Styles { get; set; }
+
+    /// <summary>
     /// The icon of the chevron a submenu item carries, using custom CSS classes for external icon libraries.
     /// Takes precedence over <see cref="SubmenuIconName"/> when both are set.
     /// </summary>
@@ -437,17 +515,6 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     /// right-to-left menu, so one icon serves both directions.
     /// </summary>
     [Parameter] public string? SubmenuIconName { get; set; }
-
-    /// <summary>
-    /// If true, stops the propagation of the click event of the menu button to the parent elements.
-    /// Useful when the menu button is placed inside clickable containers like rows or cards.
-    /// </summary>
-    [Parameter] public bool StopPropagation { get; set; }
-
-    /// <summary>
-    /// Custom CSS styles for different parts of the menu button.
-    /// </summary>
-    [Parameter, ResetStyleBuilder] public BitMenuButtonClassStyles? Styles { get; set; }
 
     /// <summary>
     /// The text to show inside the header of menu button.
@@ -466,10 +533,20 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     public bool Toggle { get; set; }
 
     /// <summary>
+    /// Determines whether the header button is in the checked/toggled state when Toggle is enabled.
+    /// </summary>
+    [Parameter, ResetClassBuilder, ResetStyleBuilder, TwoWayBound]
+    public bool Toggled { get; set; }
+
+    /// <summary>
     /// The visual variant of the menu button.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public BitVariant? Variant { get; set; }
+
+    // The form the header and the items are associated with: FormId, or the form attribute the page wrote by hand,
+    // so the two halves of the component can never name different forms.
+    internal string? ResolvedFormId => FormId ?? GetSplattedAttribute("form");
 
 
 
@@ -479,18 +556,117 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     /// </summary>
     public ValueTask FocusAsync() => _operatorButtonRef.FocusAsync();
 
+    /// <summary>
+    /// Opens the menu at a point on the screen rather than against the menu button, which is what a context menu
+    /// needs: the menu is placed against the point the way it is against the button, so it still flips to the side
+    /// with the most room and is kept within the screen, and the focus moves to its first item.
+    /// </summary>
+    /// <param name="x">The horizontal distance in pixels from the left edge of the visible page.</param>
+    /// <param name="y">The vertical distance in pixels from the top edge of the visible page.</param>
+    /// <remarks>
+    /// Calling it again while the menu is open at a point moves it to the new point instead of reopening it. Closing
+    /// the menu hands the focus back to the element that had it when the menu was opened, or to the menu button when
+    /// there is no such element left. The menu button takes the placement back the next time the menu is opened by
+    /// anything else. Nothing is opened while the menu button is disabled, or before it has rendered for the first time.
+    /// </remarks>
+    public async Task OpenAt(double x, double y)
+    {
+        if (Disabled || IsDisposed) return;
+
+        // The positioning code is handed the reference the first render creates.
+        if (_dotnetObj is null) return;
+
+        var moving = IsOpen && HasPoint;
+
+        // A menu brought to a new point is a fresh one there, so nothing the user had opened or typed into it
+        // where it was comes along.
+        if (IsOpen)
+        {
+            await CloseSubmenusFrom(0);
+
+            ResetTypeahead();
+        }
+
+        _pointX = x;
+        _pointY = y;
+
+        // The element the menu is placed against is rendered from these coordinates, so both the opening and a
+        // move to a new point wait for the render that puts it there.
+        if (moving)
+        {
+            _moveToPointAfterRender = true;
+        }
+        else
+        {
+            // A menu opened against the button is laid out again against the point, which is what the toggle
+            // does for a callout that is already open.
+            if (IsOpen is false && await AssignIsOpenInternal(true) is false)
+            {
+                ForgetPoint();
+                return;
+            }
+
+            // The focus is taken into a menu opened at a point, so it is the keyboard's rather than the pointer's:
+            // the pointer leaving it in the OpenOnHover mode does not close it.
+            await TakeOverFromPointer();
+            _owner = CalloutOwner.Keyboard;
+
+            // A hover open or close still being waited out belongs to the pointer, which this menu no longer answers to.
+            CancelHover();
+
+            _openAtPointAfterRender = true;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Opens the menu at the point a mouse event happened, which is what a context menu needs. It is the
+    /// <see cref="OpenAt(double, double)"/> above, handed the coordinates of the event.
+    /// </summary>
+    public Task OpenAt(MouseEventArgs e) => OpenAt(e.ClientX, e.ClientY);
+
 
 
     [JSInvokable("CloseCallout")]
     public async Task CloseCalloutBeforeAnotherCalloutIsOpened()
     {
+        // The callout is cleared as the menu goes away, and an outer one cleared with it dismisses this one too:
+        // neither is a dismissal to report, nor a reason to close the submenus the disposal takes down anyway.
+        if (IsDisposing) return;
+
         // The menu is being dismissed from outside (a click on the page, another callout taking over), which
         // ends the search that was being typed into it just as closing it from the keyboard does.
         ResetTypeahead();
 
         if (await AssignIsOpen(false) is false) return;
 
+        await DisposeHoverKeyboard();
+
         StateHasChanged();
+    }
+
+    [JSInvokable("OnEscape")]
+    public async Task _OnEscape()
+    {
+        // Escape pressed anywhere in the page outside the menu button and a menu the pointer opened (WCAG 1.4.13),
+        // which the JS side only reports while no callout opened from inside it is open. The focus is wherever the
+        // user left it, so it is left there.
+        if (IsDisposing || IsOpen is false) return;
+
+        await CloseCallout();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable("OnFocusIn")]
+    public async Task _OnFocusIn()
+    {
+        // The JS side reports it once and has already released the watch: the focus went into a menu the pointer
+        // opened other than by a press of the pointer, which is the keyboard taking it over.
+        if (IsDisposing) return;
+
+        await TakeOverFromPointer();
     }
 
 
@@ -502,6 +678,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         _items.Add(item);
 
         _hasSubmenus = _hasSubmenus || GetHasChildren(item);
+        _hasMatches = null;
 
         if (Sticky)
         {
@@ -528,6 +705,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         _items.Remove((option as TItem)!);
 
         _hasSubmenus = _items.Exists(GetHasChildren);
+        _hasMatches = null;
 
         StateHasChanged();
     }
@@ -553,13 +731,13 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         ClassBuilder.Register(() => IconOnly ? "bit-mnb-ion" : string.Empty);
 
-        ClassBuilder.Register(() => IsLoading ? "bit-mnb-lod" : string.Empty);
+        ClassBuilder.Register(() => Loading ? "bit-mnb-lod" : string.Empty);
 
-        ClassBuilder.Register(() => IsLoading && Reclickable ? "bit-mnb-rcl" : string.Empty);
+        ClassBuilder.Register(() => Loading && Reclickable ? "bit-mnb-rcl" : string.Empty);
 
         ClassBuilder.Register(() => Split ? "bit-mnb-spl" : "bit-mnb-nsp");
 
-        ClassBuilder.Register(() => Toggle && Split && IsToggled ? $"bit-mnb-tgl {Classes?.Toggled}" : string.Empty);
+        ClassBuilder.Register(() => Toggle && Split && Toggled ? $"bit-mnb-tgl {Classes?.Toggled}" : string.Empty);
 
         ClassBuilder.Register(() => Variant switch
         {
@@ -576,7 +754,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         StyleBuilder.Register(() => IsOpen ? Styles?.Opened : string.Empty);
 
-        StyleBuilder.Register(() => Toggle && Split && IsToggled ? Styles?.Toggled : string.Empty);
+        StyleBuilder.Register(() => Toggle && Split && Toggled ? Styles?.Toggled : string.Empty);
     }
 
     protected override async Task OnInitializedAsync()
@@ -584,15 +762,18 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         _menuId = $"BitMenuButton-{UniqueId}-menu";
         _calloutId = $"BitMenuButton-{UniqueId}-callout";
         _overlayId = $"BitMenuButton-{UniqueId}-overlay";
+        _pointId = $"BitMenuButton-{UniqueId}-point";
 
-        // The cascade is read here as well as in OnParametersSet because DefaultIsToggled (and the Split and Toggle
+        _navigationManager.LocationChanged += OnLocationChanged;
+
+        // The cascade is read here as well as in OnParametersSet because DefaultToggled (and the Split and Toggle
         // it depends on) is acted on while initializing, which is before OnParametersSet has run for the first time -
         // a cascaded one applied only there would come too late to seed anything.
         CascadingParameters?.UpdateParameters(this);
 
-        if (Split && Toggle && IsToggledHasBeenSet is false && DefaultIsToggled.HasValue)
+        if (Split && Toggle && ToggledHasBeenSet is false && DefaultToggled.HasValue)
         {
-            await AssignIsToggled(DefaultIsToggled.Value);
+            await AssignToggled(DefaultToggled.Value);
         }
 
         if (Sticky && SelectedItemHasBeenSet is false && DefaultSelectedItem is not null)
@@ -616,6 +797,9 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         // Options render their items themselves and Blazor skips re-rendering them when only the
         // menu button's own parameters (Styles, Sticky, ItemTemplate, ...) change, so push a re-render to each one.
         RefreshOptions();
+
+        // An item may have been given a Match, or lost one, with any new set of parameters.
+        _hasMatches = null;
 
         // Only the two APIs that register their own items are left alone here - except for whether any of
         // them carries a submenu, which an option is free to start doing at any render (its children are a
@@ -685,6 +869,54 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             if (_autoFocus && IsDisposed is false)
             {
                 await _operatorButtonRef.FocusSafelyAsync();
+            }
+        }
+
+        // Whether the pointer of the device can hover at all decides whether the hover mode applies and whether the
+        // overlay takes the outside clicks, so it is resolved before the menu button is interacted with rather than
+        // on the first hover, and only for the menu buttons that ask for it - after the setup of the first render,
+        // which nothing here may hold up or skip.
+        if (OpenOnHover && _isHoverDevice is null && IsDisposed is false)
+        {
+            var hadOverlay = HasOverlay;
+
+            _isHoverDevice = await GetIsHoverDevice();
+
+            // A menu already open (IsOpen given from the start, an open right after the render) was handed to the JS
+            // side with the overlay it no longer has, which would leave it waiting for a click on an overlay that is
+            // hidden from now on: the open callout is registered again, once the render has hidden it.
+            _retoggleAfterRender = IsOpen && hadOverlay != HasOverlay;
+
+            StateHasChanged();
+        }
+        else if (_retoggleAfterRender)
+        {
+            _retoggleAfterRender = false;
+
+            if (IsOpen && IsDisposed is false)
+            {
+                await ToggleCallout();
+            }
+        }
+
+        // A menu opened at a point waits for the render that puts the point on the page. It may have been closed
+        // again before that render, in which case there is nothing left to open or move.
+        if (_openAtPointAfterRender)
+        {
+            _openAtPointAfterRender = false;
+
+            if (IsOpen && HasPoint && IsDisposed is false)
+            {
+                await ShowAtPoint();
+            }
+        }
+        else if (_moveToPointAfterRender)
+        {
+            _moveToPointAfterRender = false;
+
+            if (IsOpen && HasPoint && IsDisposed is false)
+            {
+                await MoveToPoint();
             }
         }
 
@@ -957,6 +1189,90 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         }
 
         return item.GetValueFromProperty<string?>(NameSelectors.SecondaryText.Name);
+    }
+
+    internal string? GetDescription(TItem? item)
+    {
+        if (item is null) return null;
+
+        if (item is BitMenuButtonItem menuButtonItem)
+        {
+            return menuButtonItem.Description;
+        }
+
+        if (item is BitMenuButtonOption menuButtonOption)
+        {
+            return menuButtonOption.Description;
+        }
+
+        if (NameSelectors is null) return null;
+
+        if (NameSelectors.Description.Selector is not null)
+        {
+            return NameSelectors.Description.Selector!(item);
+        }
+
+        return item.GetValueFromProperty<string?>(NameSelectors.Description.Name);
+    }
+
+    private BitNavMatch? GetMatch(TItem? item)
+    {
+        if (item is null) return null;
+
+        if (item is BitMenuButtonItem menuButtonItem)
+        {
+            return menuButtonItem.Match;
+        }
+
+        if (item is BitMenuButtonOption menuButtonOption)
+        {
+            return menuButtonOption.Match;
+        }
+
+        if (NameSelectors is null) return null;
+
+        if (NameSelectors.Match.Selector is not null)
+        {
+            return NameSelectors.Match.Selector!(item);
+        }
+
+        // The name is read by default, so a custom item class may well have a property of that name that means
+        // something else (a bool, a pattern string). Such a property says nothing about matching the current URL,
+        // and must not throw from the middle of a render.
+        try
+        {
+            return item.GetValueFromProperty<BitNavMatch?>(NameSelectors.Match.Name);
+        }
+        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    // Whether the item points at the page the app currently sits on: its Href matched against the current URL the
+    // way its Match asks for, with the one rule the navigation components pick their selected item with (see
+    // BitNavCurrentUrlMatcher). An item that says nothing about matching is never the current one, so a menu of
+    // commands that happen to be links is left as it always was.
+    internal bool IsCurrent(TItem? item)
+    {
+        if (item is null || GetMatch(item) is null) return false;
+
+        _currentUrlMatcher ??= new(_navigationManager, GetHref, static _ => null, i => GetMatch(i) ?? BitNavMatch.Exact);
+
+        return _currentUrlMatcher.IsCurrent(item);
+    }
+
+    // Whether the current item sits anywhere in the submenu the item opens, which is what marks the row of a submenu
+    // as the way to the current page once the menu is open.
+    internal bool HasCurrentChild(TItem? item)
+    {
+        if (item is null) return false;
+
+        var children = item is BitMenuButtonOption option
+                        ? option.ChildItems as List<TItem> ?? []
+                        : GetChildItems(item);
+
+        return EnumerateItems(children).Any(IsCurrent);
     }
 
     internal List<TItem> GetChildItems(TItem? item)
@@ -1298,34 +1614,41 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     private async Task HandleOnHeaderClick(TItem? item)
     {
         if (Disabled) return;
-        if (IsLoading && Reclickable is false) return;
+        if (Loading && Reclickable is false) return;
 
         if (Split is false)
         {
             // The trigger of a plain menu button toggles its menu. With the pointer the overlay takes the
             // click that would close it, but from the keyboard the trigger keeps the focus after it was
-            // opened, so Enter and Space arrive here with the menu already open - and have to close it.
+            // opened, so Enter and Space arrive here with the menu already open - and have to close it. So
+            // does a click on a menu button that renders no overlay (NoOverlay).
             if (IsOpen)
             {
-                _focusFirstItemOnOpen = false;
-                await CloseCallout();
-                StateHasChanged();
+                await HandleOnOpenerClickWhileOpen();
                 return;
             }
 
             await OpenCallout();
         }
+        else if (IsOpen)
+        {
+            // The main half of a split button is a command of its own, and running it is leaving the menu. The
+            // overlay takes that click while the menu is open, so it is a menu button without one (NoOverlay) whose
+            // main half can be clicked with its menu still open - and the menu has to go with the click.
+            await CloseCallout();
+            StateHasChanged();
+        }
 
         if (Toggle && Split)
         {
-            if (await AssignIsToggled(!IsToggled) is false) return;
+            if (await AssignToggled(!Toggled) is false) return;
 
-            await OnToggleChange.InvokeAsync(IsToggled);
+            await OnToggleChange.InvokeAsync(Toggled);
         }
 
         if (item is not null && GetIsDisabled(item)) return;
 
-        var isLoading = IsLoading;
+        var isLoading = Loading;
 
         // The loading state belongs to the latest click alone (as BitButton's does). A Reclickable menu button's
         // re-click arrives while that state is already on, so it only runs the command again: entering it again
@@ -1336,7 +1659,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         if (AutoLoading && isLoading is false)
         {
-            if (await AssignIsLoading(true) is false) return;
+            if (await AssignLoading(true) is false) return;
 
             UpdateLoadingVisuals();
         }
@@ -1357,7 +1680,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         {
             if (AutoLoading && clickId == _clickId)
             {
-                await AssignIsLoading(false);
+                await AssignLoading(false);
 
                 UpdateLoadingVisuals();
             }
@@ -1366,33 +1689,55 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     // The chevron of a split button is the trigger of its menu, so it toggles it the way the header of a plain
     // one does. With the pointer the overlay takes the click that would close an open menu, but from the
-    // keyboard the chevron can still be the focused element with the menu open, and Enter has to close it.
+    // keyboard the chevron can still be the focused element with the menu open, and Enter has to close it - as
+    // does a click on it when there is no overlay (NoOverlay).
     private async Task HandleOnChevronClick()
     {
         if (Disabled) return;
 
         if (IsOpen)
         {
-            _focusFirstItemOnOpen = false;
-            await CloseCallout();
-            StateHasChanged();
+            await HandleOnOpenerClickWhileOpen();
             return;
         }
 
         await OpenCallout();
     }
 
+    // A click on the trigger of an open menu closes it - except in two cases of the OpenOnHover mode. A key that
+    // activates the trigger of a menu the pointer opened is the keyboard asking for that menu, so it is handed over
+    // and the focus taken into it rather than closing what is already showing. And a menu the pointer opened and still
+    // holds open from the menu button: closing it there would take away what the user has only just been shown, and
+    // moving the pointer off closes it anyway. A menu the keyboard or a click opened is closed by a click as always.
+    private async Task HandleOnOpenerClickWhileOpen()
+    {
+        var byKeyboard = _focusFirstItemOnOpen;
+        _focusFirstItemOnOpen = false;
+
+        if (byKeyboard && _owner is CalloutOwner.Pointer)
+        {
+            await TakeOverFromPointer();
+            await FocusItem("first");
+            return;
+        }
+
+        if (HoverDriven && _hoverInside && _owner is CalloutOwner.Pointer) return;
+
+        await CloseCallout();
+        StateHasChanged();
+    }
+
     // The overlay takes the click that dismisses the menu, so the click never reaches a control of its own:
     // whatever had the focus when the menu closed is either the trigger itself, or an item that is now
     // hidden - and a hidden element losing the focus drops it on the document, taking the keyboard back to
-    // the top of the page (WCAG 2.4.3). So the trigger is given it back, the way Escape does.
+    // the top of the page (WCAG 2.4.3). So it is handed back the way Escape does (see ReturnFocus).
     private async Task HandleOnOverlayClick()
     {
         await CloseCallout();
 
         StateHasChanged();
 
-        await FocusTrigger();
+        await ReturnFocus();
     }
 
     internal async Task HandleOnItemClick(TItem item)
@@ -1453,12 +1798,12 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         // classes) needs an explicit re-render here.
         StateHasChanged();
 
-        // The focused item is hidden along with the callout, so return the focus to the trigger button. A menu
+        // The focused item is hidden along with the callout, so the focus is handed back (see ReturnFocus). A menu
         // that stays open keeps the focus where the user left it, which is what lets the next arrow key
         // continue from the item just toggled instead of starting over.
         if (CloseOnItemClick)
         {
-            await FocusTrigger();
+            await ReturnFocus();
         }
     }
 
@@ -1542,11 +1887,17 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         // The header of a plain menu button is the only way into the menu, and the loading state is what takes
         // its click away - so it takes the keys that stand in for that click with it, rather than leaving the
         // keyboard a way past a guard the pointer answers to.
-        if (Split is false && IsLoading) return;
+        if (Split is false && Loading) return;
 
         if (e.Key is "ArrowDown" or "ArrowUp")
         {
-            if (await OpenCallout() is false) return;
+            // A menu the pointer opened is already showing, so the key is the keyboard asking for it: it is handed
+            // over rather than opened again.
+            if (IsOpen && _owner is CalloutOwner.Pointer)
+            {
+                await TakeOverFromPointer();
+            }
+            else if (await OpenCallout(CalloutOwner.Keyboard) is false) return;
 
             await FocusItem(e.Key is "ArrowDown" ? "first" : "last");
         }
@@ -1576,6 +1927,10 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     {
         if (Disabled || IsOpen is false) return;
 
+        // A key pressed inside a menu the pointer opened is the keyboard at work in it, so the pointer leaving it no
+        // longer closes it from under the focus.
+        await TakeOverFromPointer();
+
         // The level of the items of THIS menu: the submenu of an item at level N holds items at N + 1.
         var level = owner is null ? 0 : owner.Level + 1;
 
@@ -1604,7 +1959,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
                 {
                     await CloseCallout();
                     StateHasChanged();
-                    await FocusTrigger();
+                    await ReturnFocus();
                 }
                 else
                 {
@@ -1616,7 +1971,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
                 // Tab leaves the menu altogether, however deep in it the focus was.
                 await CloseCallout();
                 StateHasChanged();
-                await FocusTrigger();
+                await ReturnFocus();
                 break;
             default:
                 if (owner is not null && await IsBackKey(e))
@@ -1635,26 +1990,24 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     // The APG typeahead: the keystrokes that arrive in quick succession are one search string, so a menu with
     // several items under the same letter is reachable by typing further into the label instead of only by
-    // cycling through them. A single character repeated stays the cycle it has always been.
+    // cycling through them. A single character repeated, in either case, stays the cycle it has always been.
+    // The string is built here, with the rules every typeahead of the library shares (BitTypeahead), and matched
+    // against the rendered labels by the script, with the collation of the same culture.
     private async Task Typeahead(string calloutId, string character)
     {
-        var now = DateTimeOffset.UtcNow;
-
         // A search typed into one menu has nothing to do with the one beside it, so walking into or out of
         // a submenu starts the string over rather than carrying it across.
-        var sameMenu = calloutId == _typeaheadCalloutId;
-        _typeaheadCalloutId = calloutId;
+        if (calloutId != _typeaheadCalloutId)
+        {
+            _typeahead.Reset();
+            _typeaheadCalloutId = calloutId;
+        }
 
-        _typeahead = (sameMenu is false || (now - _typeaheadAt).TotalMilliseconds > TypeaheadTimeout)
-                        ? character
-                        : _typeahead + character;
-        _typeaheadAt = now;
-
-        var repeated = _typeahead.All(c => c == _typeahead[0]);
+        var search = _typeahead.Type(character);
 
         // A repeated character searches from the item AFTER the focused one, so each press lands on the next
         // match; a real search string searches from the focused one, so the item it already matches is kept.
-        await FocusItemOf(calloutId, "char", repeated ? _typeahead[..1] : _typeahead, fromCurrent: repeated is false);
+        await FocusItemOf(calloutId, "char", search.Text, fromCurrent: search.FromNext is false, culture: CultureInfo.CurrentCulture.Name);
     }
 
     private ValueTask FocusItem(string mode, string? character = null, bool fromCurrent = false)
@@ -1662,11 +2015,80 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         return FocusItemOf(_calloutId, mode, character, fromCurrent);
     }
 
-    internal ValueTask FocusItemOf(string calloutId, string mode, string? character = null, bool fromCurrent = false)
+    internal ValueTask FocusItemOf(string calloutId, string mode, string? character = null, bool fromCurrent = false, string? culture = null)
     {
         // A disabled item is normally stepped over, but DisabledInteractive is the page asking for it to be
         // reachable - which is the whole point of keeping it focusable rather than natively disabled.
-        return _js.BitMenuButtonsFocusItem(calloutId, mode, character, DisabledInteractive, fromCurrent);
+        return _js.BitMenuButtonsFocusItem(calloutId, mode, character, DisabledInteractive, fromCurrent, culture);
+    }
+
+    // Where the focus goes as the menu closes from inside: back to the element it was on when the menu was opened at
+    // a point, which is where the user was working, and otherwise - or once that element has left the page - to the
+    // trigger the menu belongs to.
+    private async Task ReturnFocus()
+    {
+        if (_focusOriginStored && IsDisposed is false)
+        {
+            _focusOriginStored = false;
+
+            try
+            {
+                if (await _js.BitUtilsTryRestoreFocus(_calloutId, onlyWhenLost: true, scopeId: _calloutId)) return;
+            }
+            catch (JSDisconnectedException) { return; } // we can ignore this exception here
+        }
+
+        await FocusTrigger();
+    }
+
+    private async Task ShowAtPoint()
+    {
+        try
+        {
+            // Remembered before the focus moves into the menu. A focus that is already in it - a menu opened against
+            // the button and then moved to a point from its own keyboard - is not an origin, and leaves nothing to
+            // hand back but the trigger.
+            _focusOriginStored = await _js.BitUtilsTryStoreFocus(_calloutId, scopeId: _calloutId);
+
+            await ToggleCallout();
+
+            // The trigger is not where the user is, so the keyboard has nothing to open the menu from: it is taken
+            // straight into the menu, as the arrow keys open it from the trigger.
+            await FocusItem("first");
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    // The menu is already open at a point and was only moved to a new one, so it is laid out again rather than
+    // toggled again: going back through the toggle would replay the entry animation of a menu that never went
+    // anywhere, and a second right-click somewhere else would flash the menu it only moved.
+    private async Task MoveToPoint()
+    {
+        try
+        {
+            await _js.BitCalloutReposition();
+
+            await FocusItem("first");
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    private bool HasPoint => _pointX.HasValue && _pointY.HasValue;
+
+    private void ForgetPoint()
+    {
+        _pointX = null;
+        _pointY = null;
+    }
+
+    // The coordinates are written with the invariant culture, since a comma decimal separator would leave the
+    // browser with a length it cannot read.
+    private string GetPointStyle()
+    {
+        var x = _pointX!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var y = _pointY!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        return $"left:{x}px;top:{y}px";
     }
 
     private async Task FocusTrigger()
@@ -1685,18 +2107,34 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     /// Opens the callout and reports whether it actually opened, so callers can skip
     /// follow-up work (like focusing an item) on a menu that stayed closed.
     /// </summary>
-    private async Task<bool> OpenCallout()
+    private async Task<bool> OpenCallout(CalloutOwner? owner = null)
     {
         // The loading state belongs to the header button alone: in split mode the chevron still opens the menu,
         // so the operation running under the main half never takes the rest of the commands away with it.
         if (Disabled) return false;
 
-        var focusFirstItem = _focusFirstItemOnOpen;
+        // A menu opened any other way than by the pointer is not the pointer's: an open it is still waiting out would
+        // take it over (or open it a second time), and a close it scheduled would shut it from under the keyboard.
+        if (owner is not CalloutOwner.Pointer)
+        {
+            CancelHover();
+        }
+
+        // The pointer only passing over the button must not pull the focus out of whatever the user is typing into
+        // (WCAG 3.2.1), so a menu it opens leaves the focus where it is.
+        var focusFirstItem = _focusFirstItemOnOpen && owner is not CalloutOwner.Pointer;
         _focusFirstItemOnOpen = false;
 
         if (await AssignIsOpenInternal(true) is false) return false;
 
+        _owner = owner ?? (focusFirstItem ? CalloutOwner.Keyboard : CalloutOwner.Default);
+
         await ToggleCallout();
+
+        if (_owner is CalloutOwner.Pointer)
+        {
+            await SetupHoverKeyboard();
+        }
 
         if (focusFirstItem)
         {
@@ -1740,16 +2178,15 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     // than continuing a string the user can no longer see the matches of.
     private void ResetTypeahead()
     {
-        _typeahead = string.Empty;
+        _typeahead.Reset();
         _typeaheadCalloutId = string.Empty;
-        _typeaheadAt = DateTimeOffset.MinValue;
     }
 
     // The loading state guards the click from the moment it starts, but the spinner is held back for
     // LoadingDelay - long enough that an operation which returns immediately never flashes one.
     private void UpdateLoadingVisuals()
     {
-        if (IsLoading)
+        if (Loading)
         {
             if (_showLoading || _loadingDelayCts is not null) return;
 
@@ -1780,7 +2217,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return;
         }
 
-        if (IsDisposed || IsLoading is false || token.IsCancellationRequested) return;
+        if (IsDisposed || Loading is false || token.IsCancellationRequested) return;
 
         _showLoading = true;
 
@@ -1798,20 +2235,46 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     private async Task ToggleCallout()
     {
+        // What a menu the pointer opened registered for the keyboard goes with it, however it is closed.
+        if (IsOpen is false)
+        {
+            await DisposeHoverKeyboard();
+        }
+
         if (Disabled || IsDisposed) return;
 
         // Only an open state the page restyles the root for can move what the menu is placed against.
         _repositionAfterRender = IsOpen && (Styles?.Opened.HasValue() is true || Classes?.Opened.HasValue() is true);
 
+        // A menu opened at a point is placed against the zero-sized element rendered there, so the placement code
+        // needs to know nothing about points: it measures an element as it always does.
+        var componentId = HasPoint ? _pointId : _Id;
+
+        if (IsOpen is false)
+        {
+            // Whatever opens the menu next places it against the button, unless it is OpenAt again.
+            ForgetPoint();
+        }
+        else if (HasPoint is false)
+        {
+            // An origin remembered for a menu that was opened at a point and then dismissed from outside (a click on
+            // the page) was never handed back, and is not where the focus of a menu opened from the button goes.
+            _focusOriginStored = false;
+        }
+
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _Id,
+            componentId: componentId,
             component: null,
             calloutId: _calloutId,
             callout: null,
-            overlayId: _overlayId,
+            // An empty id tells the JS side that no overlay takes the outside clicks, so that the page-level
+            // handler dismisses the menu instead (see NoOverlay).
+            overlayId: HasOverlay ? _overlayId : "",
             isCalloutOpen: IsOpen,
-            responsiveMode: BitResponsiveMode.None,
+            // A sheet coming up from the bottom edge, the way an action sheet does, rather than a side panel: a menu
+            // is a short list of actions within reach of the thumb.
+            responsiveMode: Responsive ? BitResponsiveMode.Bottom : BitResponsiveMode.None,
             dropDirection: DropDirection,
             isRtl: ExplicitRtl,
             // With nothing else named as the scrollable part, the callout itself takes that role, so that a menu
@@ -1832,6 +2295,17 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     private void OnSetIsOpen()
     {
+        // Every way of closing the menu goes through here, so this is where the next opening starts over from a menu
+        // nobody owns: whatever opens it names its owner (see OpenCallout).
+        if (IsOpen is false)
+        {
+            _owner = CalloutOwner.Default;
+
+            // A submenu the pointer was about to open (or close) beside a row belongs to the menu that just closed,
+            // so its ticket goes stale here rather than opening a submenu out of a menu that is no longer showing.
+            NextHoverToken();
+        }
+
         // The component's own open and close flows toggle the callout themselves, right after the assignment.
         if (_internalIsOpenChange) return;
 
@@ -1869,6 +2343,252 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         }
     }
 
+    // The pointer arriving at the menu button, at its menu or at one of its submenus in the OpenOnHover mode. Each of
+    // them is a place the pointer can be on its way between the others, so arriving at any one calls off the close
+    // that leaving the last one scheduled - which is what keeps the menu from flickering as the pointer crosses the
+    // gap between the button and the menu, or between a row and the submenu beside it.
+    internal async Task HandleOnMouseEnter()
+    {
+        if (HoverDriven is false) return;
+
+        _hoverInside = true;
+
+        CancelHover();
+
+        // The loading state takes the click of the header of a plain menu button, so it takes the hover that stands
+        // in for that click too; the chevron of a split one still opens the menu.
+        if (Disabled || (Split is false && Loading) || IsOpen) return;
+
+        if (await DelayHover(HoverOpenDelay) is false) return;
+
+        // The state may have moved on while the delay ran: the menu opened some other way (a click, a key, IsOpen),
+        // the menu button disabled or loading, the hover mode turned off.
+        if (HoverDriven is false || _hoverInside is false || Disabled || (Split is false && Loading) || IsOpen) return;
+
+        if (await OpenCallout(CalloutOwner.Pointer) is false) return;
+
+        StateHasChanged();
+    }
+
+    internal async Task HandleOnMouseLeave()
+    {
+        if (HoverDriven is false) return;
+
+        _hoverInside = false;
+
+        CancelHover();
+
+        // A menu the keyboard is in is the keyboard's to close: the pointer only drifting off the button must not
+        // take it away from under the focus.
+        if (Disabled || IsOpen is false || _owner is CalloutOwner.Keyboard) return;
+
+        if (await DelayHover(HoverCloseDelay) is false) return;
+
+        // The pointer came back before the delay was up, onto the button or into one of the menus; or the menu was
+        // closed, or handed to the keyboard, while the delay ran.
+        if (_hoverInside || IsOpen is false || _owner is CalloutOwner.Keyboard) return;
+
+        await CloseCallout();
+
+        StateHasChanged();
+    }
+
+    // The hover mode only applies to the devices that have a pointer to hover with: a tap on a touch screen reports a
+    // mouseover of its own, which would fight the click that is meant to toggle the menu.
+    internal bool HoverDriven => OpenOnHover && _isHoverDevice is true;
+
+    // The attributes of the root. The pointer is only listened to in the OpenOnHover mode: every other menu button
+    // would be paying for a round trip per hover, and a re-render after it, and have nothing to do with it. In that
+    // mode a mouseenter or mouseleave handler the page splatted on still runs, before the menu button's own.
+    private Dictionary<string, object> GetRootAttributes()
+    {
+        var attributes = DisabledAwareHtmlAttributes;
+
+        if (HoverDriven is false) return attributes;
+
+        object? pageEnter = null;
+        object? pageLeave = null;
+        var merged = new Dictionary<string, object>(attributes.Count + 2);
+
+        foreach (var (name, value) in attributes)
+        {
+            // The render tree matches an attribute name without regard to case, so a differently cased spelling of
+            // the page's would be overwritten all the same.
+            if (string.Equals(name, "onmouseenter", StringComparison.OrdinalIgnoreCase))
+            {
+                pageEnter = value;
+            }
+            else if (string.Equals(name, "onmouseleave", StringComparison.OrdinalIgnoreCase))
+            {
+                pageLeave = value;
+            }
+            else
+            {
+                merged[name] = value;
+            }
+        }
+
+        merged["onmouseenter"] = EventCallback.Factory.Create<MouseEventArgs>(this, async e =>
+        {
+            await InvokePageHandler(pageEnter, e);
+            await HandleOnMouseEnter();
+        });
+        merged["onmouseleave"] = EventCallback.Factory.Create<MouseEventArgs>(this, async e =>
+        {
+            await InvokePageHandler(pageLeave, e);
+            await HandleOnMouseLeave();
+        });
+
+        return merged;
+    }
+
+    // The pointer handlers of the menu, null outside the OpenOnHover mode for the reason the root's are (see
+    // GetRootAttributes).
+    private Dictionary<string, object>? GetCalloutHoverAttributes()
+    {
+        if (HoverDriven is false) return null;
+
+        return new()
+        {
+            ["onmouseenter"] = EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseEnter),
+            ["onmouseleave"] = EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseLeave)
+        };
+    }
+
+    // Runs a handler the page splatted on the root the way the renderer would have: an EventCallback as it is, and a
+    // delegate with the component it belongs to as the receiver, so that component re-renders after it. A string -
+    // inline script - cannot run beside a handler of the menu button's own, the browser taking one or the other.
+    private static Task InvokePageHandler(object? handler, MouseEventArgs e) => handler switch
+    {
+        EventCallback<MouseEventArgs> callback => callback.InvokeAsync(e),
+        EventCallback callback => callback.InvokeAsync(e),
+        MulticastDelegate @delegate => new EventCallback(@delegate.Target as IHandleEvent, @delegate).InvokeAsync(e),
+        _ => Task.CompletedTask
+    };
+
+    // The overlay takes the clicks of the page while the menu is open. NoOverlay leaves the page its own, and so does
+    // the hover mode, where the overlay would also cover the button the pointer opened the menu from and take it
+    // away from under the pointer. Either way the clicks outside the menu are left to the page-level handler of the
+    // JS side, which dismisses it.
+    private bool HasOverlay => NoOverlay is false && HoverDriven is false;
+
+    private async Task<bool> GetIsHoverDevice()
+    {
+        try
+        {
+            return await _js.BitUtilsIsHoverDevice();
+        }
+        // A device that cannot be asked is taken for one without a pointer to hover with, which leaves the menu button
+        // toggling on a click as it does without the mode.
+        catch (JSException) { return false; }
+        catch (JSDisconnectedException) { return false; }
+        catch (TaskCanceledException) { return false; }
+    }
+
+    private void CancelHover()
+    {
+        var cts = _hoverCts;
+        if (cts is null) return;
+
+        _hoverCts = null;
+        cts.Cancel();
+        cts.Dispose();
+    }
+
+    // Waits out the hover delay and reports whether the wait is still the one that matters: the pointer moving again
+    // cancels it, and the menu button may be gone by the time it is over.
+    private async Task<bool> DelayHover(int delay)
+    {
+        if (delay <= 0) return IsDisposed is false;
+
+        var cts = new CancellationTokenSource();
+        _hoverCts = cts;
+
+        try
+        {
+            await Task.Delay(delay, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+
+        if (ReferenceEquals(_hoverCts, cts) is false) return false;
+
+        _hoverCts = null;
+        cts.Dispose();
+
+        return IsDisposed is false;
+    }
+
+    // A menu the pointer opened is shown wherever the focus happens to be, and content that appears on hover has to be
+    // dismissible without moving the pointer or the focus (WCAG 1.4.13), so an Escape pressed anywhere outside it and
+    // the root closes it as well; and the focus going into it other than by a press of the pointer is watched for,
+    // since that is the keyboard taking it over. It is the "focusIn" mode BitDropMenu registers for a callout the
+    // pointer opened (see Callouts.setupMenuKeyboard). The menu's own keys are its own once the keyboard holds it.
+    private async Task SetupHoverKeyboard()
+    {
+        if (IsDisposed || IsOpen is false || _dotnetObj is null) return;
+
+        _hoverKeyboardRegistered = true;
+
+        try
+        {
+            await _js.BitCalloutSetupMenuKeyboard(_calloutId, _dotnetObj, "focusIn", _Id + (Split ? "-chb" : "-opb"), _Id, focusFirst: false);
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    private async Task DisposeHoverKeyboard()
+    {
+        if (_hoverKeyboardRegistered is false) return;
+
+        _hoverKeyboardRegistered = false;
+
+        try
+        {
+            await _js.BitCalloutDisposeKeyboard(_calloutId, forgetFocusOrigin: false);
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    // The keyboard taking over a menu the pointer opened: an arrow key, Enter or Space on the trigger, a key pressed in
+    // the menu, or the focus going into it other than by a press of the pointer. From then on it is handled as one the
+    // keyboard opened: the pointer leaving it no longer closes it, the close the pointer may already have scheduled is
+    // called off, and its Escape is only the one pressed in it or on its trigger.
+    private async Task TakeOverFromPointer()
+    {
+        if (IsOpen is false || _owner is not CalloutOwner.Pointer) return;
+
+        _owner = CalloutOwner.Keyboard;
+
+        CancelHover();
+
+        await DisposeHoverKeyboard();
+    }
+
+    // The current item is read off the URL, so a navigation re-renders the menus that have one to mark - the items the
+    // menu button renders itself, and the options that render their own.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (IsDisposed) return;
+
+        // The items are read on the renderer's dispatcher, where they are changed too: the event is raised wherever
+        // the navigation happened. Whether any of them has a Match is read once per change of the items rather than
+        // walked again on every navigation by every menu button of the page.
+        _ = InvokeAsync(() =>
+        {
+            if (IsDisposed) return;
+
+            _hasMatches ??= EnumerateItems().Any(i => GetMatch(i) is not null);
+
+            if (_hasMatches is false) return;
+
+            RefreshOptions();
+            StateHasChanged();
+        });
+    }
+
     internal string GetItemKey(TItem item, string defaultKey)
     {
         return GetKey(item) ?? $"{UniqueId}-{defaultKey}";
@@ -1877,6 +2597,12 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     private string? GetCalloutCss()
     {
         var css = GetMenuCalloutCss(IsOpen);
+
+        // Only the menu the button opens becomes the sheet; a submenu stays a callout beside its item.
+        if (Responsive)
+        {
+            css = $"bit-mnb-res {css}";
+        }
 
         // Only the menu the button opens is capped by MaxHeight; a submenu fits itself to the viewport.
         return MaxHeight.HasValue() ? $"bit-mnb-mxh {css}" : css;
@@ -1946,18 +2672,43 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         CancelLoadingDelay();
 
+        CancelHover();
+
+        _navigationManager.LocationChanged -= OnLocationChanged;
+
         await base.DisposeAsync(disposing);
 
         if (_dotnetObj is not null)
         {
-            _dotnetObj.Dispose();
-
-            try
+            // The callout still calls back through the reference until it is cleared.
+            await _dotnetObj.DisposeAfterAsync(async () =>
             {
                 await _js.BitCalloutClearCallout(_calloutId);
                 await _js.BitMenuButtonsDispose(_Id);
-            }
-            catch (JSDisconnectedException) { } // we can ignore this exception here
+
+                // Only what is registered is released: the keyboard handling of a menu the pointer opened exists
+                // while it is open.
+                await DisposeHoverKeyboard();
+
+                // An origin that was never handed back would keep its element alive for as long as the page lives.
+                if (_focusOriginStored)
+                {
+                    await _js.BitUtilsForgetFocus(_calloutId);
+                }
+            });
         }
+    }
+
+
+
+    // Who the open menu answers to. The pointer owns one it opened by hovering until the keyboard asks for it (see
+    // TakeOverFromPointer); the keyboard owns one it opened or took over, and the pointer leaving that one does not
+    // close it. A menu opened any other way - a click, the IsOpen parameter - is the default one. Closing the menu
+    // resets it (see OnSetIsOpen).
+    private enum CalloutOwner
+    {
+        Default,
+        Pointer,
+        Keyboard
     }
 }

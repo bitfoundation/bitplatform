@@ -7,7 +7,7 @@ namespace Bit.BlazorUI.Tests.E2E.Surfaces;
 /// the page inert and off the screen; every Placement entering from its own edge, Size and FullSize; the bound IsOpen, the
 /// Open/Close/Toggle methods and the order and arguments of every event (OnOpen, OnToggle, OnTransitionEnd, OnOverlayClick,
 /// OnEscapeKeyDown, OnDismissing with its reasons, OnDismiss); the header/body/footer chrome; ModeFull, Blocking,
-/// NoDismissOnEscape and Modeless; refusing a dismissal; the dialog semantics, Role and IsAlert; focus moved in, trapped and
+/// NoDismissOnEscape and Modeless; refusing a dismissal; the dialog semantics, Role and Alert; focus moved in, trapped and
 /// restored and the No* opt-outs; the page scroll lock, NoScrollLock, AutoToggleScroll, ScrollerSelector and the gesture
 /// forwarding; mouse swipes towards each edge with SwipeTrigger and NoSwipe; nested panels where one Escape closes one layer
 /// and ZIndex; AbsolutePosition; KeepMounted; BitParams; close icons; Style/Class/Styles/Classes and the --bit-Panel-*
@@ -15,6 +15,7 @@ namespace Bit.BlazorUI.Tests.E2E.Surfaces;
 /// The touch swipe on a phone is in <see cref="BitPanelTouchE2ETests"/>.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitPanelE2ETests : E2ETestBase
 {
     private const string PagePath = "/e2e/panel";
@@ -118,10 +119,13 @@ public class BitPanelE2ETests : E2ETestBase
     // A mouse drag of the panel. The swipe follows pointer events on desktop. It starts on the side of the element away
     // from the direction of the drag, so the whole drag stays inside the window: a pointer leaving the window leaves the
     // panel, which ends the gesture where it is.
+    // The swipes are dragged by the panel's drag handle, the part of it no text can be selected in: WebKit starts a
+    // selection wherever a mouse drag starts and extends it over the text of the surface the drag crosses, and the
+    // swipe rightly hands such a drag back to the selection (see Swipe_AMouseDragThatSelectsText_IsGivenBackToTheSelection).
+    private ILocator DragHandle => Page.Locator("#swipe-noselect");
+
     private async Task MouseSwipeAsync(ILocator from, double dx, double dy)
     {
-        if (IsWebKit) Assert.Inconclusive("Playwright's WebKit reports a screenX of 0 on every pointer event, and the swipe measures the drag in screen coordinates.");
-
         var box = await BoxAsync(from);
         var x = dx > 0 ? box.X + 12 : dx < 0 ? box.X + box.Width - 12 : box.X + box.Width / 2;
         var y = dy > 0 ? box.Y + 10 : dy < 0 ? box.Y + box.Height - 10 : box.Y + box.Height / 2;
@@ -483,6 +487,22 @@ public class BitPanelE2ETests : E2ETestBase
         await Expect(Page.Locator("#modeless-open")).ToHaveTextAsync("True");
     }
 
+    // The focus is only the panel's to hand back while it is lost; one the user has moved out onto the page belongs to
+    // the user, and closing the panel from there leaves it where it was moved.
+    [TestMethod]
+    public async Task Modeless_FocusMovedOutWhileOpen_IsLeftWhereItWasMovedWhenThePanelCloses()
+    {
+        await OpenAsync(PagePath);
+        await OpenPanelAsync("btn-modeless-open", "modeless-panel");
+
+        await PressAsync(Page.Locator("#btn-modeless-close"));
+        await Expect(Page.Locator("#modeless-open")).ToHaveTextAsync("False");
+        await WaitForTransitionsAsync("modeless-panel");
+        await NextFramesAsync();
+
+        await Expect(Page.Locator("#btn-modeless-close")).ToBeFocusedAsync();
+    }
+
     // ---------- Refusing a dismissal ----------
 
     [TestMethod]
@@ -529,7 +549,7 @@ public class BitPanelE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsAlert_AnnouncesAnAlertDialog()
+    public async Task Alert_AnnouncesAnAlertDialog()
     {
         await OpenAsync(PagePath);
         await OpenPanelAsync("btn-alert-open", "a11y-panel");
@@ -674,7 +694,7 @@ public class BitPanelE2ETests : E2ETestBase
     {
         await OpenSwipeAsync();
 
-        await MouseSwipeAsync(Page.Locator("#swipe-surface"), 200, 0);
+        await MouseSwipeAsync(DragHandle, 200, 0);
 
         await Expect(Page.Locator("#swipe-open")).ToHaveTextAsync("False");
         await Expect(Page.Locator("#swipe-log")).ToHaveTextAsync("OnSwipeStart,OnDismissing:Swipe,OnSwipeEnd");
@@ -688,7 +708,7 @@ public class BitPanelE2ETests : E2ETestBase
     {
         await OpenSwipeAsync();
 
-        await MouseSwipeAsync(Page.Locator("#swipe-surface"), 50, 0);
+        await MouseSwipeAsync(DragHandle, 50, 0);
 
         await Expect(Page.Locator("#swipe-log")).ToHaveTextAsync("OnSwipeStart,OnSwipeEnd");
         await Expect(Page.Locator("#swipe-open")).ToHaveTextAsync("True");
@@ -700,7 +720,7 @@ public class BitPanelE2ETests : E2ETestBase
     {
         await OpenSwipeAsync();
 
-        await MouseSwipeAsync(Page.Locator("#swipe-surface"), -200, 0);
+        await MouseSwipeAsync(DragHandle, -200, 0);
 
         await Expect(Page.Locator("#swipe-log")).ToHaveTextAsync("OnSwipeStart,OnSwipeEnd");
         await Expect(Page.Locator("#swipe-open")).ToHaveTextAsync("True");
@@ -716,7 +736,11 @@ public class BitPanelE2ETests : E2ETestBase
     {
         await OpenSwipeAsync(placement);
 
-        await MouseSwipeAsync(Page.Locator("#swipe-surface"), dx, dy);
+        // A vertical swipe is dragged across the whole surface rather than along the handle at its top, which a panel
+        // pinned to the top is pushed up off the screen from before the drag is long enough - and across the text of
+        // the surface with it, which is made unselectable for this drag (see DragHandle).
+        if (dy != 0) await Page.Locator("#swipe-text").EvaluateAsync("el => el.style.webkitUserSelect = el.style.userSelect = 'none'");
+        await MouseSwipeAsync(dy == 0 ? DragHandle : Page.Locator("#swipe-surface"), dx, dy);
 
         await Expect(Page.Locator("#swipe-open")).ToHaveTextAsync("False");
         await Expect(Page.Locator("#swipe-log")).ToContainTextAsync("OnDismissing:Swipe");
@@ -731,7 +755,7 @@ public class BitPanelE2ETests : E2ETestBase
     {
         await OpenSwipeAsync(trigger: trigger);
 
-        await MouseSwipeAsync(Page.Locator("#swipe-surface"), distance, 0);
+        await MouseSwipeAsync(DragHandle, distance, 0);
 
         await Expect(Page.Locator("#swipe-log")).ToContainTextAsync("OnSwipeEnd");
         await Expect(Page.Locator("#swipe-open")).ToHaveTextAsync(staysOpen ? "True" : "False");
@@ -754,7 +778,7 @@ public class BitPanelE2ETests : E2ETestBase
         await Page.WaitForFunctionAsync("() => { const el = document.querySelector('#swipe-panel > .bit-pnl-cnt'); return BitBlazorUI.Swipes._swipes.filter(s => s.id === el.id).length === 1; }");
 
         await OpenPanelAsync("btn-swipe-open", "swipe-panel");
-        await MouseSwipeAsync(Page.Locator("#swipe-surface"), 200, 0);
+        await MouseSwipeAsync(DragHandle, 200, 0);
 
         await Expect(Page.Locator("#swipe-open")).ToHaveTextAsync("False");
         await Page.WaitForTimeoutAsync(300);
@@ -766,7 +790,7 @@ public class BitPanelE2ETests : E2ETestBase
     {
         await OpenSwipeAsync(noSwipe: true);
 
-        await MouseSwipeAsync(Page.Locator("#swipe-surface"), 250, 0);
+        await MouseSwipeAsync(DragHandle, 250, 0);
         await Page.WaitForTimeoutAsync(300);
 
         await Expect(Page.Locator("#swipe-log")).ToHaveTextAsync("");
@@ -878,6 +902,26 @@ public class BitPanelE2ETests : E2ETestBase
         Assert.AreEqual(box.X + box.Width - 1, panel.X + panel.Width, 2, "against the box's right edge");
         Assert.AreEqual(220, panel.Width, 1);
         Assert.IsTrue(overlay.Width <= box.Width && overlay.Height <= box.Height, "The overlay covers the box only.");
+    }
+
+    // The panel holding its own scroller (AutoToggleScroll) takes the box's overflow away, and the offset the box was
+    // scrolled to is what an absolutely positioned panel is pushed down by, so it covers the part of the box on the screen.
+    [TestMethod]
+    public async Task AbsolutePosition_AutoToggleScroll_HoldsItsBoxAndCoversItAtTheScrolledOffset()
+    {
+        await OpenAsync(PagePath);
+
+        var box = Page.Locator("#pnl-abs-scroll-box");
+        await box.EvaluateAsync("el => el.scrollTop = 200");
+        await OpenPanelAsync("btn-abs-scroll-open", "abs-scroll-panel");
+
+        await Expect(box).ToHaveCSSAsync("overflow-y", "hidden");
+        await Expect(Root("abs-scroll-panel")).ToHaveCSSAsync("top", "200px");
+        Assert.AreNotEqual("hidden", await BodyOverflowAsync(), "A panel holding its own box leaves the page alone.");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator("#abs-scroll-open")).ToHaveTextAsync("False");
+        await Expect(box).ToHaveCSSAsync("overflow-y", "auto");
     }
 
     // ---------- Rendering and events ----------

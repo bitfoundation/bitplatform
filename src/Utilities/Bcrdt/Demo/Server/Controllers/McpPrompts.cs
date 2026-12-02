@@ -36,13 +36,21 @@ public static class McpPrompts
                WebAssemblyHostBuilder with no server means 'standalone-wasm'; a BlazorWebView means 'hybrid'; no UI at all
                means 'console'. Then continue with what you find.
             2. Call `GetBcrdtSetupGuide` with that hosting model and follow it. Registering `AddBitBcrdtServices` in only
-               one of a Blazor Web App's two DI containers is the most common setup bug - it fails while prerendering, not
-               at compile time. Register it in BOTH, through one shared extension method. Never re-register
-               `IBcrdtCollaborationService` as a singleton: in Blazor Server every visitor would share one replica.
+               one of a Blazor Web App's two DI containers is the most common setup bug, and nothing catches it at compile
+               time. Without the server's registration the app fails while prerendering. Without the client's it
+               prerenders fine and fails only in the browser, once the page is interactive: the collaborative components,
+               and code injecting `IBcrdtCollaborationService`, throw there - in the browser console, not the server log.
+               Register it in BOTH, through one shared extension method - unless the WebAssembly client lazy loads
+               Bit.Bcrdt: then the server still registers it, but the client registers nothing, since its `Program.cs`
+               would reference Bit.Bcrdt before the assembly loads, and configures the service early instead, in the
+               `OnInitialized` of a page or layout that renders after the load, through
+               `Services.GetBcrdtCollaborationService(collaboration => ...)` - see
+               `GetBcrdtGuideSection(heading: "Lazy loading on WebAssembly")`. Never re-register `IBcrdtCollaborationService`
+               as a singleton: in Blazor Server every visitor would share one replica.
             3. Give the transport an absolute address - the .NET SignalR client rejects "/hub/bcrdt" - and on the server
                call `AddBitBcrdtHub` (not a bare AddSignalR, whose 32 KB limit drops clients once a document grows) and map
                `BcrdtHub`; for the WebSocket relay, call `UseWebSockets` before `MapBitBcrdtWebSocket`.
-            4. Add `@using Bit.Bcrdt` and `@using Bit.Bcrdt.Blazor` to `_Imports.razor`, open documents with
+            4. Add `@using Bit.Bcrdt` to `_Imports.razor`, open documents with
                `BcrdtCollaborationScope` (or `OpenAsync` paired with `CloseAsync`), and only once the component is
                interactive wherever pages are prerendered.
             5. Before modelling any data, read `GetBcrdtGuideSection(heading: "Choosing a data type")`: a field people type
@@ -55,7 +63,7 @@ public static class McpPrompts
     }
 
     [McpServerPrompt(Name = "implement-bcrdt-feature", Title = "Implement a collaborative feature")]
-    [Description("Implements a collaborative feature with Bit.Bcrdt - shared text, forms, lists, sets, presence, offline work, persistence, undo, history - using its real API and the merge semantics it really has.")]
+    [Description("Implements a collaborative feature with Bit.Bcrdt - shared text, forms, lists, sets, counters, presence, offline work, persistence, undo, history - using its real API and the merge semantics it really has.")]
     public static string ImplementBcrdtFeature(
         [Description("What should be collaborative, in your own words - e.g. 'a form several people fill in together' or 'a kanban board people reorder'.")] string feature)
     {
@@ -71,8 +79,9 @@ public static class McpPrompts
                it is the decision that matters most. In a `BcrdtMap` a key written concurrently keeps one value and the
                other is lost; a `BcrdtText` keeps both edits; a `BcrdtArray` keeps both insertions (but `Move` and `Replace`
                are delete-then-insert); a `BcrdtSet` add wins over a concurrent remove when it adds an element the adder
-               did not hold. Prose goes in a nested `BcrdtText` created once, before people edit it - two replicas that
-               each create one at the same key keep only one.
+               did not hold and its entry is the one kept (concurrent adds of one element keep one entry); a `BcrdtCounter` sums every concurrent increment, where a number written back into a map
+               key keeps only one. Prose goes in a nested `BcrdtText` created once, before people edit it - two replicas
+               that each create one at the same key keep only one.
             4. Write the concurrent edits you are worried about as operations and run them through `InspectBcrdtMerge`. It
                runs the real engine and tells you what every replica ends up with; build on that, not on a guess.
             5. Call `GetBcrdtApi` for every Bcrdt type you are about to use, and match the member names, types and
@@ -108,9 +117,10 @@ public static class McpPrompts
             2. If an edit is lost rather than late, it is usually the merge doing what the data type says. Write the
                concurrent edits as operations and run them through `InspectBcrdtMerge`: a `BcrdtMap` key keeps one value,
                a nested text created on two replicas at once keeps one of the two, a set add of an element already present
-               is a no-op. The fix is a different data type - a nested `BcrdtText` created once - not a retry.
+               is a no-op, a count written back into a map key keeps one of two increments. The fix is a different data
+               type - a nested `BcrdtText` created once, a `BcrdtCounter` for a count - not a retry.
             3. Call `SearchBcrdt` with the symptom, and read the guide section it points to - "Offline and reconnection",
-               "Presence" (a Blazor Server circuit keeps publishing until its CircuitHandler suspends it), "Binding to
+               "Presence" (a Blazor Server circuit keeps publishing until AddBitBcrdtCircuitPresence's CircuitHandler suspends it), "Binding to
                inputs" (writing an input's whole value replaces the text), "Undo" (only origins in TrackedOrigins are
                captured), "Writing a transport" (a partial message is rejected for good).
             4. For an update or message that is rejected or looks wrong, decode it with `InspectBcrdtUpdate`: it reports

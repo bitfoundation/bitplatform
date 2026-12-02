@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace Bit.BlazeDb.Tests.EntityFrameworkCore;
 
@@ -101,8 +102,8 @@ public class QueryTests
         value = 100;
         System.Linq.Expressions.Expression<Func<Person, bool>> second = p => p.Age > value;
 
-        var one = (Func<Person, bool>)Bit.BlazeDb.EntityFrameworkCore.Query.BlazeDbDelegateCache.Compile(first);
-        var two = (Func<Person, bool>)Bit.BlazeDb.EntityFrameworkCore.Query.BlazeDbDelegateCache.Compile(second);
+        var one = (Func<Person, bool>)Bit.BlazeDb.BlazeDbDelegateCache.Compile(first);
+        var two = (Func<Person, bool>)Bit.BlazeDb.BlazeDbDelegateCache.Compile(second);
         var person = new Person { Age = 50 };
 
         // Both lambdas read the same closure, so both see 100 - as the originals would.
@@ -310,6 +311,53 @@ public class QueryTests
         Assert.Contains("no navigations", error.Message);
     }
 
+    [TestMethod]
+    public void A_Model_With_A_Query_Filter_Is_Refused()
+    {
+        var options = new DbContextOptionsBuilder<FilteredPeopleContext>()
+            .UseBlazeDb("filtered-" + Guid.NewGuid().ToString("N"))
+            .Options;
+        using var context = new FilteredPeopleContext(options);
+
+        var error = Assert.ThrowsExactly<NotSupportedException>(() => context.People.ToList());
+
+        Assert.Contains("HasQueryFilter", error.Message);
+    }
+
+    [TestMethod]
+    public void A_Model_With_A_Named_Query_Filter_Is_Refused()
+    {
+        var options = new DbContextOptionsBuilder<NamedFilterPeopleContext>()
+            .UseBlazeDb("named-filter-" + Guid.NewGuid().ToString("N"))
+            .Options;
+        using var context = new NamedFilterPeopleContext(options);
+
+        var error = Assert.ThrowsExactly<NotSupportedException>(() => context.People.ToList());
+
+        Assert.Contains("HasQueryFilter", error.Message);
+    }
+
+    [TestMethod]
+    public void A_Query_Filter_On_A_Model_That_Skipped_Validation_Is_Refused()
+    {
+        // A compiled model is not validated when it is loaded; EF's own validator, which knows nothing
+        // of BlazeDb, stands in for that here.
+        var options = new DbContextOptionsBuilder<FilteredPeopleContext>()
+            .UseBlazeDb("unvalidated-filter-" + Guid.NewGuid().ToString("N"))
+            .ReplaceService<IModelValidator, ModelValidator>()
+            .Options;
+
+        // Refused when the model is initialized, before anything touches a table - and for every
+        // context, not only the first one to build the model.
+        for (var i = 0; i < 2; i++)
+        {
+            using var context = new FilteredPeopleContext(options);
+
+            var error = Assert.ThrowsExactly<NotSupportedException>(() => context.Model);
+
+            Assert.Contains("HasQueryFilter", error.Message);
+        }
+    }
 
     [TestMethod]
     public void A_Subquery_Over_Another_Set_Runs_Over_That_Tables_Rows()

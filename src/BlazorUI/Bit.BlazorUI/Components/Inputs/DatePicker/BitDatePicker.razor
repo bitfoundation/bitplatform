@@ -138,8 +138,9 @@
 
     @* The rejection the app asserted is announced the moment it shows up. The region is always rendered,
        since a live region has to be in the accessibility tree before its text changes to be heard; text
-       only, never ErrorMessageTemplate, which is arbitrary markup meant to be seen. *@
-    <div role="status" aria-live="polite" aria-atomic="true" class="bit-dtp-sdt">@ErrorMessage</div>
+       only, never ErrorMessageTemplate itself, which is arbitrary markup meant to be seen - a template is
+       announced through ErrorMessageAriaLabel, or as a bare "Invalid input". *@
+    <div role="status" aria-live="polite" aria-atomic="true" class="bit-dtp-sdt">@ErrorLiveText</div>
 
 </div>
 
@@ -204,12 +205,14 @@
                     var isFirstMonth = monthIndex == 0;
                     var isLastMonth = monthIndex == _renderedMonths.Length - 1;
                     var monthTitle = _monthTitles[monthIndex];
+                    // The id of the title that names the days grid, or none where the title is the month picker's toggle.
+                    var titleId = GetMonthTitleId(monthIndex);
 
                     <div style="@Styles?.DayPickerWrapper" class="bit-dtp-dwp @Classes?.DayPickerWrapper">
                         <div style="@Styles?.DayPickerHeader" class="bit-dtp-pkh @Classes?.DayPickerHeader">
                             @* The month title is only a button where there is a month picker for it to reveal;
                                with the month picker turned off it would toggle a panel that never comes. *@
-                            @if (isFirstMonth && IsMonthPickerVisible && (_showMonthPickerAsOverlayInternal || (ShowTimePicker && ShowTimePickerAsOverlay is false)))
+                            @if (titleId is null)
                             {
                                 var title = string.Format(MonthPickerToggleTitle, monthTitle);
                                 <button @onclick="@ToggleMonthPickerOverlay"
@@ -228,7 +231,8 @@
                             }
                             else
                             {
-                                <div style="@Styles?.DayPickerMonth"
+                                <div id="@titleId"
+                                     style="@Styles?.DayPickerMonth"
                                      class="bit-dtp-pkt @Classes?.DayPickerMonth"
                                      aria-live="polite"
                                      aria-atomic="true"
@@ -254,7 +258,7 @@
                                 }
                                 @* GoToToday normally lives in the header of the month picker, so the day picker
                                    takes it over whenever that header is not on screen. *@
-                                @if (isLastMonth && ShowGoToToday && (_showMonthPickerAsOverlayInternal || ShowMonthPicker() is false || (ShowTimePicker && _showTimePickerAsOverlayInternal is false)))
+                                @if (isLastMonth && ShowGoToToday && (_showMonthPickerAsOverlayInternal || MonthPickerIsVisible() is false || (ShowTimePicker && _showTimePickerAsOverlayInternal is false)))
                                 {
                                     var goToTodayDisabled = IsGoToTodayButtonDisabled(todayYear, todayMonth);
 
@@ -303,7 +307,7 @@
                                 }
                                 @* The clock button belongs to the header of the month picker; the day picker
                                    takes it over whenever that header is not on screen. *@
-                                @if (isLastMonth && ShowTimePicker && _showTimePickerAsOverlayInternal && (_showMonthPickerAsOverlayInternal || ShowMonthPicker() is false))
+                                @if (isLastMonth && ShowTimePicker && _showTimePickerAsOverlayInternal && (_showMonthPickerAsOverlayInternal || MonthPickerIsVisible() is false))
                                 {
                                     <button @onclick="@ToggleTimePickerOverlay"
                                             tabindex="0"
@@ -322,16 +326,22 @@
                             </div>
                         </div>
 
-                        <div role="grid" aria-label="@monthTitle" style="@Styles?.DaysGrid" class="bit-dtp-grd @Classes?.DaysGrid">
+                        <div role="grid"
+                             aria-label="@(titleId is null ? monthTitle : null)"
+                             aria-labelledby="@titleId"
+                             aria-disabled="@(Disabled ? "true" : null)"
+                             style="@Styles?.DaysGrid"
+                             class="bit-dtp-grd @Classes?.DaysGrid">
                             <div role="row" style="@Styles?.DaysHeaderRow" class="bit-dtp-dgh @Classes?.DaysHeaderRow">
                                 @if (ShowWeekNumbers)
                                 {
-                                    @* The corner above the week numbers is empty, so it is named rather than read out
-                                       as a blank column header before the first weekday of every row. *@
+                                    @* The corner above the week numbers shows a number sign and is named by WeekNumbersHeaderTitle: a column
+                                       header with no text of its own is an empty one to every reader that goes by what is shown, and the name
+                                       is what a screen reader reads before the number of every week. *@
                                     <div role="columnheader"
                                          aria-label="@WeekNumbersHeaderTitle"
                                          style="@Styles?.WeekNumbersHeader"
-                                         class="bit-dtp-wlb @Classes?.WeekNumbersHeader"></div>
+                                         class="bit-dtp-wlb @Classes?.WeekNumbersHeader">#</div>
                                 }
 
                                 @for (var index = 0; index < 7; index++)
@@ -424,7 +434,7 @@
                 }
             }
 
-            @if (ShowMonthPicker())
+            @if (MonthPickerIsVisible())
             {
                 @if (_showMonthPickerAsOverlayInternal is false)
                 {
@@ -532,6 +542,11 @@
                                         @* In the MonthPicker mode a month is selected by the value; beside the day
                                            picker the month grid navigates, and the month on display is its selection. *@
                                         var selected = Mode == BitDatePickerMode.MonthPicker ? IsSelectedMonth(month) : month == _currentMonth;
+                                        @* The default cell shows the abbreviated month ("Jan") and is named by that text, with the full name in its
+                                           title as the description: an aria-label of the full name would name it with words it does not show, which
+                                           fails Label in Name (WCAG 2.5.3) wherever the abbreviation is not a word of the full name. A MonthCellTemplate
+                                           is named the same way, by whatever text it shows, with the full name in the title still describing it - and
+                                           naming it where the template shows no text at all. *@
                                         <button @onclick="async () => await SelectMonth(month)"
                                                 @onkeydown="e => HandleMonthKeyDown(e, month)"
                                                 type="button"
@@ -539,7 +554,6 @@
                                                 title="@monthName"
                                                 id="@GetMonthButtonId(month)"
                                                 aria-readonly="@(ReadOnly ? "true" : null)"
-                                                aria-label="@monthName"
                                                 disabled="@disabled"
                                                 aria-disabled="@(disabled ? "true" : null)"
                                                 tabindex="@(month == focusableMonth ? "0" : "-1")"
@@ -929,10 +943,11 @@
 
 @code {
     // What is wrong with the value comes first, then the helper text, then the text meant for a screen reader
-    // alone - the order the field reads them out in through aria-describedby.
+    // alone - the order the field reads them out in through aria-describedby. The messages of the EditContext
+    // (ShowValidationMessage) take the error line while the app has none of its own.
     private RenderFragment RenderMessages() => __builder =>
     {
-        @if (HasErrorMessage)
+        @if (HasErrorLine)
         {
             <div id="@_errorId" dir="@(Standalone ? Dir?.ToString().ToLower() : null)" style="@GetStandaloneStyles(Styles?.ErrorMessageContainer)" class="bit-dtp-erm @Classes?.ErrorMessageContainer">
                 @if (ErrorMessageTemplate is not null)
@@ -941,9 +956,16 @@
                 }
                 else
                 {
-                    <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@ErrorMessage</span>
+                    <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(HasErrorMessage ? ErrorMessage : ShownValidationMessage)</span>
                 }
             </div>
+        }
+
+        @if (HasErrorAriaLabel)
+        {
+            @* The text a template (or the forced state) is described by on focus, which the template itself may
+               not have at all. It is visually hidden: the template is what is seen, this is what is read. *@
+            <span id="@_errorLabelId" class="bit-dtp-sdt">@ErrorMessageAriaLabel</span>
         }
 
         @if (HasDescription)

@@ -10,6 +10,7 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// carrying the direction into the body, its alignment, the commit target bar - and from an ancestor's dir.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitDropdownStyleE2ETests : BitDropdownE2ETestBase
 {
     private const string Url = "/e2e/dropdown/style";
@@ -55,7 +56,9 @@ public class BitDropdownStyleE2ETests : BitDropdownE2ETestBase
         var fill = await CheckFillAsync(callout);
         var header = await StyleAsync(callout.Locator(".bit-drp-ihd"), "color");
 
-        Assert.AreEqual(fill, header, "The check box and the group header both take the role's main color.");
+        // The check box fills with the role's main, while the group header - text read on the callout rather than over the
+        // role's fill - is drawn in the role's text color (role-text).
+        Assert.AreEqual(await Page.ResolveColorAsync($"var(--bit-clr-{E2EColors.TextToken(suffix)})"), header, "The group header takes the role's text color.");
 
         if (color == "Primary")
         {
@@ -170,7 +173,7 @@ public class BitDropdownStyleE2ETests : BitDropdownE2ETestBase
         await Expect(single).ToBeHiddenAsync();
 
         var empty = await OpenDropdownAsync("dd-sc-empty");
-        await AssertPartsAsync(empty, "EmptyContent");
+        await AssertPartsAsync(empty, "Empty");
         await Page.Keyboard.PressAsync("Escape");
         await Expect(empty).ToBeHiddenAsync();
 

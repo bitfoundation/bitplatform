@@ -16,10 +16,11 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// download and print with their cancelable events, fullscreen and presentation mode, opening a file through the
 /// picker and by drop (with the size limit), the empty, loading and error states and their templates, the password
 /// prompt (dialog, rejected password, cancel, known password, callback, no prompt), the two-way CurrentPage/Zoom/
-/// Rotation, every event, the public API, Texts, Disabled (with the page's handlers dropped), the BitParams cascade,
+/// Rotation, every event, the public API, Strings, Disabled (with the page's handlers dropped), the BitParams cascade,
 /// Style/Class/Styles/Classes and the public CSS variables, RTL and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitPdfViewerE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/pdf-viewer";
@@ -131,8 +132,18 @@ public class BitPdfViewerE2ETests : E2ETestBase
     {
         await OpenLoadedAsync();
 
+        // Scrolled the way a reader scrolls, landing where it is aimed: an offset assigned to the surface is a smooth
+        // scroll there (its scroll-behavior), which Firefox drops on the viewer before it has moved at all - the way the
+        // viewer's own jumps are completed for when a browser drops one (see holdScrollSpy in BitPdfViewer.ts). And
+        // scrolled again until it stays: the pages are re-sized a few times as the document settles on its zoom, and
+        // the reading position kept through each (stashViewAnchor / restoreZoomAnchor) puts a scroll made in between
+        // back on the first page.
         var surface = Page.Locator("#pdv-main .bit-pdv-surface");
-        await surface.EvaluateAsync("s => s.scrollTop = s.scrollHeight");
+        await Page.WaitForFunctionAsync(@"() => {
+            const s = document.querySelector('#pdv-main .bit-pdv-surface');
+            s.scrollTo({ top: s.scrollHeight, behavior: 'instant' });
+            return document.querySelector('#page-value').textContent === '3';
+        }", null, new() { PollingInterval = 250 });
         await Expect(Page.Locator("#page-value")).ToHaveTextAsync("3");
         await Expect(PageOf("pdv-main", 3).Locator(".bit-pdv-page-placeholder")).ToHaveCountAsync(0);
         // Pages render as they come near the viewport, so a jump from the first page to the last one leaves the middle
@@ -142,7 +153,7 @@ public class BitPdfViewerE2ETests : E2ETestBase
 
         await surface.EvaluateAsync(@"s => {
             const page = s.querySelector('[data-page=""2""]');
-            s.scrollTop += page.getBoundingClientRect().top - s.getBoundingClientRect().top;
+            s.scrollTo({ top: s.scrollTop + page.getBoundingClientRect().top - s.getBoundingClientRect().top, behavior: 'instant' });
         }");
         await Expect(Page.Locator("#page-value")).ToHaveTextAsync("2");
         await Expect(Page.Locator("#rendered-pages")).ToHaveTextAsync("1,2,3");
@@ -383,7 +394,11 @@ public class BitPdfViewerE2ETests : E2ETestBase
         var layer = PageOf("pdv-main", 1).Locator(".bit-pdv-text-layer");
         var span = layer.Locator("span", new() { HasTextString = "Searchable alpha keyword" });
         await Expect(span).ToHaveCountAsync(1);
-        Assert.AreEqual("text", await span.EvaluateAsync<string>("s => getComputedStyle(s).userSelect"));
+        // The layer makes its text selectable, and the spans in it take that from it: user-select is not inherited, so
+        // Firefox and WebKit compute auto for a span - which defers to the layer - where Chromium reports the text it ends
+        // up with.
+        Assert.AreEqual("text", await layer.EvaluateAsync<string>("l => getComputedStyle(l).userSelect"));
+        CollectionAssert.Contains(new[] { "text", "auto" }, await span.EvaluateAsync<string>("s => getComputedStyle(s).userSelect"));
         Assert.AreEqual("rgba(0, 0, 0, 0)", await span.EvaluateAsync<string>("s => getComputedStyle(s).color"));
         await Expect(Viewer("pdv-main").Locator(".bit-pdv-surface")).Not.ToHaveClassAsync(HasClass("bit-pdv-nocopy"));
 
@@ -686,7 +701,10 @@ public class BitPdfViewerE2ETests : E2ETestBase
         await Page.Locator("#pdv-main .bit-pdv-surface").FocusAsync();
         await Page.Keyboard.PressAsync("Control+Alt+p");
         await Expect(Viewer("pdv-main")).ToHaveClassAsync(HasClass("bit-pdv-presenting"));
-        await Page.ClickAsync("#btn-api-presentation", new() { Force = true });
+        // The page's button is under the viewer once that is fullscreen, which covers the whole viewport and takes any
+        // pointer aimed at the button - so the click is dispatched to the button itself, whether the browser has made
+        // the viewer fullscreen by then or not.
+        await Page.Locator("#btn-api-presentation").DispatchEventAsync("click");
         await Expect(Viewer("pdv-main")).Not.ToHaveClassAsync(HasClass("bit-pdv-presenting"));
     }
 
@@ -721,8 +739,7 @@ public class BitPdfViewerE2ETests : E2ETestBase
         var rows = Page.Locator("#pdv-main .bit-pdv-row");
         await Expect(rows).ToHaveCountAsync(2);
         await Expect(rows.First.Locator("[data-page]")).ToHaveCountAsync(2);
-        var (s1, s2) = await BoxesAsync();
-        Assert.IsTrue(s2.X > s1.X + s1.Width - 1 && Math.Abs(s2.Y - s1.Y) < 2, "an odd spread does not put pages 1 and 2 side by side");
+        await Page.WaitForFunctionAsync("() => { const a = document.querySelector('#pdv-main [data-page=\"1\"]').getBoundingClientRect(); const b = document.querySelector('#pdv-main [data-page=\"2\"]').getBoundingClientRect(); return b.left > a.right - 1 && Math.abs(b.top - a.top) < 2; }");
 
         await spread.SelectOptionAsync("Even");
         await Expect(rows.First.Locator("[data-page]")).ToHaveCountAsync(1);
@@ -856,6 +873,17 @@ public class BitPdfViewerE2ETests : E2ETestBase
         await Expect(dialog).ToContainTextAsync("This document is protected. Enter its password to open it.");
         var input = dialog.Locator("input[type='password']");
         await Expect(input).ToBeFocusedAsync();
+        // The document asked as it loaded, far down the page: the box takes the focus, but the page is not moved to it
+        // (one that jumped under the reader, or under the pointer of a test driving another viewer, was nobody's doing).
+        // Every box around the dialog is checked, not just the window: WebKit reveals a focused text field by scrolling
+        // whichever ancestor it can.
+        Assert.AreEqual(0, await dialog.EvaluateAsync<double>("""
+            el => {
+                let moved = window.scrollX + window.scrollY;
+                for (let box = el.parentElement; box; box = box.parentElement) moved += box.scrollLeft + box.scrollTop;
+                return moved;
+            }
+            """));
 
         await input.FillAsync("wrong");
         await input.PressAsync("Enter");
@@ -866,6 +894,34 @@ public class BitPdfViewerE2ETests : E2ETestBase
         await dialog.Locator("button", new() { HasTextString = "Open" }).ClickAsync();
         await Expect(dialog).ToHaveCountAsync(0);
         await Expect(PageOf("pdv-encrypted", 1)).ToContainTextAsync("Unlocked secret content.");
+    }
+
+    [TestMethod]
+    public async Task Encrypted_APromptTheReaderDidNotOpen_LeavesTheFocusOfAnotherControlAlone()
+    {
+        await OpenAsync(Route);
+
+        // Pressed from the keyboard, so the button holds the focus in every engine (WebKit does not focus a clicked one).
+        var load = Page.Locator("#btn-load-encrypted-late");
+        await load.FocusAsync();
+        await load.PressAsync("Enter");
+
+        var dialog = Page.Locator("#pdv-encrypted-late [role='dialog']");
+        await Expect(dialog).ToBeVisibleAsync();
+        // The trap runs after the dialog renders, and marks it non-modal when it leaves the focus alone: that is waited
+        // for before the focus is checked (a trap that took the focus would leave the dialog modal, and this times out).
+        await Expect(dialog).ToHaveAttributeAsync("aria-modal", "false");
+        await Expect(load).ToBeFocusedAsync();
+
+        // The reader goes to it when they choose to, and it works as ever from there: modal again once they are in it,
+        // and closing hands the focus back to where they came from rather than dropping it onto <body>.
+        var input = dialog.Locator("input[type='password']");
+        await input.FillAsync("hunter2");
+        await Expect(dialog).ToHaveAttributeAsync("aria-modal", "true");
+        await input.PressAsync("Enter");
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(PageOf("pdv-encrypted-late", 1)).ToContainTextAsync("Unlocked secret content.");
+        await Expect(load).ToBeFocusedAsync();
     }
 
     [TestMethod]
@@ -1089,14 +1145,26 @@ public class BitPdfViewerE2ETests : E2ETestBase
     {
         await OpenAsync(Route);
 
+        // Waited for rather than read once: the viewer is laid out again as its document loads.
+        await Expect(Viewer("pdv-dims")).ToHaveAttributeAsync("style", new Regex("400px"));
+        await Expect(Viewer("pdv-dims")).ToHaveCSSAsync("height", "400px");
+        await Expect(Viewer("pdv-dims")).ToHaveCSSAsync("width", "500px");
+
+        // The box the viewer takes on the page is that size with its border around it (the root is content-box), read off
+        // the computed style rather than allowed for by a tolerance: a 1px border makes the box 402px tall, which a
+        // tolerance of 2 only lets through while the engine does not add a rounding error on top (Firefox: 402.00006).
+        var frame = await Viewer("pdv-dims").EvaluateAsync<double[]>(@"el => {
+            const s = getComputedStyle(el);
+            if (s.boxSizing === 'border-box') return [0, 0];
+            return [parseFloat(s.borderTopWidth) + parseFloat(s.borderBottomWidth), parseFloat(s.borderLeftWidth) + parseFloat(s.borderRightWidth)];
+        }");
         var box = (await Viewer("pdv-dims").BoundingBoxAsync())!;
-        Assert.AreEqual(400, box.Height, 2);
-        Assert.AreEqual(500, box.Width, 2);
-        StringAssert.Contains(await Viewer("pdv-dims").GetAttributeAsync("style"), "400px");
+        Assert.AreEqual(400 + frame[0], box.Height, 0.5);
+        Assert.AreEqual(500 + frame[1], box.Width, 0.5);
     }
 
     [TestMethod]
-    public async Task Localization_TextsReplaceTheStrings()
+    public async Task Localization_StringsReplaceTheDefaults()
     {
         await OpenLoadedAsync("pdv-localized");
 

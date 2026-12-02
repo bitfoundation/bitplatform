@@ -7,7 +7,9 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Endpoints;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Extensions;
+using Bit.BlazorUI.Demo.Server.Services.AI;
 using Bit.BlazorUI.Demo.Server.Services.Mcp;
+using Microsoft.Extensions.AI;
 
 namespace Bit.BlazorUI.Demo.Server.Startup;
 
@@ -17,13 +19,7 @@ public class Middlewares
     {
         app.UseForwardedHeaders();
 
-        if (env.IsDevelopment())
-        {
-#if INCLUDE_WASM
-            app.UseWebAssemblyDebugging();
-#endif
-        }
-        else
+        if (env.IsDevelopment() is false)
         {
             app.UseHttpsRedirection();
             app.UseResponseCompression();
@@ -68,11 +64,13 @@ public class Middlewares
 
         app.MapHub<SignalR.AppHub>("/app-hub", options => options.AllowStatefulReconnects = true);
 
+        MapAiServerScenario(app);
+
         app.MapControllers();
 
         app.MapMcp("/mcp");
 
-        // Reflecting five assemblies, constructing 110 demo pages and building the search index
+        // Reflecting six assemblies, constructing 150 demo pages and building the search index
         // takes long enough to be noticed, and the first MCP client to connect is the one who would
         // wait for it. Off the startup path so it delays nothing, and swallowing its own failure so
         // a catalog that cannot be built costs one tool call rather than the whole app.
@@ -112,6 +110,36 @@ public class Middlewares
     }
 
     /// <summary>
+    /// The server end of the "Streaming from a server" AI scenario (/ai/scenarios/server): the SSE and WebSocket endpoints of
+    /// Bit.BlazorUI.AI.Server over
+    /// an <see cref="IChatClient"/> pipeline with a function the server runs. The model is the scripted
+    /// <see cref="DemoServerChatClient"/>, never the site's OpenAI client, so the endpoint costs nothing to call; an app
+    /// streams from its own registered chat client the same way.
+    /// </summary>
+    private static void MapAiServerScenario(WebApplication app)
+    {
+        var chatClient = new ChatClientBuilder(new DemoServerChatClient())
+            .UseFunctionInvocation()
+            .Build();
+
+        var chatOptions = new ChatOptions
+        {
+            // Pinned by the server: a browser's request only fills in what is left unset.
+            ModelId = "demo-server-model",
+            MaxOutputTokens = 512,
+            Tools = [AIFunctionFactory.Create(() => DateTimeOffset.UtcNow.ToString("HH:mm:ss 'UTC'"), DemoServerChatClient.ClockFunctionName, "Reads the server's clock.")],
+        };
+
+        app.MapBitAiSse("/api/ai/chat", (request, http, cancellationToken) =>
+            chatClient.StreamBitAiEventsAsync(request, chatOptions, cancellationToken));
+
+        // The same reply over a WebSocket per turn. The endpoint carries no credential, so it leaves the allowed origins
+        // open; one authenticated by cookie lists its own (BitAiWebSocketEndpointOptions.WebSockets).
+        app.MapBitAiWebSocket("/api/ai/ws", (request, http, cancellationToken) =>
+            chatClient.StreamBitAiEventsAsync(request, chatOptions, cancellationToken));
+    }
+
+    /// <summary>
     /// Prior to the introduction of .NET 8, the Blazor router effectively managed NotFound and NotAuthorized components during pre-rendering.
     /// However, the current behavior has changed, and it now exclusively returns 401, 403, and 404 status codes with an empty body response!
     /// To address this, we've implemented the UseStatusCodePages middleware to handle responses featuring 401, 403, and 404 status codes that lack a body.
@@ -135,6 +163,16 @@ public class Middlewares
                 // Deferring the status code keeps the response at 200 during rendering, so the page is rendered and
                 // flushed normally and the desired status code is still emitted to the client.
                 if (context.Request.Path.Value.Contains("not-found", StringComparison.InvariantCultureIgnoreCase))
+                {
+                    context.Response.OnStarting(() =>
+                    {
+                        context.Response.StatusCode = (int)HttpStatusCode.NotFound;
+                        return Task.CompletedTask;
+                    });
+                }
+                // A page split into topics routes any /components/<page>/{Topic}, and says "no such topic" for a name it
+                // does not have; the status says so too, so the address is not indexed as a page of its own.
+                if (IsUnknownTopic(context.Request.Path.Value, context.RequestServices.GetRequiredService<ILogger<WebApplication>>()))
                 {
                     context.Response.OnStarting(() =>
                     {
@@ -182,6 +220,50 @@ public class Middlewares
         });
     }
 
+    /// <summary>
+    /// The topic addresses of every page split into topics (/components/datagrid/editing, its /api one), read off the
+    /// demo markup the MCP server reads, keyed by the page's own address. Built on the first request for a topic, and
+    /// built again on a later one if that build threw (PublicationOnly caches no exception).
+    /// </summary>
+    private static readonly Lazy<Dictionary<string, HashSet<string>>> _topicRoutes = new(() =>
+        BlazorUIComponentCatalog.Components
+            .Where(c => c.Topics.Count > 0)
+            .GroupBy(c => c.Url.TrimEnd('/'), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key,
+                          g => g.SelectMany(c => c.Topics)
+                                .Where(t => string.IsNullOrEmpty(t.Route) is false)
+                                .Select(t => t.Route!.Trim('/'))
+                                .Append(Client.Core.Components.DemoPage.API_TOPIC_ROUTE)
+                                .ToHashSet(StringComparer.OrdinalIgnoreCase),
+                          StringComparer.OrdinalIgnoreCase), LazyThreadSafetyMode.PublicationOnly);
+
+    /// <summary>Whether a path is /components/&lt;page&gt;/&lt;topic&gt; of a page split into topics that has no such topic.</summary>
+    private static bool IsUnknownTopic(string path, ILogger logger)
+    {
+        if (path.StartsWith("/components/", StringComparison.OrdinalIgnoreCase) is false) return false;
+
+        var segments = path.Trim('/').Split('/');
+        if (segments.Length != 3) return false;
+
+        var pageUrl = $"/components/{segments[1]}";
+
+        Dictionary<string, HashSet<string>> topicRoutes;
+        try
+        {
+            topicRoutes = _topicRoutes.Value;
+        }
+        catch (Exception exp)
+        {
+            // The catalog is read off every demo page, and one that fails to read must not fail every page with three
+            // segments (/components/ai/chat among them) with a 500: the router renders the page, the status left as it is.
+            logger.LogError(exp, "Reading the topics of the demo pages failed; {Path} is answered without checking its topic.", path);
+            return false;
+        }
+
+        // Only a page split into topics: /components/ai/chat is a page of its own, and any other address the router answers itself.
+        return topicRoutes.TryGetValue(pageUrl, out var routes) && routes.Contains(segments[2]) is false;
+    }
+
     private static void UseSiteMap(WebApplication app)
     {
         var urls = Assembly.Load("Bit.BlazorUI.Demo.Client.Core")
@@ -211,6 +293,11 @@ public class Middlewares
                 var baseUrl = context.Request.GetBaseUrl();
                 var lastmod = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd");
 
+                // A page split into topics has a page per topic, which its @page template ({Topic}) does not list.
+                var topicUrls = _topicRoutes.Value
+                    .SelectMany(page => page.Value.Order(StringComparer.Ordinal).Select(route => $"{page.Key}/{route}".ToLowerInvariant()));
+                urls = [.. urls.Concat(topicUrls).Distinct().OrderBy(u => u == "/" ? 0 : 1).ThenBy(u => u, StringComparer.Ordinal)];
+
                 var entries = urls.Select(u =>
                 {
                     var (changefreq, priority) = GetSiteMapHints(u);
@@ -236,7 +323,7 @@ public class Middlewares
         return route switch
         {
             "/" => ("weekly", "1.0"),
-            "/overview" or "/getting-started" or "/theming" or "/iconography" or "/trimming" => ("weekly", "0.9"),
+            "/overview" or "/getting-started" or "/forms" or "/theming" or "/iconography" or "/trimming" => ("weekly", "0.9"),
             "/terms" => ("yearly", "0.3"),
             _ => ("monthly", "0.7")
         };

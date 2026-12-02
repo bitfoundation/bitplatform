@@ -37,14 +37,14 @@ internal sealed class BelemetryLogger : ILogger
 
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => _provider.ScopeProvider?.Push(state);
 
-    public bool IsEnabled(LogLevel logLevel)
-    {
-        return logLevel != LogLevel.None
-               && logLevel >= _minimumLevel
-               && _excluded is false
-               && _pipeline.IsCollecting
-               && _pipeline.CanRecord(logLevel >= LogLevel.Error ? BelemetryFeatures.Errors : BelemetryFeatures.Logs, allowPending: true);
-    }
+    public bool IsEnabled(LogLevel logLevel) =>
+        logLevel != LogLevel.None && _excluded is false && (Exports(logLevel) || _pipeline.Diagnostics.WantsLog(logLevel));
+
+    /// <summary>Whether an entry at <paramref name="logLevel"/> is exported (rather than produced for the diagnostic timeline alone).</summary>
+    private bool Exports(LogLevel logLevel) =>
+        logLevel >= _minimumLevel
+        && _pipeline.IsCollecting
+        && _pipeline.CanRecord(logLevel >= LogLevel.Error ? BelemetryFeatures.Errors : BelemetryFeatures.Logs, allowPending: true);
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
@@ -67,26 +67,33 @@ internal sealed class BelemetryLogger : ILogger
 
             if (state is IReadOnlyList<KeyValuePair<string, object?>> values)
             {
+                string? template = null;
+                var hidden = false;
+                var userId = false;
                 foreach (var (key, value) in values)
                 {
                     if (key == OriginalFormat)
                     {
+                        template = value as string;
+                        record.MessageTemplate = template;
                         if (_options.IncludeMessageTemplate) record.Attributes.Set(BelemetrySemanticConventions.LogMessageTemplate, value);
                         continue;
                     }
+                    hidden |= value is not null && _pipeline.HidesValue(key);
+                    userId |= value is not null && BelemetryPipeline.IsUserId(key);
                     record.Attributes.Set(key, value);
                 }
+
+                if (hidden && template is not null) record.Body = template;
+                // Rendered with a user id it may carry now: should UserTracking be revoked before the export, the body
+                // goes back to the template as the id leaves the record.
+                else if (userId) record.BodyTemplate = template;
             }
 
             if (eventId.Id != 0) record.Attributes.Set(BelemetrySemanticConventions.LogEventId, eventId.Id);
             if (string.IsNullOrEmpty(eventId.Name) is false) record.Attributes.Set(BelemetrySemanticConventions.LogEventName, eventId.Name);
 
-            if (exception is not null)
-            {
-                record.Attributes.Set(BelemetrySemanticConventions.ExceptionType, exception.GetType().FullName);
-                record.Attributes.Set(BelemetrySemanticConventions.ExceptionMessage, exception.Message);
-                record.Attributes.Set(BelemetrySemanticConventions.ExceptionStacktrace, exception.ToString());
-            }
+            if (exception is not null) record.SetException(exception);
 
             if (_options.IncludeScopes && _provider.ScopeProvider is { } scopes)
             {
@@ -109,7 +116,7 @@ internal sealed class BelemetryLogger : ILogger
                 record.Flags = (int)activity.ActivityTraceFlags;
             }
 
-            _pipeline.Enqueue(record);
+            _pipeline.Enqueue(record, resource: null, relayed: false, export: Exports(logLevel));
         }
         catch
         {

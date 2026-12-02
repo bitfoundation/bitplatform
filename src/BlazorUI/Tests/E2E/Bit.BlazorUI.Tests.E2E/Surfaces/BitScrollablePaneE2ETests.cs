@@ -15,6 +15,7 @@ namespace Bit.BlazorUI.Tests.E2E.Surfaces;
 /// Visibility, HtmlAttributes, prerendering, re-rendering and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitScrollablePaneE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/scrollable-pane";
@@ -190,9 +191,9 @@ public class BitScrollablePaneE2ETests : E2ETestBase
     {
         await OpenAsync(Url);
 
-        await Expect(El("scp-sbw-thin")).ToHaveCSSAsync("scrollbar-width", "thin");
-        await Expect(El("scp-sbw-none")).ToHaveCSSAsync("scrollbar-width", "none");
-        await Expect(El("scp-sbw-auto")).ToHaveCSSAsync("scrollbar-width", "auto");
+        await El("scp-sbw-thin").ExpectScrollbarWidthAsync("thin");
+        await El("scp-sbw-none").ExpectScrollbarWidthAsync("none");
+        await El("scp-sbw-auto").ExpectScrollbarWidthAsync("auto");
         await El("scp-sbw-none").EvaluateAsync("el => el.scrollTop = 20");
         Assert.IsTrue(await ScrollTopAsync(El("scp-sbw-none")) > 0, "A hidden scrollbar stops the pane from scrolling.");
 
@@ -622,13 +623,68 @@ public class BitScrollablePaneE2ETests : E2ETestBase
         var pane = El("scp-momentum");
         await pane.ScrollIntoViewIfNeededAsync();
         var box = await BoxAsync(pane);
-        await Page.Mouse.MoveAsync((float)(box.X + box.Width - 20), (float)(box.Y + 20));
-        await Page.Mouse.DownAsync();
-        await Page.Mouse.MoveAsync((float)(box.X + box.Width - 220), (float)(box.Y + 20), new() { Steps = 3 });
-        await Page.Mouse.UpAsync();
 
-        var released = await pane.EvaluateAsync<double>("el => el.scrollLeft");
-        await PollAsync(() => pane.EvaluateAsync<double>("el => el.scrollLeft"), left => left > released + 20, "the flick did not glide on");
+        // A release is a flick only when it comes within the pane's flick window (90ms) of the last move it sampled - a
+        // pointer held still before it is lifted is not one - and Playwright sends the release as a command of its own,
+        // which a loaded runner can take longer than that to deliver. So the release is classified by the pane's own
+        // reading: the time it sampled the last move at, taken as the release reaches the document, against the window
+        // it decides by, timed once its own release handler has run - never sooner than it timed it, so a release read
+        // as in time is one the pane took for a flick. It also notes where the pane stood then (the glide starts on the
+        // next frame). A gesture let go of too late to be a flick, which rightly does not glide, is made again. So is one
+        // whose moves reached the pane too slowly to be one: the speed is the pane's reading of the moves as they arrived,
+        // and a loaded runner can spread the few moves of the drag out until it is under the pane's flick speed.
+        await pane.EvaluateAsync(@"el => {
+            const instance = Object.values(BitBlazorUI.ScrollablePane._panes).find(p => p._element === el);
+            if (!instance) throw new Error('The pane is not set up.');
+            const flickWindow = instance.constructor._flickWindow;
+            const flickSpeed = instance.constructor._flickSpeed;
+            if (typeof flickWindow !== 'number') throw new Error('The pane names no flick window.');
+            if (typeof flickSpeed !== 'number') throw new Error('The pane names no flick speed.');
+            const flick = window.__e2eFlick = { at: -1, gap: -1, left: -1, speed: -1, window: flickWindow, minSpeed: flickSpeed };
+            document.addEventListener('pointerup', () => {
+                const drag = instance._drag;
+                flick.at = drag?.at ?? -1;
+                flick.speed = drag ? Math.hypot(drag.vx, drag.vy) : -1;
+            }, { capture: true });
+            window.addEventListener('pointerup', () => {
+                if (flick.at < 0) return;
+                flick.gap = performance.now() - flick.at;
+                flick.left = el.scrollLeft;
+            });
+        }");
+
+        var missed = new List<string>();
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await pane.EvaluateAsync("el => { el.scrollLeft = 0; Object.assign(window.__e2eFlick, { at: -1, gap: -1, speed: -1 }); }");
+            await Page.Mouse.MoveAsync((float)(box.X + box.Width - 20), (float)(box.Y + 20));
+            await Page.Mouse.DownAsync();
+            await Page.Mouse.MoveAsync((float)(box.X + box.Width - 220), (float)(box.Y + 20), new() { Steps = 3 });
+            await Page.Mouse.UpAsync();
+
+            var release = await Page.EvaluateAsync<double[]>(
+                "() => [window.__e2eFlick.gap, window.__e2eFlick.left, window.__e2eFlick.window, window.__e2eFlick.speed, window.__e2eFlick.minSpeed]");
+            Assert.IsTrue(release[0] >= 0, "The pane heard no drag released.");
+
+            if (release[0] > release[2])
+            {
+                missed.Add($"released {release[0]:0}ms after the last move");
+                continue;
+            }
+
+            if (release[3] < release[4])
+            {
+                missed.Add($"moved at {release[3]:0.###}px/ms");
+                continue;
+            }
+
+            await PollAsync(() => pane.EvaluateAsync<double>("el => el.scrollLeft"), left => left > release[1] + 20,
+                            $"the flick released {release[0]:0.#}ms after the last move the pane sampled, inside its {release[2]:0}ms window, at {release[3]:0.###}px/ms, did not glide on");
+            return;
+        }
+
+        Assert.Fail($"No drag reached the pane as a flick, within its {await Page.EvaluateAsync<double>("() => window.__e2eFlick.window"):0}ms window and over its "
+                    + $"{await Page.EvaluateAsync<double>("() => window.__e2eFlick.minSpeed"):0.###}px/ms speed: {string.Join("; ", missed)}.");
     }
 
     [TestMethod]
@@ -673,11 +729,11 @@ public class BitScrollablePaneE2ETests : E2ETestBase
 
         Near(48, (await BoxAsync(El("scp-par-1"))).Height, "a cascaded Height of 3rem");
         await Expect(El("scp-par-1")).ToHaveClassAsync(HasClass("bit-scp-mod"));
-        await Expect(El("scp-par-1")).ToHaveCSSAsync("scrollbar-width", "thin");
+        await El("scp-par-1").ExpectScrollbarWidthAsync("thin");
 
         Near(96, (await BoxAsync(El("scp-par-own"))).Height, "its own Height");
         await Expect(El("scp-par-own")).Not.ToHaveClassAsync(HasClass("bit-scp-mod"));
-        await Expect(El("scp-par-own")).ToHaveCSSAsync("scrollbar-width", "thin");
+        await El("scp-par-own").ExpectScrollbarWidthAsync("thin");
     }
 
     [TestMethod]

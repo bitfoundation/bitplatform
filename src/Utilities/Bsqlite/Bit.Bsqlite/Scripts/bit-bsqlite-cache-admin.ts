@@ -1,21 +1,18 @@
 ﻿// Cache Storage as a bag of SQLite file images, without the engine.
 //
-// Our layout is page-sized entries under the `bit-bsqlite` cache. besql stored a whole file
-// under `bit-Besql` at `/data/cache/{name}` - list/export/exists see those too so a migration
-// can copy them out. Opening through the VFS imports a besql file losslessly into our layout.
+// Our layout is page-sized entries under the `bit-bsqlite` cache.
 
 import {
-    BESQL_CACHE,
     CACHE_NAME,
     PAGE_SIZE,
     fileNameOf,
-    importBesqlIfPresent,
     metaUrl,
     pageUrl,
     pathOf,
 } from './bit-bsqlite-cache-vfs.js';
 
 const RELATED_SUFFIXES = ['-journal', '-wal'];
+const SQLITE_HEADER_LENGTH = 100;
 
 /** What `probe` reports to the .NET provider, which turns it into a BsqliteProbeResult. */
 interface ProbeResult {
@@ -58,11 +55,8 @@ export async function exists(databaseName: string): Promise<boolean> {
     const name = requireName(databaseName);
     const path = pathOf(name);
     const cache = await caches.open(CACHE_NAME);
-    if (await cache.match(metaUrl(path))) {
-        return true;
-    }
 
-    return Boolean(await importBesqlIfPresent(name));
+    return Boolean(await cache.match(metaUrl(path)));
 }
 
 export async function list(): Promise<string[]> {
@@ -81,19 +75,6 @@ export async function list(): Promise<string[]> {
         }
 
         names.add(fileNameOf(path));
-    }
-
-    try {
-        const besql = await caches.open(BESQL_CACHE);
-        for (const request of await besql.keys()) {
-            const url = new URL(request.url, 'https://placeholder.invalid');
-            const match = url.pathname.match(/\/data\/cache\/(.+)$/);
-            if (match) {
-                names.add(decodeURIComponent(match[1]));
-            }
-        }
-    } catch {
-        // besql's cache is optional.
     }
 
     return [...names].sort();
@@ -115,13 +96,6 @@ export async function deleteDatabase(databaseName: string): Promise<void> {
             return prefixes.some(prefix => pathname.startsWith(prefix));
         })
         .map(request => cache.delete(request)));
-
-    try {
-        const besql = await caches.open(BESQL_CACHE);
-        await besql.delete(`/data/cache/${name}`);
-    } catch {
-        // optional
-    }
 }
 
 export async function exportDatabase(databaseName: string): Promise<Uint8Array> {
@@ -129,31 +103,52 @@ export async function exportDatabase(databaseName: string): Promise<Uint8Array> 
     const path = pathOf(name);
     const cache = await caches.open(CACHE_NAME);
     const meta = await cache.match(metaUrl(path));
-    if (meta) {
-        const { size } = await meta.json();
-        const image = new Uint8Array(size ?? 0);
-        const reads: Promise<void>[] = [];
-        for (let offset = 0; offset < image.byteLength; offset += PAGE_SIZE) {
-            reads.push(cache.match(pageUrl(path, offset / PAGE_SIZE)).then(async page => {
-                if (!page) {
-                    return;
-                }
-
-                const bytes = new Uint8Array(await page.arrayBuffer());
-                image.set(bytes.subarray(0, Math.min(PAGE_SIZE, image.byteLength - offset)), offset);
-            }));
-        }
-
-        await Promise.all(reads);
-        return image;
+    if (!meta) {
+        throw new Error(`Cache Storage holds no database named '${name}'.`);
     }
 
-    const besql = await importBesqlIfPresent(name);
-    if (besql) {
-        return besql;
+    // See the OPFS admin's export: a journal with a header is a write that has not finished, and the
+    // pages alone are then half old and half new.
+    if (await hasHotJournal(cache, path + '-journal')) {
+        throw new Error(
+            `Cache Storage database '${name}' has a rollback journal from a write that has not finished. Open `
+            + 'it once so SQLite rolls the journal back, or wait for the write to commit, then export it.');
     }
 
-    throw new Error(`Cache Storage holds no database named '${name}'.`);
+    const { size } = await meta.json();
+    const image = new Uint8Array(size ?? 0);
+    const reads: Promise<void>[] = [];
+    for (let offset = 0; offset < image.byteLength; offset += PAGE_SIZE) {
+        reads.push(cache.match(pageUrl(path, offset / PAGE_SIZE)).then(async page => {
+            if (!page) {
+                return;
+            }
+
+            const bytes = new Uint8Array(await page.arrayBuffer());
+            image.set(bytes.subarray(0, Math.min(PAGE_SIZE, image.byteLength - offset)), offset);
+        }));
+    }
+
+    await Promise.all(reads);
+    return image;
+}
+
+/**
+ * The first bytes of the database, up to the 100 of the SQLite header, or null when it does not exist - what a
+ * migration checks before it exports the whole of it.
+ */
+export async function readHeader(databaseName: string): Promise<Uint8Array | null> {
+    const path = pathOf(requireName(databaseName));
+    const cache = await caches.open(CACHE_NAME);
+    const meta = await cache.match(metaUrl(path));
+    if (!meta) {
+        return null;
+    }
+
+    const { size } = await meta.json();
+    const page = await cache.match(pageUrl(path, 0));
+    const bytes = page ? new Uint8Array(await page.arrayBuffer()) : new Uint8Array(0);
+    return bytes.slice(0, Math.min(SQLITE_HEADER_LENGTH, size ?? 0, bytes.byteLength));
 }
 
 export async function importDatabase(databaseName: string, contents: Uint8Array | ArrayLike<number> | null): Promise<void> {
@@ -178,6 +173,21 @@ export async function importDatabase(databaseName: string, contents: Uint8Array 
     await cache.put(metaUrl(path), new Response(JSON.stringify({ size: bytes.byteLength }), {
         headers: { 'content-type': 'application/json' },
     }));
+}
+
+async function hasHotJournal(cache: Cache, journalPath: string): Promise<boolean> {
+    const meta = await cache.match(metaUrl(journalPath));
+    if (!meta || !((await meta.json())?.size > 0)) {
+        return false;
+    }
+
+    const first = await cache.match(pageUrl(journalPath, 0));
+    if (!first) {
+        return false;
+    }
+
+    // SQLite's own test: a journal is hot when its header is there - the first bytes not zero.
+    return new Uint8Array(await first.arrayBuffer()).subarray(0, 8).some(byte => byte !== 0);
 }
 
 function unavailable(reason: string, environment: Record<string, string>): ProbeResult {

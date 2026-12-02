@@ -5,6 +5,9 @@ namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Extras.DataGrid;
 
 public partial class BitDataGridDemo : AppComponentBase
 {
+    /// <summary>The topic the address names (/components/datagrid/{Topic}); null for the overview.</summary>
+    [Parameter] public string? Topic { get; set; }
+
     // example 1 - basic & sorting
     private readonly List<Product> basicProducts = SampleData.Generate(50);
 
@@ -252,10 +255,11 @@ public partial class BitDataGridDemo : AppComponentBase
 
     private static bool IsFolder(FileNode node) => node.Kind == "Folder";
 
-    private async Task<IEnumerable<FileNode>?> LoadChildrenAsync(FileNode parent)
+    private async Task<IEnumerable<FileNode>?> LoadChildrenAsync(BitDataGridChildrenRequest<FileNode> request)
     {
         // Simulates a backend call; results are cached by the grid, so each folder loads once.
-        await Task.Delay(600);
+        var parent = request.Parent;
+        await Task.Delay(600, request.CancellationToken);
         return
         [
             new FileNode { Id = ++nextLazyNodeId, Name = $"{parent.Name}-sub", Kind = "Folder", Modified = parent.Modified.AddDays(1) },
@@ -317,15 +321,41 @@ public partial class BitDataGridDemo : AppComponentBase
         var filtered = Query(serverVirtualAll, request).ToList();
         var items = filtered.Skip(request.Skip).Take(request.Take ?? filtered.Count).ToList();
 
-        // Computed over the WHOLE filtered set, so the footer shows a real grand total.
-        var priceSum = filtered.Sum(p => p.Price);
-        var aggregates = new List<BitDataGridAggregateResult>
+        // The grid names the aggregates its footer shows (a sum of Price and an average of Rating). Computed over
+        // the WHOLE filtered set, so the footer shows real totals.
+        var aggregates = new List<BitDataGridAggregateResult>();
+        foreach (var aggregate in request.Aggregates)
         {
-            new() { ColumnId = nameof(Product.Price), Type = BitDataGridAggregateType.Sum, Value = priceSum, FormattedValue = priceSum.ToString("C0") }
-        };
+            if (aggregate is { ColumnId: nameof(Product.Price), Type: BitDataGridAggregateType.Sum })
+            {
+                var sum = filtered.Sum(p => p.Price);
+                aggregates.Add(new() { ColumnId = aggregate.ColumnId, Type = aggregate.Type, Value = sum, FormattedValue = sum.ToString("C0") });
+            }
+            else if (aggregate is { ColumnId: nameof(Product.Rating), Type: BitDataGridAggregateType.Average })
+            {
+                var average = filtered.Count == 0 ? 0 : filtered.Average(p => p.Rating);
+                aggregates.Add(new() { ColumnId = aggregate.ColumnId, Type = aggregate.Type, Value = average, FormattedValue = average.ToString("N1") });
+            }
+        }
 
         return new BitDataGridReadResult<Product>(items, filtered.Count) { Aggregates = aggregates };
     }
+
+    private bool serverFails;
+    private string serverLastError = "";
+
+    private async Task<BitDataGridReadResult<Product>> LoadFlakyServerData(BitDataGridReadRequest request)
+    {
+        await Task.Delay(400, request.CancellationToken);
+
+        if (serverFails) throw new InvalidOperationException("The server did not answer.");
+
+        var filtered = Query(serverAll, request).ToList();
+        return new BitDataGridReadResult<Product>(filtered.Skip(request.Skip).Take(request.Take ?? filtered.Count).ToList(), filtered.Count);
+    }
+
+    // The grid shows its error row and Retry button; this is the place to log the failure or tell the user more.
+    private void HandleReadError(Exception exception) => serverLastError = $"OnReadError: {exception.Message}";
 
     // Applies the request's filters and sorts the way a backend would.
     private static IEnumerable<Product> Query(IEnumerable<Product> source, BitDataGridReadRequest request)
@@ -519,6 +549,8 @@ public partial class BitDataGridDemo : AppComponentBase
     private readonly List<Product> apiProducts = SampleData.Generate(200);
     private BitDataGrid<Product>? apiGrid;
     private string apiLog = "The grid reports every view change here.";
+    private IReadOnlyList<Product> apiViewItems = [];
+    private string apiViewLog = "";
 
     private async Task ApiSortByPrice() { if (apiGrid is not null) await apiGrid.SortByAsync(nameof(Product.Price), BitDataGridSortDirection.Descending); }
     private async Task ApiClearSorts() { if (apiGrid is not null) await apiGrid.ClearSortsAsync(); }
@@ -530,6 +562,19 @@ public partial class BitDataGridDemo : AppComponentBase
     private async Task ApiPageSize50() { if (apiGrid is not null) await apiGrid.SetPageSizeAsync(50); }
     private async Task ApiPriceFirst() { if (apiGrid is not null) await apiGrid.MoveColumnAsync(nameof(Product.Price), 0); }
     private async Task ApiRefresh() { if (apiGrid is not null) await apiGrid.RefreshAsync(); }
+
+    private async Task ApiRevealRandom()
+    {
+        if (apiGrid is null || apiViewItems.Count == 0) return;
+        var product = apiViewItems[Random.Shared.Next(apiViewItems.Count)];
+        if (await apiGrid.RevealItemAsync(product)) apiLog = $"Revealed {product.Name} (#{product.Id}) on page {apiGrid.CurrentPage}.";
+    }
+
+    private void OnApiViewChange(IReadOnlyList<Product> rows)
+    {
+        apiViewItems = rows;
+        apiViewLog = $"{rows.Count} row(s) in the view, from {rows.FirstOrDefault()?.Name ?? "-"} to {rows.LastOrDefault()?.Name ?? "-"}.";
+    }
 
     private void OnApiSortChange(IReadOnlyList<BitDataGridSortDescriptor> sorts)
         => apiLog = sorts.Count == 0 ? "Sorting cleared." : $"Sorting by {string.Join(", ", sorts.Select(s => $"{s.ColumnId} {s.Direction}"))}.";
@@ -620,12 +665,37 @@ public partial class BitDataGridDemo : AppComponentBase
     ];
 
 
-    // example 29 - style & class
+    // example 29 - value text
+    private readonly List<Product> valueTextProducts = SampleData.Generate(60);
+
+    // Handed a non-null value of the column; null keeps the default text (the member's own name here).
+    private static string? CategoryText(object value) => value switch
+    {
+        Category.Electronics => "Electronics & gadgets",
+        Category.Home => "Home & garden",
+        Category.Sports => "Sports & outdoors",
+        Category.Grocery => "Food & grocery",
+        _ => null
+    };
+
+    private static string? StatusText(object value) => value is true ? "Discontinued" : "In catalog";
+
+
+    // example 30 - pager & toolbar
+    private readonly List<Product> pagerProducts = SampleData.Generate(120);
+
+    // The PageSize in effect (15) is added to the options when it is not one of them.
+    private readonly int[] pagerSizeOptions = [10, 25, 50];
+    private BitPlacement pagerPlacement = BitPlacement.TopAndBottom;
+    private bool pagerShowHeader = true;
+
+
+    // example 31 - style & class
     private readonly List<Product> styleProducts = SampleData.Generate(20);
     private IReadOnlyList<Product> styleSelection = [];
 
 
-    // example 30 - RTL
+    // example 32 - RTL
     private readonly List<Product> rtlProducts = SampleData.GeneratePersian(60);
 
     private readonly BitDataGridStrings persianStrings = new()

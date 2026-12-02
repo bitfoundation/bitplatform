@@ -25,6 +25,7 @@ public static class BcrdtCompletions
     [
         "two people typed into the same field and one of them lost everything",
         "the app fails while prerendering because IBcrdtCollaborationService is not registered",
+        "the page prerenders but throws in the browser that the collaboration service is neither registered nor configured",
         "the SignalR connection fails with 'The uri must be absolute'",
         "clients disconnect once the document gets bigger",
         "the WebSocket relay answers 400",
@@ -43,6 +44,7 @@ public static class BcrdtCompletions
         "a form several people fill in together, without overwriting each other",
         "a kanban board with columns and cards people reorder",
         "tags on a document that people add and remove",
+        "a vote or like count several people change at once",
         "show who else is on the page and where their cursor is",
         "keep working offline and sync when the connection returns",
         "persist documents on the server across restarts",

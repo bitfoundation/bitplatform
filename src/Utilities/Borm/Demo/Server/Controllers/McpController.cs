@@ -50,7 +50,7 @@ public class McpController : ControllerBase
     private const int MaxDocumentLength = 60_000;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBorm), Title = "Search everything about Bit.Borm", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(SearchBorm), Title = "Search everything about Bit.Borm", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Searches everything known about Bit.Borm at once - the reference guide, every public type and member, the setup guides, the theme's custom properties and the stylesheet's classes, and the demo's working forms - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section or type holds the answer, then call the hit's tool verbatim. Example queries: 'show a field when a checkbox is ticked', 'cascading options', 'wizard steps', 'repeater with a computed total', 'import a json schema safely', 'confirm password', 'dark mode'.")]
     public BormSearchResultDto SearchBorm(
         [Description("What you are looking for, in the words you would use for it - a feature, a symptom, or a member name. A few words rank better than a whole sentence.")] string query,
@@ -60,7 +60,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBormSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBormSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring needed to add Bit.Borm to a Blazor app in one hosting model: 'web-app' (a Blazor Web App with an InteractiveWebAssembly or InteractiveAuto client, which is how this demo is built and comes with its real files), 'webassembly' (standalone Blazor WebAssembly), 'server' (Blazor Server, or a Web App rendering InteractiveServer) or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - AddBorm() must be registered in every container that renders a form (both of a Web App's), the stylesheet link is required, and the page must render interactively.")]
     public string GetBormSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
@@ -73,7 +73,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBormGuideSection), Title = "Read a reference-guide section", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBormGuideSection), Title = "Read a reference-guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.Borm reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'Generating a schema from a C# type', 'The fluent builder', 'JSON Schema', 'Untrusted documents', 'Validation', 'Conditional fields and wizards', 'Async and cascading options', 'Computed values', 'Layout', 'Custom renderers', 'The BormView component', 'BormState at a glance', 'Theming', 'Hosting models'. Sub-sections are included, and heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes.")]
     public string GetBormGuideSection(
         [Description("The section's heading, e.g. 'Async and cascading options'. Case and punctuation are ignored; a heading the guide uses twice is told apart as 'Parent > Heading', as the index shows. Omit it for the index of sections.")] string? heading = null)
@@ -97,7 +97,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBormApi), Title = "Public API reference", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBormApi), Title = "Public API reference", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the public API of Bit.Borm as Markdown, read out of the shipped assemblies: one type with every Blazor parameter, property, method, event or enum value it has - each with its C# type or signature, its real default value and its documentation. Omit the type name for the index of every public type. Call it before using a member you are unsure about, e.g. 'BormView', 'BormField', 'BormState', 'BormDefinition', 'BormFieldDefinition', 'BormFieldBuilder', 'BormBuilder<TModel>', 'BormFieldType', 'BormConditionOperator', 'BormSchemaGenerator', 'BormJsonSchemaImporter', 'IBormFieldRendererRegistry', 'BormMessageKeys', 'BormFluentValidationIntegration'.")]
     public string GetBormApi(
         [Description("The type's name without its namespace, e.g. 'BormState', or 'BormBuilder<TModel>' for the typed builder. Omit it for the index of types.")] string? typeName = null)
@@ -120,7 +120,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBormTheme), Title = "Theme custom properties", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBormTheme), Title = "Theme custom properties", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the CSS custom properties Bit.Borm's look is built from, read out of the shipped stylesheet: every --bit-borm-* property with its light value, its dark value and what it is used for, and the rules that make up the colour modes (prefers-color-scheme, data-theme). Pass one property for it in full - every rule that sets it or paints with it, and the override to write in every colour mode. Restyle forms by overriding these on .bit-borm-form rather than by overriding the library's selectors.")]
     public string GetBormTheme(
         [Description("The custom property, e.g. '--bit-borm-accent' (or just 'accent'). Omit it for the table of every property.")] string? property = null)
@@ -145,7 +145,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBormSchema), Title = "Inspect a JSON Schema as a Borm form", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(InspectBormSchema), Title = "Inspect a JSON Schema as a Borm form", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Runs a JSON Schema document through Bit.Borm's own BormJsonSchemaImporter.TryImport and BormDefinition.Validate() and reports what the library makes of it: whether it imports (and the importer's own error when it does not), every field of the form it becomes - path, type, label, required, rules, visible/required/disabled/read-only conditions, options, wizard step - the diagnostics, what the importer drops without a word (unknown x- extensions, conditions it cannot read, dangling $refs, patterns .NET cannot compile), and the document BormJsonSchemaExporter.Export gives back, imported again to check it round-trips. Call it with no schema for a sample, the quickest way to see the x- extensions in use.")]
     public BormSchemaReportDto InspectBormSchema(
         [Description("The JSON Schema document, as text (up to 2 MB): draft-07 to 2020-12, with Borm's x- extensions (x-widget, x-visibleWhen, x-steps...). Omit it to get a sample schema instead.")] string? schema = null)
@@ -154,7 +154,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBormSourceFile), Title = "Read a source file", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBormSourceFile), Title = "Read a source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one working Bit.Borm source file verbatim - e.g. 'Demo/Client/Pages/BuilderDemo.razor' (the fluent builder and conditions), 'Demo/Client/Pages/CascadingOptionsDemo.razor' (async and cascading options), 'Demo/Client/Pages/WizardDemo.razor', 'Demo/Client/Pages/ArrayDemo.razor' (a repeater with computed totals), 'Demo/Client/Pages/JsonSchemaDemo.razor', 'Demo/Client/Forms/Models.cs' (the models the pages bind to), or 'Library/Styles/bit-borm.css' (the shipped stylesheet). Omit the path for the index of files: the demo pages, each a working form, what they share, and the hosting files of a Blazor Web App. These are worked examples - for what a member means, GetBormApi answers in a fraction of the characters.")]
     public string GetBormSourceFile(
         [Description("The file's path as the index lists it, e.g. 'Demo/Client/Pages/WizardDemo.razor'. Omit it for the index of files.")] string? path = null)

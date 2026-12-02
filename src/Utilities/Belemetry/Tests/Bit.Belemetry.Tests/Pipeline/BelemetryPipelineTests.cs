@@ -86,6 +86,138 @@ public class BelemetryPipelineTests
     }
 
     [TestMethod]
+    public async Task RelayedRecords_CarryTheConfiguredSessionSampleRatio()
+    {
+        await using var host = TestHost.Create(o =>
+        {
+            o.Browser.Transport = BelemetryBrowserTransport.Relay;
+            o.Browser.SessionSampleRatio = 0.25;
+        });
+
+        host.Pipeline.Relay(new BelemetryRelayBatch
+        {
+            Logs = [new BelemetryRelayLog { Body = "click", EventName = "browser.user_interaction", Feature = (int)BelemetryFeatures.Interactions }],
+            Spans = [new BelemetryRelaySpan { TraceId = Records.TraceId, SpanId = Records.SpanId, Name = "GET", Kind = 3, Feature = (int)BelemetryFeatures.Dependencies }],
+        });
+        host.Pipeline.Enqueue(Log("log", BelemetryFeatures.Logs));
+        await host.FlushAsync();
+
+        Assert.AreEqual(0.25, host.Memory.Logs.Single(l => l.Body == "click").SamplingRatio, "The page kept its session at the configured ratio.");
+        Assert.AreEqual(0.25, host.Memory.Spans.Single().SamplingRatio);
+        Assert.AreEqual(1, host.Memory.Logs.Single(l => l.Body == "log").SamplingRatio, ".NET logs are not sampled.");
+    }
+
+    private static BelemetryRelayBatch RelayBatch(double? sessionRatio, params string?[] sessionIds)
+    {
+        // As the page sends it (the wire contract): a page view per session id, and a fetch span for the first.
+        static string Attributes(string? id) => id is null ? "{}" : $$"""{ "session.id": "{{id}}" }""";
+        var logs = string.Join(",", sessionIds.Select((id, i) =>
+            $$"""{ "time": 1700000000000, "severityNumber": 9, "body": "view-{{i}}", "eventName": "browser.page_view", "attributes": {{Attributes(id)}}, "scope": "s", "feature": 2 }"""));
+        var ratio = sessionRatio is { } r ? $$""", "sessionRatio": {{r.ToString(System.Globalization.CultureInfo.InvariantCulture)}}""" : "";
+        var json = $$"""
+            { "resource": {}, "logs": [ {{logs}} ],
+              "spans": [ { "traceId": "{{Records.TraceId}}", "spanId": "{{Records.SpanId}}", "name": "GET", "kind": 3, "startTime": 1700000000000, "endTime": 1700000000100,
+                           "attributes": {{Attributes(sessionIds[0])}}, "status": { "code": 0 }, "events": [], "scope": "s", "feature": 16 } ]{{ratio}} }
+            """;
+        return JsonSerializer.Deserialize(json, BelemetryJsonContext.Default.BelemetryRelayBatch)!;
+    }
+
+    // Sessions isSessionSampled keeps at 0.25 (the first 32 bits below 2^30) and drops.
+    private const string KeptSession = "0000000000000000000000000000000a";
+    private const string DroppedSession = "f000000000000000000000000000000a";
+
+    [TestMethod]
+    public async Task RelayedRecords_CarryTheRatioThePageSampledAt_OutsideAServer()
+    {
+        // An Auto app: the server started the page with its ratio, and the WebAssembly pipeline it now relays to has its own.
+        await using var host = TestHost.Create(o => o.Browser.Transport = BelemetryBrowserTransport.Relay);
+        Assert.IsFalse(host.Settings.IsServer);
+
+        host.Pipeline.Relay(RelayBatch(0.25, KeptSession));
+        await host.FlushAsync();
+
+        Assert.AreEqual(0.25, host.Memory.Logs.Single().SamplingRatio, "The page's, not the configured 1.");
+        Assert.AreEqual(0.25, host.Memory.Spans.Single().SamplingRatio);
+    }
+
+    [TestMethod]
+    public async Task OnAServer_ARelayedRecord_NeverCountsForMoreThanTheConfiguredRatioAllows()
+    {
+        await using var host = TestHost.Create(o =>
+        {
+            o.Host = BelemetryHostKind.Server;
+            o.Browser.Transport = BelemetryBrowserTransport.Relay;
+            o.Browser.SessionSampleRatio = 0.25;
+        });
+
+        host.Pipeline.Relay(RelayBatch(0.0001, KeptSession));
+        host.Pipeline.Relay(RelayBatch(0.5, KeptSession));
+        host.Pipeline.Relay(RelayBatch(null, KeptSession));
+        await host.FlushAsync();
+
+        CollectionAssert.AreEqual(new[] { 0.25, 0.5, 0.25 }, host.Memory.Logs.Select(l => l.SamplingRatio).ToArray(),
+                                  "A page is untrusted on a server: a smaller ratio than the configured one is not taken, a larger one is.");
+    }
+
+    [TestMethod]
+    public async Task RelayedRecords_OfASessionTheRatioDoesNotKeep_AreDropped()
+    {
+        await using var host = TestHost.Create(o =>
+        {
+            o.Host = BelemetryHostKind.Server;
+            o.Browser.Transport = BelemetryBrowserTransport.Relay;
+            o.Browser.SessionSampleRatio = 0.25;
+        });
+
+        host.Pipeline.Relay(RelayBatch(null, DroppedSession, KeptSession, null));
+        host.Pipeline.Relay(RelayBatch(null, DroppedSession));
+        await host.FlushAsync();
+
+        CollectionAssert.AreEqual(new[] { "view-1", "view-2" }, host.Memory.Logs.Select(l => l.Body).ToArray(),
+                                  "The page did not sample the first session: its records would count four times. One without a session id is taken.");
+        Assert.IsEmpty(host.Memory.Spans, "Both spans are of the session the ratio drops.");
+        Assert.IsTrue(host.Memory.Logs.All(l => l.SamplingRatio == 0.25));
+    }
+
+    [TestMethod]
+    public async Task Revoking_PurgesRelayedRecordsToo_AndTakesTheUserIdsOffWhatIsLeft()
+    {
+        await using var host = TestHost.Create(o => o.Browser.Transport = BelemetryBrowserTransport.Relay, consentDefault: BelemetryFeatures.None);
+        host.Consent.Decide(BelemetryFeatures.All);
+        host.Consent.SetContext("s-1", "pseudo-1", "user-1");
+
+        host.Pipeline.Relay(new BelemetryRelayBatch { Logs = [new BelemetryRelayLog { Body = "click", Feature = (int)BelemetryFeatures.Interactions }] });
+        host.Pipeline.Enqueue(Log("log", BelemetryFeatures.Logs));
+
+        host.Consent.Decide(BelemetryFeatures.All & ~BelemetryFeatures.Interactions & ~BelemetryFeatures.UserTracking);
+        await host.FlushAsync();
+
+        var log = host.Memory.Logs.Single();
+        Assert.AreEqual("log", log.Body, "A relayed record of a revoked feature is discarded like any other.");
+        Assert.AreEqual("s-1", log.Attributes["session.id"]);
+        Assert.IsFalse(log.Attributes.Contains("enduser.pseudo.id"));
+        Assert.IsFalse(log.Attributes.Contains("user.id"));
+    }
+
+    [TestMethod]
+    public async Task BeforeADecision_TheBrowsersNarrowerGrant_IsAdopted()
+    {
+        await using var host = TestHost.Create(consentDefault: BelemetryFeatures.All);
+        var bridge = new BelemetryJsBridge(host.Settings, host.Pipeline, host.Consent, host.Services.GetRequiredService<BelemetryBrowserBridgeRegistry>());
+
+        bridge.Apply(new BelemetryJsContext { Consent = (int)(BelemetryFeatures.All & ~BelemetryFeatures.Analytics), Decided = false });
+
+        Assert.IsFalse(host.Pipeline.CanRecord(BelemetryFeatures.Events), "Global Privacy Control took the analytics features away in the page.");
+        Assert.IsTrue(host.Pipeline.CanRecord(BelemetryFeatures.Errors));
+        Assert.IsFalse(host.Consent.IsDecided);
+
+        host.Consent.Decide(BelemetryFeatures.Errors);
+        bridge.Apply(new BelemetryJsContext { Consent = (int)BelemetryFeatures.None, Decided = false });
+
+        Assert.IsTrue(host.Pipeline.CanRecord(BelemetryFeatures.Errors), "An undecided page does not undo a decision .NET already holds.");
+    }
+
+    [TestMethod]
     public async Task Server_CollectsNothingByDefault()
     {
         await using var host = TestHost.Create(o => o.Host = BelemetryHostKind.Server);
@@ -358,6 +490,29 @@ public class BelemetryPipelineTests
     }
 
     [TestMethod]
+    public async Task MetricPointAttributes_GoThroughThePrivacyRules()
+    {
+        using var meter = new Meter("Tests.Pipeline." + Guid.NewGuid().ToString("N"));
+        await using var host = TestHost.Create(o =>
+        {
+            o.Metrics.Meters.Add(meter.Name);
+            o.Privacy.BlockedAttributes.Add("tenant.id");
+        });
+        host.StartLogging();
+
+        meter.CreateCounter<int>("logins").Add(1,
+            new KeyValuePair<string, object?>("user.email", "jane@example.com"),
+            new KeyValuePair<string, object?>("api_key", "k-123"),
+            new KeyValuePair<string, object?>("tenant.id", "t-1"));
+        await host.FlushAsync(includeMetrics: true);
+
+        var attributes = host.Memory.Metrics.Single().Points.Single().Attributes;
+        Assert.AreEqual("[email]", attributes["user.email"]);
+        Assert.AreEqual("REDACTED", attributes["api_key"]);
+        Assert.IsFalse(attributes.Contains("tenant.id"));
+    }
+
+    [TestMethod]
     public async Task Enrichment_AddsSessionAndUserOnlyWithUserTracking()
     {
         await using var host = TestHost.Create(consentDefault: BelemetryFeatures.None);
@@ -459,11 +614,199 @@ public class BelemetryPipelineTests
         Assert.AreEqual(9.5, logs[0].Attributes["amount"]);
         Assert.AreEqual("browser.page_view", logs[1].EventName);
         Assert.AreEqual("/home", logs[1].Attributes["url.path"]);
+        Assert.AreEqual("/home", logs[1].Attributes["url.template"]);
         Assert.AreEqual("Home", logs[1].Attributes["page.title"]);
         Assert.AreEqual(BelemetryFeatures.PageViews, logs[1].Feature);
         Assert.AreEqual("exception", logs[2].EventName);
         Assert.AreEqual(BelemetryFeatures.Errors, logs[2].Feature);
         Assert.AreEqual("System.InvalidOperationException", logs[2].Attributes["exception.type"]);
+    }
+
+    [TestMethod]
+    public async Task Api_PageViews_CarryTheirPathAsATemplate_OrTheCallersTemplate()
+    {
+        await using var host = TestHost.Create();
+        using var scope = host.Services.CreateScope();
+        var api = (IBelemetry)ActivatorUtilities.CreateInstance<BelemetryService>(scope.ServiceProvider, new BelemetryJsBridge(
+            host.Settings, host.Pipeline, host.Consent, host.Services.GetRequiredService<BelemetryBrowserBridgeRegistry>(), new Bunit.BunitJSInterop().JSRuntime));
+
+        api.TrackPageView("Order", "https://app.test/orders/42/lines/3f2a8c1e-0b6d-4f3a-9c1e-2b6d4f3a9c1e?x=1");
+        api.TrackPageView("Step", "/checkout/2#top", new Dictionary<string, object?> { ["url.template"] = "/checkout/{step}" });
+        api.TrackPageView("Dialog");
+
+        await host.FlushAsync();
+        var logs = host.Memory.Logs.ToList();
+        Assert.AreEqual("/orders/{n}/lines/{guid}", logs[0].Attributes["url.template"]);
+        Assert.AreEqual("/checkout/2", logs[1].Attributes["url.path"], "A relative URL has a path too.");
+        Assert.AreEqual("/checkout/{step}", logs[1].Attributes["url.template"]);
+        Assert.IsNull(logs[2].Attributes.GetString("url.template"), "No URL and no current page (no NavigationManager), no template.");
+        Assert.AreEqual("Order", logs[0].Body, "A page view is named after the name given, as the script names it.");
+        Assert.AreEqual("Dialog", logs[2].Body);
+    }
+
+    [TestMethod]
+    public async Task Api_PageViews_MatchTheAppsRoutes_BelowTheBasePath_AndDefaultToTheCurrentPage()
+    {
+        await using var host = TestHost.Create(o => o.Browser.PageRoutes.AddRange(["/orders/{id:int}", "/checkout/{step:int}"]));
+        using var scope = host.Services.CreateScope();
+        var api = (IBelemetry)ActivatorUtilities.CreateInstance<BelemetryService>(scope.ServiceProvider, new BelemetryJsBridge(
+            host.Settings, host.Pipeline, host.Consent, host.Services.GetRequiredService<BelemetryBrowserBridgeRegistry>(), new Bunit.BunitJSInterop().JSRuntime),
+            new TestNavigationManager("https://app.test/shop/", "https://app.test/shop/checkout/2?x=1"));
+
+        api.TrackPageView("Order", "https://app.test/shop/orders/42");
+        api.TrackPageView(url: "orders/43");
+        api.TrackPageView("Wizard step 2");
+
+        await host.FlushAsync();
+        var logs = host.Memory.Logs.ToList();
+        Assert.AreEqual("/shop/orders/{id:int}", logs[0].Attributes["url.template"], "The app's route, as the script's page views have it.");
+        Assert.AreEqual("Order", logs[0].Body);
+        Assert.AreEqual("/shop/orders/43", logs[1].Attributes["url.path"], "A relative URL is below the base path.");
+        Assert.AreEqual("/shop/orders/{id:int}", logs[1].Attributes["url.template"]);
+        Assert.AreEqual("/shop/orders/{id:int}", logs[1].Body, "An unnamed page view is named after its template.");
+        Assert.AreEqual("https://app.test/shop/checkout/2?x=1", logs[2].Attributes["url.full"], "No URL: the current page, as the script takes location.href.");
+        Assert.AreEqual("/shop/checkout/{step:int}", logs[2].Attributes["url.template"]);
+        Assert.AreEqual("Wizard step 2", logs[2].Body);
+    }
+
+    private sealed class TestNavigationManager : Microsoft.AspNetCore.Components.NavigationManager
+    {
+        public TestNavigationManager(string baseUri, string uri) => Initialize(baseUri, uri);
+    }
+
+    [TestMethod]
+    public async Task WithoutUserTracking_NoRecordCarriesAUserId_WhoeverPassesOne()
+    {
+        await using var host = TestHost.Create(consentDefault: BelemetryFeatures.All & ~BelemetryFeatures.UserTracking);
+        using var scope = host.Services.CreateScope();
+        var api = (IBelemetry)ActivatorUtilities.CreateInstance<BelemetryService>(scope.ServiceProvider, new BelemetryJsBridge(
+            host.Settings, host.Pipeline, host.Consent, host.Services.GetRequiredService<BelemetryBrowserBridgeRegistry>(), new Bunit.BunitJSInterop().JSRuntime));
+        var logger = host.StartLogging().CreateLogger("MyApp.Checkout");
+
+        api.TrackEvent("checkout", new Dictionary<string, object?> { ["user.id"] = "jane@example.com", ["enduser.pseudo.id"] = "p", ["amount"] = 9.5 });
+        using (logger.BeginScope(new Dictionary<string, object?> { ["user.id"] = "jane@example.com", ["TenantId"] = "t1" }))
+        {
+            logger.LogInformation("Paid");
+        }
+
+        await host.FlushAsync();
+        var logs = host.Memory.Logs.ToList();
+        Assert.AreEqual(9.5, logs.Single(l => l.EventName == "checkout").Attributes["amount"]);
+        Assert.AreEqual("t1", logs.Single(l => l.Body == "Paid").Attributes["TenantId"]);
+        Assert.IsTrue(logs.All(l => l.Attributes.Contains("user.id") is false && l.Attributes.Contains("enduser.pseudo.id") is false), "Consent governs the user ids.");
+    }
+
+    [TestMethod]
+    public async Task WithoutUserTracking_ALogMessage_DoesNotRenderAUserId()
+    {
+        await using var host = TestHost.Create(consentDefault: BelemetryFeatures.All & ~BelemetryFeatures.UserTracking);
+        var logger = host.StartLogging().CreateLogger("MyApp.Checkout");
+
+        logger.LogInformation("Paid by {user.id}", "u-42");
+        host.Consent.Decide(BelemetryFeatures.All);
+        logger.LogInformation("Paid by {user.id}", "u-42");
+        // The decision wakes the export loop, which may still be sending the first record.
+        await host.FlushUntilAsync(() => host.Memory.Logs.Count == 2);
+
+        var hidden = host.Memory.Logs.Single(l => l.Body == "Paid by {user.id}");
+        Assert.IsFalse(hidden.Attributes.Contains("user.id"), "The rendered message would carry the id the record may not.");
+        Assert.AreEqual("u-42", host.Memory.Logs.Single(l => l.Body == "Paid by u-42").Attributes["user.id"]);
+    }
+
+    [TestMethod]
+    public async Task WithoutUserTracking_NoSpanEventOrLinkCarriesAUserId()
+    {
+        await using var host = TestHost.Create(consentDefault: BelemetryFeatures.All);
+
+        static BelemetrySpan SpanWithIds(string name)
+        {
+            var span = Records.Span(name: name);
+            var e = new BelemetrySpanEvent { Name = "checkout" };
+            e.Attributes.Set("user.id", "u-42").Set("step", "pay");
+            span.Events.Add(e);
+            var link = new BelemetrySpanLink { TraceId = Records.LinkTraceId, SpanId = Records.LinkSpanId };
+            link.Attributes.Set("enduser.pseudo.id", "p-1");
+            span.Links.Add(link);
+            return span;
+        }
+
+        host.Pipeline.Enqueue(SpanWithIds("queued"));
+        host.Consent.Decide(BelemetryFeatures.All & ~BelemetryFeatures.UserTracking);
+        host.Pipeline.Enqueue(SpanWithIds("after"));
+        await host.FlushAsync();
+
+        var spans = host.Memory.Spans.ToList();
+        Assert.HasCount(2, spans);
+        foreach (var span in spans)
+        {
+            Assert.IsFalse(span.Events.Single().Attributes.Contains("user.id"), span.Name);
+            Assert.AreEqual("pay", span.Events.Single().Attributes["step"]);
+            Assert.IsFalse(span.Links.Single().Attributes.Contains("enduser.pseudo.id"), span.Name);
+        }
+    }
+
+    [TestMethod]
+    public async Task RevokingUserTracking_TakesTheIdOutOfAQueuedLogMessage()
+    {
+        await using var host = TestHost.Create();
+        var logger = host.StartLogging().CreateLogger("MyApp.Checkout");
+
+        logger.LogInformation("Paid by {user.id}", "u-42");
+        host.Consent.Decide(BelemetryFeatures.All & ~BelemetryFeatures.UserTracking);
+        // The decision wakes the export loop, which may be the one to export it.
+        await host.FlushUntilAsync(() => host.Memory.Logs.Count == 1);
+
+        var log = host.Memory.Logs.Single();
+        Assert.AreEqual("Paid by {user.id}", log.Body, "Rendered while the id was granted, it falls back to its template as the id leaves.");
+        Assert.IsFalse(log.Attributes.Contains("user.id"));
+    }
+
+    [TestMethod]
+    public async Task WithoutUserTracking_AMetricPointCarriesNoUserId()
+    {
+        using var meter = new Meter("Tests.Pipeline." + Guid.NewGuid().ToString("N"));
+        await using var host = TestHost.Create(o => o.Metrics.Meters.Add(meter.Name), consentDefault: BelemetryFeatures.All & ~BelemetryFeatures.UserTracking);
+        host.StartLogging();
+
+        meter.CreateCounter<int>("logins").Add(1,
+            new KeyValuePair<string, object?>("user.id", "u-42"),
+            new KeyValuePair<string, object?>("enduser.pseudo.id", "p-1"),
+            new KeyValuePair<string, object?>("tenant.id", "t-1"));
+        await host.FlushAsync(includeMetrics: true);
+
+        var attributes = host.Memory.Metrics.Single().Points.Single().Attributes;
+        Assert.IsFalse(attributes.Contains("user.id"));
+        Assert.IsFalse(attributes.Contains("enduser.pseudo.id"));
+        Assert.AreEqual("t-1", attributes["tenant.id"]);
+    }
+
+    [TestMethod]
+    public async Task ARevokeDuringAnExport_WithdrawsTheBatchFromEveryExporterStillToGetIt()
+    {
+        var handler = new FakeHttpMessageHandler();
+        await using var host = TestHost.Create(o =>
+        {
+            o.Metrics.Meters.Add(BelemetrySelfTelemetry.MeterName);
+            o.AddOtlpExporter("http://collector.test:4318", e => e.Signals = BelemetrySignals.Logs);
+        }, configureServices: s => s.AddSingleton(new BelemetryHttpMessageHandlerProvider(handler)));
+        handler.Enqueue(System.Net.HttpStatusCode.ServiceUnavailable, r =>
+        {
+            r.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+            host.Consent.Decide(BelemetryFeatures.All & ~BelemetryFeatures.Logs);
+        });
+        host.StartLogging();
+
+        host.Pipeline.Enqueue(Log("paid", BelemetryFeatures.Logs));
+        await host.FlushAsync();
+        await host.FlushAsync(includeMetrics: true);
+
+        Assert.HasCount(1, handler.Requests, "Not retried.");
+        Assert.IsEmpty(host.Memory.Logs, "Nor handed to the exporters after it.");
+        var exported = host.Memory.Metrics.Last(m => m.Name == "belemetry.records.exported").Points;
+        long Withdrawn(string exporter) => exported.Single(p => p.Attributes.GetString("belemetry.exporter") == exporter && p.Attributes.GetString("belemetry.outcome") == "withdrawn").LongValue;
+        Assert.AreEqual(1, Withdrawn("otlp"));
+        Assert.AreEqual(1, Withdrawn("in-memory"));
+        Assert.IsFalse(exported.Any(p => p.Attributes.GetString("belemetry.outcome") == "failed"), "Withdrawn is not a delivery failure.");
     }
 
     [TestMethod]

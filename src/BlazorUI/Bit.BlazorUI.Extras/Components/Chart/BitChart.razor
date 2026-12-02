@@ -8,7 +8,7 @@
      class="@ClassBuilder.Value"
      style="@StyleBuilder.Value"
      dir="@Dir?.ToString().ToLowerInvariant()"
-     aria-busy="@(IsLoading ? "true" : GetSplattedAttribute("aria-busy"))">
+     aria-busy="@(Loading ? "true" : GetSplattedAttribute("aria-busy"))">
     @if (_scene.Title is { } title && TitleSide(title) == BitPlacement.Top)
     {
         @RenderTitle(title, "bit-cht-ttl", false)
@@ -44,7 +44,7 @@
             @* data-bit-esc claims the Escape OnKeyDown lets go of the keyboard position or a tooltip with (see
                Utils.claimEscape), only while there is one to let go of. *@
             <svg class="bit-cht-svg" viewBox="@ViewBox" preserveAspectRatio="xMidYMid meet" role="@SvgRole"
-                 aria-roledescription="@ActiveTexts.RoleDescription"
+                 aria-roledescription="@ActiveStrings.RoleDescription"
                  aria-label="@ChartAriaLabel" aria-describedby="@DescribedBy"
                  style="@AnimStyle" tabindex="@SvgTabIndex"
                  data-bit-esc="@EscapeClaim"
@@ -154,7 +154,7 @@
                 </g>
             </svg>
 
-            @if (IsLoading)
+            @if (Loading)
             {
                 @* The label is announced by the chart's live region, which is there before the veil is; aria-busy on the
                    root says the chart behind it is not finished. *@
@@ -173,16 +173,16 @@
                     }
                 </div>
             }
-            else if (ShowNoData)
+            else if (ShowEmpty)
             {
-                <div class="bit-cht-nodata @Classes?.NoData" style="@Styles?.NoData">
-                    @if (NoDataTemplate is not null)
+                <div class="bit-cht-emp @Classes?.Empty" style="@Styles?.Empty">
+                    @if (EmptyTemplate is not null)
                     {
-                        @NoDataTemplate
+                        @EmptyTemplate
                     }
                     else
                     {
-                        @NoDataText
+                        @(EmptyText ?? BitStrings.Current.NoItemsFound)
                     }
                 </div>
             }
@@ -300,7 +300,7 @@
     @* Rendered from the start rather than with the message: a live region that appears together with its text is
        one many screen readers never announce. It says the loading label while loading and the keyboard position
        otherwise. *@
-    <div class="bit-cht-sr" aria-live="polite" role="status">@(IsLoading ? LoadingLabel : _liveMessage)</div>
+    <div class="bit-cht-sr" aria-live="polite" role="status">@(Loading ? LoadingLabel : _liveMessage)</div>
 </div>
 
 @code {
@@ -363,7 +363,7 @@
         bool vertical = legend.Placement is not (BitPlacement.Top or BitPlacement.Bottom);
         bool interactive = IsLegendInteractive(legend);
         <div class="bit-cht-lgd @(vertical ? $"bit-cht-lgd-v {SideClass(legend.Placement)}" : "bit-cht-lgd-h") @Classes?.Legend"
-             role="group" aria-label="@(legend.Title ?? ActiveTexts.LegendAriaLabel)"
+             role="group" aria-label="@(legend.Title ?? ActiveStrings.LegendAriaLabel)"
              style="justify-content:@AlignToFlex(legend.Align);gap:4px @(BitChartSvg.N(legend.Labels.Padding))px@(legend.MaxHeight is { } mh ? $";max-height:{BitChartSvg.N(mh)}px;overflow-y:auto" : "");@Styles?.Legend">
             @if (!string.IsNullOrEmpty(legend.Title))
             {
@@ -432,12 +432,12 @@
                 bool radius = HasRadiusData;
                 <thead>
                     <tr>
-                        <th scope="col">@ActiveTexts.Series</th>
-                        <th scope="col">@PointHeader(x: true, ActiveTexts.X)</th>
-                        <th scope="col">@PointHeader(x: false, ActiveTexts.Y)</th>
+                        <th scope="col">@ActiveStrings.Series</th>
+                        <th scope="col">@PointHeader(x: true, ActiveStrings.X)</th>
+                        <th scope="col">@PointHeader(x: false, ActiveStrings.Y)</th>
                         @if (radius)
                         {
-                            <th scope="col">@ActiveTexts.Radius</th>
+                            <th scope="col">@ActiveStrings.Radius</th>
                         }
                     </tr>
                 </thead>
@@ -472,7 +472,7 @@
                 var columns = Math.Min(TableColumnCount, TableColumnLimit);
                 <thead>
                     <tr>
-                        <th scope="col">@ActiveTexts.Series</th>
+                        <th scope="col">@ActiveStrings.Series</th>
                         @for (int ci = 0; ci < columns; ci++)
                         {
                             <th scope="col">@(ci < data.Labels.Count ? data.Labels[ci] : "")</th>

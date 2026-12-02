@@ -1519,11 +1519,11 @@ public class BitDatePickerTests : BunitTestContext
     [TestMethod,
         DataRow(true),
         DataRow(false)]
-    public void BitDatePickerShouldRespectIsMonthPickerVisible(bool isMonthPickerVisible)
+    public void BitDatePickerShouldRespectShowMonthPicker(bool isMonthPickerVisible)
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
-            parameters.Add(p => p.IsMonthPickerVisible, isMonthPickerVisible);
+            parameters.Add(p => p.ShowMonthPicker, isMonthPickerVisible);
         });
 
         Assert.HasCount(isMonthPickerVisible ? 1 : 0, component.FindAll(".bit-dtp-mwp"));
@@ -1536,7 +1536,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.ShowMonthPickerAsOverlay, true);
         });
 
@@ -1549,7 +1549,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
         });
 
         Assert.HasCount(1, component.FindAll(".bit-dtp-gtb"));
@@ -1563,7 +1563,7 @@ public class BitDatePickerTests : BunitTestContext
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
             parameters.Add(p => p.Standalone, true);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.ShowTimePicker, true);
             parameters.Add(p => p.ShowTimePickerAsOverlay, true);
             parameters.Add(p => p.Classes, new BitDatePickerClassStyles { ShowTimePickerButton = "show-time-picker" });
@@ -1583,7 +1583,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.ShowTimePicker, true);
         });
 
@@ -1593,12 +1593,12 @@ public class BitDatePickerTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitDatePickerMonthPickerModeShouldIgnoreIsMonthPickerVisible()
+    public void BitDatePickerMonthPickerModeShouldIgnoreShowMonthPicker()
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
             parameters.Add(p => p.Mode, BitDatePickerMode.MonthPicker);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
         });
 
         Assert.HasCount(1, component.FindAll(".bit-dtp-mwp"));
@@ -3276,6 +3276,27 @@ public class BitDatePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitDatePickerShouldStepOnceForAClickReleasedWhileItsStepIsRendering()
+    {
+        DateTimeOffset? value = GetLocalDate(2026, 1, 15, 10, 0);
+        using var slowRender = new SpinButtonSlowRender();
+
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.ShowTimePicker, true);
+            // Far shorter than the render of the step, which is what a click on a slow page is up against.
+            parameters.Add(p => p.ContinuousSpinDelay, 50);
+            parameters.Add(p => p.LabelTemplate, slowRender.Content);
+            parameters.Bind(p => p.Value, value, v => value = v);
+        });
+
+        await slowRender.ClickAsync(component.Instance, component.FindAll(".bit-dtp-tbt")[0], 50);
+
+        Assert.AreEqual(11, value!.Value.Hour);
+    }
+
+    [TestMethod]
     public void BitDatePickerMinuteStepShouldLayAGridOverTheHour()
     {
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -3589,7 +3610,7 @@ public class BitDatePickerTests : BunitTestContext
             {
                 FixedWeeks = true,
                 Standalone = true,
-                IsMonthPickerVisible = false,
+                ShowMonthPicker = false,
                 Culture = CultureInfo.GetCultureInfo("en-US")
             }
         };
@@ -3607,13 +3628,13 @@ public class BitDatePickerTests : BunitTestContext
 
         component.FindAll(".bit-dtp-nbt")[1].Click();
 
-        Assert.AreEqual("February 2026", component.Find(".bit-dtp-grd").GetAttribute("aria-label"));
+        Assert.AreEqual("February 2026", GridName(component.Find(".bit-dtp-grd")));
 
         // The ancestor holding the BitParams rerenders and cascades exactly what it cascaded before, which
         // must leave the calendar on the month it was navigated to.
         component.Render();
 
-        Assert.AreEqual("February 2026", component.Find(".bit-dtp-grd").GetAttribute("aria-label"));
+        Assert.AreEqual("February 2026", GridName(component.Find(".bit-dtp-grd")));
     }
 
     [TestMethod]
@@ -3677,6 +3698,7 @@ public class BitDatePickerTests : BunitTestContext
             DateFormat = "yyyy/MM/dd",
             DisableFuture = true,
             DropDirection = BitDropDirection.All,
+            ErrorMessageAriaLabel = "Cascaded error",
             FirstDayOfWeek = DayOfWeek.Monday,
             FixedWeeks = true,
             GoToTodayTitle = "Cascaded today",
@@ -3697,7 +3719,7 @@ public class BitDatePickerTests : BunitTestContext
             ShowSeconds = true,
             TimePickerSecondTitle = "Cascaded second",
             InvalidErrorMessage = "Cascaded invalid",
-            IsMonthPickerVisible = false,
+            ShowMonthPicker = false,
             Label = "Cascaded label text",
             MaxDate = maxDate,
             MinDate = minDate,
@@ -3713,6 +3735,7 @@ public class BitDatePickerTests : BunitTestContext
             ShowNowButton = false,
             ShowOutsideDays = false,
             ShowTimePicker = true,
+            ShowValidationMessage = true,
             ShowWeekNumbers = true,
             Size = BitSize.Small,
             StartingValue = startingValue,
@@ -3753,6 +3776,7 @@ public class BitDatePickerTests : BunitTestContext
         Assert.AreEqual("yyyy/MM/dd", instance.DateFormat);
         Assert.IsTrue(instance.DisableFuture);
         Assert.AreEqual(BitDropDirection.All, instance.DropDirection);
+        Assert.AreEqual("Cascaded error", instance.ErrorMessageAriaLabel);
         Assert.AreEqual(DayOfWeek.Monday, instance.FirstDayOfWeek);
         Assert.IsTrue(instance.FixedWeeks);
         Assert.AreEqual("Cascaded today", instance.GoToTodayTitle);
@@ -3773,7 +3797,7 @@ public class BitDatePickerTests : BunitTestContext
         Assert.IsTrue(instance.ShowSeconds);
         Assert.AreEqual("Cascaded second", instance.TimePickerSecondTitle);
         Assert.AreEqual("Cascaded invalid", instance.InvalidErrorMessage);
-        Assert.IsFalse(instance.IsMonthPickerVisible);
+        Assert.IsFalse(instance.ShowMonthPicker);
         Assert.AreEqual("Cascaded label text", instance.Label);
         Assert.AreEqual(maxDate, instance.MaxDate);
         Assert.AreEqual(minDate, instance.MinDate);
@@ -3789,6 +3813,7 @@ public class BitDatePickerTests : BunitTestContext
         Assert.IsFalse(instance.ShowNowButton);
         Assert.IsFalse(instance.ShowOutsideDays);
         Assert.IsTrue(instance.ShowTimePicker);
+        Assert.IsTrue(instance.ShowValidationMessage);
         Assert.IsTrue(instance.ShowWeekNumbers);
         Assert.AreEqual(BitSize.Small, instance.Size);
         Assert.AreEqual(startingValue, instance.StartingValue);
@@ -3878,7 +3903,7 @@ public class BitDatePickerTests : BunitTestContext
         {
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, monthCount);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
         });
 
@@ -3894,7 +3919,7 @@ public class BitDatePickerTests : BunitTestContext
         {
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, 3);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.Value, GetLocalDate(2026, 11, 15));
         });
@@ -3902,9 +3927,9 @@ public class BitDatePickerTests : BunitTestContext
         var grids = component.FindAll(".bit-dtp-grd");
 
         Assert.HasCount(3, grids);
-        Assert.AreEqual("November 2026", grids[0].GetAttribute("aria-label"));
-        Assert.AreEqual("December 2026", grids[1].GetAttribute("aria-label"));
-        Assert.AreEqual("January 2027", grids[2].GetAttribute("aria-label"));
+        Assert.AreEqual("November 2026", GridName(grids[0]));
+        Assert.AreEqual("December 2026", GridName(grids[1]));
+        Assert.AreEqual("January 2027", GridName(grids[2]));
     }
 
     [TestMethod]
@@ -3917,7 +3942,7 @@ public class BitDatePickerTests : BunitTestContext
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, 2);
             parameters.Add(p => p.ShowOutsideDays, true);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
         });
@@ -3938,7 +3963,7 @@ public class BitDatePickerTests : BunitTestContext
         {
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, 3);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
         });
@@ -3955,7 +3980,7 @@ public class BitDatePickerTests : BunitTestContext
         {
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, 3);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
         });
@@ -3977,14 +4002,14 @@ public class BitDatePickerTests : BunitTestContext
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, 3);
             parameters.Add(p => p.PagedNavigation, paged);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
         });
 
         component.FindAll(".bit-dtp-nbt")[1].Click();
 
-        Assert.AreEqual(expectedFirstMonth, component.FindAll(".bit-dtp-grd")[0].GetAttribute("aria-label"));
+        Assert.AreEqual(expectedFirstMonth, GridName(component.FindAll(".bit-dtp-grd")[0]));
     }
 
     [TestMethod]
@@ -3997,7 +4022,7 @@ public class BitDatePickerTests : BunitTestContext
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, 2);
             parameters.Add(p => p.PagedNavigation, true);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.MaxDate, GetLocalDate(2026, 3, 15));
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
@@ -4007,8 +4032,8 @@ public class BitDatePickerTests : BunitTestContext
 
         // A whole strip of two would land on March + April, so the move stops one month short: March is the
         // last month the bound allows, and it has to stay on screen rather than be stepped over.
-        Assert.AreEqual("February 2026", component.FindAll(".bit-dtp-grd")[0].GetAttribute("aria-label"));
-        Assert.AreEqual("March 2026", component.FindAll(".bit-dtp-grd")[1].GetAttribute("aria-label"));
+        Assert.AreEqual("February 2026", GridName(component.FindAll(".bit-dtp-grd")[0]));
+        Assert.AreEqual("March 2026", GridName(component.FindAll(".bit-dtp-grd")[1]));
 
         // And with the month of the bound on screen the strip cannot move any further forward.
         Assert.IsTrue(component.FindAll(".bit-dtp-nbt")[1].HasAttribute("disabled"));
@@ -4026,7 +4051,7 @@ public class BitDatePickerTests : BunitTestContext
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, 2);
             parameters.Add(p => p.AllowDeselect, true);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -4035,7 +4060,7 @@ public class BitDatePickerTests : BunitTestContext
         // The strip opens on the month of the value, so it is walked back onto January first.
         component.FindAll(".bit-dtp-nbt")[0].Click();
 
-        Assert.AreEqual("January 2026", component.FindAll(".bit-dtp-grd")[0].GetAttribute("aria-label"));
+        Assert.AreEqual("January 2026", GridName(component.FindAll(".bit-dtp-grd")[0]));
 
         component.Find(".bit-dtp-dbs").Click();
 
@@ -4043,7 +4068,7 @@ public class BitDatePickerTests : BunitTestContext
 
         // The deselected day is in the second pane, which the strip already shows - so the strip stays where
         // it is rather than sliding its start onto February.
-        Assert.AreEqual("January 2026", component.FindAll(".bit-dtp-grd")[0].GetAttribute("aria-label"));
+        Assert.AreEqual("January 2026", GridName(component.FindAll(".bit-dtp-grd")[0]));
     }
 
     [TestMethod]
@@ -4057,7 +4082,7 @@ public class BitDatePickerTests : BunitTestContext
         {
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, 2);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -4066,7 +4091,7 @@ public class BitDatePickerTests : BunitTestContext
         februaryGrid.QuerySelectorAll(".bit-dtp-dbt").First(b => b.TextContent.Trim() == "10").Click();
 
         Assert.AreEqual(new DateTime(2026, 2, 10), value!.Value.DateTime.Date);
-        Assert.AreEqual("January 2026", component.FindAll(".bit-dtp-grd")[0].GetAttribute("aria-label"));
+        Assert.AreEqual("January 2026", GridName(component.FindAll(".bit-dtp-grd")[0]));
     }
 
     [TestMethod]
@@ -4078,7 +4103,7 @@ public class BitDatePickerTests : BunitTestContext
         {
             parameters.Add(p => p.Standalone, true);
             parameters.Add(p => p.MonthCount, 2);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 31));
         });
@@ -4088,7 +4113,7 @@ public class BitDatePickerTests : BunitTestContext
         // The first of February lives in the second pane, and the strip does not scroll to reach it.
         var focused = component.Find(".bit-dtp-dbt[tabindex='0']");
         Assert.AreEqual("1", focused.TextContent.Trim());
-        Assert.AreEqual("January 2026", component.FindAll(".bit-dtp-grd")[0].GetAttribute("aria-label"));
+        Assert.AreEqual("January 2026", GridName(component.FindAll(".bit-dtp-grd")[0]));
     }
 
     [TestMethod]
@@ -4754,6 +4779,70 @@ public class BitDatePickerTests : BunitTestContext
         Assert.AreEqual("Taken", component.Find(".bit-dtp-erm .custom-error").TextContent);
         Assert.IsTrue(component.Find(".bit-dtp").ClassList.Contains("bit-inv"));
         Assert.AreEqual("true", component.Find(".bit-dtp-inp").GetAttribute("aria-invalid"));
+
+        // A template is free to render anything at all, so the region says the value was rejected rather than
+        // staying silent and leaving the field sounding accepted.
+        Assert.AreEqual("Invalid input", component.Find(".bit-dtp > [role=status]").TextContent.Trim());
+        Assert.AreEqual(component.Find(".bit-dtp-erm").Id, component.Find(".bit-dtp-inp").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod]
+    public void BitDatePickerErrorMessageAriaLabelShouldSpeakForTheTemplate()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.ErrorMessageAriaLabel, "این روز تعطیل است");
+            parameters.Add(p => p.ErrorMessage, "the plain text");
+            parameters.Add(p => p.ErrorMessageTemplate, "<i class=\"warning-icon\"></i>");
+        });
+
+        var label = component.Find($"#{component.Find(".bit-dtp-inp").GetAttribute("aria-describedby")}");
+
+        Assert.AreEqual("این روز تعطیل است", component.Find(".bit-dtp > [role=status]").TextContent.Trim());
+        Assert.AreEqual("این روز تعطیل است", label.TextContent);
+        Assert.IsTrue(label.ClassList.Contains("bit-dtp-sdt"));
+
+        // Once the template goes, the plain text is on screen, and it is its own accessible text.
+        component.Render(parameters => parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment?)null));
+
+        Assert.AreEqual("the plain text", component.Find(".bit-dtp > [role=status]").TextContent.Trim());
+        Assert.AreEqual(component.Find(".bit-dtp-erm").Id, component.Find(".bit-dtp-inp").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod, DataRow(""), DataRow("  ")]
+    public void BitDatePickerBlankErrorMessageAriaLabelShouldFallBackToTheDefault(string label)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.ErrorMessageAriaLabel, label);
+            parameters.Add(p => p.ErrorMessageTemplate, "<i class=\"warning-icon\"></i>");
+        });
+
+        Assert.AreEqual("Invalid input", component.Find(".bit-dtp > [role=status]").TextContent.Trim());
+        Assert.AreEqual(component.Find(".bit-dtp-erm").Id, component.Find(".bit-dtp-inp").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod]
+    public void BitDatePickerInvalidShouldOnlyBeAnnouncedWithAnErrorMessageAriaLabel()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.Invalid, true);
+        });
+
+        Assert.AreEqual(string.Empty, component.Find(".bit-dtp > [role=status]").TextContent.Trim());
+        Assert.IsFalse(component.Find(".bit-dtp-inp").HasAttribute("aria-describedby"));
+
+        component.Render(parameters => parameters.Add(p => p.ErrorMessageAriaLabel, "تاریخ نامعتبر"));
+
+        Assert.AreEqual("تاریخ نامعتبر", component.Find(".bit-dtp > [role=status]").TextContent.Trim());
+        Assert.AreEqual("تاریخ نامعتبر", component.Find($"#{component.Find(".bit-dtp-inp").GetAttribute("aria-describedby")}").TextContent);
     }
 
     [TestMethod]
@@ -5376,6 +5465,27 @@ public class BitDatePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDatePickerShouldNotTurnTheStandaloneCalloutIntoAPanel()
+    {
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.Responsive, true);
+            parameters.Add(p => p.Standalone, true);
+        });
+
+        // The responsive class hides a closed panel, and a standalone calendar is never opened to be shown.
+        Assert.IsFalse(component.Find(".bit-dtp-cal").ClassList.Contains("bit-dtp-res"));
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Responsive, true);
+            parameters.Add(p => p.Standalone, false);
+        });
+
+        Assert.IsTrue(component.Find(".bit-dtp-cal").ClassList.Contains("bit-dtp-res"));
+    }
+
+    [TestMethod]
     public void BitDatePickerShouldHandItsCalloutTheDropDirectionAndTheResponsiveMode()
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
@@ -5825,5 +5935,39 @@ public class BitDatePickerTests : BunitTestContext
 
         Assert.IsTrue(picker.ReadOnly);
         Assert.IsTrue(picker.Required);
+    }
+
+    // A title that is only text names the days grid of its month, and the grid says the picker is disabled: the
+    // dimmed title is then read as a part of the unavailable control rather than as text failing its contrast.
+    [TestMethod]
+    public void BitDatePickerDaysGridShouldBeNamedByTheTitleOfItsMonth()
+    {
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.Disabled, true);
+        });
+
+        var title = component.Find(".bit-dtp-pkt");
+        var grid = component.Find(".bit-dtp-grd");
+        Assert.IsFalse(string.IsNullOrEmpty(title.GetAttribute("id")));
+        Assert.AreEqual(title.GetAttribute("id"), grid.GetAttribute("aria-labelledby"));
+        Assert.IsNull(grid.GetAttribute("aria-label"));
+        Assert.AreEqual("true", grid.GetAttribute("aria-disabled"));
+
+        component.Render(parameters => parameters.Add(p => p.Disabled, false));
+
+        Assert.IsNull(component.Find(".bit-dtp-grd").GetAttribute("aria-disabled"));
+    }
+
+    // The name of a days grid: its month title where that title is only text (aria-labelledby), else its aria-label.
+    private static string? GridName(AngleSharp.Dom.IElement grid)
+    {
+        var labelledBy = grid.GetAttribute("aria-labelledby");
+        if (string.IsNullOrEmpty(labelledBy)) return grid.GetAttribute("aria-label");
+
+        AngleSharp.Dom.INode root = grid;
+        while (root.Parent is not null) root = root.Parent;
+        return ((AngleSharp.Dom.IParentNode)root).QuerySelector($"[id='{labelledBy}']")?.TextContent.Trim();
     }
 }

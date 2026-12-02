@@ -1,54 +1,58 @@
 ﻿namespace BitBlazorUI {
     export class DataGrid {
-        // Infinite scrolling is the one feature that genuinely needs to read scroll
-        // position (which Blazor's scroll EventArgs do not expose), so this watches
-        // the viewport and notifies .NET when the user nears the end.
-        public static initInfiniteScroll(viewport: HTMLElement, dotNetRef: DotNetObject, threshold: number) {
+        // Infinite scrolling asks .NET for the next batch whenever the end of the rows comes within threshold px of the
+        // bottom of the viewport. An IntersectionObserver watches a sentinel rendered after the body for that, rather
+        // than the viewport's scroll position being read on scroll: it sees every way the end can come into reach - a
+        // scroll, a viewport that grows, rows that shrink (a column widened, a detail row collapsed) - and it never takes
+        // a sentinel hidden by an ancestor (display:none, a list swapped out for a map) for one in reach, where a hidden
+        // viewport measures 0 all round and so reads as at the end after every batch until the whole data set is loaded.
+        // Once the data has ended the sentinel says so (data-bit-dtg-end), and nothing more is asked for.
+        public static initInfiniteScroll(viewport: HTMLElement, sentinel: HTMLElement, dotNetRef: DotNetObject, threshold: number) {
             const distance = threshold ?? 200;
-            let ticking = false;
             let disposed = false;
             // Guards against firing OnInfiniteScrollNearEndAsync again while a prior invocation is still
             // in flight, which would otherwise overlap loads and duplicate interop on rapid scrolling.
             let pending = false;
 
+            const load = () => {
+                if (disposed || pending || sentinel.hasAttribute('data-bit-dtg-end')) return;
+                pending = true;
+                // The circuit may disconnect (navigation, refresh) between the disposed check and
+                // this async call, so swallow the resulting rejection to avoid unhandled console errors.
+                // Only re-check once the load settles if the .NET callback reports more data was
+                // appended and remains; otherwise stop, so end-of-data (a no-op load) doesn't spin
+                // a load()->invoke->check() loop forever.
+                Utils.invokeDotNet<boolean>(dotNetRef, 'OnInfiniteScrollNearEndAsync')
+                    .then(
+                        (more) => { pending = false; if (more) check(); },
+                        () => { pending = false; }
+                    );
+            };
+
+            const observer = new IntersectionObserver(entries => {
+                // Only the latest state counts: a batch may carry both the leave and the re-enter of the sentinel.
+                if (entries[entries.length - 1].isIntersecting) load();
+            }, { root: viewport, rootMargin: `0px 0px ${distance}px 0px` });
+
+            // An observer reports only a change, so a sentinel still in reach after a batch landed (one too short to
+            // fill the viewport) would go unreported. Observing it afresh delivers where it is now, measured once the
+            // appended rows are laid out: the next batch loads only while it is still in reach - not once a batch has
+            // pushed it out, nor while the grid is hidden. Entries still queued from before are stale and dropped.
             const check = () => {
-                ticking = false;
-                if (disposed || !viewport || pending) return;
-                const remaining = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-                if (remaining <= distance) {
-                    pending = true;
-                    // The circuit may disconnect (navigation, refresh) between the disposed check and
-                    // this async call, so swallow the resulting rejection to avoid unhandled console errors.
-                    // Only re-check once the load settles if the .NET callback reports more data was
-                    // appended and remains; otherwise stop, so end-of-data (a no-op load) doesn't spin
-                    // this check()->invoke->check() loop forever.
-                    // Defer the follow-up near-end check with requestAnimationFrame so it runs only
-                    // after Blazor has rendered the freshly appended rows; reading scrollHeight in the
-                    // synchronous continuation would otherwise observe stale layout. The disposed guard
-                    // is preserved so a circuit teardown between callback and frame stops the loop.
-                    dotNetRef.invokeMethodAsync<boolean>('OnInfiniteScrollNearEndAsync')
-                        .then(
-                            (more) => { pending = false; if (!disposed && more) requestAnimationFrame(check); },
-                            () => { pending = false; }
-                        );
-                }
+                if (disposed) return;
+                observer.takeRecords();
+                observer.unobserve(sentinel);
+                observer.observe(sentinel);
             };
 
-            const onScroll = () => {
-                if (!ticking) {
-                    ticking = true;
-                    requestAnimationFrame(check);
-                }
-            };
-
-            viewport.addEventListener('scroll', onScroll, { passive: true });
-            // Initial check so a first batch that doesn't fill the viewport keeps loading.
-            setTimeout(check, 0);
+            // Observing delivers where the sentinel is from the start, so a first batch that doesn't fill the viewport
+            // keeps loading.
+            observer.observe(sentinel);
 
             return {
                 check: () => check(),
                 scrollToTop: () => { if (viewport) viewport.scrollTop = 0; },
-                dispose: () => { disposed = true; viewport.removeEventListener('scroll', onScroll); }
+                dispose: () => { disposed = true; observer.disconnect(); }
             };
         }
 
@@ -68,10 +72,14 @@
                 if (disposed) return;
                 const left = viewport.scrollLeft;
                 const width = viewport.clientWidth;
+                // A viewport hidden by an ancestor (display:none) measures 0 wide, which would turn column
+                // virtualization off and render every column into a grid nobody can see. It keeps the window
+                // it last had instead, and the resize observer re-reports once it is shown again.
+                if (width === 0) return;
                 if (Math.abs(left - lastLeft) < threshold && width === lastWidth) return;
                 lastLeft = left;
                 lastWidth = width;
-                dotNetRef.invokeMethodAsync('OnHorizontalScrollAsync', left, width).catch(() => { });
+                Utils.notifyDotNet(dotNetRef, 'OnHorizontalScrollAsync', left, width);
             };
             const onScroll = () => {
                 if (!ticking) {
@@ -164,11 +172,11 @@
                 activePointerId = null;
                 clearOver();
                 if (to != null && to !== from) {
-                    // Swallow rejections: the circuit may be tearing down mid-drop.
+                    // The circuit may be tearing down mid-drop, which Utils.notifyDotNet lets go of.
                     if (kind === 'row') {
-                        dotNetRef.invokeMethodAsync('OnPointerRowDropAsync', parseInt(from, 10), parseInt(to, 10)).catch(() => { });
+                        Utils.notifyDotNet(dotNetRef, 'OnPointerRowDropAsync', parseInt(from, 10), parseInt(to, 10));
                     } else {
-                        dotNetRef.invokeMethodAsync('OnPointerColumnDropAsync', from, to).catch(() => { });
+                        Utils.notifyDotNet(dotNetRef, 'OnPointerColumnDropAsync', from, to);
                     }
                 }
             };
@@ -304,6 +312,33 @@
             row?.querySelector<HTMLElement>('.bit-dtg-cell-command button:not([disabled])')?.focus();
         }
 
+        // Scrolls a row into view (RevealItemAsync), below the sticky header and above the footer - the scroll padding
+        // the stylesheet derives from them. A virtualized row outside the rendered window has no element yet, so the
+        // viewport is scrolled to its place instead (position rows of rowHeight down the body; -1 when not virtualized),
+        // and Virtualize renders it there.
+        public static revealRow(root: HTMLElement, ariaRowIndex: number, position: number, rowHeight: number) {
+            const row = Array.from(root?.querySelectorAll<HTMLElement>(`.bit-dtg-row[aria-rowindex="${ariaRowIndex}"]`) ?? [])
+                .find(r => r.closest('.bit-dtg') === root);
+            if (row) {
+                row.scrollIntoView({ block: 'nearest' });
+                return;
+            }
+
+            const viewport = root?.querySelector<HTMLElement>(':scope > .bit-dtg-viewport');
+            const body = viewport?.querySelector<HTMLElement>(':scope > .bit-dtg-table > .bit-dtg-body');
+            if (!viewport || !body || position < 0) return;
+
+            const style = getComputedStyle(viewport);
+            const head = parseFloat(style.getPropertyValue('--bit-dtg-head-h')) || 0;
+            const foot = parseFloat(style.getPropertyValue('--bit-dtg-foot-h')) || 0;
+            const top = body.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop + position * rowHeight;
+            if (top - head < viewport.scrollTop) {
+                viewport.scrollTop = top - head;
+            } else if (top + rowHeight > viewport.scrollTop + viewport.clientHeight - foot) {
+                viewport.scrollTop = top + rowHeight - viewport.clientHeight + foot;
+            }
+        }
+
         // Cell edit mode commits when the focus leaves the open cell. A focusout whose relatedTarget is still
         // inside the cell (a custom EditTemplate with several controls) is a move within it, not a departure -
         // and so is one into a popup the cell's editor opened (a dropdown's list, a date picker's calendar), which
@@ -316,7 +351,9 @@
             let away: { cell: HTMLElement, version: number } | null = null;
             // The last element pressed: a press on a part of a popup that takes no focus blurs with no relatedTarget.
             let pressed: Node | null = null;
-            const commit = (version: number) => dotNetRef.invokeMethodAsync('OnCellEditBlurAsync', version);
+            // A commit nobody waits for: one that never reaches the grid is an edit whose grid (or whose page) went away
+            // under it, which the focus moving on cannot do anything about (see Utils.notifyDotNet).
+            const commit = (version: number) => { Utils.notifyDotNet(dotNetRef, 'OnCellEditBlurAsync', version); };
             const onFocusOut = (e: FocusEvent) => {
                 const cell = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-bit-dtg-edit-version]');
                 if (!cell || cell.closest('.bit-dtg') !== root) return;
@@ -363,11 +400,17 @@
         }
 
         // Has the grid's cells, rows and headers told which keys were pressed inside a surface rendered in their
-        // content (see reportNestedSurfaceKey), which the cell key guard works out for every key it sees.
-        public static watchNestedSurfaceKeys(root: HTMLElement, dotNetRef: DotNetObject) {
+        // content (see reportNestedSurfaceKey), which the cell key guard works out for every key it sees, and its
+        // cells and rows which clicks landed on a control in a cell (see reportCellControlClick), which the cell click
+        // guard works out for every click it sees. Called again for a grid it already watches - a render retrying a
+        // call that timed out after it had run - it keeps what that grid was told: the script tells .NET only what
+        // changes, so a watch starting over would take .NET to hold values it may not.
+        public static watchNestedTargets(root: HTMLElement, dotNetRef: DotNetObject) {
             if (!root) return;
 
-            nestedSurfaceKeyWatches.set(root, { dotNetRef, nested: false });
+            const watch = nestedTargetWatches.get(root);
+            if (watch) watch.dotNetRef = dotNetRef;
+            else nestedTargetWatches.set(root, { dotNetRef, nested: false, onControl: false });
         }
 
         // Measures an element's rendered width. Used when a column resize starts so the drag begins
@@ -578,7 +621,7 @@
     // focus can still leave the grid and editors keep receiving characters.
     // Space is grid-owned too: it toggles the focused row's selection, so its page-scroll default must
     // be cancelled exactly like the arrow keys'.
-    // Escape is not among them: the cell claims it (data-bit-esc, see BitDataGridCell and
+    // Escape is not among them: the cell claims it (data-bit-esc, see _BitDataGridCell and
     // Utils.claimEscape) exactly while an edit is open for it to cancel, which is what prevents its
     // default then. Preventing it here as well would take every Escape pressed on a cell away from a
     // dialog the grid sits in, the ones the grid does nothing with included.
@@ -589,7 +632,7 @@
     // Keys that should stay with a self-managed control nested inside a cell. Escape is intentionally
     // excluded so it keeps bubbling to the grid as the universal "cancel edit" affordance, while the
     // navigation keys, Enter (commit), F2 (enter edit) and Space are kept with the embedded control.
-    // Space matters because a row acting as its own detail toggle (see BitDataGridRow) handles it on
+    // Space matters because a row acting as its own detail toggle (see _BitDataGridRow) handles it on
     // the row element: letting it bubble would type-and-toggle in an editor input, and would toggle a
     // second time on top of the click a nested button synthesizes from Space.
     const nestedControlKeys = new Set([
@@ -687,19 +730,94 @@
     // ahead of the keydown Blazor dispatches - only when that changes, which a grid without a surface in it never sees
     // - and their handlers leave it alone (BitDataGrid.KeyInNestedSurface). Each grid around the key is told on its own,
     // as a grid in a dialog in another grid's cell is that surface's, not the outer grid's.
-    const nestedSurfaceKeyWatches = new WeakMap<HTMLElement, { dotNetRef: DotNetObject, nested: boolean }>();
     function reportNestedSurfaceKey(target: HTMLElement): boolean {
         let innermost: boolean | null = null;
         for (let root = target.closest<HTMLElement>('.bit-dtg'); root; root = root.parentElement?.closest<HTMLElement>('.bit-dtg') ?? null) {
             const nested = Utils.isInNestedSurface(target, root);
             innermost ??= nested;
-            const watch = nestedSurfaceKeyWatches.get(root);
-            if (!watch || watch.nested === nested) continue;
-            watch.nested = nested;
-            watch.dotNetRef.invokeMethodAsync('OnNestedSurfaceKey', nested).catch(() => { });
+            const watch = nestedTargetWatches.get(root);
+            if (watch) tellNestedTarget(watch, 'nested', 'OnNestedSurfaceKey', nested);
         }
         return innermost === true;
     }
+
+    // What each grid's .NET side was last told, KeyInNestedSurface and ClickOnCellControl, both false until the script
+    // says otherwise. Only a change is sent, so a value whose call failed - a circuit reconnecting, a call cut short -
+    // is forgotten (undefined) rather than taken as held: the next key or click sends it again, where keeping it would
+    // leave .NET on the stale one for as long as the user's clicks happen to agree with the script's.
+    type NestedTargetWatch = { dotNetRef: DotNetObject, nested?: boolean, onControl?: boolean };
+    const nestedTargetWatches = new WeakMap<HTMLElement, NestedTargetWatch>();
+    function tellNestedTarget(watch: NestedTargetWatch, field: 'nested' | 'onControl', method: string, value: boolean) {
+        if (watch[field] === value) return;
+        watch[field] = value;
+        Utils.invokeDotNet(watch.dotNetRef, method, value).catch(() => { watch[field] = undefined; });
+    }
+
+    // A click on a control in a cell - a button, a link or an input of a template, the grid's own checkbox and
+    // toggles - is the control's, and so is one anywhere in a surface rendered in a cell's content, and one in a grid
+    // rendered there, whose own cells and rows have it. The cell's and the row's .NET click, double-click and context
+    // menu handlers would hear it on its way out too, and select the row, expand its detail, open the cell's editor and
+    // raise OnRowClick, OnRowDoubleClick, OnCellClick, OnCellDoubleClick and OnCellContextMenu on top of what the
+    // control did. So, the way they are told about the keys of a surface (reportNestedSurfaceKey), the grids whose rows
+    // the click lands in are told whether it is a control's ahead of the click Blazor dispatches - only when that
+    // changes - and their handlers leave it alone (BitDataGrid.ClickOnCellControl). What a control is, Utils.isInteractive
+    // says, which an element's data-bit-interactive overrides either way; the grid's own control cells are their
+    // controls' all over. The walk goes along the event's composed path, so a button in the open shadow root of a
+    // custom element counts as the button it is rather than as its host.
+    // The answer is not carried by a custom event type of the cells and the rows instead (Scripts/Events.ts): Blazor
+    // dispatches such an alias of the click in a pass of its own, which a template's @onclick:stopPropagation does not
+    // stop, so the clicks an app already keeps from the row that way would reach it again.
+    // The browser's context menu is the cell's to suppress while the grid handles the cell's (data-bit-dtg-contextmenu),
+    // and never a control's in it, whose own (open the link, paste) is the one the user asked for.
+    const ownControlCells = ['bit-dtg-cell-reorder', 'bit-dtg-cell-detail', 'bit-dtg-cell-select', 'bit-dtg-cell-command'];
+    function reportCellControlClick(e: MouseEvent) {
+        const target = e.target as Element | null;
+        // Most clicks of a page are nowhere near a grid.
+        if (target?.nodeType !== 1 || !target.closest('.bit-dtg')) return;
+
+        // Whether something between the target and the current grid's cell owns the click, the cell, and whether the
+        // walk is past the grid's row - the gated handlers are on the cells and the rows, nowhere else of the grid.
+        let onControl = false, inRow = false;
+        let cell: Element | null = null;
+        for (const node of e.composedPath()) {
+            if ((node as Node).nodeType !== 1) continue;
+            const el = node as Element;
+            const classes = el.classList;
+            if (classes.contains('bit-dtg')) {
+                if (inRow) {
+                    const owned = onControl || Utils.isInNestedSurface(target, el);
+                    const watch = nestedTargetWatches.get(el as HTMLElement);
+                    if (watch) tellNestedTarget(watch, 'onControl', 'OnCellControlClick', owned);
+                    if (e.type === 'contextmenu' && !owned && cell?.hasAttribute('data-bit-dtg-contextmenu')) e.preventDefault();
+                }
+                // A grid in another one's cell has the clicks landing in it: they are not the outer grid's cells'.
+                onControl = true;
+                inRow = false;
+                cell = null;
+            } else if (inRow) {
+                continue;
+            } else if (classes.contains('bit-dtg-row')) {
+                inRow = true;
+            } else if (classes.contains('bit-dtg-cell')) {
+                // The cell's own tabindex is the grid's navigation, not a control.
+                if (ownControlCells.some(c => classes.contains(c))) onControl = true;
+                cell = el;
+            } else if (!onControl && Utils.isInteractive(el)) {
+                onControl = true;
+            }
+        }
+    }
+
+    let cellClickGuardInstalled = false;
+    function installCellClickGuard() {
+        if (cellClickGuardInstalled || typeof document === 'undefined') return;
+        cellClickGuardInstalled = true;
+        // Capture-phase on the document, so the grids hear of the click before Blazor's own listener dispatches it.
+        document.addEventListener('click', reportCellControlClick, { capture: true });
+        document.addEventListener('dblclick', reportCellControlClick, { capture: true });
+        document.addEventListener('contextmenu', reportCellControlClick, { capture: true });
+    }
+    installCellClickGuard();
 
     let cellKeyGuardInstalled = false;
     function installCellKeyGuard() {
@@ -722,7 +840,7 @@
             // before the cell-target branch below, which only matches when the cell itself is focused.
             // The grid's own editors (.bit-dtg-editor) are the exception: their Enter commits and their other
             // keys are ignored by the editing cell, so they bubble on to it. So is a row's reorder handle for
-            // ArrowUp/ArrowDown: they are its own keys, handled by its @onkeydown (BitDataGridRow's
+            // ArrowUp/ArrowDown: they are its own keys, handled by its @onkeydown (_BitDataGridRow's
             // HandleReorderKeyDown), which stopping them here would never reach; their scrolling default is
             // cancelled by the reorder guard above, and the row's own handler takes only Enter/Space.
             const ownerCell = target.closest('.bit-dtg-cell') as HTMLElement | null;
@@ -759,7 +877,7 @@
             }
 
             // The row itself is the detail toggle when the toggle column is hidden and cell navigation
-            // is off (see BitDataGridRow): it is focusable and activates on Enter/Space like a button,
+            // is off (see _BitDataGridRow): it is focusable and activates on Enter/Space like a button,
             // so Space must not also scroll the page. Enter has no default worth cancelling on a div.
             if (e.key === ' ' && target.classList?.contains('bit-dtg-row') && target.hasAttribute('tabindex')) {
                 e.preventDefault();
@@ -769,7 +887,7 @@
             // While inline-editing the focus sits on the editor input inside the row, so the edit
             // lifecycle keys (Enter commits, Escape cancels) are grid-owned. Enter's native action is
             // cancelled here, leaving caret movement and typing to the input. Escape's is not: the
-            // editing cell claims it (data-bit-esc, see BitDataGridCell and Utils.claimEscape) whenever
+            // editing cell claims it (data-bit-esc, see _BitDataGridCell and Utils.claimEscape) whenever
             // its handler cancels the edit, with or without cell navigation, which prevents the default
             // then - and an Escape with a modifier cancels nothing, and goes on to a dialog the grid sits in.
             if (e.key === 'Enter' &&

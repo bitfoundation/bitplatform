@@ -19,6 +19,17 @@ internal sealed class BlowInterop : IAsyncDisposable
     public async ValueTask<BlowDomRect?> GetRectAsync(BlowElementReferenceLike el)
         => await (await _moduleTask.Value).InvokeAsync<BlowDomRect?>("getRect", el.Reference);
 
+    /// <summary>
+    /// The pane's rectangle as pointer <paramref name="pointerId"/> last went down on it, read in that event, and its
+    /// rectangle now. Needs <see cref="ObserveResizeAsync"/> running to have seen the press.
+    /// </summary>
+    // BlowDomRect is only nested in the result, which InvokeAsync<T> does not preserve.
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BlowPaneRectsAtPointerDown))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BlowDomRect))]
+    public async ValueTask<BlowPaneRectsAtPointerDown?> PaneRectsAtPointerDownAsync(BlowElementReferenceLike pane, long pointerId)
+        => await (await _moduleTask.Value).InvokeAsync<BlowPaneRectsAtPointerDown?>(
+            "paneRectsAtPointerDown", pane.Reference, pointerId);
+
     // InvokeAsync<T> preserves what System.Text.Json needs of T, but T is an array here and the element types are
     // only ever built by System.Text.Json: without this the trimmer drops their constructors and every measurement
     // fails to deserialize in trimmed (release) builds.
@@ -43,6 +54,13 @@ internal sealed class BlowInterop : IAsyncDisposable
     /// </summary>
     public async ValueTask<BlowHandleHit?> ElementDataAtPointAsync(object pane, double x, double y, string selector)
         => await (await _moduleTask.Value).InvokeAsync<BlowHandleHit?>("elementDataAtPoint", x, y, selector, pane);
+
+    /// <summary>
+    /// The handle of <paramref name="pane"/> the pointer is over, from the browser's hover state rather than an event -
+    /// another flow nested inside it keeps its own.
+    /// </summary>
+    public async ValueTask<BlowHandleHit?> HoveredHandleAsync(object pane)
+        => await (await _moduleTask.Value).InvokeAsync<BlowHandleHit?>("hoveredHandle", pane);
 
     /// <summary>
     /// Starts watching the pane and its nodes for size changes. The returned reference must be
@@ -111,64 +129,3 @@ internal sealed class BlowInterop : IAsyncDisposable
         catch (JSException) { }
     }
 }
-
-/// <summary>
-/// Decides, per DOM event, whether the browser's own handling of it (scrolling the page, mostly)
-/// should be cancelled. Only the DOM can cancel an event, and only synchronously, so the rules
-/// have to be handed to JS up front.
-/// </summary>
-/// <param name="PreventScrolling">Whether wheel events the flow acts on are kept from scrolling the page.</param>
-/// <param name="PanOnScroll">Whether a plain wheel pans the flow (in which case the flow always acts on it).</param>
-/// <param name="ZoomOnScroll">Whether a plain wheel zooms the flow at all. When it does not, the wheel passes to the page.</param>
-/// <param name="ZoomKey">
-/// The <c>KeyboardEvent</c> flag (<c>"ctrlKey"</c>, <c>"metaKey"</c>, ...) that must be set for a plain
-/// wheel to zoom, or null when the wheel zooms unconditionally. Without it the wheel passes to the page.
-/// </param>
-/// <param name="PanKey">The key that, held, turns a drag into a pan; it must not also scroll the page.</param>
-/// <param name="KeyboardA11y">Whether the arrow keys move the selection, and so must not also scroll the page.</param>
-/// <param name="SelectAllKey">Whether Ctrl/Cmd+A selects the graph, and so must not also select the page's text.</param>
-/// <param name="ClipboardKeys">Whether Ctrl/Cmd+C, X, V and D are the flow's, and so must not also reach the browser (Ctrl+D bookmarks).</param>
-/// <param name="HistoryKeys">Whether Ctrl/Cmd+Z and Y undo and redo in the flow, and so must not also reach the browser.</param>
-/// <param name="DeleteKeys">
-/// The keys that delete the selection, one per line, or null when none does. They must not also reach the browser:
-/// Backspace goes back a page in some (WebKit among them), and the graph with it.
-/// </param>
-internal sealed record BlowInputPolicy(
-    bool PreventScrolling, bool PanOnScroll, bool ZoomOnScroll, string? ZoomKey, string? PanKey, bool KeyboardA11y,
-    bool SelectAllKey, bool ClipboardKeys, bool HistoryKeys, string? DeleteKeys);
-
-/// <summary>Wrapper so we can pass an ElementReference without leaking the type around.</summary>
-internal readonly record struct BlowElementReferenceLike(object Reference);
-
-/// <summary>An element's bounding rectangle as read from the DOM, in client (screen) pixels.</summary>
-/// <param name="Left">Distance from the viewport's left edge.</param>
-/// <param name="Top">Distance from the viewport's top edge.</param>
-/// <param name="Width">Rendered width.</param>
-/// <param name="Height">Rendered height.</param>
-public sealed record BlowDomRect(double Left, double Top, double Width, double Height);
-
-/// <summary>One node as measured in the DOM, with sizes already divided back out of the zoom.</summary>
-/// <param name="Id">The node's id, read from its <c>data-id</c> attribute.</param>
-/// <param name="Width">Rendered width in flow units.</param>
-/// <param name="Height">Rendered height in flow units.</param>
-/// <param name="Handles">The handles found inside the node.</param>
-public sealed record BlowMeasuredNode(string Id, double Width, double Height, BlowMeasuredHandle[] Handles);
-
-/// <summary>One handle as measured in the DOM, positioned relative to its node's top-left.</summary>
-/// <param name="HandleId">The handle's own id, or an empty string when it has none.</param>
-/// <param name="Type">Either <c>"source"</c> or <c>"target"</c>.</param>
-/// <param name="Position">The side the handle is anchored to: <c>"top"</c>, <c>"right"</c>, <c>"bottom"</c> or <c>"left"</c>.</param>
-/// <param name="OffsetX">Horizontal offset of the handle's centre from the node's left edge, in flow units.</param>
-/// <param name="OffsetY">Vertical offset of the handle's centre from the node's top edge, in flow units.</param>
-/// <param name="ConnectableEnd">False when the handle refuses dropped connections; null (not reported) means it accepts them.</param>
-public sealed record BlowMeasuredHandle(
-    string HandleId, string Type, string Position, double OffsetX, double OffsetY, bool? ConnectableEnd = null);
-
-/// <summary>The handle found under a screen point, used to resolve where a connection was dropped.</summary>
-/// <param name="NodeId">The id of the node the handle belongs to, or null when nothing was hit.</param>
-/// <param name="HandleId">The handle's own id, or an empty string when it has none.</param>
-/// <param name="HandleType">Either <c>"source"</c> or <c>"target"</c>.</param>
-/// <param name="Position">The side the handle is anchored to.</param>
-/// <param name="ConnectableEnd">False when the handle refuses dropped connections; null (not reported) means it accepts them.</param>
-public sealed record BlowHandleHit(
-    string? NodeId, string? HandleId, string? HandleType, string? Position, bool? ConnectableEnd = null);

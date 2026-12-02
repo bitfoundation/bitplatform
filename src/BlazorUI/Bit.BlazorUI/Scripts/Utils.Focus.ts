@@ -138,18 +138,35 @@
             // walks backwards out of the container altogether. Everything the trap holds is inside the
             // container, so the next stop is its first element and the previous one its last.
             if (active === root) {
-                (e.shiftKey ? last : first).focus();
+                Utils.focusFromKey(e.shiftKey ? last : first);
                 e.preventDefault();
                 return;
             }
 
             if (e.shiftKey && active === first) {
-                last.focus();
+                Utils.focusFromKey(last);
                 e.preventDefault();
             } else if (!e.shiftKey && active === last) {
-                first.focus();
+                Utils.focusFromKey(first);
                 e.preventDefault();
             }
+        }
+
+        // Focuses an element from the handler of the key that asks for it. Firefox does not move the focus into a frame
+        // from in there - a frame on the edge of a trap, an HTML preview in a dialog, kept the focus where it was - so a
+        // frame that did not take it is focused once the key has been handled, unless the focus has moved on by then.
+        export function focusFromKey(el: HTMLElement) {
+            const from = document.activeElement;
+
+            el.focus();
+
+            if (el instanceof HTMLIFrameElement === false || document.activeElement === el) return;
+
+            setTimeout(() => {
+                if (document.activeElement === from) {
+                    el.focus();
+                }
+            });
         }
 
         // Moves the focus to the first focusable element inside the given container, falling back to the
@@ -197,6 +214,42 @@
             } catch (e) { console.error("BitBlazorUI.Utils.focusFirstElement:", e); }
         }
 
+        // Moves the focus to the first field that reports itself invalid (aria-invalid="true"), in document order, of
+        // the form around the marker element - BitFocusOnInvalidSubmit's, which renders it inside the EditForm - or of
+        // the whole page for a marker in no form. An element that cannot take the focus itself hands it to the first
+        // element inside it that can: a group carrying the state for its items (a radiogroup, whose radios carry it
+        // too) passes it on, and a hidden input a value travels through, with nothing inside it, is passed over. A
+        // radio is replaced by the checked one of its group when there is one, the radio the Tab key lands on.
+        // Returns whether the focus was moved.
+        export function focusFirstInvalid(marker: HTMLElement | null) {
+            try {
+                if (!marker) return false;
+
+                const scope: ParentNode = marker.closest('form') ?? document;
+                const invalid = scope.querySelectorAll<HTMLElement>('[aria-invalid="true"]');
+
+                for (let i = 0; i < invalid.length; i++) {
+                    let target = Utils.isFocusableElement(invalid[i]) ? invalid[i] : Utils.firstFocusable(invalid[i]);
+                    if (!target) continue;
+
+                    if (target instanceof HTMLInputElement && target.type === 'radio' && target.checked === false && target.name) {
+                        const name = target.name;
+                        const checked = Array.from(scope.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked'))
+                                             .find(radio => radio.name === name);
+
+                        if (checked && Utils.isFocusableElement(checked)) {
+                            target = checked;
+                        }
+                    }
+
+                    target.focus();
+                    return true;
+                }
+            } catch (e) { console.error("BitBlazorUI.Utils.focusFirstInvalid:", e); }
+
+            return false;
+        }
+
         // Moves the focus to the trigger inside the given container - its first focusable element - unless the
         // focus is somewhere inside the container already. A click focuses the button it lands on in most engines
         // but not in WebKit, which leaves the focus where it was, and a popup whose trigger never took the focus
@@ -224,7 +277,8 @@
         // so it stays out either way.
         // fromCurrent keeps the focused item itself in the 'char' search rather than starting after it, which is
         // what lets a typeahead string that already matches it be typed further into without jumping away.
-        export function focusItem(containerId: string, selector: string, mode: string, char: string | null, includeDisabled?: boolean, fromCurrent?: boolean) {
+        // culture is the culture a 'char' search is matched in (see typeaheadMatcher).
+        export function focusItem(containerId: string, selector: string, mode: string, char: string | null, includeDisabled?: boolean, fromCurrent?: boolean, culture?: string | null) {
             const container = document.getElementById(containerId);
             if (!container) return;
 
@@ -246,11 +300,11 @@
                 } else if (mode === 'prev') {
                     index = current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
                 } else if (mode === 'char' && char) {
-                    const c = char.toLowerCase();
+                    const matches = typeaheadMatcher(char, culture);
                     const start = current < 0 ? 0 : (fromCurrent === true ? current : current + 1);
                     for (let i = 0; i < items.length; i++) {
                         const candidate = (start + i) % items.length;
-                        if ((items[candidate].textContent || '').trim().toLowerCase().indexOf(c) === 0) {
+                        if (matches(items[candidate].textContent || '')) {
                             index = candidate;
                             break;
                         }
@@ -263,6 +317,24 @@
             } catch (e) {
                 console.error("BitBlazorUI.Utils.focusItem:", e);
             }
+        }
+
+        // What a typeahead term matches: the text of an item that starts with it, by the rules of BitTypeahead on the .NET
+        // side, in the browser's collation for the culture given: case is ignored, and so are the accents the culture
+        // treats as marks on a letter ("e" finds "Éclair" in English, "a" does not find "Åland" in Swedish). No culture,
+        // the invariant one (an empty name) or a name the browser does not know takes the browser's own collation.
+        // Dropdowns.ts matches its options with it too.
+        export function typeaheadMatcher(term: string, culture?: string | null): (text: string) => boolean {
+            const options: Intl.CollatorOptions = { usage: 'search', sensitivity: 'base' };
+            let collator: Intl.Collator;
+            try {
+                collator = new Intl.Collator(culture || undefined, options);
+            } catch {
+                collator = new Intl.Collator(undefined, options);
+            }
+
+            const normalized = term.normalize('NFC');
+            return text => collator.compare(text.trim().normalize('NFC').slice(0, normalized.length), normalized) === 0;
         }
 
         // The focusable elements that are content rather than a control: a disclosure's summary and an embedded
@@ -281,6 +353,101 @@
             }
 
             return null;
+        }
+
+        // The pointers of the gesture under way, and the element the focus landed on while one was (see hasKeyboardFocus).
+        const gesturePointers = new Set<number>();
+        let pointerGesture = false;
+        let pointerGestureEnd = 0;
+        let pointerFocused: EventTarget | null = null;
+        let watchingFocusOrigin = false;
+
+        // How long after its last pointer is lifted a gesture can still move the focus when no click comes to end it
+        // sooner: a tap's focus lands on the mouse events that follow the lift, a beat after it.
+        const pointerGestureTail = 1000;
+
+        // Starts telling a focus a pointer press put on an element apart from one the keyboard put there (see
+        // hasKeyboardFocus). Every script that asks calls it as it is set up rather than as the page loads; only the
+        // first call adds the listeners, which stay for the life of the page.
+        // A focus counts as the pointer's when it lands while a pointer gesture is under way: from the press until the
+        // click it ends with has run its own default actions (a label's click focuses its control) - or, where no click
+        // comes, a moment after the last pointer was lifted, and at once where the browser took the gesture over (a
+        // cancel). A focus moved later - by a script, or by assistive technology, which presses no key - is no
+        // pointer's. The control the gesture focused stays the pointer's until the focus moves on, or until a key: one
+        // that only modifies others (or a shortcut made with one) is no use of the keyboard, any more than it is to
+        // :focus-visible; any other key pressed on a control a pointer focused is the keyboard taking it over.
+        export function watchFocusOrigin() {
+            if (watchingFocusOrigin) return;
+
+            watchingFocusOrigin = true;
+
+            const endGesture = () => {
+                clearTimeout(pointerGestureEnd);
+                pointerGestureEnd = 0;
+                pointerGesture = false;
+                gesturePointers.clear();
+            };
+
+            // Ended after the tasks already queued have run, so a focus the gesture still leads to is recorded first.
+            const endGestureAfter = (delay: number) => {
+                clearTimeout(pointerGestureEnd);
+                pointerGestureEnd = setTimeout(endGesture, delay);
+            };
+
+            document.addEventListener('pointerdown', e => {
+                // The primary pointer going down starts a gesture of its own, whatever an earlier one left behind.
+                if (e.isPrimary) gesturePointers.clear();
+
+                clearTimeout(pointerGestureEnd);
+                pointerGestureEnd = 0;
+                gesturePointers.add(e.pointerId);
+                pointerGesture = true;
+            }, { capture: true, passive: true });
+
+            const lift = (e: PointerEvent, delay: number) => {
+                gesturePointers.delete(e.pointerId);
+                if (gesturePointers.size === 0 && pointerGesture) endGestureAfter(delay);
+            };
+
+            document.addEventListener('pointerup', e => lift(e, pointerGestureTail), { capture: true, passive: true });
+            document.addEventListener('pointercancel', e => lift(e, 0), { capture: true, passive: true });
+
+            // The click a gesture ends with is the last of what it can focus, once its default actions have run.
+            document.addEventListener('click', () => {
+                if (pointerGesture && gesturePointers.size === 0) endGestureAfter(0);
+            }, { capture: true, passive: true });
+
+            document.addEventListener('keydown', e => {
+                if (e.ctrlKey || e.metaKey || e.altKey || /^(Control|Shift|Alt|AltGraph|Meta|OS|CapsLock)$/.test(e.key)) return;
+
+                endGesture();
+                pointerFocused = null;
+            }, { capture: true, passive: true });
+
+            document.addEventListener('focusin', e => { pointerFocused = pointerGesture ? e.target : null; }, { capture: true, passive: true });
+        }
+
+        // Whether the focus is inside the container and the keyboard is what put it there - a control a scroll must
+        // not roll out of the view, a bar to keep on the screen. :focus-visible says so of most elements, but the
+        // engines match it on a text field however it was focused (the field shows its caret to a mouse user too), so
+        // a field a pointer press focused is told apart through watchFocusOrigin, which the caller has started. A
+        // frame cannot say either way, its focus being in a document of its own, and answers `frame`: what the caller
+        // knows of the focus that moved into it. An engine that does not know :focus-visible throws on it rather than
+        // answering false, and every focus then counts: a control hidden under an edge is the worse outcome.
+        export function hasKeyboardFocus(container: Element, frame = false): boolean {
+            const active = document.activeElement;
+
+            if (!active || !container.contains(active)) return false;
+
+            if (/^(IFRAME|FRAME|OBJECT|EMBED)$/.test(active.tagName)) return frame;
+
+            if (active === pointerFocused) return false;
+
+            try {
+                return active.matches(':focus-visible');
+            } catch {
+                return true;
+            }
         }
     }
 }

@@ -5,12 +5,6 @@ namespace Bit.BlazorUI;
 // Image insertion (URL, drag-drop, paste, upload callback), color, and font.
 public partial class BitRichTextEditor
 {
-    /// <summary>
-    /// Invoked to persist an image binary, returning the URL to embed. When null, dropped or
-    /// pasted images are embedded as inline data URLs.
-    /// </summary>
-    [Parameter] public Func<BitRichTextEditorImageUpload, Task<string?>>? OnImageUpload { get; set; }
-
     // The OnImageUpload calls still running. A drop uploads its files one after another, so it holds this at one;
     // only drops and pastes made while an earlier one is still uploading run side by side and count higher. While
     // any is running, the editor shows and reports that it is busy, since an upload to a server can take long
@@ -18,6 +12,13 @@ public partial class BitRichTextEditor
     private int _uploadsInFlight;
 
     private long _maxImageSize = DefaultMaxImageSize;
+
+    /// <summary>Font families offered in the font-family selector. Null/empty uses defaults.</summary>
+    [Parameter] public IReadOnlyList<string>? FontFamilies { get; set; }
+
+    /// <summary>Font sizes offered in the font-size selector. Null/empty uses defaults.</summary>
+    [Parameter] public IReadOnlyList<string>? FontSizes { get; set; }
+
     /// <summary>
     /// The largest image, in bytes, that a drop or a paste may insert (10 MB by default). It is checked in the browser
     /// before the file is read and again here before it is decoded or handed to <see cref="OnImageUpload"/>. Zero or a
@@ -30,11 +31,11 @@ public partial class BitRichTextEditor
         set => _maxImageSize = value > 0 ? value : DefaultMaxImageSize;
     }
 
-    /// <summary>Font families offered in the font-family selector. Null/empty uses defaults.</summary>
-    [Parameter] public IReadOnlyList<string>? FontFamilies { get; set; }
-
-    /// <summary>Font sizes offered in the font-size selector. Null/empty uses defaults.</summary>
-    [Parameter] public IReadOnlyList<string>? FontSizes { get; set; }
+    /// <summary>
+    /// Invoked to persist an image binary, returning the URL to embed. When null, dropped or
+    /// pasted images are embedded as inline data URLs.
+    /// </summary>
+    [Parameter] public Func<BitRichTextEditorImageUpload, Task<string?>>? OnImageUpload { get; set; }
 
     private static readonly string[] DefaultFontFamilies =
         ["Arial", "Georgia", "Tahoma", "Times New Roman", "Verdana", "Courier New"];
@@ -130,11 +131,11 @@ public partial class BitRichTextEditor
 
     // The default of MaxImageSize, the decoded image payload past which a file is refused. Enforced before decoding so
     // an oversized base64 string cannot exhaust memory on the server side.
-    private const long DefaultMaxImageSize = 10 * 1024 * 1024;
+    internal const long DefaultMaxImageSize = 10 * 1024 * 1024;
 
     // How the limit is written in a message, the same way the bridge writes it ("10 MB", "512 KB") - rounding half up,
     // as its Math.round does, so a limit caught on either side reads the same.
-    private static string FormatSize(long bytes)
+    internal static string FormatSize(long bytes)
         => bytes >= 1024 * 1024
             ? $"{Math.Round(bytes / (1024d * 1024), 1, MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture)} MB"
             : $"{Math.Max(1, (long)Math.Round(bytes / 1024d, MidpointRounding.AwayFromZero))} KB";
@@ -153,7 +154,7 @@ public partial class BitRichTextEditor
     // Validates the content type and, on success, exposes the canonical MIME value (parameters
     // stripped, matched against the known set in its canonical casing) so callers can pass the
     // normalized value through instead of reusing the raw client-reported content type.
-    private static bool TryNormalizeImageMimeType(string? contentType, out string normalized)
+    internal static bool TryNormalizeImageMimeType(string? contentType, out string normalized)
     {
         normalized = "";
         var mime = contentType?.Trim();
@@ -194,6 +195,8 @@ public partial class BitRichTextEditor
     [JSInvokable("ResolveImageUrl")]
     public async Task<string?> _ResolveImageUrl(string fileName, string contentType, string base64)
     {
+        if (IsDisposing) return null;
+
         // Reject oversized payloads from the base64 length before either path runs so neither the
         // inline data-URL fallback nor the upload path can embed/allocate an image past the limit.
         // Every 4 base64 chars decode to 3 bytes minus the trailing '=' padding, so subtract the
@@ -302,6 +305,8 @@ public partial class BitRichTextEditor
     [JSInvokable("OnImagesInserted")]
     public void _OnImagesInserted(int count)
     {
+        if (IsDisposing) return;
+
         var message = count == 1
             ? Loc("image-inserted", "Image inserted.")
             : string.Format(Loc("images-inserted", "{0} images inserted."), count);
@@ -322,6 +327,8 @@ public partial class BitRichTextEditor
     [JSInvokable("OnClientError")]
     public Task _OnClientError(string code, string key, string template, string[]? args)
     {
+        if (IsDisposing) return Task.CompletedTask;
+
         var text = Loc(key, template);
         if (args is { Length: > 0 })
         {

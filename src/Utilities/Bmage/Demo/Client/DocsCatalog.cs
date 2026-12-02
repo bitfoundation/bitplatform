@@ -38,7 +38,7 @@ public static class SiteInfo
         "export images on the user's device from strongly typed C#, with a full editor component and a " +
         "headless engine. Every sample on this site runs in your browser.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["crop", "webp", "exif", "editor", "batch"];
@@ -87,8 +87,9 @@ public static class SiteInfo
 /// </summary>
 public static class DocsCatalog
 {
-    // The page types are named through Pages. on purpose: Editor, Metadata and Capabilities are also
-    // namespaces of the library (Bit.Bmage.Editor, ...), and a bare name would bind to those first.
+    // The page types are named through Pages. on purpose: Editor, Metadata, Capabilities and the like are
+    // common names, and qualified they can never meet a type of the same name in a namespace this file
+    // imports - Bit.Bmage, the whole library since it is one namespace, among them.
     public static readonly DocsSection[] Sections =
     [
         new("Getting started",
@@ -151,6 +152,10 @@ public static class DocsCatalog
                 "Straighten, white balance automatically or from a picked colour, remove a plain backdrop and trim to the product, recolour with the magic wand, paint by hand, and save it all as a project that reopens editable.",
                 "retouch straighten level white balance colour cast eyedropper colorsampler pick background removal remove backdrop transparent trim contentbounds magic wand flood select selection expand contract border paint brush eraser stroke pressure hardness project save open bmage zip",
                 typeof(Pages.Retouch)),
+            new("/scan", "Document scanning",
+                "Check a photographed page is sharp, level its tilted lines, separate ink from paper under uneven light, read its QR code with BbScanner, and save a 1-bit PNG.",
+                "scan scanner document page receipt paper photo deskew skew tilt level straighten documentskew sharpness blur blurry imagesharpness adaptive threshold sauvola binarize shadow uneven light black white 1-bit indexed png maxcolors palette barcode qr code bbscanner readbarcodes",
+                typeof(Pages.Scan)),
             new("/batch", "Batch processing",
                 "One pipeline over many files with bounded concurrency, a memory budget, files read only when needed, live progress, cancellation, streamed results and a per-file outcome.",
                 "batch bulk concurrency progress cancellation errors processbatchasync many files deferred batchitem stream processbatchstreamasync maxmemorybytes memory budget",
@@ -163,7 +168,7 @@ public static class DocsCatalog
                 "editor bmageeditor component crop adjust filter draw annotate layers history undo redo theme localisation rtl strings toolbar panel keyboard straighten resize canvas trim histogram white balance colour mixer brush eraser eyedropper fill magic eraser selection lasso magic wand compare group clip project",
                 typeof(Pages.Editor)),
             new("/headless", "Headless API",
-                "The same engine with no components at all: thumbnails, crops, grading, framing, placeholders, analysis, drawing with ImageCanvas, and server-side use.",
+                "The same engine with no components at all: thumbnails, crops, grading, framing, placeholders, analysis, drawing with BmageImageCanvas, and server-side use.",
                 "headless api no ui server console imagecanvas drawing thumbnail exif placeholder statistics histogram colorsampler contentbounds trim smartcrop straighten pad duotone layercompositor addbitbmageheadlessservices",
                 typeof(Pages.Headless)),
         ]),

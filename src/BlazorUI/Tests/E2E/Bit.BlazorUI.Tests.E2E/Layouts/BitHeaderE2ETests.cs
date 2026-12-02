@@ -7,11 +7,12 @@
 /// layout, Gap / Wrap / NoGutter / MaxWidth, ExtensionContent, Sticky / Fixed / Absolute and which one wins, the scroll
 /// driven behaviours scrolled with the real mouse wheel - Reveal with RevealOffset, OnRevealChanged and IsRevealed, the
 /// focus bringing it back and the keyboard focus keeping it, ElevateOnScroll with ElevateOffset, OnScrolledChanged and
-/// IsScrolled, ScrollTarget (and a selector matching nothing), ScrollPadding, on a scrolling box and on the window -
+/// IsScrolled, ScrollTarget (and a selector matching nothing), ScrollPadding and PublishHeight, on a scrolling box and on the window -
 /// Hidden and inert, the skip link, the BitParams cascade, Size, the --bit-Header-* variables and their variant tiers,
 /// Style / Class / Styles / Classes / Visibility, RTL, prerendering, a runtime Reveal toggle and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitHeaderE2ETests : E2ETestBase
 {
     private const double Tolerance = 1;
@@ -136,6 +137,10 @@ public class BitHeaderE2ETests : E2ETestBase
             var mainColor = await ResolveAsync("color", $"var({main})");
             Assert.AreNotEqual(transparent, mainColor, $"{main} resolves to a color");
 
+            // The text of the borderless variants is read on the page rather than over the role's fill, so it is drawn in
+            // the role's text color (role-text).
+            var textColor = await ResolveAsync("color", $"var(--bit-clr-{E2EColors.TextToken(suffix)})");
+
             var fill = Page.Locator($"#color-fill-{name}");
             await Expect(fill).ToHaveClassAsync(HasClass($"bit-hdr-{suffix}"));
             await Expect(fill).ToHaveCSSAsync("background-color", mainColor);
@@ -143,10 +148,10 @@ public class BitHeaderE2ETests : E2ETestBase
 
             var outline = Page.Locator($"#color-outline-{name}");
             await Expect(outline).ToHaveCSSAsync("border-top-color", mainColor);
-            await Expect(outline).ToHaveCSSAsync("color", mainColor);
+            await Expect(outline).ToHaveCSSAsync("color", textColor);
 
             var text = Page.Locator($"#color-text-{name}");
-            await Expect(text).ToHaveCSSAsync("color", mainColor);
+            await Expect(text).ToHaveCSSAsync("color", textColor);
             await Expect(text).ToHaveCSSAsync("background-color", transparent);
 
             var disabled = Page.Locator($"#color-dis-{name}");
@@ -192,7 +197,7 @@ public class BitHeaderE2ETests : E2ETestBase
         await Expect(Page.Locator("#al-state")).ToContainTextAsync($"al={value};");
 
         if (cls.Length > 0) await Expect(Page.Locator("#al-header")).ToHaveClassAsync(HasClass(cls));
-        await Expect(Page.Locator("#al-header > .bit-hdr-gut")).ToHaveCSSAsync("justify-content", justify);
+        await Expect(Page.Locator("#al-header > .bit-hdr-gut")).ToHaveCSSAsync("justify-content", Alignment(justify));
         var header = await BoxAsync("#al-header");
         AssertClose(firstX, (await BoxAsync("#al-1")).X - header.X, $"{value}: first child x");
         if (value == "SpaceBetween") AssertClose(header.Right, (await BoxAsync("#al-3")).Right, "the last at the end");
@@ -219,7 +224,7 @@ public class BitHeaderE2ETests : E2ETestBase
         await Expect(Page.Locator("#al-state")).ToContainTextAsync($"va={value};");
 
         if (cls.Length > 0) await Expect(Page.Locator("#al-header")).ToHaveClassAsync(HasClass(cls));
-        await Expect(Page.Locator("#al-header > .bit-hdr-gut")).ToHaveCSSAsync("align-items", alignItems);
+        await Expect(Page.Locator("#al-header > .bit-hdr-gut")).ToHaveCSSAsync("align-items", Alignment(alignItems));
         if (y >= 0) AssertClose(y, (await BoxAsync("#al-1")).Y - (await BoxAsync("#al-header")).Y, $"{value}: y");
     }
 
@@ -358,8 +363,13 @@ public class BitHeaderE2ETests : E2ETestBase
     {
         await OpenAsync("/e2e/header");
 
+        // Reached with the keyboard. Firefox makes the scrolling box the header sits in a tab stop of its own, ahead of the
+        // button inside it, so Tab is pressed until the button has the focus.
         await Page.Locator("#btn-read-revealed").FocusAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        for (var i = 0; i < 3 && await Page.Locator("#reveal-inner").EvaluateAsync<bool>("el => document.activeElement !== el"); i++)
+        {
+            await Page.Keyboard.PressAsync("Tab");
+        }
         await Expect(Page.Locator("#reveal-inner")).ToBeFocusedAsync();
 
         // Scrolled down with the keyboard focus inside: nothing changes. Then up, which would reveal it had it hidden.
@@ -415,7 +425,11 @@ public class BitHeaderE2ETests : E2ETestBase
         Assert.AreEqual("none", await ComputedStyleAsync("#elevate-header", "box-shadow"));
         AssertClose(70, (await BoxAsync("#elevate-header")).H, "tall at the top");
 
-        await ScrollBoxAsync("#elevate-box", 100);
+        // Scrolled down by setting the position rather than with the wheel. WebKit animates a wheel scroll, and this page
+        // shrinks the header by 30px the moment content is under it - so the scroll anchoring that follows moves the
+        // content back by those 30px from the first frame of the animation, which is past the top, and WebKit ends the
+        // animation there.
+        await Page.Locator("#elevate-box").EvaluateAsync("el => el.scrollTop = 100");
         await Expect(Page.Locator("#scrolled-state")).ToHaveTextAsync("True");
         await Expect(header).ToHaveClassAsync(HasClass("bit-hdr-elv"));
         await Expect(header).Not.ToHaveCSSAsync("box-shadow", "none");
@@ -431,6 +445,37 @@ public class BitHeaderE2ETests : E2ETestBase
         await Expect(Page.Locator("#scrolled-count")).ToHaveTextAsync("2");
         await Page.ClickAsync("#btn-read-scrolled");
         await Expect(Page.Locator("#is-scrolled")).ToHaveTextAsync("False");
+    }
+
+    [TestMethod]
+    public async Task ElevateOnScroll_TheScrolledVariablesAndPartStyleTheScrolledStateBeyondTheShadow()
+    {
+        await OpenAsync("/e2e/header");
+
+        var header = Page.Locator("#scrolled-style-header");
+
+        // At the top the header is see-through, with no divider and no shadow.
+        await Expect(header).Not.ToHaveClassAsync(HasClass("bit-hdr-scr"));
+        await Expect(header).Not.ToHaveClassAsync(HasClass("app-scrolled"));
+        await Expect(header).ToHaveCSSAsync("background-color", "rgba(0, 0, 0, 0)");
+        await Expect(header).ToHaveCSSAsync("border-bottom-color", "rgba(0, 0, 0, 0)");
+        await Expect(header).ToHaveCSSAsync("box-shadow", "none");
+
+        // Once content is under it, the scrolled variables take over (after their transition), and the Scrolled part
+        // lands on the root - while the shadow stays off, as the page asked.
+        await Page.Locator("#scrolled-style-box").EvaluateAsync("el => el.scrollTop = 100");
+        await Expect(header).ToHaveClassAsync(HasClass("bit-hdr-scr"));
+        await Expect(header).ToHaveClassAsync(HasClass("app-scrolled"));
+        await Expect(header).ToHaveCSSAsync("background-color", "rgb(255, 0, 0)");
+        await Expect(header).ToHaveCSSAsync("border-bottom-color", "rgb(0, 0, 255)");
+        await Expect(header).ToHaveCSSAsync("box-shadow", "none");
+
+        // Back at the top, the resting look returns.
+        await Page.Locator("#scrolled-style-box").EvaluateAsync("el => el.scrollTop = 0");
+        await Expect(header).Not.ToHaveClassAsync(HasClass("bit-hdr-scr"));
+        await Expect(header).Not.ToHaveClassAsync(HasClass("app-scrolled"));
+        await Expect(header).ToHaveCSSAsync("background-color", "rgba(0, 0, 0, 0)");
+        await Expect(header).ToHaveCSSAsync("border-bottom-color", "rgba(0, 0, 0, 0)");
     }
 
     [TestMethod]
@@ -571,6 +616,41 @@ public class BitHeaderE2ETests : E2ETestBase
         var header = await BoxAsync("#padding-header");
         var focused = await BoxAsync("#pad-btn-4");
         Assert.IsTrue(focused.Y >= header.Bottom - Tolerance, $"the focused control ({focused.Y}) is below the header ({header.Bottom})");
+    }
+
+    [TestMethod]
+    public async Task PublishHeight_PublishesTheLiveHeightOfThePinnedHeaderOnItsScrollingArea()
+    {
+        await OpenAsync("/e2e/header");
+
+        const string read = "() => getComputedStyle(document.querySelector('#publish-box')).getPropertyValue('--bit-env-header-height').trim()";
+
+        await Page.WaitForFunctionAsync($"() => ({read})() === '50px'");
+        await Expect(Page.Locator("#publish-box")).ToHaveCSSAsync("scroll-padding-top", "50px");
+
+        // The content inside the scrolling area reads it: the bar sticks right below the header.
+        await ScrollBoxAsync("#publish-box", 300);
+        await NextFramesAsync();
+        var header = await BoxAsync("#publish-header");
+        var bar = await BoxAsync("#publish-bar");
+        Assert.AreEqual(header.Bottom, bar.Y, Tolerance, "the bar sticks right below the header");
+
+        // A header that changes size publishes its new height.
+        await Page.ClickAsync("#btn-publish-height");
+        await Page.WaitForFunctionAsync($"() => ({read})() === '90px'");
+        await Expect(Page.Locator("#publish-box")).ToHaveCSSAsync("scroll-padding-top", "90px");
+        await NextFramesAsync();
+        header = await BoxAsync("#publish-header");
+        bar = await BoxAsync("#publish-bar");
+        Assert.AreEqual(header.Bottom, bar.Y, Tolerance, "the bar follows the taller header");
+
+        // Turned off, the box gets its own value back, while the scroll padding the header still holds stays.
+        await Page.ClickAsync("#btn-publish-toggle");
+        await Page.WaitForFunctionAsync($"() => ({read})() === '7px'");
+        await Expect(Page.Locator("#publish-box")).ToHaveCSSAsync("scroll-padding-top", "90px");
+
+        Assert.IsFalse(await IsCircuitDeadAsync());
+        await AssertNoServerErrorsAsync();
     }
 
     [TestMethod]
@@ -797,37 +877,11 @@ public class BitHeaderE2ETests : E2ETestBase
         var box = Page.Locator(selector);
         await box.ScrollIntoViewIfNeededAsync();
         var rect = await box.BoundingBoxAsync();
-        var before = await box.EvaluateAsync<double>("el => el.scrollTop");
         await Page.Mouse.MoveAsync(rect!.X + rect.Width / 2, rect.Y + rect.Height - 20);
-        await Page.Mouse.WheelAsync(0, deltaY);
-        await WaitForScrollToSettleAsync(selector, before);
+        await WheelInPagesAsync(selector, deltaY);
     }
 
-    private async Task WheelWindowAsync(int deltaY)
-    {
-        var before = await Page.EvaluateAsync<double>("() => document.scrollingElement.scrollTop");
-        await Page.Mouse.WheelAsync(0, deltaY);
-        await WaitForScrollToSettleAsync("window", before);
-    }
-
-    // Waits for a wheel scroll to have moved the element and come to rest: a wheel scroll is animated, and a second
-    // wheel sent while the first is still running only moves the target of the same animation.
-    private Task WaitForScrollToSettleAsync(string selector, double before)
-    {
-        return Page.EvaluateAsync(@"([selector, before]) => new Promise(resolve => {
-            const el = selector === 'window' ? document.scrollingElement : document.querySelector(selector);
-            let last = el.scrollTop, stable = 0, frames = 0;
-            const tick = () => {
-                frames++;
-                const now = el.scrollTop;
-                if (now === last) stable++; else { stable = 0; last = now; }
-                if ((now !== before && stable >= 5) || frames > 120) return resolve(now);
-                requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-        })", new object[] { selector, before });
-    }
-
+    private Task WheelWindowAsync(int deltaY) => WheelInPagesAsync("window", deltaY);
 
     private async Task SyncAsync()
     {

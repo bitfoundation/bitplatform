@@ -12,6 +12,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// dialog, prerendering and unmounting while open.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitCountryPickerE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/country-picker";
@@ -245,6 +246,10 @@ public class BitCountryPickerE2ETests : E2ETestBase
         var search = callout.Locator(".bit-cnp-srch");
         await search.PressSequentiallyAsync("united");
         var options = callout.Locator("[role=option]");
+        // The first option is the active one before anything is typed too, so the list is first seen filtered by the
+        // term: the arrows below walk the matches, not the whole list.
+        await Expect(search).ToHaveValueAsync("united");
+        await Expect(options.First).ToHaveAttributeAsync("title", new Regex("^United "));
         await Expect(options.First).ToHaveClassAsync(HasClass("bit-cnp-act"));
 
         await Page.Keyboard.PressAsync("ArrowDown");
@@ -308,6 +313,9 @@ public class BitCountryPickerE2ETests : E2ETestBase
         await OpenAsync(Route);
 
         var callout = await OpenCalloutAsync("cnp-search");
+        // The open moves the focus into the search box a moment after the list is shown; a Tab pressed before that
+        // is one from the field, which goes on into the open list rather than out of it.
+        await Expect(callout.Locator(".bit-cnp-srch")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Tab");
         await Expect(callout).ToBeHiddenAsync();
         await Expect(Field("cnp-search")).ToHaveAttributeAsync("aria-expanded", "false");
@@ -677,6 +685,9 @@ public class BitCountryPickerE2ETests : E2ETestBase
         await Page.Keyboard.PressAsync("ArrowDown");
         await Expect(Page.Locator("#ev-open")).ToHaveTextAsync("1");
         var callout = await CalloutAsync("cnp-events");
+        // The open moves the focus into the search box once the list is shown; typed before that, the letters would
+        // go to the field and reach the search from there instead of being typed into the box.
+        await Expect(callout.Locator(".bit-cnp-srch")).ToBeFocusedAsync();
         await callout.Locator(".bit-cnp-srch").PressSequentiallyAsync("ita");
         await Expect(Page.Locator("#ev-search")).ToHaveTextAsync("ita");
         await Expect(Page.Locator("#ev-search-count")).ToHaveTextAsync("3");
@@ -971,6 +982,28 @@ public class BitCountryPickerE2ETests : E2ETestBase
         await Expect(Field("cnp-responsive")).ToHaveAttributeAsync("aria-expanded", "false");
         await Expect(Field("cnp-responsive")).ToBeFocusedAsync();
         await Expect(callout).ToHaveCSSAsync("opacity", "0");
+    }
+
+    [TestMethod]
+    public async Task Responsive_AClosedPanel_IsOutOfTheAccessibilityTree()
+    {
+        await Page.SetViewportSizeAsync(375, 700);
+        await OpenAsync(Route);
+
+        // A closed panel is laid out beside the screen for the slide that brings it in, and none of the closed panels of
+        // the page leaves its close button there for a screen reader - or a test - to find.
+        var close = Page.GetByRole(AriaRole.Button, new() { Name = "Close the list", Exact = true });
+        await Expect(close).ToHaveCountAsync(0);
+
+        var callout = await OpenCalloutAsync("cnp-responsive");
+        await Expect(close).ToHaveCountAsync(1);
+
+        await close.ClickAsync();
+
+        await Expect(Field("cnp-responsive")).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(callout).ToHaveCSSAsync("visibility", "hidden");
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(close).ToHaveCountAsync(0);
     }
 
     [TestMethod]

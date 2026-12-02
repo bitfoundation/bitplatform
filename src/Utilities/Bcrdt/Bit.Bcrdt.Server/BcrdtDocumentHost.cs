@@ -1,176 +1,10 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace Bit.Bcrdt.Server;
-
-/// <summary>One client connection as a <see cref="BcrdtDocumentHost"/> sees it.</summary>
-/// <remarks>
-/// Implemented by the relays - <see cref="BcrdtHub"/> and the WebSocket endpoint - and by anything else
-/// that wants to put a hosted document behind a transport of its own.
-/// </remarks>
-public interface IBcrdtHostConnection
-{
-    /// <summary>A stable identifier for the connection, for logs. Never shown to other clients.</summary>
-    string Id { get; }
-
-    /// <summary>What the connection was granted when it joined.</summary>
-    BcrdtDocumentAccess Access { get; }
-
-    /// <summary>
-    /// The authenticated user behind the connection, or <see langword="null"/> for an anonymous one.
-    /// </summary>
-    /// <remarks>
-    /// Lets a user's new connection take over the presence identity their dropped one held at once,
-    /// rather than after the old one has been silent for a while.
-    /// </remarks>
-    string? UserId { get; }
-
-    /// <summary>
-    /// Which relay carries messages between this connection and its peers - one value per hub type or
-    /// WebSocket mapping.
-    /// </summary>
-    /// <remarks>
-    /// A relay passes a message only to its own clients. When one host serves several relays, it passes
-    /// what a client sends on to the clients of the other relays itself, so they all edit one document.
-    /// </remarks>
-    string Relay { get; }
-
-    /// <summary>
-    /// Queues a protocol message for this connection. Must not block and must not throw: a connection
-    /// that cannot take it is the connection's problem, and the protocol repairs a lost message on the
-    /// next handshake.
-    /// </summary>
-    void Send(byte[] message);
-
-    /// <summary>
-    /// Refuses the connection for good: tells the client why with an
-    /// <see cref="BcrdtSyncMessageKind.Auth"/> refusal, then closes it. Must not block: it is called
-    /// while the document is locked.
-    /// </summary>
-    void Refuse(string reason);
-}
-
-/// <summary>A change a client is about to make to a hosted document, offered for validation.</summary>
-/// <remarks>Valid only for the duration of the callback it is passed to.</remarks>
-public sealed class BcrdtHostedUpdateContext
-{
-    internal BcrdtHostedUpdateContext(string documentId, IBcrdtHostConnection connection, BcrdtDocument document, ReadOnlyMemory<byte> update)
-    {
-        DocumentId = documentId;
-        Connection = connection;
-        Document = document;
-        Update = update;
-    }
-
-    /// <summary>The document the change is for.</summary>
-    public string DocumentId { get; }
-
-    /// <summary>The connection that sent it.</summary>
-    public IBcrdtHostConnection Connection { get; }
-
-    /// <summary>
-    /// The hosted replica as it stands before the change. Read it; do not change it - the callback runs
-    /// under the document's lock and a change made here would be broadcast as the server's own.
-    /// </summary>
-    public BcrdtDocument Document { get; }
-
-    /// <summary>
-    /// The update, in the engine's wire format. <see cref="BcrdtUpdateOperations"/> decodes it without a
-    /// document - its state vector, blocks and deletions - and applying it to a copy of
-    /// <see cref="Document"/> shows what it would do.
-    /// </summary>
-    public ReadOnlyMemory<byte> Update { get; }
-}
-
-/// <summary>Settings for a <see cref="BcrdtDocumentHost"/>.</summary>
-public sealed class BcrdtDocumentHostOptions
-{
-    /// <summary>
-    /// Where hosted documents are kept. Without one, documents live in process memory: they outlast
-    /// every client leaving, but not the process.
-    /// </summary>
-    public IBcrdtDocumentStore? Store { get; init; }
-
-    /// <summary>How hosted documents are written to <see cref="Store"/>.</summary>
-    /// <remarks>
-    /// <see cref="BcrdtDocumentPersistenceOptions.PersistRemoteUpdates"/> is ignored: a host exists to keep
-    /// what its clients write, so it always persists their changes.
-    /// </remarks>
-    public BcrdtDocumentPersistenceOptions Persistence { get; init; } = new();
-
-    /// <summary>
-    /// How long a document stays loaded after its last connection leaves, so a page reload or a brief
-    /// network drop does not cost a reload from the store.
-    /// </summary>
-    public TimeSpan UnloadDelay { get; init; } = TimeSpan.FromSeconds(30);
-
-    /// <summary>Whether hosted documents reclaim deleted content. See <see cref="BcrdtDocumentOptions.GarbageCollect"/>.</summary>
-    public bool GarbageCollect { get; init; } = true;
-
-    /// <summary>
-    /// Whether the connections to one document can be spread over several server instances - a SignalR
-    /// backplane, say - so that no single host sees all of them.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Off by default, and then the host answers every handshake on its own: it holds everything every
-    /// connection has sent, so a client joining or returning is brought up to date - and its offline work
-    /// collected - by the host alone, and the other clients never hear the handshake at all. Without a
-    /// host, every peer in a room answers every joiner with its whole document; with one, a join costs
-    /// one answer instead of one per peer.
-    /// </para>
-    /// <para>
-    /// Turn it on when an instance may not see every connection to a document. The host then still
-    /// answers, but handshakes are also relayed so that clients on other instances answer too, as they
-    /// do without a host. The WebSocket endpoint keeps a document's room on one instance, so it never
-    /// needs this.
-    /// </para>
-    /// </remarks>
-    public bool ScaleOut { get; init; }
-
-    /// <summary>
-    /// The largest message the host sends a client, in bytes; a larger answer or change goes out as
-    /// several. Defaults to <see cref="BcrdtSyncProtocol.DefaultMaxMessageSize"/>; zero sends every message
-    /// whole.
-    /// </summary>
-    public int MaxMessageSize { get; init; } = BcrdtSyncProtocol.DefaultMaxMessageSize;
-
-    /// <summary>
-    /// How long a presence identity's connection must have been silent before another connection may
-    /// publish under that identity: 15 seconds by default.
-    /// </summary>
-    /// <remarks>
-    /// A client that loses its connection reconnects on a new one, usually before the server has noticed
-    /// the old one is gone, and goes on publishing the same identity. A new connection of the same
-    /// signed-in user takes it over at once; an anonymous one once the old connection has gone quiet for
-    /// this long. Keep it above the clients' presence heartbeat (10 seconds by default), so a live owner
-    /// always refreshes its entry first.
-    /// </remarks>
-    public TimeSpan PresenceTakeoverAfter { get; init; } = TimeSpan.FromSeconds(15);
-
-    /// <summary>
-    /// Decides whether a change a client sends is accepted. Omitted means every well-formed change from
-    /// a read-write connection is.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// This is where server-side business rules go: CRDT convergence says nothing about whether a
-    /// change is <i>allowed</i>, and a modified client can produce perfectly valid updates that break
-    /// an application's invariants. Runs before the change is applied or relayed, under the document's
-    /// lock.
-    /// </para>
-    /// <para>
-    /// A rejected change cannot simply be dropped: the client already holds it, every later change it
-    /// makes builds on it, and it would offer it again on every reconnection. So a rejection refuses the
-    /// connection for good - the client is told, stops reconnecting, and has to be reopened from the
-    /// server's copy. Reject what a well-behaved client never sends, and validate on the client too so
-    /// that a person is told before they type something the server will refuse.
-    /// </para>
-    /// </remarks>
-    public Func<BcrdtHostedUpdateContext, ValueTask<bool>>? ValidateUpdate { get; init; }
-}
+namespace Bit.Bcrdt;
 
 /// <summary>
 /// Keeps a server-side replica of every document its relays carry: always present, always answering
@@ -232,6 +66,7 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
     private static bool Drop(string reason)
     {
         DroppedMetric.Add(1, new KeyValuePair<string, object?>("bcrdt.reason", reason));
+        BcrdtDiagnostics.HostDropped(reason);
         return false;
     }
     private bool _disposed;
@@ -355,6 +190,140 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
         }
     }
 
+    /// <summary>The reason a revoked client is given when the caller names none.</summary>
+    public const string DefaultRevocationReason = "Access to this document was revoked.";
+
+    /// <summary>
+    /// Takes a document away from the connections that no longer may have it - a user removed from a
+    /// shared document, an account disabled - rather than waiting for them to reconnect.
+    /// </summary>
+    /// <param name="documentId">The document.</param>
+    /// <param name="revoke">Which of the document's connections lose it; <see cref="IBcrdtHostConnection.UserId"/> is the usual test.</param>
+    /// <param name="reason">What the clients are told. Defaults to <see cref="DefaultRevocationReason"/>.</param>
+    /// <returns>How many connections were revoked.</returns>
+    /// <remarks>
+    /// <para>
+    /// A grant is checked when a client joins; this is how it ends early. Each revoked connection is
+    /// refused (<see cref="IBcrdtHostConnection.Refuse"/>): the client hears an
+    /// <see cref="BcrdtSyncMessageKind.Auth"/> refusal and stops reconnecting, and its relay closes it. Its
+    /// presence is withdrawn from everyone else at once, and the host sends it nothing more. A change it
+    /// sent that the host was already applying completes first - this waits for it - but goes no further
+    /// than the host; once this completes, nothing it sends is applied or relayed.
+    /// </para>
+    /// <para>
+    /// Change what the relay's authorization hook answers <i>before</i> revoking: a client that was already
+    /// past the hook when this ran joins with the grant the hook gave it. To narrow access rather than end
+    /// it - read-write to read-only - use <see cref="BcrdtRelayConnections.MakeReadOnlyAsync(string, Func{IBcrdtHostConnection, bool})"/>.
+    /// </para>
+    /// <para>
+    /// This reaches the connections this host serves - on this server instance. Behind a backplane, call
+    /// it on every instance. <see cref="BcrdtRelayConnections.RevokeAsync(string, Func{IBcrdtHostConnection, bool}, string?)"/>
+    /// reaches every connection the relays carry, hosted or not, and revokes hosted ones here too.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<int> RevokeAsync(string documentId, Func<IBcrdtHostConnection, bool> revoke, string? reason = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(documentId);
+        ArgumentNullException.ThrowIfNull(revoke);
+
+        return _documents.TryGetValue(documentId, out HostedDocument? document)
+            ? await RevokeInAsync(document, revoke, reason ?? DefaultRevocationReason).ConfigureAwait(false)
+            : 0;
+    }
+
+    /// <summary>
+    /// Takes every document from the connections that no longer may have it, whichever documents they
+    /// have open - a user signed out everywhere, say.
+    /// </summary>
+    /// <param name="revoke">Which connections lose which documents, given the document identifier and the connection.</param>
+    /// <param name="reason">What the clients are told. Defaults to <see cref="DefaultRevocationReason"/>.</param>
+    /// <returns>How many connections were revoked.</returns>
+    /// <remarks>See <see cref="RevokeAsync(string, Func{IBcrdtHostConnection, bool}, string?)"/>.</remarks>
+    public async ValueTask<int> RevokeAsync(Func<string, IBcrdtHostConnection, bool> revoke, string? reason = null)
+    {
+        ArgumentNullException.ThrowIfNull(revoke);
+
+        int revoked = 0;
+        foreach (HostedDocument document in _documents.Values)
+        {
+            revoked += await RevokeInAsync(document, connection => revoke(document.Id, connection), reason ?? DefaultRevocationReason).ConfigureAwait(false);
+        }
+        return revoked;
+    }
+
+    private async ValueTask<int> RevokeInAsync(HostedDocument document, Func<IBcrdtHostConnection, bool> revoke, string reason)
+    {
+        IBcrdtHostConnection[] candidates;
+        lock (document.Connections) candidates = [.. document.Connections];
+
+        // The predicate is application code: it runs outside the lock.
+        List<IBcrdtHostConnection> chosen = [.. candidates.Where(revoke)];
+        if (chosen.Count == 0) return 0;
+
+        List<IBcrdtHostConnection> refused = [];
+        List<(ulong ClientId, long Clock)>? departed = null;
+        IBcrdtHostConnection[] remaining;
+        lock (document.Connections)
+        {
+            foreach (IBcrdtHostConnection connection in chosen)
+            {
+                // Only one still connected and not revoked already; leaving takes it off both lists.
+                if (!document.Connections.Remove(connection)) continue;
+                document.Revoked.Add(connection);
+                refused.Add(connection);
+                ReleaseAwarenessClaims(document, connection, ref departed);
+            }
+            remaining = [.. document.Connections];
+        }
+
+        foreach (IBcrdtHostConnection connection in refused)
+        {
+            _logger.LogInformation("Revoked connection {ConnectionId} on document {DocumentId}.", connection.Id, document.LogId);
+            connection.Refuse(reason);
+        }
+
+        AnnounceDepartures(departed, remaining);
+
+        // A change the host was applying for one of them when it was marked finishes before this returns;
+        // every later one finds it marked under the same lock and is dropped.
+        if (refused.Count > 0 && await TryEnterAsync(document).ConfigureAwait(false)) document.Lock.Release();
+
+        return refused.Count;
+    }
+
+    /// <summary>Forgets the presence identities a connection owned. Call under the connections lock.</summary>
+    private static void ReleaseAwarenessClaims(HostedDocument document, IBcrdtHostConnection connection, ref List<(ulong ClientId, long Clock)>? departed)
+    {
+        List<ulong>? released = null;
+        foreach ((ulong clientId, AwarenessClaim claim) in document.AwarenessClaims)
+        {
+            if (!ReferenceEquals(claim.Owner, connection)) continue;
+            (departed ??= []).Add((clientId, claim.Clock));
+            (released ??= []).Add(clientId);
+        }
+
+        if (released is null) return;
+        foreach (ulong clientId in released) document.AwarenessClaims.Remove(clientId);
+    }
+
+    /// <summary>
+    /// Tells the remaining connections that presence identities are gone, so they leave everyone's
+    /// participant list now rather than after the presence timeout.
+    /// </summary>
+    private static void AnnounceDepartures(List<(ulong ClientId, long Clock)>? departed, IBcrdtHostConnection[] remaining)
+    {
+        if (departed is null || remaining.Length == 0) return;
+
+        byte[] removal = BcrdtSyncProtocol.EncodeAwarenessUpdate(BcrdtAwarenessStore.EncodeRemovals(departed));
+        foreach (IBcrdtHostConnection other in remaining) other.Send(removal);
+    }
+
+    /// <summary>Whether a connection's access to a document was revoked.</summary>
+    private static bool IsRevoked(HostedDocument document, IBcrdtHostConnection connection)
+    {
+        lock (document.Connections) return document.Revoked.Contains(connection);
+    }
+
     /// <summary>Waits until every change to a loaded document has reached the store.</summary>
     /// <remarks>Completes at once for a document that is not loaded: unloading flushes it.</remarks>
     public Task FlushAsync(string documentId)
@@ -370,9 +339,22 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
 
     internal async ValueTask<bool> ReceiveAsync(HostedDocument document, IBcrdtHostConnection connection, ReadOnlyMemory<byte> raw)
     {
-        bool relay = await HandleAsync(document, connection, raw).ConfigureAwait(false);
-        if (relay) ForwardAcrossRelays(document, connection, raw);
-        return relay;
+        using Activity? span = BcrdtDiagnostics.StartHostMessage(raw.Span);
+        try
+        {
+            bool relay = await HandleAsync(document, connection, raw).ConfigureAwait(false);
+            if (relay) ForwardAcrossRelays(document, connection, raw);
+            return relay;
+        }
+        catch (Exception ex)
+        {
+            BcrdtDiagnostics.Fail(span, ex);
+            throw;
+        }
+        finally
+        {
+            BcrdtDiagnostics.EndHostMessage(span);
+        }
     }
 
     /// <summary>
@@ -397,6 +379,9 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
 
     private async ValueTask<bool> HandleAsync(HostedDocument document, IBcrdtHostConnection connection, ReadOnlyMemory<byte> raw)
     {
+        // Nothing a revoked connection sends counts any more, while its relay is still closing it.
+        if (IsRevoked(document, connection)) return Drop("revoked");
+
         BcrdtSyncMessage message;
         try
         {
@@ -450,6 +435,14 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
     /// update supersedes. A message breaking either rule is dropped whole.
     /// </para>
     /// <para>
+    /// A departure of a client no connection holds - and the message itself does not publish - is left out - the
+    /// host announced it already, if it was ever here - and the rest of the message goes on: the host sends what is left to every other
+    /// connection itself, rather than letting the sender's relay pass on the message as it came. Behind a
+    /// backplane (<see cref="BcrdtDocumentHostOptions.ScaleOut"/>) what is left reaches only this instance's
+    /// connections; the clients elsewhere time those departures out themselves. A message of nothing but
+    /// such departures is dropped.
+    /// </para>
+    /// <para>
     /// Owning an entry also lets the host announce its departure the moment the connection goes, rather
     /// than leaving everyone else to wait out the presence timeout.
     /// </para>
@@ -467,8 +460,14 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
         }
 
         long now = Environment.TickCount64;
+        byte[]? relayed = null;
+        IBcrdtHostConnection[]? others = null;
         lock (document.Connections)
         {
+            // Revoked since HandleAsync looked: revoking released this connection's claims under this same lock,
+            // and a claim made now would outlive it - an identity nobody can take over, announced to nobody as gone.
+            if (document.Revoked.Contains(connection)) return Drop("revoked");
+
             int owned = 0;
             foreach (AwarenessClaim claim in document.AwarenessClaims.Values)
             {
@@ -476,14 +475,22 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
             }
 
             HashSet<ulong>? claiming = null;
-            foreach ((ulong clientId, long clock, bool online) in entries)
+            HashSet<int>? unknown = null;
+            for (int index = 0; index < entries.Count; index++)
             {
+                (ulong clientId, long clock, bool online) = entries[index];
                 if (document.AwarenessClaims.TryGetValue(clientId, out AwarenessClaim? claim))
                 {
-                    if (ReferenceEquals(claim.Owner, connection)) continue;
+                    // Its own, or taken over earlier in this same message.
+                    if (ReferenceEquals(claim.Owner, connection) || claiming?.Contains(clientId) == true) continue;
 
-                    // A client that lost its connection comes back on a new one before the server has
-                    // noticed the old one is gone, publishing the same identity at a later clock.
+                    // A client that lost its connection, or said goodbye on purpose, comes back on a new one
+                    // before the server has noticed the old one is gone, publishing the same identity at a
+                    // later clock. Withdrawing an entry does not free it for anybody else: the owner's
+                    // connection is still open - a tab merely hidden withdraws its entry and publishes it
+                    // again when shown - so the identity changes hands only as any held one does, to the
+                    // same signed-in user at once and to anyone else once the holder has gone quiet with its
+                    // entry still published.
                     if (online && clock > claim.Clock && CanTakeOver(claim, connection, now, takeoverAfterMilliseconds))
                     {
                         (claiming ??= []).Add(clientId);
@@ -496,9 +503,32 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
                 {
                     (claiming ??= []).Add(clientId);
                 }
+                else
+                {
+                    // The departure of a client nobody here holds: one that left, which the host announced
+                    // itself, or one that never was. Relayed, a message of made-up identifiers - a million fit
+                    // in a few megabytes - would fill every peer's presence until they timed out. Left out
+                    // rather than refusing the message, so a peer timing out several clients at once still
+                    // reaches everyone about those somebody here does hold. Unless this very message publishes
+                    // the client too: that is the sender's own, and its peers must hear where it ends up.
+                    (unknown ??= []).Add(index);
+                }
             }
 
             if (claiming is not null && owned + claiming.Count > MaxAwarenessClientsPerConnection) return Drop("presence_limit");
+
+            if (unknown is not null && claiming is not null)
+            {
+                unknown.RemoveWhere(index => claiming.Contains(entries[index].ClientId));
+                if (unknown.Count == 0) unknown = null;
+            }
+
+            if (unknown is not null)
+            {
+                if (unknown.Count == entries.Count) return Drop("unknown_presence");
+                relayed = BcrdtSyncProtocol.EncodeAwarenessUpdate(BcrdtAwarenessStore.WithoutEntries(payload, unknown));
+                others = [.. document.Connections.Where(other => !ReferenceEquals(other, connection) && !document.Revoked.Contains(other))];
+            }
 
             foreach ((ulong clientId, long clock, bool online) in entries)
             {
@@ -508,25 +538,36 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
 
                     claim.Owner = connection;
                     claim.LastActive = now;
+                    if (clock > claim.Clock || (clock == claim.Clock && !online)) claim.Online = online;
                     if (clock > claim.Clock) claim.Clock = clock;
                 }
-                else if (online)
+                else if (online || claiming?.Contains(clientId) == true)
                 {
-                    document.AwarenessClaims[clientId] = new AwarenessClaim(connection, clock) { LastActive = now };
+                    // A departure first only when the message publishes the client later at a lower clock, which
+                    // the departure outranks: the claim is made withdrawn, as every peer applying the message sees it.
+                    document.AwarenessClaims[clientId] = new AwarenessClaim(connection, clock) { LastActive = now, Online = online };
                 }
             }
         }
 
-        return true;
+        if (relayed is null) return true;
+
+        // What is left of the message goes out from here, to every connection of every relay, instead of the
+        // message itself; the sender's relay passes nothing on.
+        foreach (IBcrdtHostConnection other in others!) other.Send(relayed);
+        return false;
     }
 
     /// <summary>
     /// Whether <paramref name="connection"/> may take over a presence identity another connection holds:
-    /// at once when both are the same signed-in user, otherwise once the holder has gone quiet.
+    /// at once when both are the same signed-in user, otherwise once the holder has gone quiet with its entry
+    /// still published - a connection lost without a goodbye. A holder that withdrew its entry - a hidden tab -
+    /// is still connected, and keeps its identity until it leaves; one that died meanwhile is noticed by its
+    /// relay's keep-alive and released then (see <see cref="BcrdtDocumentHostOptions.PresenceTakeoverAfter"/>).
     /// </summary>
     private static bool CanTakeOver(AwarenessClaim claim, IBcrdtHostConnection connection, long now, long takeoverAfterMilliseconds) =>
         (connection.UserId is { } user && string.Equals(claim.Owner.UserId, user, StringComparison.Ordinal)) ||
-        now - claim.LastActive > takeoverAfterMilliseconds;
+        (claim.Online && now - claim.LastActive > takeoverAfterMilliseconds);
 
     /// <summary>A fingerprint of deletions waiting for their targets, zero when none are.</summary>
     /// <remarks>
@@ -577,6 +618,10 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
         if (!await TryEnterAsync(document).ConfigureAwait(false)) return Drop("closed");
         try
         {
+            // Revoked while it waited for the lock. Revoking marks under the connections lock and then
+            // passes through this one, so a change that gets past here is applied before revoking completes.
+            if (IsRevoked(document, connection)) return Drop("revoked");
+
             if (_options.ValidateUpdate is { } validate)
             {
                 bool accepted;
@@ -588,8 +633,11 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
                 {
                     // A validator that fails has not accepted anything.
                     _logger.LogError(ex, "Update validation threw for document {DocumentId}; the change was refused.", document.LogId);
+                    BcrdtDiagnostics.HostValidationFailed(ex);
                     accepted = false;
                 }
+
+                BcrdtDiagnostics.HostValidated(accepted);
 
                 if (!accepted)
                 {
@@ -602,6 +650,7 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
             BcrdtStructStore store = document.Crdt.Store;
             byte[]? pendingBefore = store.PendingUpdate;
             ulong pendingDeletionsBefore = Digest(store.PendingDeleteSet);
+            long discardsBefore = document.Crdt.PendingDiscards;
 
             List<byte[]> replies = [];
             try
@@ -627,6 +676,22 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
             // change that added to what is waiting: a SyncStep2 is already the sender's answer to such a
             // question, and asking again whenever anything at all is waiting would trade handshakes
             // with every client for as long as something nobody has stays unresolved.
+            // What was waiting may also have just outgrown its bound and been discarded. What was thrown
+            // away came from any of the connections, not only the one whose change crossed the bound, and
+            // the deletions that waited with it come back only in an answer: every connection is asked.
+            bool discarded = document.Crdt.PendingDiscards != discardsBefore;
+            if (discarded)
+            {
+                _logger.LogWarning("Document {DocumentId} discarded changes waiting for their dependencies after connection {ConnectionId} outgrew the bound.", document.LogId, connection.Id);
+
+                IBcrdtHostConnection[] everyone;
+                lock (document.Connections) everyone = [.. document.Connections];
+
+                byte[] announcement = BcrdtSyncExchange.CreateAnnouncement(document.Crdt);
+                foreach (IBcrdtHostConnection other in everyone) other.Send(announcement);
+                return true;
+            }
+
             bool newlyWaiting =
                 !ReferenceEquals(pendingBefore, store.PendingUpdate) ||
                 pendingDeletionsBefore != Digest(store.PendingDeleteSet);
@@ -653,6 +718,7 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
         try
         {
             BcrdtSyncExchange.Handle(document.Crdt, message, connection, replies, _options.MaxMessageSize);
+            BcrdtDiagnostics.HostAnswered(replies);
         }
         catch (BcrdtFormatException ex)
         {
@@ -665,7 +731,8 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
             document.Lock.Release();
         }
 
-        // Answered to the asker alone: the others did not ask.
+        // Answered to the asker alone: the others did not ask. Not to one revoked meanwhile.
+        if (IsRevoked(document, connection)) return true;
         foreach (byte[] reply in replies) connection.Send(reply);
         return true;
     }
@@ -678,25 +745,15 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
         lock (document.Connections)
         {
             document.Connections.Remove(connection);
-            foreach ((ulong clientId, AwarenessClaim claim) in document.AwarenessClaims)
-            {
-                if (ReferenceEquals(claim.Owner, connection)) (departed ??= []).Add((clientId, claim.Clock));
-            }
-            if (departed is not null)
-            {
-                foreach ((ulong clientId, long _) in departed) document.AwarenessClaims.Remove(clientId);
-            }
+            document.Revoked.Remove(connection);
+            ReleaseAwarenessClaims(document, connection, ref departed);
             remaining = [.. document.Connections];
         }
 
         // A tab that crashed or lost its network never says goodbye. Saying it on its behalf takes it
         // off everyone's participant list now rather than after the presence timeout; a client that
         // did say goodbye has already moved past this clock, so for it this changes nothing.
-        if (departed is not null && remaining.Length > 0)
-        {
-            byte[] removal = BcrdtSyncProtocol.EncodeAwarenessUpdate(BcrdtAwarenessStore.EncodeRemovals(departed));
-            foreach (IBcrdtHostConnection other in remaining) other.Send(removal);
-        }
+        AnnounceDepartures(departed, remaining);
 
         Release(document);
     }
@@ -832,7 +889,13 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
 
     private async Task LoadAsync(HostedDocument document)
     {
-        var crdt = new BcrdtDocument(new BcrdtDocumentOptions { Id = document.Id, GarbageCollect = _options.GarbageCollect });
+        using Activity? span = BcrdtDiagnostics.Start(BcrdtDiagnostics.HostLoadSpan);
+        var crdt = new BcrdtDocument(new BcrdtDocumentOptions
+        {
+            Id = document.Id,
+            GarbageCollect = _options.GarbageCollect,
+            MaxPendingSize = _options.MaxPendingSize,
+        });
         try
         {
             document.Persistence = await BcrdtDocumentPersistence
@@ -842,8 +905,9 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
             document.Persistence.WriteFailed += error =>
                 _logger.LogError(error, "Writing document {DocumentId} to the store failed; the write is retried.", document.LogId);
         }
-        catch
+        catch (Exception ex)
         {
+            BcrdtDiagnostics.Fail(span, ex);
             crdt.Dispose();
             throw;
         }
@@ -873,6 +937,11 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
 
     private static async Task CloseAsync(HostedDocument document)
     {
+        // Housekeeping, whoever's work happened to schedule it - often a connection that left a while ago:
+        // it starts a trace of its own. Only this method's flow is affected.
+        Activity.Current = null;
+        using Activity? span = BcrdtDiagnostics.Start(BcrdtDiagnostics.HostUnloadSpan);
+
         // Waits out a change in progress, so the writer is closed after the last change it must store.
         await document.Lock.WaitAsync().ConfigureAwait(false);
         try
@@ -886,6 +955,11 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
                 crdt.Dispose();
                 LoadedDocumentsMetric.Add(-1);
             }
+        }
+        catch (Exception ex)
+        {
+            BcrdtDiagnostics.Fail(span, ex);
+            throw;
         }
         finally
         {
@@ -938,6 +1012,9 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
 
         /// <summary>When the owner last published this identity, by <see cref="Environment.TickCount64"/>.</summary>
         public long LastActive { get; set; }
+
+        /// <summary>Whether the owner's latest entry is published rather than withdrawn.</summary>
+        public bool Online { get; set; }
     }
 
     /// <summary>One loaded document: the replica, its writer, and who is connected to it.</summary>
@@ -967,6 +1044,11 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
         public SemaphoreSlim Lock { get; } = new(1, 1);
 
         public List<IBcrdtHostConnection> Connections { get; } = [];
+
+        /// <summary>
+        /// Connections whose access was revoked and that have not left yet. Guarded by <see cref="Connections"/>.
+        /// </summary>
+        public HashSet<IBcrdtHostConnection> Revoked { get; } = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>Which connection owns which presence identity. Guarded by <see cref="Connections"/>.</summary>
         public Dictionary<ulong, AwarenessClaim> AwarenessClaims { get; } = [];
@@ -1011,47 +1093,5 @@ public sealed class BcrdtDocumentHost : IAsyncDisposable
             pending.Cancel();
             pending.Dispose();
         }
-    }
-}
-
-/// <summary>One connection's membership of a hosted document.</summary>
-/// <remarks>Created by <see cref="BcrdtDocumentHost.JoinAsync"/>; dispose it when the connection leaves.</remarks>
-public sealed class BcrdtHostSession : IDisposable
-{
-    private readonly BcrdtDocumentHost _host;
-    private readonly BcrdtDocumentHost.HostedDocument _document;
-    private readonly IBcrdtHostConnection _connection;
-    private int _disposed;
-
-    internal BcrdtHostSession(BcrdtDocumentHost host, BcrdtDocumentHost.HostedDocument document, IBcrdtHostConnection connection)
-    {
-        _host = host;
-        _document = document;
-        _connection = connection;
-    }
-
-    /// <summary>The document this session belongs to.</summary>
-    public string DocumentId => _document.Id;
-
-    /// <summary>
-    /// Handles a message the connection sent, and says whether the relay should pass it on to the
-    /// document's other connections.
-    /// </summary>
-    /// <remarks>
-    /// <see langword="false"/> for anything the other clients must not see: a malformed message, an
-    /// <see cref="BcrdtSyncMessageKind.Auth"/> verdict, a change from a read-only connection, a change the
-    /// validator rejected. Messages from one connection must be passed in the order they arrived.
-    /// </remarks>
-    public ValueTask<bool> ReceiveAsync(ReadOnlyMemory<byte> message)
-    {
-        if (Volatile.Read(ref _disposed) != 0) return ValueTask.FromResult(false);
-        return _host.ReceiveAsync(_document, _connection, message);
-    }
-
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _host.Leave(_document, _connection);
     }
 }

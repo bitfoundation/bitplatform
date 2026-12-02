@@ -242,7 +242,7 @@ public class BitReducedMotionBrowserTests : PerformanceTestBase
             let moved = 0;
             for (const carousel of document.querySelectorAll('[data-probe=carousel]')) {
                 if (carousel.querySelector('.bit-crsi[style*=""transition""]')) { moved++; continue; }
-                carousel.querySelectorAll(':is(.bit-csl-lbt, .bit-csl-rbt)').forEach(b => getComputedStyle(b).display !== 'none' && b.click());
+                carousel.querySelectorAll(':is(.bit-csl-nbt, .bit-csl-pbt)').forEach(b => getComputedStyle(b).display !== 'none' && b.click());
             }
             return moved === 3;
         }", null, new() { Timeout = DefaultTimeout, PollingInterval = 250 });
@@ -255,7 +255,11 @@ public class BitReducedMotionBrowserTests : PerformanceTestBase
 
         foreach (var probe in Probes)
         {
-            var measured = await Measure(set, probe);
+            // An image's fade plays once and then leaves it, so a fade that already played - collapsed under reduced
+            // motion, or at the pace before - is not there to measure: a new image fades in, and is measured as it does.
+            var measured = probe == "image" && pace is not null
+                ? await ReplayImageFade(set)
+                : await Measure(set, probe);
 
             if (measured.Unparsed.Length > 0)
             {
@@ -270,10 +274,31 @@ public class BitReducedMotionBrowserTests : PerformanceTestBase
         Assert.AreEqual(0, failures.Count, $"Expected {(pace is null ? "collapsed" : $"{pace}ms")} in {set}:\n" + string.Join("\n", failures));
     }
 
+    // Renders the images again and measures the image probe of the set in the same evaluation that finds its new fade, so
+    // the fade can't end and leave the image between the two.
+    private async Task<Measured> ReplayImageFade(string set)
+    {
+        var round = await Page.EvaluateAsync<int>("() => Number(document.querySelector('[data-probe=image]').dataset.round)");
+
+        await Page.Locator("#replay-images").ClickAsync();
+
+        var fade = await Page.WaitForFunctionAsync(@"([set, round]) => {
+            const probe = `${set} [data-probe=image][data-round=""${round}""]`;
+            return document.querySelector(`${probe} .bit-img-fde`) === null ? null : (" + MeasureUnder + @")(probe);
+        }", new object[] { set, round + 1 }, new() { Timeout = DefaultTimeout });
+
+        return JsonSerializer.Deserialize<Measured>(await fade.JsonValueAsync<string>(), _json)!;
+    }
+
     // The longest duration and delay of a transition or a running animation under a probe, as the engine computed them.
     private async Task<Measured> Measure(string set, string probe)
     {
-        var json = await Page.EvaluateAsync<string>(@"(root) => {
+        var json = await Page.EvaluateAsync<string>(MeasureUnder, $"{set} [data-probe={probe}]");
+
+        return JsonSerializer.Deserialize<Measured>(json, _json)!;
+    }
+
+    private const string MeasureUnder = @"(root) => {
             const host = document.querySelector(root);
             const unparsed = [];
             const ms = (list) => list.split(',').map(v => {
@@ -297,10 +322,7 @@ public class BitReducedMotionBrowserTests : PerformanceTestBase
                 }
             }
             return JSON.stringify({ duration, delay, unparsed });
-        }", $"{set} [data-probe={probe}]");
-
-        return JsonSerializer.Deserialize<Measured>(json, _json)!;
-    }
+        }";
 
     private sealed record Measured(double Duration, double Delay, string[] Unparsed);
 }

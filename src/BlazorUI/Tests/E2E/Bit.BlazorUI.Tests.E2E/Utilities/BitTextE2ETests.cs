@@ -5,7 +5,8 @@ namespace Bit.BlazorUI.Tests.E2E.Utilities;
 
 /// <summary>
 /// Drives BitText (/e2e/text) in a real browser: every Typography variant (its tag, its class and the theme's type ramp
-/// it reads), Element (another tag, the invalid and the void fallbacks), every Weight, Italic, Underline,
+/// it reads), TypographyXs to TypographyXxl (the look per breakpoint under the tag of Typography), Element (another
+/// tag, the invalid and the void fallbacks), every Weight, Italic, Underline,
 /// Strikethrough, every Transform, Numeric, Monospace, NoWrap, Block and LineClamp truncation, BreakWord, ForceBreak,
 /// every Wrap, Hyphenate, PreserveWhitespace, every Align, Gutter, every Trim, Foreground, Gradient, every Color,
 /// AriaLevel, VisuallyHidden (and its focusable content coming back), Lang, NoSelect, Visibility, Disabled, the
@@ -13,6 +14,7 @@ namespace Bit.BlazorUI.Tests.E2E.Utilities;
 /// splatted class and style, RTL (explicit and inherited), the prerender, runtime re-renders and unmount.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitTextE2ETests : E2ETestBase
 {
     private const string Path = "/e2e/text";
@@ -125,6 +127,54 @@ public class BitTextE2ETests : E2ETestBase
         Assert.AreEqual("STRONG", await TagAsync(Page.Locator("#txt-el-strong")));
         Assert.AreEqual("BLOCKQUOTE", await TagAsync(Page.Locator("#txt-el-blockquote")));
         Assert.AreEqual("SECTION", await TagAsync(Page.Locator("#txt-el-padded")));
+    }
+
+    // Typography="H6" TypographyMd="H3" TypographyXl="H1": the h6 look below md, h3 from md and still at lg, h1 from xl,
+    // and an h6 tag at every width. The overline gives its uppercase and its block back from md, where Body1 takes over.
+    [TestMethod]
+    public async Task Breakpoints_TheLookFollowsTheWidthFromEachBreakpointUp_AndTheTagNeverMoves()
+    {
+        await OpenAsync(Path);
+
+        var grow = Page.Locator("#txt-bp-grow");
+        var overline = Page.Locator("#txt-bp-overline");
+
+        foreach (var (width, variant) in new[] { (500, "h6"), (700, "h6"), (1000, "h3"), (1400, "h3"), (2000, "h1"), (2600, "h1") })
+        {
+            await Page.SetViewportSizeAsync(width, 900);
+            await NextFramesAsync();
+
+            Assert.AreEqual("H6", await TagAsync(grow));
+            await Expect(grow).ToHaveCSSAsync("font-size", await ResolveAsync("font-size", $"var(--bit-tpg-{variant}-font-size)"));
+            await Expect(grow).ToHaveCSSAsync("font-weight", await ResolveAsync("font-weight", $"var(--bit-tpg-{variant}-font-weight)"));
+
+            Assert.AreEqual("SPAN", await TagAsync(overline));
+            if (width < 960)
+            {
+                await Expect(overline).ToHaveCSSAsync("text-transform", await ResolveAsync("text-transform", "var(--bit-tpg-overline-text-transform)"));
+                await Expect(overline).ToHaveCSSAsync("display", await ResolveAsync("display", "var(--bit-tpg-overline-display)"));
+            }
+            else
+            {
+                await Expect(overline).ToHaveCSSAsync("font-size", await ResolveAsync("font-size", "var(--bit-tpg-body1-font-size)"));
+                await Expect(overline).ToHaveCSSAsync("text-transform", "none");
+                await Expect(overline).ToHaveCSSAsync("display", "inline");
+            }
+        }
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Level = 6, Name = "Grows with the window" })).ToHaveIdAsync("txt-bp-grow");
+    }
+
+    [TestMethod]
+    public async Task Breakpoints_TypographyXs_IsTheLookAtEveryWidth_UnderTheTagOfTypography()
+    {
+        await OpenAsync(Path);
+
+        var text = Page.Locator("#txt-bp-xs");
+
+        Assert.AreEqual("H2", await TagAsync(text));
+        await Expect(text).ToHaveClassAsync(HasClass("bit-txt-body2"));
+        await Expect(text).ToHaveCSSAsync("font-size", await ResolveAsync("font-size", "var(--bit-tpg-body2-font-size)"));
     }
 
     [TestMethod]
@@ -255,8 +305,8 @@ public class BitTextE2ETests : E2ETestBase
         await OpenAsync(Path);
 
         await Expect(Page.Locator("#txt-breakword")).ToHaveCSSAsync("overflow-wrap", "anywhere");
-        Assert.IsFalse(await OverflowsAsync("#txt-breakword"), "BreakWord breaks the path.");
-        Assert.IsTrue(await OverflowsAsync("#txt-nobreak"), "The same path overflows without it.");
+        Assert.IsFalse(await OverflowsAsync("#txt-breakword"), "BreakWord breaks the identifier.");
+        Assert.IsTrue(await OverflowsAsync("#txt-nobreak"), "The same identifier overflows without it.");
 
         await Expect(Page.Locator("#txt-forcebreak")).ToHaveCSSAsync("word-break", "break-all");
         Assert.IsFalse(await OverflowsAsync("#txt-forcebreak"));
@@ -422,32 +472,35 @@ public class BitTextE2ETests : E2ETestBase
         StringAssert.StartsWith(await ComputedStyleAsync("#txt-gradient-color", "background-image"), "radial-gradient");
     }
 
+    // A text is read on the page rather than over the role's fill, so it is painted in the role's text color (role-text)
+    // rather than in the main it fills with: the readable foreground shade of an accent role, the text a background or
+    // border role is paired with, a foreground role itself - and the primary main, the brand's link color.
     [TestMethod]
-    [DataRow("Primary", "pri", "--bit-clr-pri")]
-    [DataRow("Secondary", "sec", "--bit-clr-sec")]
-    [DataRow("Tertiary", "ter", "--bit-clr-ter")]
-    [DataRow("Info", "inf", "--bit-clr-inf")]
-    [DataRow("Success", "suc", "--bit-clr-suc")]
-    [DataRow("Warning", "wrn", "--bit-clr-wrn")]
-    [DataRow("SevereWarning", "swr", "--bit-clr-swr")]
-    [DataRow("Error", "err", "--bit-clr-err")]
-    [DataRow("PrimaryBackground", "pbg", "--bit-clr-bg-pri")]
-    [DataRow("SecondaryBackground", "sbg", "--bit-clr-bg-sec")]
-    [DataRow("TertiaryBackground", "tbg", "--bit-clr-bg-ter")]
-    [DataRow("PrimaryForeground", "pfg", "--bit-clr-fg-pri")]
-    [DataRow("SecondaryForeground", "sfg", "--bit-clr-fg-sec")]
-    [DataRow("TertiaryForeground", "tfg", "--bit-clr-fg-ter")]
-    [DataRow("PrimaryBorder", "pbr", "--bit-clr-brd-pri")]
-    [DataRow("SecondaryBorder", "sbr", "--bit-clr-brd-sec")]
-    [DataRow("TertiaryBorder", "tbr", "--bit-clr-brd-ter")]
-    public async Task Color_EveryValue_PaintsTheTextInItsRole(string color, string suffix, string token)
+    [DataRow("Primary", "pri")]
+    [DataRow("Secondary", "sec")]
+    [DataRow("Tertiary", "ter")]
+    [DataRow("Info", "inf")]
+    [DataRow("Success", "suc")]
+    [DataRow("Warning", "wrn")]
+    [DataRow("SevereWarning", "swr")]
+    [DataRow("Error", "err")]
+    [DataRow("PrimaryBackground", "pbg")]
+    [DataRow("SecondaryBackground", "sbg")]
+    [DataRow("TertiaryBackground", "tbg")]
+    [DataRow("PrimaryForeground", "pfg")]
+    [DataRow("SecondaryForeground", "sfg")]
+    [DataRow("TertiaryForeground", "tfg")]
+    [DataRow("PrimaryBorder", "pbr")]
+    [DataRow("SecondaryBorder", "sbr")]
+    [DataRow("TertiaryBorder", "tbr")]
+    public async Task Color_EveryValue_PaintsTheTextInItsRole(string color, string suffix)
     {
         await OpenAsync(Path);
 
         var text = Page.Locator($"#txt-color-{color}");
 
         await Expect(text).ToHaveClassAsync(HasClass($"bit-txt-{suffix}"));
-        await Expect(text).ToHaveCSSAsync("color", await ResolveAsync("color", $"var({token})"));
+        await Expect(text).ToHaveCSSAsync("color", await ResolveAsync("color", $"var(--bit-clr-{E2EColors.TextToken(suffix)})"));
     }
 
     [TestMethod]
@@ -591,7 +644,7 @@ public class BitTextE2ETests : E2ETestBase
         await Expect(Page.Locator("#txt-css-underline")).ToHaveCSSAsync("text-underline-offset", "6px");
         StringAssert.Contains(await ComputedStyleAsync("#txt-css-mono", "font-family"), "Courier New");
         await Expect(Page.Locator("#txt-css-gutter")).ToHaveCSSAsync("margin-bottom", "21px");
-        await Expect(Page.Locator("#txt-css-color")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-err)"));
+        await Expect(Page.Locator("#txt-css-color")).ToHaveCSSAsync("color", await ResolveAsync("color", $"var(--bit-clr-{E2EColors.TextToken("err")})"));
     }
 
     [TestMethod]
@@ -621,7 +674,7 @@ public class BitTextE2ETests : E2ETestBase
         Assert.AreEqual("H2", await TagAsync(Page.Locator("#txt-runtime")));
 
         await Page.Locator("#btn-set-color").ClickAsync();
-        await Expect(text).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-suc)"));
+        await Expect(text).ToHaveCSSAsync("color", await ResolveAsync("color", $"var(--bit-clr-{E2EColors.TextToken("suc")})"));
 
         await Page.Locator("#btn-toggle-disabled").ClickAsync();
         await Expect(text).ToHaveClassAsync(HasClass("bit-dis"));

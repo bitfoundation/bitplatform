@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
 
@@ -1178,6 +1179,24 @@ public class BitTextFieldTests : BunitTestContext
         Assert.IsTrue(string.IsNullOrEmpty(component.Instance.Value));
         Assert.AreEqual(1, clearCount);
         Assert.AreEqual(0, component.FindAll(".bit-tfl-cbt").Count);
+    }
+
+    [TestMethod,
+        DataRow(false),
+        DataRow(true),
+    ]
+    public void BitTextFieldClearButtonShouldLeaveTheFocusInTheField(bool multiline)
+    {
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Multiline, multiline);
+            parameters.Add(p => p.ShowClearButton, true);
+            parameters.Add(p => p.DefaultValue, "hello");
+        });
+
+        // Taking the focus on the press would blur the field, and the commit of the change event raised for it can
+        // re-render the app between the press and the click.
+        Assert.IsTrue(component.Find(".bit-tfl-cbt").Attributes.Any(a => a.Name.Equals("blazor:onmousedown:preventDefault", StringComparison.OrdinalIgnoreCase)));
     }
 
     [TestMethod]
@@ -3081,6 +3100,81 @@ public class BitTextFieldTests : BunitTestContext
         });
 
         Assert.AreEqual("the template", component.Find(".bit-tfl-erm").TextContent.Trim());
+
+        // The plain text is not on screen, so it is not what the live region announces either.
+        Assert.AreEqual("Invalid input", component.Find("[role=status]").TextContent);
+    }
+
+    [TestMethod]
+    public void BitTextFieldErrorMessageTemplateIsAnnouncedAsARejection()
+    {
+        // A template is free to render anything at all, so the region says the value was rejected rather than
+        // staying silent and leaving the field sounding accepted.
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment)(builder => builder.AddContent(0, "!")));
+        });
+
+        Assert.AreEqual("Invalid input", component.Find("[role=status]").TextContent);
+        Assert.AreEqual(component.Find(".bit-tfl-erm").Id, component.Find(".bit-tfl-inp").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod]
+    public void BitTextFieldErrorMessageAriaLabelSpeaksForTheTemplate()
+    {
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.ErrorMessageAriaLabel, "نام کاربری تکراری است");
+            parameters.Add(p => p.ErrorMessage, "the plain text");
+            parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment)(builder =>
+            {
+                builder.OpenElement(0, "i");
+                builder.AddAttribute(1, "class", "warning-icon");
+                builder.CloseElement();
+            }));
+        });
+
+        var label = component.Find($"#{component.Find(".bit-tfl-inp").GetAttribute("aria-describedby")}");
+
+        Assert.AreEqual("نام کاربری تکراری است", component.Find("[role=status]").TextContent);
+        Assert.AreEqual("نام کاربری تکراری است", label.TextContent);
+        Assert.IsTrue(label.ClassList.Contains("bit-tfl-dsc"));
+
+        // Once the template goes, the plain text is on screen, and it is its own accessible text.
+        component.Render(parameters => parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment?)null));
+
+        Assert.AreEqual("the plain text", component.Find("[role=status]").TextContent);
+        Assert.AreEqual(component.Find(".bit-tfl-erm").Id, component.Find(".bit-tfl-inp").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod, DataRow(""), DataRow("  ")]
+    public void BitTextFieldBlankErrorMessageAriaLabelFallsBackToTheDefault(string label)
+    {
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.ErrorMessageAriaLabel, label);
+            parameters.Add(p => p.ErrorMessageTemplate, (RenderFragment)(builder => builder.AddContent(0, "!")));
+        });
+
+        Assert.AreEqual("Invalid input", component.Find("[role=status]").TextContent);
+        Assert.AreEqual(0, component.FindAll("[id$=\"-error-label\"]").Count);
+    }
+
+    [TestMethod]
+    public void BitTextFieldInvalidIsOnlyAnnouncedWithAnErrorMessageAriaLabel()
+    {
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Invalid, true);
+        });
+
+        Assert.AreEqual(string.Empty, component.Find("[role=status]").TextContent);
+        Assert.IsFalse(component.Find(".bit-tfl-inp").HasAttribute("aria-describedby"));
+
+        component.Render(parameters => parameters.Add(p => p.ErrorMessageAriaLabel, "مقدار نامعتبر"));
+
+        Assert.AreEqual("مقدار نامعتبر", component.Find("[role=status]").TextContent);
+        Assert.AreEqual("مقدار نامعتبر", component.Find($"#{component.Find(".bit-tfl-inp").GetAttribute("aria-describedby")}").TextContent);
     }
 
     [TestMethod]
@@ -3241,6 +3335,65 @@ public class BitTextFieldTests : BunitTestContext
 
         CollectionAssert.AreEqual(new[] { "h", "he" }, values);
         Assert.IsNull(component.Instance.Value);
+    }
+
+    [TestMethod,
+        DataRow(false),
+        DataRow(true),
+    ]
+    public void BitTextFieldRendersTheTypedTextUntilTheValueHoldsIt(bool multiline)
+    {
+        // Whatever renders the field in between - the page drawing itself again, a clock ticking - writes the value
+        // attribute into the element, so it has to carry the text typed into it rather than the older value, or the
+        // keys typed since would be thrown away.
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Multiline, multiline);
+            parameters.Add(p => p.Value, "a");
+            parameters.Add(p => p.ValueChanged, (string? _) => { });
+        });
+
+        component.Find(".bit-tfl-inp").Input("abc");
+        component.Render();
+
+        Assert.AreEqual("a", component.Instance.Value);
+        Assert.AreEqual("abc", component.Find(".bit-tfl-inp").GetAttribute("value"));
+
+        component.Find(".bit-tfl-inp").Change("abc");
+
+        Assert.AreEqual("abc", component.Instance.Value);
+        Assert.AreEqual("abc", component.Find(".bit-tfl-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void BitTextFieldShowsAValueThePageSetsOverTheTypedText()
+    {
+        // The page emptying the field after a send, say: what it set is what the field shows, whatever was typed.
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Value, "a");
+            parameters.Add(p => p.ValueChanged, (string? _) => { });
+        });
+
+        component.Find(".bit-tfl-inp").Input("abc");
+        component.Render(parameters => parameters.Add(p => p.Value, "zzz"));
+
+        Assert.AreEqual("zzz", component.Find(".bit-tfl-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void BitTextFieldRendersTheTypedTextWhileADebounceHoldsItBack()
+    {
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DebounceTime, 10_000);
+        });
+
+        component.Find(".bit-tfl-inp").Input("ab");
+
+        Assert.IsNull(component.Instance.Value);
+        Assert.AreEqual("ab", component.Find(".bit-tfl-inp").GetAttribute("value"));
     }
 
     [TestMethod]
@@ -4532,6 +4685,42 @@ public class BitTextFieldTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitTextFieldMarksTheEndsItsTemplatesHold()
+    {
+        // A template may leave nothing but text at its end of the frame, which no selector can see, so the root is what
+        // tells the stylesheet that the parts beside it are not at that end of the frame - plain text affixes are parts
+        // of the field, which say so themselves.
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Prefix, "https://");
+            parameters.Add(p => p.Suffix, ".com");
+        });
+
+        var root = component.Find(".bit-tfl");
+        Assert.IsFalse(root.ClassList.Contains("bit-tfl-ptm"));
+        Assert.IsFalse(root.ClassList.Contains("bit-tfl-stm"));
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.PrefixTemplate, (RenderFragment)(builder => builder.AddContent(0, "https://")));
+        });
+
+        root = component.Find(".bit-tfl");
+        Assert.IsTrue(root.ClassList.Contains("bit-tfl-ptm"));
+        Assert.IsFalse(root.ClassList.Contains("bit-tfl-stm"));
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.PrefixTemplate, (RenderFragment?)null);
+            parameters.Add(p => p.SuffixTemplate, (RenderFragment)(builder => builder.AddContent(0, ".com")));
+        });
+
+        root = component.Find(".bit-tfl");
+        Assert.IsFalse(root.ClassList.Contains("bit-tfl-ptm"));
+        Assert.IsTrue(root.ClassList.Contains("bit-tfl-stm"));
+    }
+
+    [TestMethod]
     public void BitTextFieldDescriptionTemplateWinsOverTheText()
     {
         var component = RenderComponent<BitTextField>(parameters =>
@@ -4841,6 +5030,59 @@ public class BitTextFieldTests : BunitTestContext
 
         // A plain field set nothing up, so it has nothing to tear down and pays no round trip for it.
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.TextField.dispose"].Count);
+    }
+
+    [TestMethod]
+    public async Task BitTextFieldDisposeShouldKeepItsDotNetReferenceUntilTheScriptLetsGoOfTheField()
+    {
+        // The script answers later, the way it does in a browser: until it lets go of the field accepting the ghost
+        // text still calls back through the reference the ghost text was set up with.
+        var dispose = Context.JSInterop.SetupVoid("BitBlazorUI.TextField.dispose", _ => true);
+
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.GhostText, "suggestion");
+        });
+
+        var setup = Context.JSInterop.Invocations["BitBlazorUI.TextField.setupGhostText"].Single();
+        var reference = (DotNetObjectReference<BitTextField>)setup.Arguments[2]!;
+        var textField = component.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        Assert.HasCount(1, dispose.Invocations);
+        Assert.AreSame(textField, reference.Value);
+
+        dispose.SetVoidResult();
+        await disposal;
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
+    }
+
+    [TestMethod]
+    public async Task BitTextFieldShouldIgnoreAGhostTextAcceptedWhileItIsBeingDisposed()
+    {
+        // A Tab that accepts the ghost text in the round trip of the disposal arrives through the reference that is
+        // alive until the script lets go of the field - for a field that is going away.
+        var dispose = Context.JSInterop.SetupVoid("BitBlazorUI.TextField.dispose", _ => true);
+        var accepted = 0;
+
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.GhostText, "suggestion");
+            parameters.Add(p => p.OnGhostTextAccepted, (string? _) => accepted++);
+        });
+
+        var textField = component.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        await component.InvokeAsync(() => textField._NotifyGhostTextAccepted("suggestion"));
+
+        dispose.SetVoidResult();
+        await disposal;
+
+        Assert.AreEqual(0, accepted);
     }
 
     [TestMethod]

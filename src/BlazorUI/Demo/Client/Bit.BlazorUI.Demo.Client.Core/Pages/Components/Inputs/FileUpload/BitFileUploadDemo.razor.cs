@@ -2,6 +2,9 @@
 
 public partial class BitFileUploadDemo
 {
+    /// <summary>The topic the address names (/components/fileupload/{Topic}); null for the overview.</summary>
+    [Parameter] public string? Topic { get; set; }
+
     private readonly List<ComponentParameter> componentParameters =
     [
         new()
@@ -99,6 +102,13 @@ public partial class BitFileUploadDemo
         },
         new()
         {
+            Name = "CancelAllText",
+            Type = "string",
+            DefaultValue = "Cancel all",
+            Description = "The text of the \"Cancel all\" button of the batch actions (see ShowBatchActions).",
+        },
+        new()
+        {
             Name = "CancelButtonTitle",
             Type = "string?",
             DefaultValue = "null",
@@ -106,10 +116,10 @@ public partial class BitFileUploadDemo
         },
         new()
         {
-            Name = "CancelAllText",
+            Name = "CanceledUploadMessage",
             Type = "string",
-            DefaultValue = "Cancel all",
-            Description = "The text of the \"Cancel all\" button of the batch actions (see ShowBatchActions).",
+            DefaultValue = "File upload canceled",
+            Description = "The message shown for canceled file uploads."
         },
         new()
         {
@@ -128,13 +138,6 @@ public partial class BitFileUploadDemo
             Description = "The name of the icon to use for the cancel upload button from the built-in Fluent UI icons. Defaults to Cancel when not set.",
             LinkType = LinkType.Link,
             Href = "https://blazorui.bitplatform.dev/iconography"
-        },
-        new()
-        {
-            Name = "CanceledUploadMessage",
-            Type = "string",
-            DefaultValue = "File upload canceled",
-            Description = "The message shown for canceled file uploads."
         },
         new()
         {
@@ -445,14 +448,6 @@ public partial class BitFileUploadDemo
         },
         new()
         {
-            Name = "OnUploading",
-            Type = "EventCallback<BitFileInfo>",
-            Description = "Callback for when a file upload is about to start, invoked before the request that carries its first byte and therefore once per run of the file rather than once per chunk. It is the place to attach the HttpHeaders and the FormFields that belong to this one file, both of which are read again for every request it makes.",
-            LinkType = LinkType.Link,
-            Href = "#file-info"
-        },
-        new()
-        {
             Name = "OnUploadComplete",
             Type = "EventCallback<BitFileInfo>",
             Description = "Callback for when a file has been uploaded successfully, with the body of the server response of its last request on its Message.",
@@ -464,6 +459,14 @@ public partial class BitFileUploadDemo
             Name = "OnUploadFailed",
             Type = "EventCallback<BitFileInfo>",
             Description = "Callback for when the upload of a file failed for good - after the automatic retries, if any, have all been spent - with the body of the failed response on its Message.",
+            LinkType = LinkType.Link,
+            Href = "#file-info"
+        },
+        new()
+        {
+            Name = "OnUploading",
+            Type = "EventCallback<BitFileInfo>",
+            Description = "Callback for when a file upload is about to start, invoked before the request that carries its first byte and therefore once per run of the file rather than once per chunk. It is the place to attach the HttpHeaders and the FormFields that belong to this one file, both of which are read again for every request it makes.",
             LinkType = LinkType.Link,
             Href = "#file-info"
         },
@@ -784,19 +787,19 @@ public partial class BitFileUploadDemo
         },
         new()
         {
+            Name = "Value",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The names of the files of the list joined with commas (report.pdf,photo.png), or null while it holds none - this is the parameter to bind (@bind-Value), so a [Required] or a [RegularExpression] on the bound property validates the selection in an EditForm. Only the files that are still part of it count: one the validations rejected, or whose upload failed, was canceled or was removed, is left out, while a preloaded one and one still waiting to be uploaded are in. A browser cannot be handed files from code, so the value is the list's to write: one set from outside that empties it resets the selection (as Reset does, keeping the preloaded files), and any other is left until the list next changes and writes its own back.",
+        },
+        new()
+        {
             Name = "Variant",
             Type = "BitVariant?",
             DefaultValue = "null",
             Description = "The visual variant of the browse button, which decides how much of the Color it carries: a full fill, only an outline, or neither.",
             LinkType = LinkType.Link,
             Href = "#variant-enum"
-        },
-        new()
-        {
-            Name = "Value",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "The names of the files of the list joined with commas (report.pdf,photo.png), or null while it holds none - this is the parameter to bind (@bind-Value), so a [Required] or a [RegularExpression] on the bound property validates the selection in an EditForm. Only the files that are still part of it count: one the validations rejected, or whose upload failed, was canceled or was removed, is left out, while a preloaded one and one still waiting to be uploaded are in. A browser cannot be handed files from code, so the value is the list's to write: one set from outside that empties it resets the selection (as Reset does, keeping the preloaded files), and any other is left until the list next changes and writes its own back.",
         },
         new()
         {
@@ -3021,54 +3024,6 @@ private static string? AnnounceUploads(IReadOnlyList<BitFileInfo> files)
     private readonly DemoCodeFile[] example19CodeFiles = [uploadRemoveServerFile];
 
     private readonly string example20RazorCode = @"
-<BitChoiceGroup @bind-Value=""variant"" Horizontal TItem=""BitChoiceGroupOption<BitVariant>"" TValue=""BitVariant"">
-    <BitChoiceGroupOption Text=""Fill"" Value=""BitVariant.Fill"" />
-    <BitChoiceGroupOption Text=""Outline"" Value=""BitVariant.Outline"" />
-    <BitChoiceGroupOption Text=""Text"" Value=""BitVariant.Text"" />
-</BitChoiceGroup>
-
-<BitFileUpload Label=""Select or drag and drop files"" UploadUrl=""@UploadUrl"" Variant=""variant"" />
-
-<BitFileUpload Label=""Disabled"" UploadUrl=""@UploadUrl"" Variant=""variant"" Disabled />
-
-<BitFileUpload Label=""Disabled drop area"" UploadUrl=""@UploadUrl"" ShowDropArea Disabled />";
-    private readonly string example20CsharpCode = @"
-private string UploadUrl = ""/Upload"";
-private BitVariant variant = BitVariant.Fill;";
-    private readonly DemoCodeFile[] example20CodeFiles = [uploadServerFile];
-
-    private readonly string example21RazorCode = @"
-<BitParams Parameters=""@fileUploadParams"">
-    <BitFileUpload Label=""Takes the endpoint, the limits and the look from the cascade"" />
-
-    <BitFileUpload Label=""So does this one, without repeating any of it"" />
-
-    <BitFileUpload Label=""Its own Variant and MaxSize, the cascaded rest""
-                   Variant=""BitVariant.Fill"" MaxSize=""1024 * 1024 * 1"" />
-</BitParams>
-
-
-<BitFileUpload Label=""Outside the cascade, and back to the defaults"" UploadUrl=""@UploadUrl"" />";
-    private readonly string example21CsharpCode = @"
-private string UploadUrl = ""/Upload"";
-
-private readonly BitFileUploadParams[] fileUploadParams =
-[
-    new()
-    {
-        UploadUrl = ""/Upload"",
-        RemoveUrl = ""/Remove"",
-        Multiple = true,
-        ShowRemoveButton = true,
-        MaxSize = 1024 * 1024 * 5,
-        Variant = BitVariant.Outline,
-        LabelIconName = ""Upload"",
-        Description = ""Up to 5 MB per file."",
-    }
-];";
-    private readonly DemoCodeFile[] example21CodeFiles = [uploadRemoveServerFile];
-
-    private readonly string example22RazorCode = @"
 <EditForm Model=""validationModel"" OnValidSubmit=""HandleValidSubmit"" OnInvalidSubmit=""HandleInvalidSubmit"">
     <DataAnnotationsValidator />
 
@@ -3085,7 +3040,7 @@ private readonly BitFileUploadParams[] fileUploadParams =
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
 </EditForm>
 <div>@validationResult</div>";
-    private readonly string example22CsharpCode = @"
+    private readonly string example20CsharpCode = @"
 public class BitFileUploadDemoFormModel
 {
     [Required(ErrorMessage = ""Add at least one attachment"")]
@@ -3105,15 +3060,63 @@ private void HandleInvalidSubmit()
 {
     validationResult = null;
 }";
-    private const string example22ScssCode = @"
+    private const string example20ScssCode = @"
 .validation-message {
     color: var(--bit-clr-err);
 }";
-    private readonly DemoCodeFile[] example22CodeFiles =
+
+    private readonly DemoCodeFile[] example20CodeFiles =
     [
-        new("BitFileUploadDemo.razor.scss", example22ScssCode),
+        new("BitFileUploadDemo.razor.scss", example20ScssCode),
         uploadServerFile,
     ];
+    private readonly string example21RazorCode = @"
+<BitChoiceGroup @bind-Value=""variant"" Horizontal TItem=""BitChoiceGroupOption<BitVariant>"" TValue=""BitVariant"">
+    <BitChoiceGroupOption Text=""Fill"" Value=""BitVariant.Fill"" />
+    <BitChoiceGroupOption Text=""Outline"" Value=""BitVariant.Outline"" />
+    <BitChoiceGroupOption Text=""Text"" Value=""BitVariant.Text"" />
+</BitChoiceGroup>
+
+<BitFileUpload Label=""Select or drag and drop files"" UploadUrl=""@UploadUrl"" Variant=""variant"" />
+
+<BitFileUpload Label=""Disabled"" UploadUrl=""@UploadUrl"" Variant=""variant"" Disabled />
+
+<BitFileUpload Label=""Disabled drop area"" UploadUrl=""@UploadUrl"" ShowDropArea Disabled />";
+    private readonly string example21CsharpCode = @"
+private string UploadUrl = ""/Upload"";
+private BitVariant variant = BitVariant.Fill;";
+
+    private readonly DemoCodeFile[] example21CodeFiles = [uploadServerFile];
+    private readonly string example22RazorCode = @"
+<BitParams Parameters=""@fileUploadParams"">
+    <BitFileUpload Label=""Takes the endpoint, the limits and the look from the cascade"" />
+
+    <BitFileUpload Label=""So does this one, without repeating any of it"" />
+
+    <BitFileUpload Label=""Its own Variant and MaxSize, the cascaded rest""
+                   Variant=""BitVariant.Fill"" MaxSize=""1024 * 1024 * 1"" />
+</BitParams>
+
+
+<BitFileUpload Label=""Outside the cascade, and back to the defaults"" UploadUrl=""@UploadUrl"" />";
+    private readonly string example22CsharpCode = @"
+private string UploadUrl = ""/Upload"";
+
+private readonly BitFileUploadParams[] fileUploadParams =
+[
+    new()
+    {
+        UploadUrl = ""/Upload"",
+        RemoveUrl = ""/Remove"",
+        Multiple = true,
+        ShowRemoveButton = true,
+        MaxSize = 1024 * 1024 * 5,
+        Variant = BitVariant.Outline,
+        LabelIconName = ""Upload"",
+        Description = ""Up to 5 MB per file."",
+    }
+];";
+    private readonly DemoCodeFile[] example22CodeFiles = [uploadRemoveServerFile];
 
     private readonly string example23RazorCode = @"
 <BitFileUpload Label=""Primary"" UploadUrl=""@UploadUrl"" Color=""BitColor.Primary"" />

@@ -38,7 +38,7 @@ public static class SiteInfo
         "targets, custom drag layers and drag handles on the browser's HTML5 drag-and-drop API, with the drag " +
         "state in C#. This site is itself a Blazor app built on it.";
 
-    public static readonly string[] Badges = ["MIT", "net8.0", "net9.0", "net10.0"];
+    public static readonly string[] Badges = ["MIT", "net10.0", "net11.0"];
 
     /// <summary>Words the search palette suggests when a query finds nothing.</summary>
     public static readonly string[] SearchHints = ["dustbin", "sortable", "handle", "nesting", "files"];
@@ -93,7 +93,7 @@ public static class DocsCatalog
         [
             new("/getting-started", "Getting started",
                 "Install the package, register the service, and put a first draggable and drop target inside a BdndProvider.",
-                "install setup nuget package AddBitBdndServices quick start program.cs provider BdndProvider concepts items types monitor",
+                "install setup nuget package AddBitBdndServices quick start program.cs provider BdndProvider concepts items types monitor lazy load lazyassemblyloader blazorwebassemblylazyload GetBdndInterop aot",
                 typeof(Pages.GettingStarted)),
             new("/tutorial", "Chessboard tutorial",
                 "React DnD's canonical tutorial: a knight that may only be dropped on the squares a knight can move to, lit while it is in the air - by mouse, touch or keyboard.",

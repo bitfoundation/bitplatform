@@ -46,6 +46,10 @@ started from anywhere through `IBonboardingService`:
 await BonboardingService.StartOnceAsync(tour); // skipped if the user already finished or dismissed it
 ```
 
+A WebAssembly app can lazy load `Bit.Bonboarding.wasm` instead: it skips the registration, turns the
+`Bit.Bonboarding.LazyLoad` runtime switch on and reaches the service through `IServiceProvider.GetBonboardingService()`; see
+[lazy loading](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bonboarding/README.md#lazy-loading-on-webassembly).
+
 ## Features
 
 - Multi-step tours with progress indicators, keyboard navigation and resumable, versioned state.
@@ -54,14 +58,17 @@ await BonboardingService.StartOnceAsync(tour); // skipped if the user already fi
 - Interactive steps that advance when the user actually uses the highlighted control.
 - Conditional and branching flows, where Back follows the path the user took, and validation that says why.
 - Route-aware tours that span pages.
-- Beacons that open hints or tours, onboarding checklists, and a list of tours to start again.
-- Automatic tours that queue by priority instead of interrupting, "remind me later", and definitions checked
-  before anyone sees them.
+- Beacons that open hints or tours, onboarding checklists with optional and prerequisite tasks, and a list of
+  tours to start again.
+- Automatic tours that queue by priority instead of interrupting, "remind me later", a global rule to turn
+  automatic tips off, and definitions checked before anyone sees them.
+- Previews that never touch a user's progress, and missing targets that say why (absent, hidden, invalid selector).
 - Accessibility built in: dialog semantics, focus trap and restoration, live-region announcements,
   reduced motion and forced colors.
 - Theming through CSS variables, per-step templates, or a fully headless popover.
 - Analytics-grade events and pluggable persistence and localization.
-- Blazor Server, WebAssembly and Web App (including prerendering) on .NET 8, 9 and 10.
+- Blazor Server, WebAssembly and Web App (including prerendering) on .NET 10 and 11; lazy loadable on
+  WebAssembly.
 
 ## For AI agents
 

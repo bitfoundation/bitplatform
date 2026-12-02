@@ -11,9 +11,9 @@
 
   <ItemGroup>
     <!-- Serves the client's _framework payload and enables WebAssembly debugging from this host. -->
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.13" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />
     <!-- The MCP server (see Controllers/McpController.cs), mapped at /mcp. -->
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.3.0" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
     <!-- InspectBlazeDbTable compiles the submitted table type and runs the generator over it. The version the
          generator itself is built against, so the two can never disagree about the API between them. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
@@ -37,6 +37,11 @@
     <!-- The MCP tests boot this very app and reach the internal helpers the tools are built from:
          WebApplicationFactory needs its entry point type, which top-level statements declare as internal. -->
     <InternalsVisibleTo Include="Bit.BlazeDb.Tests.Mcp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The ranking SearchBlazeDb answers with, which every utility's MCP server that searches this way shares. -->
+    <Compile Include="..\..\..\Shared\Mcp\*.cs" LinkBase="Services\Shared" />
   </ItemGroup>
 
   <!-- Text the MCP server hands out. It is embedded rather than read from disk so the tools keep
@@ -67,5 +72,8 @@
       <LogicalName>BlazeDbSource/Demo/Server/Components/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
+
+  <!-- bitplatform's own telemetry, which the deployed site sends to Application Insights. -->
+  <Import Project="..\..\..\..\Websites\Telemetry\Bit.Websites.Telemetry.targets" />
 
 </Project>

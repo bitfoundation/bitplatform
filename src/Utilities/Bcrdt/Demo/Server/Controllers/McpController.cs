@@ -11,7 +11,7 @@ namespace Bit.Bcrdt.Demo.Server.Controllers;
 /// without guessing at its API - or at what its merge will decide.
 /// <para>
 /// Every tool answers from the shipped library or from this site's own content - the XML
-/// documentation compiled into the four packages, the README, the library's own engine and decoders,
+/// documentation compiled into the ten packages, the README, the library's own engine and decoders,
 /// and the demo's source files - so an agent gets what the current version actually does rather than a
 /// snapshot someone wrote down. The same methods are exposed as plain HTTP GET endpoints under
 /// /api/mcp/..., which makes each of them inspectable from a browser.
@@ -47,8 +47,8 @@ public class McpController : ControllerBase
     private const int MaxDocumentLength = 40_000;
 
     [HttpGet]
-    [McpServerTool(Name = nameof(SearchBcrdt), Title = "Search everything about Bit.Bcrdt", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Searches everything known about Bit.Bcrdt at once - the reference guide, every public type and member of its four packages, the setup guides and the demo's source files - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section or type holds the answer, then call the hit's tool verbatim. Example queries: 'concurrent map writes', 'presence cursor', 'offline reconnect', 'signalr hub absolute url', 'undo only my edits', 'custom transport'.")]
+    [McpServerTool(Name = nameof(SearchBcrdt), Title = "Search everything about Bit.Bcrdt", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Searches everything known about Bit.Bcrdt at once - the reference guide, every public type and member of its ten packages, the setup guides and the demo's source files - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first whenever you do not already know which section or type holds the answer, then call the hit's tool verbatim. Example queries: 'concurrent map writes', 'presence cursor', 'offline reconnect', 'signalr hub absolute url', 'undo only my edits', 'custom transport'.")]
     public BcrdtSearchResultDto SearchBcrdt(
         [Description("What you are looking for, in the words you would use for it - a feature, a symptom, or a member name. A few words rank better than a whole sentence.")] string query,
         [Description("How many hits to return. Clamped to 1..50.")] int limit = 12)
@@ -57,7 +57,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBcrdtSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBcrdtSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring for Bit.Bcrdt in one hosting model, with files that work: 'web-app' (Blazor Web App on InteractiveWebAssembly with a SignalR hub - how this demo is built, with its real files), 'standalone-wasm', 'server' (Blazor Server: a replica per circuit, presence and CircuitHandler), 'hybrid' (MAUI, WPF, Windows Forms), 'websocket' (the WebSocket transport and relay instead of SignalR) or 'console' (a non-UI peer: a BcrdtDocument and a transport, no DI). Omit it for the index of hosting models. Call this before writing setup code - which containers register the services, the absolute hub URL, AddBitBcrdtHub, UseWebSockets and when a page may open a document are the mistakes that compile.")]
     public string GetBcrdtSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
@@ -73,7 +73,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBcrdtGuideSection), Title = "Read a reference-guide section", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBcrdtGuideSection), Title = "Read a reference-guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets one section of the Bit.Bcrdt reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'The five-minute version', 'Choosing a data type', 'Working with documents', 'Binding to inputs', 'Presence', 'Offline and reconnection', 'Persistence', 'Undo', 'Hosting models', 'Transports and relays', 'Writing a transport', 'The synchronization protocol'. Sub-sections are included, and heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes.")]
     public string GetBcrdtGuideSection(
         [Description("The section's heading, e.g. 'Choosing a data type'. Case and punctuation are ignored; a heading the guide uses twice is told apart as 'Parent > Heading', as the index shows. Omit it for the index of sections.")] string? heading = null)
@@ -97,7 +97,7 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBcrdtApi), Title = "Public API reference", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = nameof(GetBcrdtApi), Title = "Public API reference", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the public API of Bit.Bcrdt as Markdown, read out of the four shipped assemblies: one type with its constructors, Blazor parameters, properties, methods, events or enum values - each with its C# type, its real default value and its documentation, protected members of the types you derive from included. Omit the type name for the index of every public type, by package. Call it before using a member you are unsure about, e.g. 'IBcrdtCollaborationService', 'BcrdtCollaborativeDocument', 'BcrdtDocument', 'BcrdtText', 'BcrdtMap', 'BcrdtCollaborationOptions', 'BcrdtCollaborationScope', 'BcrdtComponentBase', 'BcrdtSyncProvider', 'BcrdtHub', 'BcrdtSimulatedNetwork'.")]
     public string GetBcrdtApi(
         [Description("The type's name without its namespace, e.g. 'BcrdtCollaborativeDocument' or 'BcrdtCollaborationOptions'. Omit it for the index of types.")] string? typeName = null)
@@ -120,16 +120,16 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBcrdtMerge), Title = "See what a merge decides", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Runs Bit.Bcrdt's own engine on concurrent edits and reports what the merge decides: two to four replicas each make their operations while apart, then every replica receives every other's updates, in every delivery order. It reports each replica's state before the merge, the state they converge to, whether they all converged, each update's size in bytes, and per contested key, text, array or set what was decided - a map key keeps one value, a text keeps both insertions. One operation per line: '<replica>: <type> <name> <action> <arguments>', values in JSON, e.g. 'A: map meta set title \"Draft\"', 'B: text notes insert 0 \"Hi\"', 'A: array todo push \"x\"', 'B: set tags add \"urgent\"'; 'base:' lines build the shared starting state, and 'root/key' names a type nested in a root map. Omit the operations for a sample that shows the format.")]
+    [McpServerTool(Name = nameof(InspectBcrdtMerge), Title = "See what a merge decides", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Runs Bit.Bcrdt's own engine on concurrent edits and reports what the merge decides: two to four replicas each make their operations while apart, then every replica receives every other's updates, in every delivery order. It reports each replica's state before the merge, the state they converge to, whether they all converged, each update's size in bytes, and per contested key, text, array, set or counter what was decided - a map key keeps one value, a text keeps both insertions, a counter sums every change. One operation per line: '<replica>: <type> <name> <action> <arguments>', values in JSON, e.g. 'A: map meta set title \"Draft\"', 'B: text notes insert 0 \"Hi\"', 'A: array todo push \"x\"', 'B: set tags add \"urgent\"', 'A: counter votes add 2'; 'base:' lines build the shared starting state, and 'root/key' names a type nested in a root map. Omit the operations for a sample that shows the format.")]
     public BcrdtMergeReportDto InspectBcrdtMerge(
-        [Description("The operations, one per line (or separated by ';'): '<replica>: text <name> insert <index> \"text\" [{attributes}] | delete <index> <length> | format <index> <length> {attributes}', 'map <name> set <key> <value> | delete <key>', 'array <name> insert <index> <value>... | push <value>... | delete <index> [<length>] | move <from> <to>', 'set <name> add <value> | remove <value>'. 'base:' lines run first, on every replica. Omit it for a sample.")] string? operations = null)
+        [Description("The operations, one per line (or separated by ';'): '<replica>: text <name> insert <index> \"text\" [{attributes}] | delete <index> <length> | format <index> <length> {attributes}', 'map <name> set <key> <value> | delete <key>', 'array <name> insert <index> <value>... | push <value>... | delete <index> [<length>] | move <from> <to>', 'set <name> add <value> | remove <value>', 'counter <name> add <amount> | increment | decrement'. 'base:' lines run first, on every replica. Omit it for a sample.")] string? operations = null)
     {
         return BcrdtMergeLab.Inspect(operations);
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(InspectBcrdtUpdate), Title = "Decode an update or protocol message", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = nameof(InspectBcrdtUpdate), Title = "Decode an update or protocol message", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Decodes a Bit.Bcrdt update or sync-protocol message with the library's own decoders and reports what is in it: the message kind (SyncStep1, SyncStep2, Update, SyncStep1Reply, AwarenessUpdate, ...), the blocks each client contributed with their clock ranges, content kinds, lengths and anchors, the delete set, the state vector the update implies, presence entries, and the size of every part - or, for a malformed payload, the BcrdtFormatException message a replica would reject it with. Pass the bytes as base64 (what BcrdtDocument.Updated hands out, what a store holds, what crosses a transport), or as hex prefixed with 0x. Omit them to decode a sample update made by the real engine.")]
     public BcrdtUpdateInspectionDto InspectBcrdtUpdate(
         [Description("The update or message, as base64 (standard or URL-safe) or as hex prefixed with 0x. Omit it to decode a sample.")] string? payload = null,
@@ -140,8 +140,8 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBcrdtSourceFile), Title = "Read a source file", ReadOnly = true, OpenWorld = false)]
-    [Description("Gets one working Bit.Bcrdt demo file verbatim - e.g. 'Demo/Client/Pages/Live.razor' (the page an application would write: BcrdtCollaborationScope, BcrdtTextArea and BcrdtPresenceView over the app's own registration, through a SignalR hub or a WebSocket relay), 'Demo/Client/Pages/CollaborativeForm.razor' (scalar fields versus nested text), 'Demo/Client/Pages/CollaborativeList.razor' (nested types in a list), 'Demo/Client/Pages/UndoRedo.razor', 'Demo/Client/Collaboration/ConflictLabSession.cs' (provoked conflicts and their expected outcomes) or 'Demo/Server/Program.cs' (both relays mapped). The pages run several replicas side by side; the samples under 'Demo/Samples/' - e.g. 'Demo/Samples/Notes.razor', 'Demo/Samples/TicketForm.razor', 'Demo/Samples/TodoList.razor' - are the same features as an application writes them, one participant through BcrdtCollaborationScope, and the closest thing to copy. Omit the path for the index of files. These are worked examples - for what a member means, GetBcrdtApi answers in a fraction of the characters.")]
+    [McpServerTool(Name = nameof(GetBcrdtSourceFile), Title = "Read a source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets one working Bit.Bcrdt demo file verbatim - e.g. 'Demo/Client/Pages/Live.razor' (the page an application would write: BcrdtCollaborationScope, BcrdtTextArea, BcrdtPresenceView and BcrdtSyncStatus over the app's own registration, through a SignalR hub or a WebSocket relay), 'Demo/Client/Pages/CollaborativeForm.razor' (scalar fields versus nested text), 'Demo/Client/Pages/CollaborativeList.razor' (nested types in a list), 'Demo/Client/Pages/UndoRedo.razor', 'Demo/Client/Collaboration/ConflictLabSession.cs' (provoked conflicts and their expected outcomes) or 'Demo/Server/Program.cs' (both relays mapped). The pages run several replicas side by side; the samples under 'Demo/Samples/' - e.g. 'Demo/Samples/Notes.razor', 'Demo/Samples/TicketForm.razor', 'Demo/Samples/TodoList.razor' - are the same features as an application writes them, one participant through BcrdtCollaborationScope, and the closest thing to copy. Omit the path for the index of files. These are worked examples - for what a member means, GetBcrdtApi answers in a fraction of the characters.")]
     public string GetBcrdtSourceFile(
         [Description("The file's path as the index lists it, e.g. 'Demo/Client/Pages/Live.razor'. Omit it for the index of files.")] string? path = null)
     {

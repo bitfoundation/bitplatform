@@ -5,7 +5,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// The parameters for <see cref="BitButton"/> component.
 /// </summary>
-public class BitButtonParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitButtonParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitButton"/> cascading parameters within <see cref="BitParams"/>.
@@ -119,6 +119,12 @@ public class BitButtonParams : BitComponentBaseParams, IBitComponentParams
     public bool? FullWidth { get; set; }
 
     /// <summary>
+    /// Fills the button with a gradient (any CSS background-image value) instead of a flat color; the Outline and Text
+    /// variants have no fill and ignore it.
+    /// </summary>
+    public string? Gradient { get; set; }
+
+    /// <summary>
     /// The value of the href attribute of the link rendered by the button.
     /// If provided, the component will be rendered as an anchor tag instead of button.
     /// </summary>
@@ -166,7 +172,7 @@ public class BitButtonParams : BitComponentBaseParams, IBitComponentParams
     /// <summary>
     /// Determines whether the button is in loading mode or not.
     /// </summary>
-    public bool? IsLoading { get; set; }
+    public bool? Loading { get; set; }
 
     /// <summary>
     /// The delay in milliseconds before the spinner appears after the button enters the loading state.
@@ -344,6 +350,11 @@ public class BitButtonParams : BitComponentBaseParams, IBitComponentParams
             bitButton.TakeFromCascade(nameof(FullWidth), FullWidth.Value, static b => b.FullWidth, static (b, v) => b.FullWidth = v);
         }
 
+        if (Gradient.HasValue())
+        {
+            bitButton.TakeFromCascade(nameof(Gradient), Gradient, static b => b.Gradient, static (b, v) => b.Gradient = v);
+        }
+
         if (Href.HasValue())
         {
             bitButton.TakeFromCascade(nameof(Href), Href, static b => b.Href, static (b, v) => b.Href = v);
@@ -375,9 +386,9 @@ public class BitButtonParams : BitComponentBaseParams, IBitComponentParams
             bitButton.TakeFromCascade(nameof(IconUrl), IconUrl, static b => b.IconUrl, static (b, v) => b.IconUrl = v);
         }
 
-        if (IsLoading.HasValue)
+        if (Loading.HasValue)
         {
-            bitButton.TakeFromCascade(nameof(IsLoading), IsLoading.Value, static b => b.IsLoading, static (b, v) => b.IsLoading = v);
+            bitButton.TakeFromCascade(nameof(Loading), Loading.Value, static b => b.Loading, static (b, v) => b.Loading = v);
         }
 
         if (LoadingDelay.HasValue)

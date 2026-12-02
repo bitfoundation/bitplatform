@@ -5,6 +5,7 @@
             Description="BitNavPanel is a navigation component specialized to be rendered in a vertical panel: a searchable nav with a header, a footer, a rail mode, and a modal off-canvas drawer on small screens." />
 
 <DemoPage Name="NavPanel"
+          SecondaryNames="@(["Sidebar", "NavigationDrawer", "SideNav"])"
           Description="BitNavPanel is the side navigation of an app: a BitNav wrapped in a header with a logo and a rail toggle, a search box that filters the items, and a footer. Below a breakpoint (md by default) it becomes a modal off-canvas drawer."
           Parameters="componentParameters"
           SubClasses="componentSubClasses"
@@ -43,7 +44,7 @@
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="basicIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="basicIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div style="width:222px">
                 <BitNavPanel @bind-IsOpen="basicIsOpen" Items="basicNavItems" />
@@ -61,21 +62,21 @@
                 <div>
                     <div>FitWidth</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="fitWidthIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="fitWidthIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="fitWidthIsOpen" Items="fitWidthNavItems" FitWidth />
                 </div>
                 <div style="width:260px">
                     <div>FullWidth</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="fullWidthIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="fullWidthIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="fullWidthIsOpen" Items="fullWidthNavItems" FullWidth />
                 </div>
                 <div>
                     <div>Width / ToggledWidth</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="widthIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="widthIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="widthIsOpen" Items="widthNavItems" Width="200" ToggledWidth="72" />
                 </div>
@@ -87,21 +88,21 @@
                 <b>ExpandOnHover</b> widens the rail back to the full panel while the pointer is over it or the
                 keyboard is inside it, so the item names stay reachable without a mouse. <b>NoToggle</b> removes the
                 rail mode altogether; <b>HideToggle</b> only hides the button, for a panel toggled from elsewhere
-                (<b>IsToggled</b> or <b>Toggle</b>). <b>ToggleAriaLabel</b> renames the button.
+                (<b>Toggled</b> or <b>Toggle</b>). <b>ToggleAriaLabel</b> renames the button.
             </div>
             <br />
             <div class="example-content">
                 <div style="width:222px">
                     <div>ExpandOnHover</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="expandOnHoverIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="expandOnHoverIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="expandOnHoverIsOpen" Items="expandOnHoverNavItems" ExpandOnHover />
                 </div>
                 <div style="width:222px">
                     <div>NoToggle</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="noToggleIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="noToggleIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="noToggleIsOpen" Items="noToggleNavItems" NoToggle />
                 </div>
@@ -120,7 +121,7 @@
                 <div style="width:222px">
                     <div>Logo</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="iconUrlIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="iconUrlIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="iconUrlIsOpen"
                                  Items="iconUrlNavItems"
@@ -131,7 +132,7 @@
                 <div style="width:222px">
                     <div>Logo and title</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="headerTextIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="headerTextIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="headerTextIsOpen"
                                  Items="headerTextNavItems"
@@ -147,13 +148,13 @@
                 An item matches when every typed word is in its <b>Text</b>, <b>Description</b> or <b>Data</b>; a
                 matched group keeps its children. <b>SearchText</b> two-way binds the term, <b>OnSearch</b> reports
                 it, <b>SearchDebounceTime</b> delays it, and <b>SearchFilter</b> replaces the matching (here: text
-                prefix only). <b>SearchBoxPlaceholder</b> names the box, <b>EmptyListMessage</b> /
-                <b>EmptyListTemplate</b> replace the no-result message, and <b>SearchAnnouncementProvider</b>
+                prefix only). <b>SearchBoxPlaceholder</b> names the box, <b>NoResultsText</b> /
+                <b>NoResultsTemplate</b> replace the no-result message, and <b>SearchAnnouncementProvider</b>
                 localizes the result count announced to screen readers. <b>NoSearchBox</b> removes the box.
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="searchIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="searchIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div class="example-content">
                 <BitTextField Label="Search text" @bind-Value="searchText" Immediate />
@@ -168,7 +169,7 @@
                              OnSearch="v => lastSearchedTerm = v"
                              SearchFilter="(item, term) => item.Text.StartsWith(term, StringComparison.OrdinalIgnoreCase)"
                              SearchBoxPlaceholder="Search in menu items..."
-                             EmptyListMessage="There is no item found." />
+                             NoResultsText="There is no item found." />
             </div>
         </DemoExample>
 
@@ -181,7 +182,7 @@
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="selectionIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="selectionIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div class="example-content">
                 <div>Selected item: <b>@selectedItem?.Text</b></div>
@@ -205,7 +206,7 @@
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="singleExpandIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="singleExpandIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div style="width:222px">
                 <BitNavPanel @bind-IsOpen="singleExpandIsOpen" Items="singleExpandNavItems" SingleExpand />
@@ -219,7 +220,7 @@
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="customIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="customIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div style="width:222px">
                 <BitNavPanel @bind-IsOpen="customIsOpen"
@@ -243,7 +244,7 @@
                 <div style="width:222px">
                     <div>Modal, at the end edge</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="drawerIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="drawerIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="drawerIsOpen"
                                  Items="drawerNavItems"
@@ -254,13 +255,13 @@
                 <div style="width:222px">
                     <div>Non-modal</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="behaviorIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="behaviorIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="behaviorIsOpen" Items="behaviorNavItems" NoOverlay NoAutoClose NoSwipe />
                 </div>
                 <div style="width:222px">
                     <div>A drawer on every screen</div>
-                    <BitToggleButton @bind-IsChecked="alwaysDrawerIsOpen" OnText="Close" OffText="Open" />
+                    <BitToggleButton @bind-Checked="alwaysDrawerIsOpen" OnText="Close" OffText="Open" />
                     <BitNavPanel @bind-IsOpen="alwaysDrawerIsOpen"
                                  Items="alwaysDrawerNavItems"
                                  ShowCloseButton
@@ -278,7 +279,7 @@
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="templateIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="templateIsOpen" OnText="Close" OffText="Open" />
             </div>
             <BitNavPanel @bind-IsOpen="templateIsOpen" Items="templateNavItems" FitWidth NoToggle>
                 <Header>
@@ -305,7 +306,7 @@
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="eventIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="eventIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div>
                 Clicked item: @onItemClick?.Text
@@ -329,7 +330,7 @@
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="publicApiIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="publicApiIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div class="example-content">
                 <BitButton OnClick="() => navPanelRef.Toggle()">Toggle</BitButton>
@@ -353,7 +354,7 @@
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="groupedIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="groupedIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div style="width:240px">
                 <BitNavPanel @bind-IsOpen="groupedIsOpen"
@@ -371,7 +372,7 @@
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="stickyIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="stickyIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div style="width:240px">
                 <BitNavPanel @bind-IsOpen="stickyIsOpen"
@@ -399,14 +400,14 @@
                     <div style="width:222px">
                         <div>Cascaded</div>
                         <div class="open-btn">
-                            <BitToggleButton @bind-IsChecked="cascadeIsOpen" OnText="Close" OffText="Open" />
+                            <BitToggleButton @bind-Checked="cascadeIsOpen" OnText="Close" OffText="Open" />
                         </div>
                         <BitNavPanel @bind-IsOpen="cascadeIsOpen" Items="cascadeNavItems" />
                     </div>
                     <div style="width:222px">
                         <div>Own placeholder, cascaded rest</div>
                         <div class="open-btn">
-                            <BitToggleButton @bind-IsChecked="cascadeOwnIsOpen" OnText="Close" OffText="Open" />
+                            <BitToggleButton @bind-Checked="cascadeOwnIsOpen" OnText="Close" OffText="Open" />
                         </div>
                         <BitNavPanel @bind-IsOpen="cascadeOwnIsOpen" Items="cascadeOwnNavItems" SearchBoxPlaceholder="Its own placeholder" />
                     </div>
@@ -414,21 +415,68 @@
             </BitParams>
         </DemoExample>
 
-        <DemoExample Title="Color" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+        <DemoExample Title="Accessibility" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+            <div>
+                The items sit in a <b>nav</b> landmark named by <b>AriaLabel</b>; name it whenever the page has more
+                than one navigation. They behave as in <BitLink Href="/components/nav">BitNav</BitLink>: an item with a
+                URL is a link and one without is a button, the selected item carries <b>aria-current</b>, a parent
+                reports <b>aria-expanded</b>, and the arrow keys, Home, End, * and type-ahead move between the items.
+            </div>
+            <br />
+            <div>
+                The toggle button carries <b>aria-controls</b>, pointing at the panel, and <b>aria-expanded</b>: true
+                for the open panel, false for the rail. Its name says what a press does ("Collapse the navigation
+                panel" / "Expand the navigation panel"); <b>ToggleAriaLabel</b> replaces it with one fixed name and
+                leaves the state to aria-expanded. In the rail each item keeps its text as its name and its tooltip,
+                and the search box gives way to a button of the same name that widens the panel and moves the focus
+                into the box.
+            </div>
+            <br />
+            <div>
+                The search box is a <b>searchbox</b> named by <b>SearchBoxPlaceholder</b>, or "Search" without one. A
+                visually hidden, polite live region announces the result count ("2 items found.", "No item found."),
+                or the text <b>SearchAnnouncementProvider</b> returns for it. Escape empties an active search from
+                anywhere in the panel.
+            </div>
+            <br />
+            <div>
+                Below the breakpoint the open drawer is a <b>dialog</b> named by <b>AriaLabel</b> ("Navigation" without
+                one) and marked <b>aria-modal</b>. It takes the focus as it opens, keeps Tab inside, closes on the
+                Escape that finds no search to empty, and hands the focus back to the element that had it. The overlay
+                is hidden from screen readers, and the closed drawer is hidden outright, so its links leave the tab
+                order. The drawer hides the toggle button; <b>ShowCloseButton</b> adds a close button named by
+                <b>CloseAriaLabel</b> ("Close the navigation panel" without one). <b>NoFocusTrap</b> keeps the dialog
+                role but drops aria-modal, and <b>NoOverlay</b> drops the role as well. On a wide screen the panel is a
+                plain column: no dialog, and no focus moves.
+            </div>
+            <br />
+            <div class="open-btn">
+                <BitToggleButton @bind-Checked="a11yIsOpen" OnText="Close" OffText="Open" />
+            </div>
+            <div style="width:222px">
+                <BitNavPanel @bind-IsOpen="a11yIsOpen"
+                             Items="a11yNavItems"
+                             AriaLabel="Main menu"
+                             SearchBoxPlaceholder="Search pages"
+                             SearchAnnouncementProvider="a11ySearchAnnouncement" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Color" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
             <div>
                 <b>Color</b> colors the icons, the search box and the selection; <b>Accent</b> paints the panel
                 background and the hovered/selected item.
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="colorIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="colorIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div style="width:222px">
                 <BitNavPanel @bind-IsOpen="colorIsOpen" Items="colorNavItems" Color="BitColor.Secondary" Accent="BitColor.SecondaryBackground" />
             </div>
         </DemoExample>
 
-        <DemoExample Title="External Icons" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+        <DemoExample Title="External Icons" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
                 The item <b>Icon</b>, <b>ToggleIcon</b>, <b>ChevronDownIcon</b>, <b>SearchIcon</b> and
                 <b>CloseIcon</b> take icons of any external library (FontAwesome, Bootstrap Icons, ...) and win
@@ -437,7 +485,7 @@
             <br />
             <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css" />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="externalIconIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="externalIconIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div style="width:222px">
                 <BitNavPanel @bind-IsOpen="externalIconIsOpen"
@@ -447,13 +495,13 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Size" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
+        <DemoExample Title="Size" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
             <div>
                 <b>Size</b> scales the row height, the icons and the text of every item.
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="sizeIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="sizeIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div class="example-content">
                 <div style="width:180px">
@@ -471,7 +519,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
+        <DemoExample Title="Style & Class" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
             <div>
                 <b>Styles</b> / <b>Classes</b> reach every part of the panel; <b>NavStyles</b> / <b>NavClasses</b>
                 and <b>SearchBoxStyles</b> / <b>SearchBoxClasses</b> pass on to the nav and the search box. The
@@ -484,7 +532,7 @@
                 <div style="width:222px">
                     <div>Styles &amp; Classes</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="classStyleIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="classStyleIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="classStyleIsOpen"
                                  Items="classStyleNavItems"
@@ -501,7 +549,7 @@
                 <div style="width:222px">
                     <div>CSS variables</div>
                     <div class="open-btn">
-                        <BitToggleButton @bind-IsChecked="cssVariablesIsOpen" OnText="Close" OffText="Open" />
+                        <BitToggleButton @bind-Checked="cssVariablesIsOpen" OnText="Close" OffText="Open" />
                     </div>
                     <BitNavPanel @bind-IsOpen="cssVariablesIsOpen"
                                  Items="cssVariablesNavItems"
@@ -516,14 +564,14 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
+        <DemoExample Title="RTL" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" Id="example21">
             <div>
                 <b>Dir</b> <b>Rtl</b> mirrors the panel: it docks to the right, the indentation and chevrons flip,
                 and the closing swipe goes the other way.
             </div>
             <br />
             <div class="open-btn">
-                <BitToggleButton @bind-IsChecked="rtlIsOpen" OnText="Close" OffText="Open" />
+                <BitToggleButton @bind-Checked="rtlIsOpen" OnText="Close" OffText="Open" />
             </div>
             <div dir="rtl">
                 <div style="width:222px">

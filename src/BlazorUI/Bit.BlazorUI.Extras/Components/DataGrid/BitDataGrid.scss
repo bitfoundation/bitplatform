@@ -279,11 +279,28 @@ $dtg-private-properties:
     overflow: visible;
 }
 
+/* A wrapped header breaks its lines between words, and a word only once it alone is wider than its line. Everything
+   in the label inherits that, a HeaderTemplate's content too: anywhere, which this once was, also let a flex item
+   shrink below its longest word, so a title a template lays out beside an icon in a flex row of its own broke that
+   word in the middle whenever the row ran a few pixels short (#13963). */
 .bit-dtg-hcell-wrap .bit-dtg-htext {
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+}
+
+/* The title the grid writes itself shrinks to whatever room its column leaves it beside the sort arrow, and wraps
+   there. */
+.bit-dtg-hcell-wrap .bit-dtg-htitle {
+    min-width: 0;
+}
+
+/* An element of a HeaderTemplate keeps the width its content needs unless that is wider than the whole label: it is
+   held to the label's width, and a word wider than that breaks inside the column rather than spilling out of it. Of
+   no weight, so a class of the template's own decides otherwise. */
+:where(.bit-dtg-hcell-wrap .bit-dtg-htext > *) {
+    max-width: 100%;
 }
 
 .bit-dtg-bordered .bit-dtg-cell,
@@ -456,7 +473,10 @@ button.bit-dtg-htext {
 
 /* An unsorted sortable header shows which way its first click sorts, but only under the pointer or the focus, so the
    affordance is discoverable without every title carrying an arrow. Generated content with an empty alternative: it
-   is no part of the header's text or its accessible name (a browser without the syntax drops the hint altogether). */
+   is no part of the header's text or its accessible name (a browser without the syntax drops the hint altogether).
+   It is laid out like the arrow it previews, so it holds that arrow's room while it is hidden: it shows inside the
+   label however the title is aligned, a fitted column leaves the arrow room, and nothing in the header moves when
+   the column is sorted. */
 .bit-dtg-sortable:not([aria-sort]) > .bit-dtg-htext::after {
     content: "▲" / "";
     font-size: $tg-fs-2xs;
@@ -509,10 +529,13 @@ button.bit-dtg-htext {
     --bit-dtg-rsz-sbg: var(--bit-DataGrid-focus-color, #{$clr-pri-focus});
 }
 
+/* The catcher of a column resize takes every pointer move until the button is released, and the resize ends when the
+   pointer leaves it: nothing of the page may paint over it meanwhile, a snackbar or a callout included, so it sits
+   right above the top of the layer scale - and follows it where an app moves the scale (BitThemeZIndices). */
 .bit-dtg-resize-overlay {
     position: fixed;
     inset: 0;
-    z-index: 9999;
+    z-index: calc(#{$zindex-snackbar} + 1);
     cursor: col-resize;
     touch-action: none;
 }
@@ -545,6 +568,25 @@ button.bit-dtg-htext {
 .bit-dtg-group-agg {
     color: $clr-fg-sec;
     font-size: $tg-fs-xs;
+}
+
+/* A group row of a virtualized grid is RowHeight tall like every other row there, so it keeps to one line: the toggle
+   and the count keep their size, and the title and the aggregates give way, ending in an ellipsis. */
+.bit-dtg-group-row-fix .bit-dtg-group-cell {
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.bit-dtg-group-row-fix .bit-dtg-icon-btn,
+.bit-dtg-group-row-fix .bit-dtg-group-count {
+    flex-shrink: 0;
+}
+
+.bit-dtg-group-row-fix .bit-dtg-group-title,
+.bit-dtg-group-row-fix .bit-dtg-group-agg {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* ----------------------------------------------- Grouped column headers */
@@ -675,14 +717,29 @@ button.bit-dtg-htext {
     border-top: $shp-border-width-thick $shp-border-style var(--bit-DataGrid-border-color, #{$clr-brd-ter});
 }
 
-/* ---------------------------------------------------------- Empty / loading */
+/* ---------------------------------------------------------- Empty / loading / read error */
 .bit-dtg-empty,
-.bit-dtg-loading {
+.bit-dtg-loading,
+.bit-dtg-read-error {
     padding: spacing(4);
     justify-content: center;
     gap: spacing(1);
     text-align: center;
     color: $clr-fg-sec;
+}
+
+// The message and its Retry button wrap onto two lines where the grid is too narrow for both, rather than the button
+// being clipped off the end of the cell.
+.bit-dtg-read-error {
+    flex-wrap: wrap;
+    column-gap: spacing(2);
+    white-space: normal;
+}
+
+// While the rows are read again the button keeps its look and its focus: it is marked busy, not disabled, and only
+// ignores the presses.
+.bit-dtg-btn[aria-busy="true"] {
+    cursor: progress;
 }
 
 // The ring is drawn the other way round from most: a three-quarter arc of the text color with its gap turning.
@@ -931,6 +988,20 @@ button.bit-dtg-htext {
     border-color: $clr-err;
 }
 
+/* A toolbar button of an icon-only toolbar (ToolbarIconOnly): its icon alone, a square of the control height - the
+   Columns button keeps its arrow beside it. Its text is its accessible name and its tooltip. */
+.bit-dtg-btn-compact {
+    padding: 0 spacing(0.75);
+}
+
+/* The icon of a toolbar button - one given through its Icon/IconName, or the built-in glyph - sized as every glyph
+   inside a control is, so a given icon and a built-in one match whatever size the grid's text takes. */
+.bit-dtg-btn-ico {
+    flex: 0 0 auto;
+    font-size: $siz-icon-md;
+    line-height: 1;
+}
+
 /* The command buttons share the row with the data, so they take the small control height. */
 .bit-dtg-cell-command {
     gap: spacing(0.75);
@@ -1052,7 +1123,8 @@ button.bit-dtg-htext {
     .bit-dtg-group-agg,
     .bit-dtg-pager-info,
     .bit-dtg-empty,
-    .bit-dtg-loading {
+    .bit-dtg-loading,
+    .bit-dtg-read-error {
         color: inherit;
     }
 

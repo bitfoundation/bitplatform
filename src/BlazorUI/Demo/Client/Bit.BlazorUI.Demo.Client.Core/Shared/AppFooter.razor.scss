@@ -21,7 +21,7 @@
     max-width: var(--demo-content-width);
     padding: $doc-space-2xl $doc-space-md $doc-space-md;
 
-    @include sm {
+    @include demo-sm {
         padding: $doc-space-xl $doc-space-sm $doc-space-sm;
     }
 }
@@ -33,7 +33,7 @@
     gap: $doc-space-xl;
     grid-template-columns: 2fr 3fr;
 
-    @include lt-lg {
+    @include demo-lt-lg {
         gap: $doc-space-lg;
         grid-template-columns: 1fr;
     }
@@ -61,11 +61,11 @@
     gap: $doc-space-lg;
     grid-template-columns: repeat(4, minmax(0, 1fr));
 
-    @include lt-lg {
+    @include demo-lt-lg {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    @include xs {
+    @include demo-xs {
         grid-template-columns: 1fr;
     }
 }

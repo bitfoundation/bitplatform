@@ -66,7 +66,11 @@ internal static class BitRichTextEditorIcons
     public static readonly MarkupString TableSplit = S(TableFrame + "<line x1=\"12\" y1=\"4\" x2=\"12\" y2=\"20\"/><path d=\"M9 12H5M7 10l-2 2 2 2M15 12h4M17 10l2 2-2 2\"/>");
     public static readonly MarkupString TableDelete = S(TableFrame + "<path d=\"M9 9l6 6M15 9l-6 6\"/>");
 
-    public static readonly MarkupString HorizontalRule = S("<line x1=\"3\" y1=\"12\" x2=\"21\" y2=\"12\"/><line x1=\"3\" y1=\"6\" x2=\"9\" y2=\"6\" opacity=\".4\"/><line x1=\"3\" y1=\"18\" x2=\"9\" y2=\"18\" opacity=\".4\"/>");
+    // A paragraph and a heading, which the toolbar names in a select of its own but BitBlockEditor's slash menu draws.
+    public static readonly MarkupString Paragraph = S("<line x1=\"4\" y1=\"6\" x2=\"20\" y2=\"6\"/><line x1=\"4\" y1=\"12\" x2=\"20\" y2=\"12\"/><line x1=\"4\" y1=\"18\" x2=\"14\" y2=\"18\"/>");
+    public static readonly MarkupString Heading = S("<path d=\"M6 4v16M18 4v16M6 12h12\"/>");
+
+    public static readonly MarkupString HorizontalRule =S("<line x1=\"3\" y1=\"12\" x2=\"21\" y2=\"12\"/><line x1=\"3\" y1=\"6\" x2=\"9\" y2=\"6\" opacity=\".4\"/><line x1=\"3\" y1=\"18\" x2=\"9\" y2=\"18\" opacity=\".4\"/>");
 
     public static readonly MarkupString AlignLeft = S("<line x1=\"3\" y1=\"6\" x2=\"21\" y2=\"6\"/><line x1=\"3\" y1=\"12\" x2=\"13\" y2=\"12\"/><line x1=\"3\" y1=\"18\" x2=\"17\" y2=\"18\"/>");
     public static readonly MarkupString AlignCenter = S("<line x1=\"3\" y1=\"6\" x2=\"21\" y2=\"6\"/><line x1=\"7\" y1=\"12\" x2=\"17\" y2=\"12\"/><line x1=\"5\" y1=\"18\" x2=\"19\" y2=\"18\"/>");

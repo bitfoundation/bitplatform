@@ -1,5 +1,7 @@
 ﻿@page "/editor"
-@inject IImageCapabilityProvider Capabilities
+@implements IAsyncDisposable
+@inject IBmageImageCapabilityProvider Capabilities
+@inject BmageImageLoader Loader
 
 <PageTitle>Editor · Bmage samples</PageTitle>
 
@@ -7,9 +9,10 @@
 
 <p>
     <code>BmageEditor</code>, whole: drop or open an image on it, or load the sample scene, then crop, adjust, filter,
-    draw, annotate, undo and export. Under Interactive Server and in the MAUI app it works too, with its previews
-    crossing to the browser over JS interop.
-    The host links <code>_content/Bit.Bmage/bit-bmage-editor.css</code>, the one thing the editor asks of it.
+    draw, annotate, undo and export, or paste an image into the page (<code>BmageImageLoader.ListenForPasteAsync</code>).
+    Under Interactive Server and in the MAUI app it works too, with its previews crossing to the browser over JS
+    interop.
+    The host links <code>_content/Bit.Bmage.Blazor/bit-bmage-editor.css</code>, the one thing the editor asks of it.
 </p>
 
 <div class="row">
@@ -20,6 +23,11 @@
         Export
     </button>
 </div>
+
+@if (_pasted is not null)
+{
+    <p id="editor-pasted">Pasted @_pasted.</p>
+}
 
 @if (_exported is not null)
 {
@@ -37,14 +45,44 @@
 
 @code {
     private BmageEditor? _editor;
+    private IAsyncDisposable? _paste;
+    private string? _pasted;
     private bool _loaded;
-    private EncodedImage? _exported;
+    private BmageEncodedImage? _exported;
     private string? _error;
+    private bool _disposed;
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender is false) return;
+
         // The buttons wait for the editor reference, which only exists after the first render.
-        if (firstRender) StateHasChanged();
+        StateHasChanged();
+
+        // Ctrl+V anywhere on the page opens the pasted image in the editor.
+        var paste = await Loader.ListenForPasteAsync(async image =>
+        {
+            // The image is ours; a paste that lands after the page has gone has nowhere to show it.
+            if (_disposed)
+            {
+                image.Dispose();
+                return;
+            }
+            _error = null;
+            _pasted = $"{image.Width} × {image.Height}";
+            await _editor!.LoadImageAsync(image);
+            if (!_disposed) StateHasChanged();
+        }, ex =>
+        {
+            if (_disposed) return Task.CompletedTask;
+            _error = $"Paste failed: {ex.Message}";
+            StateHasChanged();
+            return Task.CompletedTask;
+        });
+
+        // The page may have gone while the listener was being set up, and its DisposeAsync found nothing to stop.
+        if (_disposed) await paste.DisposeAsync();
+        else _paste = paste;
     }
 
     private async Task LoadSampleAsync()
@@ -61,8 +99,8 @@
         {
             // WebP where this browser can write it; the editor's managed PNG encoder otherwise.
             var caps = await Capabilities.GetAsync();
-            var format = caps.ChooseEncodableFormat([ImageFormat.WebP, ImageFormat.Png], ImageFormat.Png);
-            await _editor!.ExportAsync(new ImageExportOptions { Format = format, Quality = 0.9 });
+            var format = caps.ChooseEncodableFormat([BmageImageFormat.WebP, BmageImageFormat.Png], BmageImageFormat.Png);
+            await _editor!.ExportAsync(new BmageImageExportOptions { Format = format, Quality = 0.9 });
         }
         catch (Exception ex)
         {
@@ -70,9 +108,15 @@
         }
     }
 
-    private void OnImageLoaded(ImageBuffer image) => _loaded = true;
+    private void OnImageLoaded(BmageImageBuffer image) => _loaded = true;
 
-    private void OnExported(EncodedImage image) => _exported = image;
+    private void OnExported(BmageEncodedImage image) => _exported = image;
 
     private void OnError(Exception ex) => _error = ex.Message;
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_paste is not null) await _paste.DisposeAsync();
+    }
 }

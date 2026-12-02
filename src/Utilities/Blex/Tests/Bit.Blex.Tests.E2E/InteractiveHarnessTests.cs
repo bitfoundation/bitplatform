@@ -40,7 +40,7 @@ public abstract class InteractiveHarnessTests : HarnessTest
         })();
         """;
 
-    /// <summary><c>RendererInfo.Name</c> values the host may render with (checked from .NET 9 on).</summary>
+    /// <summary><c>RendererInfo.Name</c> values the host may render with.</summary>
     protected abstract IReadOnlyList<string> ExpectedRenderers { get; }
 
     /// <summary><c>data-platform</c> values the host may render on: "dotnet" or "browser".</summary>
@@ -60,11 +60,7 @@ public abstract class InteractiveHarnessTests : HarnessTest
 
         var status = Page.Locator("#status");
         CollectionAssert.Contains(ExpectedPlatforms.ToList(), await status.GetAttributeAsync("data-platform"));
-
-        if (E2EEnvironment.FrameworkReportsRendererName(Framework))
-        {
-            CollectionAssert.Contains(ExpectedRenderers.ToList(), await status.GetAttributeAsync("data-renderer"));
-        }
+        CollectionAssert.Contains(ExpectedRenderers.ToList(), await status.GetAttributeAsync("data-renderer"));
     }
 
     [TestMethod]
@@ -139,7 +135,12 @@ public abstract class InteractiveHarnessTests : HarnessTest
     {
         await GotoAsync("/");
         await WaitForInteractiveAsync();
+
+        // Clicked as soon as the page takes clicks, which is before persistence has read storage on Blazor Server (a
+        // round trip to the browser): an action dispatched then is an undo step like any other. The history is then
+        // given the stored state, so the undo below waits for that to have happened rather than racing it.
         await IncrementAsync(2);
+        await Expect(Page.Locator("#status")).ToHaveAttributeAsync("data-hydrated", "true");
 
         await Page.Locator("#undo").ClickAsync();
         await ExpectCountAsync(1);

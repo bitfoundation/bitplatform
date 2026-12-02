@@ -1,27 +1,11 @@
 ﻿namespace Bit.Bcrdt;
 
-/// <summary>Discriminates the built-in collaborative types on the wire.</summary>
-/// <remarks>These values are persisted; never renumber an existing entry.</remarks>
-public enum BcrdtTypeKind : byte
-{
-    /// <summary>A <see cref="BcrdtMap"/>.</summary>
-    Map = 0,
-    /// <summary>A <see cref="BcrdtArray"/>.</summary>
-    Array = 1,
-    /// <summary>A <see cref="BcrdtText"/>.</summary>
-    Text = 2,
-    /// <summary>A <see cref="BcrdtSet"/>.</summary>
-    Set = 3,
-    /// <summary>A root type whose kind is not yet known.</summary>
-    Untyped = 4,
-}
-
 /// <summary>
 /// The behaviour shared by every collaborative type.
 /// </summary>
 /// <remarks>
 /// <para>
-/// All four built-in types are views over one underlying structure: a doubly-linked list of blocks
+/// All the built-in types are views over one underlying structure: a doubly-linked list of blocks
 /// for sequence content, plus a key index for map content. A map uses only the key index, an array
 /// and a text use only the list, and a nested document uses both at different levels. Keeping them
 /// unified means one integration algorithm, one encoder, one garbage collector and one undo manager
@@ -88,6 +72,12 @@ public abstract class BcrdtAbstractType
         }
     }
 
+    /// <summary>
+    /// How many levels of types a detached type brings with it, itself included: one, unless it holds detached
+    /// types of its own waiting to be inserted with it. Stops counting past <paramref name="limit"/>.
+    /// </summary>
+    internal virtual int PendingHeight(int limit) => 1;
+
     /// <summary>Whether this sequence has ever carried a rich-text mark.</summary>
     /// <remarks>
     /// A plain-text document should not pay for attribute tracking it never uses, so the readers
@@ -98,6 +88,8 @@ public abstract class BcrdtAbstractType
     internal List<BcrdtSearchMarker>? SearchMarkers;
 
     internal BcrdtDocument? AttachedDoc;
+
+    internal string? RootKey;
 
     /// <summary>
     /// The detached container this detached type is waiting in, if any. Lets a second container
@@ -192,9 +184,10 @@ public abstract class BcrdtAbstractType
     /// <exception cref="InvalidOperationException">The type is not a root type.</exception>
     public string FindRootKey()
     {
-        foreach ((string name, BcrdtAbstractType type) in Doc.RootTypes)
+        BcrdtDocument doc = Doc;
+        if (RootKey is { } name && doc.RootTypes.TryGetValue(name, out BcrdtAbstractType? type) && ReferenceEquals(type, this))
         {
-            if (ReferenceEquals(type, this)) return name;
+            return name;
         }
         throw new InvalidOperationException("This type is not registered as a document root.");
     }
@@ -301,11 +294,21 @@ public abstract class BcrdtAbstractType
             }
             else
             {
+                // An XML container's indices count its child nodes only, so an entry it ignores - a plain
+                // value a peer put among them - shifts no path, just as it shifts no index of the container.
+                bool xml = item.Parent is BcrdtXmlContainer;
                 int index = 0;
                 BcrdtItem? cursor = (item.Parent as BcrdtAbstractType)?.Start;
                 while (cursor is not null && cursor != item)
                 {
-                    if (!cursor.Deleted && cursor.Countable) index += cursor.Length;
+                    if (xml)
+                    {
+                        if (BcrdtXmlContainer.IsChild(cursor)) index++;
+                    }
+                    else if (!cursor.Deleted && cursor.Countable)
+                    {
+                        index += cursor.Length;
+                    }
                     cursor = cursor.Right;
                 }
                 path.Insert(0, index);

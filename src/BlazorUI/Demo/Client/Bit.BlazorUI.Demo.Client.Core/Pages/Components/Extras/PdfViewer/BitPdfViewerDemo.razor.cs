@@ -4,6 +4,9 @@ namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Extras.PdfViewer;
 
 public partial class BitPdfViewerDemo
 {
+    /// <summary>The topic the address names (/components/pdfviewer/{Topic}); null for the overview.</summary>
+    [Parameter] public string? Topic { get; set; }
+
     private readonly List<ComponentParameter> componentParameters =
     [
         new()
@@ -31,19 +34,19 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
+            Name = "CurrentPage",
+            Type = "int",
+            DefaultValue = "1",
+            Description = "The focused page (1-based), two-way bindable. Reading it gives the page the reader is on; assigning it navigates there. Bound one way (without CurrentPageChanged) the page becomes the host's to control: the viewer then reports navigation through OnPageChanged but does not move the value itself.",
+        },
+        new()
+        {
             Name = "CursorTool",
             Type = "BitPdfCursorTool",
             DefaultValue = "BitPdfCursorTool.Select",
             Description = "What dragging on the document surface does: select text (the default) or pan the document, as the hand tool of a desktop viewer does.",
             LinkType = LinkType.Link,
             Href = "#pdf-cursor-tool-enum"
-        },
-        new()
-        {
-            Name = "CurrentPage",
-            Type = "int",
-            DefaultValue = "1",
-            Description = "The focused page (1-based), two-way bindable. Reading it gives the page the reader is on; assigning it navigates there. Bound one way (without CurrentPageChanged) the page becomes the host's to control: the viewer then reports navigation through OnPageChanged but does not move the value itself.",
         },
         new()
         {
@@ -107,13 +110,6 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
-            Name = "MaxZoom",
-            Type = "double",
-            DefaultValue = "8",
-            Description = "The largest zoom factor the viewer allows (1 means 100%).",
-        },
-        new()
-        {
             Name = "MaxRenderedPageCount",
             Type = "int",
             DefaultValue = "24",
@@ -128,6 +124,13 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
+            Name = "MaxZoom",
+            Type = "double",
+            DefaultValue = "8",
+            Description = "The largest zoom factor the viewer allows (1 means 100%).",
+        },
+        new()
+        {
             Name = "MinZoom",
             Type = "double",
             DefaultValue = "0.1",
@@ -138,7 +141,7 @@ public partial class BitPdfViewerDemo
             Name = "OnDocumentLoaded",
             Type = "EventCallback",
             DefaultValue = "",
-            Description = "The callback for when a document has finished loading.",
+            Description = "The callback for when the document opens and loading has cleared. A page that cannot render reports OnError separately. Range details can remain deferred; use LoadDocumentDetailsAsync to await them.",
         },
         new()
         {
@@ -158,18 +161,18 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
-            Name = "OnPageChanged",
-            Type = "EventCallback<int>",
-            DefaultValue = "",
-            Description = "The callback for when the focused page changes (with the 1-based page number).",
-        },
-        new()
-        {
             Name = "OnFileOpened",
             Type = "EventCallback<BitPdfSource>",
             Description = "The callback for when the reader picks a file with the toolbar's open-file button, with the source built from it. Handle it to drive Source yourself; when unset the viewer opens the file on its own.",
             LinkType = LinkType.Link,
             Href = "#pdf-source"
+        },
+        new()
+        {
+            Name = "OnPageChanged",
+            Type = "EventCallback<int>",
+            DefaultValue = "",
+            Description = "The callback for when the focused page changes (with the 1-based page number).",
         },
         new()
         {
@@ -198,7 +201,7 @@ public partial class BitPdfViewerDemo
             Name = "OnProgress",
             Type = "EventCallback<double>",
             DefaultValue = "",
-            Description = "The callback for the download progress of a URL source, as a fraction from 0 to 1. Only raised when the server declares a content length (which is also when the loading bar shows the progress); a chunked response has no total to report against.",
+            Description = "The callback for the download progress of a URL source, as a fraction from 0 to 1. Only raised when the server declares a content length (which is also when the loading bar shows the progress); a chunked response has no total to report against. Range loading uses an indeterminate bar and only raises this event during buffered fallback.",
         },
         new()
         {
@@ -232,6 +235,15 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
+            Name = "RenderMode",
+            Type = "BitPdfRenderMode",
+            DefaultValue = "BitPdfRenderMode.Html",
+            Description = "How page content is painted. Canvas replays a display list onto a per-page canvas, while Html (the default) renders prerenderable positioned DOM.",
+            LinkType = LinkType.Link,
+            Href = "#pdf-render-mode-enum"
+        },
+        new()
+        {
             Name = "RespectPermissions",
             Type = "bool",
             DefaultValue = "false",
@@ -239,12 +251,10 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
-            Name = "RenderMode",
-            Type = "BitPdfRenderMode",
-            DefaultValue = "BitPdfRenderMode.Html",
-            Description = "How page content is painted. Canvas replays a display list onto a per-page canvas, while Html (the default) renders prerenderable positioned DOM.",
-            LinkType = LinkType.Link,
-            Href = "#pdf-render-mode-enum"
+            Name = "Rotation",
+            Type = "int",
+            DefaultValue = "0",
+            Description = "The rotation applied to every page, in degrees, two-way bindable. Assigned values are normalized to the nearest quarter turn (0, 90, 180 or 270).",
         },
         new()
         {
@@ -289,17 +299,12 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
-            Name = "Width",
-            Type = "string?",
+            Name = "Strings",
+            Type = "BitPdfViewerStrings?",
             DefaultValue = "null",
-            Description = "The CSS width of the viewer (sets --bit-PdfViewer-width on the instance). When not set, the viewer fills the width its host gives it.",
-        },
-        new()
-        {
-            Name = "ZoomPresets",
-            Type = "IEnumerable<double>?",
-            DefaultValue = "null",
-            Description = "The explicit zoom factors the toolbar's zoom dropdown offers (1 means 100%). Values outside MinZoom..MaxZoom are dropped. Defaults to 50%, 75%, 100%, 125%, 150%, 200%, 300% and 400%.",
+            Description = "The strings of the viewer UI. Defaults to English; assign an instance with the properties you want to override to localize the toolbar, the sidebars and the status messages.",
+            LinkType = LinkType.Link,
+            Href = "#pdf-strings"
         },
         new()
         {
@@ -321,12 +326,10 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
-            Name = "Texts",
-            Type = "BitPdfViewerTexts?",
+            Name = "ToolbarEndTemplate",
+            Type = "RenderFragment<BitPdfViewer>?",
             DefaultValue = "null",
-            Description = "The texts of the viewer UI. Defaults to English; assign an instance with the properties you want to override to localize the toolbar, the sidebars and the status messages.",
-            LinkType = LinkType.Link,
-            Href = "#pdf-texts"
+            Description = "Custom content rendered at the end of the toolbar, after the built-in controls. The context is the viewer itself.",
         },
         new()
         {
@@ -346,17 +349,10 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
-            Name = "ToolbarEndTemplate",
-            Type = "RenderFragment<BitPdfViewer>?",
+            Name = "Width",
+            Type = "string?",
             DefaultValue = "null",
-            Description = "Custom content rendered at the end of the toolbar, after the built-in controls. The context is the viewer itself.",
-        },
-        new()
-        {
-            Name = "Rotation",
-            Type = "int",
-            DefaultValue = "0",
-            Description = "The rotation applied to every page, in degrees, two-way bindable. Assigned values are normalized to the nearest quarter turn (0, 90, 180 or 270).",
+            Description = "The CSS width of the viewer (sets --bit-PdfViewer-width on the instance). When not set, the viewer fills the width its host gives it.",
         },
         new()
         {
@@ -364,6 +360,13 @@ public partial class BitPdfViewerDemo
             Type = "double",
             DefaultValue = "1",
             Description = "The zoom factor (1 means 100%), two-way bindable. Assigning it switches the viewer to Custom zoom mode and clamps the value to MinZoom..MaxZoom.",
+        },
+        new()
+        {
+            Name = "ZoomPresets",
+            Type = "IEnumerable<double>?",
+            DefaultValue = "null",
+            Description = "The explicit zoom factors the toolbar's zoom dropdown offers (1 means 100%). Values outside MinZoom..MaxZoom are dropped. Defaults to 50%, 75%, 100%, 125%, 150%, 200%, 300% and 400%.",
         },
         new()
         {
@@ -380,7 +383,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "Attachments",
             Type = "IReadOnlyList<BitPdfAttachment>",
-            Description = "The files embedded in the document (the /EmbeddedFiles name tree plus any /FileAttachment annotation), empty when it carries none.",
+            Description = "The files embedded in the document (the /EmbeddedFiles name tree plus any /FileAttachment annotation), empty when it carries none. Deferred Range data returns null/empty (false for flags); await LoadDocumentDetailsAsync when needed.",
             LinkType = LinkType.Link,
             Href = "#pdf-attachment"
         },
@@ -424,25 +427,25 @@ public partial class BitPdfViewerDemo
         {
             Name = "FormFields",
             Type = "IReadOnlyList<BitPdfFormField>",
-            Description = "The interactive form fields (/AcroForm) of the loaded document as a flat list of name/type/value, or an empty list when there is no form.",
+            Description = "The interactive form fields (/AcroForm) of the loaded document as a flat list of name/type/value, or an empty list when there is no form. Deferred stream or Range data returns an empty list; await LoadDocumentDetailsAsync when needed.",
         },
         new()
         {
             Name = "HasAttachments",
             Type = "bool",
-            Description = "Whether the document carries any embedded file.",
+            Description = "Whether the document carries any embedded file. Deferred Range data returns null/empty (false for flags); await LoadDocumentDetailsAsync when needed.",
         },
         new()
         {
             Name = "HasLayers",
             Type = "bool",
-            Description = "Whether the document declares any optional-content group (layer).",
+            Description = "Whether the document declares any optional-content group (layer). Deferred Range data returns null/empty (false for flags); await LoadDocumentDetailsAsync when needed.",
         },
         new()
         {
             Name = "HasOutline",
             Type = "bool",
-            Description = "Whether the document exposes any bookmarks.",
+            Description = "Whether the document exposes any bookmarks. Deferred Range data returns null/empty (false for flags); await LoadDocumentDetailsAsync when needed.",
         },
         new()
         {
@@ -472,7 +475,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "Layers",
             Type = "IReadOnlyList<BitPdfLayer>",
-            Description = "The optional-content groups (layers) the document declares, empty when it declares none.",
+            Description = "The optional-content groups (layers) the document declares, empty when it declares none. Deferred Range data returns null/empty (false for flags); await LoadDocumentDetailsAsync when needed.",
             LinkType = LinkType.Link,
             Href = "#pdf-layer"
         },
@@ -480,13 +483,13 @@ public partial class BitPdfViewerDemo
         {
             Name = "Metadata",
             Type = "BitPdfMetadata?",
-            Description = "The document metadata (/Info fields plus the raw XMP packet), or null when nothing is loaded.",
+            Description = "The document metadata (/Info fields plus the raw XMP packet), or null when nothing is loaded. Deferred Range data returns null/empty (false for flags); await LoadDocumentDetailsAsync when needed.",
         },
         new()
         {
             Name = "Outline",
             Type = "IReadOnlyList<BitPdfOutlineItem>",
-            Description = "The document outline (bookmarks) as a tree, empty when the document has none.",
+            Description = "The document outline (bookmarks) as a tree, empty when the document has none. Deferred Range data returns null/empty (false for flags); await LoadDocumentDetailsAsync when needed.",
         },
         new()
         {
@@ -498,7 +501,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "PageLabels",
             Type = "IReadOnlyList<string>",
-            Description = "The document-defined page labels (e.g. \"i\", \"ii\", \"1\", \"A-1\"), one per page in document order, or an empty list when nothing is loaded.",
+            Description = "The document-defined page labels, one per page in document order. Deferred Range labels return an empty list; await LoadDocumentDetailsAsync when needed.",
         },
         new()
         {
@@ -564,7 +567,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "StructureTree",
             Type = "IReadOnlyList<BitPdfStructElement>",
-            Description = "The tagged-pdf logical structure tree of the loaded document, or an empty list when the document is untagged.",
+            Description = "The tagged-pdf logical structure tree of the loaded document, or an empty list when the document is untagged. Deferred stream or Range data returns an empty list; await LoadDocumentDetailsAsync when needed.",
         },
         new()
         {
@@ -618,7 +621,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "ExtractPageText",
             Type = "string ExtractPageText(int pageNumber)",
-            Description = "Extracts the visible text of a single page (1-based) for search or copy, or an empty string when unavailable. Throws InvalidOperationException for an active stream source; use ExtractPageTextAsync.",
+            Description = "Extracts the visible text of a single page (1-based) for search or copy, or an empty string when unavailable. Throws InvalidOperationException for an active stream or Range source; use ExtractPageTextAsync.",
         },
         new()
         {
@@ -630,7 +633,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "ExtractText",
             Type = "string ExtractText(string pageSeparator = \"\\n\\n\")",
-            Description = "Extracts the visible text of the whole document, one page per entry joined by the separator. Reuses the index the find box builds. Throws InvalidOperationException for an active stream source; use ExtractTextAsync.",
+            Description = "Extracts the visible text of the whole document, one page per entry joined by the separator. Reuses the index the find box builds. Throws InvalidOperationException for an active stream or Range source; use ExtractTextAsync.",
         },
         new()
         {
@@ -664,15 +667,21 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
+            Name = "LoadDocumentDetailsAsync",
+            Type = "Task LoadDocumentDetailsAsync(CancellationToken cancellationToken = default)",
+            Description = "Loads all deferred document details. Range properties return null/empty until populated; form fields and structure are also deferred for seekable streams. Buffered sources complete immediately.",
+        },
+        new()
+        {
             Name = "GetBytesAsync",
             Type = "Task<byte[]?> GetBytesAsync(CancellationToken cancellationToken = default)",
-            Description = "Returns the existing buffered array, or explicitly copies a stream source to a complete caller-owned array. The viewer does not retain the copy; GetBytes stays null for stream sources.",
+            Description = "Returns the existing buffered array, or explicitly copies a stream or Range source to a complete caller-owned array. The viewer does not retain the copy; GetBytes stays null for non-buffered sources.",
         },
         new()
         {
             Name = "GetBytes",
             Type = "byte[]? GetBytes()",
-            Description = "The raw bytes of a buffered document (fetched ones included), or null for a stream source or when nothing is loaded. Use GetBytesAsync for an explicit copy.",
+            Description = "The raw bytes of a buffered document (fetched ones included), or null for a stream or Range source or when nothing is loaded. Use GetBytesAsync for an explicit copy.",
         },
         new()
         {
@@ -740,7 +749,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "RenderPageHtml",
             Type = "string RenderPageHtml(int pageNumber)",
-            Description = "Renders a single page (1-based) to self-contained HTML, or an empty string when no document is loaded or the number is out of range. Throws InvalidOperationException for an active stream source; use RenderPageHtmlAsync.",
+            Description = "Renders a single page (1-based) to self-contained HTML, or an empty string when no document is loaded or the number is out of range. Throws InvalidOperationException for an active stream or Range source; use RenderPageHtmlAsync.",
         },
         new()
         {
@@ -951,7 +960,7 @@ public partial class BitPdfViewerDemo
                     Name = "FromStreamFactory",
                     Type = "static BitPdfSource FromStreamFactory(Func<CancellationToken, Task<Stream>> streamFactory, string? fileName = null)",
                     DefaultValue = "",
-                    Description = "Opens a fresh owned readable, seekable stream per load, without buffering the full PDF. Captures its initial position as the origin; the remaining stable length must fit Int32. Password retries reuse the stream. Cancellation is signalled on replacement/disposal. For files/server blobs; HTTP Range remains a later contribution.",
+                    Description = "Opens a fresh owned readable, seekable stream per load, without buffering the full PDF. Captures its initial position as the origin; the remaining stable length must fit Int32. Password retries reuse the stream. Cancellation is signalled on replacement/disposal. For files/server blobs; for HTTP Range loading, use FromUrl with WithRangeLoading.",
                 },
                 new()
                 {
@@ -1233,9 +1242,9 @@ public partial class BitPdfViewerDemo
         },
         new()
         {
-            Id = "pdf-texts",
-            Title = "BitPdfViewerTexts",
-            Description = "The texts of the BitPdfViewer UI. All strings default to English; override individual properties to localize the viewer. The table lists the groups; every property is a plain settable string.",
+            Id = "pdf-strings",
+            Title = "BitPdfViewerStrings",
+            Description = "The strings of the BitPdfViewer UI. All strings default to English; override individual properties to localize the viewer. The table lists the groups; every property is a plain settable string.",
             Parameters =
             [
                 new()
@@ -1299,7 +1308,7 @@ public partial class BitPdfViewerDemo
                     Name = "PasswordTitle, PasswordPrompt, PasswordRejected, PasswordSubmit, Cancel",
                     Type = "string",
                     DefaultValue = "\"Password required\", \"This document is protected...\", ...",
-                    Description = "The texts of the built-in password dialog.",
+                    Description = "The strings of the built-in password dialog.",
                 },
                 new()
                 {
@@ -1677,6 +1686,7 @@ public partial class BitPdfViewerDemo
     private BitPdfSource? cascadeSource;
     private BitPdfSource? styleSource;
     private BitPdfSource? rtlSource;
+    private BitPdfSource? rangeSource;
 
     private string? toolbarMessage;
     private string searchTerm = "the";
@@ -1736,7 +1746,7 @@ public partial class BitPdfViewerDemo
     private BitPdfDestination? FirstBookmarkDestination()
         => pdfViewerRef?.Outline.FirstOrDefault()?.Destination;
 
-    private readonly BitPdfViewerTexts germanTexts = new()
+    private readonly BitPdfViewerStrings germanStrings = new()
     {
         ToolbarAriaLabel = "PDF-Werkzeugleiste",
         DocumentAriaLabel = "Dokument",
@@ -1793,7 +1803,7 @@ public partial class BitPdfViewerDemo
             Height = "300px",
             InitialZoomMode = BitPdfZoomMode.FitPage,
             ToolbarItems = BitPdfToolbarItems.Navigation | BitPdfToolbarItems.Zoom | BitPdfToolbarItems.Search,
-            Texts = new() { NoDocument = "Both viewers share their defaults - load a document." },
+            Strings = new() { NoDocument = "Both viewers share their defaults - load a document." },
         }
     ];
 
@@ -1812,6 +1822,9 @@ public partial class BitPdfViewerDemo
 
     private static BitPdfSource CreateArticleSource()
         => BitPdfSource.FromUrl("/_content/Bit.BlazorUI.Demo.Client.Core/samples/article.pdf", "article.pdf");
+
+    private static BitPdfSource CreateRangeSource()
+        => BitPdfSource.FromUrl("https://assets.bitplatform.dev/pdf-viewer-sample.pdf", "pdf-viewer-sample.pdf").WithRangeLoading();
 
     private async Task OnBasicFileChange(InputFileChangeEventArgs e)
     {

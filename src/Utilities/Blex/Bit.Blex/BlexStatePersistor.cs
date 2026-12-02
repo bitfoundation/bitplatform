@@ -16,6 +16,8 @@ namespace Bit.Blex;
 /// <see cref="BlexManager.CreateScope{TStore}(TStore, string)">scoped</see> instance -- is hydrated as
 /// soon as it registers, and its saves wait until that has happened, exactly as every store's do at
 /// startup; changes made meanwhile are written once the read finds nothing stored to restore instead.
+/// One that registers while a hydration is reading storage is part of it: the hydration is not announced
+/// until that store has been read as well.
 /// A hydration that fails keeps the store's saves waiting until <see cref="RehydrateAsync"/> reads it
 /// after all. A store that leaves the manager writes any debounced save it still owes first. A scoped
 /// instance whose key the manager assigned is never persisted: no later instance could find its state.
@@ -23,7 +25,10 @@ namespace Bit.Blex;
 public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
 {
     private const string VersionKey = "__blexVersion";
+    private const string StoreVersionKey = "__blexStoreVersion";
     private const string StateKey = "state";
+
+    private static readonly TimeSpan DisposalWait = TimeSpan.FromSeconds(5);
 
     private readonly BlexManager _manager;
     private readonly IBlexStorage _storage;
@@ -60,13 +65,35 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
     private Task _writeChain = Task.CompletedTask;
     private Task _externalChain = Task.CompletedTask;
     private Task _lateChain = Task.CompletedTask;
+
+    // The store reads of the hydrations under way, chained: a hydration that overlaps another one leaves the stores
+    // that one is reading to it, and waits for it before it is announced. Guarded by _saveGate.
+    private Task _storeReads = Task.CompletedTask;
     private CancellationTokenSource? _debounce;
+
+    // Cancelled on disposal: a read still waiting for storage is abandoned rather than waited for. A disposed persistor has
+    // nothing left to restore, and storage behind a page that went away (a reloaded BlazorWebView) never answers. Never
+    // disposed itself, since code still in flight reads its token after disposal.
+    private readonly CancellationTokenSource _disposal = new();
     private DateTimeOffset? _pendingSince;
     private bool _subscribed;
     private bool _watchingRegistry;
-    private bool _suspended;
     private bool _watching;
     private bool _watchingSuspension;
+    private bool _disposed;
+
+    // A startup read failed, and no hydration has completed since: a store that registers meanwhile is held until one reads it.
+    private bool _startFailed;
+
+    // The stores whose stored state is being applied right now. Their restore is not written straight back to the
+    // storage it was just read from (or, from another tab, bounced back to it). Per store and only for the apply:
+    // an action anything dispatches meanwhile -- to another store, or to this one from a restore subscriber -- is a
+    // change of its own and is saved. Guarded by _saveGate.
+    private readonly HashSet<IBlexStore> _applying = [];
+
+    // Hydrations under way. A store that registers during one is hydrated on arrival, and the hydration
+    // waits for it before it is announced.
+    private int _hydrationsRunning;
     private TaskCompletionSource? _hydration;
 
     /// <summary>Creates a persistor over a manager and storage sink.</summary>
@@ -123,8 +150,8 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
 
     /// <summary>
     /// A task that completes when hydration has finished -- already completed when
-    /// <see cref="HasHydrated"/> is <c>true</c>. The awaitable form of that flag, for code that
-    /// must not read a persisted store until it holds real data.
+    /// <see cref="HasHydrated"/> is <c>true</c>, or once the persistor is disposed. The awaitable form
+    /// of that flag, for code that must not read a persisted store until it holds real data.
     /// </summary>
     /// <example><code>
     /// await persistor.WhenHydratedAsync();
@@ -132,22 +159,37 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
     /// </code></example>
     public Task WhenHydratedAsync()
     {
-        if (HasHydrated)
+        if (HasHydrated || _disposed)
+        {
             return Task.CompletedTask;
+        }
 
         lock (_saveGate)
         {
-            if (HasHydrated)
+            // Disposal releases the waiters under this lock after marking itself, so a waiter added after
+            // that would never be released.
+            if (HasHydrated || _disposed)
+            {
                 return Task.CompletedTask;
+            }
 
             _hydration ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             return _hydration.Task;
         }
     }
 
-    /// <summary>Marks hydration complete, releasing anything awaiting <see cref="WhenHydratedAsync"/>.</summary>
+    /// <summary>
+    /// Marks hydration complete and announces it, releasing anything awaiting <see cref="WhenHydratedAsync"/>.
+    /// Not once the persistor is disposed: nothing it hydrated is saved any more.
+    /// </summary>
     private void CompleteHydration()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _startFailed = false;
         HasHydrated = true;
         ReleaseHydrationWaiters();
         _manager.InvokeIsolated<object?>(Hydrated, null, "persistence", "hydrated handler");
@@ -172,7 +214,8 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
 
     /// <summary>
     /// Loads and applies any previously persisted state for every persistent store, then starts
-    /// listening for changes. Restoration does not record new actions. A corrupt or
+    /// listening for changes -- before announcing hydration, so a change made the moment it is
+    /// announced is saved. Restoration does not record new actions. A corrupt or
     /// non-migratable payload is reported, discarded and skipped -- it never prevents startup.
     /// Exceptions from the storage provider itself (e.g. JS interop unavailable during
     /// prerendering) propagate so the host can retry later; the method is safe to call again.
@@ -184,9 +227,13 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
     /// </remarks>
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         // Watched before hydration starts, so a store that registers while it is reading storage is
-        // never missed: until the first hydration completes such a store is left to its catch-up, and
-        // after it the store is hydrated on arrival.
+        // never missed: it is hydrated on arrival, and the hydration waits for it.
         if (!_watchingRegistry)
         {
             _manager.StoreRegistered += OnStoreRegistered;
@@ -194,29 +241,107 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
             _watchingRegistry = true;
         }
 
-        if (!_options.SkipHydration)
-            await RehydrateAsync(cancellationToken).ConfigureAwait(false);
+        if (_options.SkipHydration)
+        {
+            await StartListeningAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
+        Interlocked.Increment(ref _hydrationsRunning);
+        try
+        {
+            // Listening for changes before the read: each store's saves are held until its own state has been read
+            // (see ReadStoresAsync), and an edit made while the rest are still read -- the page is interactive by
+            // then -- reaches storage instead of being missed for want of a listener.
+            Subscribe();
+
+            try
+            {
+                await ReadStoresAsync(cancellationToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (IsCancelledByDisposal(cancellationToken))
+            {
+                // Disposed while storage was read: nothing is left to restore for, and nothing to report.
+                return;
+            }
+            catch when (!HasHydrated)
+            {
+                // Storage is not ready (prerendering). A store this read got through saves as usual -- its edits must not
+                // be lost -- and one it did not get to keeps holding its saves until a retry reads it. So does one that
+                // registers before the retry: it is no hydration's yet, and its first action would otherwise write its
+                // declared defaults over the state storage holds for it.
+                _startFailed = true;
+                throw;
+            }
+
+            try
+            {
+                // Before anyone hears that hydration is done: what awaits WhenHydratedAsync, or handles Hydrated,
+                // may change a store at once, and that change has to be saved -- and written as the page goes,
+                // and not lose to an older one another tab wrote.
+                await StartListeningAsync(cancellationToken).ConfigureAwait(true);
+            }
+            finally
+            {
+                // Announced even when a watch could not be set up: the stores hold their stored state either way,
+                // once those that joined while it was read hold theirs too.
+                await WaitForLateStoresAsync().ConfigureAwait(true);
+                CompleteHydration();
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _hydrationsRunning);
+        }
+    }
+
+    /// <summary>Stops saving after actions and restores (until the next <see cref="Subscribe"/>).</summary>
+    private void StopSaving()
+    {
         if (!_subscribed)
+            return;
+
+        _manager.ActionDispatched -= OnAction;
+        _manager.StoreRestored -= OnStoreRestored;
+        _subscribed = false;
+    }
+
+    /// <summary>Starts saving after every action and restore. Idempotent; never once disposed.</summary>
+    private void Subscribe()
+    {
+        if (!_subscribed && !_disposed)
         {
             _manager.ActionDispatched += OnAction;
             _manager.StoreRestored += OnStoreRestored;
             _subscribed = true;
         }
+    }
 
-        await StartWatchingAsync(cancellationToken).ConfigureAwait(false);
+    /// <summary>
+    /// Starts saving after every action and restore, applying what other tabs write and writing what the
+    /// debounce holds as the page goes. What already runs is left alone, so a later call retries only what failed.
+    /// </summary>
+    private async Task StartListeningAsync(CancellationToken cancellationToken)
+    {
+        Subscribe();
+
+        // Not ConfigureAwait(false): StartAsync announces hydration once this returns, and what hears of it
+        // belongs on the dispatcher.
+        await StartWatchingAsync(cancellationToken).ConfigureAwait(true);
 
         // Not awaited: writing a debounced save as the page goes is best-effort, and what follows StartAsync -- the
         // history's baseline above all, which <BlexProvider> takes once this returns -- must not wait a round trip
         // for it (on Blazor Server every interop call is one), or the first actions after the page turns
-        // interactive land before the history is recording them.
+        // interactive land before the history is recording them. The call itself goes out before this returns.
         WatchSuspensionInBackground(cancellationToken);
     }
 
     private void WatchSuspensionInBackground(CancellationToken cancellationToken)
     {
-        if (_watchingSuspension || _storage is not IBlexStorageSuspension)
+        if (_disposed || _watchingSuspension || _storage is not IBlexStorageSuspension)
+        {
             return;
+        }
 
         _ = Watch();
 
@@ -286,8 +411,10 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
     /// </summary>
     private async Task StartWatchingAsync(CancellationToken cancellationToken)
     {
-        if (!_options.SyncAcrossTabs || _watching || _storage is not IBlexExternalStorageChange watchable)
+        if (_disposed || !_options.SyncAcrossTabs || _watching || _storage is not IBlexExternalStorageChange watchable)
+        {
             return;
+        }
 
         _watching = true;
         watchable.ExternalChange += OnExternalChange;
@@ -330,6 +457,15 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
     {
         try
         {
+            // After this instance's own writes in flight: read before one lands, storage hands back the other
+            // tab's value, the write then lands over it, and the two tabs hold different states until the next
+            // action. Read after, both end on the last write.
+            Task writes;
+            lock (_saveGate)
+                writes = _writeChain;
+
+            await writes.ConfigureAwait(true);
+
             // A null key means the whole area changed (a wholesale clear), so re-read everything.
             var target = key is null ? null : StoreNameFor(key);
             if (key is not null && target is null)
@@ -342,7 +478,7 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
                 if (target is not null && store.Name != target)
                     continue;
 
-                var raw = await _storage.GetAsync(KeyFor(store)).ConfigureAwait(true);
+                var raw = await _storage.GetAsync(KeyFor(store), _disposal.Token).ConfigureAwait(true);
 
                 JsonObject? slice = null;
                 if (!string.IsNullOrEmpty(raw))
@@ -351,7 +487,7 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
                     {
                         // Not removed when rejected: it is the other tab's write, and that tab is the one to judge it.
                         raw = await UnprotectAsync(store, raw, removeRejected: false, CancellationToken.None).ConfigureAwait(true);
-                        slice = raw is null ? null : Unwrap(store.Name, raw);
+                        slice = raw is null ? null : Unwrap(store, raw);
                     }
                     catch (Exception ex)
                     {
@@ -364,10 +500,9 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
                 if (slice is null)
                     continue;
 
-                // Suspended: applying is a restore, not an action, and echoing it back to storage
-                // would bounce the same value between tabs forever.
-                var wasSuspended = _suspended;
-                _suspended = true;
+                // Applying is a restore, not an action, and echoing it back to storage would bounce the same
+                // value between tabs forever.
+                BeginApplying(store);
                 try
                 {
                     sb.ApplyRestoredState(slice);
@@ -379,11 +514,15 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
                 }
                 finally
                 {
-                    _suspended = wasSuspended;
+                    EndApplying(store);
                 }
 
                 NotifyExternalChange(store.Name, slice);
             }
+        }
+        catch (OperationCanceledException) when (_disposal.IsCancellationRequested)
+        {
+            // Disposed while storage was read: the change is no longer anyone's to apply.
         }
         catch (Exception ex)
         {
@@ -426,41 +565,213 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
 
     /// <summary>
     /// Reads and applies persisted state for every persistent store, without changing whether the
-    /// persistor is listening for saves. <see cref="StartAsync"/> calls this unless
+    /// persistor is listening for saves. <see cref="StartAsync"/> does the same unless
     /// <see cref="BlexPersistenceOptions.SkipHydration"/> is set; call it directly to hydrate later
     /// (once the user, tenant or feature flags are known), or to re-read storage after an external
     /// change. Safe to call more than once.
     /// </summary>
     /// <remarks>
-    /// Saving is suspended for the duration so rehydration does not immediately rewrite storage.
+    /// Saves still waiting are written first, so what is read back is never older than what the stores
+    /// hold. Each store's saves are held until its own state has been read, so rehydration does not immediately
+    /// rewrite storage, while an edit made to a store already read is saved as usual. When a read fails partway,
+    /// a store that had been read before resumes saving at once; one that never was (its stored state could not
+    /// be read yet) keeps its saves held -- its declared defaults must not overwrite that state -- until a later
+    /// <see cref="RehydrateAsync"/> gets through.
     /// A corrupt or non-migratable payload is reported, discarded and skipped; exceptions from the
     /// storage provider itself propagate so the host can retry later.
     /// </remarks>
     public async Task RehydrateAsync(CancellationToken cancellationToken = default)
     {
-        // Suspend saving while we restore so rehydration doesn't immediately rewrite storage.
-        var wasSuspended = _suspended;
-        _suspended = true;
+        if (_disposed)
+        {
+            return;
+        }
+
+        Interlocked.Increment(ref _hydrationsRunning);
         try
         {
-            foreach (var store in _manager.Stores)
-            {
-                // A store whose late hydration is still in flight is left to it: reading it again here
-                // could have the older read land last, over changes made in between.
-                if (Persists(store) && store is BlexStoreBase sb && !IsLateHydrationInFlight(store))
-                    await HydrateStoreAsync(store, sb, cancellationToken).ConfigureAwait(true);
-            }
+            await ReadStoresAsync(cancellationToken).ConfigureAwait(true);
+            await WaitForLateStoresAsync().ConfigureAwait(true);
+            CompleteHydration();
+        }
+        catch (OperationCanceledException) when (IsCancelledByDisposal(cancellationToken))
+        {
+            // Disposed while storage was read, as when it is called on a disposed persistor: nothing to restore for.
         }
         finally
         {
-            _suspended = wasSuspended;
+            Interlocked.Decrement(ref _hydrationsRunning);
+        }
+    }
+
+    /// <summary>
+    /// Reads and applies the stored state of every persistent store registered now. Storage access errors propagate.
+    /// </summary>
+    private async Task ReadStoresAsync(CancellationToken cancellationToken)
+    {
+        // The registry as it stands: a store that joins from here on is hydrated on arrival, and reading it
+        // here as well could have the older read land last, over changes made in between.
+        var stores = _manager.Stores;
+        var reading = new List<(IBlexStore Store, BlexStoreBase Instance, HydrationHold Hold, bool WasHydrated)>();
+
+        // Left to another hydration reading them: one that fails before getting to them leaves them to this one.
+        var leftToOthers = new List<(IBlexStore Store, BlexStoreBase Instance)>();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task overlapping;
+
+        // Written before anything is read back, as for a store that registers late (see HydrateLateAsync): a
+        // debounced save still waiting, or a write an asynchronous protector has not finished, holds changes
+        // the older state in storage would revert -- on a repeated RehydrateAsync, or a StartAsync retried.
+        Task writes;
+        lock (_saveGate)
+        {
+            CancelDebounceLocked();
+            SavePendingLocked();
+            writes = _writeChain;
+            overlapping = _storeReads;
+            _storeReads = done.Task;
+
+            // Each store's saves wait for its own read, as a late store's do: one saved before it is read would
+            // overwrite the state storage holds for it, while one already read saves as usual -- an edit made while
+            // the next store is read must not be lost. A store whose late hydration is still in flight (or that
+            // another hydration under way is reading) is left to it: reading it again here could have the older
+            // read land last.
+            foreach (var store in stores)
+            {
+                if (!Persists(store) || store is not BlexStoreBase sb)
+                    continue;
+
+                if (_hydrating.TryGetValue(store.Name, out var hold) && ReferenceEquals(hold.Store, store))
+                {
+                    if (hold.InFlight)
+                    {
+                        leftToOthers.Add((store, sb));
+                        continue;
+                    }
+
+                    hold.InFlight = true;   // held since a read that failed: this one is its next attempt
+                }
+                else
+                {
+                    hold = new HydrationHold(store);
+                    _hydrating[store.Name] = hold;
+                }
+
+                // Read before (a RehydrateAsync after startup): what it holds is its stored state and the user's edits
+                // since, so a failed read must not keep its saves held -- the edits would never reach storage.
+                reading.Add((store, sb, hold, _hydrated.Contains(store)));
+            }
         }
 
-        CompleteHydration();
+        // The caller's token, or disposal: either abandons a read storage has not answered.
+        using var readCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposal.Token);
+        var next = 0;
+        try
+        {
+            await writes.ConfigureAwait(true);
+            if (!await ReadAsync().ConfigureAwait(true))
+                return;
 
-        // A store that registered while the loop above was reading storage is not in its snapshot of
-        // the registry, and until now it was too early to hydrate it on arrival.
-        CatchUpLateStores();
+            // The stores an overlapping hydration is still reading were left to it: this one is not done before them.
+            await overlapping.ConfigureAwait(true);
+
+            // One it could not read -- storage failed, the read was cancelled -- still holds its declared defaults, and this
+            // hydration must not be announced over them: read here. (One whose late hydration is still running is left
+            // to it; the hydration waits for that before it is announced.)
+            lock (_saveGate)
+            {
+                foreach (var (store, sb) in leftToOthers)
+                {
+                    if (_hydrating.TryGetValue(store.Name, out var hold) && ReferenceEquals(hold.Store, store) && !hold.InFlight
+                        && _manager.Stores.Contains(store))
+                    {
+                        hold.InFlight = true;
+                        reading.Add((store, sb, hold, _hydrated.Contains(store)));
+                    }
+                }
+            }
+
+            await ReadAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            try
+            {
+                // A store this read did not get to -- storage failed, the read was cancelled -- keeps holding its saves
+                // until a later read gets through: writing its declared defaults over the state it could not read would
+                // turn a failure to read into data loss. One that was read before holds its stored state already, and the
+                // user's edits since: its hold is lifted, and a save it collected meanwhile is written, as it was not held.
+                lock (_saveGate)
+                {
+                    for (var i = 0; i < reading.Count; i++)
+                    {
+                        var (store, _, ours, wasHydrated) = reading[i];
+                        if (!_hydrating.TryGetValue(store.Name, out var hold) || !ReferenceEquals(hold, ours))
+                            continue;
+
+                        if (wasHydrated)
+                        {
+                            _hydrating.Remove(store.Name);
+                            if (hold.SaveRequested && _manager.Stores.Contains(store))
+                                Schedule(store.Name);
+                        }
+                        else if (i >= next)
+                        {
+                            hold.InFlight = false;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                // Only now: an overlapping hydration waiting on this one reads what it could not get to, which it can
+                // only tell once those holds say so.
+                done.TrySetResult();
+            }
+        }
+
+        // Reads the stores from `next` on; false once the persistor is torn down, with nothing left to restore for.
+        async Task<bool> ReadAsync()
+        {
+            for (; next < reading.Count; next++)
+            {
+                if (_disposed)
+                {
+                    return false;
+                }
+
+                var (store, sb, _, _) = reading[next];
+
+                // It may have left the manager while an earlier store was read.
+                if (_manager.Stores.Contains(store))
+                    await HydrateStoreAsync(store, sb, readCancellation.Token).ConfigureAwait(true);
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Waits until every store that registered late has been read, one that registers meanwhile included:
+    /// a hydration is not announced while a store still holds its declared defaults instead of its stored state.
+    /// </summary>
+    private async Task WaitForLateStoresAsync()
+    {
+        while (true)
+        {
+            Task late;
+            lock (_saveGate)
+            {
+                late = _lateChain;
+            }
+
+            if (late.IsCompleted)
+            {
+                return;
+            }
+
+            await late.ConfigureAwait(true);
+        }
     }
 
     /// <summary>
@@ -500,6 +811,7 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
             return;
         }
 
+        bool firstRead;
         lock (_saveGate)
         {
             // It left the manager while storage was read: its state is no longer anyone's to restore, and
@@ -507,19 +819,28 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
             if (!_manager.Stores.Contains(store))
                 return;
 
-            _hydrated.Add(store);
+            firstRead = _hydrated.Add(store);
         }
 
-        var slice = await ReadSliceAsync(store, sb, raw, cancellationToken).ConfigureAwait(true);
+        var (slice, storedKeys) = await ReadSliceAsync(store, sb, raw, cancellationToken).ConfigureAwait(true);
+
+        // What the hold collected before the apply is replaced by the stored state, unless nothing was stored; what a
+        // restore subscriber changes during the apply is a change of its own, made after it, and is written either way.
+        var requestedBeforeApply = TakeHeldSaveRequest(store);
         if (slice is not null)
         {
-            // Suspended for the apply itself as well: it is a restore, and writing the value straight
-            // back to the storage it was just read from is pointless.
-            var wasSuspended = _suspended;
-            _suspended = true;
+            // Not written back: it is a restore, and writing the value straight back to the storage it was just read
+            // from is pointless.
+            BeginApplying(store);
             try
             {
-                sb.ApplyRestoredState(slice);
+                // The first read is the state the store would have held all along: undo/redo takes it into its baseline
+                // (and every step it took meanwhile) instead of treating it as a move away from them. A later read --
+                // RehydrateAsync over a store read before -- is a restore like any other.
+                if (firstRead)
+                    _manager.ApplyStoredState(sb, slice, storedKeys);
+                else
+                    sb.ApplyRestoredState(slice);
             }
             catch (Exception ex)
             {
@@ -528,35 +849,37 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
                 // an enum member that no longer exists. It would fail again on every load, so it is
                 // treated like an unreadable payload -- reported, discarded and removed.
                 _manager.ReportError("persistence", ex, $"applying '{store.Name}'");
+                EndApplying(store);
                 await TryRemoveAsync(store, cancellationToken).ConfigureAwait(true);
                 slice = null;
             }
             finally
             {
-                _suspended = wasSuspended;
+                EndApplying(store);
             }
         }
 
         // Before the callback, so an action it dispatches is saved like any other. With nothing stored,
         // the changes made while the hold was on are the store's whole state and still have to reach
         // storage; stored state that was applied replaced them, and is what storage already holds.
-        ReleaseHydrationHold(store, writeHeldSave: slice is null);
+        ReleaseHydrationHold(store, writeHeldSave: slice is null && requestedBeforeApply);
         NotifyRehydrated(store.Name, slice);
     }
 
     /// <summary>
     /// Unwraps, migrates, strips and merges a stored payload: the state to apply, or <c>null</c> when
-    /// there is none. An unreadable payload is reported and removed from storage.
+    /// there is none, and the keys of it that hold the stored value (see <see cref="StoredKeys"/>).
+    /// An unreadable payload is reported and removed from storage.
     /// </summary>
-    private async Task<JsonObject?> ReadSliceAsync(IBlexStore store, BlexStoreBase sb, string? raw, CancellationToken cancellationToken)
+    private async Task<(JsonObject? Slice, IReadOnlyCollection<string> StoredKeys)> ReadSliceAsync(IBlexStore store, BlexStoreBase sb, string? raw, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(raw))
-            return null;
+            return (null, []);
 
         JsonObject? slice = null;
         try
         {
-            slice = Unwrap(store.Name, raw);
+            slice = Unwrap(store, raw);
         }
         catch (Exception ex)
         {
@@ -565,27 +888,69 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
             await TryRemoveAsync(store, cancellationToken).ConfigureAwait(true);
         }
 
-        return Merge(store, sb, StripTransient(sb, slice));
+        var stored = StripTransient(sb, slice);
+
+        // Taken before the merge hook runs: it is handed the stored slice, and may change it.
+        var storedValues = stored is null || _options.Merge is null
+            ? null
+            : stored.ToDictionary(p => p.Key, p => p.Value?.ToJsonString(), StringComparer.Ordinal);
+
+        var merged = Merge(store, sb, stored);
+        return (merged, StoredKeys(merged, storedValues));
     }
 
     /// <summary>
-    /// Hydrates a persistent store that joins the manager after hydration has completed. Before that,
-    /// the store is left to <see cref="RehydrateAsync"/>, whose catch-up includes it.
+    /// The keys of <paramref name="applied"/> that set the store to its stored value: every one without a merge hook
+    /// (a field kept out of storage is not in it at all); with one, those it left as storage holds them -- not one it
+    /// kept the live value of, or made up from both.
+    /// </summary>
+    private static IReadOnlyCollection<string> StoredKeys(JsonObject? applied, Dictionary<string, string?>? storedValues)
+    {
+        if (applied is null)
+            return [];
+
+        var keys = new List<string>(applied.Count);
+        foreach (var (key, value) in applied)
+        {
+            if (storedValues is null
+                || (storedValues.TryGetValue(key, out var stored) && stored == value?.ToJsonString()))
+            {
+                keys.Add(key);
+            }
+        }
+
+        return keys;
+    }
+
+    /// <summary>
+    /// Hydrates a persistent store that joins the manager once hydration has begun: a hydration still
+    /// running waits for it before it is announced. Before the first one begins, the store is left to it,
+    /// as it reads whatever is registered by then.
     /// </summary>
     private void OnStoreRegistered(IBlexStore store)
     {
-        if (!HasHydrated || !Persists(store) || store is not BlexStoreBase)
-            return;
-
-        ScheduleLateHydration(store);
-    }
-
-    private void CatchUpLateStores()
-    {
-        foreach (var store in _manager.Stores)
+        if (!Persists(store) || store is not BlexStoreBase)
         {
-            if (Persists(store) && store is BlexStoreBase)
-                ScheduleLateHydration(store);
+            return;
+        }
+
+        if (HasHydrated || Volatile.Read(ref _hydrationsRunning) > 0)
+        {
+            ScheduleLateHydration(store);
+            return;
+        }
+
+        // The startup read failed before it: held like the stores it did not get to, for the retry to read.
+        if (_startFailed)
+        {
+            lock (_saveGate)
+            {
+                if (!_hydrated.Contains(store)
+                    && !(_hydrating.TryGetValue(store.Name, out var held) && ReferenceEquals(held.Store, store)))
+                {
+                    _hydrating[store.Name] = new HydrationHold(store) { InFlight = false };
+                }
+            }
         }
     }
 
@@ -607,14 +972,6 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
         }
     }
 
-    private bool IsLateHydrationInFlight(IBlexStore store)
-    {
-        lock (_saveGate)
-        {
-            return _hydrating.TryGetValue(store.Name, out var hold) && ReferenceEquals(hold.Store, store) && hold.InFlight;
-        }
-    }
-
     /// <summary>Removes the save hold of <paramref name="store"/> -- and only of that instance. Caller holds <see cref="_saveGate"/>.</summary>
     private HydrationHold? RemoveHydrationHoldLocked(IBlexStore store)
     {
@@ -626,16 +983,48 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    /// Lifts the save hold of <paramref name="store"/>, writing the save it held back when
-    /// <paramref name="writeHeldSave"/> is set.
+    /// Lifts the save hold of <paramref name="store"/>, writing a save when <paramref name="writeHeldSave"/> is set or
+    /// when one was asked for since <see cref="TakeHeldSaveRequest"/> -- during the apply.
     /// </summary>
     private void ReleaseHydrationHold(IBlexStore store, bool writeHeldSave)
     {
         lock (_saveGate)
         {
-            if (RemoveHydrationHoldLocked(store) is { SaveRequested: true } && writeHeldSave)
+            if (RemoveHydrationHoldLocked(store) is { } hold && (hold.SaveRequested || writeHeldSave))
                 Schedule(store.Name);
         }
+    }
+
+    /// <summary>Returns whether the hold of <paramref name="store"/> collected a save request, and clears it.</summary>
+    private bool TakeHeldSaveRequest(IBlexStore store)
+    {
+        lock (_saveGate)
+        {
+            if (!_hydrating.TryGetValue(store.Name, out var hold) || !ReferenceEquals(hold.Store, store))
+                return false;
+
+            var requested = hold.SaveRequested;
+            hold.SaveRequested = false;
+            return requested;
+        }
+    }
+
+    private void BeginApplying(IBlexStore store)
+    {
+        lock (_saveGate)
+            _applying.Add(store);
+    }
+
+    private void EndApplying(IBlexStore store)
+    {
+        lock (_saveGate)
+            _applying.Remove(store);
+    }
+
+    private bool IsApplying(IBlexStore store)
+    {
+        lock (_saveGate)
+            return _applying.Contains(store);
     }
 
     private async Task HydrateLateAsync(Task previous, IBlexStore store)
@@ -656,7 +1045,11 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
         {
             // It may have left again while it waited its turn. Hydrating lifts the store's hold.
             if (_manager.Stores.Contains(store) && store is BlexStoreBase sb)
-                await HydrateStoreAsync(store, sb, CancellationToken.None).ConfigureAwait(true);
+                await HydrateStoreAsync(store, sb, _disposal.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (_disposal.IsCancellationRequested)
+        {
+            // Disposed while storage was read: nothing is left to restore for.
         }
         catch (Exception ex)
         {
@@ -762,47 +1155,74 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
     /// Parses a stored payload, unwrapping the version envelope and running migrations.
     /// Returns <c>null</c> when the payload should be discarded.
     /// </summary>
-    private JsonObject? Unwrap(string storeName, string raw)
+    private JsonObject? Unwrap(IBlexStore store, string raw)
     {
         // Valid JSON that is not an object ([1,2,3], "text", null) is no store's state either: thrown, so it is
         // reported -- and, read at startup, removed -- like any other unreadable payload rather than ignored
         // on every load.
         if (JsonNode.Parse(raw) is not JsonObject parsed)
-            throw new JsonException($"The stored state of '{storeName}' is not a JSON object.");
+            throw new JsonException($"The stored state of '{store.Name}' is not a JSON object.");
 
         var storedVersion = 0;
+        var savedUnderOwnVersion = false;
         var state = parsed;
 
-        // An envelope has exactly { "__blexVersion": n, "state": {...} }; requiring the exact
-        // shape prevents misreading a raw store payload that happens to contain a key named
-        // "__blexVersion".
+        // An envelope has exactly { "__blexVersion": n, "state": {...} }, or "__blexStoreVersion" for a
+        // store's own version; requiring the exact shape prevents misreading a raw store payload that
+        // happens to contain a key named like either.
+        var storeVersioned = parsed.ContainsKey(StoreVersionKey);
         if (parsed.Count == 2
-            && parsed.TryGetPropertyValue(VersionKey, out var versionNode)
+            && parsed.TryGetPropertyValue(storeVersioned ? StoreVersionKey : VersionKey, out var versionNode)
             && parsed.TryGetPropertyValue(StateKey, out var stateNode))
         {
+            savedUnderOwnVersion = storeVersioned;
             storedVersion = versionNode?.GetValue<int>() ?? 0;
             state = stateNode as JsonObject ?? new JsonObject();
             state = (JsonObject)state.DeepClone(); // detach from the envelope parent
         }
 
-        if (storedVersion == _options.Version)
+        var ownVersion = OwnVersionOf(store);
+        if (ownVersion > 0)
+        {
+            // A store's own versions are counted apart from the app's, which may well reach the same
+            // number: what it saved before it had one -- under the app's version, or none -- is its 0.
+            if (!savedUnderOwnVersion)
+            {
+                storedVersion = 0;
+            }
+            else if (storedVersion == ownVersion)
+            {
+                return state;
+            }
+        }
+        else if (!savedUnderOwnVersion && storedVersion == _options.Version)
+        {
             return state;
+        }
 
-        return _options.Migrate?.Invoke(storeName, storedVersion, state);
+        return _options.Migrate?.Invoke(store.Name, storedVersion, state);
     }
 
-    private string Wrap(JsonObject state)
+    private string Wrap(IBlexStore store, JsonObject state)
     {
-        if (_options.Version <= 0)
+        var ownVersion = OwnVersionOf(store);
+        var version = ownVersion > 0 ? ownVersion : _options.Version;
+        if (version <= 0)
+        {
             return state.ToJsonString();
+        }
 
         var envelope = new JsonObject
         {
-            [VersionKey] = _options.Version,
+            [ownVersion > 0 ? StoreVersionKey : VersionKey] = version,
             [StateKey] = state,
         };
         return envelope.ToJsonString();
     }
+
+    /// <summary>The store's own version (<see cref="BlexStoreBase.PersistVersion"/>), or <c>0</c> when it follows the app's.</summary>
+    private static int OwnVersionOf(IBlexStore store)
+        => store is BlexStoreBase { PersistVersion: > 0 } sb ? sb.PersistVersion : 0;
 
     private async ValueTask TryRemoveAsync(IBlexStore store, CancellationToken cancellationToken)
     {
@@ -818,7 +1238,7 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
 
     private void OnAction(BlexActionContext context)
     {
-        if (_suspended || !Persists(context.Store))
+        if (!Persists(context.Store))
             return;
 
         try
@@ -835,7 +1255,8 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
 
     private void OnStoreRestored(IBlexStore store)
     {
-        if (_suspended || !Persists(store))
+        // The restore this persistor is applying itself, from storage: there is nothing to write back.
+        if (!Persists(store) || IsApplying(store))
             return;
 
         try
@@ -864,7 +1285,9 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
 
             _pending.Add(storeName);
 
-            if (_options.DebounceInterval is not { } interval)
+            // Disposed (a save a late hydration held back, released as it finished): written now, as disposal writes
+            // what the debounce holds, rather than by a timer nothing would ever cancel.
+            if (_options.DebounceInterval is not { } interval || _disposed)
             {
                 SavePendingLocked();
                 return;
@@ -962,7 +1385,7 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
                 state = projected.Parent is null ? projected : (JsonObject)projected.DeepClone();
             }
 
-            json = Wrap(state);
+            json = Wrap(store, state);
         }
         catch (Exception ex)
         {
@@ -1037,11 +1460,16 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
             Task writes;
             Task external;
             Task late;
+            Task reads;
             lock (_saveGate)
             {
                 CancelDebounceLocked();
                 SavePendingLocked();
                 writes = _writeChain;
+
+                // A hydration still reading storage lifts each store's hold as it gets to it, writing what the hold
+                // collected: waited for, and the writes it releases with the next round.
+                reads = _storeReads;
 
                 // Incoming cross-tab changes are part of "settle everything in flight" too: without
                 // this, a test (or a page about to navigate away) could observe a change that has been
@@ -1050,13 +1478,13 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
                 late = _lateChain;
             }
 
-            if (writes.IsCompletedSuccessfully && external.IsCompletedSuccessfully && late.IsCompletedSuccessfully)
+            if (writes.IsCompletedSuccessfully && external.IsCompletedSuccessfully && late.IsCompletedSuccessfully && reads.IsCompletedSuccessfully)
                 return;
 
             // Not ConfigureAwait(false): the next round serializes stores, which belongs on the dispatcher.
-            await Task.WhenAll(writes, external, late).ConfigureAwait(true);
+            await Task.WhenAll(writes, external, late, reads).ConfigureAwait(true);
 
-            // Round again: a late store that finished hydrating may have released a save it held back.
+            // Round again: a store that finished hydrating may have released a save it held back.
         }
     }
 
@@ -1103,19 +1531,34 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
             _watchingRegistry = false;
         }
 
-        if (!_subscribed)
-            return;
-
-        _manager.ActionDispatched -= OnAction;
-        _manager.StoreRestored -= OnStoreRestored;
-        _subscribed = false;
+        StopSaving();
     }
 
-    /// <summary>Stops listening, flushes any pending writes and waits for them to complete.</summary>
+    /// <summary>
+    /// Stops listening, abandons the reads storage has not answered yet, flushes any pending writes and waits for them
+    /// to complete -- for five seconds at most.
+    /// </summary>
+    /// <remarks>
+    /// Storage behind a page that went away never answers (a BlazorWebView reloaded while the app starts), and the
+    /// next page attaches only once the old one's scope is disposed. A read is abandoned at once: a disposed persistor
+    /// has nothing to restore it into. A write is waited for, up to five seconds, after which disposal returns and the
+    /// write is left to finish, or not, on its own.
+    /// </remarks>
     public async ValueTask DisposeAsync()
     {
+        // Before anything is released: a hydration still reading storage checks it as it resumes, and must
+        // neither listen nor announce itself then.
+        _disposed = true;
         Unsubscribe();
-        await FlushAsync().ConfigureAwait(false);
+        _disposal.Cancel();
+
+        try
+        {
+            await FlushAsync().WaitAsync(DisposalWait, _manager.TimeProvider).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+        }
     }
 
     /// <summary>
@@ -1132,11 +1575,19 @@ public sealed class BlexStatePersistor : IAsyncDisposable, IDisposable
     /// </remarks>
     public void Dispose()
     {
+        _disposed = true;
         Unsubscribe();
+        _disposal.Cancel();
         lock (_saveGate)
         {
             CancelDebounceLocked();
             SavePendingLocked();
         }
+    }
+
+    /// <summary>Whether a read was abandoned because the persistor was disposed, rather than by the caller's own token.</summary>
+    private bool IsCancelledByDisposal(CancellationToken callerToken)
+    {
+        return _disposal.IsCancellationRequested && !callerToken.IsCancellationRequested;
     }
 }

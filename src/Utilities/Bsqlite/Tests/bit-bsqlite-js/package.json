@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Unit tests for the parts of Bit.Bsqlite/Scripts that need no browser: the .NET decimal arithmetic, the host's change-notification filter and the WebAssembly function-table patch",
+  "description": "Unit tests for the parts of Bit.Bsqlite/Scripts that need no browser: the .NET decimal arithmetic, the host's change-notification filter, the WebAssembly function-table patch, the OPFS stale-handle retry and the names the IndexedDB admin lists",
   "scripts": {
     "test": "vitest run",
     "watch": "vitest"
   },
   "devDependencies": {
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   }
 }

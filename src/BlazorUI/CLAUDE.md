@@ -5,17 +5,18 @@ Guidance for the bit BlazorUI component library and its demo app. Coding style c
 
 ## Never edit outside this folder
 
-**`src/BlazorUI` is the edit boundary, and it holds for every task.** The library, Extras, Legacy,
+**`src/BlazorUI` is the edit boundary, and it holds for every task.** The library, Extras, AI, Legacy,
 Icons, Assets, the source generators, the demo app and the tests are all inside it, so the work belongs
-here. Every sibling under `src/` - `Templates` (the Boilerplate), `Butil`, `Bswup`, `Besql`, `Bmotion`, `Bink`, `Balette`, `BbScanner`,
-`Bdnd`, `BlazeDb`, `Blow`, `Borm`, `Bcrdt`, `Bonboarding`, `Bortable`, `Blex`, `Bmage`, `Bsqlite`, `Brouter`, `Websites`, `CodeAnalyzers`, the rest - and the repo root are off limits, no matter what a
+here. Every sibling under `src/` - `Templates` (BlazorEmpty), `Butil`, `Bswup`, `Bmotion`, `Bink`, `BbScanner`,
+`Bdnd`, `BlazeDb`, `Blow`, `Borm`, `Bcrdt`, `Bonboarding`, `Blex`, `Bmage`, `Bsqlite`, `Bheadless`, `Brouter`, `Websites`, `CodeAnalyzers`, the rest - and the repo root are off limits, no matter what a
 change in here does to them.
 
-This bites hardest on a rename or a deletion in the public API: the Boilerplate consumes bit BlazorUI,
-so retiring a type leaves it referencing something that no longer exists. That is still not a reason
-to edit it. **Report what broke and where, and leave the fix to the maintainer** - the templates are
-versioned and released on their own schedule, and a BlazorUI branch that carries template changes is a
-branch that cannot be merged on its own.
+This bites hardest on a rename or a deletion in the public API: BlazorEmpty, the websites and the other
+libraries' demos consume bit BlazorUI, and so does bit Boilerplate in [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric),
+so retiring a type leaves them referencing something that no longer exists. That is still not a reason
+to edit them. **Report what broke and where, and leave the fix to the maintainer** - bit Boilerplate is
+versioned and released on its own schedule, and a BlazorUI branch that carries changes outside
+`src/BlazorUI` is a branch that cannot be merged on its own.
 
 So: grep the whole repo to *find out* what a change reaches, and say so. Only write inside
 `src/BlazorUI`.
@@ -38,9 +39,62 @@ file that was just created.
 - A new extension that has to go without a BOM (a served asset, a manifest) is exempted in
   `src/BlazorUI/.editorconfig`, never in the test's list.
 
+## A public API break goes into CompatibilitySuppressions.xml
+
+`Bit.BlazorUI`, `Bit.BlazorUI.Extras`, `Bit.BlazorUI.Assets` and `Bit.BlazorUI.Icons` import
+`Bit.BlazorUI.PackageValidation.props`: a Release build packs, and the pack compares the package's public API with the
+last published one (`PackageValidationBaselineVersion`). A public type or member that is removed, renamed, made
+non-public or changed in signature, or that is on one target framework and not on the other, fails that build with
+`error CP0001` / `CP0002` / `CP0011` / ... unless the project's `CompatibilitySuppressions.xml` lists it. Debug builds
+do not pack, so the tests and the demo pass and nothing says so until someone builds Release.
+
+- **A change that removes or alters anything public updates the project's `CompatibilitySuppressions.xml` in the same
+  change**, with its entry in `BreakingChanges.md`. A rename is a removal: every renamed parameter, its `BitXxxParams`
+  counterpart and every `BitXxxClassStyles` / `BitXxxNameSelectors` member is an entry for its getter and its setter.
+  Adding API is never a break, so a new component, parameter or member needs no entry.
+- **Each package's file covers that package's breaks, and no other's.** A change whose renames or removals reach more
+  than one package - a concept renamed across components (One name per concept), a type every Extras component of a
+  kind uses - updates the `CompatibilitySuppressions.xml` of every one of them. Before calling it done, list the
+  packages whose public sources the change touches (`git diff --name-only` under `Bit.BlazorUI/`,
+  `Bit.BlazorUI.Extras/`, ...) and check that the diff carries a regenerated file for each package where something
+  public was renamed or removed. The core's file updated and the Extras' left as it was builds, tests and runs the
+  demo cleanly, and fails only CI's Release pack of the Extras.
+- **Regenerate the file, never hand-write it**: `dotnet build <Project>/<Project>.csproj -c Release
+  -p:ApiCompatGenerateSuppressionFile=true`, then read the diff - every entry it adds is a break that was meant and is
+  in `BreakingChanges.md`, and an entry it drops is a break that is gone. Use `build`, never `pack`: Release sets
+  `GeneratePackageOnBuild`, under which `dotnet pack` does not compile the project and validates whatever stale assembly
+  `bin/Release` still holds. Build every package whose public API changed on its own, the core included - building
+  the Extras compiles the core as a reference but does not regenerate the core's file.
+- **The regenerated file comes out without a BOM**; put it back (previous section), so the diff is the entries alone.
+- After a change that touches public API, a plain `dotnet build -c Release` of each of the four projects passes with
+  no `error CP` - that is the check.
+
+## A removed or renamed name goes into BreakingChanges.json
+
+`Bit.BlazorUI.Analyzers` is a Roslyn analyzer the Bit.BlazorUI package ships (under `bit-analyzers\`, added to an app's
+compilation by `buildTransitive\Bit.BlazorUI.targets` unless the app sets `BitBlazorUIBreakingChangeAnalyzer` to `false`).
+It fails an app's build on a name removed or renamed since 10.5.0 that the app still uses - BITBC001 for a parameter or
+member, BITBC002 for a component or type - with what to write instead. Most of those breaks are silent otherwise: a
+component renders an attribute it does not take as an HTML attribute, and a removed component's tag as an unknown
+element. The MCP server's `GetBitBlazorUIBreakingChanges` answers from the same list.
+
+- **The list is data: `Bit.BlazorUI.Analyzers/BreakingChanges.json`**, one entry per name. A change that removes or
+  renames a public `[Parameter]`, a public member of a `Bit*Params`, `Bit*ClassStyles`, `Bit*NameSelectors`, item or
+  option class, a component or a public type adds its entry in the same change as its `BreakingChanges.md` entry and its
+  `CompatibilitySuppressions.xml` entries: `kind` (`member` or `type`), `name` (the old one), `on` (for a member: every
+  type it was on - the component and its `Bit*Params`, a base class covering its subclasses), `component` (for a type
+  that was a component, whose tag is then matched in markup), `use` (the new name, or empty), `hint` (the fix, ending
+  with a period; say when the value turns around, as `IsEnabled` to `Disabled` does) and `since` (the version it ships
+  in). A change of behaviour, markup or CSS with no name gone gets none.
+- **Never the analyzer's code for a new change.** It reads names off the generated code of the markup and off C#; a
+  new kind of break the data cannot express is the one reason to touch it, with its tests.
+- `BitBreakingChangesDataTests` reads every entry against the compiled packages - each type in `on` exists, the old
+  name is gone from it, the `use` name is there - and `BitBreakingChangesAnalyzerTests` runs the analyzer over the C#
+  the Razor compiler generates. `Tests/Bit.BlazorUI.Tests.Mcp`'s `BreakingChangesToolTests` covers the MCP tool.
+
 ## The scripts and stylesheets are trimmed at publish
 
-Every package's bundles (`bit.blazorui.js`, `bit.blazorui.css` and its Fluent variants, the Extras', Legacy's and
+Every package's bundles (`bit.blazorui.js`, `bit.blazorui.css` and its Fluent variants, the Extras', AI's, Legacy's and
 Icons' ones) are written by `Bit.BlazorUI.Build/build-assets.mjs` from **pieces** - one per `.ts` file, one per component
 stylesheet imported by the package's components file, one per icon glyph - which the package ships with a manifest
 (`obj/bit-assets`, `buildTransitive/bit-assets` in the package). At publish, the `Bit.BlazorUI.Build` MSBuild task
@@ -51,9 +105,9 @@ trimmed - off the app's type references and everything they reach. A piece left 
 
 - **A script is kept by what names it.** An interop identifier in C# (`"BitBlazorUI.Utils.isRtl"` keeps the file
   exporting `Utils.isRtl`) - always a **literal**, never put together at run time; the one exception, BitMap's providers,
-  names its provider types instead. Or a comment in the file: `// bit-trim: owners BitNav` (kept with that type; `BitFc*`
-  for a family), `// bit-trim: markup data-bit-esc` (kept when the code an app can run, or its static html, holds that
-  text - for a script acting on what markup says), `// bit-trim: always`. A file that runs code as it loads - its top
+  names its provider types instead. Or a comment in the file: `// bit-trim: owners BitNav` (kept with that type;
+  `_BitFc*` for a family), `// bit-trim: markup data-bit-esc` (kept when the code an app can run, or its static html,
+  holds that text - for a script acting on what markup says), `// bit-trim: always`. A file that runs code as it loads - its top
   level, or a function invoked where it is written, calls anything, constructs anything but a plain `Map` / `Set`, or
   assigns to the platform (`window.onresize = ...`) - must carry one of these (or `on-demand`): `build-assets.mjs` fails
   on one that does not. A stylesheet says `always` or `owners` only.
@@ -73,9 +127,9 @@ trimmed - off the app's type references and everything they reach. A piece left 
   `@extend` of another component, no keyframes of another component, and no global token (`:root`) declared in it: those
   go in `general.scss` or the theme files, which every bundle keeps. It is kept for the component of its file name; a
   stylesheet styling the parts of a family that are components of their own says so (`// bit-trim: owners BitFullCalendar
-  BitFc*`). `build-assets.mjs` fails when the pieces do not add up to the whole bundle byte for byte.
-- **The Extras' scripts call the core's through `Scripts/BitBlazorUI.d.ts`**, which is also what keeps those core
-  functions in a trimmed core bundle: declare every core member a script of the Extras uses.
+  _BitFc*`). `build-assets.mjs` fails when the pieces do not add up to the whole bundle byte for byte.
+- **The Extras' and AI's scripts call the core's through their `Scripts/BitBlazorUI.d.ts`**, which is also what keeps
+  those core functions in a trimmed core bundle: declare every core member a script of the package uses.
 - **A folder of vendored files** (a library a component loads at run time, a set of images) is declared as a
   `BitBlazorUIVendorFolder` in its package's `buildTransitive` targets, and is published only where code naming
   `_content/<package>/<folder>/` is.
@@ -142,6 +196,86 @@ never
      aria-label="@TagName(tag)">
 ```
 
+## One name per concept
+
+A concept that more than one component has is spelled the same on all of them, and an outlier is renamed to it, the
+break recorded in `BreakingChanges.md`, `BreakingChanges.json` and the `CompatibilitySuppressions.xml` of every package
+the rename reaches - never kept beside the new name as an `[Obsolete]` alias.
+
+- **What a component shows when it has nothing to show** has two names, one per meaning: `EmptyTemplate` /
+  `EmptyText` and the `Empty` class-style part for **no items at all**, and `NoResultsTemplate` / `NoResultsText` and
+  the `NoResults` part for a search or filter that **matched none** of the items there are. A component with both
+  (`BitDropdown`) has both. Never `EmptyContent`, `NoDataTemplate`, `EmptyMessage` or `EmptyListTemplate`: the
+  framework's own `Virtualize.EmptyContent` is the one `EmptyContent` left, and it is not ours.
+- **...and it works the same way everywhere.** The template wins, then the text, and with neither the component
+  still says something: `BitStrings.Current.NoItemsFound` for empty, `BitStrings.Current.NoResultsFound` for no
+  results - never a literal of its own, and never nothing. The text parameters are `string?` defaulting to `null`
+  (the default is read at render time, so a `BitStrings` set later still reaches it). The message sits in a wrapper
+  element of its own, `bit-<prefix>-emp` / `bit-<prefix>-nor`, carrying the `Empty` / `NoResults` class-style part,
+  with the template rendered inside it. A component with both meanings keeps them apart: a fruitless search never
+  falls back to the empty text, and an empty component searched stays empty. A component that keeps its words in a
+  texts object (`BitDataGridStrings`) keeps them there, with a getter that falls back to `BitStrings.Current`.
+- **A component's own state has no `Is`.** `Disabled`, `Vertical`, `Loading`, `Open`, `Expanded`, `Selected` - and
+  the bindable pair and its uncontrolled default follow the value (`Open` / `OpenChanged` / `DefaultOpen`). Only a
+  model of one item of a parent spells its flags with one (`BitDropdownOption.IsDisabled`, `BitPivotItem.IsSelected`,
+  `BitNavOption.IsExpanded`), which keeps the per-item setting apart from the component's own; so does a predicate
+  asked of one item at a time (`IsDateDisabled`, `IsStickyItem`). The parameters spelled with an `Is` before the rule
+  (`IsOpen` on the overlays and pickers, `IsDefaultSort` on the legacy grid column, ...)
+  are listed in `BitParameterNamingContractTests`, which fails on a new one; each is renamed one concept at a time,
+  and the rename takes it off the list. The outliers of `Bit.BlazorUI.Legacy` stay listed: that package is not
+  changed any more.
+
+## A component's parameters are in alphabetical order
+
+A component declares its `[Parameter]` properties in one run sorted by name, with case ignored: `Items`, `ItemSize`,
+`ItemsProvider`; `OnChange` before `OnClick`. Templates, callbacks and the callback of a bindable value are sorted with
+the rest, never grouped by kind. Each parameter's doc comment and attributes stay with it.
+
+- **A new parameter goes in at its place, and a renamed one moves to its new place.** A rename that only edits the
+  name in place (`IsLoading` to `Loading`) leaves the run out of order.
+- **Nothing else sits inside the run.** `[CascadingParameter]`s, `[Inject]`s and fields come before it. Any other
+  member comes after it, even one that serves a single parameter: a computed property, a helper, a handler.
+- **A class split over partial files keeps one sorted run per file** (`BitRichTextEditor.Count.cs`,
+  `BitRichTextEditor.Media.cs`). A type declared inside another has a run of its own, and so does the `@code` of a
+  `.razor` file.
+- **The demo page's parameter table is in the same order.** See [Demo pages](#demo-pages).
+
+`BitParameterOrderContractTests` fails on a run out of order, in a component or in a demo page, and names the two
+parameters to swap.
+
+## Every component has a root class of its own
+
+A component's `RootElementClass` (`bit-xxx`) is also the prefix of every class it renders and styles (`bit-xxx-*`)
+and of its private variables (`--bit-xxx-*`), and the bundles of all the packages are loaded on one page. Two components
+sharing a root share every rule written for either: BitStepper once took `bit-stp`, BitSwipeTrap's root, and its
+`.bit-stp { display: flex }` and `.bit-stp-hrz { align-items: center }` reached the swipe trap inside every
+BitNavPanel, which widened and shifted the panel's content.
+
+- **A new root is unique across every package** - core, Extras, AI and Legacy alike. Check it before using it: grep
+  the packages for `bit-xxx` followed by `-`, `"`, a space or the end of the class, and for a
+  `RootElementClass => "bit-xxx"`. A component written in markup rather than through `RootElementClass`
+  (`BitLoading`'s shell, `BitErrorBoundary`, the legacy data grid) follows the same rule, and is listed in the
+  contract test's `_markupRoots`.
+- **A Legacy twin is no exception.** It ships beside the component it predates, so it takes a prefix of its own
+  (`bit-mel`, `bit-mvl`, `bit-rel`), never the other one's root behind a marker class that scopes its rules: the
+  other component's unscoped rules still reach it.
+- **A root extends another one's only for a part of that component's family** (`BitGridItem`'s `bit-grd-itm`, the
+  `BitLoading` family's `bit-ldn-*`), never by coincidence of letters, and never one of the shared state classes
+  (`bit-dis`, `bit-rtl`, `bit-inv`, `bit-fam`, ...). A class a script puts on elements of several components is
+  never one under a component's prefix, nor a new name of the `bit-xxx` form a future component could take as its
+  root: it is a full word after a double dash (`bit--entry`, the frame a callout's entry starts from).
+- **A stylesheet writes rules for its own prefix**, its family's, and those of the components it is built out of or
+  hosts (BitNavPanel restyling the BitNav it renders) - never a class under another component's prefix by
+  coincidence: the rule reaches that component wherever it is rendered.
+- **Fixing a collision renames the newer component, or the Legacy twin whatever its age**, its stylesheet, markup,
+  C#, tests, E2E tests and demo samples together, with an entry in `BreakingChanges.md`: an app's stylesheets and
+  test locators are written against the classes.
+- `BitRootClassContractTests` reads the root of every component of the four packages - off `RootElementClass`, and
+  off the markup for the ones listed in `_markupRoots` - and fails on a root shared by two of them, on one under
+  another component's prefix that is not listed as part of its family, on a component stylesheet whose component's
+  root it does not know, and on a stylesheet styling a class under another component's prefix that is neither of
+  its family nor listed in `_stylesheetReach`.
+
 ## Core components never render each other
 
 A component in the core `Bit.BlazorUI` project draws everything it shows with its own markup and its own
@@ -170,7 +304,77 @@ components' markup, defaults and accessibility behaviour as well.
   drawing into), plumbing that is not a visual component (`BitCascadingValueProvider`), and a service
   whose job is to render the component it serves (`BitModalService` opening a `BitModal`).
 - **`Bit.BlazorUI.Extras` is the composition layer**: its components are built out of core ones (BitMessageBox
-  renders a BitTextField), which is exactly what keeps the core ones from having to be.
+  renders a BitTextField), which is exactly what keeps the core ones from having to be. `Bit.BlazorUI.AI` is one
+  too (BitAiChat's actions are BitButtons), over the core package only - it never references Extras.
+
+## The AI packages
+
+`Bit.BlazorUI.AI` is the UI of AI apps - chat, prompt input, streaming Markdown, tool calls, agents, citations,
+artifacts, structured output, generative UI - and every rule of this file holds for it as it does for Extras. What is
+its own:
+
+- **Five packages, one folder, split by what each end of an app can load.** All live under `Bit.BlazorUI.AI/`:
+  `Bit.BlazorUI.AI` (the components; a Razor library), `Bit.BlazorUI.AI.Core` (the contracts, events, wire format,
+  conversation, session, tools, `BitAiBuilder`, and the SSE and WebSocket client transports - a plain library with no
+  UI and no ASP.NET Core), `Bit.BlazorUI.AI.Server` (`MapBitAiSse`, `MapBitAiWebSocket`, `MapBitAiApprovals`,
+  `BitAiHub`, `BitAiApprovalBroker` - the only one with the ASP.NET Core shared framework, which it declares),
+  `Bit.BlazorUI.AI.SignalR` (the SignalR client transport) and `Bit.BlazorUI.AI.ChatClient` (the
+  `Microsoft.Extensions.AI` adapter). The UI and every satellite reference the core; nothing else references anything.
+  A browser or Hybrid app must never load a type built on the server's shared framework, a server must never get a
+  component, and Microsoft.Extensions.AI and the SignalR client reach only the apps that install their package -
+  `BitAiPackageBoundaryTests` pins each assembly's references. So a new type goes in the package whose dependencies it
+  needs and no wider one, and a convenience for another package's type is an extension method in that package
+  (`ConfigureUi` in the UI, `UseSignalRTransport`, `UseChatClient`), never a member that drags its dependency into the
+  core. The core opens its internals to the UI package only; the satellites stay on its public API.
+- **Every type is `BitAi*`** (interfaces `IBitAi*`), in the one `Bit.BlazorUI` namespace, whichever package it is in. The
+  UI package keeps `Components/`, `Markdown/` (the incremental parser and highlighter), `GenerativeUI/`, `Rendering/`,
+  `Utils/` and `Extensions/`; the core keeps `Abstractions/` (contracts, events, transport) beside the conversation,
+  the streaming reducer, sessions, tools, persistence and `Transports/`. Nothing references a model provider: an app
+  implements `IBitAiTransport` (or uses one of the packages') and registers it through
+  `AddBitBlazorUIAIServices(ai => ai.UseTransport<T>())`. A test reads a package's sources as
+  `SourceFiles.Read("Bit.BlazorUI.AI.Core", ...)`, which finds the folder under `Bit.BlazorUI.AI/`.
+- **The components derive from `BitAiComponentBase`**, a `BitComponentBase` that adds the options in force
+  (`BitAiOptionsProvider`, else the registered `BitAiUiOptions`), their `BitAiStrings`, and `RequestRender()` - a
+  re-render coalesced to one per frame interval. A component reacting to streamed changes calls that, never
+  `StateHasChanged` per token. Every user-facing word goes through `BitAiStrings`.
+- **Nothing of the package has to be registered for a component to render.** A WebAssembly app may lazy-load the AI
+  assemblies (`BlazorWebAssemblyLazyLoad`), and then cannot call `AddBitBlazorUIAIServices` at startup, which would load
+  them there. So a component reads every AI service through `BitAiComponentBase.GetAiService<T>()` - never an
+  `[Inject]` or a `GetService` of its own - which takes the one the cascaded `BitAiServices` sets (a `CascadingValue`
+  of it, or the chat's `Services`), else the registered one, else none and the built-in behaviour. A new optional
+  service is a property of `BitAiServices` (and a type in its `Find`), never a cascade or parameter of the one
+  component that reads it. A chat handed no `Session` creates its own over `BitAiServices.Transport`, so it follows
+  its `UiOptions`; a tool card reads the tools of its session first. `BitAiUnregisteredServicesTests`
+  renders them with the core's services alone, and `LazyAiTrimmingTests` (in the trimming suite) publishes and runs such
+  an app; the Trimming page's "Lazy-loading the AI package" section is where app authors read it.
+- **Its glyphs outside the core font subset come from its own subset** (`Styles/fabric.mdl2.bit.blazoui.ai.scss` and
+  `wwwroot/fonts/FabMDL2.4.66.bit.BlazorUI.AI.woff2`), as Extras' `bit-icon-ex` ones do: a core component is handed
+  the name as `IconName` plus `bit-icon-ai bit-icon-ai--Name` as its icon class (merged with the app's own classes
+  through `BitAiIconClasses`), always as literals. A new glyph is cut into the woff2 from Bit.BlazorUI.Icons' full
+  font together with its rule; `BitAiGlyphFontTests` pins the subset to the classes the sources use.
+- **What it serializes of its own goes through the source-generated `BitAiJsonContext`** - the conversation snapshot
+  is a persisted wire format and stays byte for byte what it was. An API that serializes a caller's type is
+  `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]` (messages in `BitAiTrimming`) beside a trim-safe overload
+  taking a `JsonTypeInfo<T>`; no suppression stands in for either.
+- **An address a model, a tool or a retrieval hands a view is never written into an `href` or a `src` as given.** It
+  goes through a scheme check - `BitAiSafeUrls.Link` / `Image`, or `BitAiSourceCard`'s stricter web-only one - and an
+  image through `BitAiSafeUrls.Decide`, which asks the `BitAiUiOptions.Images` policy about the address the browser would
+  fetch (a relative one resolved against the base address). Markdown images, image parts, image artifacts, attachment
+  chip thumbnails and source favicons all follow the policy that way.
+- **What crosses the network is the wire format** (`BitAiWireSerializer`): an event is written member by member by
+  `BitAiEventJsonConverter`, one JSON object told apart by its `type`, and a request is a `BitAiRequestSnapshot` of the
+  same message snapshots a conversation persists. It is a contract between servers and browsers of different versions,
+  so it changes by addition only - a new event or property, never a renamed or removed one - and a reader skips what it
+  does not know (an unknown `type` reads as `null`). `BitAiWireContractTests` pins every event's JSON, and a new event
+  type goes into the converter, `BitAiWireSamples` and the pins together. The transports built on it - SSE and
+  WebSocket in the core, SignalR in its package, their server ends in `Bit.BlazorUI.AI.Server`, the
+  `Microsoft.Extensions.AI` adapter in `Bit.BlazorUI.AI.ChatClient` - are tested end to end in `Components/AI/Wire`
+  (the WebSocket ones on a loopback Kestrel, since the in-memory test server has no `ClientWebSocket`), and
+  `AiWireFormatTrimmingTests` (in the trimming suite) round-trips the format in a trimmed and a native AOT app that
+  reference the core alone.
+- **The demo** has a page per component under `/components/ai/<name>` and the scenario pages under
+  `/ai/scenarios/<name>` (prose pages, outside `/components/`, so the catalog does not count them), all driven by
+  the scripted transports of `Demo/.../Services/AI`; the E2E host has its own (`E2EAiTransport`, a script per page).
 
 ## One Escape does one thing
 
@@ -341,7 +545,9 @@ right - the layout and the behaviour would disagree.
   (previous section). An input that is left to right by definition (`type="tel"` with no `dir` of its own) is never
   `:dir(rtl)`, so its rule reads the direction off its parent (`.bit-phi-fgp:dir(rtl) > .bit-phi-inp`).
   `BitComponentDirFallbackTests.EveryRtlRuleAlsoFollowsADirectionDirDoesNotName` fails on a rule that reads the class alone.
-- The bUnit tests stand the browser's answer in with `Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.isRtl", ...)`;
+- The bUnit tests stand the browser's answer in with `TestRtl`: `Context.JSInterop.UseRtl()` (or `UseRtl(false)`),
+  `SetupIsRtl()` for an answer given later or a failure, and `VerifyIsRtlInvoked()` / `VerifyIsRtlNotInvoked()`. A
+  suite still calling `Setup<bool>("BitBlazorUI.Utils.isRtl", ...)` itself moves to them when it is next changed;
   `BitDirResolvedBrowserTests` (`/regression/dir-resolved`) reads the live layout and drives the keys, the pointer and
   the placement in a box that reads each way.
 
@@ -367,6 +573,19 @@ ignored and every day of a calendar lands in the tab order; `margin:1,5px` is dr
   components that write such numbers under fa-IR and ar-SA, and fails on a negative number literal bound to an attribute
   in any `.razor` of the packages. A test's expected markup is built invariantly too (`FormattableString.Invariant`),
   or it fails on the machine of everyone whose culture writes numbers differently.
+
+## A key pressed in a bUnit test is a bUnit `Key`
+
+`element.KeyDown(Key.Down)`, `Key.Tab + Key.Shift`, `Key.End + Key.Alt`, `Key.Enter + Key.Control`, `Key.Get(',')`,
+rather than a `new KeyboardEventArgs { ... }` written by hand. A named key carries the `Code` a browser sends with it
+(`Key.Space` is `" "` and `Space`), and `Key.Command` is the `MetaKey`.
+
+- **A typed character's `Code` is the character** (`Key.Get('a')` sends `a`, where a browser sends `KeyA`). A handler
+  that reads the `Code` of one (BitMarkdownEditor's shortcuts key, `Slash` whatever character the layout puts on it) is
+  pressed with the browser's code: `Key.Get("?", "Slash") + Key.Control`.
+- **What `Key` cannot say is still written out**: `Repeat` (the `repeat` argument of `KeyDown`), `IsComposing`, a
+  `Location`, or a key built from a variable.
+- A suite still building its own `KeyboardEventArgs` moves over when it is next changed.
 
 ## Demo pages
 
@@ -395,6 +614,10 @@ tabs (`_..ItemDemo`, `_..CustomDemo`, `_..OptionDemo`), each with its own `.razo
 - **A section only uses what has already been introduced.** A demo page is read from the top down, so
   a section may only use the parameters and the features its own section, or an earlier one, has
   introduced.
+- **The parameter table is sorted by name, like the component's parameters.** A page's `componentParameters`, and
+  `DemoPage`'s shared `_componentBaseParameters`, `_inputBaseParameters` and `_textInputBaseParameters`, list their
+  rows in the order of their `Name`, with case ignored. A new row goes in at its place, and a renamed row moves to its
+  new place. `BitParameterOrderContractTests` fails on a row out of order.
 - **A multi-API component's tabs stay aligned**: same sections, same order, same titles, same data
   (same labels, same number of button groups per section) - only the API differs.
 - **A library-wide enum's table is written once.** `BitColor`, `BitSize`, `BitVariant` and the other
@@ -440,6 +663,25 @@ tabs (`_..ItemDemo`, `_..CustomDemo`, `_..OptionDemo`), each with its own `.razo
   passes its language as the third argument. One pane draws no tab strip, so an example that has only
   `CodeFiles`, or only the pair, looks exactly as it always has.
 
+- **A page too long for one page is split into topics**, each a page of its own. `DemoPage HasTopics
+  Topic="@Topic"`, a second route `@page "/components/<name>/{Topic}"` beside the page's own and a
+  `[Parameter] public string? Topic` in its code-behind; then every `DemoExample` sits inside a
+  `<DemoTopic Title="..." Route="..." Description="...">` (the first is the overview, with no `Route`).
+  Only the topic the address names renders: the overview carries the notes and closes with a card per
+  topic, the strip under the title and the pager at the foot link them all, and the CSS variables and
+  the API tables are the `/api` topic. Sections keep one numbering across the whole file (the anchors
+  stay unique, so a section's address is its topic's plus `#exampleN`), and what the page renders
+  beside the topics (BitCommandPalette's one modal palette) is drawn on every one. The MCP server reads
+  the topic around each section as its `Tab`, with the topic's address. Reach for it past ~30
+  sections whose subjects fall apart into groups; a multi-API page keeps its `BitPivot`. A topic's
+  sections are written inline (BitCommandPalette) or are a component of their own inside the
+  `DemoTopic` (BitChart's `<_BitChartBarDemo />`, one per chart type or feature). The component's nav item
+  takes `Match = BitNavMatch.Prefix`, so it stays selected on every topic; the server lists each topic in the
+  sitemap and answers an address naming no topic of the page with a 404 (`Startup/Middlewares.cs`), both off
+  the same markup the MCP server reads. A link to a part of the API tables (`#css-variables-section`, a
+  class-styles anchor) is written to the `/api` topic: `/components/<name>/api#<anchor>`.
+  `DemoPageContractTests` pins the routes, the overview and that every section is in a topic.
+
 ## The two page shells
 
 Every page is one column of anchored sections with the "on this page" rail beside it; only what the
@@ -448,7 +690,7 @@ sections hold differs.
 - **Prose pages** (Overview, Getting started, Theming, Iconography, Trimming, Terms): `DocsArticle` +
   `DocSection` - eyebrow, title, badges, lead, sections separated by air and a hairline, then
   `DocFeedback`.
-- **Component pages** (~110): `DemoPage`, the same shell by hand (`.doc-shell` / `.doc-main` /
+- **Component pages** (~150): `DemoPage`, the same shell by hand (`.doc-shell` / `.doc-main` /
   `.doc-head`, `DocSection`s for Notes, Introduction, Usage, API), for the two things `DocsArticle`
   does not offer - the reduced-motion class on the shell and the component-source links inside
   `DocFeedback`. Usage holds `DemoExample`s: title bar, folded source, live preview - **the source
@@ -466,11 +708,17 @@ Shared by both:
   component to the nav is all it takes. It powers the `/components` gallery, the home page's category
   grid, the header's search box, the category above a component's title, and the prev/next pager on
   every demo page. Of its own it adds a one-line summary and glyph per component, an icon and blurb
-  per category, and the category's NuGet package (Extras and Theming -> `Bit.BlazorUI.Extras`, Legacy
-  -> `Bit.BlazorUI.Legacy`, the rest core); a component with no glyph falls back to its category's, so
+  per category, and the category's NuGet package (Extras and Theming -> `Bit.BlazorUI.Extras`, AI ->
+  `Bit.BlazorUI.AI`, Legacy -> `Bit.BlazorUI.Legacy`, the rest core); a component with no glyph falls back to its category's, so
   the map may lag the nav without leaving a card blank. `ComponentCatalog.Search` ranks matches (name,
   then alias, then the words that only describe it); the gallery uses it when a term is typed, the
   header's box always.
+- **`SiteCommandPalette`** - the site's Ctrl+K, a `BitCommandPalette` in `MainLayout`: every
+  component and guide of the nav, and, once something is typed, every topic and example section of
+  the component pages, fetched once from the server's `api/SiteSearch/GetSections` (read off the same
+  demo markup as the MCP server, which only the server carries). The CommandPalette pages leave it
+  out: their own modal palette is the one they show, and an app has one. The header's search box
+  keeps `/`.
 - **`Styles/abstracts/_docs.scss`** - the docs layer's own tokens and mixins (rhythm, measure, focus
   ring, surfaces, scrollbars, eyebrow, display type), each either derived from a `--bit-*` token, so
   all four presets and both schemes re-skin the chrome for free, or a pure layout value the library
@@ -508,10 +756,12 @@ components exist and what they are also called, the loaded assemblies which pack
 what it is generic over, the demo pages the hand-written parameter tables and worked examples, the
 iconography page's `IconCatalog` the glyphs with their categories and the everyday words that point at
 MDL2's own (so `FindBitBlazorUIIcons` finds a house by teaching the page's search box, never by
-growing a second table), the XML documentation everything else. So **adding a component to the nav is
+growing a second table), the analyzer's `BreakingChanges.json` the names removed or renamed since 10.5.0
+(`GetBitBlazorUIBreakingChanges`, and the `upgrade-bit-blazorui` prompt that works through them), the XML
+documentation everything else. So **adding a component to the nav is
 all it takes for it to appear in the catalog, the search index and the completions.**
 
-- **Seven tools, and the count is the design** - every description is paid for in every request. A
+- **Eight tools, and the count is the design** - every description is paid for in every request. A
   listing is not a tool but what a retrieval tool answers with no argument
   (`GetBitBlazorUIComponent`, `GetBitBlazorUIType`, `GetBitBlazorUIThemingGuide`); a single-item
   lookup is not a tool when one taking a set already resolves each member.
@@ -556,6 +806,29 @@ all it takes for it to appear in the catalog, the search index and the completio
   read off the component's own `[CascadingParameter]`, so it is in neither table, and named with the
   call that lists its members rather than tabulated, since its members are the parameter table again
   as nullables.
+- **A method is answered as the signature it is called with** - `PanTo(BitMapLatLng center, bool
+  animate = true, bool essential = false)` - never as the delegate type a demo page writes it as
+  (`Func<BitMapLatLng, bool, bool, ValueTask>`): the names, the nullable annotations and the defaults
+  are read off the method, the prose stays the page's (`WithSignatures`, `BlazorUIReflection.Signature`).
+  A row keeps to the overload whose parameter types it writes out, so each overload keeps its own prose,
+  and an overload no row describes is listed with its own XML summary. A service's member table, an own
+  type's rows and the extension members are written as signatures the same way.
+- **A component's answer is narrowable.** The largest run to tens of thousands of characters, which a
+  client that caps a tool's output saves to a file and shows the model the start of. So
+  `GetBitBlazorUIComponent` takes `section` - a heading, or a parameter, member or CSS variable name, or
+  several - and a long answer opens by naming its sections. A search hit below a component names the
+  narrowed call rather than the whole reference, so a narrowed answer still opens with the generic
+  constraints and the package line, and a picked row keeps its table's columns.
+- **A whole answer keeps its worked examples.** One answer is capped at `BlazorUIMarkdown.MaxLength`, and the
+  examples are the last section and the part an agent copies from, so a whole reference over the cap leaves out whole
+  sections instead - the ones just before the examples, backwards (the own types, the library types), never the first
+  table - and names them where they would have been, with the `section` call that returns each (`AppendFitted`). A
+  plain cut at the cap is only the last resort, for an answer whose first table and examples alone run past it.
+- **A change to a component is a change to its MCP answer.** Everything the server says about a component is read
+  off the component, its own types and its demo page, so a new parameter, type, member, example or demo section
+  changes the answer, and a component that grows can push it past the cap. After changing any of them, run the
+  suite - `dotnet run --project Tests/Bit.BlazorUI.Tests.Mcp` (a few minutes: it builds and boots the demo server) -
+  alongside the unit tests. It is a separate project that `dotnet test` of the unit suite does not run, and CI runs it.
 - **A miss answers with the nearest names** (`BlazorUISuggest`, edit distance over the names less
   their shared `Bit` prefix) rather than a refusal, and never as a failed tool call.
 
@@ -657,9 +930,9 @@ The extension members are the form to reach for, but they cannot be everything, 
 `BitExtraThemePresets` (`const`s) / `BitExtraThemeName` / `BitExtraThemeSurfaces` stay public and say
 exactly the same things** - keep them in step, `BitThemePresetRegistryTests` pins that. Two reasons:
 an extension member is a property, so it cannot be a `case` label, an attribute argument or a default
-parameter value; and `extension(T)` needs C# 14 on the READING side too, so a `net8.0` / `net9.0`
-consumer - both still targeted - is handed `CS9202: Feature 'extensions' is not available in
-C# 12.0`. The Boilerplate template's MAUI/Windows native code and host page name the plain types for
+parameter value; and `extension(T)` needs C# 14 on the READING side too, so a consumer pinned to an
+older `LangVersion` is handed `CS9202: Feature 'extensions' is not available in C# 12.0`. bit
+Boilerplate's MAUI/Windows native code and host page (in bitfoundation/bitfabric) name the plain types for
 that reason. Inside these projects either form compiles, because `Bit.Build.props` sets
 `LangVersion=preview` (and the test csproj pins `14.0`). Their `colors.*.scss` palettes are GENERATED by the seed-derivation pipeline - regenerate with
 the recipe each file's header documents, never hand-edit - while `tokens.*.scss` holds the
@@ -871,8 +1144,8 @@ at once.
 
 A component that renders a core one and wants a default other than the core one's (BitMessageBox's neutral
 buttons) never passes it as the parameter, which would make it a choice that outranks an app's variables. It
-leaves the parameter unset and adds the core component's host-default class instead (`bit-btn-dft-<role>`),
-read after the public variables as the last fallback.
+leaves the parameter unset and adds the core component's host-default class instead (`bit-btn-dft-<role>`,
+`bit-tag-dft-<role>`), read after the public variables as the last fallback.
 
 Adding a preset means touching all of: its `Styles/<Name>/` folder and bundle entry point,
 `Bit.BlazorUI.Extras/compilerconfig.json` and the csproj `BuildCss` target, `BitExtraThemePresets`,
@@ -883,7 +1156,8 @@ and the palette/derivation test `DataRow`s, the demo host pages
 (`Demo/Bit.BlazorUI.Demo.Server/Components/App.razor`, the MAUI `index.html`), `ScssCompilerService`,
 its `theme-overlay` rules for every family alias group it declares, and the ThemingPage docs.
 
-Adding a global token means touching all of: `theme-variables.scss` (the `$` alias), a
+Adding a global token means touching all of: `theme-variables.scss` (the `$` alias), the package's
+`scss/_bit-css-variables.scss` (the `$bit-*` variable an app's own Sass imports, read the way the `$` alias reads it), a
 `Styles/Fluent/*.scss` default (or `family-tokens.scss` for an alias), the `BitTheme` model class,
 `BitCss.var.cs`, `BitThemeMapper` (`MapToCssVariables`, `Merge`, `Normalize*`),
 `BitThemeSerialization.EnsureNestedObjects` for a new branch, and the ThemingPage docs; the theme

@@ -74,19 +74,19 @@
             <tbody>
                 <tr>
                     <td>Page view</td>
-                    <td>Log record, <code>eventName = "browser.page_view"</code>. Attributes: <code>url.full</code>, <code>url.path</code>, <code>page.title</code>, <code>page.referrer</code> (redacted), <code>browser.navigation.type</code> (<code>initial</code>/<code>push</code>/<code>replace</code>/<code>pop</code>/<code>hash</code>/<code>manual</code>/<code>restore</code> - <code>restore</code> is a return from the back/forward cache, which fires no history event)</td>
+                    <td>Log record, <code>eventName = "browser.page_view"</code>, named (in its body) after the name given to <code>trackPageView</code>, else the page title, else its route template. Attributes: <code>url.full</code>, <code>url.path</code>, <code>url.template</code> (the route the path matches, else the path with its ids replaced), <code>page.title</code>, <code>page.referrer</code> (redacted), <code>browser.navigation.type</code> (<code>initial</code>/<code>push</code>/<code>replace</code>/<code>pop</code>/<code>hash</code>/<code>manual</code>/<code>restore</code> - <code>restore</code> is a return from the back/forward cache, which fires no history event)</td>
                     <td><code>bit.belemetry.page_views</code></td>
                     <td>PageViews</td>
                 </tr>
                 <tr>
                     <td>Page visit time</td>
-                    <td>Log record, <code>eventName = "browser.page_visit_time"</code>, only with <code>TrackPageVisitTime</code>: emitted for the previous page when the next page view starts, and for the current page when it is hidden. Attributes: <code>url.full</code>, <code>url.path</code>, <code>page.title</code>, <code>page.visit.duration</code> (ms)</td>
+                    <td>Log record, <code>eventName = "browser.page_visit_time"</code>, only with <code>TrackPageVisitTime</code>: emitted for the previous page when the next page view starts, and for the current page when it is hidden. Attributes: <code>url.full</code>, <code>url.path</code>, <code>url.template</code>, <code>page.title</code>, <code>page.visit.duration</code> (ms)</td>
                     <td><code>bit.belemetry.page_views</code></td>
                     <td>PageViews</td>
                 </tr>
                 <tr>
                     <td>Click</td>
-                    <td>Log record, <code>eventName = "browser.user_interaction"</code>. Attributes: <code>event.type</code>, <code>target.element</code>, <code>target.id</code>, <code>target.name</code> (<code>data-bit-belemetry-name</code>, <code>aria-label</code>, then <code>name</code>), <code>target.text</code> (only with <code>captureText</code>), <code>target.xpath</code>. Elements under <code>[data-bit-belemetry-ignore]</code> are skipped</td>
+                    <td>Log record, <code>eventName = "browser.user_interaction"</code>. Attributes: <code>event.type</code>, <code>target.element</code>, <code>target.id</code>, <code>target.name</code> (<code>data-bit-belemetry-name</code>, <code>aria-label</code>, then <code>name</code>), <code>target.text</code> (only with <code>captureText</code>), <code>target.xpath</code>. Elements under <code>[data-bit-belemetry-ignore]</code> are skipped (in a shadow root under one too), and their text is left out of <code>target.text</code></td>
                     <td><code>bit.belemetry.interactions</code></td>
                     <td>Interactions</td>
                 </tr>
@@ -199,7 +199,11 @@
                 </tr>
                 <tr>
                     <td>Hangfire execution (<code>Bit.Belemetry.Hangfire</code>)</td>
-                    <td>Consumer span <code>JOB {Type}.{Method}</code>, parented to the enqueue's trace: <code>job.id</code>, <code>job.type</code>, <code>job.method</code>, <code>job.queue</code>, <code>job.created_at</code>, <code>error.type</code></td>
+                    <td>Consumer span <code>JOB {Type}.{Method}</code>, parented to the enqueue's trace: <code>job.id</code>, <code>job.type</code>, <code>job.method</code>, <code>job.queue</code>, <code>job.created_at</code>, <code>error.type</code>. Metrics <code>hangfire.job.executions</code> and <code>hangfire.job.duration</code> (s): <code>job.type</code>, <code>job.method</code>, <code>job.outcome</code>, <code>error.type</code></td>
+                </tr>
+                <tr>
+                    <td>Hangfire storage (<code>Bit.Belemetry.Hangfire</code>)</td>
+                    <td>Gauges <code>hangfire.jobs.enqueued</code>, <code>hangfire.jobs.processing</code>, <code>hangfire.jobs.scheduled</code>, <code>hangfire.jobs.failed</code>, <code>hangfire.jobs.retries</code>: storage-wide, the same on every instance</td>
                 </tr>
                 <tr>
                     <td>Belemetry's own health (the <code>Bit.Belemetry</code> meter)</td>
@@ -265,8 +269,8 @@
         </table>
     </div>
     <p>
-        Revoking a feature clears its key: <code>Persistence</code> removes the queue, <code>Sessions</code> the stored
-        session, and <code>UserTracking</code> the pseudo id and the user id.
+        Revoking a feature clears its key: any feature removes the queue (a stored request can hold its records),
+        <code>Sessions</code> the stored session, and <code>UserTracking</code> the pseudo id and the user id.
     </p>
 </div>
 
@@ -340,7 +344,7 @@
           ],
           "features": 4095,                                      // instrumentations switched on by configuration
           "consent": { "default": 0, "persist": true, "honorGlobalPrivacyControl": true, "pendingLimit": 500 },
-          "pageViews": { "trackHashChanges": false, "trackVisitTime": false },
+          "pageViews": { "trackHashChanges": false, "trackVisitTime": false, "routes": [ "/", "/orders/{id:int}" ] },
           "interactions": { "events": ["click"], "captureText": false, "maxTextLength": 64, "rageClicks": true },
           "performance": { "webVitals": true, "documentLoad": true, "resources": false, "longTasks": false },
           "dependencies": { "fetch": true, "xhr": true, "propagateTraceContextTo": ["same-origin"], "ignoreUrls": ["/_framework/", "/_blazor", "/_content/"] },

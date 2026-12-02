@@ -238,6 +238,27 @@ public class BitDateRangePickerTests : BunitTestContext
         Assert.HasCount(0, component.FindAll("button[aria-label='Close date range picker']"));
     }
 
+    [TestMethod]
+    public void BitDateRangePickerShouldNotTurnTheStandaloneCalloutIntoAPanel()
+    {
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.Responsive, true);
+            parameters.Add(p => p.Standalone, true);
+        });
+
+        // The responsive class hides a closed panel, and a standalone calendar is never opened to be shown.
+        Assert.IsFalse(component.Find(".bit-dtrp-cal").ClassList.Contains("bit-dtrp-res"));
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Responsive, true);
+            parameters.Add(p => p.Standalone, false);
+        });
+
+        Assert.IsTrue(component.Find(".bit-dtrp-cal").ClassList.Contains("bit-dtrp-res"));
+    }
+
     [TestMethod,
         DataRow(false),
         DataRow(true)
@@ -1488,13 +1509,13 @@ public class BitDateRangePickerTests : BunitTestContext
         DataRow(true),
         DataRow(false)
     ]
-    public void BitDateRangePickerIsMonthPickerVisibleTest(bool isMonthPickerVisible)
+    public void BitDateRangePickerShowMonthPickerTest(bool isMonthPickerVisible)
     {
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
             parameters.Add(p => p.IsOpen, true);
-            parameters.Add(p => p.IsMonthPickerVisible, isMonthPickerVisible);
+            parameters.Add(p => p.ShowMonthPicker, isMonthPickerVisible);
         });
 
         // The day picker must always stay visible.
@@ -1510,7 +1531,7 @@ public class BitDateRangePickerTests : BunitTestContext
         {
             parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowTimePicker, true);
-            parameters.Add(p => p.IsMonthPickerVisible, false);
+            parameters.Add(p => p.ShowMonthPicker, false);
         });
 
         // Hiding the month picker must not take the day picker or the time picker down with it.
@@ -1546,6 +1567,8 @@ public class BitDateRangePickerTests : BunitTestContext
             parameters.Add(p => p.SelectedDateAriaAtomic, "Picked {0}");
             parameters.Add(p => p.ValueFormat, "{0}~{1}");
             parameters.Add(p => p.DateFormat, "yyyy-MM-dd");
+            // Announced in the picker's TimeZone: UTC, so the UTC midnights are the same days on every machine.
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
             parameters.Add(p => p.Value, new BitDateRangePickerValue
             {
                 StartDate = new DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero),
@@ -1564,6 +1587,9 @@ public class BitDateRangePickerTests : BunitTestContext
         {
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.DateFormat, "yyyy-MM-dd");
+            // The field writes the date in the picker's TimeZone, so a UTC midnight is read in UTC rather than in the
+            // machine's own zone, where it is the day before anywhere west of Greenwich.
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
             parameters.Add(p => p.Value, new BitDateRangePickerValue
             {
                 StartDate = new DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero)
@@ -1852,6 +1878,140 @@ public class BitDateRangePickerTests : BunitTestContext
         var focusedAfter = component.FindAll(".bit-dtrp-dbt").Single(d => d.GetAttribute("tabindex") == "0");
 
         Assert.AreEqual("16", focusedAfter.TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void BitDateRangePickerShouldWriteTheFieldInItsTimeZone()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+        var tehran = TimeZoneInfo.CreateCustomTimeZone("test+03:30", TimeSpan.FromHours(3.5), "test+03:30", "test+03:30");
+
+        // 22:00 UTC on March 1 is 01:30 on March 2 in a zone three and a half hours ahead: the day the calendar marks,
+        // and so the day the field has to say - BitDatePicker writes its field the same way.
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.DateFormat, "yyyy-MM-dd");
+            parameters.Add(p => p.TimeZone, tehran);
+            parameters.Add(p => p.Value, new BitDateRangePickerValue
+            {
+                StartDate = new DateTimeOffset(2024, 3, 1, 22, 0, 0, TimeSpan.Zero),
+                EndDate = new DateTimeOffset(2024, 3, 4, 22, 0, 0, TimeSpan.Zero)
+            });
+        });
+
+        Assert.AreEqual("Start: 2024-03-02 - End: 2024-03-05", component.Find(".bit-dtrp-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void BitDateRangePickerShouldWriteTheOffsetOfItsTimeZoneInTheField()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+        // An offset no machine runs in, so the machine's own offset can never pass for it.
+        var zone = TimeZoneInfo.CreateCustomTimeZone("test+09:45", new TimeSpan(9, 45, 0), "test+09:45", "test+09:45");
+
+        // A format printing the offset prints the zone's, which the date and time beside it are read in - never the
+        // offset of the machine the app runs on, nor the one the value was handed in with.
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.DateFormat, "yyyy-MM-dd HH:mm zzz");
+            parameters.Add(p => p.TimeZone, zone);
+            parameters.Add(p => p.Value, new BitDateRangePickerValue
+            {
+                StartDate = new DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero),
+                EndDate = new DateTimeOffset(2024, 3, 4, 0, 0, 0, TimeSpan.Zero)
+            });
+        });
+
+        Assert.AreEqual("Start: 2024-03-01 09:45 +09:45 - End: 2024-03-04 09:45 +09:45", component.Find(".bit-dtrp-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void BitDateRangePickerShouldOpenOnTheMonthOfTheStartInItsTimeZone()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+        var tehran = TimeZoneInfo.CreateCustomTimeZone("test+03:30", TimeSpan.FromHours(3.5), "test+03:30", "test+03:30");
+
+        // 22:00 UTC on January 31 is February 1 in the picker's zone, the day it marks as the start, so the calendar
+        // opens on February rather than on the month the offset the value carries would say.
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.TimeZone, tehran);
+            parameters.Add(p => p.Value, new BitDateRangePickerValue
+            {
+                StartDate = new DateTimeOffset(2024, 1, 31, 22, 0, 0, TimeSpan.Zero)
+            });
+        });
+
+        StringAssert.Contains(component.Markup, MonthTitle(2024, 2));
+        Assert.AreEqual(1, component.FindAll(".bit-dtrp-dss").Count, "The start day is not marked on the month shown.");
+    }
+
+    [TestMethod]
+    public void BitDateRangePickerShouldKeepTheFocusInTheCalendarWhenTheMinRangeDisablesThePickedStart()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+        var today = new DateTimeOffset(2024, 6, 12, 0, 0, 0, TimeSpan.Zero);
+
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.Today, today);
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
+            parameters.Add(p => p.MinRange, TimeSpan.FromDays(3));
+        });
+
+        var june12 = component.FindAll(".bit-dtrp-dbt")
+                              .Single(d => d.TextContent.Trim() == "12" && d.ClassList.Contains("bit-dtrp-dbo") is false);
+        var focusCalls = Context.JSInterop.Invocations["BitBlazorUI.Calendars.focusCell"].Count;
+
+        june12.Click();
+
+        // The picked start now cannot close a 3-day-minimum range, so its button is disabled and cannot hold the focus:
+        // the focus moves on to June 15, the first day that can close the range.
+        var picked = component.FindAll(".bit-dtrp-dbt")
+                              .Single(d => d.TextContent.Trim() == "12" && d.ClassList.Contains("bit-dtrp-dbo") is false);
+        Assert.IsTrue(picked.HasAttribute("disabled"));
+
+        var focus = Context.JSInterop.Invocations["BitBlazorUI.Calendars.focusCell"];
+        Assert.HasCount(focusCalls + 1, focus);
+        StringAssert.EndsWith((string)focus[^1].Arguments[0]!, "-day-2024-06-15");
+    }
+
+    [TestMethod]
+    public void BitDateRangePickerShouldMoveTheFocusPastTheDaysTheExcludedDatesPutOutOfReach()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+        var today = new DateTimeOffset(2024, 6, 12, 0, 0, 0, TimeSpan.Zero);
+
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.Today, today);
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
+            parameters.Add(p => p.MinRange, TimeSpan.FromDays(3));
+            parameters.Add(p => p.DisabledDates, [new DateTimeOffset(2024, 6, 14, 0, 0, 0, TimeSpan.Zero)]);
+            parameters.Add(p => p.ExcludeDisabledDates, true);
+        });
+
+        var june12 = component.FindAll(".bit-dtrp-dbt")
+                              .Single(d => d.TextContent.Trim() == "12" && d.ClassList.Contains("bit-dtrp-dbo") is false);
+
+        june12.Click();
+
+        // A range from June 12 can't reach past the disabled June 14, so June 15 is out of reach as well as the
+        // 3-day minimum's days: the first day that can close the range is June 9, before the start.
+        var june15 = component.FindAll(".bit-dtrp-dbt")
+                              .Single(d => d.TextContent.Trim() == "15" && d.ClassList.Contains("bit-dtrp-dbo") is false);
+        Assert.IsTrue(june15.HasAttribute("disabled"));
+
+        var focus = Context.JSInterop.Invocations["BitBlazorUI.Calendars.focusCell"];
+        StringAssert.EndsWith((string)focus[^1].Arguments[0]!, "-day-2024-06-09");
     }
 
     [TestMethod]
@@ -3634,6 +3794,32 @@ public class BitDateRangePickerTests : BunitTestContext
         decreaseButton.PointerUp();
 
         Assert.AreEqual(9, component.Instance.Value!.EndDate!.Value.Hour);
+    }
+
+    [TestMethod]
+    public async Task BitDateRangePickerShouldStepOnceForAClickReleasedWhileItsStepIsRendering()
+    {
+        var value = new BitDateRangePickerValue
+        {
+            StartDate = new DateTimeOffset(2024, 3, 1, 10, 0, 0, TimeSpan.Zero),
+            EndDate = new DateTimeOffset(2024, 3, 5, 11, 0, 0, TimeSpan.Zero)
+        };
+        using var slowRender = new SpinButtonSlowRender();
+
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
+            // Far shorter than the render of the step, which is what a click on a slow page is up against.
+            parameters.Add(p => p.ContinuousSpinDelay, 50);
+            parameters.Add(p => p.LabelTemplate, slowRender.Content);
+            parameters.Bind(p => p.Value, value, v => value = v);
+        });
+
+        await slowRender.ClickAsync(component.Instance, component.Find("button[title='Increase start hour']"), 50);
+
+        Assert.AreEqual(11, value.StartDate!.Value.Hour);
     }
 
     [TestMethod]
@@ -5426,6 +5612,64 @@ public class BitDateRangePickerTests : BunitTestContext
 
             Assert.AreEqual(calloutId, call.Arguments[0]);
         }
+    }
+
+    [TestMethod]
+    public async Task BitDateRangePickerDisposeShouldKeepItsDotNetReferenceUntilTheSwipeIsRemoved()
+    {
+        // The script answers later, the way it does in a browser: until the swipe listeners are gone a pointer event
+        // on the callout still calls back through the reference the swipe was set up with.
+        var swipesDispose = Context.JSInterop.SetupVoid("BitBlazorUI.Swipes.dispose", _ => true);
+
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.Responsive, true);
+        });
+
+        var setup = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Swipes.setup");
+        var reference = (DotNetObjectReference<BitDateRangePicker>)setup.Arguments[5]!;
+        var picker = component.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        Assert.HasCount(1, swipesDispose.Invocations);
+        Assert.AreSame(picker, reference.Value);
+
+        swipesDispose.SetVoidResult();
+        await disposal;
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
+    }
+
+    [TestMethod]
+    public async Task BitDateRangePickerShouldIgnoreTheClosesItsScriptSendsWhileItIsBeingDisposed()
+    {
+        // An outer callout cleared as it goes away along with the picker dismisses the picker's own too, and a swipe
+        // that ends in the meantime still asks for a close. Both arrive through the reference that is alive until the
+        // teardown returns, and neither is a close to report: the picker is going away.
+        var swipesDispose = Context.JSInterop.SetupVoid("BitBlazorUI.Swipes.dispose", _ => true);
+        var closed = 0;
+        var isOpen = true;
+
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.Responsive, true);
+            parameters.Add(p => p.OnClose, () => closed++);
+            parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
+        });
+
+        var picker = component.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        await component.InvokeAsync(() => picker._CloseCalloutBeforeAnotherCalloutIsOpened());
+        await component.InvokeAsync(() => picker._OnClose());
+
+        swipesDispose.SetVoidResult();
+        await disposal;
+
+        Assert.IsTrue(isOpen);
+        Assert.AreEqual(0, closed);
     }
 
     [TestMethod]

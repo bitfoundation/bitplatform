@@ -108,24 +108,24 @@ private List<BitMenuButtonItem> longItems =
     private readonly string example7RazorCode = @"
 <BitMenuButton Text=""Toggle"" Items=""basicItems"" Split Toggle />
 
-<BitMenuButton Text=""DefaultIsToggled"" Items=""basicItems"" Split Toggle DefaultIsToggled=""true"" />
+<BitMenuButton Text=""DefaultToggled"" Items=""basicItems"" Split Toggle DefaultToggled=""true"" />
 
-<BitMenuButton Text=""Fill"" Items=""basicItems"" Split Toggle Variant=""BitVariant.Fill"" DefaultIsToggled=""true"" />
-<BitMenuButton Text=""Outline"" Items=""basicItems"" Split Toggle Variant=""BitVariant.Outline"" DefaultIsToggled=""true"" />
-<BitMenuButton Text=""Text"" Items=""basicItems"" Split Toggle Variant=""BitVariant.Text"" DefaultIsToggled=""true"" />
+<BitMenuButton Text=""Fill"" Items=""basicItems"" Split Toggle Variant=""BitVariant.Fill"" DefaultToggled=""true"" />
+<BitMenuButton Text=""Outline"" Items=""basicItems"" Split Toggle Variant=""BitVariant.Outline"" DefaultToggled=""true"" />
+<BitMenuButton Text=""Text"" Items=""basicItems"" Split Toggle Variant=""BitVariant.Text"" DefaultToggled=""true"" />
 
 <BitMenuButton Text=""Fill"" Items=""basicItems"" Split Toggle Variant=""BitVariant.Fill"" />
 <BitMenuButton Text=""Outline"" Items=""basicItems"" Split Toggle Variant=""BitVariant.Outline"" />
 <BitMenuButton Text=""Text"" Items=""basicItems"" Split Toggle Variant=""BitVariant.Text"" />
 
-<BitMenuButton Text=""Two-way"" Items=""basicItems"" Split Toggle @bind-IsToggled=""itemIsToggled"" />
-<BitCheckbox Label=""IsToggled"" @bind-Value=""itemIsToggled"" />
+<BitMenuButton Text=""Two-way"" Items=""basicItems"" Split Toggle @bind-Toggled=""itemToggled"" />
+<BitCheckbox Label=""Toggled"" @bind-Value=""itemToggled"" />
 
 <div>OnToggleChange: @itemToggledValue</div>
 <BitMenuButton Text=""OnToggleChange"" Items=""basicItems"" Split Toggle OnToggleChange=""v => itemToggledValue = v"" />";
 
     private readonly string example7CsharpCode = @"
-private bool itemIsToggled;
+private bool itemToggled;
 private bool itemToggledValue;
 
 private List<BitMenuButtonItem> basicItems =
@@ -386,8 +386,8 @@ private static List<BitMenuButtonItem> basicItemsIcon =
 <BitMenuButton Split Text=""Refresh"" Items=""basicItemsIcon"" IconName=""@BitIconName.Refresh""
                AutoLoading LoadingDelay=""500"" OnClick=""(BitMenuButtonItem _) => HandleOnRefreshClick()"" />
 
-<BitMenuButton Text=""Loading"" Items=""basicItemsIcon"" IsLoading=""itemIsLoading"" />
-<BitCheckbox Label=""IsLoading"" @bind-Value=""itemIsLoading"" />
+<BitMenuButton Text=""Loading"" Items=""basicItemsIcon"" Loading=""itemLoading"" />
+<BitCheckbox Label=""Loading"" @bind-Value=""itemLoading"" />
 
 <BitMenuButton Split Text=""Upload"" Items=""basicItemsIcon"" IconName=""@BitIconName.Upload""
                AutoLoading OnClick=""(BitMenuButtonItem _) => HandleOnSaveClick()"">
@@ -397,7 +397,7 @@ private static List<BitMenuButtonItem> basicItemsIcon =
 </BitMenuButton>";
 
     private readonly string example15CsharpCode = @"
-private bool itemIsLoading;
+private bool itemLoading;
 
 private static List<BitMenuButtonItem> basicItemsIcon =
 [
@@ -525,6 +525,76 @@ private static List<BitMenuButtonItem> basicItems =
 ];";
 
     private readonly string example20RazorCode = @"
+<BitMenuButton Text=""Share"" IconName=""@BitIconName.Share"" Items=""responsiveItems"" Responsive />
+<BitMenuButton Text=""Share"" Items=""responsiveItems"" Responsive Split />";
+
+    private readonly string example20CsharpCode = @"
+private static List<BitMenuButtonItem> responsiveItems =
+[
+    new() { Text = ""Copy link"", Key = ""copy"", IconName = BitIconName.Link },
+    new() { Text = ""Email"", Key = ""email"", IconName = BitIconName.Mail },
+    new() { Text = ""Download"", Key = ""download"", IconName = BitIconName.Download },
+    new() { IsSeparator = true },
+    new() { Text = ""Report"", Key = ""report"", IconName = BitIconName.Flag }
+];";
+
+    private readonly string example21RazorCode = @"
+<div class=""context-area"" tabindex=""0""
+     @oncontextmenu=""e => contextMenuButton.OpenAt(e)"" @oncontextmenu:preventDefault>
+    Right-click here
+</div>
+<BitMenuButton @ref=""contextMenuButton"" NoOverlay Text=""Edit"" Items=""contextItems""
+               OnClick=""(BitMenuButtonItem? item) => contextClickedItem = item?.Text ?? contextClickedItem"" />
+
+<div>Clicked item: <b>@contextClickedItem</b></div>";
+
+    private readonly string example21CsharpCode = @"
+private string? contextClickedItem;
+private BitMenuButton<BitMenuButtonItem> contextMenuButton = default!;
+
+private static List<BitMenuButtonItem> contextItems =
+[
+    new() { Text = ""Cut"", Key = ""cut"", IconName = BitIconName.Cut },
+    new() { Text = ""Copy"", Key = ""copy"", IconName = BitIconName.Copy },
+    new() { Text = ""Paste"", Key = ""paste"", IconName = BitIconName.Paste },
+    new() { IsSeparator = true },
+    new() { Text = ""Delete"", Key = ""delete"", IconName = BitIconName.Delete }
+];";
+
+    private readonly string example22RazorCode = @"
+<BitMenuButton Text=""Components"" Items=""navigationItems"" Variant=""BitVariant.Text"" OpenOnHover />
+<BitMenuButton Text=""With delays"" Items=""navigationItems"" Variant=""BitVariant.Text"" OpenOnHover
+               HoverOpenDelay=""400"" HoverCloseDelay=""600"" />";
+
+    private readonly string example22CsharpCode = @"
+private static List<BitMenuButtonItem> navigationItems =
+[
+    new()
+    {
+        Text = ""MenuButton"", Key = ""menubutton"", IconName = BitIconName.ContextMenu,
+        Description = ""A button that opens a menu of actions or links"",
+        Href = ""/components/menubutton"", Match = BitNavMatch.Exact
+    },
+    new()
+    {
+        Text = ""DropMenu"", Key = ""dropmenu"", IconName = BitIconName.Dropdown,
+        Description = ""A button that opens any content"",
+        Href = ""/components/dropmenu"", Match = BitNavMatch.Exact
+    },
+    new()
+    {
+        Text = ""Navs"", Key = ""navs"", IconName = BitIconName.Nav2DMapView,
+        Description = ""The ways around an app"",
+        ChildItems =
+        [
+            new() { Text = ""Nav"", Key = ""nav"", Description = ""A tree of links"", Href = ""/components/nav"", Match = BitNavMatch.Exact },
+            new() { Text = ""NavBar"", Key = ""navbar"", Description = ""A bar of links"", Href = ""/components/navbar"", Match = BitNavMatch.Exact },
+            new() { Text = ""Breadcrumb"", Key = ""breadcrumb"", Description = ""The path to the current page"", Href = ""/components/breadcrumb"", Match = BitNavMatch.Exact }
+        ]
+    }
+];";
+
+    private readonly string example23RazorCode = @"
 <BitMenuButton Text=""Primary"" Items=""basicItems"" Variant=""BitVariant.Fill"" Color=""BitColor.Primary"" />
 <BitMenuButton Text=""Primary"" Items=""basicItems"" Variant=""BitVariant.Outline"" Color=""BitColor.Primary"" />
 <BitMenuButton Text=""Primary"" Items=""basicItems"" Variant=""BitVariant.Text"" Color=""BitColor.Primary"" />
@@ -832,7 +902,7 @@ private static List<BitMenuButtonItem> basicItems =
 <BitMenuButton Text=""TertiaryBorder"" Items=""basicItems"" Variant=""BitVariant.Outline"" Color=""BitColor.TertiaryBorder"" Disabled Split />
 <BitMenuButton Text=""TertiaryBorder"" Items=""basicItems"" Variant=""BitVariant.Text"" Color=""BitColor.TertiaryBorder"" Disabled Split />";
 
-    private readonly string example20CsharpCode = @"
+    private readonly string example23CsharpCode = @"
 private List<BitMenuButtonItem> basicItems =
 [
     new() { Text = ""Item A"", Key = ""A"" },
@@ -840,7 +910,7 @@ private List<BitMenuButtonItem> basicItems =
     new() { Text = ""Item C"", Key = ""C"" }
 ];";
 
-    private readonly string example21RazorCode = @"
+    private readonly string example24RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
 <BitMenuButton Text=""Actions"" 
@@ -883,7 +953,7 @@ private List<BitMenuButtonItem> basicItems =
                Icon=""@BitIconInfo.Fa(""brands github"")""
                ChevronDownIcon=""@BitIconInfo.Fa(""solid angles-down"")"" />";
 
-    private readonly string example21CsharpCode = @"
+    private readonly string example24CsharpCode = @"
 private static List<BitMenuButtonItem> externalIconItems =
 [
     new() { Text = ""Add"", Icon = ""fa-solid fa-plus"" },
@@ -891,7 +961,7 @@ private static List<BitMenuButtonItem> externalIconItems =
     new() { Text = ""Delete"", Icon = BitIconInfo.Fa(""solid trash"") }
 ];";
 
-    private readonly string example22RazorCode = @"
+    private readonly string example25RazorCode = @"
 <BitMenuButton Text=""Small"" Items=""basicItems"" Variant=""BitVariant.Fill"" Size=""BitSize.Small"" />
 <BitMenuButton Text=""Small"" Items=""basicItems"" Variant=""BitVariant.Outline"" Size=""BitSize.Small"" />
 <BitMenuButton Text=""Small"" Items=""basicItems"" Variant=""BitVariant.Text"" Size=""BitSize.Small"" />
@@ -904,7 +974,7 @@ private static List<BitMenuButtonItem> externalIconItems =
 <BitMenuButton Text=""Large"" Items=""basicItems"" Variant=""BitVariant.Outline"" Size=""BitSize.Large"" />
 <BitMenuButton Text=""Large"" Items=""basicItems"" Variant=""BitVariant.Text"" Size=""BitSize.Large"" />";
 
-    private readonly string example22CsharpCode = @"
+    private readonly string example25CsharpCode = @"
 private List<BitMenuButtonItem> basicItems =
 [
     new() { Text = ""Item A"", Key = ""A"" },
@@ -912,7 +982,7 @@ private List<BitMenuButtonItem> basicItems =
     new() { Text = ""Item C"", Key = ""C"" }
 ];";
 
-    private readonly string example23RazorCode = @"
+    private readonly string example26RazorCode = @"
 <style>
     .custom-class {
         margin-inline: 1rem;
@@ -1003,7 +1073,7 @@ private List<BitMenuButtonItem> basicItems =
 
 <BitMenuButton Text=""Actions"" IconName=""@BitIconName.Settings"" Items=""destructiveItems"" Variant=""BitVariant.Outline"" />";
 
-    private readonly string example23CsharpCode = @"
+    private readonly string example26CsharpCode = @"
 private List<BitMenuButtonItem> basicItems = new()
 {
     new() { Text = ""Item A"", Key = ""A"" },
@@ -1026,11 +1096,11 @@ private static List<BitMenuButtonItem> destructiveItems =
     new() { Text = ""Delete"", Key = ""delete"", IconName = BitIconName.Delete, Style = ""--bit-MenuButton-item-color: var(--bit-clr-err);"" }
 ];";
 
-    private readonly string example24RazorCode = @"
+    private readonly string example27RazorCode = @"
 <BitMenuButton Text=""گزینه ها"" Dir=""BitDir.Rtl"" Items=""rtlItemsIcon"" IconName=""@BitIconName.Edit"" />
 <BitMenuButton Text=""گزینه ها"" Dir=""BitDir.Rtl"" Items=""rtlItemsIcon"" ChevronDownIconName=""@BitIconName.DoubleChevronDown"" Split />";
 
-    private readonly string example24CsharpCode = @"
+    private readonly string example27CsharpCode = @"
  private static List<BitMenuButtonItem> rtlItemsIcon =
 [
     new() { Text = ""گزینه الف"", Key = ""A"", IconName = BitIconName.Emoji },

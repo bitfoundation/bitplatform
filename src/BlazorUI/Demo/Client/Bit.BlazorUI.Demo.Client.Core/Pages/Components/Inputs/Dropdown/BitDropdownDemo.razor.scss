@@ -84,11 +84,6 @@
         }
     }
 
-    .validation-message {
-        font-size: rem2(12px);
-        color: $bit-color-required;
-    }
-
     .custom-drp {
         gap: 10px;
         display: flex;
@@ -149,7 +144,7 @@
             padding-top: 2rem;
         }
 
-        @include sm {
+        @include demo-sm {
             display: block;
             grid-template-columns: none;
 

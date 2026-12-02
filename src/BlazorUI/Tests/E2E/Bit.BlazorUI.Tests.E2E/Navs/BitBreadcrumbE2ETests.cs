@@ -13,9 +13,11 @@ namespace Bit.BlazorUI.Tests.E2E.Navs;
 /// dividers and every template, dynamic items, options inserted, renamed and reordered (AutoReorderOptions), the JSON-LD
 /// StructuredData, the disabled contract, every Color and Size, the external icons, Style/Class/Styles/Classes,
 /// Visibility, HtmlAttributes, the BitParams cascade, the public css variables, RTL, Escape inside a dialog and an
-/// unmount while the menu is open.
+/// unmount while the menu is open. Responsive has a page of its own (/e2e/breadcrumb/responsive): its callout on a
+/// wide screen is covered here, its sheet on a phone by BitBreadcrumbMobileE2ETests.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitBreadcrumbE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/breadcrumb";
@@ -252,6 +254,30 @@ public class BitBreadcrumbE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Responsive_OnAWideScreen_TheOverflowMenuIsTheCalloutUnderTheButton()
+    {
+        await OpenAsync("/e2e/breadcrumb/responsive");
+
+        var button = OverflowButton("bc-responsive");
+        var callout = Page.Locator($"[id='{await CalloutIdAsync("bc-responsive")}']");
+
+        await button.ClickAsync();
+        await Expect(callout).ToBeVisibleAsync();
+        await Expect(callout).ToHaveCSSAsync("opacity", "1");
+
+        // The sheet is only what a phone gets (BitBreadcrumbMobileE2ETests): here the menu is placed against the button.
+        await Expect(callout).ToHaveClassAsync(new Regex(@"(^|\s)bit-brc-res(\s|$)"));
+        var anchor = (await button.BoundingBoxAsync())!;
+        var box = (await callout.BoundingBoxAsync())!;
+        Assert.AreEqual(anchor.Y + anchor.Height, box.Y, 2, "The menu opens under the button.");
+        Assert.IsLessThan(await Page.EvaluateAsync<double>("() => window.innerWidth") / 2, box.Width, $"The menu is as wide as its steps ({box.Width}px).");
+
+        await callout.Locator(".bit-brc-ofi", new() { HasText = "Step 3" }).ClickAsync();
+        await Expect(Page.Locator("#clicked")).ToHaveTextAsync("Step 3");
+        await Expect(callout).ToBeHiddenAsync();
+    }
+
+    [TestMethod]
     public async Task OverflowIndex_PlacesTheButton_AndAriaLabelAndOverflowAriaLabelNameThem()
     {
         await OpenAsync(Url);
@@ -327,6 +353,43 @@ public class BitBreadcrumbE2ETests : E2ETestBase
         await Expect(Page.Locator("#clicked")).ToHaveTextAsync("Alpha");
         await Expect(callout).ToBeHiddenAsync();
         await Expect(button).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task OverflowMenu_Typeahead_KeysTypedTogetherAreOneSearchString()
+    {
+        await OpenAsync(Url);
+
+        var callout = Page.Locator($"[id='{await CalloutIdAsync("bc-typeahead")}']");
+        ILocator Menu(string text) => callout.Locator("[role='menuitem']").Filter(new() { HasText = text });
+
+        await OverflowButton("bc-typeahead").FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Menu("Apple pie")).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("b");
+        await Expect(Menu("Brownie")).ToBeFocusedAsync();
+
+        // "bl", not a search for "l" of its own (which nothing starts with).
+        await Page.Keyboard.PressAsync("l");
+        await Expect(Menu("Blueberry")).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task OverflowMenu_Typeahead_APlainLetterFindsTheAccentedTextTheCultureFoldsItInto()
+    {
+        await OpenAsync(Url);
+
+        var callout = Page.Locator($"[id='{await CalloutIdAsync("bc-typeahead")}']");
+        ILocator Menu(string text) => callout.Locator("[role='menuitem']").Filter(new() { HasText = text });
+
+        await OverflowButton("bc-typeahead").FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Menu("Apple pie")).ToBeFocusedAsync();
+
+        // The host runs in en-US, where the accent of "Éclair" is a mark on its letter.
+        await Page.Keyboard.PressAsync("e");
+        await Expect(Menu("clair")).ToBeFocusedAsync();
     }
 
     [TestMethod]
@@ -618,9 +681,12 @@ public class BitBreadcrumbE2ETests : E2ETestBase
             var id = $"bc-color-{color}";
             await Expect(Root(id)).ToHaveClassAsync(HasClass($"bit-brc-{suffix}"));
 
+            // An item is text read on the page, so it is drawn in the role's text color (role-text); the divider is
+            // decoration and keeps the main.
             var expected = await ResolveColorAsync($"var({main})");
-            await Expect(Step(id, "Item 1")).ToHaveCSSAsync("color", expected);
-            await Expect(Step(id, "Item 4")).ToHaveCSSAsync("color", expected);
+            var text = await ResolveColorAsync($"var(--bit-clr-{E2EColors.TextToken(suffix)})");
+            await Expect(Step(id, "Item 1")).ToHaveCSSAsync("color", text);
+            await Expect(Step(id, "Item 4")).ToHaveCSSAsync("color", text);
             await Expect(Root(id).Locator("i.bit-brc-div").First).ToHaveCSSAsync("color", expected);
         }
     }
@@ -811,7 +877,7 @@ public class BitBreadcrumbE2ETests : E2ETestBase
         await Page.Mouse.MoveAsync(0, 0);
 
         var item = Step("bc-css-vars-color", "Item 1");
-        await Expect(item).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-err)"));
+        await Expect(item).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-err-fg)"));
         Assert.IsTrue(ParsePx(await item.EvaluateAsync<string>("el => getComputedStyle(el).fontSize")) < 19);
     }
 

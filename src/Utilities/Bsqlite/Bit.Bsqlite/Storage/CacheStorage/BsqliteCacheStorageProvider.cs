@@ -1,15 +1,13 @@
-﻿using Bit.Bsqlite.Storage;
-using Microsoft.JSInterop;
+﻿using Microsoft.JSInterop;
 
-namespace Bit.Bsqlite.Storage.CacheStorage;
+namespace Bit.Bsqlite;
 
 /// <summary>
 /// Persists SQLite databases in the Cache Storage API as 4096-byte pages.
 /// </summary>
 /// <remarks>
 /// Built against the frozen storage contract with no core changes. Batch-atomic writes are not
-/// offered - the Cache API cannot commit several entries as one. A database left behind by besql
-/// is imported losslessly on first open.
+/// offered - the Cache API cannot commit several entries as one.
 /// </remarks>
 public sealed class BsqliteCacheStorageProvider : IBsqliteStorageProvider
 {

@@ -19,10 +19,14 @@ namespace Bit.BlazorUI.Tests.Components.Inputs.DateRangePicker;
 [TestClass]
 public class BitDateRangePickerParamsTests : BunitTestContext
 {
-    // Whether one picker's callout is open is the state of that picker, moved by its own clicks and keys.
+    // Whether one picker's callout is open is the state of that picker, moved by its own clicks and keys, and the
+    // rejection the app asserted on it is about that picker's range alone.
     private static readonly string[] _notCascaded =
     [
         nameof(BitDateRangePicker.CascadingParameters),
+        nameof(BitDateRangePicker.ErrorMessage),
+        nameof(BitDateRangePicker.ErrorMessageTemplate),
+        nameof(BitDateRangePicker.Invalid),
         nameof(BitDateRangePicker.IsOpen),
     ];
 
@@ -169,6 +173,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
             EndTimeIncreaseMinuteIconName = "EimName",
             EndTimeIncreaseMinuteTitle = "Cascaded end inc minute",
             EndTimeMinuteInputAriaLabel = "Cascaded end minute",
+            ErrorMessageAriaLabel = "Cascaded error",
             ExcludeDisabledDates = true,
             FirstDayOfWeek = DayOfWeek.Monday,
             FixedWeeks = true,
@@ -197,7 +202,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
             IconTemplate = iconTemplate,
             InvalidErrorMessage = "Cascaded invalid",
             IsDateDisabled = isDateDisabled,
-            IsMonthPickerVisible = false,
+            ShowMonthPicker = false,
             Label = "Cascaded label",
             LabelTemplate = labelTemplate,
             MaxDate = maxDate,
@@ -238,6 +243,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
             ShowTimePickerIcon = showTimePickerIcon,
             ShowTimePickerIconName = "ShowName",
             ShowTimePickerTitle = "Cascaded show time",
+            ShowValidationMessage = true,
             ShowWeekNumbers = true,
             Size = BitSize.Small,
             Standalone = false,
@@ -325,6 +331,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
         Assert.AreEqual("EimName", instance.EndTimeIncreaseMinuteIconName);
         Assert.AreEqual("Cascaded end inc minute", instance.EndTimeIncreaseMinuteTitle);
         Assert.AreEqual("Cascaded end minute", instance.EndTimeMinuteInputAriaLabel);
+        Assert.AreEqual("Cascaded error", instance.ErrorMessageAriaLabel);
         Assert.IsTrue(instance.ExcludeDisabledDates);
         Assert.AreEqual(DayOfWeek.Monday, instance.FirstDayOfWeek);
         Assert.IsTrue(instance.FixedWeeks);
@@ -353,7 +360,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
         Assert.AreSame(iconTemplate, instance.IconTemplate);
         Assert.AreEqual("Cascaded invalid", instance.InvalidErrorMessage);
         Assert.AreSame(isDateDisabled, instance.IsDateDisabled);
-        Assert.IsFalse(instance.IsMonthPickerVisible);
+        Assert.IsFalse(instance.ShowMonthPicker);
         Assert.AreEqual("Cascaded label", instance.Label);
         Assert.AreSame(labelTemplate, instance.LabelTemplate);
         Assert.AreEqual(maxDate, instance.MaxDate);
@@ -394,6 +401,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
         Assert.AreSame(showTimePickerIcon, instance.ShowTimePickerIcon);
         Assert.AreEqual("ShowName", instance.ShowTimePickerIconName);
         Assert.AreEqual("Cascaded show time", instance.ShowTimePickerTitle);
+        Assert.IsTrue(instance.ShowValidationMessage);
         Assert.IsTrue(instance.ShowWeekNumbers);
         Assert.AreEqual(BitSize.Small, instance.Size);
         Assert.IsFalse(instance.Standalone);
@@ -456,7 +464,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
         // The starting value only opens the calendar on its month, so the time fields show its times while the field
         // itself holds no value yet.
         Assert.IsFalse(input.HasAttribute("value"));
-        Assert.AreEqual("March 2024", component.Find(".bit-dtrp-grd").GetAttribute("aria-label"));
+        Assert.AreEqual("March 2024", GridName(component.Find(".bit-dtrp-grd")));
     }
 
     [TestMethod]
@@ -574,7 +582,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
         {
             FixedWeeks = true,
             Standalone = true,
-            IsMonthPickerVisible = false,
+            ShowMonthPicker = false,
             Culture = CultureInfo.GetCultureInfo("en-US"),
         }, builder =>
         {
@@ -583,13 +591,13 @@ public class BitDateRangePickerParamsTests : BunitTestContext
 
         component.Find(".bit-dtrp-dwp [title='Go to next month']").Click();
 
-        Assert.AreEqual("February 2026", component.Find(".bit-dtrp-grd").GetAttribute("aria-label"));
+        Assert.AreEqual("February 2026", GridName(component.Find(".bit-dtrp-grd")));
 
         // The ancestor holding the BitParams rerenders and cascades exactly what it cascaded before, which
         // must leave the calendar on the month it was navigated to.
         component.Render();
 
-        Assert.AreEqual("February 2026", component.Find(".bit-dtrp-grd").GetAttribute("aria-label"));
+        Assert.AreEqual("February 2026", GridName(component.Find(".bit-dtrp-grd")));
     }
 
     [TestMethod]
@@ -657,6 +665,28 @@ public class BitDateRangePickerParamsTests : BunitTestContext
         Assert.AreEqual(1, component.FindAll(".bit-dtrp-dwp").Count);
     }
 
+    [TestMethod]
+    public void BitDateRangePickerShouldRenderTheLiveRegionBeforeACascadedErrorMessageAriaLabelIsAnnounced()
+    {
+        var invalid = false;
+
+        var component = RenderWithParams(new BitDateRangePickerParams { ErrorMessageAriaLabel = "Refused by the server." },
+                                         builder => builder.AddAttribute(1, nameof(BitDateRangePicker.Invalid), invalid));
+
+        // The picker writes no error parameter of its own, yet the label it holds is said out of the region the
+        // moment Invalid turns on, so the region is on the page ahead of it.
+        Assert.AreEqual(string.Empty, component.Find(".bit-dtrp > [role=status]").TextContent.Trim());
+
+        invalid = true;
+        component.Render();
+
+        var input = component.Find(".bit-dtrp-inp");
+
+        Assert.AreEqual("Refused by the server.", component.Find(".bit-dtrp > [role=status]").TextContent.Trim());
+        Assert.AreEqual("true", input.GetAttribute("aria-invalid"));
+        Assert.AreEqual("Refused by the server.", component.Find($"#{input.GetAttribute("aria-describedby")}").TextContent);
+    }
+
     private static bool IsEventCallback(Type type)
     {
         return type == typeof(EventCallback) || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(EventCallback<>));
@@ -693,5 +723,39 @@ public class BitDateRangePickerParamsTests : BunitTestContext
         // A false written on the picker is a choice as much as a true is.
         Assert.IsFalse(picker.ReadOnly);
         Assert.IsFalse(picker.Required);
+    }
+
+    // A title that is only text names the days grid of its month, and the grid says the picker is disabled: the
+    // dimmed title is then read as a part of the unavailable control rather than as text failing its contrast.
+    [TestMethod]
+    public void BitDateRangePickerDaysGridShouldBeNamedByTheTitleOfItsMonth()
+    {
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.Disabled, true);
+        });
+
+        var title = component.Find(".bit-dtrp-pkt");
+        var grid = component.Find(".bit-dtrp-grd");
+        Assert.IsFalse(string.IsNullOrEmpty(title.GetAttribute("id")));
+        Assert.AreEqual(title.GetAttribute("id"), grid.GetAttribute("aria-labelledby"));
+        Assert.IsNull(grid.GetAttribute("aria-label"));
+        Assert.AreEqual("true", grid.GetAttribute("aria-disabled"));
+
+        component.Render(parameters => parameters.Add(p => p.Disabled, false));
+
+        Assert.IsNull(component.Find(".bit-dtrp-grd").GetAttribute("aria-disabled"));
+    }
+
+    // The name of a days grid: its month title where that title is only text (aria-labelledby), else its aria-label.
+    private static string? GridName(AngleSharp.Dom.IElement grid)
+    {
+        var labelledBy = grid.GetAttribute("aria-labelledby");
+        if (string.IsNullOrEmpty(labelledBy)) return grid.GetAttribute("aria-label");
+
+        AngleSharp.Dom.INode root = grid;
+        while (root.Parent is not null) root = root.Parent;
+        return ((AngleSharp.Dom.IParentNode)root).QuerySelector($"[id='{labelledBy}']")?.TextContent.Trim();
     }
 }

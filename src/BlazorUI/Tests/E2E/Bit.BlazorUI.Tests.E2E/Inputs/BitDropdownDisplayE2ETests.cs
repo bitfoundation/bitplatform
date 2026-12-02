@@ -10,6 +10,7 @@
 /// in the body too - with an explicit Color, Size and Transparent winning over them.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitDropdownDisplayE2ETests : BitDropdownE2ETestBase
 {
     private const string Url = "/e2e/dropdown/display";
@@ -110,8 +111,9 @@ public class BitDropdownDisplayE2ETests : BitDropdownE2ETestBase
         await Expect(Page.Locator("#dd-error-tpl #error-tpl-content")).ToHaveTextAsync("Templated rejection");
         await Expect(Root("dd-error-tpl")).ToHaveClassAsync(HasClass("bit-inv"));
         await Expect(Trigger("dd-error-tpl")).ToHaveAttributeAsync("aria-invalid", "true");
-        // The live region announces text only, never a template.
-        await Expect(Root("dd-error-tpl").Locator(".bit-drp-lvr")).ToHaveTextAsync("");
+        // The live region announces text only, never a template - which has none of its own, so the region says
+        // the selection was rejected instead of staying silent.
+        await Expect(Root("dd-error-tpl").Locator(".bit-drp-lvr")).ToHaveTextAsync("Invalid input");
 
         await Expect(Root("dd-invalid")).ToHaveClassAsync(HasClass("bit-inv"));
         await Expect(Trigger("dd-invalid")).ToHaveAttributeAsync("aria-invalid", "true");
@@ -349,7 +351,7 @@ public class BitDropdownDisplayE2ETests : BitDropdownE2ETestBase
         await Expect(Page.Locator("#selall-text-values")).ToHaveTextAsync("f-ban");
 
         await callout.Locator("input.bit-drp-sin").FillAsync("zzz");
-        await Expect(callout.Locator(".bit-drp-emp")).ToHaveTextAsync("No results found");
+        await Expect(callout.Locator(".bit-drp-nor")).ToHaveTextAsync("No results found");
         await Expect(button).ToHaveCountAsync(0);
     }
 
@@ -532,6 +534,10 @@ public class BitDropdownDisplayE2ETests : BitDropdownE2ETestBase
 
         Assert.AreNotEqual("rgb(255, 0, 255)", header, "The Color parameter wins over the header color variable.");
         Assert.AreNotEqual("rgb(0, 100, 0)", check, "The Color parameter wins over the accent variable.");
-        Assert.AreEqual(header, check, "Both take the error role.");
+
+        // Both take the error role: the checkbox fills with its main, and the header - text read on the callout rather
+        // than over the role's fill - is drawn in the role's text color.
+        Assert.AreEqual(await Page.ResolveColorAsync($"var(--bit-clr-{E2EColors.TextToken("err")})"), header, "The header takes the error role's text color.");
+        Assert.AreEqual(await Page.ResolveColorAsync("var(--bit-clr-err)"), check, "The checkbox takes the error role's main.");
     }
 }

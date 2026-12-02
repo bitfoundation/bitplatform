@@ -119,11 +119,11 @@ public class BitSliderParamsTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitSliderShouldTakeIsRangedFromTheCascadeBeforeItsDefaultsArePicked()
+    public void BitSliderShouldTakeRangedFromTheCascadeBeforeItsDefaultsArePicked()
     {
         // The defaults of an unbound slider are picked once, in OnInitialized, and which ones those are depends on
-        // IsRanged - so the cascade has to have been applied by then.
-        var com = RenderWithParams(new BitSliderParams { IsRanged = true, Max = 10 }, builder =>
+        // Ranged - so the cascade has to have been applied by then.
+        var com = RenderWithParams(new BitSliderParams { Ranged = true, Max = 10 }, builder =>
         {
             builder.AddAttribute(2, nameof(BitSlider.DefaultLowerValue), (double?)3D);
             builder.AddAttribute(3, nameof(BitSlider.DefaultUpperValue), (double?)7D);
@@ -205,11 +205,14 @@ public class BitSliderParamsTests : BunitTestContext
             Classes = new BitSliderClassStyles { Root = "cascaded-root" },
             Color = BitColor.Warning,
             DraggableTrack = true,
+            ErrorMessage = "Cascaded error",
+            ErrorMessageAriaLabel = "Cascaded error label",
             GetValueText = getValueText,
+            Invalid = true,
             Inverted = true,
-            IsOriginFromZero = true,
-            IsRanged = true,
-            IsVertical = true,
+            OriginFromZero = true,
+            Ranged = true,
+            Vertical = true,
             LargeStep = 25,
             LowerAriaLabel = "Cascaded lower",
             Marks = marks,
@@ -225,6 +228,7 @@ public class BitSliderParamsTests : BunitTestContext
             RestrictToMarks = true,
             ShowMarkLabels = true,
             ShowMarks = true,
+            ShowValidationMessage = true,
             ShowValue = false,
             Size = BitSize.Small,
             SliderBoxHtmlAttributes = boxAttributes,
@@ -247,11 +251,14 @@ public class BitSliderParamsTests : BunitTestContext
         Assert.AreSame(@params.Classes, instance.Classes);
         Assert.AreEqual(BitColor.Warning, instance.Color);
         Assert.IsTrue(instance.DraggableTrack);
+        Assert.AreEqual("Cascaded error", instance.ErrorMessage);
+        Assert.AreEqual("Cascaded error label", instance.ErrorMessageAriaLabel);
         Assert.AreSame(getValueText, instance.GetValueText);
+        Assert.IsTrue(instance.Invalid);
         Assert.IsTrue(instance.Inverted);
-        Assert.IsTrue(instance.IsOriginFromZero);
-        Assert.IsTrue(instance.IsRanged);
-        Assert.IsTrue(instance.IsVertical);
+        Assert.IsTrue(instance.OriginFromZero);
+        Assert.IsTrue(instance.Ranged);
+        Assert.IsTrue(instance.Vertical);
         Assert.AreEqual(25, instance.LargeStep);
         Assert.AreEqual("Cascaded lower", instance.LowerAriaLabel);
         Assert.AreSame(marks, instance.Marks);
@@ -267,6 +274,7 @@ public class BitSliderParamsTests : BunitTestContext
         Assert.IsTrue(instance.RestrictToMarks);
         Assert.IsTrue(instance.ShowMarkLabels);
         Assert.IsTrue(instance.ShowMarks);
+        Assert.IsTrue(instance.ShowValidationMessage);
         Assert.IsFalse(instance.ShowValue);
         Assert.AreEqual(BitSize.Small, instance.Size);
         // The cascade hands the component a copy of the dictionary, so an instance never writes into the shared one.
@@ -303,6 +311,37 @@ public class BitSliderParamsTests : BunitTestContext
             Assert.AreEqual("2", input.GetAttribute("step"));
             StringAssert.StartsWith(input.GetAttribute("aria-valuetext"), "Level ");
         }
+    }
+
+    [TestMethod]
+    public void BitSliderShouldShowAndAnnounceACascadedErrorMessage()
+    {
+        var com = RenderWithParams(new BitSliderParams { ErrorMessage = "Not available on the free plan." });
+
+        Assert.AreEqual("Not available on the free plan.", com.Find(".bit-sld-erm").TextContent.Trim());
+        Assert.IsTrue(com.Find(".bit-sld").ClassList.Contains("bit-inv"));
+        Assert.AreEqual("true", com.Find(".bit-sld-inp").GetAttribute("aria-invalid"));
+        Assert.AreEqual("Not available on the free plan.", com.Find("[role=status]").TextContent.Trim());
+    }
+
+    /// <summary>
+    /// A cascaded ErrorMessageAriaLabel is not written by the markup, yet it is announced the moment Invalid turns on,
+    /// so the live region is on the page before that - a region that arrives with its text already in it is missed.
+    /// </summary>
+    [TestMethod]
+    public void BitSliderShouldRenderTheLiveRegionBeforeACascadedErrorMessageAriaLabelIsAnnounced()
+    {
+        var invalid = false;
+
+        var com = RenderWithParams(new BitSliderParams { ErrorMessageAriaLabel = "Refused by the server." },
+                                   builder => builder.AddAttribute(2, nameof(BitSlider.Invalid), invalid));
+
+        Assert.AreEqual(string.Empty, com.Find("[role=status]").TextContent.Trim());
+
+        invalid = true;
+        com.Render();
+
+        Assert.AreEqual("Refused by the server.", com.Find("[role=status]").TextContent.Trim());
     }
 
     [TestMethod]

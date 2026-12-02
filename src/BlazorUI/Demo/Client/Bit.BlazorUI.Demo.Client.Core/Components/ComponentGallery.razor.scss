@@ -85,7 +85,7 @@
 
     // The choice only earns its keep where a card grid runs several columns wide; on a phone both
     // layouts are one column and the toggle would be a control that does nothing visible.
-    @include lt-md {
+    @include demo-lt-md {
         display: none;
     }
 }
@@ -350,7 +350,7 @@
         flex: 0 1 auto;
         max-width: rem2(200px);
 
-        @include lt-xl {
+        @include demo-lt-xl {
             display: none;
         }
     }

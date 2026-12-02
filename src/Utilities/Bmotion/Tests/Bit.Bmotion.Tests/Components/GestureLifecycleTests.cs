@@ -10,7 +10,7 @@ namespace Bit.Bmotion.Tests.Components;
 /// bridge makes) with the engine ticked frame by frame: focus, tap cancel, in-view leave with
 /// <c>Once</c>, drag (snap-to-origin, momentum, constraints), pan, the per-frame <c>OnUpdate</c>
 /// hook, <c>OnAnimationComplete</c>, the shared-element <c>LayoutId</c> hand-off and
-/// <see cref="BmDragControls"/>.
+/// <see cref="BmotionDragControls"/>.
 /// </summary>
 [TestClass]
 public class GestureLifecycleTests
@@ -36,6 +36,7 @@ public class GestureLifecycleTests
     public async Task Focus_AppliesWhileFocus_AndRevertsOnFocusOut()
     {
         using var ctx = new BmotionTestContext();
+        ctx.Interop.WebAnimationsSupported = false; // ticked by hand on the frame loop
         bool started = false, ended = false;
         var cut = ctx.Render<Bmotion>(ps => ps
             .Add(p => p.Id, "box")
@@ -63,6 +64,7 @@ public class GestureLifecycleTests
     public async Task PointerCancel_CancelsTheTap_AndRevertsWhileTap()
     {
         using var ctx = new BmotionTestContext();
+        ctx.Interop.WebAnimationsSupported = false; // ticked by hand on the frame loop
         bool tapStarted = false, tapped = false, cancelled = false;
         var cut = ctx.Render<Bmotion>(ps => ps
             .Add(p => p.Id, "box")
@@ -90,6 +92,7 @@ public class GestureLifecycleTests
     private async Task<(double AfterLeave, bool LeaveFired)> EnterThenLeaveViewport(bool once)
     {
         using var ctx = new BmotionTestContext();
+        ctx.Interop.WebAnimationsSupported = false; // ticked by hand on the frame loop
         bool left = false;
         var cut = ctx.Render<Bmotion>(ps => ps
             .Add(p => p.Id, "box")
@@ -98,7 +101,7 @@ public class GestureLifecycleTests
             .Add(p => p.Once, once)
             .Add(p => p.OnViewportLeave, EventCallback.Factory.Create(this, () => left = true))
             .Add(p => p.ChildContent, Div));
-        var observed = (BmViewport)ctx.Interop.ArgsOf("observeViewport").Single()[1]!;
+        var observed = (BmotionViewport)ctx.Interop.ArgsOf("observeViewport").Single()[1]!;
         Assert.AreEqual(once, observed.Once, "the bridge must be told whether to keep observing");
 
         var viewport = (Bmotion)ctx.Interop.ViewportRefs["box"];
@@ -134,7 +137,7 @@ public class GestureLifecycleTests
         => ctx.Render<Bmotion>(ps =>
         {
             ps.Add(p => p.Id, "box")
-              .Add(p => p.Drag, BmDrag.Both)
+              .Add(p => p.Drag, BmotionDrag.Both)
               .Add(p => p.WhileDrag, Bm.To(scale: 1.1))
               .Add(p => p.OnDragStart, EventCallback.Factory.Create(this, () => log.Add("start")))
               .Add(p => p.OnDrag, EventCallback.Factory.Create(this, () => log.Add("move")))
@@ -153,6 +156,37 @@ public class GestureLifecycleTests
         await cut.InvokeAsync(el.OnDragMove);
         Assert.IsTrue(State(ctx, "box").IsDragging, "a pointer move mid-drag marks the element as dragging");
         await cut.InvokeAsync(() => el.OnPointerUp_Drag(velX, velY, boundRight: boundRight));
+    }
+
+    [TestMethod]
+    public async Task WhileDrag_StartedAtThePress_DoesntTakeTheTransformFromTheDrag()
+    {
+        // On WebAssembly the overlay plays on the frame loop, composed with the drag: in the browser its transform
+        // keyframes would hold the element where the press found it, the drag's moves hidden, until they ended.
+        foreach (var inProcess in new[] { true, false })
+        {
+            using var ctx = new BmotionTestContext();
+            ctx.Interop.IsInProcess = inProcess;
+            var cut = RenderDraggable(ctx, null, []);
+            var el = Events(ctx, "box");
+
+            await cut.InvokeAsync(el.OnPointerDown_Drag); // no move yet
+            var overlay = ctx.Interop.ArgsOf("playWaapiAnimation").Where(a => (string?)a[0] == "box").ToList();
+            if (inProcess)
+            {
+                Assert.AreEqual(0, overlay.Count, "WebAssembly: the overlay is the frame loop's");
+                await cut.InvokeAsync(() => el.SetDragPosition(30, 0));
+                await ctx.RunFramesAsync(0, 600);
+                var state = State(ctx, "box");
+                Assert.AreEqual(30, state.Transforms["x"], 1e-6);
+                Assert.AreEqual(1.1, state.Transforms["scale"], 1e-6, "and plays alongside the drag");
+            }
+            else
+            {
+                // Blazor Server: the browser plays it (the frame loop can't), and the bridge shows the drag on top.
+                Assert.AreEqual(1, overlay.Count);
+            }
+        }
     }
 
     [TestMethod]
@@ -215,11 +249,11 @@ public class GestureLifecycleTests
     {
         using var ctx = new BmotionTestContext();
         var log = new List<string>();
-        BmPanInfo? info = null;
+        BmotionPanInfo? info = null;
         var cut = ctx.Render<Bmotion>(ps => ps
             .Add(p => p.Id, "box")
             .Add(p => p.OnPanStart, EventCallback.Factory.Create(this, () => log.Add("start")))
-            .Add(p => p.OnPan, EventCallback.Factory.Create<BmPanInfo>(this, i => { info = i; log.Add("pan"); }))
+            .Add(p => p.OnPan, EventCallback.Factory.Create<BmotionPanInfo>(this, i => { info = i; log.Add("pan"); }))
             .Add(p => p.OnPanEnd, EventCallback.Factory.Create(this, () => log.Add("end")))
             .Add(p => p.ChildContent, Div));
 
@@ -266,14 +300,14 @@ public class GestureLifecycleTests
     public async Task OnAnimationComplete_FiresForTheTargetThatFinished_NotTheOneItSuperseded()
     {
         using var ctx = new BmotionTestContext();
-        var started = new List<BmProps?>();
-        var completed = new List<BmProps?>();
+        var started = new List<BmotionProps?>();
+        var completed = new List<BmotionProps?>();
         var firstCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cut = ctx.Render<Bmotion>(ps => ps
             .Add(p => p.Id, "box")
             .Add(p => p.Animate, Bm.To(opacity: 1))
-            .Add(p => p.OnAnimationStart, EventCallback.Factory.Create<BmProps?>(this, p => started.Add(p)))
-            .Add(p => p.OnAnimationComplete, EventCallback.Factory.Create<BmProps?>(this, p =>
+            .Add(p => p.OnAnimationStart, EventCallback.Factory.Create<BmotionProps?>(this, p => started.Add(p)))
+            .Add(p => p.OnAnimationComplete, EventCallback.Factory.Create<BmotionProps?>(this, p =>
             {
                 lock (completed) completed.Add(p);
                 firstCompletion.TrySetResult();
@@ -361,7 +395,7 @@ public class GestureLifecycleTests
     public async Task DragControls_StartTheDragWithThePointersIdAndPosition()
     {
         using var ctx = new BmotionTestContext();
-        var controls = new BmDragControls();
+        var controls = new BmotionDragControls();
 
         // Not attached to anything yet: a no-op rather than an error.
         await controls.StartAsync(new PointerEventArgs { PointerId = 1 });
@@ -371,7 +405,7 @@ public class GestureLifecycleTests
         {
             b.OpenComponent<Bmotion>(0);
             b.AddComponentParameter(1, nameof(Bmotion.Id), "thumb");
-            b.AddComponentParameter(2, nameof(Bmotion.Drag), BmDrag.X);
+            b.AddComponentParameter(2, nameof(Bmotion.Drag), BmotionDrag.X);
             b.AddComponentParameter(3, nameof(Bmotion.DragControls), controls);
             b.AddComponentParameter(4, nameof(Bmotion.DragListener), false);
             b.AddComponentParameter(5, nameof(Bmotion.ChildContent), Div);

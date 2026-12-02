@@ -76,17 +76,17 @@ public partial class BitCheckboxDemo
         },
         new()
         {
-            Name = "CheckIconName",
-            Type = "string?",
-            DefaultValue = "Accept",
-            Description = "The name of the built-in icon to render as the check mark inside the checkbox.",
-        },
-        new()
-        {
             Name = "CheckIconAriaLabel",
             Type = "string?",
             DefaultValue = "null",
             Description = "Exposes the glyph inside the box as an image with this name. It is hidden from assistive technologies by default, since the state it stands for is already announced by the input itself.",
+        },
+        new()
+        {
+            Name = "CheckIconName",
+            Type = "string?",
+            DefaultValue = "Accept",
+            Description = "The name of the built-in icon to render as the check mark inside the checkbox.",
         },
         new()
         {
@@ -143,6 +143,27 @@ public partial class BitCheckboxDemo
         },
         new()
         {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "A line under the checkbox saying why its state was rejected, which marks it invalid in the same way Invalid does and is announced by a live region the moment it shows up.",
+        },
+        new()
+        {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection that has no text of its own: an ErrorMessageTemplate, which is free to render anything at all, or the forced Invalid state. It is announced through the live region the moment the rejection shows up - in place of the default \"Invalid input\" for a template, and only when it is set for the forced state - and the checkbox references it through aria-describedby, so the same reason is read out on every later focus too. A plain ErrorMessage is its own text and never uses it. Give it the reason the template shows, in the language of the page: a template switching to another reason is only announced again when this text switches along with it. Cascaded through BitParams it reaches every checkbox under it, so set it there only as a generic replacement for \"Invalid input\".",
+        },
+        new()
+        {
+            Name = "ErrorMessageTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Custom content of the error message, replacing the plain ErrorMessage text and marking the checkbox invalid in the same way. It replaces the message for a screen reader as well: a template is free to render anything at all, so the live region announces ErrorMessageAriaLabel for it, or a bare \"Invalid input\" when that is not set.",
+        },
+        new()
+        {
             Name = "FullWidth",
             Type = "bool",
             DefaultValue = "false",
@@ -168,6 +189,13 @@ public partial class BitCheckboxDemo
             Type = "string?",
             DefaultValue = "null",
             Description = "The name of the built-in icon to render in the indeterminate state, replacing the default filled square.",
+        },
+        new()
+        {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the state of the checkbox as invalid, giving a state rejected by something other than the cascading EditContext the same look and the same aria-invalid attribute a failing data annotation gives it. It says nothing more to a screen reader unless ErrorMessageAriaLabel gives it a reason to announce.",
         },
         new()
         {
@@ -280,6 +308,13 @@ public partial class BitCheckboxDemo
         },
         new()
         {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the checkbox, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside it. The checkbox references them through aria-describedby, so they are read out when it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set."
+        },
+        new()
+        {
             Name = "Size",
             Type = "BitSize?",
             DefaultValue = "null",
@@ -330,7 +365,16 @@ public partial class BitCheckboxDemo
             Type = "string?",
             DefaultValue = "null",
             Description = "The name of the built-in icon to render in the unchecked state. By default the unchecked box is empty and previews the check icon on hover.",
-        }
+        },
+        new()
+        {
+            Name = "Variant",
+            Type = "BitVariant?",
+            DefaultValue = "null",
+            Description = "The visual style of the checkbox: Text (the default) renders the bare box and label, Outline and Fill render the whole checkbox - box, label, error message and description - as a selectable card that is clickable across its full area.",
+            Href = "#variant-enum",
+            LinkType = LinkType.Link,
+        },
     ];
 
     private readonly List<ComponentSubClass> componentSubClasses =
@@ -368,6 +412,20 @@ public partial class BitCheckboxDemo
                    Type = "string?",
                    DefaultValue = "null",
                    Description = "Custom CSS classes/styles for the description of the BitCheckbox."
+               },
+               new()
+               {
+                   Name = "ErrorMessageContainer",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for the line carrying the error message of the BitCheckbox."
+               },
+               new()
+               {
+                   Name = "ErrorMessage",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for the error message of the BitCheckbox. Ignored when an ErrorMessageTemplate replaces the plain message."
                },
                new()
                {
@@ -468,7 +526,7 @@ public partial class BitCheckboxDemo
         {
             Name = "--bit-Checkbox-focus-color",
             DefaultValue = "--bit-clr-pri-focus",
-            Description = "Color of the keyboard focus ring, drawn around the box - or around the whole face of a checkbox given a ChildContent. The Color parameter wins over it. While it is unset, the focus ring is the library's own --bit-shd-focus-ring, so replacing that token re-shapes it too.",
+            Description = "Color of the keyboard focus ring, drawn around the box - or around the whole face of a checkbox given a ChildContent, and around the card of the Outline and Fill variants. The Color parameter wins over it. While it is unset, the focus ring is the library's own --bit-shd-focus-ring, so replacing that token re-shapes it too.",
         },
         new()
         {
@@ -582,13 +640,13 @@ public partial class BitCheckboxDemo
         {
             Name = "--bit-Checkbox-description-font-size",
             DefaultValue = "--bit-tpg-fs-xs",
-            Description = "Font size of the description, one step below the label on the type ramp. The Size parameter wins over it.",
+            Description = "Font size of the description and the error message, one step below the label on the type ramp. The Size parameter wins over it.",
         },
         new()
         {
             Name = "--bit-Checkbox-description-gap",
             DefaultValue = "spacing(0.25)",
-            Description = "Room between the label and the description under it.",
+            Description = "Room above the description and the error message under the label.",
         },
         new()
         {
@@ -596,13 +654,116 @@ public partial class BitCheckboxDemo
             DefaultValue = "The box size, never below spacing(3)",
             Description = "Smallest height and width of the click target, which is the label rather than the box. It is what keeps every size above the 24px minimum pointer target of WCAG 2.2 (SC 2.5.8), and it is a floor rather than a size: a wrapped label still grows the row. Set it to 0 for a checkbox that has to sit on the line of the running text around it.",
         },
+        new()
+        {
+            Name = "--bit-Checkbox-card-background",
+            DefaultValue = "Per variant: transparent for Outline, --bit-clr-bg-sec for Fill",
+            Description = "Background of the card the Outline and Fill variants draw, at rest. Shared by the variants: --bit-Checkbox-fill-card-background and --bit-Checkbox-outline-card-background are read ahead of it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-card-hover-background",
+            DefaultValue = "Per variant: --bit-clr-bg-sec-hover for Outline, --bit-clr-bg-ter for Fill",
+            Description = "Background of a hovered card (pointer devices only). Shared by the variants: --bit-Checkbox-fill-card-hover-background and --bit-Checkbox-outline-card-hover-background are read ahead of it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-card-checked-background",
+            DefaultValue = "Per variant, a tint of --bit-Checkbox-checked-background",
+            Description = "Background of the checked card. The Color parameter wins over it. Shared by the variants: --bit-Checkbox-fill-card-checked-background and --bit-Checkbox-outline-card-checked-background are read ahead of it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-card-border-color",
+            DefaultValue = "Per variant: --bit-clr-brd-sec for Outline, transparent for Fill",
+            Description = "Border of the card at rest. Shared by the variants: --bit-Checkbox-fill-card-border-color and --bit-Checkbox-outline-card-border-color are read ahead of it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-card-hover-border-color",
+            DefaultValue = "--bit-Checkbox-checked-hover-background",
+            Description = "Border of a hovered card (pointer devices only). The Color parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-card-checked-border-color",
+            DefaultValue = "--bit-Checkbox-checked-background",
+            Description = "Border of the checked card. The Color parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-card-border-width",
+            DefaultValue = "--bit-shp-brd-width",
+            Description = "Border stroke of the card.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-card-padding",
+            DefaultValue = "spacing(1.5)",
+            Description = "Padding inside the card. The Size parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-card-radius",
+            DefaultValue = "--bit-shp-radius-surface",
+            Description = "Corner radius of the card and of the focus ring that outlines it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-fill-card-background",
+            DefaultValue = "--bit-Checkbox-card-background",
+            Description = "Background of the card at rest of a Fill checkbox alone, read ahead of --bit-Checkbox-card-background so a theme can set this variant apart from the other. The Color parameter leaves it alone.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-fill-card-hover-background",
+            DefaultValue = "--bit-Checkbox-card-hover-background",
+            Description = "Background of a hovered card of a Fill checkbox alone, read ahead of --bit-Checkbox-card-hover-background so a theme can set this variant apart from the other. The Color parameter leaves it alone.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-fill-card-checked-background",
+            DefaultValue = "--bit-Checkbox-card-checked-background",
+            Description = "Background of the checked card of a Fill checkbox alone, read ahead of --bit-Checkbox-card-checked-background so a theme can set this variant apart from the other. The Color parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-fill-card-border-color",
+            DefaultValue = "--bit-Checkbox-card-border-color",
+            Description = "Border of the card at rest of a Fill checkbox alone, read ahead of --bit-Checkbox-card-border-color so a theme can set this variant apart from the other. The Color parameter leaves it alone.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-outline-card-background",
+            DefaultValue = "--bit-Checkbox-card-background",
+            Description = "Background of the card at rest of an Outline checkbox alone, read ahead of --bit-Checkbox-card-background so a theme can set this variant apart from the other. The Color parameter leaves it alone.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-outline-card-hover-background",
+            DefaultValue = "--bit-Checkbox-card-hover-background",
+            Description = "Background of a hovered card of an Outline checkbox alone, read ahead of --bit-Checkbox-card-hover-background so a theme can set this variant apart from the other. The Color parameter leaves it alone.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-outline-card-checked-background",
+            DefaultValue = "--bit-Checkbox-card-checked-background",
+            Description = "Background of the checked card of an Outline checkbox alone, read ahead of --bit-Checkbox-card-checked-background so a theme can set this variant apart from the other. The Color parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-Checkbox-outline-card-border-color",
+            DefaultValue = "--bit-Checkbox-card-border-color",
+            Description = "Border of the card at rest of an Outline checkbox alone, read ahead of --bit-Checkbox-card-border-color so a theme can set this variant apart from the other. The Color parameter leaves it alone.",
+        },
     ];
 
     private readonly List<ComponentSubEnum> componentSubEnums =
     [
         DemoSharedEnums.BitColor(),
         DemoSharedEnums.BitPlacement(),
-        DemoSharedEnums.BitSize()
+        DemoSharedEnums.BitSize(),
+        DemoSharedEnums.BitVariant(description: "Determines how the checkbox is drawn: as a bare box and label or as a selectable card.")
     ];
 
 
@@ -642,6 +803,8 @@ public partial class BitCheckboxDemo
 
     private string SuccessMessage = string.Empty;
     private BitCheckboxValidationModel validationModel = new();
+
+    private bool paperInvoices = true;
 
     private int savedCount;
 

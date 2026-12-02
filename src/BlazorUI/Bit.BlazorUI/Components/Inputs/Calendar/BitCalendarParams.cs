@@ -6,7 +6,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// The parameters for <see cref="BitCalendar"/> component.
 /// </summary>
-public class BitCalendarParams : BitInputBaseParams<DateTimeOffset?>, IBitComponentParams
+public partial class BitCalendarParams : BitInputBaseParams<DateTimeOffset?>, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitCalendar"/> cascading parameters within <see cref="BitParams"/>.
@@ -536,7 +536,7 @@ public class BitCalendarParams : BitInputBaseParams<DateTimeOffset?>, IBitCompon
     public CalendarWeekRule? WeekNumberRule { get; set; }
 
     /// <summary>
-    /// The accessible name of the empty column header above the week numbers.
+    /// The accessible name of the column header above the week numbers, which shows a number sign (#).
     /// </summary>
     public string? WeekNumbersHeaderTitle { get; set; }
 

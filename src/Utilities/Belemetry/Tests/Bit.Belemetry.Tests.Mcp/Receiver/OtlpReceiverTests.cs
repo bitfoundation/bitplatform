@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Bit.Belemetry.Demo.Client.Services;
 using Bit.Belemetry.Tests.Mcp.TestInfra;
 
@@ -245,6 +246,39 @@ public class OtlpReceiverTests
     }
 
     [TestMethod]
+    public void TheDecoder_BoundsWhatOneRecordKeeps()
+    {
+        var value = new string('v', 1000);
+        var attributes = string.Join(",", Enumerable.Range(0, 1000).Select(i => $$$"""{"key":"k{{{i}}}","value":{"stringValue":"{{{value}}}"}}"""));
+        var json = $$$"""
+            {"resourceLogs":[{"resource":{"attributes":[{{{attributes}}}]},"scopeLogs":[{"logRecords":[
+              {"body":{"stringValue":"{{{new string('b', 100_000)}}}"},"attributes":[{{{attributes}}},{"key":"session.id","value":{"stringValue":"0123456789abcdef"}}]}]}]}]}
+            """;
+
+        var record = OtlpJsonDecoder.DecodeLogs(JsonDocument.Parse(json).RootElement).Single();
+
+        var budget = 8 * 1024 + 2 * OtlpJsonDecoder.MaxValueLength;
+        Assert.IsTrue(record.Resource.Sum(a => a.Key.Length + a.Value.Length) <= budget, "Every record of a batch carries its resource into the feed.");
+        Assert.IsTrue(record.Attributes.Sum(a => a.Key.Length + a.Value.Length) <= budget + 64);
+        Assert.IsTrue(record.Attributes.ContainsKey("k0"), "What fits in the budget is kept.");
+        Assert.AreEqual(OtlpJsonDecoder.MaxValueLength + 3, record.Body!.Length);
+        Assert.AreEqual("0123456789abcdef", record.SessionId, "A record past the budget still belongs to its session, not to the shared bucket.");
+
+        var repeated = string.Join(",", Enumerable.Repeat($$$"""{"key":"k","value":{"stringValue":"{{{value}}}"}}""", 20));
+        var replaced = OtlpJsonDecoder.DecodeLogs(JsonDocument.Parse($$$"""
+            {"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{{{repeated}}},{"key":"http.route","value":{"stringValue":"/orders"}}]}]}]}]}
+            """).RootElement).Single();
+        Assert.AreEqual("/orders", replaced.Attributes["http.route"], "A replaced value no longer counts against the budget.");
+
+        var many = string.Join(",", Enumerable.Range(0, 129).Select(i => $$$"""{"key":"a{{{i}}}","value":{"stringValue":"x"}}"""));
+        var counted = OtlpJsonDecoder.DecodeLogs(JsonDocument.Parse($$$"""
+            {"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{{{many}}},{"key":"session.id","value":{"stringValue":"0123456789abcdef"}}]}]}]}]}
+            """).RootElement).Single();
+        Assert.HasCount(128, counted.Attributes.Where(a => a.Key != "session.id"));
+        Assert.AreEqual("0123456789abcdef", counted.SessionId);
+    }
+
+    [TestMethod]
     public async Task TheServerPipeline_ExportsToItsOwnReceiver()
     {
         // Program.cs turns on Server.CollectDotnetTelemetry and points the OTLP exporter at this process; the fixture
@@ -264,5 +298,24 @@ public class OtlpReceiverTests
         }
 
         Assert.Fail("The server's request span for /api/demo/echo never reached the receiver.");
+    }
+
+    [TestMethod]
+    public void TheSharedRecords_NeverNameAnotherReadersSession()
+    {
+        // Any reader may list the shared records, the server's own: ASP.NET Core's log of another reader's poll
+        // ("Request starting HTTP/1.1 GET .../api/telemetry?sessionId=...") would be the key to that reader's records.
+        var filter = new DemoNoiseFilter();
+        var poll = new BelemetryLogRecord { Body = "Request starting HTTP/1.1 GET http://localhost/api/telemetry?sessionId=0af7651916cd43dd8448eb211c80319c - - -" };
+        poll.Attributes.Set("RequestPath", "/api/telemetry");
+        var page = new BelemetryLogRecord { Body = "Request starting HTTP/1.1 GET http://localhost/orders - - -" };
+        page.Attributes.Set("RequestPath", "/orders");
+
+        Assert.IsFalse(filter.OnLog(poll), "The demo talking to itself is noise, its request logs included.");
+        Assert.IsTrue(filter.OnLog(page));
+
+        // And wherever a URL with it is recorded anyway, the id is redacted.
+        var options = _server.Services.GetRequiredService<IOptions<BelemetryOptions>>().Value;
+        CollectionAssert.Contains(options.Privacy.RedactQueryParameters, "sessionId");
     }
 }

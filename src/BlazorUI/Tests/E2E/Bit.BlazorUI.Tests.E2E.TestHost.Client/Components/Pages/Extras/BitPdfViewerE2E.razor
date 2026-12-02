@@ -135,6 +135,8 @@
     <div>Asked: <span id="password-asked">@_passwordAsked</span></div>
     <BitPdfViewer Id="pdv-encrypted-noprompt" Source="_encryptedSource" Height="200px" ShowPasswordPrompt="false" OnError="e => _noPromptError = e" />
     <div>No prompt error: <span id="noprompt-error">@_noPromptError</span></div>
+    <button id="btn-load-encrypted-late" @onclick="() => _encryptedLateSource = _encryptedSource">Load encrypted</button>
+    <BitPdfViewer Id="pdv-encrypted-late" Source="_encryptedLateSource" Height="200px" />
 </E2ESection>
 
 <E2ESection Id="states" Title="Loading, empty and error states">
@@ -163,7 +165,7 @@
 </E2ESection>
 
 <E2ESection Id="localization" Title="Localization">
-    <BitPdfViewer Id="pdv-localized" Source="_bytesSource" Height="300px" Texts="_germanTexts" />
+    <BitPdfViewer Id="pdv-localized" Source="_bytesSource" Height="300px" Strings="_germanStrings" />
 </E2ESection>
 
 <E2ESection Id="disabled" Title="Disabled">
@@ -214,7 +216,10 @@
     }
 </E2ESection>
 
-<E2EStatus />
+@* Ready once the samples are in (see OnInitializedAsync), rather than at the first interactive render, which in WebAssembly
+   comes while they are still being downloaded: a page left before then cuts the download off, which Firefox throws out of
+   HttpClient as a NetworkError the page cannot have handled. *@
+<E2EStatus Status="@(_samplesLoaded ? null : "Loading")" />
 
 @code {
     private const string CssVariablesStyle = "--bit-PdfViewer-color: rgb(11, 12, 13); --bit-PdfViewer-background: rgb(21, 22, 23); --bit-PdfViewer-border-color: rgb(1, 2, 3); --bit-PdfViewer-border-width: 4px; --bit-PdfViewer-border-radius: 13px; --bit-PdfViewer-divider-color: rgb(4, 5, 6); --bit-PdfViewer-height: 333px; --bit-PdfViewer-width: 444px; --bit-PdfViewer-toolbar-background: rgb(31, 32, 33); --bit-PdfViewer-button-size: 41px; --bit-PdfViewer-button-radius: 9px; --bit-PdfViewer-field-background: rgb(41, 42, 43); --bit-PdfViewer-field-border-color: rgb(51, 52, 53); --bit-PdfViewer-surface-padding: 27px; --bit-PdfViewer-page-gap: 31px; --bit-PdfViewer-page-background: rgb(61, 62, 63); --bit-PdfViewer-page-filter: invert(1);";
@@ -224,10 +229,12 @@
     private BitPdfSource _bytesSource = default!;
     private BitPdfSource _encryptedSource = default!;
     private BitPdfSource _encryptedKnownSource = default!;
+    private BitPdfSource? _encryptedLateSource;
     private BitPdfSource _brokenSource = default!;
     private BitPdfSource? _missingSource;
     private BitPdfSource? _slowSource;
     private byte[] _sampleBytes = [];
+    private bool _samplesLoaded;
 
     private int _page = 1;
     private double _zoom = 1;
@@ -283,7 +290,7 @@
         };
     }
 
-    private readonly BitPdfViewerTexts _germanTexts = new()
+    private readonly BitPdfViewerStrings _germanStrings = new()
     {
         ToolbarAriaLabel = "PDF-Werkzeugleiste",
         NextPage = "Nächste Seite",
@@ -315,6 +322,7 @@
         _encryptedSource = BitPdfSource.FromBytes(encrypted, "pdf-encrypted.pdf");
         _encryptedKnownSource = BitPdfSource.FromBytes(encrypted, "pdf-encrypted.pdf").WithPassword("hunter2");
         _brokenSource = BitPdfSource.FromUrl(Abs("samples/pdf-not-a-pdf.pdf"), "pdf-not-a-pdf.pdf");
+        _samplesLoaded = true;
     }
 
     private string Abs(string relative) => Nav.ToAbsoluteUri(relative).ToString();

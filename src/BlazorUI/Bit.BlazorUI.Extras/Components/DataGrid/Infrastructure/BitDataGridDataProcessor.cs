@@ -6,7 +6,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// Client-side data pipeline: filtering, multi-sorting, grouping and aggregation.
 /// </summary>
-public static class BitDataGridDataProcessor
+internal static class BitDataGridDataProcessor
 {
     public static IReadOnlyList<TItem> Filter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(
         IEnumerable<TItem> source,
@@ -23,7 +23,8 @@ public static class BitDataGridDataProcessor
                 continue;
             var f = filter;
             var col = column;
-            query = query.Where(item => Matches(col.Accessor!.GetValue(item), f));
+            var text = column.FilterText;
+            query = query.Where(item => Matches(col.Accessor!.GetValue(item), f, text));
         }
         return query.ToList();
     }
@@ -42,7 +43,7 @@ public static class BitDataGridDataProcessor
         {
             var filter = filters[i];
             if (!columns.TryGetValue(filter.ColumnId, out var column) || column.Accessor is null) continue;
-            if (!Matches(column.Accessor.GetValue(item), filter)) return false;
+            if (!Matches(column.Accessor.GetValue(item), filter, column.FilterText)) return false;
         }
         return true;
     }
@@ -63,15 +64,15 @@ public static class BitDataGridDataProcessor
         {
             var column = columns[i];
             if (!column.IsSearchable) continue;
-            if (column.GetFormattedExportValue(item).Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
+            if (column.GetSearchText(item).Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
     }
 
     /// <summary>
     /// Applies the grid-wide quick-search term: a row matches when <b>any</b> searchable column's
-    /// formatted display text contains the term (case-insensitively), so the user searches exactly
-    /// what the grid renders. A blank term matches every row; a term with no searchable column to
+    /// formatted display text (its <c>ValueText</c>, an enum member's <c>[Display]</c> name) contains
+    /// the term (case-insensitively), so the user searches exactly what the grid renders. A blank term matches every row; a term with no searchable column to
     /// read matches none - the same contract <see cref="BitDataGridQueryableProcessor.ApplySearch"/>
     /// applies over an <see cref="IQueryable{T}"/> source.
     /// </summary>
@@ -93,10 +94,10 @@ public static class BitDataGridDataProcessor
         {
             foreach (var column in searchable)
             {
-                // GetFormattedExportValue is the column's "value as text": the ExportValue selector
-                // when one is supplied (which is what makes a template-only column searchable), and
-                // the formatted field value otherwise.
-                if (column.GetFormattedExportValue(item).Contains(needle, StringComparison.OrdinalIgnoreCase))
+                // GetSearchText is the column's "value as text": the ExportValue selector when one is
+                // supplied (which is what makes a template-only column searchable), and the text the
+                // cell shows the field value by otherwise (its ValueText, an enum's [Display] name).
+                if (column.GetSearchText(item).Contains(needle, StringComparison.OrdinalIgnoreCase))
                 {
                     result.Add(item);
                     break;
@@ -111,33 +112,63 @@ public static class BitDataGridDataProcessor
         IReadOnlyList<BitDataGridSortDescriptor> sorts,
         IReadOnlyDictionary<string, BitDataGridColumn<TItem>> columns)
     {
-        var active = sorts.Where(s => s.Direction != BitDataGridSortDirection.None).OrderBy(s => s.Priority).ToList();
-        if (active.Count == 0) return source;
+        var levels = SortLevels(source, sorts, columns);
+        return levels.Count == 0 ? source : SortByLevels(source, levels);
+    }
 
-        IOrderedEnumerable<TItem>? ordered = null;
-        foreach (var sort in active)
+    /// <summary>
+    /// The levels of a sort, the first one first: each active sort whose column has a sort key, with the keys of the
+    /// rows read once, in the rows' order.
+    /// </summary>
+    internal static List<BitDataGridSortLevel<TItem>> SortLevels<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(
+        IReadOnlyList<TItem> source,
+        IReadOnlyList<BitDataGridSortDescriptor> sorts,
+        IReadOnlyDictionary<string, BitDataGridColumn<TItem>> columns)
+    {
+        var levels = new List<BitDataGridSortLevel<TItem>>();
+        foreach (var sort in sorts.Where(s => s.Direction != BitDataGridSortDirection.None).OrderBy(s => s.Priority))
         {
             // SortKey resolves the column's custom SortBy selector when present, falling back to the
             // field accessor - so template-only columns with a SortBy participate in sorting too.
             if (!columns.TryGetValue(sort.ColumnId, out var column) || column.SortKey is not { } key)
                 continue;
-            // A column may supply its own comparer (e.g. a domain ordering the default value comparer
-            // can't express); otherwise the shared null-safe value comparer orders the keys.
-            var comparer = column.Comparer ?? BitDataGridValueComparer.Instance;
-            if (ordered is null)
-            {
-                ordered = sort.Direction == BitDataGridSortDirection.Ascending
-                    ? source.OrderBy(key, comparer)
-                    : source.OrderByDescending(key, comparer);
-            }
-            else
-            {
-                ordered = sort.Direction == BitDataGridSortDirection.Ascending
-                    ? ordered.ThenBy(key, comparer)
-                    : ordered.ThenByDescending(key, comparer);
-            }
+
+            var keys = new object?[source.Count];
+            for (var i = 0; i < keys.Length; i++) keys[i] = key(source[i]);
+
+            levels.Add(new(sort.ColumnId, sort.Direction == BitDataGridSortDirection.Descending, key, column.Comparer, keys));
         }
-        return ordered?.ToList() ?? source;
+        return levels;
+    }
+
+    /// <summary>
+    /// Sorts the rows by the keys of these levels: by the first level's, then the next one's among the rows the first
+    /// ranks equal, and so on; stable, so rows every level ranks equal keep their order.
+    /// </summary>
+    internal static List<TItem> SortByLevels<TItem>(IReadOnlyList<TItem> source, IReadOnlyList<BitDataGridSortLevel<TItem>> levels)
+    {
+        IOrderedEnumerable<int>? ordered = null;
+        foreach (var level in levels)
+        {
+            var keys = level.Keys;
+            // A column may supply its own comparer (e.g. a domain ordering the default value comparer
+            // can't express); otherwise the shared null-safe value comparer's order is used, through the
+            // comparer it picks for this column's keys (see BitDataGridValueComparer.For).
+            var comparer = level.ColumnComparer ?? BitDataGridValueComparer.For(keys);
+            Func<int, object?> key = i => keys[i];
+            ordered = ordered is null
+                ? level.Descending ? Enumerable.Range(0, source.Count).OrderByDescending(key, comparer) : Enumerable.Range(0, source.Count).OrderBy(key, comparer)
+                : level.Descending ? ordered.ThenByDescending(key, comparer) : ordered.ThenBy(key, comparer);
+        }
+
+        var rows = new List<TItem>(source.Count);
+        if (ordered is null)
+        {
+            rows.AddRange(source);
+            return rows;
+        }
+        foreach (var index in ordered) rows.Add(source[index]);
+        return rows;
     }
 
     public static List<BitDataGridGroup<TItem>> Group<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(
@@ -230,26 +261,38 @@ public static class BitDataGridDataProcessor
         var results = new List<BitDataGridAggregateResult>();
         foreach (var column in columns)
         {
-            // A custom AggregateBy participates regardless of the declarative Aggregate type (and needs
-            // no field accessor); built-in aggregations require both a type and a bound field.
-            if (column.AggregateBy is null && (column.Aggregate == BitDataGridAggregateType.None || column.Accessor is null)) continue;
+            if (HasAggregate(column) is false) continue;
             var value = column.AggregateBy is not null ? column.AggregateBy(source) : ComputeAggregate(source, column);
-            var format = column.AggregateFormat ?? column.Format;
-            var formatted = value is IFormattable fmt && !string.IsNullOrEmpty(format)
-                ? fmt.ToString(format, CultureInfo.CurrentCulture)
-                : value?.ToString() ?? string.Empty;
+            var type = AggregateType(column);
             results.Add(new BitDataGridAggregateResult
             {
                 ColumnId = column.Id,
-                // An AggregateBy value isn't the product of the declarative Aggregate function (which
-                // may even be None), so report it as Custom instead of echoing a type it didn't run.
-                Type = column.AggregateBy is not null ? BitDataGridAggregateType.Custom : column.Aggregate,
+                Type = type,
                 Value = value,
-                FormattedValue = formatted
+                // A Min or Max is one of the column's own values, written the way its cells write it.
+                FormattedValue = column.FormatAggregateValue(type, value)
             });
         }
         return results;
     }
+
+    /// <summary>The aggregates <see cref="Aggregate"/> computes for these columns, described for a data source that
+    /// computes them in its place.</summary>
+    internal static List<BitDataGridAggregateDescriptor> AggregateDescriptors<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(
+        IEnumerable<BitDataGridColumn<TItem>> columns)
+        => columns.Where(c => HasAggregate(c))
+                  .Select(c => new BitDataGridAggregateDescriptor { ColumnId = c.Id, Type = AggregateType(c) })
+                  .ToList();
+
+    // A custom AggregateBy participates regardless of the declarative Aggregate type (and needs
+    // no field accessor); built-in aggregations require both a type and a bound field.
+    private static bool HasAggregate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(BitDataGridColumn<TItem> column)
+        => column.AggregateBy is not null || (column.Aggregate != BitDataGridAggregateType.None && column.Accessor is not null);
+
+    // An AggregateBy value isn't the product of the declarative Aggregate function (which
+    // may even be None), so it is reported as Custom instead of echoing a type it didn't run.
+    private static BitDataGridAggregateType AggregateType<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(BitDataGridColumn<TItem> column)
+        => column.AggregateBy is not null ? BitDataGridAggregateType.Custom : column.Aggregate;
 
     private static object? ComputeAggregate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(IReadOnlyList<TItem> source, BitDataGridColumn<TItem> column)
     {
@@ -296,7 +339,9 @@ public static class BitDataGridDataProcessor
         catch { return false; }
     }
 
-    private static bool Matches(object? value, BitDataGridFilterDescriptor filter)
+    // valueText is the text the column shows a value by (its ValueText), which the text operators match in place of the
+    // value's own text; null for a column that shows a value by its own text.
+    private static bool Matches(object? value, BitDataGridFilterDescriptor filter, Func<object?, string>? valueText = null)
     {
         switch (filter.Operator)
         {
@@ -399,8 +444,9 @@ public static class BitDataGridDataProcessor
         if (filter.Value is null)
             return true;
 
-        // String operators
-        var text = value?.ToString() ?? string.Empty;
+        // String operators: the user types what the cell shows, so a column whose ValueText writes its values matches
+        // that text rather than the stored one.
+        var text = valueText is not null ? valueText(value) : value?.ToString() ?? string.Empty;
         var term = filter.Value.ToString() ?? string.Empty;
         return filter.Operator switch
         {

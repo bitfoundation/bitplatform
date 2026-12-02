@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Bit.Blex.Generators;
+namespace Bit.Blex;
 
 /// <summary>
 /// Generates the reactive plumbing for classes annotated with <c>[Bit.Blex.Store]</c>:
@@ -36,7 +36,7 @@ public sealed class BlexGenerator : IIncrementalGenerator
     /// </summary>
     private static readonly string[] ReservedNames =
     [
-        "Name", "Persist", "StateChanged", "PropertyChanged", "SerializeState", "DeserializeState",
+        "Name", "Persist", "PersistVersion", "StateChanged", "PropertyChanged", "SerializeState", "DeserializeState",
         "InvalidateComputed", "NotifyRestored", "SetState", "SetEffectState",
         "BeginEffect", "EndEffect", "DebounceEffectAsync", "RunEffectAttemptsAsync", "Dispatch", "DispatchAsync",
         "BeginAction", "DispatchApprovedAsync",
@@ -44,7 +44,7 @@ public sealed class BlexGenerator : IIncrementalGenerator
         "Dispose", "IsDisposed", "CancelEffects",
         "InstanceKey", "WithInstanceKey", "TimeProvider",
         "ActionDescriptors", "FindAction", "DescribeActions", "EnforcesActions", "TransientStateKeys",
-        "CaptureRollbackState", "ApplyRollbackState",
+        "CaptureRollbackState", "ApplyRollbackState", "IsEffectThrottled", "MarkEffectStarted",
     ];
 
     /// <summary>The nested class the typed action descriptors are generated into.</summary>
@@ -136,7 +136,7 @@ public sealed class BlexGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor ActionReturnsValue = new(
         "BLEX011",
         "Action return value is discarded",
-        "Action method '{0}' returns a value that the generated wrapper discards; use void, Task or ValueTask (store results in [BlexStateAttribute] fields instead)",
+        "Action method '{0}' returns '{1}', which the generated wrapper cannot hand back (a ref struct or pointer cannot be held across the dispatch); the wrapper returns void and the value is discarded",
         "Bit.Blex.Generators",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
@@ -229,6 +229,54 @@ public sealed class BlexGenerator : IIncrementalGenerator
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor NegativeStoreVersion = new(
+        "BLEX024",
+        "Store version cannot be negative",
+        "Blex store '{0}' sets a negative Version; use 0 to have the store follow BlexPersistenceOptions.Version, or a positive number to give it a version of its own",
+        "Bit.Blex.Generators",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor VersionWithoutPersist = new(
+        "BLEX025",
+        "Store version has no effect without Persist",
+        "Blex store '{0}' sets Version but not Persist = true, so none of its state is saved and the version is never used; add Persist = true or remove Version",
+        "Bit.Blex.Generators",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor OwnGeneratedOverride = new(
+        "BLEX026",
+        "Store declares a member the generator overrides",
+        "Blex store '{0}' declares its own '{1}', which the generated code overrides {2}; remove it from the store",
+        "Bit.Blex.Generators",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor NegativeThrottle = new(
+        "BLEX027",
+        "Effect throttle cannot be negative",
+        "Effect '{0}' sets a negative ThrottleMilliseconds; use 0 to disable throttling",
+        "Bit.Blex.Generators",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor ThrottleWithDebounce = new(
+        "BLEX028",
+        "Effect cannot both debounce and throttle",
+        "Effect '{0}' sets both DebounceMilliseconds and ThrottleMilliseconds; a debounce runs the last invocation of a burst and a throttle the first, so keep the one that matches what the effect is for",
+        "Bit.Blex.Generators",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor BadStateComparer = new(
+        "BLEX029",
+        "State comparer is not an equality comparer of the state's type",
+        "State '{0}' names '{1}' as its Comparer, but the store has no field or property of that name assignable to IEqualityComparer<{2}>; use nameof on a field or property of the store that holds one",
+        "Bit.Blex.Generators",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     private static readonly DiagnosticDescriptor ConflictingBaseType = new(
         "BLEX016",
         "Store cannot have another base class",
@@ -272,10 +320,12 @@ public sealed class BlexGenerator : IIncrementalGenerator
             if (result.Model is { } model)
             {
                 // Include the namespace in the hint name so equally-named stores in different
-                // namespaces don't collide.
+                // namespaces don't collide. Without the '@' of an escaped keyword ("App.@class"): a hint
+                // name may not contain one, and AddSource throwing fails the whole generator, every
+                // other store in the compilation included.
                 var hint = model.Namespace is null
                     ? $"{model.ClassName}.Blex.g.cs"
-                    : $"{model.Namespace}.{model.ClassName}.Blex.g.cs";
+                    : $"{model.Namespace.Replace("@", string.Empty)}.{model.ClassName}.Blex.g.cs";
                 spc.AddSource(hint, SourceText.From(Emit(model), Encoding.UTF8));
             }
         });
@@ -347,6 +397,7 @@ public sealed class BlexGenerator : IIncrementalGenerator
 
         var storeName = symbol.Name;
         var persist = false;
+        var version = 0;
         var enforceActions = false;
         var rollbackOnError = false;
         var storeAttr = ctx.Attributes.FirstOrDefault();
@@ -360,6 +411,10 @@ public sealed class BlexGenerator : IIncrementalGenerator
             if (persistArg.Value is bool b)
                 persist = b;
 
+            var versionArg = storeAttr.NamedArguments.FirstOrDefault(a => a.Key == "Version").Value;
+            if (versionArg.Value is int ver)
+                version = ver;
+
             var enforceArg = storeAttr.NamedArguments.FirstOrDefault(a => a.Key == "EnforceActions").Value;
             if (enforceArg.Value is bool e)
                 enforceActions = e;
@@ -367,6 +422,19 @@ public sealed class BlexGenerator : IIncrementalGenerator
             var rollbackArg = storeAttr.NamedArguments.FirstOrDefault(a => a.Key == "RollbackOnError").Value;
             if (rollbackArg.Value is bool rb)
                 rollbackOnError = rb;
+        }
+
+        // Either would otherwise be ignored without a word: a negative version falls back to the app's,
+        // and a store that saves nothing never reads its version. A store that writes its own Persist
+        // override is persisted without the attribute saying so. Both point at the Version argument.
+        if (version < 0)
+        {
+            Report(NegativeStoreVersion, VersionArgumentLocation(storeAttr) ?? classDecl.Identifier.GetLocation(), symbol.Name);
+            version = 0;
+        }
+        else if (version > 0 && !persist && !symbol.GetMembers("Persist").Any(m => !m.IsImplicitlyDeclared))
+        {
+            Report(VersionWithoutPersist, VersionArgumentLocation(storeAttr) ?? classDecl.Identifier.GetLocation(), symbol.Name);
         }
 
         var states = new List<BlexStateModel>();
@@ -397,11 +465,23 @@ public sealed class BlexGenerator : IIncrementalGenerator
                     var stateAttr = field.GetAttributes().First(a => a.AttributeClass?.ToDisplayString() == BlexStateAttribute);
                     var persistField = stateAttr.NamedArguments.FirstOrDefault(a => a.Key == "Persist").Value.Value is not false;
 
+                    // [BlexState(Comparer = nameof(X))]: X must hold an IEqualityComparer<FieldType>, or the generated
+                    // setter would fail to compile in code the user never wrote.
+                    var comparer = stateAttr.NamedArguments.FirstOrDefault(a => a.Key == "Comparer").Value.Value as string;
+                    var comparerIsStatic = false;
+                    if (comparer is not null && !IsStateComparer(symbol, field.Type, comparer, ctx.SemanticModel.Compilation, out comparerIsStatic))
+                    {
+                        Report(BadStateComparer, NamedArgumentLocation(stateAttr, "Comparer") ?? field.Locations.FirstOrDefault(), field.Name, comparer, field.Type.ToDisplayString());
+                        break;
+                    }
+
                     states.Add(new BlexStateModel(
                         field.Name,
                         propertyName,
                         field.Type.ToDisplayString(TypeFormat),
-                        persistField));
+                        persistField,
+                        comparer,
+                        comparerIsStatic));
                     break;
                 }
 
@@ -481,8 +561,23 @@ public sealed class BlexGenerator : IIncrementalGenerator
                     }
 
                     var isAsync = IsTaskReturning(am.ReturnType);
-                    if (ReturnsDiscardedValue(am, isAsync))
-                        Report(ActionReturnsValue, am.Locations.FirstOrDefault(), am.Name);
+
+                    // The wrapper hands back what the method returns: T of a sync method, or of Task<T>/ValueTask<T>.
+                    string? resultType = null;
+                    if (isAsync)
+                    {
+                        if (am.ReturnType is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } task)
+                            resultType = task.TypeArguments[0].ToDisplayString(TypeFormat);
+                    }
+                    else if (!am.ReturnsVoid)
+                    {
+                        // A ref struct (Span<T>, ReadOnlySpan<char>) or a pointer cannot be stored in the local the
+                        // dispatch lambda assigns (CS8175), so such a value is discarded as before results existed.
+                        if (am.ReturnType.IsRefLikeType || am.ReturnType.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer)
+                            Report(ActionReturnsValue, am.Locations.FirstOrDefault(), am.Name, am.ReturnType.ToDisplayString());
+                        else
+                            resultType = am.ReturnType.ToDisplayString(TypeFormat);
+                    }
 
                     // The label is for display (DevTools / time-travel) and may contain spaces;
                     // the wrapper is a C# identifier and is kept separate.
@@ -499,6 +594,7 @@ public sealed class BlexGenerator : IIncrementalGenerator
                         label,
                         isAsync,
                         isValueTask,
+                        resultType,
                         new BlexEquatableArray<BlexParamModel>(prms)));
                     break;
                 }
@@ -564,6 +660,20 @@ public sealed class BlexGenerator : IIncrementalGenerator
                         break;
                     }
 
+                    var throttle = attr.NamedArguments.FirstOrDefault(a => a.Key == "ThrottleMilliseconds").Value.Value is int th ? th : 0;
+                    if (throttle < 0)
+                    {
+                        Report(NegativeThrottle, em.Locations.FirstOrDefault(), em.Name);
+                        break;
+                    }
+
+                    // Opposite ends of a burst: neither combination order would do what both settings promise.
+                    if (throttle > 0 && debounce > 0)
+                    {
+                        Report(ThrottleWithDebounce, em.Locations.FirstOrDefault(), em.Name);
+                        break;
+                    }
+
                     // A trailing CancellationToken parameter is supplied by the wrapper (it does
                     // not appear on the public method) and enables CancelXxx() / Latest semantics.
                     var parameters = em.Parameters;
@@ -600,15 +710,32 @@ public sealed class BlexGenerator : IIncrementalGenerator
                         retryCount,
                         retryDelay,
                         timeout,
+                        throttle,
                         new BlexEquatableArray<BlexParamModel>(prms)));
                     break;
                 }
             }
         }
 
-        // A name collision would emit uncompilable code; report BLEX005 and emit nothing.
+        // Built before the checks below so they see exactly the overrides Emit writes; the typed
+        // descriptors and the computeds' reads are filled in once the store has passed them.
+        var model = new BlexStoreModel(
+            ns,
+            symbol.Name,
+            storeName,
+            persist,
+            version,
+            enforceActions,
+            rollbackOnError,
+            EmitActions: false,
+            new BlexEquatableArray<BlexStateModel>(states.ToArray()),
+            new BlexEquatableArray<BlexComputedModel>(computeds.ToArray()),
+            new BlexEquatableArray<BlexActionModel>(actions.ToArray()),
+            new BlexEquatableArray<BlexEffectModel>(effects.ToArray()));
+
+        // A name collision would emit uncompilable code; report BLEX005 or BLEX026 and emit nothing.
         var beforeDuplicates = diagnostics.Count;
-        var memberNames = DetectDuplicates(storeName, states, computeds, actions, effects, symbol, Report);
+        var memberNames = DetectDuplicates(storeName, states, computeds, actions, effects, GeneratedOverrides(model), symbol, ctx.SemanticModel.Compilation, Report);
         if (diagnostics.Count > beforeDuplicates)
             return Fail();
 
@@ -626,20 +753,64 @@ public sealed class BlexGenerator : IIncrementalGenerator
 
         var tracked = TrackComputedReads(symbol, ctx.SemanticModel.Compilation, states, computeds);
 
-        var model = new BlexStoreModel(
-            ns,
-            symbol.Name,
-            storeName,
-            persist,
-            enforceActions,
-            rollbackOnError,
-            emitActions,
-            new BlexEquatableArray<BlexStateModel>(states.ToArray()),
-            new BlexEquatableArray<BlexComputedModel>(tracked),
-            new BlexEquatableArray<BlexActionModel>(actions.ToArray()),
-            new BlexEquatableArray<BlexEffectModel>(effects.ToArray()));
+        model = model with
+        {
+            EmitActions = emitActions,
+            Computeds = new BlexEquatableArray<BlexComputedModel>(tracked),
+        };
 
         return new BlexTransformOutput(model, new BlexEquatableArray<BlexDiagnosticInfo>(diagnostics.ToArray()));
+    }
+
+    /// <summary>
+    /// Where <c>Version = n</c> is written in the store's attribute, for the diagnostics about it; <c>null</c>
+    /// when it cannot be found.
+    /// </summary>
+    private static Location? VersionArgumentLocation(AttributeData? storeAttr) => NamedArgumentLocation(storeAttr, "Version");
+
+    /// <summary>Where the named argument <paramref name="name"/> is written in an attribute; <c>null</c> when it cannot be found.</summary>
+    private static Location? NamedArgumentLocation(AttributeData? attribute, string name)
+    {
+        if (attribute?.ApplicationSyntaxReference?.GetSyntax() is not AttributeSyntax syntax || syntax.ArgumentList is null)
+        {
+            return null;
+        }
+
+        return syntax.ArgumentList.Arguments
+            .FirstOrDefault(a => a.NameEquals?.Name.Identifier.ValueText == name)?
+            .GetLocation();
+    }
+
+    /// <summary>
+    /// Whether the store declares a field or readable property named <paramref name="member"/> whose type converts
+    /// implicitly to <c>IEqualityComparer&lt;<paramref name="stateType"/>&gt;</c> -- what the generated setter passes on.
+    /// </summary>
+    private static bool IsStateComparer(INamedTypeSymbol store, ITypeSymbol stateType, string member, Compilation compilation, out bool isStatic)
+    {
+        isStatic = false;
+        if (compilation.GetTypeByMetadataName("System.Collections.Generic.IEqualityComparer`1") is not { } comparerType)
+        {
+            return false;
+        }
+
+        var target = comparerType.Construct(stateType);
+        foreach (var candidate in store.GetMembers(member))
+        {
+            var type = candidate switch
+            {
+                IFieldSymbol field => field.Type,
+                IPropertySymbol { GetMethod: not null, Parameters.Length: 0 } property => property.Type,
+                _ => null,
+            };
+
+            if (type is not null && compilation.ClassifyCommonConversion(type, target).IsImplicit)
+            {
+                isStatic = candidate.IsStatic;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -930,24 +1101,9 @@ public sealed class BlexGenerator : IIncrementalGenerator
         };
     }
 
-    private static bool ReturnsDiscardedValue(IMethodSymbol method, bool isAsync)
-    {
-        if (method.ReturnsVoid)
-            return false;
-
-        var name = method.ReturnType.ToDisplayString();
-        if (name == "System.Threading.Tasks.Task" || name == "System.Threading.Tasks.ValueTask")
-            return false;
-
-        // Task<T> / ValueTask<T> results and plain sync return values are dropped by the wrapper.
-        return isAsync
-            ? name.StartsWith("System.Threading.Tasks.Task<", System.StringComparison.Ordinal)
-                || name.StartsWith("System.Threading.Tasks.ValueTask<", System.StringComparison.Ordinal)
-            : true;
-    }
-
     /// <summary>
-    /// Reports BLEX005 for every generated member that would collide, and returns the names of every
+    /// Reports BLEX005 for every generated member that would collide, and BLEX026 for every member of the
+    /// store's own that one of the generated overrides would collide with. Returns the names of every
     /// member the store ends up with: its own, the base class's and the generated ones.
     /// </summary>
     private static HashSet<string> DetectDuplicates(
@@ -956,7 +1112,9 @@ public sealed class BlexGenerator : IIncrementalGenerator
         List<BlexComputedModel> computeds,
         List<BlexActionModel> actions,
         List<BlexEffectModel> effects,
+        Dictionary<string, string> overrides,
         INamedTypeSymbol symbol,
+        Compilation compilation,
         System.Action<DiagnosticDescriptor, Location?, string[]> report)
     {
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
@@ -970,6 +1128,22 @@ public sealed class BlexGenerator : IIncrementalGenerator
         {
             if (!member.IsImplicitlyDeclared)
                 seen.Add(member.Name);
+        }
+
+        // An overridden member's name is reserved, so a store declaring it too (its own PersistVersion
+        // next to [BlexStore(Version = 2)]) is not caught by Check: look for it by name, and point at
+        // the store's member. A method overload of the store's own is left alone; the override does not
+        // touch it.
+        var storeBase = compilation.GetTypeByMetadataName("Bit.Blex.BlexStoreBase");
+        foreach (var generated in overrides)
+        {
+            foreach (var own in symbol.GetMembers(generated.Key))
+            {
+                if (!own.IsImplicitlyDeclared && CollidesWithOverride(own, storeBase))
+                {
+                    report(OwnGeneratedOverride, own.Locations.FirstOrDefault(), [storeName, generated.Key, generated.Value]);
+                }
+            }
         }
 
         void Check(string name)
@@ -1007,14 +1181,38 @@ public sealed class BlexGenerator : IIncrementalGenerator
                 Check($"__{e.WrapperName}Queue");
             if (e.DebounceMilliseconds > 0)
                 Check($"__{e.WrapperName}Debounce");
+            if (e.ThrottleMilliseconds > 0)
+                Check($"__{e.WrapperName}Throttle");
+            if (e.ThrottleMilliseconds > 0 && e.Concurrency == 3)
+                Check($"__{e.WrapperName}ThrottleQueued");
         }
 
         // Private plumbing behind DescribeActions and TransientStateKeys.
-        Check("__blexActionDescriptors");
-        if (states.Any(s => !s.Persist))
+        if (overrides.ContainsKey("DescribeActions"))
+        {
+            Check("__blexActionDescriptors");
+        }
+
+        if (overrides.ContainsKey("TransientStateKeys"))
+        {
             Check("__blexTransientKeys");
+        }
 
         return seen;
+
+        // Every other kind of member shares the name's one slot, and so does a method whose parameters
+        // match one of the base class's overridable methods of that name.
+        static bool CollidesWithOverride(ISymbol own, INamedTypeSymbol? storeBase)
+        {
+            if (own is not IMethodSymbol method || storeBase is null)
+            {
+                return true;
+            }
+
+            return storeBase.GetMembers(own.Name).Any(inherited => inherited is not IMethodSymbol baseMethod
+                || (baseMethod.Parameters.Length == method.Parameters.Length
+                    && baseMethod.Parameters.Zip(method.Parameters, (b, o) => SymbolEqualityComparer.Default.Equals(b.Type, o.Type)).All(same => same)));
+        }
     }
 
     /// <summary>
@@ -1156,6 +1354,13 @@ public sealed class BlexGenerator : IIncrementalGenerator
     private static string Id(string name)
         => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
 
+    /// <summary>
+    /// The store's fully qualified type. The class name is the symbol's, which drops the '@' a keyword needs
+    /// (<c>partial class @event</c>), so it is escaped again; the namespace is kept as written.
+    /// </summary>
+    private static string StoreType(BlexStoreModel m)
+        => m.Namespace is null ? $"global::{Id(m.ClassName)}" : $"global::{m.Namespace}.{Id(m.ClassName)}";
+
     /// <summary>Renders a wrapper's parameter list, preserving params modifiers and default values.</summary>
     private static string ParamList(BlexEquatableArray<BlexParamModel> parameters)
         => string.Join(", ", parameters.Select(p =>
@@ -1175,13 +1380,14 @@ public sealed class BlexGenerator : IIncrementalGenerator
     /// <summary>
     /// Emits the nested <c>Actions</c> class -- one typed descriptor per action and effect -- and the
     /// <c>DescribeActions</c> override that hands those, plus a <c>"Set X"</c> descriptor per assignable
-    /// state property, to the runtime for dispatch by name.
+    /// state property, to the runtime for dispatch by name. <paramref name="describe"/> says whether
+    /// <c>DescribeActions</c> is overridden at all (see <see cref="GeneratedOverrides"/>).
     /// </summary>
-    private static void EmitActionDescriptors(StringBuilder sb, BlexStoreModel m, string body)
+    private static void EmitActionDescriptors(StringBuilder sb, BlexStoreModel m, string body, bool describe)
     {
         const string Descriptor = "global::Bit.Blex.BlexActionDescriptor";
 
-        var storeType = m.Namespace is null ? $"global::{m.ClassName}" : $"global::{m.Namespace}.{m.ClassName}";
+        var storeType = StoreType(m);
         var described = new List<(string Wrapper, string Label, string Type, string Arguments, string Signature)>();
 
         foreach (var a in m.Actions)
@@ -1240,8 +1446,10 @@ public sealed class BlexGenerator : IIncrementalGenerator
             }
         }
 
-        if (entries.Count == 0)
+        if (!describe)
+        {
             return;
+        }
 
         sb.AppendLine($"{body}private static {Descriptor}[]? __blexActionDescriptors;");
         sb.AppendLine($"{body}/// <inheritdoc />");
@@ -1347,10 +1555,71 @@ public sealed class BlexGenerator : IIncrementalGenerator
         return names;
     }
 
+    /// <summary>
+    /// The <c>BlexStoreBase</c> members the generated partial overrides for a store, each with what has it
+    /// written (for BLEX026). <see cref="Emit"/> writes an override only when it is listed here, so a store
+    /// that declares one of them too is reported before anything is emitted.
+    /// </summary>
+    private static Dictionary<string, string> GeneratedOverrides(BlexStoreModel m)
+    {
+        var overrides = new Dictionary<string, string>(System.StringComparer.Ordinal)
+        {
+            ["Name"] = "for every store",
+            ["SerializeState"] = "for every store",
+            ["DeserializeState"] = "for every store",
+        };
+
+        if (m.Persist)
+        {
+            overrides["Persist"] = "for Persist = true";
+        }
+
+        if (m.Version > 0)
+        {
+            overrides["PersistVersion"] = $"for Version = {m.Version}";
+        }
+
+        if (m.EnforceActions)
+        {
+            overrides["EnforcesActions"] = "for EnforceActions = true";
+        }
+
+        if (m.States.Any(s => !s.Persist))
+        {
+            overrides["TransientStateKeys"] = "for [BlexState(Persist = false)]";
+        }
+
+        if (m.Effects.Any(e => e.HasCancellationToken || e.DebounceMilliseconds > 0))
+        {
+            overrides["CancelEffects"] = "for an effect with a CancellationToken or a debounce";
+        }
+
+        if (m.Computeds.Count > 0)
+        {
+            overrides["InvalidateComputed"] = "for [BlexComputed]";
+        }
+
+        if (m.RollbackOnError && m.States.Count > 0)
+        {
+            overrides["CaptureRollbackState"] = "for RollbackOnError = true";
+            overrides["ApplyRollbackState"] = "for RollbackOnError = true";
+        }
+
+        // A "Set X" descriptor per state property is described too, except in a store that enforces actions.
+        if (m.Actions.Count + m.Effects.Count > 0 || (!m.EnforceActions && m.States.Count > 0))
+        {
+            overrides["DescribeActions"] = "for a store with actions, effects or assignable state";
+        }
+
+        return overrides;
+    }
+
     private static string Emit(BlexStoreModel m)
     {
         const string JsonObject = "global::System.Text.Json.Nodes.JsonObject";
         const string JsonSerializer = "global::System.Text.Json.JsonSerializer";
+
+        var overrides = GeneratedOverrides(m);
 
         var sb = new StringBuilder();
         sb.AppendLine("// <auto-generated/>");
@@ -1365,7 +1634,7 @@ public sealed class BlexGenerator : IIncrementalGenerator
             indent = "    ";
         }
 
-        sb.AppendLine($"{indent}partial class {m.ClassName} : global::Bit.Blex.BlexStoreBase");
+        sb.AppendLine($"{indent}partial class {Id(m.ClassName)} : global::Bit.Blex.BlexStoreBase");
         sb.AppendLine($"{indent}{{");
 
         var body = indent + "    ";
@@ -1376,14 +1645,21 @@ public sealed class BlexGenerator : IIncrementalGenerator
         sb.AppendLine($"{body}public override string Name => base.WithInstanceKey(\"{Escape(m.StoreName)}\");");
         sb.AppendLine();
 
-        if (m.Persist)
+        if (overrides.ContainsKey("Persist"))
         {
             sb.AppendLine($"{body}/// <inheritdoc />");
             sb.AppendLine($"{body}public override bool Persist => true;");
             sb.AppendLine();
         }
 
-        if (m.EnforceActions)
+        if (overrides.ContainsKey("PersistVersion"))
+        {
+            sb.AppendLine($"{body}/// <inheritdoc />");
+            sb.AppendLine($"{body}public override int PersistVersion => {m.Version};");
+            sb.AppendLine();
+        }
+
+        if (overrides.ContainsKey("EnforcesActions"))
         {
             sb.AppendLine($"{body}/// <inheritdoc />");
             sb.AppendLine($"{body}protected override bool EnforcesActions => true;");
@@ -1402,15 +1678,26 @@ public sealed class BlexGenerator : IIncrementalGenerator
             sb.AppendLine($"{body}public {s.TypeFqn} {s.PropertyName}");
             sb.AppendLine($"{body}{{");
             sb.AppendLine($"{body}    get => {field};");
-            sb.AppendLine($"{body}    {setter} => SetState(ref {field}, value, \"{Escape(s.PropertyName)}\");");
+            if (s.Comparer is null)
+            {
+                sb.AppendLine($"{body}    {setter} => SetState(ref {field}, value, \"{Escape(s.PropertyName)}\");");
+            }
+            else
+            {
+                // [BlexState(Comparer = ...)]: the store's comparer decides what counts as a change. Qualified, so a
+                // comparer named like the setter's own parameter ("value") does not bind to it.
+                var comparer = s.ComparerIsStatic
+                    ? $"{StoreType(m)}.{Id(s.Comparer)}"
+                    : $"this.{Id(s.Comparer)}";
+                sb.AppendLine($"{body}    {setter} => SetState<{s.TypeFqn}>(ref {field}, value, {comparer}, \"{Escape(s.PropertyName)}\");");
+            }
             sb.AppendLine($"{body}}}");
             sb.AppendLine();
         }
 
-        var transient = m.States.Where(s => !s.Persist).ToList();
-        if (transient.Count > 0)
+        if (overrides.ContainsKey("TransientStateKeys"))
         {
-            var keys = string.Join(", ", transient.Select(s => $"\"{Escape(s.PropertyName)}\""));
+            var keys = string.Join(", ", m.States.Where(s => !s.Persist).Select(s => $"\"{Escape(s.PropertyName)}\""));
             sb.AppendLine($"{body}private static readonly string[] __blexTransientKeys = new string[] {{ {keys} }};");
             sb.AppendLine($"{body}/// <inheritdoc />");
             sb.AppendLine($"{body}protected override global::System.Collections.Generic.IReadOnlyCollection<string> TransientStateKeys => __blexTransientKeys;");
@@ -1448,6 +1735,28 @@ public sealed class BlexGenerator : IIncrementalGenerator
             var label = Escape(a.ActionLabel);
             var argsExpr = ArgsExpression(a.Parameters);
             var trailing = argsExpr is null ? "" : $", {argsExpr}";
+            if (a.ResultTypeFqn is { } result)
+            {
+                // The wrapper returns the method's result; a vetoed action never ran and returns default.
+                sb.AppendLine($"{body}/// <summary>Dispatches the <c>{DocEscape(a.ActionLabel)}</c> action and returns its result (<c>default</c> when a middleware vetoes it).</summary>");
+                if (a.IsAsync)
+                {
+                    var call = a.IsValueTask ? $"{a.ImplName}({argList}).AsTask()" : $"{a.ImplName}({argList})";
+                    sb.AppendLine($"{body}public global::System.Threading.Tasks.Task<{result}> {a.WrapperName}({paramList})");
+                    sb.AppendLine($"{body}    => DispatchAsync<{result}>(\"{label}\", () => {call}, {argsExpr ?? "null"});");
+                }
+                else
+                {
+                    // Through the base class's Dispatch<T>, as a hand-written value-returning action goes: one path for
+                    // both, and the type argument is explicit so the overload never depends on inference.
+                    sb.AppendLine($"{body}public {result} {a.WrapperName}({paramList})");
+                    sb.AppendLine($"{body}    => Dispatch<{result}>(\"{label}\", () => {a.ImplName}({argList}), {argsExpr ?? "null"});");
+                }
+
+                sb.AppendLine();
+                continue;
+            }
+
             sb.AppendLine($"{body}/// <summary>Dispatches the <c>{DocEscape(a.ActionLabel)}</c> action.</summary>");
             if (a.IsAsync)
             {
@@ -1498,6 +1807,9 @@ public sealed class BlexGenerator : IIncrementalGenerator
             var isQueue = e.Concurrency == 3;
             var debounceField = $"__{e.WrapperName}Debounce";
             var isDebounced = e.DebounceMilliseconds > 0;
+            var throttleField = $"__{e.WrapperName}Throttle";
+            var throttleQueuedField = $"__{e.WrapperName}ThrottleQueued";
+            var isThrottled = e.ThrottleMilliseconds > 0;
 
             var cancellationNote = e.HasCancellationToken
                 ? " Cancellations via the effect's own token are not treated as errors."
@@ -1543,9 +1855,19 @@ public sealed class BlexGenerator : IIncrementalGenerator
             if (isDebounced)
                 sb.AppendLine($"{body}private global::System.Threading.CancellationTokenSource? {debounceField};");
 
+            if (isThrottled)
+                sb.AppendLine($"{body}private (global::System.TimeProvider Clock, long Timestamp)? {throttleField};");
+
+            // Under Queue an accepted run may wait for its predecessor, and its window opens only once it runs: until
+            // then, an invocation would be measured against the run before it. One still waiting is the next window's.
+            if (isThrottled && isQueue)
+                sb.AppendLine($"{body}private int {throttleQueuedField};");
+
             var debounceNote = isDebounced
                 ? $" Waits for a quiet period of {e.DebounceMilliseconds} ms first; a newer invocation supersedes this one, which then returns without running."
-                : "";
+                : isThrottled
+                    ? $" Runs at most once per {e.ThrottleMilliseconds} ms; an invocation made sooner after the last run started returns without running."
+                    : "";
             sb.AppendLine($"{body}/// <summary>Runs the <c>{DocEscape(e.ActionLabel)}</c> effect, managing its loading/error state.{debounceNote}</summary>");
             sb.AppendLine($"{body}public async global::System.Threading.Tasks.Task {e.WrapperName}({paramList})");
             sb.AppendLine($"{body}{{");
@@ -1593,6 +1915,14 @@ public sealed class BlexGenerator : IIncrementalGenerator
                 sb.AppendLine($"{body}        return;");
             }
 
+            // Throttle: dropped like a Drop invocation -- before the middleware, so it leaves no trace.
+            if (isThrottled)
+            {
+                var waiting = isQueue ? $"{throttleQueuedField} > 0 || " : "";
+                sb.AppendLine($"{body}    if ({waiting}base.IsEffectThrottled({throttleField}, {e.ThrottleMilliseconds}))");
+                sb.AppendLine($"{body}        return;");
+            }
+
             // Take the veto decision before touching anything observable. A vetoed action must
             // leave no trace, and every step below this point is a side effect: the loading
             // counter, the cleared error, the cancelled predecessor (Latest) and the queue slot
@@ -1601,6 +1931,10 @@ public sealed class BlexGenerator : IIncrementalGenerator
             sb.AppendLine($"{body}    global::Bit.Blex.BlexActionArg[]? __blexArgs = {argsExpr ?? "null"};");
             sb.AppendLine($"{body}    if (!BeginAction(\"{label}\", __blexArgs))");
             sb.AppendLine($"{body}        return;");
+
+            // Only an approved invocation opens the next window: a vetoed one must not hold back the one after it.
+            if (isThrottled && !isQueue)
+                sb.AppendLine($"{body}    base.MarkEffectStarted(ref {throttleField});");
 
             if (isLatest) // stale runs must not clobber the newest run's error state
                 sb.AppendLine($"{body}    var __blexVersion = ++{versionField};");
@@ -1619,6 +1953,11 @@ public sealed class BlexGenerator : IIncrementalGenerator
                 sb.AppendLine($"{body}    var __blexPrevious = {queueField};");
                 sb.AppendLine($"{body}    var __blexGate = new global::System.Threading.Tasks.TaskCompletionSource(global::System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);");
                 sb.AppendLine($"{body}    {queueField} = __blexGate.Task;");
+                if (isThrottled)
+                {
+                    sb.AppendLine($"{body}    {throttleQueuedField}++;");
+                    sb.AppendLine($"{body}    var __blexThrottleWaiting = true;");
+                }
             }
 
             sb.AppendLine($"{body}    try");
@@ -1631,6 +1970,13 @@ public sealed class BlexGenerator : IIncrementalGenerator
                 // Wait for the predecessor BEFORE clearing the error: clearing first would let a
                 // failed predecessor overwrite this (successful) run's cleared state out of order.
                 sb.AppendLine($"{body}        await __blexPrevious.ConfigureAwait(true);");
+                if (isThrottled)
+                {
+                    // Its turn has come: the window opens now, not when it was accepted.
+                    sb.AppendLine($"{body}        {throttleQueuedField}--;");
+                    sb.AppendLine($"{body}        __blexThrottleWaiting = false;");
+                    sb.AppendLine($"{body}        base.MarkEffectStarted(ref {throttleField});");
+                }
             }
 
             sb.AppendLine($"{body}        SetEffectState(ref {errorField}, null);");
@@ -1664,6 +2010,11 @@ public sealed class BlexGenerator : IIncrementalGenerator
             sb.AppendLine($"{body}    {{");
             if (isQueue)
                 sb.AppendLine($"{body}        __blexGate.SetResult();");
+            if (isQueue && isThrottled)
+            {
+                sb.AppendLine($"{body}        if (__blexThrottleWaiting)");
+                sb.AppendLine($"{body}            {throttleQueuedField}--;");
+            }
             if (e.HasCancellationToken)
             {
                 sb.AppendLine($"{body}        if (object.ReferenceEquals({ctsField}, __blexCts))");
@@ -1680,13 +2031,12 @@ public sealed class BlexGenerator : IIncrementalGenerator
         // Cancellation on disposal. Only the sources are cancelled, never disposed: the frame that
         // created one owns it and disposes it in its own finally, and disposing it from here would
         // race that frame's `catch (OperationCanceledException) when (ct.IsCancellationRequested)`.
-        var cancellable = m.Effects.Where(e => e.HasCancellationToken || e.DebounceMilliseconds > 0).ToList();
-        if (cancellable.Count > 0)
+        if (overrides.ContainsKey("CancelEffects"))
         {
             sb.AppendLine($"{body}/// <inheritdoc />");
             sb.AppendLine($"{body}protected override void CancelEffects()");
             sb.AppendLine($"{body}{{");
-            foreach (var e in cancellable)
+            foreach (var e in m.Effects)
             {
                 if (e.HasCancellationToken)
                     sb.AppendLine($"{body}    __{e.WrapperName}Cts?.Cancel();");
@@ -1699,7 +2049,7 @@ public sealed class BlexGenerator : IIncrementalGenerator
             sb.AppendLine();
         }
 
-        if (m.Computeds.Count > 0)
+        if (overrides.ContainsKey("InvalidateComputed"))
         {
             sb.AppendLine($"{body}/// <inheritdoc />");
             sb.AppendLine($"{body}protected override void InvalidateComputed()");
@@ -1738,7 +2088,7 @@ public sealed class BlexGenerator : IIncrementalGenerator
 
         // RollbackOnError: a shallow copy of the state fields, taken as each synchronous action starts and put
         // back when it throws. Field reads and writes only -- no notification, no serialization.
-        if (m.RollbackOnError && m.States.Count > 0)
+        if (overrides.ContainsKey("CaptureRollbackState"))
         {
             var fields = string.Join(", ", m.States.Select(s => "this." + Id(s.FieldName)));
             sb.AppendLine($"{body}/// <inheritdoc />");
@@ -1754,7 +2104,7 @@ public sealed class BlexGenerator : IIncrementalGenerator
             sb.AppendLine();
         }
 
-        EmitActionDescriptors(sb, m, body);
+        EmitActionDescriptors(sb, m, body, overrides.ContainsKey("DescribeActions"));
 
         // SerializeState
         sb.AppendLine($"{body}/// <inheritdoc />");

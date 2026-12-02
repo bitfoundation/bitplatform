@@ -41,9 +41,14 @@ public partial class BitActionButtonStylesheetTests
 
         // So does an explicit Color, for every color it paints - the disabled icon and focus ring included.
         StringAssert.Contains(stylesheet, "--bit-acb-ico: var(--bit-acb-clr-ico, var(--bit-ActionButton-icon-color, #{$clr-pri}));");
-        // The hover and press states set the variable the rule at rest paints from, never the color itself.
-        StringAssert.Contains(stylesheet, "--bit-acb-sfg: var(--bit-acb-clr-hover, var(--bit-ActionButton-hover-color, #{$clr-pri-hover}));");
-        StringAssert.Contains(stylesheet, "--bit-acb-sfg: var(--bit-acb-clr-active, var(--bit-ActionButton-active-color, #{$clr-pri-active}));");
+        // The hover and press states set the variable the rule at rest paints from, never the color itself. The label is
+        // still read on the page there, so under a Color it takes the role's text color while the icon moves through the
+        // role's hover and press colors.
+        StringAssert.Contains(stylesheet, "--bit-acb-sfg: var(--bit-acb-clr-fg, var(--bit-ActionButton-hover-color, #{$clr-pri-hover}));");
+        StringAssert.Contains(stylesheet, "--bit-acb-sfg: var(--bit-acb-clr-fg, var(--bit-ActionButton-active-color, #{$clr-pri-active}));");
+        StringAssert.Contains(stylesheet, "--bit-acb-ico: var(--bit-acb-clr-hover, var(--bit-ActionButton-hover-color, #{$clr-pri-hover}));");
+        StringAssert.Contains(stylesheet, "--bit-acb-ico: var(--bit-acb-clr-active, var(--bit-ActionButton-active-color, #{$clr-pri-active}));");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    .bit-acb-#{$role} {"), "--bit-acb-clr-fg: #{role-text($role, $tokens)};");
         StringAssert.Contains(stylesheet, "focus-ring-own(var(--bit-acb-clr-focus, var(--bit-ActionButton-focus-color)))");
         StringAssert.Contains(stylesheet, "--bit-acb-ico: var(--bit-acb-clr-dis-text, var(--bit-ActionButton-disabled-color, #{$clr-pri-dis-text}));");
 
@@ -70,6 +75,37 @@ public partial class BitActionButtonStylesheetTests
         {
             StringAssert.Contains(root, $"{property}: initial;");
         }
+    }
+
+    [TestMethod]
+    public void BitActionButtonShouldDrawAnIconTemplateAsItsIcon()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The box shares the icon's rule: the icon color every state retargets (which an svg reaches through
+        // currentColor) and the icon size as its font size, an explicit Size still ahead of the variable.
+        var box = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-acb-ict {");
+
+        StringAssert.Contains(box, "color: var(--bit-acb-ico);");
+        StringAssert.Contains(box, "font-size: var(--bit-acb-ico-size, var(--bit-ActionButton-icon-size, #{$siz-icon-md}));");
+        StringAssert.Contains(box, "flex-shrink: 0;");
+
+        // An svg given no size gets the icon's square, wherever it sits in the template, from rules that weigh nothing so
+        // an app's own rules win; a side given without a viewBox to derive the other from gets the icon size for that one.
+        var unsized = SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-acb-ict svg:not([width]):not([height]):not(svg svg)) {");
+
+        StringAssert.Contains(unsized, "width: 1em;");
+        StringAssert.Contains(unsized, "height: 1em;");
+
+        var widthOnly = SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-acb-ict svg[width]:not([height]):not([viewBox]):not(svg svg)) {");
+
+        StringAssert.Contains(widthOnly, "height: 1em;");
+        Assert.DoesNotContain("width:", widthOnly, "The width the svg was given is kept.");
+
+        var heightOnly = SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-acb-ict svg[height]:not([width]):not([viewBox]):not(svg svg)) {");
+
+        StringAssert.Contains(heightOnly, "width: 1em;");
+        Assert.DoesNotContain("height:", heightOnly, "The height the svg was given is kept.");
     }
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Buttons", "ActionButton", "BitActionButton.scss");

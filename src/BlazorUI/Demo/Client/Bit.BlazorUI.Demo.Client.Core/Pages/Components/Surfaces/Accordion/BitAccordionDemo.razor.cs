@@ -22,6 +22,13 @@ public partial class BitAccordionDemo
         },
         new()
         {
+            Name = "Body",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Alias for the ChildContent parameter."
+        },
+        new()
+        {
             Name = "Border",
             Type = "BitColorKind?",
             DefaultValue = "null",
@@ -31,17 +38,17 @@ public partial class BitAccordionDemo
         },
         new()
         {
-            Name = "Body",
-            Type = "RenderFragment?",
-            DefaultValue = "null",
-            Description = "Alias for the ChildContent parameter."
-        },
-        new()
-        {
             Name = "Busy",
             Type = "bool",
             DefaultValue = "false",
             Description = "Reports the header as busy - a spinner in the expander's slot, aria-busy and a busy cursor, and no click toggles it - while something the page is doing on the accordion's behalf is still running. An accordion whose own OnToggling is being awaited reports itself as busy without being told to."
+        },
+        new()
+        {
+            Name = "ChildContent",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "The content of the accordion."
         },
         new()
         {
@@ -54,17 +61,10 @@ public partial class BitAccordionDemo
         },
         new()
         {
-            Name = "ChildContent",
-            Type = "RenderFragment?",
-            DefaultValue = "null",
-            Description = "The content of the accordion."
-        },
-        new()
-        {
-            Name = "DefaultIsExpanded",
+            Name = "DefaultExpanded",
             Type = "bool?",
             DefaultValue = "null",
-            Description = "Default value for the IsExpanded parameter."
+            Description = "Default value for the Expanded parameter."
         },
         new()
         {
@@ -72,6 +72,13 @@ public partial class BitAccordionDemo
             Type = "string?",
             DefaultValue = "null",
             Description = "A short description in the header of the accordion."
+        },
+        new()
+        {
+            Name = "Expanded",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Determines whether the accordion is expanded or collapsed. (two-way bound)"
         },
         new()
         {
@@ -115,7 +122,7 @@ public partial class BitAccordionDemo
             Name = "ExpanderTemplate",
             Type = "RenderFragment<bool>?",
             DefaultValue = "null",
-            Description = "Custom content in place of the expander icon, receiving the expanded state. It still turns over unless NoExpanderRotation is set, and HideExpanderIcon still removes it; HeaderTemplate replaces it with the rest of the header."
+            Description = "Custom content in place of the expander icon, receiving the expanded state. It still turns over unless NoExpanderRotation is set, and HideExpanderIcon still removes it; HeaderTemplate replaces it with the rest of the header. It is left out of the name of a header that has a Title or a Description, since aria-expanded already tells the state."
         },
         new()
         {
@@ -129,7 +136,7 @@ public partial class BitAccordionDemo
             Name = "HeaderAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "Gets or sets the accessible label of the toggle button in the header, for a header whose own content does not name it - an icon-only HeaderTemplate, most of all."
+            Description = "Gets or sets the accessible label of the toggle button in the header, for a header whose own content does not name it - an icon-only HeaderTemplate, most of all. It replaces the name the Title and Description give the default header, so on a header that shows them it has to hold their text, starting with the title (WCAG 2.5.3, Label in Name)."
         },
         new()
         {
@@ -175,13 +182,6 @@ public partial class BitAccordionDemo
         },
         new()
         {
-            Name = "IsExpanded",
-            Type = "bool",
-            DefaultValue = "false",
-            Description = "Determines whether the accordion is expanded or collapsed. (two-way bound)"
-        },
-        new()
-        {
             Name = "LazyContent",
             Type = "bool",
             DefaultValue = "false",
@@ -217,15 +217,15 @@ public partial class BitAccordionDemo
         },
         new()
         {
-            Name = "OnClick",
-            Type = "EventCallback<MouseEventArgs>",
-            Description = "Callback that is called when the header is clicked."
+            Name = "OnChange",
+            Type = "EventCallback<bool>",
+            Description = "Callback that is called when the Expanded value has changed."
         },
         new()
         {
-            Name = "OnChange",
-            Type = "EventCallback<bool>",
-            Description = "Callback that is called when the IsExpanded value has changed."
+            Name = "OnClick",
+            Type = "EventCallback<MouseEventArgs>",
+            Description = "Callback that is called when the header is clicked."
         },
         new()
         {
@@ -243,7 +243,7 @@ public partial class BitAccordionDemo
         {
             Name = "OnToggling",
             Type = "EventCallback<BitAccordionToggleArgs>",
-            Description = "Called before the accordion expands or collapses; set Cancel to refuse the change. It is awaited, so it can load the panel's content or ask for a confirmation first, and the header reports busy meanwhile. A change made through the IsExpanded parameter itself is not offered here.",
+            Description = "Called before the accordion expands or collapses; set Cancel to refuse the change. It is awaited, so it can load the panel's content or ask for a confirmation first, and the header reports busy meanwhile. A change made through the Expanded parameter itself is not offered here.",
             LinkType = LinkType.Link,
             Href = "#accordion-toggle-args",
         },
@@ -284,7 +284,7 @@ public partial class BitAccordionDemo
             Name = "TitleTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "The custom content to render in place of the Title, leaving the rest of the header - the icon, the description and the expander - as it is. Unlike HeaderTemplate, which replaces the whole header, this only takes the place of the title text."
+            Description = "The custom content to render in place of the Title, leaving the rest of the header - the icon, the description and the expander - as it is. Unlike HeaderTemplate, which replaces the whole header, this only takes the place of the title text. What it renders names the header, the heading and the panel, so it has to render the title text whenever it is set."
         },
         new()
         {
@@ -308,19 +308,19 @@ public partial class BitAccordionDemo
         {
             Name = "Expand",
             Type = "Task",
-            Description = "Expands the accordion. Does nothing if it is already expanded, and reports the change through the IsExpanded binding, OnChange and OnExpand."
+            Description = "Expands the accordion. Does nothing if it is already expanded, and reports the change through the Expanded binding, OnChange and OnExpand."
         },
         new()
         {
             Name = "Collapse",
             Type = "Task",
-            Description = "Collapses the accordion. Does nothing if it is already collapsed, and reports the change through the IsExpanded binding, OnChange and OnCollapse."
+            Description = "Collapses the accordion. Does nothing if it is already collapsed, and reports the change through the Expanded binding, OnChange and OnCollapse."
         },
         new()
         {
             Name = "Toggle",
             Type = "Task",
-            Description = "Expands the accordion if it is collapsed and collapses it if it is expanded, reporting the change through the IsExpanded binding, OnChange and OnExpand/OnCollapse."
+            Description = "Expands the accordion if it is collapsed and collapses it if it is expanded, reporting the change through the Expanded binding, OnChange and OnExpand/OnCollapse."
         },
         new()
         {
@@ -566,6 +566,42 @@ public partial class BitAccordionDemo
         },
         new()
         {
+            Name = "--bit-Accordion-hover-background",
+            DefaultValue = "The expanded fill, then the fill at rest",
+            Description = "Fill of the whole accordion while the pointer is over it (not while disabled, read-only or busy, nor while the pointer is over an accordion nested in its panel); the header shades default to it too. The Background parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-Accordion-hover-border-color",
+            DefaultValue = "The expanded outline, then the outline at rest",
+            Description = "Color of the outline while the pointer is over the accordion. The Border parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-Accordion-hover-shadow",
+            DefaultValue = "The expanded elevation, then --bit-Accordion-shadow",
+            Description = "Elevation of the accordion while the pointer is over it (e.g. var(--bit-shd-card-hover)).",
+        },
+        new()
+        {
+            Name = "--bit-Accordion-expanded-background",
+            DefaultValue = "The fill at rest",
+            Description = "Fill of the whole accordion while it is expanded (not while disabled). The Background parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-Accordion-expanded-border-color",
+            DefaultValue = "The outline at rest",
+            Description = "Color of the outline while the accordion is expanded (not while disabled). The Border parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-Accordion-expanded-shadow",
+            DefaultValue = "--bit-Accordion-shadow",
+            Description = "Elevation of the accordion while it is expanded (not while disabled).",
+        },
+        new()
+        {
             Name = "--bit-Accordion-font-size",
             DefaultValue = "--bit-tpg-fs-sm",
             Description = "Text size of the panel and the description. The Size parameter wins over it.",
@@ -579,13 +615,13 @@ public partial class BitAccordionDemo
         new()
         {
             Name = "--bit-Accordion-header-hover-background",
-            DefaultValue = "--bit-clr-bg-pri-hover (--bit-clr-bg-sec-hover with NoBorder)",
+            DefaultValue = "--bit-Accordion-hover-background, then --bit-clr-bg-pri-hover (--bit-clr-bg-sec-hover with NoBorder)",
             Description = "Fill of the header under the pointer. The Background parameter wins over it.",
         },
         new()
         {
             Name = "--bit-Accordion-header-active-background",
-            DefaultValue = "The hover fill, then --bit-clr-bg-pri-active (--bit-clr-bg-sec-active with NoBorder)",
+            DefaultValue = "The header hover fill, then --bit-Accordion-hover-background, then --bit-clr-bg-pri-active (--bit-clr-bg-sec-active with NoBorder)",
             Description = "Fill of the header while pressed. The Background parameter wins over it.",
         },
         new()
@@ -685,7 +721,7 @@ public partial class BitAccordionDemo
     private int renameCount;
 
     private bool bindingIsDisabled;
-    private bool bindingIsExpanded;
+    private bool bindingExpanded;
     private int controlledExpandedItem = 1;
 
     private int clickCount;

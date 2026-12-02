@@ -99,7 +99,7 @@ public class WaapiContinuationTests
         // Started through the regular entry point, as a <Bmotion> does: onSettled hears however it
         // ends, onComplete only a natural finish.
         await ManualSynchronizationContext.RunUnder(context, () => engine.AnimateToAsync("el",
-            Values(("x", 100.0)), Bm.Tween(1, ease: BmEase.Linear).ToConfig(),
+            Values(("x", 100.0)), Bm.Tween(1, ease: BmotionEase.Linear).ToConfig(),
             onComplete: () => { completed = true; return Task.CompletedTask; },
             onSettled: () => settled = true));
         Assert.AreEqual(1, interop.CountOf("playWaapiAnimation"));
@@ -173,7 +173,7 @@ public class WaapiContinuationTests
         Assert.IsTrue(settled, "the superseded animation settles at once");
         Assert.IsFalse(completed);
         Assert.AreEqual(2, interop.CountOf("playWaapiAnimation"), "with no continuation in the way, the new target offloads too");
-        Assert.IsFalse(State(engine).HasActiveAnimations, "no frame-loop driver was left behind");
+        Assert.AreEqual(0, State(engine).ActiveDriverCount, "no frame-loop driver was left behind");
 
         // The new animation finishing is its own completion, never the old one's.
         interop.FinishWaapi();

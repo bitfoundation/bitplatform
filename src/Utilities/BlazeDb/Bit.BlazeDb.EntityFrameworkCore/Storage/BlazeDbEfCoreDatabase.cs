@@ -1,12 +1,11 @@
 ﻿using System.Linq.Expressions;
-using Bit.BlazeDb.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Update;
 
-namespace Bit.BlazeDb.EntityFrameworkCore.Storage;
+namespace Bit.BlazeDb;
 
 /// <summary>
 /// Applies a <c>SaveChanges</c> to the engine. Every entry goes into one BlazeDb transaction, so
@@ -124,8 +123,20 @@ internal sealed class BlazeDbEfCoreDatabase : IDatabase
             var entry = entries[i];
             var binding = bindings[i];
             var entity = entry.ToEntityEntry().Entity;
+            var tokens = BlazeDbConcurrencyTokens.Of(entry.EntityType);
             try
             {
+                // Checked against what was last committed before anything is written, as a relational
+                // provider's WHERE clause would; a row that is gone is reported by the write itself. The
+                // values this write commits are recorded by the table as it sets the row, under the write lock
+                // this check runs under too, so no other save can check against the values from before it.
+                if (tokens.Length > 0
+                    && entry.EntityState is EntityState.Modified or EntityState.Deleted
+                    && binding.HeldRow(entity, out var seq) is { } held)
+                {
+                    BlazeDbConcurrencyTokens.Check(entry, tokens, held, seq);
+                }
+
                 switch (entry.EntityState)
                 {
                     case EntityState.Added:
@@ -186,12 +197,6 @@ internal sealed class BlazeDbEfCoreDatabase : IDatabase
 
     public Expression<Func<QueryContext, TResult>> CompileQueryExpression<TResult>(Expression query, bool async) =>
         throw NoPipeline();
-
-#if NET9_0
-    // EF Core 9 alone passes the precompiled-query parameter set; 8 and 10 have only the overload above.
-    public Expression<Func<QueryContext, TResult>> CompileQueryExpression<TResult>(Expression query, bool async, IReadOnlySet<string> nonNullableReferenceTypeParameters) =>
-        throw NoPipeline();
-#endif
 
     private static InvalidOperationException NoPipeline() =>
         new("BlazeDb executes queries through its own compiler and never builds an EF query pipeline. " +

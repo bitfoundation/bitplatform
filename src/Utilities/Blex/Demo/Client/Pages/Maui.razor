@@ -9,7 +9,7 @@
     <div class="bb-card">
         <h2 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Two ways to build with MAUI</h2>
         <p>
-            Every runtime package ships plain <code>net8.0</code>, <code>net9.0</code> and <code>net10.0</code> builds,
+            Every runtime package ships plain <code>net10.0</code> and <code>net11.0</code> builds,
             which resolve from every MAUI platform target - Android, iOS, Mac Catalyst and Windows - with no workload on
             the library side. Which registrations an app needs depends on how it draws its UI:
         </p>
@@ -41,7 +41,7 @@
         <CodeBlock Code="@HybridProgram" FileName="MauiProgram.cs" />
         <CodeBlock Code="@HybridRoutes" Language="razor" FileName="Components/Routes.razor" />
         <ul class="bb-detail-list">
-            <li><strong>DevTools.</strong> There is no browser extension inside a WebView; the bridge detects that and disables itself, and <code>EnableDevTools="false"</code> skips loading it at all.</li>
+            <li><strong>DevTools.</strong> There is no browser extension inside a WebView; with <code>EnableDevTools</code> at its default (<code>false</code>) the bridge is never loaded, and turned on it detects the missing extension and disables itself.</li>
             <li><strong>Storage.</strong> <code>AddBitBlexLocalStoragePersistence()</code> works - the WebView has a <code>localStorage</code> - but it lives in the WebView's profile. <code>AddBitBlexPreferencesPersistence()</code> from <code>Bit.Blex.Maui</code> writes to the OS-native app preferences instead; its <code>IServiceCollection</code> overload stays scoped, to match the rest.</li>
             <li><strong>The network.</strong> Requests leave from the device, so <code>&lt;BlexProvider&gt;</code> follows the WebView's <code>offline</code>/<code>online</code> events and <a href="queries">queries</a> pause while offline, as in the browser.</li>
         </ul>
@@ -106,7 +106,7 @@
         <ol class="bb-detail-list">
             <li>resolves every store registered with <code>AddBitBlexStore</code>, which attaches it to the manager;</li>
             <li>rehydrates the persisted stores from <code>Preferences</code>;</li>
-            <li>starts <code>BlexHistory</code> recording, when one is registered - after hydration, so undo's baseline is the state the user loaded.</li>
+            <li>starts <code>BlexHistory</code> recording, when one is registered. Unlike <code>&lt;BlexProvider&gt;</code> it does so after hydration, which completes before the first page can take a tap; either way undo's baseline is the state the user loaded.</li>
         </ol>
         <p>
             None of it can stop the app from starting. A service it cannot resolve - typically a lifetime mismatch under
@@ -161,7 +161,7 @@
 
     <div class="bb-card">
         <h2 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> API</h2>
-        <ApiTable Title="BitBlexMaui (namespace Bit.Blex.Maui)" Rows="@ApiRows" MemberHeader="Extension" />
+        <ApiTable Title="BitBlexMaui (namespace Bit.Blex)" Rows="@ApiRows" MemberHeader="Extension" />
         <ApiTable Title="BlexPreferencesStorage" Rows="@StorageRows" />
     </div>
 
@@ -210,7 +210,6 @@
 
     private const string HybridProgram = """
         using Bit.Blex;
-        using Bit.Blex.Blazor;
 
         public static class MauiProgram
         {
@@ -246,7 +245,7 @@
         """;
 
     private const string NativeProgram = """
-        using Bit.Blex.Maui;
+        using Bit.Blex;
 
         public static class MauiProgram
         {

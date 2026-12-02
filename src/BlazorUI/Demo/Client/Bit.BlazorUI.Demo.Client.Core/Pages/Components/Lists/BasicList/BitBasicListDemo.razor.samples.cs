@@ -39,12 +39,12 @@ public class Person
             Name: <strong>@person.FirstName</strong>
         </div>
     </RowTemplate>
-    <EmptyContent>
+    <EmptyTemplate>
         <BitStack Alignment=""BitAlignment.Center"" Style=""height: 150px;"">
             <BitIcon IconName=""@BitIconName.SearchIssue"" Size=""BitSize.Large"" />
             <BitText Typography=""BitTypography.Body1"">Nobody to show here yet.</BitText>
         </BitStack>
-    </EmptyContent>
+    </EmptyTemplate>
 </BitBasicList>";
     private readonly string example2CsharpCode = @"
 private readonly List<Person> emptyPeople = [];
@@ -95,7 +95,7 @@ public class Person
 }";
 
     private readonly string example4RazorCode = @"
-<BitToggleButton @bind-IsChecked=""isLoading"" Text=""@(isLoading ? ""Stop loading"" : ""Start loading"")"" />
+<BitToggleButton @bind-Checked=""isLoading"" Text=""@(isLoading ? ""Stop loading"" : ""Start loading"")"" />
 <br /><br />
 <BitStack Horizontal Wrap>
     <BitBasicList Items=""fewPeople"" Loading=""isLoading"" LoadingLabel=""Fetching people...""

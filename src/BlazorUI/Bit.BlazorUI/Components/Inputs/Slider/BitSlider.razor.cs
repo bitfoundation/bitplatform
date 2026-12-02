@@ -18,6 +18,9 @@ public partial class BitSlider : BitInputBase<double>
     private double _thumbA;
     private double _thumbB;
 
+    // Whether the live region that announces an error message is rendered (see OnParametersSet).
+    private bool _hasLiveRegion;
+
     // Whether the last pass had to move an end of the range to satisfy the scale or the distance constraints.
     // The correction itself happens in OnParametersSet, but telling the parent about it has to wait for the
     // async half of the lifecycle, since an EventCallback cannot be awaited from the synchronous one.
@@ -47,16 +50,35 @@ public partial class BitSlider : BitInputBase<double>
     private double? _rawB;
     private double? _rawBar;
 
+    // The inputs a pointer is pressing, each held for as long as its own press lasts. The value of each input is bound,
+    // so the renderer compares the value it renders with the one the input's last event carried rather than with the one it
+    // rendered last: the render of an earlier step - a round trip behind the pointer or the keys - writes nothing over
+    // the step the input has taken since. What the component makes of a step can still differ from it (a snap to a
+    // mark, a constraint), and that is not written to an input under the pointer either: WebKit fires no change event
+    // at the release of a range input whose value was written after the last move of the drag, so OnChangeEnd would be
+    // lost there. Each pressed input is rendered with the value its last event carried until its press is over, which
+    // writes nothing; nothing is drawn from it in the meantime, since the thumbs follow the value the component holds.
+    // The presses of the inputs end apart (two fingers on the two thumbs), and the end of one - with the render it
+    // causes - hands back its own input alone, so the other is never written to while it is still pressed.
+    // A press released off the input can reach it with neither a pointerup nor a change, so the values the press itself
+    // last left the slider on are kept as well: once they have moved by anything else - a value pushed in by the parent
+    // above all - the press is over, and the hold is let go of (see GetRenderedValueAttributes).
+    private SliderPress? _press;
+    // Set while an input event of the press is handled, whose renders are the press's own (see BeginInput).
+    private bool _handlingPressInput;
+
     // The keydown handler exists only to note where the next change is coming from, and a render per keystroke
     // for a flag nothing is drawn from would double the round trips of every arrow key. Bound to a receiver
     // that is not the component, it does not go through ComponentBase and so does not re-render: the input
     // event that follows is what changes the value, and it renders the way it always did.
-    private EventCallback<KeyboardEventArgs> _onKeyDown;
-
     // The same for the pointer, which has to clear what a key left behind: a key that moves nothing - an
     // ArrowRight already at the end of the scale - produces no input event to clear the flag on, and the drag
     // that came after it would then be snapped to the marks as if it were a keystroke.
-    private EventCallback<PointerEventArgs> _onPointerDown;
+    // One set per input, since a press is held and let go of per input (see _press). The end of a press
+    // re-renders, which is what writes into its input the value the press held back.
+    private InputHandlers _valueHandlers;
+    private InputHandlers _lowerHandlers;
+    private InputHandlers _upperHandlers;
 
     // The draggable band is a range input like the others, so pressing it focuses it - and it is the one input
     // of the three that is deliberately outside the accessibility tree. Focus left standing there would go on
@@ -132,34 +154,6 @@ public partial class BitSlider : BitInputBase<double>
     [Parameter, ResetClassBuilder] public BitSliderClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// Lets the filled band between the two thumbs of a ranged Slider be dragged bodily, so the whole range
-    /// travels at once and keeps the width it had.
-    /// </summary>
-    /// <remarks>
-    /// It is what a window over a scale wants - a price bracket nudged up as a whole, a span of hours moved
-    /// to later in the day - where dragging one end and then the other is two moves for what the user thinks
-    /// of as one. The band takes the presses that land strictly between the two thumbs, so the thumbs
-    /// themselves stay grabbable and a band narrower than a thumb simply has nothing to take hold of; that
-    /// also means a press on the band drags the range instead of sending the nearer thumb there. The two ends
-    /// keep their distance while they travel, so every range constraint is satisfied throughout, and the band
-    /// stops when the leading end reaches the end of the scale. A slider drawing no fill still has the same
-    /// stretch of rail between its thumbs to be dragged by, where the grab cursor is what says so.
-    /// </remarks>
-    [Parameter] public bool DraggableTrack { get; set; }
-
-    /// <summary>
-    /// Builds the text of every label the Slider draws - the ones beside the track, the ones under the marks
-    /// and the floating one on the thumb - from the value they stand for.
-    /// </summary>
-    /// <remarks>
-    /// This is what a scale whose numbers are not what they mean needs: minutes shown as "12:30", bytes as
-    /// "1.5 MB", a step index as the word it stands for. It takes precedence over <see cref="ValueFormat"/>,
-    /// which covers the far more common case of a plain numeric format, and it is also what
-    /// <see cref="AriaValueText"/> falls back to when no separate spoken form is given.
-    /// </remarks>
-    [Parameter] public Func<double, string>? GetValueText { get; set; }
-
-    /// <summary>
     /// The general color of the slider, applied to the filled part of the track and to the thumbs.
     /// The unfilled part of the track stays neutral whichever color is picked.
     /// </summary>
@@ -182,41 +176,100 @@ public partial class BitSlider : BitInputBase<double>
     [Parameter] public double? DefaultUpperValue { get; set; }
 
     /// <summary>
+    /// Lets the filled band between the two thumbs of a ranged Slider be dragged bodily, so the whole range
+    /// travels at once and keeps the width it had.
+    /// </summary>
+    /// <remarks>
+    /// It is what a window over a scale wants - a price bracket nudged up as a whole, a span of hours moved
+    /// to later in the day - where dragging one end and then the other is two moves for what the user thinks
+    /// of as one. The band takes the presses that land strictly between the two thumbs, so the thumbs
+    /// themselves stay grabbable and a band narrower than a thumb simply has nothing to take hold of; that
+    /// also means a press on the band drags the range instead of sending the nearer thumb there. The two ends
+    /// keep their distance while they travel, so every range constraint is satisfied throughout, and the band
+    /// stops when the leading end reaches the end of the scale. A slider drawing no fill still has the same
+    /// stretch of rail between its thumbs to be dragged by, where the grab cursor is what says so.
+    /// </remarks>
+    [Parameter] public bool DraggableTrack { get; set; }
+
+    /// <summary>
+    /// A line under the Slider saying why its value was rejected, which marks it invalid in the same way
+    /// <see cref="Invalid"/> does and is announced the moment it shows up rather than only on the next focus.
+    /// </summary>
+    /// <remarks>
+    /// It is meant for a rejection the app itself knows about - a server that refused the value, a rule spanning
+    /// two fields. A Slider inside an <c>EditForm</c> already gets its messages from the cascading EditContext,
+    /// which <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is
+    /// set - or the <c>ValidationMessage</c> component shows wherever the page puts it. A ranged Slider has one
+    /// message for the pair, which both of its thumbs are described by.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the Slider the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for
+    /// the forced state, whose reason is usually explained (and announced) elsewhere - and every thumb references
+    /// it through its aria-describedby attribute, so the same reason is read out on every later focus too.
+    /// A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a template
+    /// switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// Custom content of the error message, replacing the plain <see cref="ErrorMessage"/> text and marking the
+    /// Slider invalid in the same way.
+    /// </summary>
+    /// <remarks>
+    /// It replaces the message for a screen reader as well: a template is free to render anything at all, so the
+    /// live region announces <see cref="ErrorMessageAriaLabel"/> for it, or a bare "Invalid input" when that is not
+    /// set - never the plain <see cref="ErrorMessage"/> it hides.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
+
+    /// <summary>
+    /// Builds the text of every label the Slider draws - the ones beside the track, the ones under the marks
+    /// and the floating one on the thumb - from the value they stand for.
+    /// </summary>
+    /// <remarks>
+    /// This is what a scale whose numbers are not what they mean needs: minutes shown as "12:30", bytes as
+    /// "1.5 MB", a step index as the word it stands for. It takes precedence over <see cref="ValueFormat"/>,
+    /// which covers the far more common case of a plain numeric format, and it is also what
+    /// <see cref="AriaValueText"/> falls back to when no separate spoken form is given.
+    /// </remarks>
+    [Parameter] public Func<double, string>? GetValueText { get; set; }
+
+    /// <summary>
+    /// Marks the value of the Slider as invalid, giving a value rejected by something other than the cascading
+    /// EditContext - a server, a rule of the app, a validator of its own - the same look and the same
+    /// <c>aria-invalid</c> attribute, on every thumb, that a failing data annotation gives it.
+    /// </summary>
+    /// <remarks>
+    /// A Slider failing its own validation stays invalid regardless of this parameter. Pair it with
+    /// <see cref="ErrorMessage"/> to say what is wrong; a message on its own already implies this state.
+    /// On its own it says nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a
+    /// reason to announce.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
+
+    /// <summary>
     /// Fills the track from the far end instead of from the near one, so the highlighted part is what lies
     /// beyond the value rather than what lies before it. A ranged slider inverts into the two outer
     /// segments, leaving the span between the thumbs unfilled.
     /// </summary>
     /// <remarks>
     /// Inverting is moving the origin of the fill to the far end of the scale, so an <see cref="Origin"/> named
-    /// outright - or attached to zero by <see cref="IsOriginFromZero"/> - is the one that stands, and inverting
+    /// outright - or attached to zero by <see cref="OriginFromZero"/> - is the one that stands, and inverting
     /// a single-value slider on top of it has nothing left to move.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool Inverted { get; set; }
-
-    /// <summary>
-    /// Attaches the origin of the filled part of the track to zero, so that the fill grows out of zero in
-    /// whichever direction the value lies. It is shorthand for setting <see cref="Origin"/> to 0, and like
-    /// it, the origin is held inside the Min..Max range.
-    /// </summary>
-    [Parameter] public bool IsOriginFromZero { get; set; }
-
-    /// <summary>
-    /// If ranged is true, display two thumbs that allow the lower and upper bounds of a range to be selected.
-    /// </summary>
-    [Parameter, ResetClassBuilder]
-    public bool IsRanged { get; set; }
-
-    /// <summary>
-    /// Whether to render the slider vertically.
-    /// </summary>
-    /// <remarks>
-    /// A vertical slider has no length of its own to inherit, so it is given one through the
-    /// <c>--bit-Slider-length</c> CSS variable, which defaults to 12rem and can be changed per instance
-    /// (<c>Style="--bit-Slider-length: 20rem"</c>) or globally.
-    /// </remarks>
-    [Parameter, ResetClassBuilder]
-    public bool IsVertical { get; set; }
 
     /// <summary>
     /// Description label of the Slider.
@@ -256,12 +309,6 @@ public partial class BitSlider : BitInputBase<double>
     public double LowerValue { get; set; }
 
     /// <summary>
-    /// The marks drawn along the track of the Slider, each optionally carrying a label under it.
-    /// Marks outside the Min..Max range are skipped. Setting this takes precedence over <see cref="ShowMarks"/>.
-    /// </summary>
-    [Parameter] public IEnumerable<BitSliderMark>? Marks { get; set; }
-
-    /// <summary>
     /// Replaces the text under every mark with content of your own, built from the mark it belongs to.
     /// </summary>
     /// <remarks>
@@ -272,6 +319,12 @@ public partial class BitSlider : BitInputBase<double>
     /// those labels and the numbers <see cref="ShowMarkLabels"/> writes.
     /// </remarks>
     [Parameter] public RenderFragment<BitSliderMark>? MarkLabelTemplate { get; set; }
+
+    /// <summary>
+    /// The marks drawn along the track of the Slider, each optionally carrying a label under it.
+    /// Marks outside the Min..Max range are skipped. Setting this takes precedence over <see cref="ShowMarks"/>.
+    /// </summary>
+    [Parameter] public IEnumerable<BitSliderMark>? Marks { get; set; }
 
     /// <summary>
     /// The interval between the generated marks. It defaults to the <see cref="Step"/>, which is the right
@@ -287,6 +340,11 @@ public partial class BitSlider : BitInputBase<double>
     [Parameter] public double? MarkStep { get; set; }
 
     /// <summary>
+    /// The max value of the Slider.
+    /// </summary>
+    [Parameter] public double Max { get; set; } = 10;
+
+    /// <summary>
     /// The largest distance the two thumbs of a ranged slider are allowed to be apart. A thumb dragged far
     /// enough to stretch the range past it stops there instead, and a pair that starts wider than this is
     /// narrowed to fit. Setting it also stops the thumbs from crossing, since a largest distance between them
@@ -297,22 +355,17 @@ public partial class BitSlider : BitInputBase<double>
     [Parameter] public double? MaxRange { get; set; }
 
     /// <summary>
+    /// The min value of the Slider.
+    /// </summary>
+    [Parameter] public double Min { get; set; }
+
+    /// <summary>
     /// The smallest distance the two thumbs of a ranged slider are allowed to be apart, which is what keeps
     /// a range from collapsing onto a single value. Any value above zero also stops the thumbs from crossing,
     /// and a pair that starts closer together than this is widened to fit. A negative value is no distance
     /// at all rather than a licence to overlap.
     /// </summary>
     [Parameter] public double MinRange { get; set; }
-
-    /// <summary>
-    /// The min value of the Slider.
-    /// </summary>
-    [Parameter] public double Min { get; set; }
-
-    /// <summary>
-    /// The max value of the Slider.
-    /// </summary>
-    [Parameter] public double Max { get; set; } = 10;
 
     /// <summary>
     /// Leaves the track unfilled, so the slider is a bare rail with a thumb on it rather than a bar that
@@ -357,10 +410,17 @@ public partial class BitSlider : BitInputBase<double>
 
     /// <summary>
     /// The value the filled part of the track grows out of, instead of the near end of the track. A value
-    /// outside the Min..Max range is held to it, and <see cref="IsOriginFromZero"/> is the shorthand for
+    /// outside the Min..Max range is held to it, and <see cref="OriginFromZero"/> is the shorthand for
     /// putting it at zero. It has no effect on a ranged slider, whose fill already has two ends of its own.
     /// </summary>
     [Parameter] public double? Origin { get; set; }
+
+    /// <summary>
+    /// Attaches the origin of the filled part of the track to zero, so that the fill grows out of zero in
+    /// whichever direction the value lies. It is shorthand for setting <see cref="Origin"/> to 0, and like
+    /// it, the origin is held inside the Min..Max range.
+    /// </summary>
+    [Parameter] public bool OriginFromZero { get; set; }
 
     /// <summary>
     /// Lets a thumb of a ranged slider push the other one along instead of stopping against it, so a range
@@ -375,18 +435,39 @@ public partial class BitSlider : BitInputBase<double>
     [Parameter] public bool Pushable { get; set; }
 
     /// <summary>
-    /// Draws a mark at every <see cref="MarkStep"/> (or every <see cref="Step"/> when that is not set) along
-    /// the track. Setting <see cref="Marks"/> explicitly takes precedence over this, and either of
-    /// <see cref="ShowMarkLabels"/> and <see cref="MarkLabelTemplate"/> asks for the same series without it.
+    /// If ranged is true, display two thumbs that allow the lower and upper bounds of a range to be selected.
     /// </summary>
-    [Parameter] public bool ShowMarks { get; set; }
+    [Parameter, ResetClassBuilder]
+    public bool Ranged { get; set; }
 
     /// <summary>
-    /// Writes each mark's own value underneath it, formatted the same way the value of the slider is.
-    /// Setting it is enough to ask for the marks as well, and a mark handed to <see cref="Marks"/> with a
-    /// label of its own keeps that label rather than its number.
+    /// The range value of the Slider. Use this parameter to get or set both the LowerValue and the UpperValue at once.
     /// </summary>
-    [Parameter] public bool ShowMarkLabels { get; set; }
+    [Parameter, TwoWayBound]
+    public BitSliderRangeValue? RangeValue
+    {
+        get => new(LowerValue, UpperValue);
+        set
+        {
+            if (value is null) return;
+
+            LowerValue = value.Lower;
+            UpperValue = value.Upper;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets an expression that identifies the bound <see cref="RangeValue"/>, which is what lets a
+    /// ranged Slider take part in the validation of an EditForm the way a single-value one already does.
+    /// </summary>
+    /// <remarks>
+    /// It is filled in by <c>@bind-RangeValue</c> itself, so a ranged slider bound that way is validated
+    /// against the annotations of the property it is bound to, reports every move of a thumb to the
+    /// EditContext, and repaints itself while the pair is invalid. The two ends bound separately through
+    /// LowerValue and UpperValue are two properties rather than one field, and are validated on submit
+    /// through the model rather than as a field of their own.
+    /// </remarks>
+    [Parameter] public Expression<Func<BitSliderRangeValue?>>? RangeValueExpression { get; set; }
 
     /// <summary>
     /// Restricts the values the user can pick to the marks alone, so the thumb jumps from one mark to the
@@ -399,6 +480,37 @@ public partial class BitSlider : BitInputBase<double>
     /// It has no effect while there are no marks to snap to.
     /// </remarks>
     [Parameter] public bool RestrictToMarks { get; set; }
+
+    /// <summary>
+    /// Writes each mark's own value underneath it, formatted the same way the value of the slider is.
+    /// Setting it is enough to ask for the marks as well, and a mark handed to <see cref="Marks"/> with a
+    /// label of its own keeps that label rather than its number.
+    /// </summary>
+    [Parameter] public bool ShowMarkLabels { get; set; }
+
+    /// <summary>
+    /// Draws a mark at every <see cref="MarkStep"/> (or every <see cref="Step"/> when that is not set) along
+    /// the track. Setting <see cref="Marks"/> explicitly takes precedence over this, and either of
+    /// <see cref="ShowMarkLabels"/> and <see cref="MarkLabelTemplate"/> asks for the same series without it.
+    /// </summary>
+    [Parameter] public bool ShowMarks { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the <see cref="BitInputBase{TValue}.Value"/>,
+    /// or the <see cref="RangeValue"/> of a ranged Slider - under the Slider, where <see cref="ErrorMessage"/> goes, so
+    /// an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it. Every thumb references them through its
+    /// aria-describedby attribute, so they are read out whenever a thumb takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the Slider: a submit
+    /// validates every field of the form at once, and a message from each of them read out in a row would bury the
+    /// form under its own errors - the field that takes the focus says what is wrong with it. A Slider that validates
+    /// nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none, and neither does a
+    /// ranged one bound through <see cref="LowerValue"/> and <see cref="UpperValue"/>, which are two properties rather
+    /// than one field.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Whether to show the value beside the Slider.
@@ -457,39 +569,21 @@ public partial class BitSlider : BitInputBase<double>
     public double UpperValue { get; set; }
 
     /// <summary>
-    /// The range value of the Slider. Use this parameter to get or set both the LowerValue and the UpperValue at once.
-    /// </summary>
-    [Parameter, TwoWayBound]
-    public BitSliderRangeValue? RangeValue
-    {
-        get => new(LowerValue, UpperValue);
-        set
-        {
-            if (value is null) return;
-
-            LowerValue = value.Lower;
-            UpperValue = value.Upper;
-        }
-    }
-
-    /// <summary>
-    /// Gets or sets an expression that identifies the bound <see cref="RangeValue"/>, which is what lets a
-    /// ranged Slider take part in the validation of an EditForm the way a single-value one already does.
-    /// </summary>
-    /// <remarks>
-    /// It is filled in by <c>@bind-RangeValue</c> itself, so a ranged slider bound that way is validated
-    /// against the annotations of the property it is bound to, reports every move of a thumb to the
-    /// EditContext, and repaints itself while the pair is invalid. The two ends bound separately through
-    /// LowerValue and UpperValue are two properties rather than one field, and are validated on submit
-    /// through the model rather than as a field of their own.
-    /// </remarks>
-    [Parameter] public Expression<Func<BitSliderRangeValue?>>? RangeValueExpression { get; set; }
-
-    /// <summary>
     /// Custom format for the displayed value of the Slider, applied to the value labels, the mark labels
     /// and the floating thumb labels alike. It is a standard or custom .NET numeric format string.
     /// </summary>
     [Parameter] public string? ValueFormat { get; set; }
+
+    /// <summary>
+    /// Whether to render the slider vertically.
+    /// </summary>
+    /// <remarks>
+    /// A vertical slider has no length of its own to inherit, so it is given one through the
+    /// <c>--bit-Slider-length</c> CSS variable, which defaults to 12rem and can be changed per instance
+    /// (<c>Style="--bit-Slider-length: 20rem"</c>) or globally.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool Vertical { get; set; }
 
 
 
@@ -502,7 +596,7 @@ public partial class BitSlider : BitInputBase<double>
     /// The reference to the upper input of a ranged slider. It is the reference to the single input of a
     /// slider that is not ranged, since that slider has no upper end of its own.
     /// </summary>
-    public ElementReference UpperSliderInputElement => IsRanged ? _upperInputRef : _lowerInputRef;
+    public ElementReference UpperSliderInputElement => Ranged ? _upperInputRef : _lowerInputRef;
 
     /// <summary>
     /// Gives focus to the upper thumb of a ranged slider, which <see cref="BitInputBase{TValue}.FocusAsync()"/>
@@ -526,13 +620,13 @@ public partial class BitSlider : BitInputBase<double>
 
         ClassBuilder.Register(() => Inverted ? "bit-sld-ivt" : string.Empty);
 
-        ClassBuilder.Register(() => IsRanged ? "bit-sld-rgd" : string.Empty);
+        ClassBuilder.Register(() => Ranged ? "bit-sld-rgd" : string.Empty);
 
         // The composite class is kept beside the two simple ones so stylesheets written against the
         // previous markup keep matching the same elements.
-        ClassBuilder.Register(() => $"bit-sld-{(IsRanged ? "rgd-" : null)}{(IsVertical ? "vrt" : "hrz")}");
+        ClassBuilder.Register(() => $"bit-sld-{(Ranged ? "rgd-" : null)}{(Vertical ? "vrt" : "hrz")}");
 
-        ClassBuilder.Register(() => IsRanged ? $"bit-sld-{(IsVertical ? "vrt" : "hrz")}" : string.Empty);
+        ClassBuilder.Register(() => Ranged ? $"bit-sld-{(Vertical ? "vrt" : "hrz")}" : string.Empty);
 
         ClassBuilder.Register(() => ThumbLabel switch
         {
@@ -556,18 +650,19 @@ public partial class BitSlider : BitInputBase<double>
     protected override void OnInitialized()
     {
         // The cascade is applied here as well as in OnParametersSet, because the defaults of an unbound slider
-        // are picked exactly once - right below - and which ones those are depends on IsRanged, which a cascade
+        // are picked exactly once - right below - and which ones those are depends on Ranged, which a cascade
         // is as free to set as the markup is.
         CascadingParameters?.UpdateParameters(this);
 
-        _onKeyDown = EventCallback.Factory.Create<KeyboardEventArgs>(new object(), HandleOnKeyDown);
-        _onPointerDown = EventCallback.Factory.Create<PointerEventArgs>(new object(), HandleOnPointerDown);
+        _valueHandlers = CreateInputHandlers(SliderInput.Value);
+        _lowerHandlers = CreateInputHandlers(SliderInput.Lower);
+        _upperHandlers = CreateInputHandlers(SliderInput.Upper);
         _onTrackPointerDown = EventCallback.Factory.Create<PointerEventArgs>(new object(), HandleOnTrackPointerDown);
         _onTrackPointerEnd = EventCallback.Factory.Create<PointerEventArgs>(new object(), HandleOnTrackPointerEndAsync);
 
         // The default of an unbound ranged slider is applied here rather than in OnParametersSet, so that a
         // later re-render with the same parameters cannot undo what the user has done since.
-        if (IsRanged)
+        if (Ranged)
         {
             // RangeValue carries both ends at once, so a slider given one is not an unbound slider looking
             // for a default - the defaults would silently overwrite half of what it was handed.
@@ -599,11 +694,23 @@ public partial class BitSlider : BitInputBase<double>
         // after it are built from.
         CascadingParameters?.UpdateParameters(this);
 
+        // The live region is only rendered for a slider that is wired to say something through it - one whose
+        // ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now -
+        // so a form full of plain sliders does not carry an empty live region per slider. A label a BitParams hands
+        // down is not written by the markup, yet it is said out of the region the moment Invalid turns on, so
+        // holding one wires the slider too. Once there it stays, since it has to be on the page before the text
+        // that is meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                          || ErrorMessageAriaLabel.HasValue()
+                          || LiveText is not null;
+
         _marks = null;
         _markValues = null;
         _valueChars = null;
 
-        if (IsRanged)
+        if (Ranged)
         {
             // Held inside the range the parameters describe, and ordered, before anything is drawn from them.
             var lower = ClampValue(LowerValue);
@@ -687,7 +794,7 @@ public partial class BitSlider : BitInputBase<double>
 
     protected override async Task OnParametersSetAsync()
     {
-        if (IsRanged)
+        if (Ranged)
         {
             if (_rangeCorrected)
             {
@@ -758,12 +865,12 @@ public partial class BitSlider : BitInputBase<double>
     /// </summary>
     /// <remarks>
     /// The parameters of the component itself are already assigned by the time this runs - the generated
-    /// SetParametersAsync fills them in before handing over to the base one - so both IsRanged and the
+    /// SetParametersAsync fills them in before handing over to the base one - so both Ranged and the
     /// expression are available to decide with.
     /// </remarks>
     protected override void CreateFieldIdentifier()
     {
-        if (IsRanged && RangeValueExpression is not null)
+        if (Ranged && RangeValueExpression is not null)
         {
             CreateFieldIdentifier(RangeValueExpression, typeof(BitSliderRangeValue));
             return;
@@ -826,7 +933,7 @@ public partial class BitSlider : BitInputBase<double>
         {
             if (Origin.HasValue) return ClampValue(Origin.Value);
 
-            if (IsOriginFromZero) return ClampValue(0);
+            if (OriginFromZero) return ClampValue(0);
 
             return Inverted ? _Max : _Min;
         }
@@ -860,7 +967,7 @@ public partial class BitSlider : BitInputBase<double>
     /// Whether the filled band between the two thumbs is draggable as a whole. A band of no width has no
     /// room to be pressed on, and one that already covers the whole scale has nowhere to travel.
     /// </summary>
-    private bool _CanDragTrack => DraggableTrack && IsRanged && _IsInteractive && UpperValue > LowerValue;
+    private bool _CanDragTrack => DraggableTrack && Ranged && _IsInteractive && UpperValue > LowerValue;
 
     /// <summary>
     /// Whether a thumb carries the other one along when it runs into it. Pushing needs something to push
@@ -905,12 +1012,12 @@ public partial class BitSlider : BitInputBase<double>
     /// <summary>
     /// The lower end of the filled part of the track, as a percentage of the whole scale.
     /// </summary>
-    private double _FillStart => IsRanged ? GetPercent(LowerValue) : GetPercent(Math.Min(_Origin, CurrentValue));
+    private double _FillStart => Ranged ? GetPercent(LowerValue) : GetPercent(Math.Min(_Origin, CurrentValue));
 
     /// <summary>
     /// The upper end of the filled part of the track, as a percentage of the whole scale.
     /// </summary>
-    private double _FillEnd => IsRanged ? GetPercent(UpperValue) : GetPercent(Math.Max(_Origin, CurrentValue));
+    private double _FillEnd => Ranged ? GetPercent(UpperValue) : GetPercent(Math.Max(_Origin, CurrentValue));
 
     /// <summary>
     /// The marks actually drawn: the explicit ones when they are given, and otherwise the ones generated at
@@ -1158,7 +1265,7 @@ public partial class BitSlider : BitInputBase<double>
     /// </summary>
     private string GetPointStyle(double percent)
     {
-        return IsVertical
+        return Vertical
             ? FormattableString.Invariant($"bottom:{percent}%")
             : FormattableString.Invariant($"inset-inline-start:{percent}%");
     }
@@ -1222,7 +1329,7 @@ public partial class BitSlider : BitInputBase<double>
     {
         var size = Math.Max(0, end - start);
 
-        return IsVertical
+        return Vertical
             ? FormattableString.Invariant($"bottom:{start}%;height:{size}%")
             : FormattableString.Invariant($"inset-inline-start:{start}%;width:{size}%");
     }
@@ -1239,7 +1346,7 @@ public partial class BitSlider : BitInputBase<double>
 
         var percent = GetPercent(mark.Value);
         var isInside = percent >= fillStart && percent <= fillEnd;
-        var isActive = (Inverted && IsRanged) ? isInside is false : isInside;
+        var isActive = (Inverted && Ranged) ? isInside is false : isInside;
 
         return isActive ? "bit-sld-mrk bit-sld-mrk-act" : "bit-sld-mrk";
     }
@@ -1263,7 +1370,11 @@ public partial class BitSlider : BitInputBase<double>
     /// The two are joined rather than one winning, because the attribute the component writes lands after the
     /// splatted ones and would otherwise replace them - and a validation message, a hint or a unit the caller has
     /// associated with the field by hand is exactly the kind of thing that must not be silently dropped.
-    /// aria-describedby takes a list of ids, so both simply appear in it.
+    /// aria-describedby takes a list of ids, so both simply appear in it. The error line joins them between the
+    /// two, ahead of the description: what is wrong with the value is the more urgent thing to hear, and a label
+    /// stands in for an error template, which may well be a bare icon with no text to describe the thumbs with.
+    /// The forced state's label gives way to a message of the EditContext on screen, which is the text the reader
+    /// can see.
     /// </remarks>
     private string? GetDescribedBy()
     {
@@ -1271,10 +1382,72 @@ public partial class BitSlider : BitInputBase<double>
             ? value?.ToString()
             : null;
 
-        if (AriaDescription.HasValue() is false) return supplied;
+        var describedBy = string.Join(' ', new[]
+        {
+            supplied,
+            HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? ErrorLabelId
+                : HasErrorLine ? ErrorId
+                : null,
+            AriaDescription.HasValue() ? DescriptionId : null,
+        }.Where(id => id.HasValue()));
 
-        return supplied.HasValue() ? $"{supplied} {DescriptionId}" : DescriptionId;
+        return describedBy.HasValue() ? describedBy : null;
     }
+
+    /// <summary>
+    /// The id of the error line, which is what the thumbs point at while it is shown.
+    /// </summary>
+    private string ErrorId => $"{_Id}-error";
+
+    /// <summary>
+    /// The id of the visually hidden <see cref="ErrorMessageAriaLabel"/>, which stands in for the error line.
+    /// </summary>
+    private string ErrorLabelId => $"{_Id}-error-label";
+
+    /// <summary>
+    /// Whether the slider carries a visible error message, which is what the error line is rendered for.
+    /// </summary>
+    private bool HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the Slider is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
+    /// <summary>
+    /// Whether the app itself has rejected the value of the slider, by the flag or by a message saying why.
+    /// </summary>
+    /// <remarks>
+    /// A message saying what is wrong with the value is a rejection of it, so it marks the slider the same way the
+    /// flag does instead of leaving a red line under a track that still looks accepted.
+    /// </remarks>
+    protected override bool HasError => Invalid || HasErrorMessage;
+
+    /// <summary>
+    /// Whether <see cref="ErrorMessageAriaLabel"/> speaks for the rejection on screen: a template, which wins over a
+    /// plain message and is free to render anything at all, or the forced state without a message.
+    /// </summary>
+    /// <remarks>
+    /// A whitespace label is no label - announcing it would leave the slider sounding accepted.
+    /// </remarks>
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    /// <summary>
+    /// What the live region carries, which is the rejection on screen and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// It always matches what is shown: a plain message is its own text, while a template - never read out itself,
+    /// since a live region reading out a block of markup is worse than one saying nothing - is announced through its
+    /// label, or as "Invalid input" rather than left in silence. The forced state is the one rejection only announced
+    /// with a label of its own, its reason being explained elsewhere.
+    /// </remarks>
+    private string? LiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                : ErrorMessage.HasValue() ? ErrorMessage
+                                : null;
 
     /// <summary>
     /// The element a thumb borrows its name from when there is no text to name it with directly.
@@ -1381,8 +1554,14 @@ public partial class BitSlider : BitInputBase<double>
     /// larger jumps. Only the keys that actually move a range input count, so that a key which changes
     /// nothing - a Tab out of the slider - does not leave the next drag looking like a keystroke.
     /// </summary>
-    private void HandleOnKeyDown(KeyboardEventArgs e)
+    private void HandleOnKeyDown(KeyboardEventArgs e, SliderInput input)
     {
+        // A press released off the input raises no pointerup on it, and one that moved nothing no change either; a key
+        // is no part of it in any case, and what the key moves - a LargeStep jump, a snap to a mark - has to be written
+        // to the input. No render is needed for that here: the input event the key raises renders the values. The
+        // press of another input is no part of the key either, and is left as it is.
+        ReleasePress(input);
+
         var isArrow = e.Key is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown";
         var isPage = e.Key is "PageUp" or "PageDown";
 
@@ -1399,11 +1578,139 @@ public partial class BitSlider : BitInputBase<double>
     /// scale, a Page key on a slider the constraints have pinned - produces no input event to clear the flag
     /// on, and the drag that came next would be carried on to the following mark as if it were a keystroke.
     /// </summary>
-    private void HandleOnPointerDown(PointerEventArgs e)
+    private void HandleOnPointerDown(PointerEventArgs e, SliderInput input)
     {
         _keyboardChange = false;
         _largeStepChange = false;
+
+        // The press of another input still under way is joined; one whose values have moved by anything else since is
+        // over (see GetRenderedValueAttributes), released off its input with neither a pointerup nor a change.
+        _press = _press is { } press && press.Values == PressValues
+            ? press with { Pressed = press.Pressed | input }
+            : new(PressValues, input);
     }
+
+    private InputHandlers CreateInputHandlers(SliderInput input)
+        => new(EventCallback.Factory.Create<KeyboardEventArgs>(new object(), (KeyboardEventArgs e) => HandleOnKeyDown(e, input)),
+               EventCallback.Factory.Create<PointerEventArgs>(new object(), (PointerEventArgs e) => HandleOnPointerDown(e, input)),
+               EventCallback.Factory.Create<PointerEventArgs>(this, (PointerEventArgs _) => ReleasePress(input)));
+
+    /// <summary>
+    /// Ends the press of one input, which hands that input back the value the component holds; the other inputs keep
+    /// the values their own presses hold, and the whole press is over once none of them is pressed any more.
+    /// </summary>
+    private void ReleasePress(SliderInput input)
+    {
+        if (_press is not { } press) return;
+
+        var pressed = press.Pressed & ~input;
+
+        _press = pressed == SliderInput.None
+            ? null
+            : input switch
+            {
+                SliderInput.Value => press with { Pressed = pressed, Value = null },
+                SliderInput.Lower => press with { Pressed = pressed, Lower = null },
+                SliderInput.Upper => press with { Pressed = pressed, Upper = null },
+                _ => press with { Pressed = pressed, Track = null },
+            };
+    }
+
+    /// <summary>
+    /// What a press that moves the slider changes, and nothing else should while it lasts.
+    /// </summary>
+    private (double Value, double A, double B) PressValues => (CurrentValue, _thumbA, _thumbB);
+
+    /// <summary>
+    /// The value attributes the inputs are rendered with: the ones the component holds (see GetValueAttributes), except
+    /// that an input a press is moving keeps the value its last event carried until the press is over (see _press).
+    /// </summary>
+    private (string? Value, string Lower, string Upper, string Track) GetRenderedValueAttributes()
+    {
+        var current = GetValueAttributes();
+
+        if (_press is not { } press) return current;
+
+        if (_handlingPressInput)
+        {
+            _press = press with { Values = PressValues };
+        }
+        else if (press.Values != PressValues)
+        {
+            _press = null;
+            return current;
+        }
+
+        return (press.Value ?? current.Value, press.Lower ?? current.Lower, press.Upper ?? current.Upper, press.Track ?? current.Track);
+    }
+
+    /// <summary>
+    /// Takes the value an input event carried, and marks the event as a move of the press under way - if there is one -
+    /// until the returned scope is disposed: the values it moves the slider to, in the renders it causes and once it is
+    /// done, are the press's own and keep the hold rather than end it. Only a pressed input holds the value its event
+    /// carried: one a key moves while another is pressed is written what the component makes of the move.
+    /// </summary>
+    private PressInputScope BeginInput(SliderInput input, string? value)
+    {
+        if (_press is { } press)
+        {
+            if (press.Pressed.HasFlag(input))
+            {
+                _press = input switch
+                {
+                    SliderInput.Value => press with { Value = value },
+                    SliderInput.Lower => press with { Lower = value },
+                    SliderInput.Upper => press with { Upper = value },
+                    _ => press with { Track = value },
+                };
+            }
+
+            _handlingPressInput = true;
+        }
+
+        return new(this);
+    }
+
+    private readonly struct PressInputScope(BitSlider slider) : IDisposable
+    {
+        public void Dispose()
+        {
+            slider._handlingPressInput = false;
+
+            if (slider._press is { } press)
+            {
+                slider._press = press with { Values = slider.PressValues };
+            }
+        }
+    }
+
+    [Flags]
+    private enum SliderInput { None = 0, Value = 1, Lower = 2, Upper = 4, Track = 8 }
+
+    private readonly record struct InputHandlers(EventCallback<KeyboardEventArgs> KeyDown,
+                                                 EventCallback<PointerEventArgs> PointerDown,
+                                                 EventCallback<PointerEventArgs> PointerEnd);
+
+    /// <summary>
+    /// A press of the inputs: the values it last left the slider on, the inputs still pressed, and the value the last
+    /// event of each pressed input it moved carried (null for one it has not moved).
+    /// </summary>
+    private readonly record struct SliderPress((double Value, double A, double B) Values,
+                                               SliderInput Pressed,
+                                               string? Value = null,
+                                               string? Lower = null,
+                                               string? Upper = null,
+                                               string? Track = null);
+
+    /// <summary>
+    /// The value attributes of the inputs: the value the component holds, except for the single pass
+    /// ResyncInputAsync spends on the one the browser is holding - see there for why that pass exists.
+    /// </summary>
+    private (string? Value, string Lower, string Upper, string Track) GetValueAttributes()
+        => (_rawValue.HasValue ? ToInvariant(_rawValue.Value) : CurrentValueAsString,
+            ToInvariant(_rawA ?? _thumbA),
+            ToInvariant(_rawB ?? _thumbB),
+            ToInvariant(_rawBar ?? LowerValue));
 
     /// <summary>
     /// The value a change actually lands on: the one the browser produced, except for the larger keyboard
@@ -1427,8 +1734,10 @@ public partial class BitSlider : BitInputBase<double>
     /// </summary>
     private static double ClampInto(double value, double min, double max) => max < min ? min : Math.Clamp(value, min, max);
 
-    private async Task HandleOnInput(ChangeEventArgs e)
+    private async Task HandleOnInput(string? value)
     {
+        using var press = BeginInput(SliderInput.Value, value);
+
         // Read and cleared before the change is refused as well as before it is taken, so that a slider which
         // is turned interactive again does not begin with a keystroke somebody made while it was not.
         var fromKeyboard = _keyboardChange;
@@ -1440,11 +1749,11 @@ public partial class BitSlider : BitInputBase<double>
 
         if (RestrictToMarks is false && largeStep is false)
         {
-            await SetCurrentValueAsStringAsync(e.Value?.ToString());
+            await SetCurrentValueAsStringAsync(value);
             return;
         }
 
-        if (double.TryParse(e.Value?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed) is false) return;
+        if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed) is false) return;
 
         var incoming = ResolveIncoming(parsed, CurrentValue, largeStep);
 
@@ -1457,6 +1766,9 @@ public partial class BitSlider : BitInputBase<double>
 
     private async Task HandleOnChange(ChangeEventArgs e)
     {
+        // The change that ends a drag ends its press as well, released off the input or not.
+        ReleasePress(SliderInput.Value);
+
         if (_IsInteractive is false) return;
 
         await OnChangeEnd.InvokeAsync(CurrentValue);
@@ -1464,8 +1776,10 @@ public partial class BitSlider : BitInputBase<double>
         await ResyncInputAsync(e.Value?.ToString(), CurrentValue, v => _rawValue = v);
     }
 
-    private async Task HandleOnRangeInput(ChangeEventArgs e, bool isLower)
+    private async Task HandleOnRangeInput(string? value, bool isLower)
     {
+        using var press = BeginInput(isLower ? SliderInput.Lower : SliderInput.Upper, value);
+
         var fromKeyboard = _keyboardChange;
         var largeStep = _largeStepChange;
         _keyboardChange = false;
@@ -1474,7 +1788,7 @@ public partial class BitSlider : BitInputBase<double>
         if (_IsInteractive is false) return;
         if (InvalidRangeBinding()) return;
 
-        if (double.TryParse(e.Value?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed) is false) return;
+        if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed) is false) return;
 
         parsed = ResolveIncoming(parsed, isLower ? _thumbA : _thumbB, largeStep);
 
@@ -1552,6 +1866,8 @@ public partial class BitSlider : BitInputBase<double>
 
     private async Task HandleOnRangeChange(ChangeEventArgs e, bool isLower)
     {
+        ReleasePress(isLower ? SliderInput.Lower : SliderInput.Upper);
+
         if (_IsInteractive is false) return;
 
         await OnRangeChangeEnd.InvokeAsync(new BitSliderRangeValue(LowerValue, UpperValue));
@@ -1566,12 +1882,14 @@ public partial class BitSlider : BitInputBase<double>
     /// the value the input carries - the lower end - is all there is to read, and every distance constraint
     /// is satisfied throughout by construction.
     /// </summary>
-    private async Task HandleOnTrackInput(ChangeEventArgs e)
+    private async Task HandleOnTrackInput(string? value)
     {
+        using var press = BeginInput(SliderInput.Track, value);
+
         if (_IsInteractive is false) return;
         if (InvalidRangeBinding()) return;
 
-        if (double.TryParse(e.Value?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed) is false) return;
+        if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed) is false) return;
 
         var width = _RangeWidth;
 
@@ -1593,6 +1911,8 @@ public partial class BitSlider : BitInputBase<double>
 
     private async Task HandleOnTrackChange(ChangeEventArgs e)
     {
+        ReleasePress(SliderInput.Track);
+
         if (_IsInteractive is false) return;
 
         await OnRangeChangeEnd.InvokeAsync(new BitSliderRangeValue(LowerValue, UpperValue));
@@ -1607,7 +1927,7 @@ public partial class BitSlider : BitInputBase<double>
     /// </summary>
     private void HandleOnTrackPointerDown(PointerEventArgs e)
     {
-        HandleOnPointerDown(e);
+        HandleOnPointerDown(e, SliderInput.Track);
 
         _bandPressed = true;
     }
@@ -1622,7 +1942,12 @@ public partial class BitSlider : BitInputBase<double>
     /// band that turns into a scroll of the page is taken over by the browser part way through. Without it the
     /// focus would be left resting on the hidden band, and the press flag set for a press long since over.
     /// </remarks>
-    private Task HandleOnTrackPointerEndAsync(PointerEventArgs e) => ReleaseBandFocusAsync();
+    private Task HandleOnTrackPointerEndAsync(PointerEventArgs e)
+    {
+        ReleasePress(SliderInput.Track);
+
+        return ReleaseBandFocusAsync();
+    }
 
     /// <summary>
     /// Hands the focus a band press took back to the lower thumb.

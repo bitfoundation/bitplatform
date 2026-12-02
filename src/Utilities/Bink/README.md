@@ -38,9 +38,12 @@ re-rendered at any size and edited later, rather than being a picture of a drawi
   included), duplicate, Alt-drag copies, bring-to-front, nested groups, locking, align, distribute and flip, each
   with its usual shortcut and one undo step.
 - **Annotations**: shapes, arrows, highlights, callouts, text with a real HTML editor, and images.
+- **Shape recognition**: a sketched line, arrow, box, ellipse, triangle, diamond or polygon becomes a clean shape,
+  on every stroke or only when the pen rests before lifting, with one undo back to the ink.
 - **Undo and redo** that store inverse operations, never snapshots.
 - **A versioned, compact JSON format** with binary stroke points, validated against hostile input.
-- **SVG, PNG, JPEG and WebP export** that match the screen, including a pure .NET PNG path for servers and tests.
+- **SVG, PNG, JPEG, WebP and PDF export** that match the screen, including pure .NET PNG and vector PDF paths for
+  servers and tests.
 - **Real-time collaboration**: transport-agnostic operation sync, presence and offline queueing.
 - **Touch, stylus, mouse and trackpad**: palm rejection, pinch zoom, wheel and trackpad pan and zoom, coalesced
   samples, high-DPI canvases and an opt-in low-latency canvas.
@@ -49,7 +52,7 @@ re-rendered at any size and edited later, rather than being a picture of a drawi
 - **Accessibility**: a labelled, focusable, keyboard-operable canvas, a live text summary of the drawing and
   polite announcements.
 - Works unchanged on **Blazor WebAssembly, Blazor Server, Blazor Web App and Blazor Hybrid**, including while
-  prerendering.
+  prerendering, and can be [lazy loaded](#lazy-loading-on-webassembly) on WebAssembly.
 
 ## Quick start
 
@@ -74,7 +77,7 @@ automatically by the package's Blazor initializer. The full walkthrough is in [g
 
 ## Requirements
 
-- .NET 8, .NET 9 or .NET 10
+- .NET 10 or .NET 11
 - Blazor WebAssembly, Blazor Server, Blazor Web App or Blazor Hybrid
 
 ### Browser support
@@ -108,6 +111,8 @@ Every page explains what it shows, and its source is one click away.
 pages (signature, whiteboard, images, export, collaboration, autosave and canvas lifecycle), hosted unchanged under
 [Server](Samples/Server/), [WASM](Samples/Wasm/), [Auto](Samples/Auto/) and [MAUI](Samples/MAUI/) (Blazor Hybrid on
 Android, iOS, macOS and Windows), so the same drawing code can be exercised in every hosting model.
+[Lazy](Samples/Lazy/) stands apart: a Blazor Web App of its own whose browser half downloads `Bit.Bink.wasm` only when
+its whiteboard opens (see [lazy loading](#lazy-loading-on-webassembly)).
 
 ## How it fits together
 
@@ -125,7 +130,7 @@ Everything ships in one package, `Bit.Bink`, under one namespace, `Bit.Bink`:
 
 | Part | Contents |
 | --- | --- |
-| The engine | Document model, strokes, brushes, geometry, tools, undo, serialization, SVG and PNG export. No UI and no JavaScript; it runs on a server, in a console application or in a unit test. |
+| The engine | Document model, strokes, brushes, geometry, tools, undo, serialization, SVG, PNG and PDF export. No UI and no JavaScript; it runs on a server, in a console application or in a unit test. |
 | The component | `BinkCanvas` and the browser layer. |
 | Collaboration | Transport-agnostic operation sync, presence and offline queueing. Optional: nothing in the engine uses it unless you create a session. |
 
@@ -342,8 +347,11 @@ string svg = await _canvas.ExportSvgAsync();
 byte[] png = await _canvas.ExportPngAsync(new BinkPngExportOptions { Scale = 3f });
 byte[] jpeg = await _canvas.ExportImageAsync(BinkImageFormat.Jpeg, quality: 0.85);
 
+BinkPdfExportResult pdf = _canvas.ExportPdf();
+
 await _canvas.SaveSvgAsync("drawing.svg");
 await _canvas.SavePngAsync("drawing.png");
+await _canvas.SavePdfAsync("drawing.pdf");
 ```
 
 ### Working with the document directly
@@ -628,6 +636,25 @@ For handwriting, prefer less smoothing and closer spacing so small letters keep 
 var writing = new BinkPenBrush { Width = 3f, Smoothing = 0.35f, Spacing = 0.12f, TaperEnd = 5f };
 ```
 
+### Stabilizing a line
+
+`Smoothing` evens out jitter, but a slow hand still wanders, and smoothing that removes a wander also rounds every
+corner. A stabilizer works differently: the ink follows a point the pointer pulls behind it on a string, and that
+point moves only once the string is taut. Any wobble shorter than the string never reaches the ink at all, while
+corners stay as sharp as the hand made them.
+
+```csharp
+var tool = new BinkDrawTool { Stabilization = 24f };   // the string's length in CSS pixels; 0, the default, is off
+```
+
+The length is measured on screen, so it feels the same at every zoom. The ink trails the pointer by up to that
+length while drawing and is finished to where the pen lifts. Sixteen to forty pixels suits lettering, tracing, and
+signatures on a trackpad; more makes long, calm curves. Pointer prediction is not drawn while it is on, since drawing
+ahead of a line that trails on purpose defeats it, and on Blazor Server the provisional trail the browser draws
+follows the pointer itself until the engine's stabilized stroke replaces it. Outside a tool,
+`BinkStrokeBuilder.StabilizerRadius` is the same setting in document units. It is an input setting, not part of the
+brush, so it is not saved with strokes.
+
 ### Pressure curves
 
 A `BinkPressureCurve` maps input pressure (0 to 1) to a width factor between `MinFactor` and `MaxFactor`.
@@ -674,8 +701,22 @@ the browser supports tilt, not that the device produces it.
 ### Tilt and twist
 
 Tilt and barrel rotation are captured into the stroke when the device reports them, and preserved by
-serialization. The built-in brushes do not shape ink from tilt, because a convincing chisel nib needs a brush
-model of its own. The data is there for a custom brush to use; see [Extending Bink](#extending-bink).
+serialization. A brush reads them from `BinkStrokePointsView.TiltX`, `TiltY` and `Twist`, which are empty for points
+from a device without them; see [Extending Bink](#extending-bink).
+
+The calligraphy brush uses them when `FollowPen` is on: its nib turns as a real one turns in the hand.
+
+```csharp
+var italic = new BinkCalligraphyBrush { Width = 10f, NibAngle = 45f, FollowPen = true };
+var leftHanded = italic with { PenLean = 135f };
+```
+
+With a pen that reports barrel rotation, the nib turns by it. With one that reports only tilt, which is most of them,
+it turns by as much as the direction the pen leans differs from `PenLean`, the hand's usual lean: 45 degrees, the
+default, is a right hand's, the pen leaning toward the lower right; 135 suits a left hand. Leaning that way, the nib
+is at `NibAngle`. While the pen is held nearly upright its lean has no direction and the nib keeps the angle it had;
+with a mouse or a finger it stays at `NibAngle`. Each point's angle depends on that point alone, so a stroke an eraser
+cuts in two keeps the same ink in both parts. Both settings are saved with the stroke.
 
 ### Simplification
 
@@ -1132,6 +1173,72 @@ var heart = BinkPathElement.FromSvgPathData("M50 30 C50 0 0 0 0 30 C0 60 50 80 5
 cubic curves, and bounds what it reads, since path data is often untrusted. Both elements save, paste, export and
 synchronize like every other; a path is stored as SVG path data.
 
+### Recognizing shapes
+
+A sketched box can become a box. `BinkDrawTool.ShapeRecognition` turns a stroke into the clean shape it resembles
+when the pen lifts: a line, an arrow (a shaft with its head drawn in the same stroke), a rectangle, an ellipse, a
+triangle, a diamond or a polygon of up to eight corners.
+
+```csharp
+var tool = new BinkDrawTool { ShapeRecognition = BinkShapeRecognitionMode.OnHold };
+```
+
+| Mode | What it does |
+| --- | --- |
+| `Off` | Strokes stay ink. The default. |
+| `OnHold` | A stroke becomes a shape when the pen rests at its end for `ShapeHoldDuration` (half a second) before lifting. Ink and shapes from one tool, the way note-taking applications do it. |
+| `Always` | Every stroke close enough to a shape becomes one. Right for a diagramming surface; wrong for handwriting, where an O becomes an ellipse. |
+
+The stroke is committed first and replaced in a second step, so one undo brings the ink back and a second removes
+it. The shape keeps the stroke's place in the stacking order and takes the brush's colour, opacity and blend mode,
+and the width it was drawn at on average. Pixel-eraser strokes are never recognized, and a screen reader hears
+"Drawn as rectangle."
+
+Recognition is forgiving in the ways hands are: a loop that stops short of its start or runs past it still closes,
+a box drawn at an angle stays at that angle, and within a few degrees of upright it is straightened, as a nearly
+round ellipse becomes a circle and a nearly square box a square. Writing, curves, spirals and open turns (an L, a U,
+a tick) are left as ink. `ShapeRecognitionOptions` changes how closely a stroke has to match, the size below which
+nothing is recognized, the snapping, and which kinds may be recognized:
+
+```csharp
+tool.ShapeRecognitionOptions = new BinkShapeRecognizerOptions
+{
+    Kinds = new HashSet<BinkShapeKind> { BinkShapeKind.Rectangle, BinkShapeKind.Ellipse, BinkShapeKind.Arrow },
+    Tolerance = 0.035f,   // the average distance from the shape, as a fraction of the stroke's diagonal
+    AngleSnap = 0f,       // keep angles exactly as drawn
+};
+```
+
+The recognizer works without a tool too. It is a pure function of the points, so it runs on a server as well:
+
+```csharp
+if (BinkShapeRecognizer.Recognize(stroke.Points) is { } shape)
+    document.AddElement(shape.CreateElement(new BinkShapeStyle { StrokeWidth = 3f }));
+```
+
+Override `BinkDrawTool.RecognizeShape` to recognize differently or to style the result. An arrow drawn in two
+strokes, the head after the shaft, is two strokes to the recognizer, which looks at one stroke at a time.
+
+### Editing points
+
+`BinkNodeEditTool` edits an outline point by point: the corners of a polygon or polyline, the ends of a line, and
+the anchors and Bézier control points of a path. Click an element to edit it (one already selected is edited at
+once), then drag a point. Moving a path's anchor carries the control points beside it, so the curves on either side
+keep their shape; dragging a control point bends the curve alone. Lines from each control point to its anchor show
+which curve it bends.
+
+```csharp
+var tool = new BinkNodeEditTool();
+```
+
+Every drag is one undo step, and a cancelled one (a palm, a second finger) leaves none. From the keyboard, Tab and
+Shift+Tab step through the points, the arrow keys nudge the current one a unit (ten with Shift), Delete removes a
+polygon's corner while it keeps enough to stay a polygon, and Escape stops editing; the screen reader hears which
+point is current. Locked elements and elements on locked or hidden layers are left alone.
+
+The same edits work without a tool, on any element: `BinkNodeEditTool.GetNodes`, `MoveNode` and `RemoveNode` return
+the points and edited copies to replace in the document.
+
 ### Highlights
 
 A highlight is one or more rectangles drawn with multiply blending, so whatever is underneath stays legible. It is
@@ -1552,6 +1659,11 @@ Images are the one external reference the output can contain: a `BinkImageElemen
 is written as an `image` element pointing at it. Embed images as data URIs, or refuse remote sources on load with
 `AllowRemoteImages = false`, if the exported file must be self-contained.
 
+An embedded image is written in full wherever it is drawn, so a document that shows one picture many times can
+export to far more text than it holds. A server that exports documents it did not write can cap the output with
+`MaxLength`, in characters: past it the export throws `InvalidOperationException` instead of writing more. There is
+no cap by default.
+
 Injecting arbitrary SVG into a page is a scripting risk regardless of this library. To bring SVG from elsewhere
 into a drawing, import it instead, which turns it into Bink elements and never puts its markup in the page.
 
@@ -1604,6 +1716,14 @@ await canvas.SavePngAsync("drawing.png");
 
 Rendering happens on an offscreen canvas, so real fonts and every image format the browser can decode are
 included. This is the right choice for anything a user downloads.
+
+Before drawing, the export loads the images it shows: those in the exported region, on the layers it includes and,
+for a selection, in the selection. With nothing selected, a selection export covers the page and loads every image
+on it. Together they may hold at most `MaxPixels` pixels. An embedded PNG is sized from
+its header before it is loaded; anything else is first judged by the natural size the document records, then by the
+size the browser reads from the image as it loads it, since a document can record any size at all. An image past
+the limit is not kept, and is left out of the export unless the canvas already shows it. Unlike `BinkPngExporter`,
+the browser export has no report of what it left out.
 
 The browser encodes JPEG and WebP too, which are far smaller for a drawing over a photo:
 
@@ -1661,9 +1781,23 @@ var options = new BinkPngExportOptions
 ```
 
 Embedded images are decoded within the same limit: each image, and all images together, may decode to at most
-`MaxPixels`, an image larger than 4096 by 4096 is only decoded where it is drawn at no more than eight source
-pixels per device pixel along each axis, and the decoder grows its buffers as data actually arrives, so a small
-file that claims a huge image cannot allocate for it. Anything refused is counted in `SkippedImages`.
+`MaxPixels`, an image larger than 4096 by 4096 is only decoded where it has no more than eight pixels per output
+pixel along each axis, and the decoder grows its buffers as data actually arrives, so a small file that claims a
+huge image cannot allocate for it. Anything refused is counted in `SkippedImages`.
+
+The whole image is decoded whatever part of it is shown, so the eight-per-pixel rule compares all of its pixels
+with the output pixels it actually covers: a crop, or a part outside the exported region, does not count. A large
+photo cropped to a small detail, or exported through a small `Custom` region, is therefore skipped where the same
+photo drawn whole would not be. Export at a larger `Scale`, or crop the image data itself before embedding it.
+
+Rasterizing takes time in proportion to the geometry: every edge of a shape is tested on each sub-row of every
+pixel row it spans, and every element is drawn across its bounds. A document built to be expensive, with thousands
+of edges crossing every row or thousands of elements that each cover the page, can keep one export busy for
+minutes. A server that exports documents it did not write can cap that work with `MaxRasterWork`, counted in edge
+tests, sorted crossings and pixels touched: past it the export throws `InvalidOperationException`. There is no cap
+by default; a page of handwriting at screen size needs well under a hundred million. An embedded image is judged
+by the area it is drawn over before it is decoded, so one too costly to draw fails the export without being
+decompressed, even if its data would have turned out unreadable.
 
 `Scale` is independent of the display the drawing was made on. A signature captured on a phone and one captured
 on a desktop export at exactly the same resolution.
@@ -1679,6 +1813,50 @@ on a desktop export at exactly the same resolution.
 
 Setting `SelectedIds` limits which elements are drawn whatever the region, so a selection can be exported in place
 on the full page.
+
+### PDF
+
+`BinkPdfExporter` writes a vector PDF in pure .NET, with no native dependencies, so it runs on a server, in
+WebAssembly and in tests alike. It draws through the same `IBinkRenderContext` as the screen, and the regions,
+selection and background options are the ones above.
+
+```csharp
+byte[] pdf = BinkPdfExporter.Export(document, new BinkPdfExportOptions { Title = "Site plan", Language = "en" });
+
+// In a component: the canvas's selection is used for the Selection region, and SavePdfAsync downloads the file.
+BinkPdfExportResult result = await _canvas.SavePdfAsync("plan.pdf");
+
+// Several documents become the pages of one file: a notebook, a report, a signed form with its annex.
+BinkPdfExportResult notebook = BinkPdfExporter.ExportWithDetails(pages, new BinkPdfExportOptions { Region = BinkExportRegion.Content });
+```
+
+What it does with each part of a drawing:
+
+| Content | In the PDF |
+| --- | --- |
+| Strokes, shapes and paths | Paths, curves kept as curves, with their caps, joins, dashes and fill rules. |
+| Opacity, multiply and screen | PDF transparency. A translucent layer is one transparency group, so overlapping ink inside it does not darken. |
+| Pixel-eraser strokes | A soft mask over exactly the content drawn before them in their layer, as the canvas erases; translucent erasers compound where they cross. Nothing is flattened to pixels. |
+| Embedded JPEG | Copied in unchanged, and placed turned as its EXIF orientation says, the way a browser shows a phone photo. |
+| Embedded PNG | Decoded and stored losslessly, with its transparency as a soft mask. A picture shown several times is stored once. |
+| Text | Real, selectable and searchable text in Helvetica, Times or Courier, chosen from the style's font family, which every viewer has, so no font is embedded. |
+
+The page is the export region at `Scale` points per unit; the default, 0.75, treats a unit as a CSS pixel, the size a
+browser prints at. A page whose longer side would pass 14,400 points (200 inches), the most PDF viewers show, is scaled
+down to that. `Title`, `Description`, `Author` and `Language` go into the file's properties, and the title is
+what a viewer shows. Output is deterministic: the same document gives the same bytes.
+
+Two things cannot go in, and both are reported in `BinkPdfExportResult` rather than drawn wrongly:
+
+- **Text with characters outside the standard fonts**, which cover Western European languages (Windows-1252). Persian,
+  Arabic, Greek, Cyrillic, CJK or emoji text is left out and counted in `SkippedTextElements`. Embedding fonts would
+  mean shipping and subsetting them; export such drawings as SVG, or as PNG from the browser, where the viewer's own
+  fonts draw them.
+- **Pictures that are not embedded PNG or JPEG**: remote images, WebP, GIF, CMYK JPEGs, unreadable data, and anything
+  past `MaxImagePixels`, which bounds what an untrusted document can make the exporter decode. They are counted in
+  `SkippedImages`.
+
+`IsComplete` is true when nothing was left out.
 
 ## Hosting models
 
@@ -1704,43 +1882,176 @@ No configuration is needed.
 A WebAssembly app can download Bink only when someone first opens a page that draws. Nothing has to be taken out of
 `Program.cs`, because nothing of Bink's is registered there: the canvas takes only the framework's `IJSRuntime` and
 `NavigationManager` from the app's container, and imports its browser module itself when it attaches. Mark the
-assembly as lazy loaded:
+assembly as lazy loaded in the project that runs in the browser, and set a runtime switch next to the mark so the
+router knows the assembly is there to load:
 
 ```xml
+<!-- AOT builds are left out: see below. -->
 <ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' ">
   <BlazorWebAssemblyLazyLoad Include="Bit.Bink.wasm" />
+  <RuntimeHostConfigurationOption Include="MyApp.LazyLoadsBink" Value="true" Trim="true" />
 </ItemGroup>
 ```
 
-Then load it before the first component that uses Bink renders, typically from the router's `OnNavigateAsync`:
+Then load it before the first page that uses Bink renders, from the router's `OnNavigateAsync`:
 
 ```razor
+@* App.razor - in a Blazor Web App, the client project's Routes.razor: the router waits for OnNavigateAsync
+   before it renders the page. typeof(Program) is the project the router's file is in, in either kind of app. *@
 @using Microsoft.AspNetCore.Components.WebAssembly.Services
 @inject LazyAssemblyLoader LazyAssemblyLoader
 
-<Router AppAssembly="typeof(App).Assembly" OnNavigateAsync="LoadBinkAsync">
+<Router AppAssembly="typeof(Program).Assembly" OnNavigateAsync="OnNavigateAsync">
     ...
 </Router>
 
 @code {
-    private async Task LoadBinkAsync(NavigationContext context)
+    // Set only where Bit.Bink.wasm is marked: loading an assembly that is not marked throws.
+    private static readonly bool LazyLoadsBink = AppContext.TryGetSwitch("MyApp.LazyLoadsBink", out var on) && on;
+
+    private async Task OnNavigateAsync(NavigationContext context)
     {
-        if (context.Path == "whiteboard") await LazyAssemblyLoader.LoadAssembliesAsync(["Bit.Bink.wasm"]);
+        // The pages that draw: fetch Bink before they render. A second call loads nothing again.
+        if (LazyLoadsBink && IsDrawingPage(context.Path))
+            await LazyAssemblyLoader.LoadAssembliesAsync(["Bit.Bink.wasm"]);
+    }
+
+    // /whiteboard and the routes beneath it, such as /Whiteboard/2 (routes match regardless of case), but not
+    // /whiteboard-settings. Add every other route that renders Bink. The path keeps any query and fragment.
+    private static bool IsDrawingPage(string path)
+    {
+        path = path.Split('?', '#')[0];
+        return path.Equals("whiteboard", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("whiteboard/", StringComparison.OrdinalIgnoreCase);
     }
 }
 ```
 
-Nothing else changes. The stylesheet and the initializer that injects it are static web assets rather than part of
-the assembly, so they still load when the app starts, both small, and a canvas is laid out correctly from its first
-render. The zero-copy render path works from the lazily loaded assembly as well.
+`Program.cs` stays as it is. The stylesheet and the initializer that injects it are static web assets rather than part
+of the assembly, so they still load when the app starts, both small, and a canvas is laid out correctly from its first
+render. The zero-copy render path works from the lazily loaded assembly as well. The rest of the app has to keep to
+these rules:
 
-Your own code that names a Bink type has to run after the load too: register custom brushes and element types
-(`BinkBrushRegistry.Default.Register`, `BinkElementRegistry.Default.Register`) right after `LoadAssembliesAsync`,
-not in `Program.cs`. Both replace an earlier registration of the same kind, so registering again on a later
-navigation does no harm.
+- Only what renders after the assembly has loaded may use Bink's types - the pages it is loaded for and a layout only
+  they use, not `App.razor`, `Routes.razor`, a layout every page shares or `Program.cs`. A page in the app's own
+  assembly can hold a `<BinkCanvas>`, a `BinkDocument` field and fields of Bink's other types, structs included,
+  since the router loads Bink before it creates the page. The method that calls `LoadAssembliesAsync` cannot use them
+  either: WebAssembly resolves what a method refers to when the method first runs, which is before the load, and does
+  not retry what it failed to resolve.
+- No public type in an assembly the router reads in the browser - the app's own assembly first of all, the client
+  project's in a Blazor Web App - may derive from or implement one of Bink's, close a generic type over one of them
+  or constrain a type parameter to one: no public `BinkBrush` or `BinkElement` of your own, no public
+  `BinkElementConverter<T>`, `IBinkTool` or `BinkToolBase`, no public `IBinkRenderContext`, `IBinkTextRasterizer`,
+  `IBinkCollaborationTransport` or `IBinkDocumentStore`, no component that `@inherits` one of Bink's (a `.razor`
+  component is public), no public class that derives from `List<BinkStroke>` or implements `IComparer<BinkElement>`,
+  and no component with `@typeparam TElement where TElement : BinkElement`. The router reads the public types of those
+  assemblies once, when it first builds its route table, which is after the first navigation's `OnNavigateAsync`; on
+  WebAssembly a type whose base type, interface or constraint needs an assembly that is not loaded yet throws a
+  `ReflectionTypeLoadException` there. So such a type goes unnoticed when the app is opened at a page Bink is loaded
+  for, and fails the app on its first page when it is opened anywhere else: try the app from a page that does not
+  draw. Only a type's declaration counts: its fields and properties can be of Bink's types, structs included, and its
+  methods can take and return them. The router reads only public types, so an `internal` class - the default for a
+  class with no modifier - or a `private` one nested in a page is fine: it loads the first time it is used, which is
+  after Bink. A type that has to be public belongs in a library of your own, referenced from the client project and
+  lazy loaded together with Bit.Bink: mark it in the same `ItemGroup`
+  (`<BlazorWebAssemblyLazyLoad Include="MyApp.Drawing.wasm" />`) and load both
+  (`LoadAssembliesAsync(["Bit.Bink.wasm", "MyApp.Drawing.wasm"])`).
+- Register custom brushes and element types from code that runs after the load, such as a method of that library
+  called from the drawing page, and register them once. `BinkBrushRegistry.Default.Register` and
+  `BinkElementRegistry.Default.Register` replace an earlier registration of the same kind, and the brush registry
+  drops the default brush it has cached for that kind, so registering on every page open rebuilds that brush each
+  time. A static constructor runs once, however often the page opens and on however many threads:
 
-The condition leaves AOT builds out: AOT compiles every assembly into `dotnet.native.wasm`, so there is nothing left
-to download later, and lazy loading an AOT-compiled assembly can fail at startup.
+  ```csharp
+  // MyApp.Drawing, lazy loaded with Bit.Bink
+  public static class DrawingExtensions
+  {
+      static DrawingExtensions()
+      {
+          BinkBrushRegistry.Default.Register<DashedBrush>();
+          BinkElementRegistry.Default.Register(new StickyNoteConverter());
+      }
+
+      // The first call runs the static constructor; later ones do nothing.
+      public static void Register() { }
+  }
+  ```
+
+  ```razor
+  @* Whiteboard.razor *@
+  @code {
+      protected override void OnInitialized() => DrawingExtensions.Register();
+  }
+  ```
+
+- In a Blazor Web App only the browser lazy loads, so give `Routes` a render mode in `App.razor` that brings the
+  router - and its `OnNavigateAsync` - to the browser. Under `InteractiveWebAssembly` it runs there once the app has
+  started. Under `InteractiveAuto` it runs over a server circuit on the first visit, while the WebAssembly runtime
+  downloads, and in the browser on later visits: a first visit draws on the server, and the browser downloads Bink on
+  a later one.
+- With per-page render modes the router renders statically on the server and never runs `OnNavigateAsync` in the
+  browser, so a page that draws fails there as it becomes interactive, with `Could not load file or assembly
+  'Bit.Bink'` - or `Could not load type of field`, naming one of the page's fields. Such a page loads Bink itself. It
+  names none of Bink's types, loads the assembly in `OnInitializedAsync`, and only then renders a component of yours
+  that holds the canvas:
+
+  ```razor
+  @* Pages/Whiteboard.razor, in the client project. WhiteboardEditor is a component of yours without a route, in the
+     same project, that holds the canvas: the page creates it only once Bink has loaded. *@
+  @page "/whiteboard"
+  @rendermode InteractiveWebAssembly
+  @using Microsoft.AspNetCore.Components.WebAssembly.Services
+  @inject LazyAssemblyLoader LazyAssemblyLoader
+
+  @if (_loaded)
+  {
+      <WhiteboardEditor />
+  }
+
+  @code {
+      // The switch set next to the mark: unset on the server and in an AOT build, where the editor renders at once.
+      private static readonly bool LazyLoadsBink = AppContext.TryGetSwitch("MyApp.LazyLoadsBink", out var on) && on;
+
+      private bool _loaded;
+
+      protected override async Task OnInitializedAsync()
+      {
+          if (LazyLoadsBink)
+              await LazyAssemblyLoader.LoadAssembliesAsync(["Bit.Bink.wasm"]);
+
+          _loaded = true;
+      }
+  }
+  ```
+
+  While the assembly downloads, the canvas the server prerendered gives way to nothing; render a placeholder in an
+  `else` branch if that matters.
+- Every host other than standalone WebAssembly registers `LazyAssemblyLoader` itself if a component it renders
+  injects it - the server project of a Blazor Web App, where `Routes.razor` runs while it is prerendered and over the
+  circuit under `InteractiveAuto`, and a Hybrid (MAUI, WPF, Windows Forms) host that shares the router's file:
+  `builder.Services.AddScoped<LazyAssemblyLoader>()`. A component's services are resolved when it is created, whether
+  or not the switch lets it load anything, and only a WebAssembly host registers this one by itself. There is still
+  nothing of Bink's to register: those hosts load Bink with the rest of the app. Outside the browser
+  `LazyAssemblyLoader` downloads nothing: it loads each assembly the call names from the ones the app already
+  references, and throws if one is not among them. A library lazy loaded with Bit.Bink reaches the server through the
+  client project's reference to it.
+- The condition leaves AOT builds out. AOT compiles every assembly into `dotnet.native.wasm`, so there is nothing left
+  to download later, and lazy loading an AOT-compiled assembly can fail at startup. The switch is set only where the
+  mark is, so an AOT build skips `LoadAssembliesAsync` as well - loading an assembly that is not marked throws.
+- `Could not load file or assembly 'Bit.Bink'` (or `Could not load type of field`) means something used Bink's types
+  before the assembly loaded: load it in `OnNavigateAsync` for every route that renders them - from the page itself,
+  for a page with its own render mode - and keep them out of `Program.cs`, `App.razor`, the layouts every page shares
+  and the method that loads it. If it comes in a `ReflectionTypeLoadException` from the router on the first page -
+  and only when the app is opened away from a page that draws - a public type in an assembly the router reads derives
+  from, implements or is constrained to one of Bink's: make it internal, or move it into the library lazy loaded with
+  Bit.Bink. `... must be marked with 'BlazorWebAssemblyLazyLoad' item group` names an assembly the call loads that the
+  project file does not mark.
+
+The [lazy loading sample](Samples/Lazy) does all of this in a Blazor Web App - its project file leaves the mark and the
+switch out of AOT builds, and its server registers `LazyAssemblyLoader` and nothing of Bink's - and the
+[end-to-end suite](Tests/Bit.Bink.Tests.E2E) runs its published copy in a browser, trimmed and AOT-compiled: the home
+page never downloads `Bit.Bink.wasm`, and the whiteboard - opened from the home page or by a deep link the server
+prerenders - downloads it once, takes the zero-copy render path and draws a stroke with the mouse.
 
 ### Blazor Server
 
@@ -1791,6 +2102,10 @@ Prerendering is handled: the canvas renders its markup on the server, discovers 
 stays inert, and attaches when interactivity arrives. `AttachFailed` is null in that case, because nothing failed.
 
 Put the component in the client project so its assembly is available to WebAssembly.
+
+A page with its own render mode cannot use Bink from a [lazily loaded](#lazy-loading-on-webassembly) assembly as it
+is: the router that loads it runs statically on the server, so the page fails once it is interactive. Give `Routes`
+the render mode instead, or have each such page load the assembly itself, as that section shows.
 
 ### Blazor Hybrid
 
@@ -2449,16 +2764,35 @@ that is already on the dispatcher, such as the one the demo uses, needs nothing 
 
 - Two people editing the same element at the same moment: one edit wins, the other is dropped. Every replica
   agrees on which, but the losing edit is gone.
-- Element and layer order is index-based and is not reconciled. Concurrent reorders (bring to front, send to back,
-  moving between layers, reordering layers), or an undone delete re-inserting an element at its old index while
-  someone else reorders, can leave participants with the same elements stacked in a different order. Nothing is
-  lost, and `SendSnapshotAsync` brings everyone back to one order.
+- Two people moving the same element (or layer) at the same moment: one move wins, the same one everywhere, and the
+  other is dropped, as with edits. Moves of different elements all land.
 - There is no server-side authority in the box. If you need one, the same operations are what it would arbitrate.
+
+### Stacking order
+
+Concurrent reorders reconcile. An element's place in its layer, and a layer's place in the stack, is an order key
+(`BinkOrderKey`): a short string that sorts in stacking order, with room for another between any two. The document
+keeps the keys, and an addition or a move travels with the key it was placed at, so two people bringing different
+strokes to the front at once, one moving a stroke onto another layer while someone else reorders that layer, or an
+undo putting a deleted stroke back while others rearrange, end in the same order on every screen whatever order the
+changes arrive in. When two moves of the same element cross, a Lamport clock carried with each decides, then the key,
+then the layer, so every replica keeps the same one.
+
+The index-based API is unchanged: `AddElement` with an index, `Arrange`, `ReorderLayer` and the operations still take
+indices, and the document makes the keys for them. Keys are not written to files by default, since a file's order is
+the order it lists things in and keys are made from it on reading; `BinkSerializerOptions.IncludeOrderKeys` writes
+them, which is what a session's snapshots do so that a participant who joins carries on with everyone else's keys. A
+participant running a version from before keys sends moves without them, and those are placed by their index, as
+everyone's were before.
 
 ## Extending Bink
 
 Six extension points cover the things applications actually need to change. Each is a small interface or an
-abstract record, and none of them requires touching the engine.
+abstract record, and none of them requires touching the engine. An app that [lazy loads](#lazy-loading-on-webassembly)
+Bink on WebAssembly keeps the implementations its browser code uses in a library lazy loaded together with it, never
+in the client's own assembly. Ones only the server uses, such as a document store the server saves to or a text
+engine for server-side PNG export, can stay in a Blazor Web App's server project, which loads Bink with the rest of
+the app.
 
 ### A custom brush
 

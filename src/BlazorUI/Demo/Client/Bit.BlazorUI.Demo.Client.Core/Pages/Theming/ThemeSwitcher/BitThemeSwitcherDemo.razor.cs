@@ -15,10 +15,26 @@ public partial class BitThemeSwitcherDemo
         },
         new()
         {
+            Name = "DarkSchemeIcon",
+            Type = "BitIconInfo?",
+            DefaultValue = "null",
+            Description = "The icon of the button that switches to the dark scheme - the one shown while the light scheme is active - using custom CSS classes for external icon libraries. It takes precedence over DarkSchemeIconName and DarkSchemeIconUrl.",
+            LinkType = LinkType.Link,
+            Href = "#bit-icon-info",
+        },
+        new()
+        {
             Name = "DarkSchemeIconName",
-            Type = "string",
-            DefaultValue = "ClearNight",
-            Description = "The icon of the button that switches to the dark scheme - the one shown while the light scheme is active. A Fluent UI (Fabric MDL2) icon name, rendered through the Bit.BlazorUI.Icons stylesheet.",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The icon of the button that switches to the dark scheme - the one shown while the light scheme is active. A Fluent UI (Fabric MDL2) icon name, rendered through the Bit.BlazorUI.Icons stylesheet. It takes precedence over DarkSchemeIconUrl. With neither of them nor DarkSchemeIcon set, the button shows the ClearNight icon.",
+        },
+        new()
+        {
+            Name = "DarkSchemeIconUrl",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The url of a custom image to show as the icon of the button that switches to the dark scheme - the one shown while the light scheme is active. It is decorative (an empty alt text), since the button is named by DarkSchemeTitle. In forced-colors (high contrast) mode the button keeps its own background behind the image, so give it colors that read on the primary color.",
         },
         new()
         {
@@ -59,10 +75,26 @@ public partial class BitThemeSwitcherDemo
         },
         new()
         {
+            Name = "LightSchemeIcon",
+            Type = "BitIconInfo?",
+            DefaultValue = "null",
+            Description = "The icon of the button that switches to the light scheme - the one shown while the dark scheme is active - using custom CSS classes for external icon libraries. It takes precedence over LightSchemeIconName and LightSchemeIconUrl.",
+            LinkType = LinkType.Link,
+            Href = "#bit-icon-info",
+        },
+        new()
+        {
             Name = "LightSchemeIconName",
-            Type = "string",
-            DefaultValue = "Sunny",
-            Description = "The icon of the button that switches to the light scheme - the one shown while the dark scheme is active. A Fluent UI (Fabric MDL2) icon name, rendered through the Bit.BlazorUI.Icons stylesheet.",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The icon of the button that switches to the light scheme - the one shown while the dark scheme is active. A Fluent UI (Fabric MDL2) icon name, rendered through the Bit.BlazorUI.Icons stylesheet. It takes precedence over LightSchemeIconUrl. With neither of them nor LightSchemeIcon set, the button shows the Sunny icon.",
+        },
+        new()
+        {
+            Name = "LightSchemeIconUrl",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The url of a custom image to show as the icon of the button that switches to the light scheme - the one shown while the dark scheme is active. It is decorative (an empty alt text), since the button is named by LightSchemeTitle. In forced-colors (high contrast) mode the button keeps its own background behind the image, so give it colors that read on the primary color.",
         },
         new()
         {
@@ -203,8 +235,44 @@ public partial class BitThemeSwitcherDemo
                     Name = "Icon",
                     Type = "string?",
                     DefaultValue = "null",
-                    Description = "Custom CSS classes/styles for the icon of each color scheme button of the BitThemeSwitcher.",
+                    Description = "Custom CSS classes/styles for the icon of each color scheme button of the BitThemeSwitcher (the glyph, or the image rendered for an icon url).",
                 },
+            ]
+        },
+        new()
+        {
+            Id = "bit-icon-info",
+            Title = "BitIconInfo",
+            Parameters =
+            [
+               new()
+               {
+                   Name = "Name",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The name of the icon. For an external set this can be the complete CSS class list when BaseClass and Prefix are empty."
+               },
+               new()
+               {
+                   Name = "BaseClass",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The base CSS class of the icon set - BitIconInfo.Bit(...) sets \"bit-icon\" for the built-in set, BitIconInfo.Bi(...) \"bi\" for Bootstrap Icons, BitIconInfo.Ms(...) \"material-symbols-outlined\" for Material Symbols. Leave it empty for a set that needs none."
+               },
+               new()
+               {
+                   Name = "Prefix",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The CSS class prefix written before the icon name - BitIconInfo.Bit(...) sets \"bit-icon--\" for the built-in set, BitIconInfo.Bi(...) \"bi-\" for Bootstrap Icons. Leave it empty for a set that uses none."
+               },
+               new()
+               {
+                   Name = "Content",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The text rendered inside the icon element - the ligature of a ligature-based icon set such as Material Icons or Material Symbols. Class-based sets leave it null. The theme switcher writes it as the text of its icon."
+               },
             ]
         },
     ];
@@ -245,7 +313,11 @@ public partial class BitThemeSwitcherDemo
                   DarkSchemeTitle=""Go dark""
                   LightSchemeTitle=""Go light""
                   DarkSchemeIconName=""@BitIconName.Brightness""
-                  LightSchemeIconName=""@BitIconName.Sunny"" />";
+                  LightSchemeIconName=""@BitIconName.Sunny"" />
+
+<BitThemeSwitcher NoDesignSystem
+                  DarkSchemeIconUrl=""/_content/Bit.BlazorUI.Demo.Client.Core/images/theme/moon.svg""
+                  LightSchemeIconUrl=""/_content/Bit.BlazorUI.Demo.Client.Core/images/theme/sun.svg"" />";
 
     private readonly string example5RazorCode = @"
 <BitThemeSwitcher OnChange=""t => changedTheme = t"" />
@@ -257,6 +329,21 @@ public partial class BitThemeSwitcherDemo
 }";
 
     private readonly string example6RazorCode = @"
+<BitThemeSwitcher />";
+
+    private readonly string example7RazorCode = @"
+<link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
+<link rel=""stylesheet"" href=""https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"" />
+
+<BitThemeSwitcher NoDesignSystem
+                  DarkSchemeIcon=""@BitIconInfo.Fa(""solid moon"")""
+                  LightSchemeIcon=""@BitIconInfo.Fa(""solid sun"")"" />
+
+<BitThemeSwitcher NoDesignSystem
+                  DarkSchemeIcon=""@BitIconInfo.Bi(""moon-stars-fill"")""
+                  LightSchemeIcon=""@BitIconInfo.Bi(""sun-fill"")"" />";
+
+    private readonly string example8RazorCode = @"
 <style>
     .custom-scheme-btn {
         border-radius: 0.25rem;
@@ -269,6 +356,6 @@ public partial class BitThemeSwitcherDemo
 
 <BitThemeSwitcher Styles=""@(new() { Root = ""gap:1.5rem"", ColorSchemeButton = ""border-radius:0.25rem"" })"" />";
 
-    private readonly string example7RazorCode = @"
+    private readonly string example9RazorCode = @"
 <BitThemeSwitcher Dir=""BitDir.Rtl"" />";
 }

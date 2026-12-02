@@ -123,14 +123,14 @@ aliasing, transparent edges keep their colour, and content stays aligned to with
 An arbitrary rotation costs far more than any other geometric operation, and almost all of that is the sampler,
 which runs once per output pixel. Measured on a 12 megapixel image rotated by 37 degrees:
 
-| `WarpSampling` | Throughput | Use when |
+| `BmageWarpSampling` | Throughput | Use when |
 | --- | ---: | --- |
 | `NearestNeighbor` | 105 MP/s | Pixel art, or a preview that will be re-rendered |
 | `Bilinear` | 95 MP/s | Interactive rotation of a large image |
 | `Bicubic` (default) | 70 MP/s | Final output |
 
 A rotation by a multiple of 90 degrees never samples at all and runs at roughly 350 MP/s, so prefer
-`OrientationOperation` whenever the angle allows it. The editor stays responsive at any setting because previews
+`BmageOrientationOperation` whenever the angle allows it. The editor stays responsive at any setting because previews
 render against a downscaled proxy; the full-resolution pass happens once, on export.
 
 ### Editing tools
@@ -164,6 +164,33 @@ transparency, only over the rows and columns its base reaches, which for a logo 
 `Vector128`, and the gradient map and colorize mix whole `Vector4`s rather than building `Vector3`s and scaling them by
 single floats, which took them on the WebAssembly interpreter from 128, 459 and 351 ms in an earlier run to 44, 152 and
 105 ms (below), all now cheaper there than vibrance.
+
+### Document tools, effects and palettes
+
+`DocumentAndEffectBenchmarks`, one thread, on an i9-14900K on Windows 11, .NET 11. BenchmarkDotNet 0.15.8 does not yet
+recognise the .NET 11 runtime, so these were taken with a stopwatch over the same benchmark methods instead: the best of
+five runs after a warm-up, which is noisier than BenchmarkDotNet's statistics. Vibrance, measured in the same run, is
+the reference to compare with the tables above. The document rows run on a generated page of text lit from one side.
+
+| Operation | 1920×1080 | 3840×2160 |
+| --- | ---: | ---: |
+| Sharpness | 2.1 ms | 6.6 ms |
+| Adaptive threshold, mean, radius 16 | 11.4 ms | 45.9 ms |
+| Adaptive threshold, Sauvola, radius 16 | 13.5 ms | 53.7 ms |
+| Document skew estimate | 28.0 ms | 32.8 ms |
+| Vibrance (reference) | 34.3 ms | 63.6 ms |
+| 3D LUT, 33 entries an axis | 43.4 ms | 175 ms |
+| GIF, 256 colours, dithered | 55.7 ms | 208 ms |
+| Indexed PNG, 256 colours, dithered | 68.6 ms | 241 ms |
+| 1-bit PNG of the thresholded page (threshold and encode) | 74.4 ms | 293 ms |
+| Zoom blur 0.2 | 333 ms | 1.56 s |
+| Spin blur 0.3 | 518 ms | 2.03 s |
+
+The skew estimate and sharpness measure a reduced copy, so they barely grow with the image. The adaptive threshold's
+sliding sums make its cost independent of the radius. The radial blurs were first written as a sample for every pixel
+of every streak, up to 128 of them, which took 3.2 and 6.3 seconds at 1920×1080 and 16 and 30 seconds at 3840×2160;
+the passes of four samples described in `BmageRadialBlurFilter` brought that down by a factor of 10 to 15. They remain the
+costliest filters here, with streaks hundreds of pixels long, and are best previewed at the editor's proxy size.
 
 ### WebAssembly: editing tools
 
@@ -258,6 +285,26 @@ Allocation for the whole pipeline is about 238 KB against a 48 MB image, which i
 | PNG encode, level 1 | 19.2 ms | 198 ms | 98 MB |
 | PNG encode, level 6 | 68.0 ms | 720 ms | 46 MB |
 
+WebP was measured beside JPEG and PNG in one run on a 3840×2160 photo, separately from the table above, so the ratios
+are what carry over:
+
+| Operation | Time against | File size against |
+| --- | ---: | ---: |
+| WebP decode | 1.3× JPEG decode | - |
+| WebP decode, lossless | 0.6× PNG decode | - |
+| WebP encode, quality 85 | 12× JPEG encode, quality 85 | 0.35× the JPEG |
+| WebP encode, lossless | 2.9× PNG encode, level 6 | 0.77× the PNG |
+
+A 4000×3000 AVIF decodes in about half a second on one core with only the deblocking filter, and about a second with
+CDEF and loop restoration, the filters libaom's slower presets turn on.
+
+Lossy WebP encoding is the one slow codec path: the encoder picks every macroblock's prediction by trying the modes
+and weighing the bits each costs against the error it leaves, which is where its smaller files come from. On a server
+that is about a second for a 12 megapixel photo on one core. A transparent image adds a lossless encode of its alpha,
+after the spatial filter libwebp's default effort would estimate, rather than one encode per filter; only an alpha of
+more than 192 values is also tried unfiltered. In Blazor WebAssembly the capabilities do not offer WebP where the
+canvas cannot write it, so a fallback export never lands on this path by accident.
+
 PNG compression level matters more than anything else here: level 6 is 3.6× slower than level 1 for a modest size gain.
 Level 1 is usually the right default for an interactive preview, and the library's default of 6 is right for a final
 export.
@@ -343,7 +390,7 @@ storing pixel snapshots would need roughly 4.8 GB.
 **Cap dimensions before anything else.** Every later operation costs proportionally less.
 
 ```csharp
-ImagePipeline.Create().AutoOrient().MaxSize(1920, 1920).Sharpen(0.3f)
+BmageImagePipeline.Create().AutoOrient().MaxSize(1920, 1920).Sharpen(0.3f)
 ```
 
 **Group adjustments together.** Consecutive per-pixel operations fuse into one pass; separating them with a geometric

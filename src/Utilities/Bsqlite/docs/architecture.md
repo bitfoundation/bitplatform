@@ -22,6 +22,24 @@ OPFS synchronous access handles - the fastest storage the web has - exist only i
 
 One worker owns one database. A second `BsqliteDatabase` or a second session starts a second worker - and so does every other tab, each over the same file; the VFSes coordinate through Web Locks. SQLite's locks last a transaction at most, so work that has to keep other tabs out for longer, like applying EF migrations, takes a named Web Lock through the transport (`IBsqliteLockSource`).
 
+## Blazor Hybrid: the same stack, in-process
+
+```
+.NET (native)
+──────────────────────
+EF Core (stock SQLite provider)
+  │
+BsqliteConnection / Command / Batch
+  │  BsqliteCommandRequest[]
+BsqliteNativeTransport  ── thread pool ──▶  native SQLite (the app's SQLitePCLRaw bundle)
+                                              │ EF function set, update and commit hooks
+                                              file-system backend: a .db file in the app's folder
+```
+
+Where .NET runs natively there is no worker to talk to and no reason for one: the native engine opens the file itself. The session factory gives a backend that runs in the native process a `BsqliteNativeTransport` instead of the worker transport - by where the backend runs and where .NET runs, the rule selection serves it by, so in the browser every backend gets the worker - and everything above the transport - the ADO.NET surface, `UseBitBsqlite`, live queries, selection, the admin surface - is the code the browser runs. The transport does the worker's jobs in-process: it installs the `ef_*` functions, the aggregates, the `EF_DECIMAL` collation and `REGEXP`; reports committed writes from the same update and commit hooks; snapshots through `sqlite3_serialize`; and takes named locks shared with every other session on the file. Opening, batches and snapshots run on the thread pool - batches one at a time - so the UI thread stays free as it does in the browser, and writes committed in one session are raised in the others the way another tab's writes are.
+
+`Bit.Bsqlite.Testing`'s in-process transport is this transport with a record of the statements it ran, which is why the desktop test suites exercise exactly what a Hybrid app runs.
+
 ## The binary wire format
 
 Everything the transport sends or receives is one `byte[]`:
@@ -37,11 +55,11 @@ JavaScript callers get the same information in a structured-clone-friendly tagge
 
 ## The statement cache
 
-The worker keeps up to 64 prepared statements keyed by SQL text, lent out and reset after each use. EF Core sends the same text over and over with different parameters; preparing is a parse and a plan, resetting is nearly free. Only single-statement texts are cached. A DDL statement clears the cache, since column metadata is read before stepping and must reflect the new schema.
+The worker keeps up to 64 prepared statements keyed by SQL text, lent out and reset after each use. EF Core sends the same text over and over with different parameters; preparing is a parse and a plan, resetting is nearly free. Only single-statement texts are cached. A text of several statements is prepared one statement at a time, each once the one before it has run, as `sqlite3_exec` does - so `CREATE TABLE t ...; INSERT INTO t ...` finds the table it just created. Column names are read after a statement first steps, by which point SQLite has prepared it again if another tab changed the schema; a DDL statement run here also clears the cache.
 
 ## Change tracking
 
-`sqlite3_update_hook` names every table a row changed in, through triggers and cascades; the statement text covers DDL and truncating deletes, which the hook does not see. `sqlite3_commit_hook` says when those rows became visible. The worker accumulates tables until the connection is back in autocommit and then notifies - this tab's .NET transport and, over a `BroadcastChannel`, every other tab - only if a commit happened. See [Live queries](live-queries.md#how-changes-are-detected). Affected-row counts honour `sqlite3_stmt_readonly`, so an `INSERT` followed by a `SELECT` reports the insert once - the rule Microsoft.Data.Sqlite applies.
+`sqlite3_update_hook` names every table a row changed in, through triggers and cascades; the statement text covers DDL and truncating deletes, which the hook does not see. `sqlite3_commit_hook` says when those rows became visible - counted once the statement that committed has succeeded, since the hook runs before a commit that can still fail with `SQLITE_BUSY` and be rolled back. The worker accumulates tables until the connection is back in autocommit and then notifies - this tab's .NET transport and, over a `BroadcastChannel`, every other tab - only if a commit happened. See [Live queries](live-queries.md#how-changes-are-detected). Affected-row counts honour `sqlite3_stmt_readonly`, so an `INSERT` followed by a `SELECT` reports the insert once - the rule Microsoft.Data.Sqlite applies.
 
 ## Open-time configuration
 

@@ -3,16 +3,20 @@
     <Sdk Name="Microsoft.NET.Sdk.Razor" />
     
     <PropertyGroup>
-        <TargetFrameworks>net10.0;net9.0;net8.0</TargetFrameworks>
+        <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
         <!-- Matches the referenced Bit.BlazorUI projects: Debug builds/runs the tests on the latest TFM
-             only, CI passes -p:BuildAllTfms=true to cover net9.0 and net8.0 as well. -->
-        <TargetFrameworks Condition=" '$(Configuration)' == 'Debug' And '$(BuildAllTfms)' != 'true' ">net10.0</TargetFrameworks>
+             only, CI passes -p:BuildAllTfms=true to cover net10.0 as well. -->
+        <TargetFrameworks Condition=" '$(Configuration)' == 'Debug' And '$(BuildAllTfms)' != 'true' ">net11.0</TargetFrameworks>
         <IsPackable>false</IsPackable>
         <LangVersion>14.0</LangVersion>
         <Nullable>enable</Nullable>
         <RollForward>Major</RollForward>
         <EnableMSTestRunner>true</EnableMSTestRunner>
         <DefineConstants>$(DefineConstants);DEMO_SHARED_ENUM_DOCS_TESTS</DefineConstants>
+        <!-- Signed with the repository's key so Bit.BlazorUI.Extras can open its internals to these tests (a signed
+             assembly can name only a signed one in InternalsVisibleTo). -->
+        <SignAssembly>true</SignAssembly>
+        <AssemblyOriginatorKeyFile>$([System.IO.Path]::GetFullPath($([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'AssemblyOriginatorKeyFile.snk'))\AssemblyOriginatorKeyFile.snk))</AssemblyOriginatorKeyFile>
     </PropertyGroup>
 
     <ItemGroup>
@@ -33,19 +37,15 @@
            share (recognizing the target, hardening the rel, placing the announcement) without
            InternalsVisibleTo. -->
       <Compile Include="..\..\Bit.BlazorUI\Utils\BitNewTabUtils.cs" Link="Utils\BitNewTabUtils.cs" />
+      <!-- Compile-linked so BitTypeaheadTests can pin the typeahead the lists, menus and trees of the
+           library share (what makes a term, where the search starts, what a term matches in which
+           culture) on a clock of their own, without InternalsVisibleTo. -->
+      <Compile Include="..\..\Bit.BlazorUI\Utils\BitTypeahead.cs" Link="Utils\BitTypeahead.cs" />
       <!-- What BitNewTabUtils turns a set of BitLinkRels flags into a rel with. -->
       <Compile Include="..\..\Bit.BlazorUI\Utils\Enums\BitLinkRelUtils.cs" Link="Utils\Enums\BitLinkRelUtils.cs" />
       <!-- Compile-linked so BitPublicCssVariablesTests can pin how a style string is cut into declarations
            (quotes, brackets, escapes) without InternalsVisibleTo. -->
       <Compile Include="..\..\Bit.BlazorUI\Utils\BitPublicCssVariables.cs" Link="Utils\BitPublicCssVariables.cs" />
-      <!-- Compile-linked so BitPdfOpCodeTests can pin the internal enum's contiguous
-           blocks without InternalsVisibleTo (same source the Extras assembly builds). -->
-      <Compile Include="..\..\Bit.BlazorUI.Extras\Components\PdfViewer\Core\Content\BitPdfOpCode.cs" Link="Components\Extras\PdfViewer\BitPdfOpCode.cs" />
-      <!-- Compile-linked to test the internal byte-source contract without adding a public API. -->
-      <Compile Include="..\..\Bit.BlazorUI.Extras\Components\PdfViewer\Core\BitPdfByteSourceWindow.cs" Link="Components\Extras\PdfViewer\BitPdfByteSourceWindow.cs" />
-      <Compile Include="..\..\Bit.BlazorUI.Extras\Components\PdfViewer\Core\IBitPdfByteSource.cs" Link="Components\Extras\PdfViewer\IBitPdfByteSource.cs" />
-      <Compile Include="..\..\Bit.BlazorUI.Extras\Components\PdfViewer\Core\BitPdfMemoryByteSource.cs" Link="Components\Extras\PdfViewer\BitPdfMemoryByteSource.cs" />
-      <Compile Include="..\..\Bit.BlazorUI.Extras\Components\PdfViewer\Core\BitPdfByteSourceReader.cs" Link="Components\Extras\PdfViewer\BitPdfByteSourceReader.cs" />
       <!-- Compile-linked so DemoSharedEnumsTests can call every shared enum table of the demo pages and
            compare what it builds against the enum, rather than reading the tables out of the source.
            These files carry their own usings, since this project has no implicit ones. The generated
@@ -55,11 +55,24 @@
       <Compile Include="..\..\Demo\Client\Bit.BlazorUI.Demo.Client.Core\Models\ComponentEnumItem.cs" Link="Demo\Models\ComponentEnumItem.cs" />
       <!-- And the flattening that generated half is written with, less the MSBuild task around it. -->
       <Compile Include="..\..\Demo\Client\Bit.BlazorUI.Demo.Client.Core\MSBuild\DemoSharedEnumDocs.cs" Link="Demo\MSBuild\DemoSharedEnumDocs.cs" />
+      <!-- Compile-linked so ComponentCatalogItemTests can rank terms the way the site's search boxes do. -->
+      <Compile Include="..\..\Demo\Client\Bit.BlazorUI.Demo.Client.Core\Models\ComponentCatalogItem.cs" Link="Demo\Models\ComponentCatalogItem.cs" />
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="bunit" Version="2.12.5" />
-        <PackageReference Include="MSTest" Version="4.5.1" />
+        <PackageReference Include="bunit" Version="2.15.2" />
+        <PackageReference Include="MSTest" Version="4.5.3" />
+        <!-- FakeTimeProvider, the clock the command palette's history and frecency tests run on. -->
+        <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+    </ItemGroup>
+
+    <!-- The AI packages' transports end to end: the SSE and WebSocket endpoints and the hub of Bit.BlazorUI.AI.Server hosted
+         in memory, read by the SSE, WebSocket and SignalR transports. -->
+    <ItemGroup>
+        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
     </ItemGroup>
 
     <!-- IsRuntimeInvalid probes framework-internal members of these assemblies reflectively and
@@ -68,14 +81,19 @@
          loudly on a .NET upgrade that reshapes them. -->
     <ItemGroup>
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
-        <PackageReference Condition="'$(TargetFramework)' == 'net8.0'" Include="Microsoft.AspNetCore.Components.WebView" Version="8.0.32" />
-        <PackageReference Condition="'$(TargetFramework)' == 'net9.0'" Include="Microsoft.AspNetCore.Components.WebView" Version="9.0.21" />
-        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.13" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.15" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.Components.WebView" Version="11.0.0" />
     </ItemGroup>
 
     <ItemGroup>
         <!-- The Link and Script asset components ship in their own package; referenced here so the
              duplicate-instance tests render the real components against the real BitAssetVersion. -->
+        <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI\Bit.BlazorUI.AI.csproj" />
+        <!-- The AI packages beside the UI one: the server ends, the SignalR transport and the Microsoft.Extensions.AI
+             adapter, which the wire and transport tests drive end to end. -->
+        <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI.Server\Bit.BlazorUI.AI.Server.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI.SignalR\Bit.BlazorUI.AI.SignalR.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI.ChatClient\Bit.BlazorUI.AI.ChatClient.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Assets\Bit.BlazorUI.Assets.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Extras\Bit.BlazorUI.Extras.csproj" />
@@ -84,6 +102,10 @@
              for the pieces its manifest names (nothing here references its assembly). -->
         <ProjectReference Include="..\..\Bit.BlazorUI.Build\Bit.BlazorUI.Build.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Icons\Bit.BlazorUI.Icons.csproj" ReferenceOutputAssembly="false" />
+        <!-- The breaking-change analyzer, referenced as a library: its tests run it over compilations of their own, and
+             check its BreakingChanges.json against the compiled packages above. -->
+        <ProjectReference Include="..\..\Bit.BlazorUI.Analyzers\Bit.BlazorUI.Analyzers.csproj" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
     </ItemGroup>
 
     <!-- The tests that pin a contract a render cannot see read the source checkout itself - stylesheets, demo

@@ -1,7 +1,7 @@
-﻿using Bit.BlazeDb.Serialization;
-using Bit.BlazeDb.Storage;
+﻿using System.Diagnostics;
+using System.Security.Cryptography;
 
-namespace Bit.BlazeDb.Wal;
+namespace Bit.BlazeDb;
 
 /// <summary>
 /// Owns the durability pipeline: encodes committed operations into WAL records buffered in
@@ -9,13 +9,19 @@ namespace Bit.BlazeDb.Wal;
 /// WAL) when the log grows, and recovers state on open.
 ///
 /// File layout (all referenced from an atomic manifest):
-///   manifest.blz     magic BLZM, version, generation, snapshot file, wal file, snapshot LSN, CRC
-///   snapshot-N.blz   magic BLZS, version, LSN, per-table [key][row] dumps, CRC
-///                    (version 1 snapshots hold rows only and are still readable)
-///   wal-N.blz        sequence of records: magic BLZR, [len:4][lsn:8][crc:4][payload]
-/// Recovery = load snapshot, then replay WAL records with LSN &gt; snapshot LSN, stopping at the
-/// first torn/corrupt record. The checksum covers the length and the LSN as well as the payload,
-/// so a corrupted header cannot make replay skip a commit or misread where a record ends.
+///   manifest.blz          magic BLZM, version, generation, snapshot file, wal file, snapshot LSN, CRC
+///   snapshot-{id}-N.blz   magic BLZS, version, LSN, per-table [key][row] dumps, CRC
+///                         (version 1 snapshots hold rows only and are still readable)
+///   wal-{id}-N.blz        sequence of records: magic BLZR, [len:4][lsn:8][crc:4][payload]
+/// {id} is random and chosen once per database, so no two databases ever share a file name - not even one
+/// deleted and created again on the same backend. Databases written before it existed name their files
+/// snapshot-N.blz and wal-N.blz, and take an id at their next checkpoint.
+/// Recovery = load snapshot, then replay WAL records in LSN order from snapshot LSN + 1; a record whose
+/// LSN was already replayed is skipped. A torn tail - a record cut short or failing its checksum with
+/// nothing intact after it - ends the log, as a crash mid-append leaves it. A record that is damaged or
+/// out of sequence with intact records after it is not a crash but corruption, and is reported as such
+/// rather than cut away along with the commits behind it. The checksum covers the length and the LSN as
+/// well as the payload, so a corrupted header cannot make replay skip a commit or misread where a record ends.
 /// </summary>
 internal sealed class BlazeDbWalManager : IAsyncDisposable
 {
@@ -62,6 +68,9 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
     private ulong _generation;
     private string _walFile = "";
     private string _snapshotFile = "";
+
+    // The id in this database's file names; null for one whose files predate ids, until its next checkpoint.
+    private string? _databaseId;
     private long _snapshotLsn;
     private long _lastLsn;
     private long _walSize;
@@ -173,9 +182,27 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
         try
         {
             await EnsureQuotaHeadroomAsync(ct).ConfigureAwait(false);
+            bool flushed;
+            try
+            {
+                flushed = await FlushPendingAsync(ct).ConfigureAwait(false);
+            }
+            catch (BlazeDbStorageQuotaExceededException refusal)
+            {
+                // The storage itself ran out of room - the estimate EnsureQuotaHeadroomAsync relies on covers
+                // the whole origin and can be stale or missing. Handled as a refusal the estimate predicted:
+                // compact, which on success has made every buffered commit durable in the new snapshot, and
+                // otherwise report the pressure and rethrow.
+                if (!await TryCompactAsync(ct).ConfigureAwait(false))
+                {
+                    ReportQuotaPressure(refusal.Quota);
+                    throw;
+                }
+                flushed = true;
+            }
             // Cleared only when something actually reached storage, as in the loop: a flush with
             // nothing buffered proves nothing and must not hide a checkpoint that keeps failing.
-            if (await FlushPendingAsync(ct).ConfigureAwait(false))
+            if (flushed)
             {
                 _fault = null;
             }
@@ -231,41 +258,62 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
 
         // A checkpoint replaces the WAL with a compact snapshot and deletes the superseded files,
         // which is usually enough to get back under the limit.
+        if (await TryCompactAsync(ct).ConfigureAwait(false))
+        {
+            lock (_db.SyncRoot)
+            {
+                pendingBytes = _pending.Length;
+            }
+            neededBytes = SpaceNeededFor(quotaAware, pendingBytes);
+            if (pendingBytes == 0 ||
+                await HasRoomForAsync(quotaAware, neededBytes, pendingBytes, ct).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
+
+        var quota = _lastQuota ?? default;
+        _lastQuota = null; // Force a fresh estimate next time; space may have been freed since.
+        ReportQuotaPressure(quota);
+        throw new BlazeDbStorageQuotaExceededException(quota, neededBytes);
+    }
+
+    /// <summary>
+    /// Checkpoints to free space after a write was, or would have been, refused for lack of it; true when the
+    /// checkpoint completed. A checkpoint that itself runs out of room is not an error of its own here - the
+    /// caller goes on to report the refusal - but an engine-level error (a checkpoint that succeeded but whose
+    /// announcement failed) is not a quota problem and propagates as itself.
+    /// </summary>
+    private async ValueTask<bool> TryCompactAsync(CancellationToken ct)
+    {
         try
         {
             if (await CheckpointCoreAsync(ct).ConfigureAwait(false))
             {
                 _lastQuota = null;
-                lock (_db.SyncRoot)
-                {
-                    pendingBytes = _pending.Length;
-                }
-                neededBytes = SpaceNeededFor(quotaAware, pendingBytes);
-                if (pendingBytes == 0 ||
-                    await HasRoomForAsync(quotaAware, neededBytes, pendingBytes, ct).ConfigureAwait(false))
-                {
-                    return;
-                }
+                return true;
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not BlazeDbException)
+        catch (Exception ex) when (ex is not OperationCanceledException &&
+                                   (ex is not BlazeDbException || ex is BlazeDbStorageQuotaExceededException))
         {
-            // Compaction itself ran out of room; fall through to the deliberate failure below. (An
-            // engine-level error - a checkpoint that succeeded but whose announcement failed - is
-            // not a quota problem and propagates as itself.)
         }
+        return false;
+    }
 
-        var quota = _lastQuota ?? default;
-        _lastQuota = null; // Force a fresh estimate next time; space may have been freed since.
+    /// <summary>
+    /// Tells the application that a flush was refused for lack of space. Once per episode: the flusher retries
+    /// every tick, and an application that is asked to prompt the user does not want to be asked again 100 ms
+    /// later. A successful flush or checkpoint ends the episode, so a later refusal is reported afresh.
+    /// </summary>
+    private void ReportQuotaPressure(BlazeDbStorageQuota quota)
+    {
+        BlazeDbDiagnostics.QuotaRefusals.Add(1);
         if (!_quotaPressureReported)
         {
-            // Once per episode: the flusher retries every tick, and an application that is asked to
-            // prompt the user does not want to be asked again 100 ms later. A successful flush ends
-            // the episode, so a later refusal is reported afresh.
             _quotaPressureReported = true;
             _options.OnQuotaPressure?.Invoke(quota);
         }
-        throw new BlazeDbStorageQuotaExceededException(quota, neededBytes);
     }
 
     /// <summary>
@@ -335,7 +383,7 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
                 }
                 // Only the wait is cancellable. Once a flush has started it runs to completion:
                 // interrupting an append mid-write and re-issuing it later could leave a torn
-                // record in front of the retry, and replay stops at the first torn record.
+                // record in front of the retry, which the next open would report as corruption.
                 await FlushAsync(CancellationToken.None).ConfigureAwait(false);
                 if (Volatile.Read(ref _walSize) > _options.CheckpointWalSize)
                 {
@@ -381,14 +429,19 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
             {
                 return false;
             }
+            var started = Stopwatch.GetTimestamp();
             try
             {
                 await _storage.AppendAsync(_walFile, chunk, ct).ConfigureAwait(false);
                 _walSize += chunk.Length;
                 _quotaPressureReported = false;
+                BlazeDbDiagnostics.WalFlushes.Add(1);
+                BlazeDbDiagnostics.WalFlushedBytes.Add(chunk.Length);
+                BlazeDbDiagnostics.WalFlushDuration.Record(BlazeDbDiagnostics.ElapsedMilliseconds(started));
             }
-            catch
+            catch (Exception ex)
             {
+                BlazeDbDiagnostics.RecordFailure(BlazeDbDiagnostics.FlushOperation, ex);
                 // The append may have got part of the chunk onto storage before it failed, so the
                 // log has to be trimmed back to whole records before these bytes are written again.
                 _walNeedsRepair = true;
@@ -424,7 +477,7 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
         var raw = await _storage.ReadAsync(_walFile, ct).ConfigureAwait(false);
         if (raw is not null)
         {
-            var validLength = ScanRecords(raw, replay: false);
+            var validLength = ScanLog(raw, _walFile, _snapshotLsn).ValidLength;
             if (validLength != raw.Length)
             {
                 await _storage.WriteAtomicAsync(_walFile, raw.AsMemory(0, validLength), ct).ConfigureAwait(false);
@@ -473,12 +526,14 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
     private async ValueTask<bool> CheckpointCoreAsync(CancellationToken ct)
     {
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        var started = Stopwatch.GetTimestamp();
         try
         {
             ReadOnlyMemory<byte> snapshotBytes;
             byte[] supersededPending;
             long snapshotLsn;
             ulong newGeneration;
+            IBlazeDbTableInternal[] tables;
             lock (_db.SyncRoot)
             {
                 if (_db.HasActiveTransaction)
@@ -487,39 +542,62 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
                 }
                 if (_db.StorageUndoFailure is { } cause)
                 {
-                    // A snapshot of memory now could make a write durable that the log never recorded.
+                    // Kept although the snapshot no longer comes from memory: the database is in a state it
+                    // should be reopened from, and a checkpoint is no time to find out what else is off.
                     throw new BlazeDbException(
                         "Cannot checkpoint: an earlier rollback could not undo a write, so memory may hold one the log " +
                         "never recorded. Reopen the database from storage.", cause);
                 }
                 snapshotLsn = _lastLsn;
                 newGeneration = _generation + 1;
-                snapshotBytes = BuildSnapshot(_db.TableList, snapshotLsn, _lastSnapshotSize + _lastSnapshotSize / 8);
-                _lastSnapshotSize = snapshotBytes.Length;
+                tables = _db.TableList.ToArray();
                 // Everything buffered so far has LSN <= snapshotLsn and is superseded by the
                 // snapshot - but only once that snapshot is actually durable, so keep a copy.
                 supersededPending = _pending.ToArray();
                 _pending.Reset();
             }
 
-            var newSnapshotFile = $"snapshot-{newGeneration}.blz";
-            var newWalFile = $"wal-{newGeneration}.blz";
+            // A database whose files predate ids takes one now, so from this generation on its files are
+            // its own by name.
+            var databaseId = _databaseId ?? NewDatabaseId();
+            var newSnapshotFile = FileName("snapshot", databaseId, newGeneration);
+            var newWalFile = FileName("wal", databaseId, newGeneration);
 
             try
             {
+                // Outside the write lock: the snapshot is rolled forward from what storage and the buffered log
+                // records hold, never read from the rows in memory (see BuildCommittedSnapshotAsync), so writers
+                // carry on while it is built.
+                try
+                {
+                    snapshotBytes = await BuildCommittedSnapshotAsync(tables, supersededPending, snapshotLsn, "checkpoint", ct).ConfigureAwait(false);
+                }
+                catch (BlazeDbCorruptDatabaseException ex)
+                {
+                    // Storage cannot be rolled forward - its log was damaged after the database opened, say. Memory still
+                    // holds every commit, and a snapshot of it replaces the damaged generation, as checkpoints did before
+                    // they were built from storage; refusing would leave the damage in place and the log growing.
+                    BlazeDbDiagnostics.RecordFailure(BlazeDbDiagnostics.CheckpointOperation, ex);
+                    lock (_db.SyncRoot)
+                    {
+                        snapshotBytes = BuildSnapshot(_db.TableList, snapshotLsn, _lastSnapshotSize + _lastSnapshotSize / 8);
+                    }
+                }
+                _lastSnapshotSize = snapshotBytes.Length;
                 await _storage.WriteAtomicAsync(newSnapshotFile, snapshotBytes, ct).ConfigureAwait(false);
                 // The new generation's log has to start empty, and nothing guarantees that no file
-                // by its name is left over - from a cleanup that failed, or from an earlier database
-                // on the same backend that a delete could not completely remove. Appending behind
-                // one would make the next open replay its records into this database.
+                // by its name is left over - from a cleanup that failed, or from a generation that was
+                // rolled back by putting an older manifest in place. Appending behind one would make
+                // the next open replay its records into this one.
                 await _storage.DeleteAsync(newWalFile, ct).ConfigureAwait(false);
                 await _storage.WriteAtomicAsync(
                     ManifestFile,
                     BuildManifest(newGeneration, newSnapshotFile, newWalFile, snapshotLsn),
                     ct).ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex)
             {
+                BlazeDbDiagnostics.RecordFailure(BlazeDbDiagnostics.CheckpointOperation, ex);
                 // The manifest still points at the previous generation, so those records are the
                 // only record of these commits: put them back ahead of anything committed since.
                 lock (_db.SyncRoot)
@@ -535,6 +613,7 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
 
             var oldWalFile = _walFile;
             var oldSnapshotFile = _snapshotFile;
+            _databaseId = databaseId;
             _generation = newGeneration;
             _snapshotFile = newSnapshotFile;
             _walFile = newWalFile;
@@ -542,6 +621,9 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
             _walSize = 0;
             _walNeedsRepair = false; // The new generation's log is a fresh file with nothing to trim.
             _quotaPressureReported = false; // Compaction freed space; the next refusal is a new episode.
+            BlazeDbDiagnostics.Checkpoints.Add(1);
+            BlazeDbDiagnostics.CheckpointSnapshotBytes.Record(snapshotBytes.Length);
+            BlazeDbDiagnostics.CheckpointDuration.Record(BlazeDbDiagnostics.ElapsedMilliseconds(started));
 
             // The checkpoint is in place - the manifest names the new generation - so removing the
             // previous one is cleanup, and a failure there must not read as a failed checkpoint: not
@@ -582,16 +664,294 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The snapshot of the state as of <paramref name="lsn"/>, built from the current generation's snapshot and log
+    /// on storage and the log records still buffered in <paramref name="pending"/> - the bytes the log committed -
+    /// rather than from the rows in memory. Called under <see cref="_ioLock"/>, so nothing changes those files
+    /// meanwhile.
+    /// <para>
+    /// Memory is not always what was committed. Rows are live objects, and the EF Core provider hands them out to be
+    /// edited in place: an entity changed but not saved yet - or whose context was discarded without saving - is
+    /// already changed in the table, and a snapshot of memory would make that edit durable although the log never
+    /// recorded it, so a later open would bring back a state that was never committed. Rolling the persisted bytes
+    /// forward cannot: every row comes from a snapshot or a log record. It also keeps the write lock out of the
+    /// work - encoding a large table under it paused every writer - and lets a checkpoint carry tables it has no
+    /// descriptor for exactly as it found them.
+    /// </para>
+    /// <para>
+    /// Rows are matched by their decoded keys where the table is registered, so two encodings of one key are one
+    /// row, as they are in memory. The records replayed have to end exactly at <paramref name="lsn"/>; anything
+    /// else means storage does not hold what the engine believes it wrote, and the checkpoint is refused rather
+    /// than made to lose commits.
+    /// </para>
+    /// </summary>
+    private async ValueTask<ReadOnlyMemory<byte>> BuildCommittedSnapshotAsync(
+        IBlazeDbTableInternal[] tables, byte[] pending, long lsn, string operation, CancellationToken ct)
+    {
+        var merge = new SnapshotMerge(tables);
+        if (_snapshotFile.Length > 0)
+        {
+            var snapshot = await _storage.ReadAsync(_snapshotFile, ct).ConfigureAwait(false)
+                ?? throw new BlazeDbCorruptDatabaseException($"Manifest references missing snapshot '{_snapshotFile}'.");
+            VerifySnapshot(snapshot, _snapshotFile);
+            merge.LoadSnapshot(snapshot);
+        }
+
+        var last = _snapshotLsn;
+        if (await _storage.ReadAsync(_walFile, ct).ConfigureAwait(false) is { } wal)
+        {
+            var log = ScanLog(wal, _walFile, _snapshotLsn);
+            foreach (var commit in log.Commits)
+            {
+                merge.ApplyCommit(wal.AsMemory(commit));
+            }
+            last = log.LastLsn;
+        }
+        if (pending.Length > 0)
+        {
+            // The buffered records follow the file's; a failed append can have put some of them in the file
+            // already, and ScanLog skips what was replayed.
+            var log = ScanLog(pending, "the log buffer", last);
+            foreach (var commit in log.Commits)
+            {
+                merge.ApplyCommit(pending.AsMemory(commit));
+            }
+            last = log.LastLsn;
+        }
+        if (last != lsn)
+        {
+            throw new BlazeDbCorruptDatabaseException(
+                $"Cannot {operation}: storage and the log buffer hold commits up to {last}, but the database has committed up " +
+                $"to {lsn}. Nothing was changed; the commits are still in the log.");
+        }
+        return merge.Build(lsn, _lastSnapshotSize + _lastSnapshotSize / 8);
+    }
+
+    /// <summary>
+    /// Builds an export the way a checkpoint builds its snapshot - from what was committed - with the LSN an export
+    /// carries (0). <see cref="BlazeDbDatabase.ExportAsync"/> has made sure no transaction is open.
+    /// </summary>
+    public async ValueTask<ReadOnlyMemory<byte>> ExportAsync(CancellationToken ct)
+    {
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            byte[] pending;
+            long lsn;
+            IBlazeDbTableInternal[] tables;
+            lock (_db.SyncRoot)
+            {
+                lsn = _lastLsn;
+                tables = _db.TableList.ToArray();
+                pending = _pending.ToArray();
+            }
+            var snapshot = await BuildCommittedSnapshotAsync(tables, pending, lsn, "export", ct).ConfigureAwait(false);
+            // An export starts a database of its own, whose log begins at commit 1.
+            return RebaseSnapshot(snapshot);
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
+    /// <summary>The same snapshot with its LSN set to 0, as an export carries it.</summary>
+    private static ReadOnlyMemory<byte> RebaseSnapshot(ReadOnlyMemory<byte> snapshot)
+    {
+        var reader = new BlazeDbBufferReader(snapshot.Span.Slice(SnapshotMagic.Length + 1));
+        reader.ReadVarUInt();
+        var bodyStart = SnapshotMagic.Length + 1 + reader.Position;
+        var writer = new BlazeDbBufferWriter(snapshot.Length);
+        writer.WriteRaw(snapshot.Span.Slice(0, SnapshotMagic.Length + 1));
+        writer.WriteVarUInt(0);
+        writer.WriteRaw(snapshot.Span.Slice(bodyStart, snapshot.Length - bodyStart - sizeof(uint)));
+        writer.WriteFixed32(BlazeDbCrc32.Compute(writer.WrittenSpan));
+        return writer.WrittenMemory;
+    }
+
+    /// <summary>
+    /// Rolls a snapshot forward through log records without decoding rows: the records are gathered first - the last
+    /// write per key - and then each table of the old snapshot is either copied as it is, when no record touched it,
+    /// or copied row by row, leaving out the rows the log superseded, followed by the rows the log left in place.
+    /// See <see cref="BuildCommittedSnapshotAsync"/>.
+    /// </summary>
+    private sealed class SnapshotMerge
+    {
+        private readonly Dictionary<string, IBlazeDbTableInternal> _known = new();
+        private readonly Dictionary<string, BlazeDbRowMerger> _changes = new();
+        private readonly List<string> _changedOrder = [];
+        private byte[]? _snapshot;
+
+        public SnapshotMerge(IBlazeDbTableInternal[] tables)
+        {
+            foreach (var table in tables)
+            {
+                _known[table.Name] = table;
+            }
+        }
+
+        private BlazeDbRowMerger For(string name)
+        {
+            if (!_changes.TryGetValue(name, out var merger))
+            {
+                merger = _known.TryGetValue(name, out var table) ? table.CreateMerger() : new BlazeDbOpaqueTable.Merger(name);
+                _changes.Add(name, merger);
+                _changedOrder.Add(name);
+            }
+            return merger;
+        }
+
+        /// <summary>The snapshot to roll forward, already checked against its checksum; read when the snapshot is built.</summary>
+        public void LoadSnapshot(byte[] bytes) => _snapshot = bytes;
+
+        /// <summary>Gathers one log record's operations; a later record's write to a key replaces an earlier one's.</summary>
+        public void ApplyCommit(ReadOnlyMemory<byte> payload)
+        {
+            var reader = new BlazeDbBufferReader(payload.Span);
+            var count = checked((int)reader.ReadVarUInt());
+            for (var i = 0; i < count; i++)
+            {
+                var opType = reader.ReadByte();
+                var merger = For(reader.ReadString());
+                var key = Slice(ref reader, payload);
+                switch (opType)
+                {
+                    case BlazeDbWalOp.Set:
+                        merger.Set(key, Slice(ref reader, payload));
+                        break;
+                    case BlazeDbWalOp.Delete:
+                        merger.Delete(key.Span);
+                        break;
+                    default:
+                        throw new BlazeDbCorruptDatabaseException($"Unknown WAL op code {opType}.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Writes the snapshot. A table with no rows is left out - a reader treats a missing table as empty - which
+        /// keeps the engine's own table out of a database that never used it, as earlier engines expect.
+        /// </summary>
+        public ReadOnlyMemory<byte> Build(long lsn, int sizeHint)
+        {
+            var sections = new List<(string Name, ReadOnlyMemory<byte> Rows)>();
+            var scratch = new BlazeDbBufferWriter(1024);
+            var done = new HashSet<string>();
+            if (_snapshot is { } bytes)
+            {
+                var body = bytes.AsMemory(SnapshotMagic.Length, bytes.Length - SnapshotMagic.Length - sizeof(uint));
+                var reader = new BlazeDbBufferReader(body.Span);
+                var version = reader.ReadByte();
+                reader.ReadVarUInt(); // LSN; the manifest's is authoritative
+                var tableCount = checked((int)reader.ReadVarUInt());
+                for (var i = 0; i < tableCount; i++)
+                {
+                    var name = reader.ReadString();
+                    done.Add(name);
+                    var sectionStart = reader.Position;
+                    var count = BlazeDbSnapshotFormat.ReadRowCount(ref reader, name);
+                    var changes = _changes.GetValueOrDefault(name);
+                    if (version >= BlazeDbSnapshotFormat.KeyedRows && changes is null)
+                    {
+                        // Untouched: the section - count, keys and rows - is copied as it stands.
+                        for (var r = 0; r < count; r++)
+                        {
+                            reader.ReadBytes();
+                            reader.ReadBytes();
+                        }
+                        if (count > 0)
+                        {
+                            sections.Add((name, body.Slice(sectionStart, reader.Position - sectionStart)));
+                        }
+                        continue;
+                    }
+
+                    var rows = new BlazeDbBufferWriter(1024);
+                    var kept = 0;
+                    var merger = changes ?? For(name);
+                    for (var r = 0; r < count; r++)
+                    {
+                        ReadOnlySpan<byte> key;
+                        ReadOnlySpan<byte> row;
+                        if (version >= BlazeDbSnapshotFormat.KeyedRows)
+                        {
+                            key = reader.ReadBytes();
+                            row = reader.ReadBytes();
+                        }
+                        else
+                        {
+                            // The first format stored rows without keys; the descriptor derives them.
+                            row = reader.ReadBytes();
+                            merger.KeyOfRow(row, scratch);
+                            key = scratch.WrittenSpan;
+                        }
+                        if (!merger.Supersedes(key))
+                        {
+                            rows.WriteBytes(key);
+                            rows.WriteBytes(row);
+                            kept++;
+                        }
+                    }
+                    kept += merger.WriteRows(rows, scratch);
+                    AddSection(sections, name, kept, rows);
+                }
+            }
+            foreach (var name in _changedOrder)
+            {
+                if (done.Contains(name))
+                {
+                    continue;
+                }
+                var rows = new BlazeDbBufferWriter(1024);
+                var count = _changes[name].WriteRows(rows, scratch);
+                AddSection(sections, name, count, rows);
+            }
+
+            var writer = new BlazeDbBufferWriter(sizeHint);
+            writer.WriteRaw(SnapshotMagic);
+            writer.WriteByte(BlazeDbSnapshotFormat.Current);
+            writer.WriteVarUInt((ulong)lsn);
+            writer.WriteVarUInt((ulong)sections.Count);
+            foreach (var (name, section) in sections)
+            {
+                writer.WriteString(name);
+                writer.WriteRaw(section.Span);
+            }
+            writer.WriteFixed32(BlazeDbCrc32.Compute(writer.WrittenSpan));
+            return writer.WrittenMemory;
+        }
+
+        private static void AddSection(List<(string, ReadOnlyMemory<byte>)> sections, string name, int count, BlazeDbBufferWriter rows)
+        {
+            if (count == 0)
+            {
+                return;
+            }
+            var section = new BlazeDbBufferWriter(rows.Length + 8);
+            section.WriteVarUInt((ulong)count);
+            section.WriteRaw(rows.WrittenSpan);
+            sections.Add((name, section.WrittenMemory));
+        }
+
+        /// <summary>The next length-delimited field as a slice of <paramref name="source"/>, which the reader reads from the start of.</summary>
+        private static ReadOnlyMemory<byte> Slice(ref BlazeDbBufferReader reader, ReadOnlyMemory<byte> source)
+        {
+            var length = checked((int)reader.ReadVarUInt());
+            var start = reader.Position;
+            reader.ReadRaw(length);
+            return source.Slice(start, length);
+        }
+    }
+
     // ---- Recovery ----
 
     /// <summary>
     /// Removes a database from a backend: everything it holds when it can list its files, otherwise
     /// the manifest together with the snapshot and log that manifest names.
     ///
-    /// Deleting only the manifest is not enough and is worse than doing nothing: recovery reads a
-    /// missing manifest as an empty database and writes a fresh one pointing at the first
-    /// generation's log, without truncating the log that is still sitting there - so the next open
-    /// replays the rows the caller asked to be rid of.
+    /// Deleting only the manifest is not enough: the rows the caller asked to be rid of would still
+    /// be sitting in the files it named. A database created on the backend afterwards names its files
+    /// with an id of its own, so it never reads them - but they are still there to be read.
     /// </summary>
     internal static async ValueTask DeleteAsync(IBlazeDbStorage storage, CancellationToken ct)
     {
@@ -626,8 +986,10 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
             }
             await storage.DeleteAsync(info.WalFile, ct).ConfigureAwait(false);
         }
-        // The first generation's log exists before any manifest names it, and a manifest too corrupt
-        // to read names nothing at all, so that generation is cleared by name as well.
+        // A database from before file names carried an id could hold a first-generation log no manifest
+        // named yet, and a manifest too corrupt to read names nothing at all, so that generation is
+        // cleared by its fixed names as well. Files named with an id cannot be found without a listing
+        // or a manifest; whatever is left of them belongs to no database that can ever be opened.
         await storage.DeleteAsync("snapshot-1.blz", ct).ConfigureAwait(false);
         await storage.DeleteAsync("wal-1.blz", ct).ConfigureAwait(false);
         // Last, so a failure part-way through cannot leave a manifest pointing at files that are gone.
@@ -638,36 +1000,117 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
     private readonly record struct ManifestInfo(ulong Generation, string SnapshotFile, string WalFile, long SnapshotLsn);
 
     /// <summary>A generation read off storage, before any of it has been decoded into the tables.</summary>
-    private readonly record struct LoadedGeneration(ManifestInfo Info, byte[]? SnapshotBytes, byte[]? WalBytes);
+    private readonly record struct LoadedGeneration(ManifestInfo Info, byte[]? SnapshotBytes, byte[]? WalBytes, ScannedLog Log);
+
+    /// <summary>
+    /// A log whose records have been checked: the length of its intact prefix, the LSN that prefix ends
+    /// at, and where in it the payload of each commit to replay lies, in order.
+    /// </summary>
+    private readonly record struct ScannedLog(int ValidLength, long LastLsn, List<Range> Commits);
 
     private async ValueTask RecoverAsync(CancellationToken ct)
+    {
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            await RecoverCoreAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            BlazeDbDiagnostics.RecordFailure(BlazeDbDiagnostics.RecoveryOperation, ex);
+            throw;
+        }
+        BlazeDbDiagnostics.RecoveryDuration.Record(BlazeDbDiagnostics.ElapsedMilliseconds(started));
+    }
+
+    private async ValueTask RecoverCoreAsync(CancellationToken ct)
     {
         var manifestBytes = await _storage.ReadAsync(ManifestFile, ct).ConfigureAwait(false);
         if (manifestBytes is null)
         {
-            ApplyGeneration(new LoadedGeneration(new ManifestInfo(1, "", "wal-1.blz", 0), null, null));
+            // No manifest means no database, whatever else the backend holds. The new one's files are
+            // named with an id nothing on the backend can already carry, so it starts from an empty log
+            // even beside the files of one that was deleted only in part.
+            var walFile = FileName("wal", NewDatabaseId(), 1);
+            ApplyGeneration(new LoadedGeneration(new ManifestInfo(1, "", walFile, 0), null, null, new ScannedLog(0, 0, [])));
             if (!_options.ReadOnly)
             {
-                // No manifest means no database, whatever else the backend holds: a writer writes the
-                // manifest before its first append, so a first-generation log already sitting here
-                // belongs to one that was deleted only in part, and must not be appended to.
-                await _storage.DeleteAsync(_walFile, ct).ConfigureAwait(false);
                 await _storage.WriteAtomicAsync(
                     ManifestFile, BuildManifest(_generation, _snapshotFile, _walFile, _snapshotLsn), ct).ConfigureAwait(false);
+                await SweepUnreferencedFilesAsync(ct).ConfigureAwait(false);
             }
             return;
         }
 
         var loaded = await LoadGenerationAsync(manifestBytes, ct).ConfigureAwait(false);
-        var validLength = ApplyGeneration(loaded);
+        ApplyGeneration(loaded);
+        BlazeDbDiagnostics.RecoveryReplayedCommits.Add(loaded.Log.Commits.Count);
 
-        if (loaded.WalBytes is not null && validLength < loaded.WalBytes.Length && !_options.ReadOnly)
+        if (loaded.WalBytes is not null && loaded.Log.ValidLength < loaded.WalBytes.Length && !_options.ReadOnly)
         {
             // Torn tail detected: truncate so future appends continue from a clean point.
             // A replica leaves it alone - repair is the writer's job, and the tail may simply
             // be a commit the writer is in the middle of appending.
-            await _storage.WriteAtomicAsync(_walFile, loaded.WalBytes.AsMemory(0, validLength), ct).ConfigureAwait(false);
+            await _storage.WriteAtomicAsync(_walFile, loaded.WalBytes.AsMemory(0, loaded.Log.ValidLength), ct).ConfigureAwait(false);
         }
+        if (!_options.ReadOnly)
+        {
+            await SweepUnreferencedFilesAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Removes the snapshots and logs the manifest no longer names, when the backend can list its files.
+    /// <para>
+    /// A checkpoint deletes the generation it replaces once the new manifest is in place, and remembers the
+    /// files it could not delete for the next checkpoint - in memory. A process or tab that ends between the
+    /// manifest and the deletions, or before a retry, leaves those files behind for good: unreferenced, so
+    /// harmless to the data, but taking space that in the browser counts against the origin's quota. The
+    /// writer therefore clears them when it opens. Only names the engine writes are touched, and never the
+    /// current generation's; a replica part-way through reading a generation that disappears notices the
+    /// manifest moved and starts again, as it does after a checkpoint. A backend that cannot list, or a
+    /// failure to delete, leaves things as they were - the files cost space, not correctness.
+    /// </para>
+    /// </summary>
+    private async ValueTask SweepUnreferencedFilesAsync(CancellationToken ct)
+    {
+        if (_storage is not IBlazeDbEnumerableStorage enumerable)
+        {
+            return;
+        }
+        IReadOnlyCollection<string> names;
+        try
+        {
+            names = await enumerable.ListAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return;
+        }
+        foreach (var name in names)
+        {
+            if (IsGenerationFile(name) && name != _snapshotFile && name != _walFile && !_staleFiles.Contains(name))
+            {
+                _staleFiles.Add(name);
+            }
+        }
+        await DeleteStaleFilesAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Whether <paramref name="name"/> is one of the snapshot or log files a generation is made of.</summary>
+    internal static bool IsGenerationFile(string name) =>
+        name.EndsWith(".blz", StringComparison.Ordinal) &&
+        (name.StartsWith("snapshot-", StringComparison.Ordinal) || name.StartsWith("wal-", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether storage holds a newer generation than the one memory was loaded from - a checkpoint the writer
+    /// made since. A replica that subscribes to checkpoint announcements after opening asks this once, so a
+    /// checkpoint that landed in between is not missed until the next one.
+    /// </summary>
+    public async ValueTask<bool> HasNewerGenerationAsync(CancellationToken ct)
+    {
+        var manifestBytes = await _storage.ReadAsync(ManifestFile, ct).ConfigureAwait(false);
+        return manifestBytes is not null && TryParseManifest(manifestBytes, out var info) && info.Generation != _generation;
     }
 
     /// <summary>
@@ -716,22 +1159,26 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
             {
                 VerifySnapshot(snapshotBytes, info.SnapshotFile);
             }
-            return new LoadedGeneration(info, snapshotBytes, walBytes);
+            var log = walBytes is null
+                ? new ScannedLog(0, info.SnapshotLsn, [])
+                : ScanLog(walBytes, info.WalFile, info.SnapshotLsn);
+            return new LoadedGeneration(info, snapshotBytes, walBytes, log);
         }
     }
 
     /// <summary>
-    /// Installs a generation that has already been read and checksummed, and returns the length of
-    /// the log's valid prefix. Clearing the tables, decoding the snapshot and replaying the log all
-    /// happen under the lock with no await between them, so a reload cannot be observed halfway -
-    /// and, because everything was read first, cannot leave the tables empty because storage failed.
+    /// Installs a generation that has already been read and checksummed. Clearing the tables, decoding
+    /// the snapshot and replaying the log all happen under the lock with no await between them, so a
+    /// reload cannot be observed halfway - and, because everything was read and checked first, cannot
+    /// leave the tables empty because storage failed or the log turned out to be damaged.
     /// </summary>
-    private int ApplyGeneration(LoadedGeneration loaded)
+    private void ApplyGeneration(LoadedGeneration loaded)
     {
         lock (_db.SyncRoot)
         {
             _db.ResetTables();
             _pending.Reset();
+            _databaseId = DatabaseIdOf(loaded.Info.WalFile);
             _generation = loaded.Info.Generation;
             _snapshotFile = loaded.Info.SnapshotFile;
             _walFile = loaded.Info.WalFile;
@@ -756,12 +1203,14 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
 
             if (loaded.WalBytes is null)
             {
-                return 0;
+                return;
             }
-            int validLength;
             try
             {
-                validLength = ScanRecords(loaded.WalBytes, replay: true);
+                foreach (var commit in loaded.Log.Commits)
+                {
+                    ReplayCommit(loaded.WalBytes.AsSpan(commit));
+                }
             }
             catch (Exception ex) when (IsDecodeFailure(ex))
             {
@@ -769,63 +1218,120 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
                     $"A record in '{_walFile}' passed its checksum but could not be decoded; the row " +
                     "format may not match the registered table descriptors.", ex);
             }
-            _walSize = validLength;
-            return validLength;
+            _lastLsn = loaded.Log.LastLsn;
+            _walSize = loaded.Log.ValidLength;
         }
     }
 
     /// <summary>
-    /// Walks the log's records and returns the length of the valid prefix, replaying every record
-    /// past the snapshot's LSN when asked to.
+    /// Checks a log's records and finds each commit past the snapshot's LSN to replay, once and in LSN
+    /// order.
     ///
-    /// Scanning stops at the first record that is torn or fails its checksum. Everything after such
-    /// a record was written later, so carrying on could apply a commit whose predecessor was lost -
-    /// a state the database was never in. A fragment a failed append left behind is cut off by
-    /// <see cref="RepairWalAsync"/> before the retry is written, so stopping here does not cost the
-    /// commits that followed it.
+    /// The log ends at its torn tail: the first record that is cut short or fails its checksum, with
+    /// nothing intact after it. That is what a crash part-way through an append leaves, and what comes
+    /// after it was never acknowledged as durable. A fragment a failed append left behind is cut off by
+    /// <see cref="RepairWalAsync"/> before the retry is written, so a live log never holds one in front
+    /// of later records.
+    ///
+    /// Damage anywhere else is corruption, and is reported rather than treated as the end of the log:
+    /// ending there would replay a prefix - a state the database was in once - and the writer would then
+    /// truncate the log to it, destroying every intact commit behind the damage for good. So a broken
+    /// record with an intact one after it, and an intact record whose LSN skips past the next one
+    /// expected, both throw, leaving the files untouched. The gap matters for an encrypted log in
+    /// particular: its frames are authenticated one at a time, so a frame dropped from the middle leaves
+    /// every frame around it intact.
+    ///
+    /// A record whose LSN was already seen is skipped rather than replayed. An append that failed
+    /// after some of its records reached storage is retried whole, so those records appear twice;
+    /// applying the second copy would undo whatever the commits between the two copies changed.
     /// </summary>
-    private int ScanRecords(byte[] walBytes, bool replay)
+    private static ScannedLog ScanLog(byte[] walBytes, string walFile, long snapshotLsn)
     {
+        var commits = new List<Range>();
         var offset = 0;
-        var lastLsn = _lastLsn;
-        while (walBytes.Length - offset >= RecordHeaderSize)
+        var lastLsn = snapshotLsn;
+        while (TryReadRecord(walBytes, offset, out var lsn, out var payload))
         {
-            var record = walBytes.AsSpan(offset);
-            if (!record.Slice(0, RecordMagicSize).SequenceEqual(RecordMagic))
+            if (lsn > lastLsn + 1)
             {
-                break;
+                throw new BlazeDbCorruptDatabaseException(
+                    $"'{walFile}' is damaged: commit {lsn} follows commit {lastLsn}, so the commits between them are " +
+                    "missing from the log. The file is left as it is.");
             }
-
-            var header = new BlazeDbBufferReader(record.Slice(RecordMagicSize, RecordHeaderSize - RecordMagicSize));
-            var payloadLength = (int)header.ReadFixed32();
-            var lsn = (long)header.ReadFixed64();
-            var expectedCrc = header.ReadFixed32();
-
-            if (payloadLength < 0 || payloadLength > MaxRecordSize ||
-                walBytes.Length - offset - RecordHeaderSize < payloadLength)
+            if (lsn == lastLsn + 1)
             {
-                break;
+                commits.Add(payload);
+                lastLsn = lsn;
             }
-
-            var payload = record.Slice(RecordHeaderSize, payloadLength);
-            if (BlazeDbCrc32.Compute(record.Slice(RecordMagicSize, RecordChecksummedSize), payload) != expectedCrc)
-            {
-                break;
-            }
-
-            if (replay && lsn > _snapshotLsn)
-            {
-                ReplayCommit(payload);
-            }
-            lastLsn = Math.Max(lastLsn, lsn);
-            offset += RecordHeaderSize + payloadLength;
+            offset = payload.End.Value;
         }
 
-        if (replay)
+        if (offset < walBytes.Length && HasIntactRecordAfter(walBytes, offset))
         {
-            _lastLsn = lastLsn;
+            throw new BlazeDbCorruptDatabaseException(
+                $"'{walFile}' is damaged at byte {offset}: the record there is broken, but intact records follow it, " +
+                "which a crash part-way through an append does not leave. The file is left as it is, so the commits " +
+                "after the damage are not lost.");
         }
-        return offset;
+        return new ScannedLog(offset, lastLsn, commits);
+    }
+
+    /// <summary>
+    /// Reads the record at <paramref name="offset"/>, giving its LSN and where its payload lies, or returns
+    /// false when no whole record with a matching checksum starts there.
+    /// </summary>
+    private static bool TryReadRecord(ReadOnlySpan<byte> walBytes, int offset, out long lsn, out Range payload)
+    {
+        lsn = 0;
+        payload = default;
+        if (walBytes.Length - offset < RecordHeaderSize)
+        {
+            return false;
+        }
+
+        var record = walBytes.Slice(offset);
+        if (!record.Slice(0, RecordMagicSize).SequenceEqual(RecordMagic))
+        {
+            return false;
+        }
+
+        var header = new BlazeDbBufferReader(record.Slice(RecordMagicSize, RecordHeaderSize - RecordMagicSize));
+        var payloadLength = (int)header.ReadFixed32();
+        var recordLsn = (long)header.ReadFixed64();
+        var expectedCrc = header.ReadFixed32();
+
+        if (payloadLength < 0 || payloadLength > MaxRecordSize ||
+            walBytes.Length - offset - RecordHeaderSize < payloadLength)
+        {
+            return false;
+        }
+
+        if (BlazeDbCrc32.Compute(record.Slice(RecordMagicSize, RecordChecksummedSize), record.Slice(RecordHeaderSize, payloadLength)) != expectedCrc)
+        {
+            return false;
+        }
+
+        lsn = recordLsn;
+        payload = new Range(offset + RecordHeaderSize, offset + RecordHeaderSize + payloadLength);
+        return true;
+    }
+
+    /// <summary>Whether a whole record with a matching checksum starts anywhere past the broken one at <paramref name="broken"/>.</summary>
+    private static bool HasIntactRecordAfter(ReadOnlySpan<byte> walBytes, int broken)
+    {
+        for (var at = broken + 1; ; at++)
+        {
+            var found = walBytes.Slice(at).IndexOf(RecordMagic);
+            if (found < 0)
+            {
+                return false;
+            }
+            at += found;
+            if (TryReadRecord(walBytes, at, out _, out _))
+            {
+                return true;
+            }
+        }
     }
 
     /// <summary>
@@ -875,8 +1381,10 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
     /// </summary>
     internal static ReadOnlyMemory<byte> BuildSnapshot(IReadOnlyList<IBlazeDbTableInternal> tables, long lsn, int sizeHint)
     {
-        var writer = new BlazeDbBufferWriter(sizeHint);
-        var scratch = new BlazeDbBufferWriter(1024);
+        // Lenient: a snapshot stores memory as it is, even a row changed in place into something a write would
+        // refuse (see BlazeDbBufferWriter.Lenient) - failing would stop every checkpoint from then on.
+        var writer = new BlazeDbBufferWriter(sizeHint) { Lenient = true };
+        var scratch = new BlazeDbBufferWriter(1024) { Lenient = true };
         writer.WriteRaw(SnapshotMagic);
         writer.WriteByte(BlazeDbSnapshotFormat.Current);
         writer.WriteVarUInt((ulong)lsn);
@@ -910,13 +1418,13 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
             throw new InvalidOperationException(
                 "The destination already holds a database. Delete it first with BlazeDbDatabase.DeleteAsync, or import somewhere else.");
         }
-        const string SnapshotFile = "snapshot-1.blz";
-        const string WalFile = "wal-1.blz";
-        // A first-generation log left by a database that was only partly deleted would otherwise be
-        // replayed on top of the imported rows.
-        await storage.DeleteAsync(WalFile, ct).ConfigureAwait(false);
-        await storage.WriteAtomicAsync(SnapshotFile, snapshot, ct).ConfigureAwait(false);
-        await storage.WriteAtomicAsync(ManifestFile, BuildManifest(1, SnapshotFile, WalFile, lsn), ct).ConfigureAwait(false);
+        // A database of its own, under an id no file a partly deleted one left behind can carry, so none
+        // of them is replayed on top of the imported rows.
+        var databaseId = NewDatabaseId();
+        var snapshotFile = FileName("snapshot", databaseId, 1);
+        var walFile = FileName("wal", databaseId, 1);
+        await storage.WriteAtomicAsync(snapshotFile, snapshot, ct).ConfigureAwait(false);
+        await storage.WriteAtomicAsync(ManifestFile, BuildManifest(1, snapshotFile, walFile, lsn), ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -954,6 +1462,29 @@ internal sealed class BlazeDbWalManager : IAsyncDisposable
             var tableName = reader.ReadString();
             _db.GetTableByName(tableName).LoadSnapshot(ref reader, version);
         }
+    }
+
+    /// <summary>
+    /// The name of one generation's snapshot or log: <c>{kind}-{id}-{generation}.blz</c>, or
+    /// <c>{kind}-{generation}.blz</c> for a database whose files predate ids.
+    /// </summary>
+    private static string FileName(string kind, string? databaseId, ulong generation) =>
+        databaseId is null ? $"{kind}-{generation}.blz" : $"{kind}-{databaseId}-{generation}.blz";
+
+    /// <summary>
+    /// A new database's id. It is in every file name, and an encrypted backend seals each frame with its
+    /// file's name as associated data, so a frame another database sealed under the same key - one deleted
+    /// and created again on the same backend, say - does not open as one of this database's.
+    /// </summary>
+    private static string NewDatabaseId() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+
+    /// <summary>The id in a log's name, or null for a name from before ids.</summary>
+    private static string? DatabaseIdOf(string walFile)
+    {
+        // wal-{id}-{generation}.blz has two dashes; wal-{generation}.blz, from before ids, has one.
+        var first = walFile.IndexOf('-');
+        var last = walFile.LastIndexOf('-');
+        return first >= 0 && last > first ? walFile[(first + 1)..last] : null;
     }
 
     private static byte[] BuildManifest(ulong generation, string snapshotFile, string walFile, long snapshotLsn)

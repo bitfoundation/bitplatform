@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
-        <TargetFramework>net10.0-windows</TargetFramework>
+        <TargetFramework>net11.0-windows</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <UseWindowsForms>true</UseWindowsForms>
@@ -29,19 +29,20 @@
         <Using Include="Bit.BlazorUI.Demo.Client.Core.Services" />
         <Using Include="Bit.BlazorUI.Demo.Shared" />
         <Watch Remove="*.scss" />
-        <PackageReference Include="Bit.BlazorES2019" Version="10.7.0" />
-        <PackageReference Include="Bit.CodeAnalyzers" Version="10.7.0">
+        <PackageReference Include="Bit.BlazorES2019" Version="11.0.0" />
+        <PackageReference Include="Bit.CodeAnalyzers" Version="11.0.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="10.7.0">
+        <PackageReference Include="Bit.SourceGenerators" Version="11.0.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
 
-        <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.13" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="10.0.120" />
-        <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="11.0.10" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebView" Version="11.0.0" />
+        <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
         <PackageReference Include="Velopack" Version="1.3.39-g8d2844f" />
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
         <Content Include="..\Bit.BlazorUI.Demo.Client.Maui\wwwroot\index.html" Link="wwwroot\index.html">
@@ -53,6 +54,9 @@
         <ProjectReference Include="..\Bit.BlazorUI.Demo.Client.Core\Bit.BlazorUI.Demo.Client.Core.csproj" />
     </ItemGroup>
 
+    <!-- bitplatform's own telemetry, which the app cd.blazorui.demo.yml builds sends to Application Insights. -->
+    <Import Project="..\Telemetry\Bit.BlazorUI.Demo.Client.Telemetry.targets" />
+
     <Target Name="RemoveFilesAfterPublish" AfterTargets="Publish">
         <!-- Unneccecary files because of Microsoft.Web.WebView2.Wpf etc. -->
         <ItemGroup>
@@ -62,6 +66,7 @@
             <FilesToDelete Include="$(PublishDir)D3DCompiler_47_cor3.dll" />
             <FilesToDelete Include="$(PublishDir)PresentationFramework.dll" />
             <FilesToDelete Include="$(PublishDir)System.Windows.Forms.Design.dll" />
+            <FilesToDelete Include="$(PublishDir)Microsoft.DiaSymReader.Native.*.dll" />
         </ItemGroup>
         <Delete Files="@(FilesToDelete)" />
     </Target>

@@ -196,24 +196,24 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
     private readonly string example7RazorCode = @"
 <BitMenuButton Text=""Toggle"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle />
 
-<BitMenuButton Text=""DefaultIsToggled"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle DefaultIsToggled=""true"" />
+<BitMenuButton Text=""DefaultToggled"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle DefaultToggled=""true"" />
 
-<BitMenuButton Text=""Fill"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle Variant=""BitVariant.Fill"" DefaultIsToggled=""true"" />
-<BitMenuButton Text=""Outline"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle Variant=""BitVariant.Outline"" DefaultIsToggled=""true"" />
-<BitMenuButton Text=""Text"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle Variant=""BitVariant.Text"" DefaultIsToggled=""true"" />
+<BitMenuButton Text=""Fill"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle Variant=""BitVariant.Fill"" DefaultToggled=""true"" />
+<BitMenuButton Text=""Outline"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle Variant=""BitVariant.Outline"" DefaultToggled=""true"" />
+<BitMenuButton Text=""Text"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle Variant=""BitVariant.Text"" DefaultToggled=""true"" />
 
 <BitMenuButton Text=""Fill"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle Variant=""BitVariant.Fill"" />
 <BitMenuButton Text=""Outline"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle Variant=""BitVariant.Outline"" />
 <BitMenuButton Text=""Text"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle Variant=""BitVariant.Text"" />
 
-<BitMenuButton Text=""Two-way"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle @bind-IsToggled=""customIsToggled"" />
-<BitCheckbox Label=""IsToggled"" @bind-Value=""customIsToggled"" />
+<BitMenuButton Text=""Two-way"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle @bind-Toggled=""customToggled"" />
+<BitCheckbox Label=""Toggled"" @bind-Value=""customToggled"" />
 
 <div>OnToggleChange: @customToggledValue</div>
 <BitMenuButton Text=""OnToggleChange"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Split Toggle OnToggleChange=""v => customToggledValue = v"" />";
 
     private readonly string example7CsharpCode = @"
-private bool customIsToggled;
+private bool customToggled;
 private bool customToggledValue;
 
 private List<Operation> basicCustoms =
@@ -608,8 +608,8 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
 <BitMenuButton Split Text=""Refresh"" Items=""basicIconCustoms"" IconName=""@BitIconName.Refresh"" NameSelectors=""nameSelectors""
                AutoLoading LoadingDelay=""500"" OnClick=""(Operation _) => HandleOnRefreshClick()"" />
 
-<BitMenuButton Text=""Loading"" Items=""basicIconCustoms"" NameSelectors=""nameSelectors"" IsLoading=""customIsLoading"" />
-<BitCheckbox Label=""IsLoading"" @bind-Value=""customIsLoading"" />
+<BitMenuButton Text=""Loading"" Items=""basicIconCustoms"" NameSelectors=""nameSelectors"" Loading=""customLoading"" />
+<BitCheckbox Label=""Loading"" @bind-Value=""customLoading"" />
 
 <BitMenuButton Split Text=""Upload"" Items=""basicIconCustoms"" IconName=""@BitIconName.Upload"" NameSelectors=""nameSelectors""
                AutoLoading OnClick=""(Operation _) => HandleOnSaveClick()"">
@@ -619,7 +619,7 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
 </BitMenuButton>";
 
     private readonly string example15CsharpCode = @"
-private bool customIsLoading;
+private bool customLoading;
 
 public class Operation
 {
@@ -836,6 +836,131 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
 };";
 
     private readonly string example20RazorCode = @"
+<BitMenuButton Text=""Share"" IconName=""@BitIconName.Share"" Items=""responsiveCustoms"" NameSelectors=""nameSelectors"" Responsive />
+<BitMenuButton Text=""Share"" Items=""responsiveCustoms"" NameSelectors=""nameSelectors"" Responsive Split />";
+
+    private readonly string example20CsharpCode = @"
+public class Operation
+{
+    public string? Id { get; set; }
+    public string? Name { get; set; }
+    public string? Image { get; set; }
+    public bool IsDivider { get; set; }
+}
+
+private static List<Operation> responsiveCustoms =
+[
+    new() { Name = ""Copy link"", Id = ""copy"", Image = BitIconName.Link },
+    new() { Name = ""Email"", Id = ""email"", Image = BitIconName.Mail },
+    new() { Name = ""Download"", Id = ""download"", Image = BitIconName.Download },
+    new() { IsDivider = true },
+    new() { Name = ""Report"", Id = ""report"", Image = BitIconName.Flag }
+];
+
+private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
+{
+    Text = { Name = nameof(Operation.Name) },
+    Key = { Name = nameof(Operation.Id) },
+    IconName = { Name = nameof(Operation.Image) },
+    IsSeparator = { Name = nameof(Operation.IsDivider) }
+};";
+
+    private readonly string example21RazorCode = @"
+<div class=""context-area"" tabindex=""0""
+     @oncontextmenu=""e => contextMenuButton.OpenAt(e)"" @oncontextmenu:preventDefault>
+    Right-click here
+</div>
+<BitMenuButton @ref=""contextMenuButton"" NoOverlay Text=""Edit"" Items=""contextCustoms"" NameSelectors=""nameSelectors""
+               OnClick=""(Operation? item) => contextClickedCustom = item?.Name ?? contextClickedCustom"" />
+
+<div>Clicked item: <b>@contextClickedCustom</b></div>";
+
+    private readonly string example21CsharpCode = @"
+public class Operation
+{
+    public string? Id { get; set; }
+    public string? Name { get; set; }
+    public string? Image { get; set; }
+    public bool IsDivider { get; set; }
+}
+
+private string? contextClickedCustom;
+private BitMenuButton<Operation> contextMenuButton = default!;
+
+private static List<Operation> contextCustoms =
+[
+    new() { Name = ""Cut"", Id = ""cut"", Image = BitIconName.Cut },
+    new() { Name = ""Copy"", Id = ""copy"", Image = BitIconName.Copy },
+    new() { Name = ""Paste"", Id = ""paste"", Image = BitIconName.Paste },
+    new() { IsDivider = true },
+    new() { Name = ""Delete"", Id = ""delete"", Image = BitIconName.Delete }
+];
+
+private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
+{
+    Text = { Name = nameof(Operation.Name) },
+    Key = { Name = nameof(Operation.Id) },
+    IconName = { Name = nameof(Operation.Image) },
+    IsSeparator = { Name = nameof(Operation.IsDivider) }
+};";
+
+    private readonly string example22RazorCode = @"
+<BitMenuButton Text=""Components"" Items=""navigationCustoms"" NameSelectors=""nameSelectors""
+               Variant=""BitVariant.Text"" OpenOnHover />
+<BitMenuButton Text=""With delays"" Items=""navigationCustoms"" NameSelectors=""nameSelectors""
+               Variant=""BitVariant.Text"" OpenOnHover HoverOpenDelay=""400"" HoverCloseDelay=""600"" />";
+
+    private readonly string example22CsharpCode = @"
+public class Operation
+{
+    public string? Id { get; set; }
+    public string? Name { get; set; }
+    public string? Image { get; set; }
+    public string? Url { get; set; }
+    public string? Summary { get; set; }
+    public BitNavMatch? UrlMatch { get; set; }
+    public List<Operation> Children { get; set; } = [];
+}
+
+private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
+{
+    Text = { Name = nameof(Operation.Name) },
+    Key = { Name = nameof(Operation.Id) },
+    IconName = { Name = nameof(Operation.Image) },
+    Href = { Name = nameof(Operation.Url) },
+    Description = { Name = nameof(Operation.Summary) },
+    Match = { Name = nameof(Operation.UrlMatch) },
+    ChildItems = { Name = nameof(Operation.Children) }
+};
+
+private static List<Operation> navigationCustoms =
+[
+    new()
+    {
+        Name = ""MenuButton"", Id = ""menubutton"", Image = BitIconName.ContextMenu,
+        Summary = ""A button that opens a menu of actions or links"",
+        Url = ""/components/menubutton"", UrlMatch = BitNavMatch.Exact
+    },
+    new()
+    {
+        Name = ""DropMenu"", Id = ""dropmenu"", Image = BitIconName.Dropdown,
+        Summary = ""A button that opens any content"",
+        Url = ""/components/dropmenu"", UrlMatch = BitNavMatch.Exact
+    },
+    new()
+    {
+        Name = ""Navs"", Id = ""navs"", Image = BitIconName.Nav2DMapView,
+        Summary = ""The ways around an app"",
+        Children =
+        [
+            new() { Name = ""Nav"", Id = ""nav"", Summary = ""A tree of links"", Url = ""/components/nav"", UrlMatch = BitNavMatch.Exact },
+            new() { Name = ""NavBar"", Id = ""navbar"", Summary = ""A bar of links"", Url = ""/components/navbar"", UrlMatch = BitNavMatch.Exact },
+            new() { Name = ""Breadcrumb"", Id = ""breadcrumb"", Summary = ""The path to the current page"", Url = ""/components/breadcrumb"", UrlMatch = BitNavMatch.Exact }
+        ]
+    }
+];";
+
+    private readonly string example23RazorCode = @"
 <BitMenuButton Text=""Primary"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Fill"" Color=""BitColor.Primary"" />
 <BitMenuButton Text=""Primary"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Outline"" Color=""BitColor.Primary"" />
 <BitMenuButton Text=""Primary"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Text"" Color=""BitColor.Primary"" />
@@ -1145,7 +1270,7 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
 <BitMenuButton Text=""TertiaryBorder"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Outline"" Color=""BitColor.TertiaryBorder"" Disabled Split />
 <BitMenuButton Text=""TertiaryBorder"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Text"" Color=""BitColor.TertiaryBorder"" Disabled Split />";
 
-    private readonly string example20CsharpCode = @"
+    private readonly string example23CsharpCode = @"
 public class Operation
 {
     public string? Id { get; set; }
@@ -1169,7 +1294,7 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
     IsDisabled = { Selector = m => m.Disabled }
 };";
 
-    private readonly string example21RazorCode = @"
+    private readonly string example24RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
 <BitMenuButton Text=""Actions""
@@ -1218,7 +1343,7 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
                Icon=""@BitIconInfo.Fa(""brands github"")""
                ChevronDownIcon=""@BitIconInfo.Fa(""solid angles-down"")"" />";
 
-    private readonly string example21CsharpCode = @"
+    private readonly string example24CsharpCode = @"
 public class Operation
 {
     public string? Id { get; set; }
@@ -1243,7 +1368,7 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors2 = new()
     IsDisabled = { Selector = m => m.Disabled }
 };";
 
-    private readonly string example22RazorCode = @"
+    private readonly string example25RazorCode = @"
 <BitMenuButton Text=""Small"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Fill"" Size=""BitSize.Small"" />
 <BitMenuButton Text=""Small"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Outline"" Size=""BitSize.Small"" />
 <BitMenuButton Text=""Small"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Text"" Size=""BitSize.Small"" />
@@ -1256,7 +1381,7 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors2 = new()
 <BitMenuButton Text=""Large"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Outline"" Size=""BitSize.Large"" />
 <BitMenuButton Text=""Large"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Text"" Size=""BitSize.Large"" />";
 
-    private readonly string example22CsharpCode = @"
+    private readonly string example25CsharpCode = @"
 public class Operation
 {
     public string? Id { get; set; }
@@ -1280,7 +1405,7 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
     IsDisabled = { Selector = m => m.Disabled }
 };";
 
-    private readonly string example23RazorCode = @"
+    private readonly string example26RazorCode = @"
 <style>
     .custom-class {
         margin-inline: 1rem;
@@ -1371,7 +1496,7 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
 
 <BitMenuButton Text=""Actions"" IconName=""@BitIconName.Settings"" Items=""destructiveCustoms"" NameSelectors=""nameSelectors"" Variant=""BitVariant.Outline"" />";
 
-    private readonly string example23CsharpCode = @"
+    private readonly string example26CsharpCode = @"
 public class Operation
 {
     public string? Id { get; set; }
@@ -1403,11 +1528,11 @@ private BitMenuButtonNameSelectors<Operation> nameSelectors = new()
     IsDisabled = { Selector = m => m.Disabled }
 };";
 
-    private readonly string example24RazorCode = @"
+    private readonly string example27RazorCode = @"
 <BitMenuButton Text=""گزینه ها"" Dir=""BitDir.Rtl"" Items=""rtlCustoms"" IconName=""@BitIconName.Edit"" NameSelectors=""nameSelectors"" />
 <BitMenuButton Text=""گزینه ها"" Dir=""BitDir.Rtl"" Items=""rtlCustoms"" ChevronDownIconName=""@BitIconName.DoubleChevronDown"" NameSelectors=""nameSelectors"" Split />";
 
-    private readonly string example24CsharpCode = @"
+    private readonly string example27CsharpCode = @"
 public class Operation
 {
     public string? Id { get; set; }

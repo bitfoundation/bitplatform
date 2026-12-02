@@ -8,12 +8,13 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// press-and-hold, HideInput, Min/Max clamping and NoClamp, Step, PageStep, Precision and SnapToStep, every numeric
 /// type, the label positions, description, error and loading, the variants, icon and affixes, the clear button and its
 /// Escape (inside a BitDialog too), NumberFormat and Culture in en-US, de-DE and fa-IR, Immediate, DebounceTime and
-/// ThrottleTime with real typing, ReadOnly and IsInputReadOnly, the mouse wheel, NormalizeDigits, the events, the public
+/// ThrottleTime with real typing, ReadOnly and InputReadOnly, the mouse wheel, NormalizeDigits, the events, the public
 /// methods, EditForm validation, the spinbutton accessibility, the BitParams cascade, Background, Border, Accent and
 /// Size, external icons, Style/Class/Styles/Classes and the public CSS variables, RTL, reduced motion, prerendering
 /// and unmounting. The touch behaviour is in <see cref="BitNumberFieldTouchE2ETests"/>.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitNumberFieldE2ETests : E2ETestBase
 {
     private const string Url = "/e2e/number-field";
@@ -480,6 +481,24 @@ public class BitNumberFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Click_OnAPageSlowToRender_StepsOnce()
+    {
+        await OpenAsync(Url);
+
+        await Page.ClickAsync("#slow-page-on");
+
+        // The render of the step outlasts the press-and-hold delay, so on WebAssembly a delay counted from the press
+        // has run out before the release of the click is handled - and Firefox runs it first, stepping again.
+        await Increment("nf-slow-page").ClickAsync();
+
+        await Expect(Text("slow-page-value")).ToHaveTextAsync("1");
+        // The page settles only once it has gone past the delay without rendering again, so a spin that had started
+        // would have moved the value (and kept the page from settling) by then.
+        await Expect(Text("slow-page-settled")).ToHaveTextAsync("settled", new() { Timeout = 30_000 });
+        await Expect(Text("slow-page-value")).ToHaveTextAsync("1");
+    }
+
+    [TestMethod]
     public async Task HideInput_LeavesAStepperWhoseButtonsAreTheTabStops()
     {
         await OpenAsync(Url);
@@ -499,14 +518,17 @@ public class BitNumberFieldE2ETests : E2ETestBase
         await Expect(Page.Locator("#nf-hideinput label")).ToHaveTextAsync("HideInput: 1");
         await Expect(Status("nf-hideinput")).ToHaveTextAsync("1");
 
-        await Increment("nf-hideinput").ClickAsync();
-        await Expect(Text("hideinput-value")).ToHaveTextAsync("[2]");
-        await Expect(Increment("nf-hideinput")).ToBeFocusedAsync();
-
         await Page.Keyboard.PressAsync("Shift+Tab");
         await Expect(Decrement("nf-hideinput")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync(" ");
+        await Expect(Text("hideinput-value")).ToHaveTextAsync("[0]");
+
+        // Clicked after the keys rather than before them: WebKit starts the keyboard from where it was last clicked
+        // while the focus is on the element around that spot, so a Shift+Tab right after a click on the button
+        // would land on that very button again.
+        await Increment("nf-hideinput").ClickAsync();
         await Expect(Text("hideinput-value")).ToHaveTextAsync("[1]");
+        await Expect(Increment("nf-hideinput")).ToBeFocusedAsync();
 
         // Without a Mode a stepper falls back to the compact stack.
         await Expect(Root("nf-hideinput-default")).ToHaveClassAsync(HasClass("bit-nfl-mcp"));
@@ -827,6 +849,11 @@ public class BitNumberFieldE2ETests : E2ETestBase
         await Expect(Page.Locator("#nf-error-template .bit-nfl-erm .tpl-error")).ToHaveTextAsync("Rejected.");
         await Expect(Root("nf-error-template")).ToHaveClassAsync(HasClass("bit-inv"));
         await Expect(Status("nf-error-template")).ToHaveTextAsync("Invalid input");
+        await Expect(Status("nf-error-template-aria")).ToHaveTextAsync("Rejected by the server.");
+
+        // The label stands in for the template on focus too, rather than only being announced once.
+        var describedBy = await Input("nf-error-template-aria").GetAttributeAsync("aria-describedby");
+        await Expect(Page.Locator($"#{describedBy}")).ToHaveTextAsync("Rejected by the server.");
     }
 
     [TestMethod]
@@ -1223,7 +1250,7 @@ public class BitNumberFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task IsInputReadOnly_BlocksOnlyTheTyping()
+    public async Task InputReadOnly_BlocksOnlyTheTyping()
     {
         await OpenAsync(Url);
 
@@ -1857,6 +1884,7 @@ public class BitNumberFieldE2ETests : E2ETestBase
 /// input (no soft keyboard) and announces it, and the compact stack grows to a usable target on a coarse pointer.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitNumberFieldTouchE2ETests : E2ETestBase
 {
     protected override BrowserNewContextOptions? ContextOptions => new()

@@ -1,0 +1,128 @@
+﻿// The breakpoints of bit BlazorUI as Sass media-query mixins, for an app's own stylesheets: the widths BitMediaQuery,
+// BitThemeBreakpointDefaults and the default --bit-bp-* tokens use, so an app's layout switches where the components'
+// own does.
+//
+// The Bit.BlazorUI package ships this file in its scss folder, which the BitBlazorUIScssPath MSBuild property names. Add
+// that folder to the load paths of the app's Sass compiler and import the file by name:
+//
+//     @use 'bit-media-queries' as mq;    .menu { @include mq.lt-md { display: none; } }
+//     @import 'bit-media-queries';       .menu { @include lt-md { display: none; } }
+//
+// Mixins and variables only: importing it writes no CSS. A media query cannot read a custom property, so these are the
+// default widths: a theme that moves the --bit-bp-* tokens at run time (BitTheme.Layout.Breakpoints) does not move them.
+//
+// The upper bounds sit 0.02px under the next breakpoint, as BitMediaQuery writes them, rather than a whole pixel under
+// it: browser zoom and device scaling give the viewport fractional widths, and one of 599.5px would match neither
+// "max-width: 599px" nor "min-width: 600px".
+//
+// BitScssPartialsContractTests pins the widths and the queries to the ones the library's own stylesheets use.
+
+$bit-mq-xs-max: 599.98px;
+$bit-mq-sm-min: 600px;
+$bit-mq-sm-max: 959.98px;
+$bit-mq-md-min: 960px;
+$bit-mq-md-max: 1279.98px;
+$bit-mq-lg-min: 1280px;
+$bit-mq-lg-max: 1919.98px;
+$bit-mq-xl-min: 1920px;
+$bit-mq-xl-max: 2559.98px;
+$bit-mq-xxl-min: 2560px;
+
+// one breakpoint's range
+@mixin xs {
+    @media screen and (max-width: #{$bit-mq-xs-max}) {
+        @content;
+    }
+}
+
+@mixin sm {
+    @media screen and (min-width: #{$bit-mq-sm-min}) and (max-width: #{$bit-mq-sm-max}) {
+        @content;
+    }
+}
+
+@mixin md {
+    @media screen and (min-width: #{$bit-mq-md-min}) and (max-width: #{$bit-mq-md-max}) {
+        @content;
+    }
+}
+
+@mixin lg {
+    @media screen and (min-width: #{$bit-mq-lg-min}) and (max-width: #{$bit-mq-lg-max}) {
+        @content;
+    }
+}
+
+@mixin xl {
+    @media screen and (min-width: #{$bit-mq-xl-min}) and (max-width: #{$bit-mq-xl-max}) {
+        @content;
+    }
+}
+
+@mixin xxl {
+    @media screen and (min-width: #{$bit-mq-xxl-min}) {
+        @content;
+    }
+}
+
+// narrower than a breakpoint
+@mixin lt-sm {
+    @media screen and (max-width: #{$bit-mq-xs-max}) {
+        @content;
+    }
+}
+
+@mixin lt-md {
+    @media screen and (max-width: #{$bit-mq-sm-max}) {
+        @content;
+    }
+}
+
+@mixin lt-lg {
+    @media screen and (max-width: #{$bit-mq-md-max}) {
+        @content;
+    }
+}
+
+@mixin lt-xl {
+    @media screen and (max-width: #{$bit-mq-lg-max}) {
+        @content;
+    }
+}
+
+@mixin lt-xxl {
+    @media screen and (max-width: #{$bit-mq-xl-max}) {
+        @content;
+    }
+}
+
+// wider than a breakpoint
+@mixin gt-xs {
+    @media screen and (min-width: #{$bit-mq-sm-min}) {
+        @content;
+    }
+}
+
+@mixin gt-sm {
+    @media screen and (min-width: #{$bit-mq-md-min}) {
+        @content;
+    }
+}
+
+@mixin gt-md {
+    @media screen and (min-width: #{$bit-mq-lg-min}) {
+        @content;
+    }
+}
+
+@mixin gt-lg {
+    @media screen and (min-width: #{$bit-mq-xl-min}) {
+        @content;
+    }
+}
+
+@mixin gt-xl {
+    @media screen and (min-width: #{$bit-mq-xxl-min}) {
+        @content;
+    }
+}

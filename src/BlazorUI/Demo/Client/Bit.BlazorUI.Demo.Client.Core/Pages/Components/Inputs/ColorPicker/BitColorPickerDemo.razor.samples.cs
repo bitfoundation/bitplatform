@@ -200,7 +200,7 @@ private void HandleOnChangeEnd(BitColorChangeEventArgs args)
                 @bind-Value=""accessibilityColor"" />
 
 <BitColorPicker Dir=""BitDir.Rtl"" ShowAlphaSlider ShowInputs ShowPreview ShowInputsModeSwitch
-                Texts=""persianTexts""
+                Strings=""persianStrings""
                 Label=""رنگ برند""
                 Presets=""brandPresets""
                 @bind-Value=""localizedColor"" />";
@@ -208,7 +208,7 @@ private void HandleOnChangeEnd(BitColorChangeEventArgs args)
 private string accessibilityColor = ""#4DB3B3"";
 
 private string localizedColor = ""#4DB3B3"";
-private static readonly BitColorPickerTexts persianTexts = new()
+private static readonly BitColorPickerStrings persianStrings = new()
 {
     SaturationAreaLabel = ""اشباع و روشنایی"",
     SaturationAreaRoleDescription = ""لغزنده دو بعدی"",
@@ -315,12 +315,31 @@ private string cascadedSmallColor = ""rgba(126,74,226,1)"";";
 
     <BitColorPicker Required ShowInputs ShowPreview
                     Label=""Brand color""
+                    ShowValidationMessage
                     @bind-Value=""validationModel.Color"" />
-    <ValidationMessage For=""@(() => validationModel.Color)"" />
 
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
 </EditForm>
-<div>@validationResult</div>";
+<div>@validationResult</div>
+
+
+<BitColorPicker ShowAlphaSlider ShowPreview
+                Label=""Logo color""
+                @bind-Value=""logoColor""
+                @bind-Alpha=""logoAlpha""
+                ErrorMessage=""@(logoAlpha < 1 ? ""A logo color has to be fully opaque."" : null)"" />
+
+<BitColorPicker ShowSaturationArea=""false"" ShowInputs Label=""Accent color"" Invalid />
+
+<BitColorPicker ShowInputs
+                Label=""Theme color""
+                @bind-Value=""themeColor""
+                ErrorMessageAriaLabel=""Your plan does not include custom theme colors. Upgrade to use them."">
+    <ErrorMessageTemplate>
+        Your plan does not include custom theme colors.
+        <BitLink Href=""https://bitplatform.dev"" Target=""_blank"">Upgrade</BitLink>
+    </ErrorMessageTemplate>
+</BitColorPicker>";
     private readonly string example13CsharpCode = @"
 public class BitColorPickerDemoFormModel
 {
@@ -330,6 +349,9 @@ public class BitColorPickerDemoFormModel
 
 private BitColorPickerDemoFormModel validationModel = new();
 private string? validationResult;
+private string logoColor = ""#2E6CB8"";
+private double logoAlpha = 1;
+private string themeColor = ""#7E4AE2"";
 
 private void HandleValidSubmit()
 {
@@ -340,14 +362,6 @@ private void HandleInvalidSubmit()
 {
     validationResult = null;
 }";
-    private const string example13ScssCode = @"
-.validation-message {
-    color: $bit-color-error;
-}";
-    private readonly DemoCodeFile[] example13CodeFiles =
-    [
-        new("BitColorPickerDemo.razor.scss", example13ScssCode),
-    ];
 
     private readonly string example14RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />

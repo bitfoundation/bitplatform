@@ -1,6 +1,6 @@
 ---
 name: dependency-update
-description: Sweep every version-pinned surface in the bitplatform repo (NuGet, npm, GitHub Actions, Azure DevOps tasks, devcontainers, dotnet-tools, global.json, container image tags), update what should move, leave what is deliberately held, and report each change with its release notes and any breaking behaviour. Use when asked to "update dependencies/packages/versions", refresh CI, or before a release.
+description: Sweep every version-pinned surface in the bitplatform repo (NuGet, npm, GitHub Actions, devcontainers, dotnet tools, global.json), update what should move, leave what is deliberately held, and report each change with its release notes and any breaking behaviour. Use when asked to "update dependencies/packages/versions", refresh CI, or before a release.
 ---
 
 # Dependency update sweep
@@ -35,13 +35,16 @@ Open the report with the commit the sweep read.
 
 Work the surfaces in this order. Each is independent; batch the network lookups.
 
-1. NuGet (`*.csproj`, `Directory.Packages.props`)
+1. NuGet (`*.csproj`, `*.props`)
 2. npm (`package.json`, then `npm install` to refresh `package-lock.json`)
-3. GitHub Actions (`.github/workflows/`, `.github/actions/`, `src/Templates/Boilerplate/Bit.Boilerplate/.github/workflows/`)
-4. Azure DevOps tasks (`src/Templates/Boilerplate/Bit.Boilerplate/.azure-devops/workflows/`)
-5. devcontainers (`.devcontainer/`, `src/Templates/Boilerplate/Bit.Boilerplate/.devcontainer/`)
-6. `dnx <package>@<version>` calls in workflows and docs (`vpk`, `dotnet-ef`), `global.json` (3 files)
-7. Container image tags in the Aspire AppHost
+3. GitHub Actions (`.github/workflows/`, `.github/actions/`)
+4. devcontainers (`.devcontainer/`)
+5. Tool versions in workflows and docs (`dnx <package>@<version>`, `vpk`), `global.json` (4 files)
+6. Downloads checked against a hash: the Jsign jar the NuGet publish workflows download with `curl`, whose SHA-256 moves
+   with it, from the release
+
+bit Boilerplate and bit CLI live in [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), and their
+dependencies are swept there.
 
 ## The hold-back rules
 
@@ -57,80 +60,106 @@ for the oldest supported SDK:
 | Package | Pinned | Where |
 |---|---|---|
 | `Microsoft.CodeAnalysis.Analyzers` | 3.3.3 | `Bit.BlazorUI.SourceGenerators`, `Bit.SourceGenerators` |
+| `Microsoft.CodeAnalysis.Analyzers` | 3.3.4 | `Bit.BlazorUI.Analyzers` (the lowest `Microsoft.CodeAnalysis.CSharp` 4.8.0 accepts) |
 | `Microsoft.CodeAnalysis.CSharp.Workspaces` | 4.3.1 | `Bit.BlazorUI.SourceGenerators`, `Bit.SourceGenerators` |
 | `Microsoft.CodeAnalysis.Workspaces.Common` | 4.3.1 | `Bit.CodeAnalyzers` |
 | `Microsoft.CodeAnalysis.CSharp` | 4.8.0 | `Bit.Brouter.Generators`, `Bit.Blex.Generators`, `Bit.BlazeDb.Generators` + their test projects, and `Bit.Blex.Demo.Server` and `Bit.BlazeDb.Demo.Server` (run their generators for their MCP servers) (must match) |
+| `Microsoft.CodeAnalysis.CSharp` | 4.8.0 | `Bit.BlazorUI.Analyzers` (the breaking-change analyzer the Bit.BlazorUI package ships into an app's build) |
 | `Microsoft.CodeAnalysis.CSharp` | 4.14.0 | `Bit.CodeAnalyzers` |
 | `Microsoft.Build.Utilities.Core` | 17.7.2 | `Bit.Butil.Build`, `Bit.BlazorUI.Build` |
 | `System.Reflection.Metadata` | 1.6.0 | `Bit.BlazorUI.Build` |
 
-**TFM-conditioned floors — only the highest band moves.** A multi-targeted library pins the `.0` of
-each band it supports, because the pin *is* the consumer's minimum runtime. Raising 8.0.0 to 8.0.x
-raises that minimum for no gain.
+**TFM-conditioned pins — each band moves within itself.** A multi-targeted library pins each band it
+supports separately, and each takes the newest version of its own band: the pin is the lowest version a
+consumer's app restores, so an app gets the newest servicing release of its framework's packages, with their
+security fixes (the maintainer, 2026-12-01: projects on the newest version wherever it works). A band never
+takes the next band's major: `Microsoft.AspNetCore.Components.Web` 11.0.0 ships `net11.0` only, which the
+framework check below skips for the `net10.0` band.
 
 ```xml
-<PackageReference Include="Microsoft.JSInterop" Version="8.0.0" Condition="'$(TargetFramework)' == 'net8.0'" />
+<PackageReference Include="Microsoft.JSInterop" Version="10.0.0" Condition="'$(TargetFramework)' == 'net10.0'" />
 ```
 
-Applies to `Bit.Besql` (JSInterop, Components.WebAssembly, EF Core Sqlite), `Bit.BlazorUI` /
-`.Assets` / `.Extras` / `.Legacy`, `Bit.Bswup` and `Bit.Butil` (Components.Web), and the
-`BlazorEmpty` template.
+Applies to `Bit.BlazorUI` / `.Assets` / `.Extras` / `.Legacy` / `.AI`, `Bit.Bswup` and `Bit.Butil`
+(Components.Web), `Bit.BlazorUI.AI.ChatClient` (`Microsoft.Extensions.AI.Abstractions`, whose 11.x fails a
+.NET 10 app's build with CS0757), the test projects and the `BlazorEmpty` template.
 
-The rule keys on the `.0` in a *shipped library*. A TFM-conditioned pin at a concrete patch —
-`Bit.BlazorUI.Tests` on Components.WebView `8.0.x` / `9.0.x` / `10.0.x` — is not a floor: nothing
-consumes a test project, so every band takes the newest patch of its own band. Likewise a lone
-`10.0.0` sitting among `10.0.11` siblings in `Directory.Packages.props` is staleness, not intent.
+**Version ranges stay.** `[10.0.0,11.0.0)` is a compatibility contract, not a pin. Its lower bound is the band's
+floor, so once a new major ships, a range that starts at its preview or release candidate moves to its `.0`: a dotted
+prerelease bound also makes nuget.org list the package as SemVer 2.0.0, which older clients' searches leave out. An
+EF Core range is the exception, see the EF Core rule below.
 
-**Version ranges stay.** `[8.0.0,9.0.0)` is a compatibility contract, not a pin.
-
-**`Bit.*` self-references track the in-development version**, currently `10.7.0`. Never read
+**`Bit.*` self-references track the in-development version**, currently `11.0.0`. Never read
 these off nuget.org — the published `latest` is behind the working tree by design, and unrelated
 higher-numbered lines exist there.
 
-**TypeScript is held at 5.9.3 in the libraries.** 7.x is the Go rewrite
-(`microsoft/typescript-go`), not an incremental release. `Boilerplate.Client.Core` is the canary and
-is already on 7.0.2 — if a bump is wanted, move one library project, build it, and only then the
-rest. Do not move all twenty-one at once.
+**TypeScript skips 7.0.2.** 7.x is the Go rewrite (`microsoft/typescript-go`), and 7.0.2 fails
+Bit.Butil's build with `TS5011: The 'rootDir' setting must be explicitly set`, then emits into a new layout
+(https://aka.ms/ts6). The fix is known, an explicit `rootDir` in each library's `tsconfig.json` that keeps
+the old output paths, so the next sweep tries the newest 7.x with that change, one library first, built and
+its JS tests run, then the rest.
 
-**Vitest is held at `^3`** in `src/Utilities/Bmotion/Tests/bit-bmotion-js`, `src/Bswup/Tests/bit-bswup-js`,
-`src/Utilities/Bsqlite/Tests/bit-bsqlite-js` and `src/Utilities/BevTools/Tests/bit-bevtools-js`.
-
-**`devops-actions/variable-substitution` is held at v1.2** (`ae7b1f36…`). v2.0.0 committed 31
-symlinks into its vendored `node_modules`; the runner cannot stage them and every job dies before
-the action runs with `Could not find file '.../helper-compilation-targets/node_modules/.bin/semver'`.
-v2.0.0 is the only v2 release and has been broken since 2026-05-23. Re-check with the tree API
-before ever moving this pin again:
+**A JavaScript action that vendors `node_modules` must have no symlinks in its tree.** The runner can't stage
+them, so every job using it dies before the action runs (`Could not find file '.../node_modules/.bin/...'`), on
+Linux and macOS at least. It is invisible in the release notes, so check every such action's new commit:
 
 ```bash
 gh api "repos/<owner>/<repo>/git/trees/<sha>?recursive=1" --jq '[.tree[]|select(.mode=="120000")]|length'
 ```
 
-A non-zero count on a JavaScript action that vendors `node_modules` means it will not stage. This is
-worth checking for *any* action bump, not just this one — it is invisible in the release notes.
+`devops-actions/variable-substitution` v2.0.0 and v3.0.0 had them, and v3.1.0 fixed it
+([devops-actions/variable-substitution#370](https://github.com/devops-actions/variable-substitution/issues/370)).
 
-**A MAUI bump needs one MAUI build.** MAUI's resizetizer bundles an `Svg.Skia`, and from 10.0.101 to
-10.0.110 that `Svg.Skia` called a SkiaSharp overload missing from the SkiaSharp next to it, so any SVG
-with a `<filter>` failed the build with `MAUIR0001` /
-`MissingMethodException: SKImageFilter.CreateMatrixConvolution`
-([dotnet/maui#38319](https://github.com/dotnet/maui/issues/38319)). The app icons of the Boilerplate
-and the BlazorUI demo have one, so before moving MAUI, build a MAUI app with the Boilerplate's
-`appicon.svg` as its icon, for any target.
+**MAUI's resizetizer breaks on SVG filters.** MAUI 10.0.101 to 10.0.110 and 11.0.0-rc.2 to 11.0.0 bundle an `Svg.Skia` that
+calls a SkiaSharp overload missing from the SkiaSharp next to it, so any SVG it resizes that has a `<filter>` fails
+the build with `MAUIR0001` / `MissingMethodException: SKImageFilter.CreateMatrixConvolution`
+([dotnet/maui#38319](https://github.com/dotnet/maui/issues/38319)). 10.0.120 and 11.0.10 fixed it, and the app icon
+of the BlazorUI demo has a drop shadow (its `<filter>`), so MAUI never goes below those.
+Before a major ships, MAUI can't stay behind: a MAUI built for an
+older preview doesn't compile against the newer preview's Android workload (CS1705 on `Java.Interop`). So MAUI
+follows the MAUI manifest of the SDK's newest workload set (`Microsoft.NET.Workloads.<band>` on NuGet), which
+can stay on the previous release candidate when a new one ships, together with Android and iOS; then MAUI stays
+too. A service release of a shipped major doesn't wait for a set that names it when its `Microsoft.Maui.Core`
+references the same `Java.Interop` and `Microsoft.iOS` versions as the one before it. The SDK waits for MAUI the same way: on the day a major ships, MAUI and the first workload set of the new band
+can come hours or days after the SDK, and until that workload set is on NuGet a GA SDK's `dotnet workload restore`
+installs the stale preview workloads bundled in the SDK. The set itself can appear before the packs it names, so
+check that each manifest and pack it points at downloads too. A feature band's patch SDK waits for its own workload
+set the same way: SDK 10.0.404 without one left `wasm-tools` unusable (NETSDK1147). So the SDK, the major's `.0` packages and the `global.json` files move together once it is
+out.
 
-**`Xamarin.Firebase.Messaging` is held at 125.1.1.** 125.1.2 pulls `Xamarin.AndroidX.Fragment` 1.9.0
-(through `GooglePlayServices.Base` 118.10.1), which absorbed the ktx classes, while the rest of the
-graph still brings `Fragment.Ktx` 1.8.9.x. R8 then fails the Android build with
-`Type androidx.fragment.app.FragmentKt is defined multiple times`. Move it only once something else in
-the graph already brings `Fragment.Ktx` 1.9.0 (an empty stub), rather than pinning Ktx in the template.
-`Xamarin.GooglePlayServices.Auth.Api.Phone` is held at 118.3.1 for the same reason: 118.3.1.1 pulls
-`GooglePlayServices.Basement` 118.10.0.3, which brings Fragment 1.9.0.
+**A project that targets only .NET 10 keeps every package built with .NET on its .NET 10 line**:
+`Microsoft.Extensions.*` (the AI ones too), `Microsoft.AspNetCore.*`, `System.*` and `System.CommandLine`, whose
+2.0.x ships with .NET 10 and 3.x with .NET 11. A .NET 11 project takes their new major.
 
-**Linux runners are held at `ubuntu-24.04`**, in the GitHub workflows and the Azure DevOps `vmImage`.
-`ubuntu-26.04` defaults to JDK 25 (`(default)` in the image readme's Java table), and .NET for Android
-10 accepts up to 21 (`LatestSupportedJavaVersion` 21.0.99), so every Android build there fails. .NET 11
-raises the limit to 25.0.99; move the runners together with the .NET 11 move.
+**The `Xamarin.AndroidX.Camera.*` packages of `Bit.BbScanner.Maui` skip 1.6.2.** Its `Camera.View` pulls
+`Xamarin.AndroidX.Fragment` 1.9.0, which absorbed the ktx classes, while MAUI 11.0.10 still brings
+`Fragment.Ktx` 1.8.9.4 (through `Navigation.Fragment` 2.9.8.1). R8 then fails an app's Android build with
+`Type androidx.fragment.app.FragmentKt is defined multiple times`. Each newer Camera release, or a MAUI that
+brings `Fragment` 1.9.0 itself, is tried again.
 
-When a held pin's rationale no longer holds — the oldest supported SDK moved, TS 7 was adopted
-repo-wide — say so in the report rather than acting on it.
+**A shipped library's EF Core floor follows bit Boilerplate's EF Core.** bit Boilerplate, in
+[bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), keeps its EF Core on the version its PostgreSQL
+provider names, so a library's EF Core floor in that band (Bsqlite's Sqlite, BlazeDb's EF Core provider) can't go
+above it: the generated project's restore fails with NU1605.
+
+**Linux runners are on `ubuntu-26.04`** in the GitHub workflows. It
+defaults to JDK 25 (`(default)` in the image readme's Java table), which .NET for Android accepts from .NET 11
+RC2 on (`LatestSupportedJavaVersion` 25.0.99 in `Xamarin.Android.Common.props.in`). .NET for Android 10 accepts up
+to 21, so a job that builds a .NET 10 Android app stays on `ubuntu-24.04`.
+
+Every other package moves to its newest version, straight there, never a major at a time: a stable pin to the newest
+stable release, a patch, a minor or a major alike (13.0.1, with 13.0.2 and 14.0.0 out, goes to 14.0.0), and a package
+on a prerelease to its newest prerelease until a stable newer than it is out, then to the newest stable (2.0.0-beta.4,
+with 2.0.0 and 2.1.0 out, goes to 2.1.0) (the maintainer, 2026-12-01). Before trying a version, look at the frameworks
+it supports (its nuget.org page, or the `lib` folders and dependency groups of its `.nuspec`): one with nothing for the
+project's or the band's target framework is skipped without a build, and the newest one that has it is tried. A hold
+stands only on evidence: a rule above, or a recorded build or test failure or a known bug's link. A hold for a failure
+skips the one version that failed, named with its error, and the next version is tried again. Check each one again on
+every run; when its evidence is gone — the oldest supported SDK moved — lift it, move the pin, and say so in the report.
+
+**A vulnerable version is always moved past.** A version NuGet audit reports (NU1901 to NU1904, on a direct or a
+transitive package) or `npm audit` reports moves to the lowest version it doesn't report, even where a rule above
+would keep it, and the report lists it as a security fix (the maintainer, 2026-12-01).
 
 ## Finding what is behind
 
@@ -145,12 +174,8 @@ grep -rhoE '<Package(Reference|Version)[^>]*/?>' --include=*.csproj --include=*.
   | sort -u
 ```
 
-A `Condition="..."` attribute sits between `PackageVersion` and `Include` on many
-`Directory.Packages.props` lines — a naive `Include="X" Version="Y"` regex silently drops ~60
-packages, including everything Aspire, FusionCache, and Agents.AI.
-
-The Boilerplate AppHost's `<Project Sdk="Aspire.AppHost.Sdk/<version>">` is a NuGet pin the grep
-doesn't see. Keep it equal to the `Aspire.Hosting.*` packages; it stayed two patches behind them once.
+A `Condition="..."` attribute can sit between `PackageReference` and `Include` (the TFM-conditioned floors) — a
+naive `Include="X" Version="Y"` regex silently drops those packages.
 
 NuGet audit warnings (NU1902/NU1903) on a transitive package whose DLL the shared framework also
 carries, such as `System.Security.Cryptography.Pkcs` in `Microsoft.AspNetCore.App`, are noise: the
@@ -161,12 +186,10 @@ Then per package (`https://api.nuget.org/v3-flatcontainer/<lowercased-id>/index.
 versions ascending):
 
 - latest stable = last entry with no `-`
-- target = latest stable, **except** a package whose newest release is a prerelease with no stable
-  above it, which takes the prerelease. That is the `OpenTelemetry.*` packages on beta and rc,
-  `Microsoft.Agents.AI.Hosting`, `Microsoft.SemanticKernel.Connectors.HuggingFace` and
-  `Aspire.Hosting.Keycloak`.
+- target = latest stable, whatever its major, **except** a package on a prerelease with no stable above it, which
+  takes the newest prerelease until that stable is out, such as the `OpenTelemetry.*` packages on beta and rc.
 
-Run the lookups with `xargs -P 12`; ~210 packages otherwise takes minutes.
+Run the lookups with `xargs -P 12`; one at a time takes minutes.
 
 **Check for intra-repo drift too.** The same package at different versions across projects is a bug
 even when neither is behind latest — grep for duplicate ids with differing versions and reconcile,
@@ -174,7 +197,12 @@ unless the split is a TFM floor.
 
 ### npm
 
-Only four distinct dev dependencies exist: `typescript`, `sass`, `esbuild`, `vitest`. Read latest
+The direct dependencies are `typescript`, `sass`, `esbuild`, `vitest`, `happy-dom`, `axe-core`, `@tailwindcss/cli`
+and `@web-alchemy/fonttools`; list them from every `package.json` rather than trusting this line.
+
+A `vitest` bump needs `npm test` in every `Tests/bit-*-js` folder, on the Node version their CI jobs set up: newer
+Node versions give happy-dom tests a `localStorage` of their own and fail them. Several import the built
+`wwwroot` of their library, so build it first. Read latest
 with `npm view <pkg> version` and `npm view <pkg> dist-tags --json`. After editing a `package.json`,
 run `npm install` in that directory so `package-lock.json` matches — a lock file left behind is the
 most common miss.
@@ -185,9 +213,8 @@ lock file, and report what only a held major would fix.
 
 A lock file has to come out of `npm install` on Linux unchanged. npm on Windows can write a `"name"`
 into the lock's root package from the folder name when `package.json` has none, and Linux npm drops
-it again. In the Boilerplate every generated project then ends its build with a modified
-`package-lock.json`, and the CI test that wants a clean git tree after `bit new` fails. Run
-`npm install` once in a Linux container to check, or keep the root package as it was.
+it again, so every Linux build ends with a modified `package-lock.json`. Run `npm install` once in a
+Linux container to check, or keep the root package as it was.
 
 ### GitHub Actions
 
@@ -220,18 +247,6 @@ must give the Xcode that .NET for iOS asks for: the `RecommendedXcodeVersion` in
 build fails with "This version of .NET for iOS requires Xcode ...". When the `macOS-*` image doesn't have that Xcode,
 use GitHub's image that does (`xcode-27` for Xcode 27).
 
-### Azure DevOps
-
-Tasks are major-versioned (`UseDotNet@2`, `FileTransform@2`). The newest major is the highest
-`<Task>V<n>` folder in `gh api repos/microsoft/azure-pipelines-tasks/contents/Tasks --jq '.[].name'`.
-A task can change name across majors while keeping its id: `NodeTool@1` resolves to `UseNodeV1`.
-
-`AzureRmWebAppDeployment@5` passes `DeploymentTypeLinux: 'zipDeploy'` on purpose. For `webAppLinux` @5
-defaults to `oneDeploy` with `CleanDeploymentFlag: true`, which deletes every file the package does not
-carry, the template's `App_Data` (SQLite database, local file storage, Hangfire jobs) included.
-`zipDeploy` keeps them, as @4 did. Keep that input on any later major. The GitHub CD's
-`azure/webapps-deploy` steps pass `clean: false` for the same reason: that action always uses OneDeploy.
-
 ### devcontainers
 
 Features pin a **major only** (`ghcr.io/devcontainers/features/node:2`). Read the current major from
@@ -243,40 +258,22 @@ major changed.
 Feature *options* take a major too, never `latest` — `"helm": "3"`, not `"helm": "latest"`. The
 install scripts resolve a partial version through `find_version_from_git_tags`.
 
-The `image` follows the newest .NET SDK: `curl -s
-https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json` → `.latest-sdk`. Both
-devcontainers must agree.
+The `image` follows the newest SDK of the major `src/global.json` uses: `curl -s
+https://builds.dotnet.microsoft.com/dotnet/release-metadata/<major>.0/releases.json` → `.latest-sdk`. MCR publishes an
+SDK's image hours after the SDK itself, so ask `https://mcr.microsoft.com/v2/dotnet/sdk/manifests/<tag>` before moving
+to it.
 
 ### dnx tool versions and global.json
 
-There are no `.config/dotnet-tools.json` manifests any more: every tool is run with `dnx
-<package>@<version>`, so the pins live in the workflow and doc lines that call them (`grep -rn "dnx
-.*@"`). `vpk` must equal the `Velopack` PackageReference version in the same project — Velopack
-requires the CLI and the library to match, and this has drifted before. `dotnet-ef` should equal the
-EF Core package version. Likewise the `npx playwright@<version>` command in the Boilerplate's two
-`.runsettings` (`src/Tests` and `src/Internal/Boilerplate.Tests.E2E`) must equal
-`Microsoft.Playwright.MSTest.v4`: a remote Playwright server of any other version refuses the client, and
-every test that runs on it fails at connect.
+There are no `.config/dotnet-tools.json` manifests any more: a tool is run with `dnx <package>@<version>` or
+installed with `dotnet tool install <package> --version <version>`, so the pins live in the workflow and doc lines
+that call them (`grep -rnE "dnx .*@|tool install"`). `vpk` must equal the `Velopack` PackageReference version in the
+same project — Velopack requires the CLI and the library to match, and this has drifted before.
 
-`src/global.json` is `rollForward: disable` and tracks the newest SDK. The two template
-`global.json` files are `10.0.100` + `latestFeature` deliberately — they must accept any 10.0.x on a
-consumer's machine. Do not "update" them.
-
-### Container images
-
-In `Boilerplate.Server.AppHost/Infrastructure/Extensions/IDistributedApplicationBuilderExtensions.cs`.
-Pin a major (`pgvector/pgvector:pg18`, `mssql/server:2025-latest`, `redis:8`), never `latest`. Where
-an image publishes no major-only tag, pin the full newest tag and note it.
-
-Check the image is still *maintained*, not just that the tag is newest of its line. `redis/redis-stack`
-was pinned here until its upstream stopped publishing — Redis 8 folded the Stack modules into core, so
-Stack was abandoned at 7.4.x while `redis` kept shipping. A stale-but-valid tag looks identical to a
-current one; compare the registry's `last_updated` against the project's newest tag:
-
-```bash
-curl -s "https://hub.docker.com/v2/repositories/<repo>/tags?page_size=3&ordering=last_updated" \
-  | tr '{' '\n' | grep -oE '"name":"[^"]*"|"last_updated":"[^"]*"'
-```
+`src/global.json` is `rollForward: disable` and tracks the newest SDK. The BlazorEmpty template's `global.json` pins
+`11.0.100` + `latestFeature`, so it accepts any 11.0.x on a consumer's machine. While the next major is a preview or
+release candidate, it pins the same SDK as `src/global.json`, also `rollForward: disable`, and goes back to
+`<major>.0.100` + `latestFeature` once it ships. The Platform and Sales websites pin their own .NET SDK.
 
 ## The report
 
@@ -305,8 +302,8 @@ expired.
 **4. Missed / drifted** — pins that are behind for no discoverable reason, and the same package at
 different versions across projects. These are the ones worth a maintainer's attention.
 
-**5. Not verified** — anything only a real build or CI run can prove. Deploy-path action bumps
-(`azure/webapps-deploy`), devcontainer feature majors, and analyzer bumps are in this category.
+**5. Not verified** — anything only a real build or CI run can prove. Deploy-path action bumps,
+devcontainer feature majors, and analyzer bumps are in this category.
 
 ## After editing
 
@@ -329,17 +326,26 @@ Finish every sweep with an issue, a PR and a full CI run. `upstream` is `bitfoun
 4. PR from `<fork-owner>:<n>` into `upstream/develop`, title `Update project dependencies (#<n>)`.
    The body starts with `closes #<n>` and carries the report: Changed, Breaking or important,
    Held back, Missed / drifted, Not verified.
-5. Run `all.ci.yml` and `all.ci.utilities.yml` on the fork against the branch and give both URLs
-   with the PR link:
+5. Run All Other CI (`all.other.ci.yml`), All Toolings CI (`all.toolings.ci.yml`), All Utilities CI
+   (`all.utilities.ci.yml`) and CI Templates E2E (`ci.templates.e2e.yml`, projects made from BlazorEmpty)
+   on the fork against the branch and give the four URLs with the PR link. All CI is split by folder now, so no one run
+   covers every project:
 
    ```bash
-   gh workflow run all.ci.yml --repo <fork-owner>/bitplatform --ref <n>
-   gh workflow run all.ci.utilities.yml --repo <fork-owner>/bitplatform --ref <n>
-   gh run list --repo <fork-owner>/bitplatform --workflow all.ci.yml --branch <n> --limit 1 --json url --jq '.[0].url'
-   gh run list --repo <fork-owner>/bitplatform --workflow all.ci.utilities.yml --branch <n> --limit 1 --json url --jq '.[0].url'
+   for w in all.other.ci.yml all.toolings.ci.yml all.utilities.ci.yml ci.templates.e2e.yml; do
+     gh workflow run $w --repo <fork-owner>/bitplatform --ref <n>
+   done
+   for w in all.other.ci.yml all.toolings.ci.yml all.utilities.ci.yml ci.templates.e2e.yml; do
+     gh run list --repo <fork-owner>/bitplatform --workflow $w --branch <n> --limit 1 --json url --jq '.[0].url'
+   done
    ```
 
    A red job goes into the PR as a comment, with the failing step and its first error line.
-6. Clean up at once, without asking: `git restore` the pushed files in the original checkout (after
+6. CodeRabbit reviews the PR a few minutes after it opens, so come back to the PR once its review is in. It skips
+   later pushes when incremental reviews are off ("Review skipped"), so after the last push comment
+   `@coderabbitai review` and come back for that review too. Check each of its comments against the code: fix the ones that hold in the same branch,
+   and answer every other thread with the reason it stays. Its pre-merge checks can't see the lock files it skips,
+   so an "inconclusive" that only asks for them needs no answer.
+7. Clean up at once, without asking: `git restore` the pushed files in the original checkout (after
    `git diff <pushed-commit> -- <files>` comes back empty), delete build artifacts the sweep created,
    and `git worktree remove` the worktree. `git status` must match what it was before the sweep.

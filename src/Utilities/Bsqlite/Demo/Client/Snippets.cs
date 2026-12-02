@@ -19,9 +19,7 @@ internal static class Snippets
 
         public const string Registration =
             """
-            using Bit.Bsqlite.Storage.IndexedDb;
-            using Bit.Bsqlite.Storage.InMemory;
-            using Bit.Bsqlite.Storage.Opfs;
+            using Bit.Bsqlite;
 
             builder.Services.AddBitBsqliteServices(sqlite => sqlite
                 .AddStorageProvider<BsqliteOpfsStorageProvider>()
@@ -40,7 +38,7 @@ internal static class Snippets
         public const string Page =
             """
             @page "/products"
-            @using Bit.Bsqlite.EntityFrameworkCore
+            @using Bit.Bsqlite
             @using Microsoft.EntityFrameworkCore
             @inject IBsqliteDbContextFactory<AppDbContext> Contexts
 
@@ -73,6 +71,64 @@ internal static class Snippets
 
                 await using var db = await Contexts.CreateDbContextAsync();
                 _orders = await db.Orders.Where(o => o.Status == OrderStatus.Draft).ToListAsync();
+            }
+            """;
+
+        public const string LazyServices =
+            """
+            // Program.cs registers nothing of Bsqlite's: it runs before the assemblies are there.
+            // Called only from the pages the assemblies are loaded for - and, to register, from a server
+            // that prerenders them or a Blazor Hybrid app that shares them: public for those.
+            public static class AppDatabase
+            {
+                // What Program.cs would have registered, unchanged. Pass this one method to
+                // every call - and register with it in MauiProgram.cs, in a Blazor Hybrid app.
+                public static void Register(IServiceCollection services)
+                {
+                    services.AddBitBsqliteServices(sqlite => sqlite
+                        .AddStorageProvider<BsqliteOpfsStorageProvider>()
+                        .AddStorageProvider<BsqliteIndexedDbStorageProvider>()
+                        .UseStorage(s => s
+                            .Prefer(BsqliteOpfsStorageProvider.ProviderName)
+                            .Fallback(BsqliteIndexedDbStorageProvider.ProviderName))
+                        .AddDatabase("app.db"));
+
+                    services.AddBitBsqliteDbContext<AppDbContext>();
+                }
+
+                public static IBsqliteDbContextFactory<AppDbContext> Contexts(IServiceProvider provider) => provider
+                    .GetBitBsqliteServices(Register)
+                    .GetRequiredService<IBsqliteDbContextFactory<AppDbContext>>();
+            }
+
+            // A page - once it runs in the browser, not while it is prerendered:
+            @inject IServiceProvider Services
+
+            if (RendererInfo.IsInteractive)
+            {
+                await using var db = await AppDatabase.Contexts(Services).CreateDbContextAsync();
+            }
+            """;
+
+        public const string LazyRouter =
+            """
+            @inject LazyAssemblyLoader LazyAssemblyLoader
+
+            <Router AppAssembly="typeof(Program).Assembly" OnNavigateAsync="OnNavigateAsync">
+                ...
+            </Router>
+
+            @code {
+                // Set next to the marks, so unset in an AOT build: loading an assembly that is not marked throws.
+                private static readonly bool LazyLoadsBsqlite = AppContext.TryGetSwitch("MyApp.LazyLoadsBsqlite", out var on) && on;
+
+                private async Task OnNavigateAsync(NavigationContext context)
+                {
+                    // Every assembly the project file marks BlazorWebAssemblyLazyLoad: Bit.Bsqlite.wasm,
+                    // the EF Core assemblies, what only they use, and the library with your model.
+                    if (LazyLoadsBsqlite && UsesTheDatabase(context.Path))
+                        await LazyAssemblyLoader.LoadAssembliesAsync(DatabaseAssemblies);
+                }
             }
             """;
     }
@@ -501,45 +557,35 @@ internal static class Snippets
 
         public const string Export =
             """
-            var session = await Database.EnsureSessionAsync();
-            var provider = session.Resolution.Provider;
+            @inject BsqliteDatabase Database
 
-            byte[] image = await provider.Admin.ExportAsync("app.db");
+            // A snapshot of the open database, as of its last committed write.
+            byte[] image = await Database.ExportAsync();
 
-            // A plain SQLite file: open it in any desktop tool.
+            // A plain SQLite file: open it in any desktop tool, or restore it later.
             await js.InvokeVoidAsync("bsqliteDemo.download", "app.db", image);
             """;
 
-        public const string Import =
+        public const string Restore =
             """
-            // Close the worker first so it cannot keep writing the image being replaced.
-            await Database.CloseSessionAsync();
+            // Checked first - not a SQLite database, or cut short, and nothing changes. Then the
+            // database closes (Closing handlers let go), the file replaces it where it lives, is
+            // read back to verify, and the database reopens (Opened handlers reload).
+            await Database.RestoreAsync(bytes);
 
-            await provider.Admin.ImportAsync("app.db", bytes);
-
-            // Record the sticky binding, or the next open would create an empty file on the
-            // preferred backend and the import would look like it vanished.
-            await Database.Bindings.SetProviderNameAsync("app.db", provider.Name);
-
-            // Reopen once so migrations run before the pages come back for the database. The
-            // open raises Opened, which is how every page hears it should reload.
-            await using (await Database.OpenContextAsync())
-            {
-            }
+            // A context applies the migrations an older backup is missing.
+            await using var db = await Contexts.CreateDbContextAsync();
             """;
 
         public const string Delete =
             """
-            await Database.CloseSessionAsync();
-            await provider.Admin.DeleteAsync("app.db");
-
-            // Forget the binding so selection is free to pick the preferred backend again.
-            await Database.Bindings.RemoveAsync("app.db");
+            // Closes the database and deletes it from every backend that holds a copy, then forgets
+            // the binding - so selection is free to pick the preferred backend again, and no copy
+            // left elsewhere comes back on the next open.
+            await Database.DeleteAsync();
 
             // Migrates and reseeds the now-empty database.
-            await using (await Database.OpenContextAsync())
-            {
-            }
+            await using var db = await Contexts.CreateDbContextAsync();
             """;
     }
 

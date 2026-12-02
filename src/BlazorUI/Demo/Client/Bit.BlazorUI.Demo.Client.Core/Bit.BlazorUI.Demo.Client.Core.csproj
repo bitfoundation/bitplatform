@@ -1,11 +1,15 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <!-- -p:IncludeWasm=true is a global (command-line) property, so it flows into this project too.
              Defining INCLUDE_WASM here lets AppRenderMode.WasmEnabled know the WASM client is part of the
              build and boot the app as Blazor WebAssembly even in Debug. See AppRenderMode.Current. -->
         <DefineConstants Condition=" '$(IncludeWasm)' == 'true' ">$(DefineConstants);INCLUDE_WASM</DefineConstants>
+        <!-- The demo pages' prose and code samples are string literals, and together they reached the 16 MB the metadata's
+             user string heap can hold (error CS8103). This feature, the one the compiler names for it, emits the
+             literals into the assembly's data section instead, which has no such limit. -->
+        <Features>$(Features);experimental-data-section-string-literals</Features>
     </PropertyGroup>
 
     <ItemGroup>
@@ -16,19 +20,19 @@
         <Content Remove="appsettings.json" />
         <EmbeddedResource Include="appsettings.json" />
 
-        <PackageReference Include="Bit.CodeAnalyzers" Version="10.7.0">
+        <PackageReference Include="Bit.CodeAnalyzers" Version="11.0.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="10.7.0">
+        <PackageReference Include="Bit.SourceGenerators" Version="11.0.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.13" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.13" />
-        <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.13" />
-        <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.13" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.0" />
+        <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
+        <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
 
         <Using Include="System.Net.Http.Json" />
         <Using Include="System.Collections.Concurrent" />
@@ -61,6 +65,7 @@
     <Import Project="MSBuild\DemoSharedEnumDocs.targets" />
 
     <ItemGroup>
+        <ProjectReference Include="..\..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI\Bit.BlazorUI.AI.csproj" />
         <ProjectReference Include="..\..\..\Bit.BlazorUI.Assets\Bit.BlazorUI.Assets.csproj" />
         <ProjectReference Include="..\..\..\Bit.BlazorUI.Extras\Bit.BlazorUI.Extras.csproj" />
         <ProjectReference Include="..\..\..\Bit.BlazorUI.Icons\Bit.BlazorUI.Icons.csproj" />
@@ -84,6 +89,9 @@
     <ItemGroup>
         <IsolatedScssFiles Include="**\*.razor.scss" />
         <GlobalScssFiles Include="Styles\**\*.scss" />
+        <!-- The Sass partials the Bit.BlazorUI package ships, which Styles/abstracts imports: an input of both scss targets,
+             so an incremental build recompiles what reads them after they change. -->
+        <BitBlazorUIScssFiles Include="..\..\..\Bit.BlazorUI\scss\*.scss" />
         <TypeScriptFiles Include="**\*.ts" />
     </ItemGroup>
 
@@ -106,11 +114,11 @@
         <Exec Condition=" '$(Configuration)' == 'Release' " Command="node_modules/.bin/esbuild wwwroot/scripts/app.js --minify --outfile=wwwroot/scripts/app.js --allow-overwrite" StandardOutputImportance="high" StandardErrorImportance="high" />
     </Target>
 
-    <Target Name="BuildIsolatedScssFiles" Inputs="@(IsolatedScssFiles)" Outputs="@(IsolatedScssFiles-&gt;Replace('.scss', '.css'))">
+    <Target Name="BuildIsolatedScssFiles" Inputs="@(IsolatedScssFiles);@(BitBlazorUIScssFiles)" Outputs="@(IsolatedScssFiles-&gt;Replace('.scss', '.css'))">
         <Exec Command="node_modules/.bin/sass .:. --update --style compressed --load-path=. --silence-deprecation=import" StandardOutputImportance="high" StandardErrorImportance="high" LogStandardErrorAsError="true" />
     </Target>
 
-    <Target Name="BuildGlobalScssFiles" Inputs="@(GlobalScssFiles)" Outputs="wwwroot/styles/app.css">
+    <Target Name="BuildGlobalScssFiles" Inputs="@(GlobalScssFiles);@(BitBlazorUIScssFiles)" Outputs="wwwroot/styles/app.css">
         <Exec Command="node_modules/.bin/sass Styles/app.scss:wwwroot/styles/app.css --style compressed --load-path=. --silence-deprecation=import" StandardOutputImportance="high" StandardErrorImportance="high" LogStandardErrorAsError="true" />
     </Target>
 

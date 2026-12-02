@@ -5,7 +5,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// The parameters for <see cref="BitChart"/> component.
 /// </summary>
-public class BitChartParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitChartParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitChart"/> cascading parameters within <see cref="BitParams"/>.
@@ -73,12 +73,12 @@ public class BitChartParams : BitComponentBaseParams, IBitComponentParams
     /// <summary>
     /// Custom content shown in place of the plot when there is nothing to draw.
     /// </summary>
-    public RenderFragment? NoDataTemplate { get; set; }
+    public RenderFragment? EmptyTemplate { get; set; }
 
     /// <summary>
     /// Message shown in place of the plot when there is nothing to draw.
     /// </summary>
-    public string? NoDataText { get; set; }
+    public string? EmptyText { get; set; }
 
     /// <summary>
     /// The chart options: scales, plugins, interaction, animation, culture and zoom. One instance can be shared
@@ -92,10 +92,10 @@ public class BitChartParams : BitComponentBaseParams, IBitComponentParams
     public BitChartClassStyles? Styles { get; set; }
 
     /// <summary>
-    /// The texts the chart writes for assistive technologies and into its CSV export, which is what localizes every
+    /// The strings the chart writes for assistive technologies and into its CSV export, which is what localizes every
     /// chart under the <see cref="BitParams"/> at once.
     /// </summary>
-    public BitChartTexts? Texts { get; set; }
+    public BitChartStrings? Strings { get; set; }
 
     /// <summary>
     /// The custom tooltip template that replaces the default tooltip body.
@@ -176,14 +176,14 @@ public class BitChartParams : BitComponentBaseParams, IBitComponentParams
             bitChart.TakeFromCascade(nameof(NavigationHint), NavigationHint, static c => c.NavigationHint, static (c, v) => c.NavigationHint = v);
         }
 
-        if (NoDataTemplate is not null)
+        if (EmptyTemplate is not null)
         {
-            bitChart.TakeFromCascade(nameof(NoDataTemplate), NoDataTemplate, static c => c.NoDataTemplate, static (c, v) => c.NoDataTemplate = v);
+            bitChart.TakeFromCascade(nameof(EmptyTemplate), EmptyTemplate, static c => c.EmptyTemplate, static (c, v) => c.EmptyTemplate = v);
         }
 
-        if (NoDataText.HasValue())
+        if (EmptyText.HasValue())
         {
-            bitChart.TakeFromCascade(nameof(NoDataText), NoDataText!, static c => c.NoDataText, static (c, v) => c.NoDataText = v);
+            bitChart.TakeFromCascade(nameof(EmptyText), EmptyText, static c => c.EmptyText, static (c, v) => c.EmptyText = v);
         }
 
         if (Options is not null)
@@ -196,9 +196,9 @@ public class BitChartParams : BitComponentBaseParams, IBitComponentParams
             bitChart.TakeFromCascade(nameof(Styles), Styles, static c => c.Styles, static (c, v) => c.Styles = v);
         }
 
-        if (Texts is not null)
+        if (Strings is not null)
         {
-            bitChart.TakeFromCascade(nameof(Texts), Texts, static c => c.Texts, static (c, v) => c.Texts = v);
+            bitChart.TakeFromCascade(nameof(Strings), Strings, static c => c.Strings, static (c, v) => c.Strings = v);
         }
 
         if (TooltipTemplate is not null)

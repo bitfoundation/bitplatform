@@ -73,36 +73,6 @@ public partial class BitGridItem : BitComponentBase
     public bool Auto { get; set; }
 
     /// <summary>
-    /// Sizes this item to its own content from the extra small breakpoint (from 0px) upwards.
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
-    /// an item that is sized to its content below this breakpoint is given its columns back from it upwards.
-    /// </remarks>
-    [Parameter, ResetClassBuilder]
-    public bool? AutoXs { get; set; }
-
-    /// <summary>
-    /// Sizes this item to its own content from the small breakpoint (from 600px) upwards.
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
-    /// an item that is sized to its content below this breakpoint is given its columns back from it upwards.
-    /// </remarks>
-    [Parameter, ResetClassBuilder]
-    public bool? AutoSm { get; set; }
-
-    /// <summary>
-    /// Sizes this item to its own content from the medium breakpoint (from 960px) upwards.
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
-    /// an item that is sized to its content below this breakpoint is given its columns back from it upwards.
-    /// </remarks>
-    [Parameter, ResetClassBuilder]
-    public bool? AutoMd { get; set; }
-
-    /// <summary>
     /// Sizes this item to its own content from the large breakpoint (from 1280px) upwards.
     /// </summary>
     /// <remarks>
@@ -113,24 +83,14 @@ public partial class BitGridItem : BitComponentBase
     public bool? AutoLg { get; set; }
 
     /// <summary>
-    /// Sizes this item to its own content from the extra large breakpoint (from 1920px) upwards.
+    /// Sizes this item to its own content from the medium breakpoint (from 960px) upwards.
     /// </summary>
     /// <remarks>
     /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
     /// an item that is sized to its content below this breakpoint is given its columns back from it upwards.
     /// </remarks>
     [Parameter, ResetClassBuilder]
-    public bool? AutoXl { get; set; }
-
-    /// <summary>
-    /// Sizes this item to its own content from the extra extra large breakpoint (from 2560px) upwards.
-    /// </summary>
-    /// <remarks>
-    /// <c>false</c> is how an item that is sized to its content below this breakpoint is given its columns back
-    /// from it upwards.
-    /// </remarks>
-    [Parameter, ResetClassBuilder]
-    public bool? AutoXxl { get; set; }
+    public bool? AutoMd { get; set; }
 
     /// <summary>
     /// Pushes this item to the end edge of its row by turning every column left over before it into the offset.
@@ -155,24 +115,14 @@ public partial class BitGridItem : BitComponentBase
     public bool AutoOffset { get; set; }
 
     /// <summary>
-    /// Pushes this item to the end edge of its row from the extra small breakpoint (from 0px) upwards.
+    /// Pushes this item to the end edge of its row from the large breakpoint (from 1280px) upwards.
     /// </summary>
     /// <remarks>
     /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
     /// an item that is pushed to the end edge below this breakpoint falls back to <see cref="Offset"/> from it upwards.
     /// </remarks>
     [Parameter, ResetClassBuilder]
-    public bool? AutoOffsetXs { get; set; }
-
-    /// <summary>
-    /// Pushes this item to the end edge of its row from the small breakpoint (from 600px) upwards.
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
-    /// an item that is pushed to the end edge below this breakpoint falls back to <see cref="Offset"/> from it upwards.
-    /// </remarks>
-    [Parameter, ResetClassBuilder]
-    public bool? AutoOffsetSm { get; set; }
+    public bool? AutoOffsetLg { get; set; }
 
     /// <summary>
     /// Pushes this item to the end edge of its row from the medium breakpoint (from 960px) upwards.
@@ -185,14 +135,14 @@ public partial class BitGridItem : BitComponentBase
     public bool? AutoOffsetMd { get; set; }
 
     /// <summary>
-    /// Pushes this item to the end edge of its row from the large breakpoint (from 1280px) upwards.
+    /// Pushes this item to the end edge of its row from the small breakpoint (from 600px) upwards.
     /// </summary>
     /// <remarks>
     /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
     /// an item that is pushed to the end edge below this breakpoint falls back to <see cref="Offset"/> from it upwards.
     /// </remarks>
     [Parameter, ResetClassBuilder]
-    public bool? AutoOffsetLg { get; set; }
+    public bool? AutoOffsetSm { get; set; }
 
     /// <summary>
     /// Pushes this item to the end edge of its row from the extra large breakpoint (from 1920px) upwards.
@@ -205,6 +155,16 @@ public partial class BitGridItem : BitComponentBase
     public bool? AutoOffsetXl { get; set; }
 
     /// <summary>
+    /// Pushes this item to the end edge of its row from the extra small breakpoint (from 0px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
+    /// an item that is pushed to the end edge below this breakpoint falls back to <see cref="Offset"/> from it upwards.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? AutoOffsetXs { get; set; }
+
+    /// <summary>
     /// Pushes this item to the end edge of its row from the extra extra large breakpoint (from 2560px) upwards.
     /// </summary>
     /// <remarks>
@@ -213,6 +173,46 @@ public partial class BitGridItem : BitComponentBase
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool? AutoOffsetXxl { get; set; }
+
+    /// <summary>
+    /// Sizes this item to its own content from the small breakpoint (from 600px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
+    /// an item that is sized to its content below this breakpoint is given its columns back from it upwards.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? AutoSm { get; set; }
+
+    /// <summary>
+    /// Sizes this item to its own content from the extra large breakpoint (from 1920px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
+    /// an item that is sized to its content below this breakpoint is given its columns back from it upwards.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? AutoXl { get; set; }
+
+    /// <summary>
+    /// Sizes this item to its own content from the extra small breakpoint (from 0px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
+    /// an item that is sized to its content below this breakpoint is given its columns back from it upwards.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? AutoXs { get; set; }
+
+    /// <summary>
+    /// Sizes this item to its own content from the extra extra large breakpoint (from 2560px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// <c>false</c> is how an item that is sized to its content below this breakpoint is given its columns back
+    /// from it upwards.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? AutoXxl { get; set; }
 
     /// <summary>
     /// The content of the Grid item.
@@ -268,24 +268,14 @@ public partial class BitGridItem : BitComponentBase
     public bool Grow { get; set; }
 
     /// <summary>
-    /// Lets this item grow into whatever width is left over in its row from the extra small breakpoint (from 0px) upwards.
+    /// Lets this item grow into whatever width is left over in its row from the large breakpoint (from 1280px) upwards.
     /// </summary>
     /// <remarks>
     /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
     /// an item that grows below this breakpoint is given its columns back from it upwards.
     /// </remarks>
     [Parameter, ResetClassBuilder]
-    public bool? GrowXs { get; set; }
-
-    /// <summary>
-    /// Lets this item grow into whatever width is left over in its row from the small breakpoint (from 600px) upwards.
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
-    /// an item that grows below this breakpoint is given its columns back from it upwards.
-    /// </remarks>
-    [Parameter, ResetClassBuilder]
-    public bool? GrowSm { get; set; }
+    public bool? GrowLg { get; set; }
 
     /// <summary>
     /// Lets this item grow into whatever width is left over in its row from the medium breakpoint (from 960px) upwards.
@@ -298,14 +288,14 @@ public partial class BitGridItem : BitComponentBase
     public bool? GrowMd { get; set; }
 
     /// <summary>
-    /// Lets this item grow into whatever width is left over in its row from the large breakpoint (from 1280px) upwards.
+    /// Lets this item grow into whatever width is left over in its row from the small breakpoint (from 600px) upwards.
     /// </summary>
     /// <remarks>
     /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
     /// an item that grows below this breakpoint is given its columns back from it upwards.
     /// </remarks>
     [Parameter, ResetClassBuilder]
-    public bool? GrowLg { get; set; }
+    public bool? GrowSm { get; set; }
 
     /// <summary>
     /// Lets this item grow into whatever width is left over in its row from the extra large breakpoint (from 1920px) upwards.
@@ -318,6 +308,16 @@ public partial class BitGridItem : BitComponentBase
     public bool? GrowXl { get; set; }
 
     /// <summary>
+    /// Lets this item grow into whatever width is left over in its row from the extra small breakpoint (from 0px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> is how
+    /// an item that grows below this breakpoint is given its columns back from it upwards.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? GrowXs { get; set; }
+
+    /// <summary>
     /// Lets this item grow into whatever width is left over in its row from the extra extra large breakpoint (from 2560px) upwards.
     /// </summary>
     /// <remarks>
@@ -325,6 +325,99 @@ public partial class BitGridItem : BitComponentBase
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool? GrowXxl { get; set; }
+
+    /// <summary>
+    /// Hides this item from the large breakpoint (from 1280px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> shows
+    /// the item again from this breakpoint upwards. See <see cref="HiddenXs"/>.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? HiddenLg { get; set; }
+
+    /// <summary>
+    /// Hides this item from the medium breakpoint (from 960px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> shows
+    /// the item again from this breakpoint upwards. See <see cref="HiddenXs"/>.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? HiddenMd { get; set; }
+
+    /// <summary>
+    /// Hides this item from the small breakpoint (from 600px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> shows
+    /// the item again from this breakpoint upwards. See <see cref="HiddenXs"/>.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? HiddenSm { get; set; }
+
+    /// <summary>
+    /// Hides this item from the extra large breakpoint (from 1920px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> shows
+    /// the item again from this breakpoint upwards. See <see cref="HiddenXs"/>.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? HiddenXl { get; set; }
+
+    /// <summary>
+    /// Hides this item from the extra small breakpoint (from 0px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and <c>false</c> shows
+    /// the item again from that breakpoint upwards: <c>HiddenMd="true"</c> is a piece of a layout that is only
+    /// there on a phone or a tablet, and <c>HiddenXs="true" HiddenMd="false"</c> one that only appears once there
+    /// is room for it.
+    /// <br />
+    /// The item is hidden by the stylesheet alone, so the right content is shown from the very first paint of a
+    /// prerendered page rather than once the page is interactive, and the item is hidden whatever way it takes up
+    /// room (its columns, <see cref="Auto"/> or <see cref="Grow"/>). In a grid that is a
+    /// <see cref="BitGrid.Container"/> query container, the breakpoints are read off the width of the grid.
+    /// They are the default breakpoints, as everywhere the grid lays itself out: a media or container query
+    /// cannot read a custom property, so a theme that changes its <c>Layout.Breakpoints</c> moves the
+    /// <c>--bit-bp-*</c> properties and <see cref="BitMediaQuery"/>, never these.
+    /// <br />
+    /// A span of 0 still hides the item at the breakpoints it applies to: <c>false</c> only takes back what an
+    /// earlier Hidden value asked for. The item is still rendered, so a screen reader will not read it either
+    /// while it is hidden.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? HiddenXs { get; set; }
+
+    /// <summary>
+    /// Hides this item from the extra extra large breakpoint (from 2560px) upwards.
+    /// </summary>
+    /// <remarks>
+    /// <c>false</c> shows the item again from this breakpoint upwards. See <see cref="HiddenXs"/>.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool? HiddenXxl { get; set; }
+
+    /// <summary>
+    /// Number of columns this item should fill in the large breakpoint (from 1280px).
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and 0 hides the item
+    /// from this breakpoint upwards.
+    /// </remarks>
+    [Parameter, ResetClassBuilder, ResetStyleBuilder]
+    public int? Lg { get; set; }
+
+    /// <summary>
+    /// Number of columns this item should fill in the medium breakpoint (from 960px).
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and 0 hides the item
+    /// from this breakpoint upwards.
+    /// </remarks>
+    [Parameter, ResetClassBuilder, ResetStyleBuilder]
+    public int? Md { get; set; }
 
     /// <summary>
     /// Number of columns to leave empty before this item.
@@ -345,22 +438,13 @@ public partial class BitGridItem : BitComponentBase
     public int? Offset { get; set; }
 
     /// <summary>
-    /// Number of columns to leave empty before this item in the extra small breakpoint (from 0px).
+    /// Number of columns to leave empty before this item in the large breakpoint (from 1280px).
     /// </summary>
     /// <remarks>
     /// The value keeps applying to every wider breakpoint until another one replaces it.
     /// </remarks>
     [Parameter, ResetClassBuilder, ResetStyleBuilder]
-    public int? OffsetXs { get; set; }
-
-    /// <summary>
-    /// Number of columns to leave empty before this item in the small breakpoint (from 600px).
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it.
-    /// </remarks>
-    [Parameter, ResetClassBuilder, ResetStyleBuilder]
-    public int? OffsetSm { get; set; }
+    public int? OffsetLg { get; set; }
 
     /// <summary>
     /// Number of columns to leave empty before this item in the medium breakpoint (from 960px).
@@ -372,13 +456,13 @@ public partial class BitGridItem : BitComponentBase
     public int? OffsetMd { get; set; }
 
     /// <summary>
-    /// Number of columns to leave empty before this item in the large breakpoint (from 1280px).
+    /// Number of columns to leave empty before this item in the small breakpoint (from 600px).
     /// </summary>
     /// <remarks>
     /// The value keeps applying to every wider breakpoint until another one replaces it.
     /// </remarks>
     [Parameter, ResetClassBuilder, ResetStyleBuilder]
-    public int? OffsetLg { get; set; }
+    public int? OffsetSm { get; set; }
 
     /// <summary>
     /// Number of columns to leave empty before this item in the extra large breakpoint (from 1920px).
@@ -388,6 +472,15 @@ public partial class BitGridItem : BitComponentBase
     /// </remarks>
     [Parameter, ResetClassBuilder, ResetStyleBuilder]
     public int? OffsetXl { get; set; }
+
+    /// <summary>
+    /// Number of columns to leave empty before this item in the extra small breakpoint (from 0px).
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder, ResetStyleBuilder]
+    public int? OffsetXs { get; set; }
 
     /// <summary>
     /// Number of columns to leave empty before this item in the extra extra large breakpoint (from 2560px).
@@ -415,22 +508,13 @@ public partial class BitGridItem : BitComponentBase
     public int? Order { get; set; }
 
     /// <summary>
-    /// Defines the position of this item among its siblings in the extra small breakpoint (from 0px).
+    /// Defines the position of this item among its siblings in the large breakpoint (from 1280px).
     /// </summary>
     /// <remarks>
     /// The value keeps applying to every wider breakpoint until another one replaces it.
     /// </remarks>
     [Parameter, ResetClassBuilder, ResetStyleBuilder]
-    public int? OrderXs { get; set; }
-
-    /// <summary>
-    /// Defines the position of this item among its siblings in the small breakpoint (from 600px).
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it.
-    /// </remarks>
-    [Parameter, ResetClassBuilder, ResetStyleBuilder]
-    public int? OrderSm { get; set; }
+    public int? OrderLg { get; set; }
 
     /// <summary>
     /// Defines the position of this item among its siblings in the medium breakpoint (from 960px).
@@ -442,13 +526,13 @@ public partial class BitGridItem : BitComponentBase
     public int? OrderMd { get; set; }
 
     /// <summary>
-    /// Defines the position of this item among its siblings in the large breakpoint (from 1280px).
+    /// Defines the position of this item among its siblings in the small breakpoint (from 600px).
     /// </summary>
     /// <remarks>
     /// The value keeps applying to every wider breakpoint until another one replaces it.
     /// </remarks>
     [Parameter, ResetClassBuilder, ResetStyleBuilder]
-    public int? OrderLg { get; set; }
+    public int? OrderSm { get; set; }
 
     /// <summary>
     /// Defines the position of this item among its siblings in the extra large breakpoint (from 1920px).
@@ -460,20 +544,19 @@ public partial class BitGridItem : BitComponentBase
     public int? OrderXl { get; set; }
 
     /// <summary>
+    /// Defines the position of this item among its siblings in the extra small breakpoint (from 0px).
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder, ResetStyleBuilder]
+    public int? OrderXs { get; set; }
+
+    /// <summary>
     /// Defines the position of this item among its siblings in the extra extra large breakpoint (from 2560px).
     /// </summary>
     [Parameter, ResetClassBuilder, ResetStyleBuilder]
     public int? OrderXxl { get; set; }
-
-    /// <summary>
-    /// Number of columns this item should fill in the extra small breakpoint (from 0px).
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it, and 0 hides the item
-    /// from this breakpoint upwards.
-    /// </remarks>
-    [Parameter, ResetClassBuilder, ResetStyleBuilder]
-    public int? Xs { get; set; }
 
     /// <summary>
     /// Number of columns this item should fill in the small breakpoint (from 600px).
@@ -486,26 +569,6 @@ public partial class BitGridItem : BitComponentBase
     public int? Sm { get; set; }
 
     /// <summary>
-    /// Number of columns this item should fill in the medium breakpoint (from 960px).
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it, and 0 hides the item
-    /// from this breakpoint upwards.
-    /// </remarks>
-    [Parameter, ResetClassBuilder, ResetStyleBuilder]
-    public int? Md { get; set; }
-
-    /// <summary>
-    /// Number of columns this item should fill in the large breakpoint (from 1280px).
-    /// </summary>
-    /// <remarks>
-    /// The value keeps applying to every wider breakpoint until another one replaces it, and 0 hides the item
-    /// from this breakpoint upwards.
-    /// </remarks>
-    [Parameter, ResetClassBuilder, ResetStyleBuilder]
-    public int? Lg { get; set; }
-
-    /// <summary>
     /// Number of columns this item should fill in the extra large breakpoint (from 1920px).
     /// </summary>
     /// <remarks>
@@ -514,6 +577,16 @@ public partial class BitGridItem : BitComponentBase
     /// </remarks>
     [Parameter, ResetClassBuilder, ResetStyleBuilder]
     public int? Xl { get; set; }
+
+    /// <summary>
+    /// Number of columns this item should fill in the extra small breakpoint (from 0px).
+    /// </summary>
+    /// <remarks>
+    /// The value keeps applying to every wider breakpoint until another one replaces it, and 0 hides the item
+    /// from this breakpoint upwards.
+    /// </remarks>
+    [Parameter, ResetClassBuilder, ResetStyleBuilder]
+    public int? Xs { get; set; }
 
     /// <summary>
     /// Number of columns this item should fill in the extra extra large breakpoint (from 2560px).
@@ -654,6 +727,9 @@ public partial class BitGridItem : BitComponentBase
     private bool _HasResponsiveSpan => Xs.HasValue || Sm.HasValue || Md.HasValue
                                     || Lg.HasValue || Xl.HasValue || Xxl.HasValue;
 
+    private bool _HasHidden => HiddenXs.HasValue || HiddenSm.HasValue || HiddenMd.HasValue
+                            || HiddenLg.HasValue || HiddenXl.HasValue || HiddenXxl.HasValue;
+
     // How the item takes up room, and how many columns it asks for, at each of the six breakpoints: both of
     // them carried up from the breakpoint below until a value of its own replaces it. The span is left null
     // where the item never named one, since what it falls back to then belongs to the grid rather than here.
@@ -708,22 +784,45 @@ public partial class BitGridItem : BitComponentBase
         }
     }
 
-    // The breakpoints at which the item asks for no columns at all, which is the item asking not to be shown.
-    // An item that leaves the tracks behind is never hidden by this: being exactly as wide as its content, or
-    // taking whatever the row has left, is a width of its own and has nothing to do with a count of columns.
+    // The breakpoints at which the item is not shown: the ones a Hidden value asked for, carried up from the
+    // breakpoint below until a value of its own replaces it, and the ones at which the item asks for no columns
+    // at all. An item that leaves the tracks behind is never hidden by its span: being exactly as wide as its
+    // content, or taking whatever the row has left, is a width of its own and has nothing to do with a count of
+    // columns. A Hidden value hides it whatever way it takes up room.
     private string _HiddenClasses
     {
         get
         {
-            // An item whose sizing and span are the same at every size is either shown at all of them or at
-            // none of them, and says so once rather than six times.
-            if (_HasResponsiveSizing is false && _HasResponsiveSpan is false)
+            // An item whose sizing and span are the same at every size, and that was told nothing about being
+            // hidden, is either shown at all of them or at none of them, and says so once rather than six times.
+            if (_HasResponsiveSizing is false && _HasResponsiveSpan is false && _HasHidden is false)
             {
                 return (Auto is false && Grow is false && ColumnSpan <= 0) ? "bit-grd-itm-non" : string.Empty;
             }
 
-            return string.Join(' ', _Breakpoints.Where(b => b.Sizing is _Sizing.Span && b.Span <= 0)
-                                                .Select(b => $"bit-grd-itm-non-{b.Breakpoint}"));
+            bool?[] hiddens = [HiddenXs, HiddenSm, HiddenMd, HiddenLg, HiddenXl, HiddenXxl];
+
+            var breakpoints = _Breakpoints;
+            var classes = new List<string>(breakpoints.Length);
+            var hidden = false;
+
+            for (var i = 0; i < breakpoints.Length; i++)
+            {
+                var (breakpoint, sizing, span) = breakpoints[i];
+
+                hidden = hiddens[i] ?? hidden;
+
+                if (hidden || (sizing is _Sizing.Span && span <= 0))
+                {
+                    classes.Add($"bit-grd-itm-non-{breakpoint}");
+                }
+            }
+
+            // Hidden at every breakpoint is hidden at every width, in a query container too, so it is said once
+            // with the class that applies whatever the width rather than as six bands.
+            if (classes.Count == breakpoints.Length) return "bit-grd-itm-non";
+
+            return string.Join(' ', classes);
         }
     }
 

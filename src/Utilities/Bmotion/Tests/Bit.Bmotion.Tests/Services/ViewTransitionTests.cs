@@ -33,6 +33,67 @@ public class ViewTransitionTests
         Assert.IsFalse(usedNative);
     }
 
+    // ── Reduced motion and types ──────────────────────────────────────────────
+
+    private static BmotionViewTransition WithPolicy(FakeBmotionInterop interop, BmotionReducedMotionMode mode)
+        => new(interop, new BmotionAnimationEngine(interop), new BmotionOptions { ReducedMotion = mode });
+
+    [TestMethod]
+    public async Task UnderTheUserPolicy_AnOsPreferenceForLessMotion_SkipsTheTransition()
+    {
+        var interop = new FakeBmotionInterop { SupportsViewTransitions = true, PrefersReducedMotion = true };
+        await using var vt = WithPolicy(interop, BmotionReducedMotionMode.User);
+
+        var ran = false;
+        var usedNative = await vt.StartAsync(() => ran = true);
+
+        Assert.IsTrue(ran, "the update still runs - only the animation is skipped");
+        Assert.IsFalse(usedNative);
+        Assert.IsFalse(interop.WasCalled("startViewTransition"));
+    }
+
+    [TestMethod]
+    public async Task UnderTheUserPolicy_WithoutThePreference_TheTransitionPlays()
+    {
+        var interop = new FakeBmotionInterop { SupportsViewTransitions = true, PrefersReducedMotion = false };
+        await using var vt = WithPolicy(interop, BmotionReducedMotionMode.User);
+
+        Assert.IsTrue(await vt.StartAsync(() => { }));
+    }
+
+    [TestMethod]
+    public async Task TheBackCompatDefault_IgnoresTheOsPreference()
+    {
+        // A service sits outside every <BmotionConfig>, and IgnoreUnlessConfigured only honours the OS inside one.
+        var interop = new FakeBmotionInterop { SupportsViewTransitions = true, PrefersReducedMotion = true };
+        await using var vt = WithPolicy(interop, BmotionReducedMotionMode.IgnoreUnlessConfigured);
+
+        Assert.IsTrue(await vt.StartAsync(() => { }));
+    }
+
+    [TestMethod]
+    public async Task APerCallOverride_WinsOverThePolicy()
+    {
+        var interop = new FakeBmotionInterop { SupportsViewTransitions = true };
+        await using var vt = WithPolicy(interop, BmotionReducedMotionMode.Always);
+
+        Assert.IsFalse(await vt.StartAsync(() => { }), "Always reduces");
+        Assert.IsTrue(await vt.StartAsync(() => { }, new BmotionViewTransitionOptions { ReduceMotion = false }),
+            "a transition whose stylesheet honours the preference itself can opt back in");
+        Assert.IsFalse(await WithPolicy(interop, BmotionReducedMotionMode.Never).StartAsync(() => { }, new BmotionViewTransitionOptions { ReduceMotion = true }));
+    }
+
+    [TestMethod]
+    public async Task Types_ReachTheBrowser()
+    {
+        var interop = new FakeBmotionInterop { SupportsViewTransitions = true };
+        await using var vt = new BmotionViewTransition(interop);
+
+        await vt.StartAsync(() => { }, new BmotionViewTransitionOptions { Types = ["forward", "slide"] });
+
+        CollectionAssert.AreEqual(new[] { "forward", "slide" }, interop.ViewTransitionTypes);
+    }
+
     [TestMethod]
     public async Task StartAsync_NullUpdate_Throws()
     {

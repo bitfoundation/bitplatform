@@ -1,27 +1,5 @@
 ﻿namespace Bit.Blow;
 
-/// <summary>Which edge (or axis) a set of nodes is lined up on.</summary>
-public enum BlowAlignEdge
-{
-    /// <summary>Left edges line up with the leftmost node.</summary>
-    Left,
-
-    /// <summary>Horizontal centres line up with the centre of the group's bounding box.</summary>
-    CenterX,
-
-    /// <summary>Right edges line up with the rightmost node.</summary>
-    Right,
-
-    /// <summary>Top edges line up with the topmost node.</summary>
-    Top,
-
-    /// <summary>Vertical centres line up with the centre of the group's bounding box.</summary>
-    CenterY,
-
-    /// <summary>Bottom edges line up with the bottommost node.</summary>
-    Bottom,
-}
-
 /// <summary>
 /// Lines up and spaces out a set of nodes - the align and distribute buttons every drawing tool
 /// has, and the fastest way to turn a hand-placed diagram into a tidy one.
@@ -172,13 +150,20 @@ public static class BlowAlign
         return moved;
     }
 
-    /// <summary>The nodes a user could have moved by hand: visible and draggable.</summary>
+    /// <summary>
+    /// The nodes a user could have moved by hand: visible - neither hidden nor inside a hidden node among the given
+    /// ones - and draggable.
+    /// </summary>
     private static List<BlowNode> Movable(IEnumerable<BlowNode> nodes)
     {
+        var all = nodes as IReadOnlyList<BlowNode> ?? [.. nodes];
+        var index = new Dictionary<string, BlowNode>(StringComparer.Ordinal);
+        foreach (var n in all) index.TryAdd(n.Id, n);
+
         var list = new List<BlowNode>();
-        foreach (var n in nodes)
+        foreach (var n in all)
         {
-            if (n.Hidden || !n.Draggable) continue;
+            if (!n.Draggable || !BlowEdgeLayout.IsShown(n, index.GetValueOrDefault)) continue;
             list.Add(n);
         }
         return list;

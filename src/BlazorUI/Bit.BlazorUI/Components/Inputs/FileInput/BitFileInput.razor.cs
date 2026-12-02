@@ -31,6 +31,9 @@ public partial class BitFileInput : BitInputBase<string?>
     private ElementReference _labelRef;
     private string _buttonId = default!;
     private string _descriptionId = default!;
+    private string _errorId = default!;
+    private string _errorLabelId = default!;
+    private bool _hasLiveRegion;
     private int? _focusAfterRemoveIndex;
     private List<BitFileInputInfo> _files = [];
     private IJSObjectReference _dropZoneRef = default!;
@@ -174,6 +177,45 @@ public partial class BitFileInput : BitInputBase<string?>
     [Parameter] public string? DuplicateErrorMessage { get; set; }
 
     /// <summary>
+    /// The message shown under the browse button when the selection was rejected by the app itself (a server that
+    /// refused the upload, a rule spanning two fields), as opposed to the message of each file the file input
+    /// rejected on its own. Setting it marks the file input invalid on its own - the same look and the same
+    /// aria-invalid attribute <see cref="Invalid"/> gives it - and the message is referenced by the browse button
+    /// through aria-describedby and announced by a live region the moment it shows up.
+    /// </summary>
+    /// <remarks>
+    /// A file input inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the file input the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for the
+    /// forced state, whose reason is usually explained (and announced) elsewhere - and the browse button references
+    /// it through its aria-describedby attribute, so the same reason is read out on every later focus too. A plain
+    /// <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a template
+    /// switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text and marks
+    /// the file input invalid in the same way. It replaces the message for a screen reader as well: a template is
+    /// free to render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for it, or
+    /// a bare "Invalid input" when that is not set.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
+
+    /// <summary>
     /// Custom provider of the glyph shown in the thumbnail's place for a file that has no image preview,
     /// which is rendered while <see cref="ShowPreview"/> is enabled. Receives the file and returns the icon
     /// to draw, or null to leave that file without one. When not set, the icon is picked from the file's
@@ -219,6 +261,19 @@ public partial class BitFileInput : BitInputBase<string?>
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool HideLabel { get; set; }
+
+    /// <summary>
+    /// Marks the file input as invalid without an <c>EditContext</c> having said so, giving it the same look and the
+    /// same aria-invalid attribute on the browse button a failed validation does. Setting <see cref="ErrorMessage"/>
+    /// implies it. It says nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a
+    /// reason to announce.
+    /// </summary>
+    /// <remarks>
+    /// It is about the selection as a whole: the files the file input rejected on its own are marked in the file
+    /// list, each with its own message.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
 
     /// <summary>
     /// The text displayed on the browse button. Defaults to "Browse".
@@ -363,6 +418,22 @@ public partial class BitFileInput : BitInputBase<string?>
     [Parameter] public bool ShowRemoveButton { get; set; }
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - under the browse button, where <see cref="ErrorMessage"/> goes, so
+    /// an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it. The browse button references them
+    /// through its aria-describedby attribute, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the file input: a
+    /// submit validates every field of the form at once, and a message from each of them read out in a row would bury
+    /// the form under its own errors - the field that takes the focus says what is wrong with it. They are about the
+    /// selection as a whole: the files the file input rejects on its own still say why in the list. A file input
+    /// that validates nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// The size of the file input, applied to the browse button and the file list items.
     /// </summary>
     /// <remarks>
@@ -414,12 +485,27 @@ public partial class BitFileInput : BitInputBase<string?>
     {
         if (Disabled || ReadOnly) return;
 
-        if (AutoReset)
+        if (AutoReset is false)
         {
-            await Reset();
+            await _js.BitFileInputBrowse(_inputRef);
+            return;
         }
 
-        await _js.BitFileInputBrowse(_inputRef);
+        // The dialog opens first, the native input reset in the same call, and only then is the emptied list published
+        // and rendered: a browser opens a file dialog only while the click that asked for it still counts as the user's
+        // (Firefox), and the page's re-render of the bound value would otherwise stand between the two.
+        // The list is emptied here, before the call, so a selection the dialog delivers never meets the old files.
+        var hadFiles = ClearFiles();
+
+        await _js.BitFileInputBrowse(_inputRef, UniqueId);
+
+        if (IsDisposed) return;
+
+        if (hadFiles) Announce();
+
+        await PublishNamesAsync(byUser: false);
+
+        StateHasChanged();
     }
 
     /// <summary>
@@ -589,6 +675,54 @@ public partial class BitFileInput : BitInputBase<string?>
 
     private bool _HasDescription => DescriptionTemplate is not null || Description.HasValue();
 
+    private bool _HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? _ShownValidationMessage => ShowValidationMessage && _HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the browse button is rendered, for the app's own message or for the EditContext's.
+    private bool _HasErrorLine => _HasErrorMessage || _ShownValidationMessage is not null;
+
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field
+    // that says what is wrong with its selection is a field saying the selection is wrong.
+    protected override bool HasError => Invalid || _HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain message
+    // (see the markup) and is free to render anything at all, or the forced state without a message. A whitespace
+    // label is no label - announcing it would leave the field sounding accepted.
+    private bool _HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                       && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region of the error says, always matching what is on screen: a plain message is its own text,
+    // while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than left in
+    // silence. The forced state is the one rejection only announced with a label of its own, its reason being
+    // explained - and announced - elsewhere.
+    private string? _ErrorLiveText => _HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                      : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                      : ErrorMessage.HasValue() ? ErrorMessage
+                                      : null;
+
+    // What describes the browse button, in the order the two sit under it: what is wrong with the selection first,
+    // then the hint. A label stands in for an error template, which may well be a bare icon with no text to describe
+    // the button with at all. The forced state's label gives way to a message of the EditContext on screen, which is
+    // the text the reader can see.
+    private string? _ButtonDescribedBy
+    {
+        get
+        {
+            var ids = string.Join(' ', new[]
+            {
+                _HasErrorAriaLabel && (_HasErrorMessage || _ShownValidationMessage is null) ? _errorLabelId
+                    : _HasErrorLine ? _errorId
+                    : null,
+                _HasDescription ? _descriptionId : null,
+            }.Where(id => id.HasValue()));
+
+            return ids.HasValue() ? ids : null;
+        }
+    }
+
     // A read-only file input keeps showing its files but takes no new ones and gives none up, so it accepts no drop
     // or paste either.
     private bool _AllowsDrop => AllowDrop && ReadOnly is false;
@@ -643,6 +777,8 @@ public partial class BitFileInput : BitInputBase<string?>
         InputId = $"FileInput-{UniqueId}-input";
         _buttonId = $"FileInput-{UniqueId}-label";
         _descriptionId = $"FileInput-{UniqueId}-description";
+        _errorId = $"FileInput-{UniqueId}-error";
+        _errorLabelId = $"FileInput-{UniqueId}-error-label";
 
         return base.OnInitializedAsync();
     }
@@ -650,6 +786,18 @@ public partial class BitFileInput : BitInputBase<string?>
     protected override async Task OnParametersSetAsync()
     {
         CascadingParameters?.UpdateParameters(this);
+
+        // The live region of the error is only rendered for a file input that is wired to say something through it -
+        // one whose ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for
+        // now - so a form of plain file inputs does not carry an empty one per input. A label a BitParams hands down is
+        // not written by the markup, yet it is said out of the region the moment Invalid turns on, so holding one wires
+        // the file input too. Once there it stays, since it has to be on the page before the text meant to be
+        // announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                          || ErrorMessageAriaLabel.HasValue()
+                          || _ErrorLiveText is not null;
 
         // A value the consumer emptied - a form reset, a model cleared after a save - clears the selection it stood
         // for. Any other value pushed in names files a browser cannot be handed from code, so it is left to the
@@ -905,17 +1053,17 @@ public partial class BitFileInput : BitInputBase<string?>
         if (MaxSize > 0 && file.Size > MaxSize)
         {
             file.IsValid = false;
-            file.Message = MaxSizeErrorMessage ?? "The file size is larger than the max size";
+            file.Message = MaxSizeErrorMessage ?? BitStrings.Current.FileTooLarge;
         }
         else if (MinSize > 0 && file.Size < MinSize)
         {
             file.IsValid = false;
-            file.Message = MinSizeErrorMessage ?? "The file size is smaller than the min size";
+            file.Message = MinSizeErrorMessage ?? BitStrings.Current.FileTooSmall;
         }
         else if (IsFileTypeNotAllowed(file, allowedTypes))
         {
             file.IsValid = false;
-            file.Message = NotAllowedExtensionErrorMessage ?? "The file type is not allowed";
+            file.Message = NotAllowedExtensionErrorMessage ?? BitStrings.Current.FileTypeNotAllowed;
         }
         else if (FileValidator is not null)
         {
@@ -1005,7 +1153,7 @@ public partial class BitFileInput : BitInputBase<string?>
                 // which would otherwise be lost as soon as the duplication is resolved.
                 if (file.IsValid is false) continue;
 
-                Invalidate(file, DuplicateErrorMessage ?? "The file is already selected");
+                Invalidate(file, DuplicateErrorMessage ?? BitStrings.Current.FileAlreadySelected);
             }
         }
 
@@ -1019,11 +1167,11 @@ public partial class BitFileInput : BitInputBase<string?>
 
             if (MaxCount > 0 && count >= MaxCount)
             {
-                Invalidate(file, MaxCountErrorMessage ?? "The maximum number of files is exceeded");
+                Invalidate(file, MaxCountErrorMessage ?? BitStrings.Current.TooManyFiles);
             }
             else if (MaxTotalSize > 0 && totalSize + file.Size > MaxTotalSize)
             {
-                Invalidate(file, MaxTotalSizeErrorMessage ?? "The total size of the files is larger than the max total size");
+                Invalidate(file, MaxTotalSizeErrorMessage ?? BitStrings.Current.FilesTooLarge);
             }
             else
             {
@@ -1066,10 +1214,7 @@ public partial class BitFileInput : BitInputBase<string?>
     {
         // clearing what is already empty changes nothing, so it is not worth an announcement - otherwise
         // every AutoReset browse would tell the screen reader that no file is selected before the dialog opens.
-        var hadFiles = _files.Count > 0;
-
-        _files.Clear();
-        _removeRefs.Clear();
+        var hadFiles = ClearFiles();
 
         await _js.BitFileInputReset(UniqueId, _inputRef);
 
@@ -1077,6 +1222,17 @@ public partial class BitFileInput : BitInputBase<string?>
         {
             Announce();
         }
+    }
+
+    // Empties the file list on this side, telling whether it held anything.
+    private bool ClearFiles()
+    {
+        var hadFiles = _files.Count > 0;
+
+        _files.Clear();
+        _removeRefs.Clear();
+
+        return hadFiles;
     }
 
     /// <summary>

@@ -50,7 +50,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     private BitDateRangePickerValue? _valueSnapshot;
     private TimeZoneInfo _timeZone = TimeZoneInfo.Local;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
-    private CancellationTokenSource _cancellationTokenSource = new();
+    private readonly BitSpinPress _spinPress = new();
     private DotNetObjectReference<BitDateRangePicker>? _dotnetObj;
 
     // The closest excluded day on each side of the picked start date, which bounds how far the range
@@ -73,6 +73,9 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
     private string _dateRangePickerId = string.Empty;
+    private string _errorId = string.Empty;
+    private string _errorLabelId = string.Empty;
+    private bool _hasLiveRegion;
     private ElementReference _startTimeHourInputRef = default!;
 
 
@@ -254,6 +257,11 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public bool AllowTextInput { get; set; }
 
     /// <summary>
+    /// The text of the button that commits the picked range, rendered while <see cref="AutoApply"/> is off.
+    /// </summary>
+    [Parameter] public string ApplyButtonText { get; set; } = "Apply";
+
+    /// <summary>
     /// Whether every pick is applied to the value as it is made. Turning it off makes the callout a
     /// transaction: it renders a Cancel and an Apply button, and the range the callout was opened on is
     /// put back unless Apply commits the new one. The picks still reach the value while the callout is
@@ -284,11 +292,6 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public bool AutoFocus { get; set; }
 
     /// <summary>
-    /// The text of the button that commits the picked range, rendered while <see cref="AutoApply"/> is off.
-    /// </summary>
-    [Parameter] public string ApplyButtonText { get; set; } = "Apply";
-
-    /// <summary>
     /// Aria label of the DateRangePicker's callout for screen readers.
     /// </summary>
     [Parameter] public string CalloutAriaLabel { get; set; } = "Calendar";
@@ -308,6 +311,11 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     /// Capture and render additional html attributes for the DateRangePicker's callout.
     /// </summary>
     [Parameter] public Dictionary<string, object> CalloutHtmlAttributes { get; set; } = [];
+
+    /// <summary>
+    /// The text of the button that discards the picked range, rendered while <see cref="AutoApply"/> is off.
+    /// </summary>
+    [Parameter] public string CancelButtonText { get; set; } = "Cancel";
 
     /// <summary>
     /// Custom CSS classes for different parts of the BitDateRangePicker component.
@@ -340,11 +348,6 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     /// The name of the close button's icon from the built-in Fluent UI icon set.
     /// </summary>
     [Parameter] public string? CloseButtonIconName { get; set; }
-
-    /// <summary>
-    /// The text of the button that discards the picked range, rendered while <see cref="AutoApply"/> is off.
-    /// </summary>
-    [Parameter] public string CancelButtonText { get; set; } = "Cancel";
 
     /// <summary>
     /// The title of the close button (tooltip).
@@ -392,20 +395,11 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public RenderFragment<DateTimeOffset>? DayCellTemplate { get; set; }
 
     /// <summary>
-    /// Disables every day after today, exactly as a <see cref="MaxDate"/> of today would.
-    /// When both are set, the earlier of the two bounds wins.
+    /// The custom validation error message for a typed range that the DateRangePicker does not allow to be
+    /// selected, through <see cref="DisabledDates"/>, <see cref="DisabledDaysOfWeek"/> or
+    /// <see cref="IsDateDisabled"/>.
     /// </summary>
-    [Parameter]
-    [CallOnSet(nameof(OnSetParameters))]
-    public bool DisableFuture { get; set; }
-
-    /// <summary>
-    /// Disables every day before today, exactly as a <see cref="MinDate"/> of today would.
-    /// When both are set, the later of the two bounds wins.
-    /// </summary>
-    [Parameter]
-    [CallOnSet(nameof(OnSetParameters))]
-    public bool DisablePast { get; set; }
+    [Parameter] public string? DisabledDateErrorMessage { get; set; }
 
     /// <summary>
     /// The list of dates that are disabled (not selectable) in the DateRangePicker, in addition to MinDate and MaxDate.
@@ -422,16 +416,137 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     public IEnumerable<DayOfWeek>? DisabledDaysOfWeek { get; set; }
 
     /// <summary>
-    /// The custom validation error message for a typed range that the DateRangePicker does not allow to be
-    /// selected, through <see cref="DisabledDates"/>, <see cref="DisabledDaysOfWeek"/> or
-    /// <see cref="IsDateDisabled"/>.
+    /// Disables every day after today, exactly as a <see cref="MaxDate"/> of today would.
+    /// When both are set, the earlier of the two bounds wins.
     /// </summary>
-    [Parameter] public string? DisabledDateErrorMessage { get; set; }
+    [Parameter]
+    [CallOnSet(nameof(OnSetParameters))]
+    public bool DisableFuture { get; set; }
+
+    /// <summary>
+    /// Disables every day before today, exactly as a <see cref="MinDate"/> of today would.
+    /// When both are set, the later of the two bounds wins.
+    /// </summary>
+    [Parameter]
+    [CallOnSet(nameof(OnSetParameters))]
+    public bool DisablePast { get; set; }
 
     /// <summary>
     /// Determines the allowed drop directions of the callout.
     /// </summary>
     [Parameter] public BitDropDirection DropDirection { get; set; } = BitDropDirection.TopAndBottom;
+
+    /// <summary>
+    /// The icon to display inside the end time-picker's decrease-hour button.
+    /// Takes precedence over <see cref="EndTimeDecreaseHourIconName"/> when both are set.
+    /// </summary>
+    [Parameter] public BitIconInfo? EndTimeDecreaseHourIcon { get; set; }
+
+    /// <summary>
+    /// The name of the end time-picker's decrease-hour button icon from the built-in Fluent UI icon set.
+    /// </summary>
+    [Parameter] public string? EndTimeDecreaseHourIconName { get; set; }
+
+    /// <summary>
+    /// The title and the aria-label of the end time-picker's decrease-hour button.
+    /// </summary>
+    [Parameter] public string EndTimeDecreaseHourTitle { get; set; } = "Decrease end hour";
+
+    /// <summary>
+    /// The icon to display inside the end time-picker's decrease-minute button.
+    /// Takes precedence over <see cref="EndTimeDecreaseMinuteIconName"/> when both are set.
+    /// </summary>
+    [Parameter] public BitIconInfo? EndTimeDecreaseMinuteIcon { get; set; }
+
+    /// <summary>
+    /// The name of the end time-picker's decrease-minute button icon from the built-in Fluent UI icon set.
+    /// </summary>
+    [Parameter] public string? EndTimeDecreaseMinuteIconName { get; set; }
+
+    /// <summary>
+    /// The title and the aria-label of the end time-picker's decrease-minute button.
+    /// </summary>
+    [Parameter] public string EndTimeDecreaseMinuteTitle { get; set; } = "Decrease end minute";
+
+    /// <summary>
+    /// The aria-label of the end time-picker's hour input.
+    /// </summary>
+    [Parameter] public string EndTimeHourInputAriaLabel { get; set; } = "End hour";
+
+    /// <summary>
+    /// The icon to display inside the end time-picker's increase-hour button.
+    /// Takes precedence over <see cref="EndTimeIncreaseHourIconName"/> when both are set.
+    /// </summary>
+    [Parameter] public BitIconInfo? EndTimeIncreaseHourIcon { get; set; }
+
+    /// <summary>
+    /// The name of the end time-picker's increase-hour button icon from the built-in Fluent UI icon set.
+    /// </summary>
+    [Parameter] public string? EndTimeIncreaseHourIconName { get; set; }
+
+    /// <summary>
+    /// The title and the aria-label of the end time-picker's increase-hour button.
+    /// </summary>
+    [Parameter] public string EndTimeIncreaseHourTitle { get; set; } = "Increase end hour";
+
+    /// <summary>
+    /// The icon to display inside the end time-picker's increase-minute button.
+    /// Takes precedence over <see cref="EndTimeIncreaseMinuteIconName"/> when both are set.
+    /// </summary>
+    [Parameter] public BitIconInfo? EndTimeIncreaseMinuteIcon { get; set; }
+
+    /// <summary>
+    /// The name of the end time-picker's increase-minute button icon from the built-in Fluent UI icon set.
+    /// </summary>
+    [Parameter] public string? EndTimeIncreaseMinuteIconName { get; set; }
+
+    /// <summary>
+    /// The title and the aria-label of the end time-picker's increase-minute button.
+    /// </summary>
+    [Parameter] public string EndTimeIncreaseMinuteTitle { get; set; } = "Increase end minute";
+
+    /// <summary>
+    /// The aria-label of the end time-picker's minute input.
+    /// </summary>
+    [Parameter] public string EndTimeMinuteInputAriaLabel { get; set; } = "End minute";
+
+    /// <summary>
+    /// The message shown below the DateRangePicker when its range was rejected by the app itself (a server
+    /// response, a rule spanning two fields). Setting it marks the DateRangePicker invalid on its own - the same
+    /// look and the same aria-invalid attribute <see cref="Invalid"/> gives it - and the message is referenced
+    /// by the input through aria-describedby and announced by a live region the moment it shows up.
+    /// </summary>
+    /// <remarks>
+    /// A DateRangePicker inside an <c>EditForm</c> already gets its messages from the cascading EditContext,
+    /// which <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it
+    /// is set - or the <c>ValidationMessage</c> component shows wherever the page puts it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the DateRangePicker the moment
+    /// the rejection shows up - in place of the default "Invalid input" for a template, and only when it is set
+    /// for the forced state, whose reason is usually explained (and announced) elsewhere - and the input
+    /// references it through its aria-describedby attribute, so the same reason is read out on every later
+    /// focus too. A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a
+    /// template switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text and
+    /// marks the DateRangePicker invalid in the same way. It replaces the message for a screen reader as well: a
+    /// template is free to render anything at all, so the live region announces
+    /// <see cref="ErrorMessageAriaLabel"/> for it, or a bare "Invalid input" when that is not set.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
 
     /// <summary>
     /// Whether the disabled days are excluded from the selected range. By default a range simply spans over
@@ -510,6 +625,12 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public string GoToTodayTitle { get; set; } = "Go to today";
 
     /// <summary>
+    /// Determines if the DateRangePicker has a border.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public bool HasBorder { get; set; } = true;
+
+    /// <summary>
     /// The icon to display inside the HideTimePicker button.
     /// Takes precedence over <see cref="HideTimePickerIconName"/> when both are set.
     /// </summary>
@@ -524,12 +645,6 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     /// The title of the HideTimePicker button (tooltip).
     /// </summary>
     [Parameter] public string HideTimePickerTitle { get; set; } = "Hide time picker";
-
-    /// <summary>
-    /// Determines if the DateRangePicker has a border.
-    /// </summary>
-    [Parameter, ResetClassBuilder]
-    public bool HasBorder { get; set; } = true;
 
     /// <summary>
     /// Whether the month picker should highlight the current month.
@@ -555,20 +670,14 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public bool HighlightToday { get; set; } = true;
 
     /// <summary>
-    /// Custom template for the DateRangePicker's icon.
-    /// </summary>
-    [Parameter] public RenderFragment? IconTemplate { get; set; }
-
-    /// <summary>
-    /// Determines the side of the input the DateRangePicker's icon is rendered on (default is the end side).
+    /// The step, in hours, the spin buttons of the time picker move the hour by.
     /// </summary>
     /// <remarks>
-    /// Only <see cref="BitPlacement.Start"/> and <see cref="BitPlacement.End"/> mean anything here; every
-    /// other placement leaves the icon on the end side. The side follows the reading direction: Start is the
-    /// left of an LTR input and the right of an RTL one.
+    /// A step greater than 1 lays a grid over the day that every hour the buttons produce sits on, starting at
+    /// midnight, so a picker that only accepts times on a three-hour grid can say so. A time entered as text is
+    /// not held to it. Values below 1 are treated as 1.
     /// </remarks>
-    [Parameter, ResetClassBuilder]
-    public BitPlacement IconPlacement { get; set; } = BitPlacement.End;
+    [Parameter] public int HourStep { get; set; } = 1;
 
     /// <summary>
     /// Gets or sets the icon to display using custom CSS classes for external icon libraries.
@@ -599,6 +708,31 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public string? IconName { get; set; }
 
     /// <summary>
+    /// Determines the side of the input the DateRangePicker's icon is rendered on (default is the end side).
+    /// </summary>
+    /// <remarks>
+    /// Only <see cref="BitPlacement.Start"/> and <see cref="BitPlacement.End"/> mean anything here; every
+    /// other placement leaves the icon on the end side. The side follows the reading direction: Start is the
+    /// left of an LTR input and the right of an RTL one.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public BitPlacement IconPlacement { get; set; } = BitPlacement.End;
+
+    /// <summary>
+    /// Custom template for the DateRangePicker's icon.
+    /// </summary>
+    [Parameter] public RenderFragment? IconTemplate { get; set; }
+
+    /// <summary>
+    /// Marks the DateRangePicker as invalid without an <c>EditContext</c> having said so, giving it the same
+    /// look and the same aria-invalid attribute an invalid bound value does. Setting <see cref="ErrorMessage"/>
+    /// implies it. It says nothing more to a screen reader unless
+    /// <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
+
+    /// <summary>
     /// The custom validation error message for the invalid value.
     /// </summary>
     [Parameter] public string? InvalidErrorMessage { get; set; }
@@ -609,13 +743,6 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter]
     [CallOnSet(nameof(OnSetParameters))]
     public Func<DateTimeOffset, bool>? IsDateDisabled { get; set; }
-
-    /// <summary>
-    /// Whether the month picker is shown or hidden.
-    /// </summary>
-    [Parameter]
-    [CallOnSet(nameof(OnSetParameters))]
-    public bool IsMonthPickerVisible { get; set; } = true;
 
     /// <summary>
     /// Whether or not the DateRangePicker's callout is open.
@@ -642,11 +769,38 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     public DateTimeOffset? MaxDate { get; set; }
 
     /// <summary>
+    /// The longest span the selected range is allowed to cover, in days and times alike.
+    /// </summary>
+    /// <remarks>
+    /// The day grid is bounded by it in whole days, equally far either side of the picked start date, and
+    /// the time picker refuses a time that would push the span past it - so a MaxRange shorter than a day
+    /// leaves the day the range started on as the only one it can end on, with the hours inside that day
+    /// the time picker's to enforce.
+    /// </remarks>
+    [Parameter] public TimeSpan? MaxRange { get; set; }
+
+    /// <summary>
     /// The minimum date allowed for the DateRangePicker.
     /// </summary>
     [Parameter]
     [CallOnSet(nameof(OnSetParameters))]
     public DateTimeOffset? MinDate { get; set; }
+
+    /// <summary>
+    /// The minimum number of days that the selected range must span in the DateRangePicker.
+    /// Only the days part of the provided TimeSpan is considered.
+    /// </summary>
+    [Parameter] public TimeSpan? MinRange { get; set; }
+
+    /// <summary>
+    /// The step, in minutes, the spin buttons of the time picker move the minute by.
+    /// </summary>
+    /// <remarks>
+    /// A step greater than 1 lays a grid over the hour that every minute the buttons produce sits on, starting
+    /// at the top of the hour, which is what turns it into a five-minute or quarter-hour picker. A time entered
+    /// as text is not held to it. Values below 1 are treated as 1.
+    /// </remarks>
+    [Parameter] public int MinuteStep { get; set; } = 1;
 
     /// <summary>
     /// Custom template to render the month cells of the DateRangePicker.
@@ -666,12 +820,6 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     /// The title of the month picker's toggle (tooltip).
     /// </summary>
     [Parameter] public string MonthPickerToggleTitle { get; set; } = "{0}, change month";
-
-    /// <summary>
-    /// The text rendered in place of a date that has not been picked yet, which is also the token
-    /// accepted back for an open-ended range when <see cref="AllowTextInput"/> is enabled.
-    /// </summary>
-    [Parameter] public string NoDateText { get; set; } = "---";
 
     /// <summary>
     /// The icon to display inside the next-month navigation button.
@@ -707,9 +855,10 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public string? NextYearRangeNavIconName { get; set; }
 
     /// <summary>
-    /// Callback for when the value is cleared using the clear button.
+    /// The text rendered in place of a date that has not been picked yet, which is also the token
+    /// accepted back for an open-ended range when <see cref="AllowTextInput"/> is enabled.
     /// </summary>
-    [Parameter] public EventCallback OnClear { get; set; }
+    [Parameter] public string NoDateText { get; set; } = "---";
 
     /// <summary>
     /// The callback for when the picked range is committed by the Apply button of a picker that does not
@@ -725,28 +874,14 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public EventCallback OnCancel { get; set; }
 
     /// <summary>
+    /// Callback for when the value is cleared using the clear button.
+    /// </summary>
+    [Parameter] public EventCallback OnClear { get; set; }
+
+    /// <summary>
     /// The callback for clicking on the DateRangePicker's input.
     /// </summary>
     [Parameter] public EventCallback OnClick { get; set; }
-
-    /// <summary>
-    /// The custom validation error message for a range entered as text that breaks the bounds, the
-    /// disabled days, or <see cref="MinRange"/> and <see cref="MaxRange"/>.
-    /// </summary>
-    [Parameter] public string? OutOfRangeErrorMessage { get; set; }
-
-    /// <summary>
-    /// Whether the previous and next navigation buttons move the calendar by all of its rendered months
-    /// instead of one, so consecutive pages of a multi-month calendar never overlap.
-    /// It has no effect when <see cref="MonthCount"/> renders a single month.
-    /// </summary>
-    [Parameter] public bool PagedNavigation { get; set; }
-
-    /// <summary>
-    /// Callback for when the displayed month of the day picker changes.
-    /// The argument is the first day of the newly displayed month.
-    /// </summary>
-    [Parameter] public EventCallback<DateTimeOffset> OnMonthChange { get; set; }
 
     /// <summary>
     /// The callback for when the callout of the DateRangePicker is closed.
@@ -769,6 +904,12 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public EventCallback OnFocusOut { get; set; }
 
     /// <summary>
+    /// Callback for when the displayed month of the day picker changes.
+    /// The argument is the first day of the newly displayed month.
+    /// </summary>
+    [Parameter] public EventCallback<DateTimeOffset> OnMonthChange { get; set; }
+
+    /// <summary>
     /// The callback for when the callout of the DateRangePicker is opened.
     /// </summary>
     [Parameter] public EventCallback OnOpen { get; set; }
@@ -783,6 +924,19 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     /// the pick - a range with only its start date set while the second day is still to be chosen.
     /// </summary>
     [Parameter] public EventCallback<BitDateRangePickerValue?> OnSelectDate { get; set; }
+
+    /// <summary>
+    /// The custom validation error message for a range entered as text that breaks the bounds, the
+    /// disabled days, or <see cref="MinRange"/> and <see cref="MaxRange"/>.
+    /// </summary>
+    [Parameter] public string? OutOfRangeErrorMessage { get; set; }
+
+    /// <summary>
+    /// Whether the previous and next navigation buttons move the calendar by all of its rendered months
+    /// instead of one, so consecutive pages of a multi-month calendar never overlap.
+    /// It has no effect when <see cref="MonthCount"/> renders a single month.
+    /// </summary>
+    [Parameter] public bool PagedNavigation { get; set; }
 
     /// <summary>
     /// The placeholder text of the DateRangePicker's input.
@@ -844,6 +998,11 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public string SelectedDateAriaAtomic { get; set; } = "Selected date range {0}";
 
     /// <summary>
+    /// Whether the clear button should be shown or not when the DateRangePicker has a value.
+    /// </summary>
+    [Parameter] public bool ShowClearButton { get; set; }
+
+    /// <summary>
     /// Whether the DateRangePicker's close button should be shown or not.
     /// </summary>
     [Parameter] public bool ShowCloseButton { get; set; }
@@ -854,6 +1013,13 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public bool ShowGoToToday { get; set; } = true;
 
     /// <summary>
+    /// Whether the month picker is shown or hidden.
+    /// </summary>
+    [Parameter]
+    [CallOnSet(nameof(OnSetParameters))]
+    public bool ShowMonthPicker { get; set; } = true;
+
+    /// <summary>
     /// Show month picker on top of date range picker when visible.
     /// </summary>
     [Parameter]
@@ -861,11 +1027,25 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     public bool ShowMonthPickerAsOverlay { get; set; }
 
     /// <summary>
+    /// Whether the days of the previous and next months, filling the first and last week rows, should be rendered.
+    /// It has no effect when <see cref="MonthCount"/> renders more than one month, since those days would then
+    /// show up in two grids at once.
+    /// </summary>
+    [Parameter] public bool ShowOutsideDays { get; set; } = true;
+
+    /// <summary>
     /// Whether or not render the time-picker.
     /// </summary>
     [Parameter]
     [CallOnSet(nameof(OnSetParameters))]
     public bool ShowTimePicker { get; set; }
+
+    /// <summary>
+    /// Show the time picker as an overlay on top of the date range picker when visible.
+    /// </summary>
+    [Parameter]
+    [CallOnSet(nameof(OnSetParameters))]
+    public bool ShowTimePickerAsOverlay { get; set; }
 
     /// <summary>
     /// The icon to display inside the ShowTimePicker button.
@@ -884,11 +1064,21 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public string ShowTimePickerTitle { get; set; } = "Show time picker";
 
     /// <summary>
-    /// Whether the days of the previous and next months, filling the first and last week rows, should be rendered.
-    /// It has no effect when <see cref="MonthCount"/> renders more than one month, since those days would then
-    /// show up in two grids at once.
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations, the
+    /// one the DateRangePicker gives a typed text it refuses (<see cref="InvalidErrorMessage"/>,
+    /// <see cref="OutOfRangeErrorMessage"/> or <see cref="DisabledDateErrorMessage"/>), or those of any other validator
+    /// of the form - under the DateRangePicker, where <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no
+    /// <c>ValidationMessage</c> component beside the field. The input (the calendar, with <see cref="Standalone"/>)
+    /// references them through its aria-describedby attribute, so they are read out whenever it takes the focus.
     /// </summary>
-    [Parameter] public bool ShowOutsideDays { get; set; } = true;
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the DateRangePicker: a
+    /// submit validates every field of the form at once, and a message from each of them read out in a row would bury
+    /// the form under its own errors - the field that takes the focus says what is wrong with it. A DateRangePicker
+    /// that validates nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Whether the week number (weeks 1 to 53) should be shown before each week row.
@@ -907,64 +1097,18 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     public BitSize? Size { get; set; }
 
     /// <summary>
-    /// The title and the aria-label of the start time-picker's increase-hour button.
+    /// Whether the DateRangePicker is rendered standalone or with the input component and callout.
     /// </summary>
-    [Parameter] public string StartTimeIncreaseHourTitle { get; set; } = "Increase start hour";
+    [Parameter, ResetClassBuilder]
+    [CallOnSet(nameof(OnSetParameters))]
+    public bool Standalone { get; set; }
 
     /// <summary>
-    /// The title and the aria-label of the start time-picker's decrease-hour button.
+    /// Specifies the date and time of the date and time picker when it is opened without any selected value.
     /// </summary>
-    [Parameter] public string StartTimeDecreaseHourTitle { get; set; } = "Decrease start hour";
-
-    /// <summary>
-    /// The title and the aria-label of the start time-picker's increase-minute button.
-    /// </summary>
-    [Parameter] public string StartTimeIncreaseMinuteTitle { get; set; } = "Increase start minute";
-
-    /// <summary>
-    /// The title and the aria-label of the start time-picker's decrease-minute button.
-    /// </summary>
-    [Parameter] public string StartTimeDecreaseMinuteTitle { get; set; } = "Decrease start minute";
-
-    /// <summary>
-    /// The title and the aria-label of the end time-picker's increase-hour button.
-    /// </summary>
-    [Parameter] public string EndTimeIncreaseHourTitle { get; set; } = "Increase end hour";
-
-    /// <summary>
-    /// The title and the aria-label of the end time-picker's decrease-hour button.
-    /// </summary>
-    [Parameter] public string EndTimeDecreaseHourTitle { get; set; } = "Decrease end hour";
-
-    /// <summary>
-    /// The title and the aria-label of the end time-picker's increase-minute button.
-    /// </summary>
-    [Parameter] public string EndTimeIncreaseMinuteTitle { get; set; } = "Increase end minute";
-
-    /// <summary>
-    /// The title and the aria-label of the end time-picker's decrease-minute button.
-    /// </summary>
-    [Parameter] public string EndTimeDecreaseMinuteTitle { get; set; } = "Decrease end minute";
-
-    /// <summary>
-    /// The aria-label of the start time-picker's hour input.
-    /// </summary>
-    [Parameter] public string StartTimeHourInputAriaLabel { get; set; } = "Start hour";
-
-    /// <summary>
-    /// The aria-label of the start time-picker's minute input.
-    /// </summary>
-    [Parameter] public string StartTimeMinuteInputAriaLabel { get; set; } = "Start minute";
-
-    /// <summary>
-    /// The aria-label of the end time-picker's hour input.
-    /// </summary>
-    [Parameter] public string EndTimeHourInputAriaLabel { get; set; } = "End hour";
-
-    /// <summary>
-    /// The aria-label of the end time-picker's minute input.
-    /// </summary>
-    [Parameter] public string EndTimeMinuteInputAriaLabel { get; set; } = "End minute";
+    [Parameter]
+    [CallOnSet(nameof(OnSetParameters))]
+    public BitDateRangePickerValue? StartingValue { get; set; }
 
     /// <summary>
     /// The icon to display inside the start time-picker's decrease-hour button.
@@ -978,6 +1122,11 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public string? StartTimeDecreaseHourIconName { get; set; }
 
     /// <summary>
+    /// The title and the aria-label of the start time-picker's decrease-hour button.
+    /// </summary>
+    [Parameter] public string StartTimeDecreaseHourTitle { get; set; } = "Decrease start hour";
+
+    /// <summary>
     /// The icon to display inside the start time-picker's decrease-minute button.
     /// Takes precedence over <see cref="StartTimeDecreaseMinuteIconName"/> when both are set.
     /// </summary>
@@ -987,6 +1136,16 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     /// The name of the start time-picker's decrease-minute button icon from the built-in Fluent UI icon set.
     /// </summary>
     [Parameter] public string? StartTimeDecreaseMinuteIconName { get; set; }
+
+    /// <summary>
+    /// The title and the aria-label of the start time-picker's decrease-minute button.
+    /// </summary>
+    [Parameter] public string StartTimeDecreaseMinuteTitle { get; set; } = "Decrease start minute";
+
+    /// <summary>
+    /// The aria-label of the start time-picker's hour input.
+    /// </summary>
+    [Parameter] public string StartTimeHourInputAriaLabel { get; set; } = "Start hour";
 
     /// <summary>
     /// The icon to display inside the start time-picker's increase-hour button.
@@ -1000,6 +1159,11 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public string? StartTimeIncreaseHourIconName { get; set; }
 
     /// <summary>
+    /// The title and the aria-label of the start time-picker's increase-hour button.
+    /// </summary>
+    [Parameter] public string StartTimeIncreaseHourTitle { get; set; } = "Increase start hour";
+
+    /// <summary>
     /// The icon to display inside the start time-picker's increase-minute button.
     /// Takes precedence over <see cref="StartTimeIncreaseMinuteIconName"/> when both are set.
     /// </summary>
@@ -1011,101 +1175,14 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public string? StartTimeIncreaseMinuteIconName { get; set; }
 
     /// <summary>
-    /// The icon to display inside the end time-picker's decrease-hour button.
-    /// Takes precedence over <see cref="EndTimeDecreaseHourIconName"/> when both are set.
+    /// The title and the aria-label of the start time-picker's increase-minute button.
     /// </summary>
-    [Parameter] public BitIconInfo? EndTimeDecreaseHourIcon { get; set; }
+    [Parameter] public string StartTimeIncreaseMinuteTitle { get; set; } = "Increase start minute";
 
     /// <summary>
-    /// The name of the end time-picker's decrease-hour button icon from the built-in Fluent UI icon set.
+    /// The aria-label of the start time-picker's minute input.
     /// </summary>
-    [Parameter] public string? EndTimeDecreaseHourIconName { get; set; }
-
-    /// <summary>
-    /// The icon to display inside the end time-picker's decrease-minute button.
-    /// Takes precedence over <see cref="EndTimeDecreaseMinuteIconName"/> when both are set.
-    /// </summary>
-    [Parameter] public BitIconInfo? EndTimeDecreaseMinuteIcon { get; set; }
-
-    /// <summary>
-    /// The name of the end time-picker's decrease-minute button icon from the built-in Fluent UI icon set.
-    /// </summary>
-    [Parameter] public string? EndTimeDecreaseMinuteIconName { get; set; }
-
-    /// <summary>
-    /// The icon to display inside the end time-picker's increase-hour button.
-    /// Takes precedence over <see cref="EndTimeIncreaseHourIconName"/> when both are set.
-    /// </summary>
-    [Parameter] public BitIconInfo? EndTimeIncreaseHourIcon { get; set; }
-
-    /// <summary>
-    /// The name of the end time-picker's increase-hour button icon from the built-in Fluent UI icon set.
-    /// </summary>
-    [Parameter] public string? EndTimeIncreaseHourIconName { get; set; }
-
-    /// <summary>
-    /// The icon to display inside the end time-picker's increase-minute button.
-    /// Takes precedence over <see cref="EndTimeIncreaseMinuteIconName"/> when both are set.
-    /// </summary>
-    [Parameter] public BitIconInfo? EndTimeIncreaseMinuteIcon { get; set; }
-
-    /// <summary>
-    /// The name of the end time-picker's increase-minute button icon from the built-in Fluent UI icon set.
-    /// </summary>
-    [Parameter] public string? EndTimeIncreaseMinuteIconName { get; set; }
-
-    /// <summary>
-    /// The step, in hours, the spin buttons of the time picker move the hour by.
-    /// </summary>
-    /// <remarks>
-    /// A step greater than 1 lays a grid over the day that every hour the buttons produce sits on, starting at
-    /// midnight, so a picker that only accepts times on a three-hour grid can say so. A time entered as text is
-    /// not held to it. Values below 1 are treated as 1.
-    /// </remarks>
-    [Parameter] public int HourStep { get; set; } = 1;
-
-    /// <summary>
-    /// The longest span the selected range is allowed to cover, in days and times alike.
-    /// </summary>
-    /// <remarks>
-    /// The day grid is bounded by it in whole days, equally far either side of the picked start date, and
-    /// the time picker refuses a time that would push the span past it - so a MaxRange shorter than a day
-    /// leaves the day the range started on as the only one it can end on, with the hours inside that day
-    /// the time picker's to enforce.
-    /// </remarks>
-    [Parameter] public TimeSpan? MaxRange { get; set; }
-
-    /// <summary>
-    /// The minimum number of days that the selected range must span in the DateRangePicker.
-    /// Only the days part of the provided TimeSpan is considered.
-    /// </summary>
-    [Parameter] public TimeSpan? MinRange { get; set; }
-
-    /// <summary>
-    /// Whether the clear button should be shown or not when the DateRangePicker has a value.
-    /// </summary>
-    [Parameter] public bool ShowClearButton { get; set; }
-
-    /// <summary>
-    /// Show the time picker as an overlay on top of the date range picker when visible.
-    /// </summary>
-    [Parameter]
-    [CallOnSet(nameof(OnSetParameters))]
-    public bool ShowTimePickerAsOverlay { get; set; }
-
-    /// <summary>
-    /// Whether the DateRangePicker is rendered standalone or with the input component and callout.
-    /// </summary>
-    [Parameter, ResetClassBuilder]
-    [CallOnSet(nameof(OnSetParameters))]
-    public bool Standalone { get; set; }
-
-    /// <summary>
-    /// Specifies the date and time of the date and time picker when it is opened without any selected value.
-    /// </summary>
-    [Parameter]
-    [CallOnSet(nameof(OnSetParameters))]
-    public BitDateRangePickerValue? StartingValue { get; set; }
+    [Parameter] public string StartTimeMinuteInputAriaLabel { get; set; } = "Start minute";
 
     /// <summary>
     /// Custom CSS styles for different parts of the BitDateRangePicker component.
@@ -1148,7 +1225,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public CalendarWeekRule? WeekNumberRule { get; set; }
 
     /// <summary>
-    /// The accessible name of the empty header cell above the week numbers column.
+    /// The accessible name of the header cell above the week numbers column, which shows a number sign (#).
     /// </summary>
     [Parameter] public string WeekNumbersHeaderTitle { get; set; } = "Week";
 
@@ -1172,21 +1249,14 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     /// </summary>
     [Parameter] public string YearRangePickerToggleTitle { get; set; } = "{0} - {1}, change month";
 
-    /// <summary>
-    /// The step, in minutes, the spin buttons of the time picker move the minute by.
-    /// </summary>
-    /// <remarks>
-    /// A step greater than 1 lays a grid over the hour that every minute the buttons produce sits on, starting
-    /// at the top of the hour, which is what turns it into a five-minute or quarter-hour picker. A time entered
-    /// as text is not held to it. Values below 1 are treated as 1.
-    /// </remarks>
-    [Parameter] public int MinuteStep { get; set; } = 1;
-
 
 
     [JSInvokable("CloseCallout")]
     public async Task _CloseCalloutBeforeAnotherCalloutIsOpened()
     {
+        // An outer callout cleared as it goes away along with the picker dismisses this one too, which is no close
+        // to report or to revert the range for: the picker is going with it.
+        if (IsDisposing) return;
         if (Standalone) return;
         if (Disabled) return;
 
@@ -1214,6 +1284,9 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [JSInvokable("OnClose")]
     public async Task _OnClose()
     {
+        // A swipe that ends while the picker is being disposed still asks for a close, of a callout going away with it.
+        if (IsDisposing) return;
+
         await CloseCallout();
         await InvokeAsync(StateHasChanged);
     }
@@ -1394,6 +1467,8 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         _calloutId = $"{_dateRangePickerId}-callout";
         _overlayId = $"{_dateRangePickerId}-overlay";
         _inputId = $"{_dateRangePickerId}-input";
+        _errorId = $"{_dateRangePickerId}-error";
+        _errorLabelId = $"{_dateRangePickerId}-error-label";
 
         SetDefaultValue();
 
@@ -1407,6 +1482,17 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     protected override void OnParametersSet()
     {
         CascadingParameters?.UpdateParameters(this);
+
+        // The live region of the error is only rendered for a picker that is wired to say something through it - one
+        // whose ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now -
+        // so a form full of plain pickers does not carry an empty one per picker. A label a BitParams hands down is not
+        // written by the markup, yet it is said out of the region the moment Invalid turns on, so holding one wires the
+        // picker too. Once there it stays, since it has to be on the page before the text meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                          || ErrorMessageAriaLabel.HasValue()
+                          || ErrorLiveText is not null;
 
         base.OnParametersSet();
     }
@@ -1566,10 +1652,14 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         return string.Format(_culture, ValueFormat, FormatDate(value.StartDate), FormatDate(value.EndDate));
     }
 
+    // The text of the input is the same wall clock the calendar shows, so a date is written in the TimeZone of the
+    // component rather than in whatever offset the value happens to carry - BitDatePicker writes its own the same way.
+    // It is formatted as a DateTimeOffset in that zone, so a format printing the offset (zzz, K) prints the zone's offset
+    // at that instant, never the offset of the machine the app runs on.
     private string FormatDate(DateTimeOffset? date)
     {
         return date.HasValue
-                ? date.Value.ToString(DateFormat ?? GetDefaultDateFormat(), _culture)
+                ? TimeZoneInfo.ConvertTime(date.Value, _timeZone).ToString(DateFormat ?? GetDefaultDateFormat(), _culture)
                 : NoDateText;
     }
 
@@ -1838,7 +1928,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
         if (_showMonthPickerAsOverlayInternal is false)
         {
-            _showMonthPickerAsOverlayInternal = IsMonthPickerVisible && notEnoughWidthAvailable;
+            _showMonthPickerAsOverlayInternal = ShowMonthPicker && notEnoughWidthAvailable;
         }
 
         if (_showMonthPickerAsOverlayInternal)
@@ -1858,7 +1948,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
         if (_showMonthPickerAsOverlayInternal is false &&
             _showTimePickerAsOverlayInternal is false &&
-            ShowTimePicker && IsMonthPickerVisible)
+            ShowTimePicker && ShowMonthPicker)
         {
             _showMonthPickerAsOverlayInternal = true;
         }
@@ -2050,10 +2140,12 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
             }
         }
 
+        // Read in the TimeZone the day cells are rendered in, or a start near midnight opens the month next to the one
+        // holding the day that is marked as selected.
         var calendarDate = startDateHasValue
-                           ? CurrentValue!.StartDate!.Value.DateTime
+                           ? GetDateTime(CurrentValue!.StartDate!.Value)
                            : (startingValueStartDateHasValue
-                             ? StartingValue!.StartDate!.Value.DateTime
+                             ? GetDateTime(StartingValue!.StartDate!.Value)
                              : GetToday());
 
         // With several months on screen the start date is very often already one of them, and
@@ -2088,7 +2180,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
             if (_showMonthPickerAsOverlayInternal is false &&
                 _showTimePickerAsOverlayInternal is false &&
-                ShowTimePicker && IsMonthPickerVisible)
+                ShowTimePicker && ShowMonthPicker)
             {
                 _showMonthPickerAsOverlayInternal = true;
             }
@@ -2108,6 +2200,8 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
         _hoveredDate = null;
         _focusedDate = selectedDate;
+
+        var pickedDay = selectedDate.Date;
 
         // Works on a copy so the instance handed in through the Value binding is never mutated in place.
         var curValue = CurrentValue is null
@@ -2198,6 +2292,10 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
             EndDate = curValue.EndDate
         };
 
+        // The days ExcludeDisabledDates puts out of reach follow the start just picked (or are lifted by the end), now
+        // rather than at the next parameter set: the focus below and the render read them.
+        BuildExcludedBounds();
+
         var previousYear = _currentYear;
         var previousMonth = _currentMonth;
 
@@ -2213,6 +2311,31 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         GenerateMonthData(_currentYear, _currentMonth);
 
         await NotifyMonthChange(previousYear, previousMonth);
+
+        // With a MinRange, the start just picked disables its own day and the days around it until the end is picked,
+        // and a disabled button cannot keep the focus: the browser drops it onto the body, outside the open callout,
+        // and a keyboard user loses their place. It moves to the nearest day that can close the range instead - one
+        // on screen when there is one, so a click does not slide the calendar away.
+        if (CurrentValue?.StartDate is not null && CurrentValue.EndDate.HasValue is false && IsDayDisabled(pickedDay))
+        {
+            var later = FindEnabledDay(pickedDay, 1);
+            var earlier = FindEnabledDay(pickedDay, -1);
+
+            if (later.HasValue && IsInRenderedMonths(later.Value))
+            {
+                _focusedDate = later;
+                _focusAfterRender = true;
+            }
+            else if (earlier.HasValue && IsInRenderedMonths(earlier.Value))
+            {
+                _focusedDate = earlier;
+                _focusAfterRender = true;
+            }
+            else if ((later ?? earlier) is { } offScreen)
+            {
+                await MoveFocusToDay(offScreen);
+            }
+        }
 
         await OnSelectDate.InvokeAsync(CurrentValue);
     }
@@ -3159,6 +3282,16 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         return FormattableString.Invariant($"{_dateRangePickerId}-month-{month:D2}");
     }
 
+    // The id of the title of the month shown at the given index, which names the days grid of that month - or null
+    // where the title is the button that toggles the month picker, which the markup renders in its place: see
+    // BitCalendar.GetMonthTitleId.
+    private string? GetMonthTitleId(int monthIndex)
+    {
+        if (monthIndex == 0 && ShowMonthPicker && (_showMonthPickerAsOverlayInternal || (ShowTimePicker && _showTimePickerAsOverlayInternal is false))) return null;
+
+        return FormattableString.Invariant($"{_dateRangePickerId}-title-{monthIndex}");
+    }
+
     private string GetYearButtonId(int year)
     {
         return FormattableString.Invariant($"{_dateRangePickerId}-year-{year:D4}");
@@ -3358,11 +3491,11 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
             _focusedDate = GetFocusableDay();
             _focusAfterRender = true;
         }
-        else if (ShowMonthPicker() && _showMonthPicker)
+        else if (MonthPickerIsVisible() && _showMonthPicker)
         {
             FocusMonthCell(GetFocusableMonth());
         }
-        else if (ShowMonthPicker())
+        else if (MonthPickerIsVisible())
         {
             FocusYearCell(GetFocusableYear());
         }
@@ -3618,13 +3751,14 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         if (CurrentValue is null) return;
         if (CurrentValue.StartDate.HasValue is false) return;
 
-        var currentValue = CurrentValue.StartDate.GetValueOrDefault(DateTimeOffset.Now);
-        var currentValueYear = _culture.DateTimeFormat.Calendar.GetYear(currentValue.DateTime);
-        var currentValueMonth = _culture.DateTimeFormat.Calendar.GetMonth(currentValue.DateTime);
+        // In the TimeZone the day cells are rendered in, like the selection they highlight.
+        var currentValue = GetDateTime(CurrentValue.StartDate.Value);
+        var currentValueYear = _culture.DateTimeFormat.Calendar.GetYear(currentValue);
+        var currentValueMonth = _culture.DateTimeFormat.Calendar.GetMonth(currentValue);
 
         // Any of the rendered months showing the start date is enough, so the grid is only rebased
         // when the start date would otherwise be off screen.
-        if (IsInRenderedMonths(currentValue.DateTime)) return;
+        if (IsInRenderedMonths(currentValue.Date)) return;
 
         if (currentValueYear != _currentYear || currentValueMonth != _currentMonth)
         {
@@ -3952,17 +4086,16 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         if (ReadOnly) return;
         if (Disabled) return;
 
+        // Recorded before the step is taken, so a release handled while the step is pending keeps the hold
+        // below from starting (see BitSpinPress).
+        _spinPress.Press();
+
         await ChangeTime(isNext, isHour, isStartTime);
 
         if (IsDisposed) return;
 
-        ResetCts();
-
-        // The press-and-hold spin is deliberately not awaited: it lives as long as the button is held,
-        // so awaiting it would leave the pointerdown event handler (and the render it drives) pending
-        // for the whole duration of the press. Its lifetime is owned by the cancellation token source
-        // instead, which HandleOnPointerUpOrOut and DisposeAsync cancel.
-        _ = ContinuousChangeTimeAfterDelay(isNext, isHour, isStartTime, _cancellationTokenSource);
+        _spinPress.Hold(ContinuousSpinDelay,
+                        token => InvokeAsync(() => ContinuousChangeTime(isNext, isHour, isStartTime, token)));
     }
 
     // A press of a spin button that came from the keyboard rather than from a pointer: Enter and the space bar fire a
@@ -3978,30 +4111,18 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         await ChangeTime(isNext, isHour, isStartTime);
     }
 
-    private async Task ContinuousChangeTimeAfterDelay(bool isNext, bool isHour, bool isStartTime, CancellationTokenSource cts)
-    {
-        try
-        {
-            await Task.Delay(Math.Max(1, ContinuousSpinDelay), cts.Token);
-
-            await InvokeAsync(() => ContinuousChangeTime(isNext, isHour, isStartTime, cts));
-        }
-        catch (OperationCanceledException) { } // the button was released before the continuous spin started
-        catch (ObjectDisposedException) { } // the component was disposed while the delay was pending
-    }
-
     // A loop rather than a call that ends in another one of itself: a button held for a few seconds is
     // hundreds of ticks, and every one of them would otherwise leave a frame of its own alive until the whole
     // chain unwinds at the end of the press.
-    private async Task ContinuousChangeTime(bool isNext, bool isHour, bool isStartTime, CancellationTokenSource cts)
+    private async Task ContinuousChangeTime(bool isNext, bool isHour, bool isStartTime, CancellationToken token)
     {
-        while (cts.IsCancellationRequested is false && IsDisposed is false)
+        while (token.IsCancellationRequested is false && IsDisposed is false)
         {
             var partBeforeStep = GetTimePart(isHour, isStartTime);
 
             await ChangeTime(isNext, isHour, isStartTime);
 
-            if (cts.IsCancellationRequested || IsDisposed) return;
+            if (token.IsCancellationRequested || IsDisposed) return;
 
             // A tick that moved nothing will not move anything on the next one either - a step of a whole
             // range leaves a single value on the grid - so the held button has run out of room. Without this
@@ -4012,7 +4133,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
             try
             {
-                await Task.Delay(Math.Max(1, ContinuousSpinInterval), cts.Token);
+                await Task.Delay(Math.Max(1, ContinuousSpinInterval), token);
             }
             catch (OperationCanceledException)
             {
@@ -4044,16 +4165,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
     private void HandleOnPointerUpOrOut()
     {
-        ResetCts();
-    }
-
-    private void ResetCts()
-    {
-        if (IsDisposed) return;
-
-        _cancellationTokenSource?.Cancel();
-        _cancellationTokenSource?.Dispose();
-        _cancellationTokenSource = new();
+        _spinPress.Release();
     }
 
     private void ChangeHour(bool isNext, bool isStartTime)
@@ -4100,7 +4212,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
     private bool ShowDayPicker()
     {
-        if (IsMonthPickerVisible is false)
+        if (ShowMonthPicker is false)
         {
             return _showTimePickerAsOverlayInternal is false || _isTimePickerOverlayOnTop is false;
         }
@@ -4130,9 +4242,9 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         }
     }
 
-    private bool ShowMonthPicker()
+    private bool MonthPickerIsVisible()
     {
-        if (IsMonthPickerVisible is false) return false;
+        if (ShowMonthPicker is false) return false;
 
         if (ShowTimePicker)
         {
@@ -4343,7 +4455,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         _hoveredDate = null;
         _showMonthPicker = true;
         _isMonthPickerOverlayOnTop = false;
-        _showMonthPickerAsOverlayInternal = IsMonthPickerVisible && ShowMonthPickerAsOverlay;
+        _showMonthPickerAsOverlayInternal = ShowMonthPicker && ShowMonthPickerAsOverlay;
         _isTimePickerOverlayOnTop = false;
         _showTimePickerAsOverlayInternal = ShowTimePickerAsOverlay;
     }
@@ -4436,7 +4548,11 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
             classes.Add(Classes.Callout);
         }
 
-        if (Responsive)
+        // The responsive class hides the callout off the top of a small screen until the JS that opens it slides
+        // it in. A standalone picker never goes through that - it has no callout to open - so carrying the class
+        // would leave the calendar out of sight, out of the accessibility tree and out of the tab order on a
+        // narrow viewport.
+        if (Responsive && Standalone is false)
         {
             classes.Add("bit-dtrp-res");
         }
@@ -4447,6 +4563,54 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         }
 
         return string.Join(' ', classes).Trim();
+    }
+
+    private bool HasErrorMessage => ErrorMessage.HasValue() || ErrorMessageTemplate is not null;
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the field is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one:
+    // a field that says what is wrong with its range is a field saying the range is wrong.
+    protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain
+    // message (see the markup) and is free to render anything at all, or the forced state without a message.
+    // A whitespace label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own
+    // text, while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than
+    // left in silence. The forced state is the one rejection only announced with a label of its own, its reason
+    // being explained - and announced - elsewhere.
+    private string? ErrorLiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
+
+    // The element the rejection is described by: a label stands in for a template on focus as well, which may
+    // well be a bare icon with no text to describe the field with at all. The forced state's label gives way to a
+    // message of the EditContext on screen, which is the text the reader can see.
+    private string? ErrorDescriptionId => HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
+                                          : HasErrorLine ? _errorId
+                                          : null;
+
+    // What is wrong with the range first, then whatever description the app splatted onto the input itself,
+    // which is carried over rather than replaced: aria-describedby is a space separated list of IDREFs.
+    private string? GetInputDescribedBy()
+    {
+        var ids = string.Join(' ', new[]
+        {
+            ErrorDescriptionId,
+            GetSplattedInputAttribute("aria-describedby")
+        }.Where(id => id.HasValue()));
+
+        return ids.HasValue() ? ids : null;
     }
 
     // The callout and the overlay are rendered outside the root element and relocated to the body while the
@@ -4480,18 +4644,17 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
         await base.DisposeAsync(disposing);
 
-        _cancellationTokenSource?.Cancel();
-        _cancellationTokenSource?.Dispose();
-        _dotnetObj?.Dispose();
-        _dotnetObj = null;
+        _spinPress.Dispose();
         OnValueChanged -= HandleOnValueChanged;
 
-        try
+        // Disposed only once the callout and the swipe listeners are gone: until then a pointer event still reaches
+        // OnStart, OnMove, OnEnd or OnClose through the reference.
+        await _dotnetObj.DisposeAfterAsync(async () =>
         {
             await _js.BitCalendarsDispose(_calloutId);
             await _js.BitCalloutClearCallout(_calloutId);
             await _js.BitSwipesDispose(_calloutId);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
+        });
+        _dotnetObj = null;
     }
 }

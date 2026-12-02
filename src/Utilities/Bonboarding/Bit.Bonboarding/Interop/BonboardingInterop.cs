@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -9,6 +10,10 @@ namespace Bit.Bonboarding;
 /// <summary>
 /// The default browser layer: one lazily imported JS module per scope, one
 /// <see cref="DotNetObjectReference"/> for every session, and no polling anywhere.
+/// <para>
+/// What crosses to the browser and back is read by reflection-based System.Text.Json, which the trimmer cannot see,
+/// so every call and callback roots the types it carries - each nested type included - itself.
+/// </para>
 /// </summary>
 internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
 {
@@ -31,7 +36,8 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
 
     private IJSObjectReference? _module;
     private DotNetObjectReference<BonboardingInterop>? _self;
-    private bool _disposed;
+    // Volatile: disposal can run on one thread while an import finishes on another (see EnsureModuleAsync).
+    private volatile bool _disposed;
 
     public BonboardingInterop(IJSRuntime js, IOptions<BonboardingOptions> options, ILogger<BonboardingInterop> logger)
     {
@@ -42,6 +48,9 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
 
     public bool IsAvailable => !_disposed && _module is not null;
 
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(InitializeOptions))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingBrowserEnvironment))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingSize))]
     public async ValueTask<BonboardingBrowserEnvironment> InitializeAsync(CancellationToken cancellationToken = default)
     {
         var module = await EnsureModuleAsync(cancellationToken).ConfigureAwait(false);
@@ -68,11 +77,24 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
 
             // During prerendering this throws InvalidOperationException, which is a normal state
             // rather than an error: the engine simply runs without a browser until hydration.
-            _module = await _js.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath)
+            var module = await _js.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath)
                 .ConfigureAwait(false);
 
-            _self = DotNetObjectReference.Create(this);
-            return _module;
+            var self = DotNetObjectReference.Create(this);
+            Interlocked.Exchange(ref _self, self);
+            Interlocked.Exchange(ref _module, module);
+
+            // Disposed while the module was on its way. Each side publishes before it looks at the other's - the
+            // exchanges above, and the ones in ReleaseLocalResources, are full fences - so a disposal too early to find
+            // the module is seen here; and whichever side takes a reference out of its field releases it, once.
+            if (_disposed)
+            {
+                if (Interlocked.CompareExchange(ref _self, null, self) == self) self.Dispose();
+                if (Interlocked.CompareExchange(ref _module, null, module) == module) await DisposeModuleAsync(module).ConfigureAwait(false);
+                return null;
+            }
+
+            return module;
         }
         finally
         {
@@ -99,6 +121,12 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
         await _module.InvokeVoidAsync("detach", cancellationToken, sessionId).ConfigureAwait(false);
     }
 
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingStepActivation))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingTargetDescriptor))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingAdvanceTriggerDescriptor))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingStepGeometry))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingRect))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingSize))]
     public async ValueTask<BonboardingStepGeometry> ActivateStepAsync(
         BonboardingStepActivation activation, CancellationToken cancellationToken = default)
     {
@@ -122,6 +150,9 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
         await _module.InvokeVoidAsync("deactivateStep", cancellationToken, sessionId).ConfigureAwait(false);
     }
 
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingStepGeometry))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingRect))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingSize))]
     public async ValueTask<BonboardingStepGeometry> MeasureAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         if (_module is null) return BonboardingStepGeometry.Missing;
@@ -195,7 +226,8 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
 
             try
             {
-                await watcher(key).ConfigureAwait(false);
+                // Not ConfigureAwait(false): the next watcher runs after it, on the context the change came in on.
+                await watcher(key);
             }
             catch (Exception ex)
             {
@@ -239,6 +271,8 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
 
     // ---- Beacons ----------------------------------------------------------
 
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingBeaconActivation))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingTargetDescriptor))]
     public async ValueTask AttachBeaconAsync(BonboardingBeaconActivation activation, ElementReference beacon, CancellationToken cancellationToken = default)
     {
         var module = await EnsureModuleAsync(cancellationToken).ConfigureAwait(false);
@@ -253,6 +287,7 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
         await _module.InvokeVoidAsync("detachBeacon", cancellationToken, beaconId).ConfigureAwait(false);
     }
 
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingTargetDescriptor))]
     public async ValueTask FocusTargetAsync(BonboardingTargetDescriptor target, CancellationToken cancellationToken = default)
     {
         if (_module is null) return;
@@ -270,18 +305,22 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
     // target. Keys are not step-scoped: a key press always means the step on screen.
 
     [JSInvokable]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingStepGeometry))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingRect))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingSize))]
     public ValueTask OnGeometryChanged(string sessionId, BonboardingStepGeometry geometry)
         => IsCurrent(sessionId, geometry.Activation)
             ? Dispatch(sessionId, callbacks => callbacks.OnGeometryChangedAsync(geometry))
             : ValueTask.CompletedTask;
 
     [JSInvokable]
-    public ValueTask OnTargetLost(string sessionId, long activation)
+    public ValueTask OnTargetLost(string sessionId, long activation, string? issue)
         => IsCurrent(sessionId, activation)
-            ? Dispatch(sessionId, callbacks => callbacks.OnTargetLostAsync())
+            ? Dispatch(sessionId, callbacks => callbacks.OnTargetLostAsync(BonboardingStepGeometryIssues.Parse(issue)))
             : ValueTask.CompletedTask;
 
     [JSInvokable]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(KeyPayload))]
     public ValueTask OnKey(string sessionId, KeyPayload payload)
         => Dispatch(sessionId, callbacks => callbacks.OnKeyAsync(payload.Key, payload.ShiftKey));
 
@@ -292,9 +331,9 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
             : ValueTask.CompletedTask;
 
     [JSInvokable]
-    public ValueTask OnWaitTimedOut(string sessionId, long activation)
+    public ValueTask OnWaitTimedOut(string sessionId, long activation, string? issue)
         => IsCurrent(sessionId, activation)
-            ? Dispatch(sessionId, callbacks => callbacks.OnWaitTimedOutAsync())
+            ? Dispatch(sessionId, callbacks => callbacks.OnWaitTimedOutAsync(BonboardingStepGeometryIssues.Parse(issue)))
             : ValueTask.CompletedTask;
 
     private bool IsCurrent(string sessionId, long activation)
@@ -320,20 +359,19 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
     {
         if (_disposed) return;
 
-        var module = _module;
-        ReleaseLocalResources();
+        if (ReleaseLocalResources() is { } module) await DisposeModuleAsync(module).ConfigureAwait(false);
+    }
 
-        if (module is not null)
+    private async ValueTask DisposeModuleAsync(IJSObjectReference module)
+    {
+        try
         {
-            try
-            {
-                await module.DisposeAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex) when (BonboardingInteropFailure.IsTransient(ex))
-            {
-                // The circuit is already gone; there is nothing left to clean up in the browser.
-                _logger.Log(BonboardingInteropFailure.LevelFor(ex), ex, "BonboardingService could not dispose its browser module.");
-            }
+            await module.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (BonboardingInteropFailure.IsTransient(ex))
+        {
+            // The circuit is already gone; there is nothing left to clean up in the browser.
+            _logger.Log(BonboardingInteropFailure.LevelFor(ex), ex, "BonboardingService could not dispose its browser module.");
         }
     }
 
@@ -344,17 +382,18 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
     /// </summary>
     public void Dispose() => ReleaseLocalResources();
 
-    private void ReleaseLocalResources()
+    /// <summary>Releases everything held here and hands back the module, for the caller to release in the browser.</summary>
+    private IJSObjectReference? ReleaseLocalResources()
     {
-        if (_disposed) return;
+        if (_disposed) return null;
         _disposed = true;
 
         _callbacks.Clear();
         _activations.Clear();
         _storageWatchers.Clear();
-        _module = null;
-        _self?.Dispose();
-        _self = null;
-        _importGate.Dispose();
+        Interlocked.Exchange(ref _self, null)?.Dispose();
+        // _importGate is left undisposed: an import still in flight releases it as it finishes, and a semaphore with no
+        // wait handle holds nothing to free.
+        return Interlocked.Exchange(ref _module, null);
     }
 }

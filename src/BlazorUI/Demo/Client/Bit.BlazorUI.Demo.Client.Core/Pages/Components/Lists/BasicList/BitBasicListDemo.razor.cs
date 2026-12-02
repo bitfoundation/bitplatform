@@ -29,10 +29,17 @@ public partial class BitBasicListDemo
         },
         new()
         {
-            Name = "EmptyContent",
+            Name = "EmptyTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
             Description = "The content rendered in place of the rows while the list holds no items.",
+        },
+        new()
+        {
+            Name = "EmptyText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text rendered in place of the rows while the list holds no items and no EmptyTemplate is given. Defaults to BitStrings.NoItemsFound (\"No items found\").",
         },
         new()
         {
@@ -198,7 +205,7 @@ public partial class BitBasicListDemo
             Name = "Role",
             Type = "string?",
             DefaultValue = "list",
-            Description = "The role of the element holding the rows (which also carries the AriaLabel). Without a RowTemplate each row is rendered as a listitem while the role is list. Left off while the EmptyContent shows; set it to null to leave it off altogether. Wherever the element has no role to name, the AriaLabel names the root, as a group, instead.",
+            Description = "The role of the element holding the rows (which also carries the AriaLabel). Without a RowTemplate each row is rendered as a listitem while the role is list. Left off while the EmptyTemplate shows; set it to null to leave it off altogether. Wherever the element has no role to name, the AriaLabel names the root, as a group, instead.",
         },
         new()
         {
@@ -206,15 +213,6 @@ public partial class BitBasicListDemo
             Type = "RenderFragment<TItem>?",
             DefaultValue = "null",
             Description = "The template to render each row. Without it each item is rendered as its own text.",
-        },
-        new()
-        {
-            Name = "Styles",
-            Type = "BitBasicListClassStyles?",
-            DefaultValue = "null",
-            Description = "Custom CSS styles for different parts of the list.",
-            LinkType = LinkType.Link,
-            Href = "#class-styles",
         },
         new()
         {
@@ -229,6 +227,15 @@ public partial class BitBasicListDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Keeps the header in view at the start of the list while its rows scroll past it (at the inline start of a horizontal list). It pins the wrapper the HeaderTemplate is rendered into, which has no background of its own: paint one in the template or through Styles.Header.",
+        },
+        new()
+        {
+            Name = "Styles",
+            Type = "BitBasicListClassStyles?",
+            DefaultValue = "null",
+            Description = "Custom CSS styles for different parts of the list.",
+            LinkType = LinkType.Link,
+            Href = "#class-styles",
         },
         new()
         {
@@ -317,6 +324,18 @@ public partial class BitBasicListDemo
             Name = "--bit-BasicList-loading-color",
             DefaultValue = "--bit-clr-fg-sec",
             Description = "Text of the default loading content.",
+        },
+        new()
+        {
+            Name = "--bit-BasicList-empty-padding",
+            DefaultValue = "spacing(2)",
+            Description = "Padding of what an empty list shows.",
+        },
+        new()
+        {
+            Name = "--bit-BasicList-empty-color",
+            DefaultValue = "--bit-clr-fg-sec",
+            Description = "Text of what an empty list shows.",
         },
         new()
         {
@@ -437,6 +456,13 @@ public partial class BitBasicListDemo
                     Type = "string?",
                     DefaultValue = "null",
                     Description = "Custom CSS classes/styles for the LoadMore text of the list.",
+                },
+                new()
+                {
+                    Name = "Empty",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for what the list shows when there is no item to show.",
                 },
             ]
         }

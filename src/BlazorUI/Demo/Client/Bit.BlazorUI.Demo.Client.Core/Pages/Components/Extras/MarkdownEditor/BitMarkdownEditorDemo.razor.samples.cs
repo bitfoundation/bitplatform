@@ -34,7 +34,7 @@ Switch between **Edit**, **Split** and **Preview** using the choice group above,
 the eye button of the toolbar, the F9 key, or the `@bind-Mode` parameter."";";
 
     private readonly string example4RazorCode = @"
-<BitToggleButton @bind-IsChecked=""fullScreen"" OnText=""Exit full-screen"" OffText=""Go full-screen"" />
+<BitToggleButton @bind-Checked=""fullScreen"" OnText=""Exit full-screen"" OffText=""Go full-screen"" />
 
 <BitMarkdownEditor @bind-FullScreen=""fullScreen"" Height=""10rem"" MinHeight=""6rem"" MaxHeight=""20rem"" Resizable />
 
@@ -341,15 +341,15 @@ private string statusDefaultValue =
 @""The status bar counts words and characters 👋 and estimates the reading time."";";
 
     private readonly string example14RazorCode = @"
-<BitMarkdownEditor Texts=""frenchTexts"" DefaultValue=""@localizationDefaultValue"" ShowReadingTime />";
+<BitMarkdownEditor Strings=""frenchStrings"" DefaultValue=""@localizationDefaultValue"" ShowReadingTime />";
     private readonly string example14CsharpCode = @"
 private string localizationDefaultValue =
 @""# Un éditeur **localisé**
 
-Chaque libellé de l'éditeur vient du paramètre `Texts` :
+Chaque libellé de l'éditeur vient du paramètre `Strings` :
 survolez la barre d'outils, ouvrez la recherche ou lisez la barre d'état."";
 
-private BitMarkdownEditorTexts frenchTexts = new()
+private BitMarkdownEditorStrings frenchStrings = new()
 {
     ToolbarAriaLabel = ""Mise en forme Markdown"",
     EditorAriaLabel = ""Éditeur Markdown"",
@@ -422,21 +422,36 @@ private void EditorFocused() => focusStatus = ""The editor has the keyboard focu
 
 private void EditorBlurred() => focusStatus = ""The editor lost the keyboard focus."";
 
-private void SubmitFromEditor(string? value)
+private async Task SubmitFromEditor(string? value)
 {
     formModel.ReleaseNotes = value;
 
-    if (formEditContext.Validate()) HandleValidSubmit();
+    if (await formEditContext.ValidateAsync()) HandleValidSubmit();
 }
 
 private void HandleValidSubmit() => submittedStatus = $""Published {formModel.ReleaseNotes?.Length ?? 0} characters."";";
 
     private readonly string example16RazorCode = @"
+<BitMarkdownEditor Label=""Keyboard tour"" DefaultValue=""@accessibilityDefaultValue"" Height=""12rem"" />";
+    private readonly string example16CsharpCode = @"
+private string accessibilityDefaultValue =
+@""# Keyboard tour
+
+- Tab indents this item, Shift+Tab outdents it
+- Escape, then Tab, moves the focus out
+
+| Tab | walks |
+| --- | ----- |
+| the | cells |
+
+F9 cycles the panes, F11 goes full-screen and Ctrl+/ lists every shortcut."";";
+
+    private readonly string example17RazorCode = @"
 <BitParams Parameters=""markdownEditorParams"">
     <BitMarkdownEditor />
     <BitMarkdownEditor Placeholder=""My own placeholder"" />
 </BitParams>";
-    private readonly string example16CsharpCode = @"
+    private readonly string example17CsharpCode = @"
 private readonly BitMarkdownEditorParams[] markdownEditorParams =
 [
     new()
@@ -448,7 +463,7 @@ private readonly BitMarkdownEditorParams[] markdownEditorParams =
     }
 ];";
 
-    private readonly string example17RazorCode = @"
+    private readonly string example18RazorCode = @"
 <style>
     .custom-class {
         box-shadow: aqua 0 0 1rem 0.5rem;
@@ -471,7 +486,7 @@ private readonly BitMarkdownEditorParams[] markdownEditorParams =
                    Height=""8rem"" />
 
 <BitMarkdownEditor Style=""@cssVariablesStyle"" DefaultValue=""@cssVariablesDefaultValue"" />";
-    private readonly string example17CsharpCode = @"
+    private readonly string example18CsharpCode = @"
 private const string cssVariablesStyle = ""--bit-MarkdownEditor-border-radius:1rem;"" +
                                          ""--bit-MarkdownEditor-border-color:var(--bit-clr-pri);"" +
                                          ""--bit-MarkdownEditor-toolbar-background:color-mix(in srgb, var(--bit-clr-pri) 12%, transparent);"" +
@@ -489,9 +504,9 @@ private string cssVariablesDefaultValue =
 Rounded corners, a tinted toolbar, pill buttons, a serif writing font,
 and split panes that never stack (`--bit-MarkdownEditor-pane-min-width:0`)."";";
 
-    private readonly string example18RazorCode = @"
+    private readonly string example19RazorCode = @"
 <BitMarkdownEditor Dir=""BitDir.Rtl"" DefaultValue=""@rtlDefaultValue"" />";
-    private readonly string example18CsharpCode = @"
+    private readonly string example19CsharpCode = @"
 private string rtlDefaultValue =
 @""# ویرایشگر مارک‌داون
 این یک متن **راست به چپ** برای نمایش قابلیت RTL است.

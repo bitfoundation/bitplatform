@@ -41,11 +41,14 @@ Every decision about what to show, when to show it, and where to put it is made 
 - **Guidance that stays on the page**: beacons that open hints or tours, onboarding checklists that tick
   themselves off, and a list of tours to start again from a help menu.
 - **Respectful by default**: an automatic tour never interrupts one the user is taking (it queues, by
-  priority), "remind me later" snoozes, and completion is remembered across replays of the same tour version.
-- **Definitions checked before anyone sees them**, and a user held on a step is told why.
-- **Analytics-grade events**, including how long each step was on screen.
+  priority), "remind me later" snoozes, one global rule can turn automatic tips off while every tour stays
+  available on request, and completion is remembered across replays of the same tour version.
+- **Definitions checked before anyone sees them** (tours and checklists), a user held on a step is told why, and
+  a missing target says whether it was absent, hidden or an invalid selector.
+- **Analytics-grade events**, including how long each step was on screen, how long the tour took and how the
+  user got to each step, plus a **preview mode** that never touches anyone's progress or numbers.
 - Works unchanged on **Blazor Server, Blazor WebAssembly and Blazor Web App**, including while
-  prerendering.
+  prerendering, and can be lazy loaded on WebAssembly.
 - No external CSS framework, and no JavaScript dependency beyond the library's own module.
 
 ## Quick start
@@ -76,7 +79,7 @@ The full walkthrough is in [getting started](#getting-started) and [installation
 
 ## Requirements
 
-- .NET 8, .NET 9 or .NET 10
+- .NET 10 or .NET 11
 - Blazor Server, Blazor WebAssembly, or Blazor Web App (Server, WebAssembly or Auto)
 
 ## The demo
@@ -89,6 +92,28 @@ The demo covers placement and spotlights, dynamic, missing and replaced targets,
 an interaction or an application signal, conditional and branching flows, driving, queueing, snoozing
 and validating tours, beacons, checklists and tour lists, a tour spanning two routes, theming, RTL and
 localisation, headless rendering, and a live event log with the stored record beside it.
+
+[`Samples`](Samples/) is the hosting-model harness rather than the docs: one shared [Core](Samples/Core/) project of
+pages - a welcome tour that starts once by itself, a tour across two routes with a step that waits for a signal, a
+beacon, a checklist and a tour list, and the stored progress beside the live event stream - hosted unchanged under
+[Server](Samples/Server/), [WASM](Samples/Wasm/) and [Auto](Samples/Auto/), and under [MAUI](Samples/Maui/)
+(Android, iOS, Mac Catalyst and Windows), where a `BlazorWebView` runs them as a Blazor Hybrid app. Their
+`Program.cs` (and the MAUI sample's `MauiProgram.cs`) is the registration to copy. [Lazy](Samples/Lazy/) stands
+apart: a Blazor Web App of its own whose browser half downloads `Bit.Bonboarding.wasm` only when its admin page opens
+(see [lazy loading](#lazy-loading-on-webassembly)).
+
+```bash
+dotnet run --project src/Utilities/Bonboarding/Samples/Server
+dotnet run --project src/Utilities/Bonboarding/Samples/Wasm/Bit.Bonboarding.Samples.Wasm
+dotnet run --project src/Utilities/Bonboarding/Samples/Auto/Bit.Bonboarding.Samples.Auto
+dotnet build -t:Run -f net10.0-android src/Utilities/Bonboarding/Samples/Maui
+```
+
+`Bit.Bonboarding.slnx` includes the MAUI sample, whose Android, iOS and Mac Catalyst (and, on Windows, Windows)
+targets need the `maui-*` workloads (`dotnet workload restore Samples/Maui/Bit.Bonboarding.Samples.Maui.csproj`
+from this folder); without them the solution build fails with `NETSDK1147`. `Bit.Bonboarding.Web.slnf` is every
+other project and needs nothing but the SDK: it is what CI builds, and what to build and test from the command line
+(`dotnet build Bit.Bonboarding.Web.slnf`, `dotnet test --solution Bit.Bonboarding.Web.slnf -f net10.0`).
 
 ## How it fits together
 
@@ -148,6 +173,9 @@ agent through the common jobs in the right order. Every tool is also a plain `GE
 ```
 Bit.Bonboarding                 The library
 Demo                            Demo application (Blazor Web App: Server + Client) and the MCP server
+Samples/Core                    The samples' shared pages
+Samples/{Server,Wasm,Auto,Maui} The same pages in each hosting model
+Samples/Lazy                    A Blazor Web App that downloads Bit.Bonboarding.wasm only when its admin page opens
 Tests/Bit.Bonboarding.Tests     Engine, layout and component tests
 Tests/Bit.Bonboarding.Tests.Mcp The MCP server, exercised over the protocol
 Tests/Bit.Bonboarding.Tests.E2E The demo in Chromium, Firefox and WebKit, with axe-core (see its README)
@@ -356,7 +384,7 @@ await BonboardingService.StartOnceAsync(tour);
 dotnet add package Bit.Bonboarding
 ```
 
-Targets .NET 8, .NET 9 and .NET 10.
+Targets .NET 10 and .NET 11.
 
 ### 1. Register the services
 
@@ -367,7 +395,8 @@ builder.Services.AddBitBonboardingServices();
 ```
 
 Everything is registered as **scoped**, which is per-circuit on Blazor Server and per-application on
-WebAssembly. That matches the lifetime of a user's onboarding state.
+WebAssembly. That matches the lifetime of a user's onboarding state. A WebAssembly app that downloads Bonboarding
+only when it is needed turns a switch on instead - see [lazy loading](#lazy-loading-on-webassembly).
 
 Global defaults can be set at the same time:
 
@@ -397,8 +426,28 @@ builder.Services.AddBitBonboardingServices(ConfigureOnboarding);
 builder.Services.AddBitBonboardingServices(ConfigureOnboarding);
 ```
 
-If your tours only ever run inside components with one render mode, registering in that project
-alone is enough.
+If your tours only ever run inside `InteractiveServer` components, registering in the server project
+alone is enough. `InteractiveWebAssembly` components need both unless their prerendering is off.
+
+While a page prerenders, every component on it runs on the server, whatever its render mode, so it gets the
+server project's registration and the options configured there. Once the page turns interactive, an
+`InteractiveServer` component keeps those, while an `InteractiveWebAssembly` component switches to the client
+project's registration and options - and an `InteractiveAuto` one uses the project it ends up running in. If the two
+configurations differ, the placement, labels and storage prefix change under the user as the page turns interactive.
+
+A missing registration therefore fails at different moments:
+
+- **Missing in the server project:** the page fails while it prerenders, and an `InteractiveServer` component fails
+  whether it prerenders or not. A Bonboarding component fails with an error that names `AddBitBonboardingServices`;
+  a component that injects `IBonboardingService` fails with Blazor's own "There is no registered service of type
+  'Bit.Bonboarding.IBonboardingService'". Only components that never run on the server - `InteractiveWebAssembly`
+  with prerendering off - are unaffected.
+- **Missing in the client project:** prerendering succeeds, on the server project's registration, and the same two
+  errors appear only once the page turns interactive on WebAssembly. The `Bit.Bonboarding.LazyLoad` switch the
+  error mentions is not the fix: it is for [lazy loading](#lazy-loading-on-webassembly), and an injected
+  `IBonboardingService` fails with it on too.
+
+Call `AddBitBonboardingServices` in both projects, through one shared method.
 
 ### 2. Reference the stylesheet
 
@@ -479,6 +528,108 @@ The library loads one ES module from your own origin (`_content/Bit.Bonboarding/
 uses inline `style` attributes for positioning. A policy that allows Blazor itself will already allow
 both, with the exception of a strict `style-src` that forbids `unsafe-inline`; positioning cannot be
 expressed without inline styles.
+
+### Lazy loading on WebAssembly
+
+A WebAssembly app can fetch Bonboarding only when someone opens a part of the app that has tours. Such an app cannot
+call `AddBitBonboardingServices` - `Program.cs` runs before the assembly is there - so it turns on the
+`Bit.Bonboarding.LazyLoad` runtime switch instead. With the switch on and the services not registered,
+`BonboardingRoot`, `BonboardingTour`, `BonboardingBeacon`, `BonboardingChecklist` and `BonboardingTourList` create
+every service they need themselves, once per browser connection, and `IServiceProvider.GetBonboardingService()` hands
+the app's own code the same `IBonboardingService`. A tour's hooks still reach the app's own services through their
+context. In the project that runs in the browser, mark the assembly as lazy loaded and turn the switch on, then load
+the assembly before the first page that uses it renders:
+
+```xml
+<ItemGroup>
+  <BlazorWebAssemblyLazyLoad Include="Bit.Bonboarding.wasm" />
+  <RuntimeHostConfigurationOption Include="Bit.Bonboarding.LazyLoad" Value="true" />
+</ItemGroup>
+```
+
+```razor
+@* App.razor: the router waits for OnNavigateAsync before it renders the page. *@
+@using Microsoft.AspNetCore.Components.WebAssembly.Services
+@inject LazyAssemblyLoader LazyAssemblyLoader
+
+<Router AppAssembly="typeof(App).Assembly" OnNavigateAsync="OnNavigateAsync">
+    ...
+</Router>
+
+@code {
+    private async Task OnNavigateAsync(NavigationContext context)
+    {
+        // The pages with tours: fetch Bonboarding before they render. A second call loads nothing again. Routes
+        // match regardless of case, so /Admin/users is one of them too, and /administrators is not.
+        var path = context.Path.Split('?', '#')[0]; // the path keeps the query string and the fragment
+        if (path.Equals("admin", StringComparison.OrdinalIgnoreCase) || path.StartsWith("admin/", StringComparison.OrdinalIgnoreCase))
+            await LazyAssemblyLoader.LoadAssembliesAsync(["Bit.Bonboarding.wasm"]);
+    }
+}
+```
+
+Those pages, or a layout only they use, host the tours and reach the service through `GetBonboardingService()`
+instead of injecting `IBonboardingService`:
+
+```razor
+@* AdminLayout.razor *@
+@inherits LayoutComponentBase
+@inject IServiceProvider Services
+
+<nav>
+    <a href="admin/users" data-bonboarding-anchor="users">Users</a>
+    <button @onclick="ReplayAsync">Replay the tour</button>
+</nav>
+
+@Body
+
+<BonboardingTour Id="admin-welcome" AutoStart="BonboardingAutoStart.Once">
+    <BonboardingStep Anchor="users" Title="Users" Description="Invite people and manage their roles here." />
+</BonboardingTour>
+
+<BonboardingRoot />
+
+@code {
+    private Task ReplayAsync() => Services.GetBonboardingService().StartAsync("admin-welcome");
+}
+```
+
+The stylesheet is a plain `<link>`, served whether the assembly has loaded or not, and the components import their
+JavaScript module the first time they need it.
+
+- Leave `AddBitBonboardingServices` out of that project's `Program.cs`: calling it references Bonboarding's types
+  before the assembly is there. For the same reason only what renders after the assembly has loaded may use
+  Bonboarding's types - the pages it is loaded for and a layout only they use, not `App.razor`, a layout every page
+  shares or `Program.cs`. That includes `<BonboardingRoot />`: it goes in that layout, not in the main one.
+- The switch is what tells a lazy loading app apart from one that forgot the registration: without it, a missing
+  registration fails with an error that names `AddBitBonboardingServices`, as it does everywhere else.
+  `AppContext.SetSwitch("Bit.Bonboarding.LazyLoad", true);` at the top of `Program.cs` turns it on too, without
+  referencing Bonboarding's types.
+- No type in an assembly the router reads when the app starts - the app's own assembly first of all - may derive
+  from or implement one of Bonboarding's: no `IBonboardingObserver`, `IBonboardingStore` or `IBonboardingLocalizer`
+  class. The router reads the types of those assemblies at startup, and on WebAssembly a type whose base type or
+  interface lives in an assembly that is not loaded yet fails to load - and keeps failing after Bit.Bonboarding has
+  loaded, breaking the app's use of it for the rest of the session. Put such a class in a library that is lazy loaded
+  together with Bit.Bonboarding.
+- Without the registration the components run on the default `BonboardingOptions`. A tour and a step override most
+  of them - every `BonboardingStepOptions` member, `Labels` and `Persist` - on their definition or as parameters of
+  `BonboardingTour` and `BonboardingStep`. The rest - `StorageKeyPrefix`, `StorageLocation`, `StorageScope`,
+  `AutoNavigateToStepRoute` and `EnableJsDiagnostics` - keep their defaults; an app that needs them registers the
+  services rather than lazy loading.
+- The store, the localizer and the observers cannot be replaced either: progress goes to the browser's
+  `localStorage` under the default `bit-bonboarding:` prefix, which every app on the same origin shares, for the
+  device as a whole rather than per user. A tour that must not write to the browser sets `Persist = false`; analytics
+  subscribe to `GetBonboardingService().EventRaised` instead of registering an observer.
+- Do not lazy load in an AOT build. AOT compiles every assembly into `dotnet.native.wasm`, so there is nothing left
+  to download later, and lazy loading an AOT-compiled assembly can fail at startup.
+
+The [lazy loading sample](Samples/Lazy) does all of this in a Blazor Web App - its project file leaves the mark out of
+AOT builds, and sets a switch next to it that tells its router whether there is an assembly to load, while
+`Bit.Bonboarding.LazyLoad` stays on in every build, as its `Program.cs` registers nothing in any of them - and the
+[end-to-end suite](Tests/Bit.Bonboarding.Tests.E2E) runs its published copy in a browser, trimmed and AOT-compiled:
+the home page never downloads `Bit.Bonboarding.wasm`, and the admin page - opened from the home page or by a deep link
+the server prerenders - downloads it once, its tour starts by itself and frames each element it names, and
+`GetBonboardingService()` replays the tour and reads its stored progress.
 
 ### Verifying the setup
 
@@ -782,6 +933,37 @@ await BonboardingService.StartAsync(hint, new BonboardingStartOptions { StopOthe
 Each session is independent. A single `BonboardingRoot` renders `IBonboardingService.Active`; to show a second
 one, give another host an explicit `Session`. See [headless rendering](#several-hosts).
 
+### Automatic starts and "turn tips off"
+
+A start is either one the user asked for (a help menu, a replay button, a checklist item) or one the application
+decided on (first login, reaching a page). Only the second kind should give way to the user's wishes, so it says
+what it is with `Automatic`:
+
+```csharp
+await BonboardingService.StartAsync(featureTour, new BonboardingStartOptions
+{
+    Automatic = true,                           // nobody asked for it
+    WhenBusy = BonboardingBusyBehavior.Queue,   // and it does not interrupt anyone either
+});
+```
+
+`StartOnceAsync` and a declarative `AutoStart` (`Once` and `Always`) are always automatic. An automatic start
+passes over a tour the user snoozed, and asks `BonboardingOptions.CanAutoStart` after the tour's own `CanStart`:
+the place for rules about guidance as a whole rather than about one tour.
+
+```csharp
+builder.Services.AddBitBonboardingServices(options =>
+{
+    // The user turned tips off in their settings.
+    options.CanAutoStart = ctx => ValueTask.FromResult(!ctx.Services.GetRequiredService<UserSettings>().MuteTips);
+});
+```
+
+A start the user asks for is not asked, so a user who muted the tips can still take any tour from the help menu.
+Held back, `StartOnceAsync` returns `null` and `StartAsync` throws a `BonboardingException` saying why, as a
+declined `CanStart` does; a queued automatic start asks again when its turn comes. `Force` (and a preview) skip
+every check.
+
 ### Start options
 
 ```csharp
@@ -792,8 +974,31 @@ await BonboardingService.StartAsync(tour, new BonboardingStartOptions
     Force = true,                // start even if completed, dismissed, snoozed, or CanStart says no
     StopOthers = false,
     WhenBusy = BonboardingBusyBehavior.Queue,   // wait for a running tour instead of replacing it
+    Automatic = true,            // nobody asked: honour snoozes and CanAutoStart
+    Preview = true,              // leave the user's progress alone (see below)
     State = new Dictionary<string, object?> { ["plan"] = "pro" },
 });
+```
+
+### Previewing a tour
+
+An author checking a tour, a tester walking through it, a "preview" button in an admin screen: all of them want
+to see the tour without it counting as the user taking it.
+
+```csharp
+await BonboardingService.StartAsync(tour, new BonboardingStartOptions { Preview = true, StartAtStepId = "billing" });
+```
+
+A preview neither reads nor writes stored progress: it starts at the top (or at `StartAtStepId`), and finishing,
+skipping or snoozing it leaves the user's record exactly as it was, so a checklist item or a beacon that depends on
+the tour does not change either. It starts whatever `CanStart` and `CanAutoStart` say and however the user left
+the tour, and a change made to the tour's record in another tab does not stop it. `IBonboardingTourSession.IsPreview`
+is true for it (to show a "Preview" badge in a custom template), and every one of its events carries
+`BonboardingEvent.IsPreview`, so an analytics sink can leave them out:
+
+```csharp
+public ValueTask OnEventAsync(BonboardingEvent e, CancellationToken ct)
+    => e.IsPreview ? ValueTask.CompletedTask : _analytics.TrackAsync(e);
 ```
 
 ### Checking a definition
@@ -970,9 +1175,42 @@ await _projects.CreateAsync(name);
 await BonboardingService.SignalAsync("project-created");
 ```
 
-Signals are compared ordinally, `CanAdvance` still decides, and `SignalAsync` returns whether a tour moved on.
+Signals are compared ordinally, `CanAdvance` still decides, and `SignalAsync` returns whether a tour moved on. A step
+that was on screen takes its signal even if it has lost its target or is held for its page since - an application
+that navigates and then signals has taken the page away first.
 They are not remembered: one raised while no step waits for it does nothing, so use `When` to skip a step
 whose task the user had already done before reaching it.
+
+#### With forms, drag and drop and state libraries
+
+Signals are the seam to everything else in the application, Bit Platform's own libraries included, so Bonboarding
+needs no adapter package for any of them: raise the signal from the handler the application already has. A step
+moves on only once the operation really succeeded, never because a button was pressed.
+
+```razor
+@* A form (Blazor's EditForm, a Borm form, any other): advance on a successful submit, not on the click. *@
+<EditForm Model="project" OnValidSubmit="CreateAsync"> ... </EditForm>
+
+@code {
+    private async Task CreateAsync()
+    {
+        await Projects.CreateAsync(project);
+        await BonboardingService.SignalAsync("project-created");   // the step, and the checklist item, move on
+    }
+
+    // Drag and drop (Bdnd, BitSortable): from the drop handler, once the move was accepted.
+    private Task OnCardMovedAsync() => BonboardingService.SignalAsync("card-moved");
+
+    // A state store (Blex, say): from the code that changes the state, or a subscription to it.
+    private Task OnPlanUpgradedAsync() => BonboardingService.SignalAsync("plan-upgraded");
+}
+```
+
+The same signal ticks off a checklist item whose `CompleteOnSignal` names it. For a value to check rather than an
+event to wait for, use `CanAdvance` (hold the step until the form is valid, and say why), `When` (skip what is
+already done) or a checklist item's `IsComplete`. For persistence elsewhere - a server, IndexedDB, a synchronised
+store - implement `IBonboardingStore`, and `IBonboardingStoreEvents` for changes made elsewhere (see
+[Server-side](#server-side)).
 
 ### Scrolling
 
@@ -1132,6 +1370,46 @@ It is a `<section>` labelled by its title (a `role="heading"` at `HeadingLevel`,
 done. `GetCompletedChecklistItemsAsync`, `DismissChecklistAsync`, `IsChecklistDismissedAsync` and
 `ResetChecklistAsync` are on `IBonboardingService`.
 
+#### Optional items, and items that wait for others
+
+Not every task is part of getting set up, and some only make sense after another:
+
+```csharp
+Items =
+{
+    new() { Id = "project", Title = "Create a project", CompleteOnSignal = "project-created" },
+    // Locked until the project exists: listed, but pressing it does nothing yet.
+    new() { Id = "invite", Title = "Invite your team", DependsOn = ["project"], Route = "settings/team" },
+    // A nice-to-have: tagged "Optional" and left out of the progress.
+    new() { Id = "theme", Title = "Pick a theme", Optional = true, Route = "settings/appearance" },
+},
+```
+
+The progress (`1 of 2 done`, the bar, `OnCompleted`, `HideWhenComplete`) counts the required items only, so the
+checklist is complete with its optional items still to do; a checklist of optional items only counts all of them.
+An item whose `DependsOn` items are not all done is **locked**: `data-bonboarding-state="locked"`, a dashed ring,
+no button, and a line saying what to do first ("Do first: Create a project", `BonboardingLabels.ChecklistItemLockedFormat`),
+so the reason is in words and not only in a style. A locked item that gets done another way (its signal, its
+condition) is simply done, and an item hidden by its `When` holds nothing up. In an `ItemTemplate`, `IsLocked`,
+`BlockedBy` and `IsOptional` are on the item's state, and its `ActivateAsync` does nothing while it is locked.
+
+#### After a dismissal
+
+Dismissing removes the checklist, and with it the button that had focus. Only the application knows where focus
+should go next, so `OnDismissed` runs once the checklist has gone, to move it there:
+
+```razor
+<BonboardingChecklist Checklist="GettingStarted" Dismissible="true" OnDismissed="() => helpButton.FocusAsync()" />
+```
+
+#### Checking the definition
+
+`BonboardingChecklistDefinition.Validate()` reports, as errors, blank or duplicate item ids (a tick is stored by
+id), a `DependsOn` naming no item or the item itself (the checklist ignores it, so the item does not wait for what
+was meant), and items waiting for each other in a circle (`a -> b -> a`, which stay locked for good); and, as a
+warning, a checklist of optional items only. The checklist logs what it
+finds the first time it renders a definition; call it from a unit test to catch it first.
+
 ### Tour lists
 
 A tour list is the entry point of a help menu or resource centre: the tours, where the user stands with each, and
@@ -1172,7 +1450,7 @@ new BonboardingStepDefinition
 | `Wait` (default) | Watch the DOM until the element appears, then show the step. On timeout, apply `WaitTimeoutBehavior`. |
 | `Skip` | Move silently to the next step in the direction of travel. |
 | `Center` | Show the step as a centred card with no spotlight. |
-| `Fail` | End the tour with `BonboardingTourEndReason.Failed` and an `BonboardingException`. |
+| `Fail` | End the tour with `BonboardingTourEndReason.Failed` and a `BonboardingException`. |
 
 `WaitTimeoutBehavior` defaults to `Skip`. Setting it to `Wait` would spin forever, so it is treated
 as `Skip`.
@@ -1191,6 +1469,22 @@ selector matches several elements, the first one that is rendered is used, which
 with a desktop and a mobile copy of the same control needs. A selector the browser cannot parse is reported
 as an error in the log (with the step and the selector) and handled straight away as a wait that has run out,
 rather than waited on for the whole timeout.
+
+#### Why a target is missing
+
+Every `TargetMissing` event says why in `BonboardingEvent.TargetIssue`, and so does the session's `TargetIssue`
+while the step waits for its target or shows without it:
+
+| `BonboardingTargetIssue` | Meaning | Usual fix |
+|---|---|---|
+| `NotFound` | Nothing matches: not rendered yet, never rendered, or removed. | Wait for it; check the anchor name and the step's `Route`. |
+| `Hidden` | An element matches but is not shown (`display: none`, `visibility: hidden`, no size, a closed `<details>`). | Open what it lives in from `OnBeforeShow`, or anchor the copy that is on screen. |
+| `InvalidSelector` | The selector is not valid CSS. | Fix the selector. |
+
+The browser works the reason out only once the target is missing, so it costs nothing while the target is there.
+The log says the same, naming the step and the target: at `Information` when a step starts without its target or
+loses it, and at `Warning` when a wait runs out and the step is skipped or centred - the point at which a user was
+shown nothing for it.
 
 #### Which to choose
 
@@ -1483,8 +1777,11 @@ new BonboardingTourDefinition
 }
 ```
 
-`StartOnceAsync` returns `null` when it declines. `StartAsync` throws an `BonboardingException`,
+`StartOnceAsync` returns `null` when it declines. `StartAsync` throws a `BonboardingException`,
 because you asked for it explicitly. `BonboardingStartOptions.Force` bypasses the check.
+
+A `CanStart` that throws reaches the caller of `StartAsync`. A once-only start and an automatic one are never
+starts the user asked for, so there it is logged and holds the tour back: `StartOnceAsync` returns `null`.
 
 ### A worked example
 
@@ -1584,6 +1881,14 @@ to a matching route, the step is re-activated exactly where it was, and its popo
 The same holds for every wait on a route: while the engine navigates to a step's page, and while a step
 waits for the user to get to a wildcard route or to a route the engine was told not to navigate to. The page
 stays fully usable, because using it is how the user gets there.
+
+A step without a `Route` belongs to the page it was activated on. It goes on showing when the user leaves that page -
+what took them away may be the very thing that moves it on, a link it advances on or an application that navigates
+and then signals - but should its target be missing there (lost, or still not found when its wait runs out), it holds
+the same way rather than applying its missing-target behaviour: skipping there would skip the steps after it one by
+one - or complete the tour - while the user is somewhere else. It is shown again when they come back. A step that
+should look for its target on whatever page the user is on (one pointing at the site's navigation, say) gets
+`Route = "*"`.
 
 The library deliberately does not drag the user back. Fighting someone for control of the address bar
 is never the right call, and a user who navigated away usually meant it.
@@ -2099,7 +2404,7 @@ whose `Session` is `null` is an ambient host like the layout's, and would draw t
 
 ### Building the UI from scratch
 
-If you want no rendering from the library at all, do not place an `BonboardingRoot`. Drive
+If you want no rendering from the library at all, do not place a `BonboardingRoot`. Drive
 `IBonboardingService` and `IBonboardingTourSession` directly and render whatever you like from
 `session.CurrentStep`, `session.Placement` and `session.TargetRect`, subscribing to `session.Changed`
 to re-render.
@@ -2131,7 +2436,7 @@ same visual freedom, none of the plumbing.
 
 ### Labels
 
-Every string the default UI renders comes from an `BonboardingLabels` instance.
+Every string the default UI renders comes from a `BonboardingLabels` instance.
 
 ```csharp
 public sealed class BonboardingLabels
@@ -2330,8 +2635,9 @@ The popover is a `role="dialog"` with `tabindex="-1"`, so it can receive focus.
 
 #### Focus management
 
-- The element focused before the tour started is remembered and restored when it ends.
-  `RestoreFocus = false` opts out.
+- The element focused before the tour started is remembered and restored when it ends - unless the
+  application has moved focus elsewhere meanwhile (into the form the last step had the user open, say), which
+  stays where it is. `RestoreFocus = false` opts out.
 - Focus moves into the popover when a step is shown, once per step, after the content has rendered
   and the popover has been placed (it is hidden until its first measurement, and a hidden element
   cannot take focus).
@@ -2348,8 +2654,8 @@ The popover is a `role="dialog"` with `tabindex="-1"`, so it can receive focus.
 | Key | Action |
 |---|---|
 | `Escape` | Ends the tour, unless `CloseOnEscape` is false |
-| `→` / `←` | Next / previous, reversed in RTL |
-| `Home` / `End` | First / last step |
+| `→` / `←` | Next / previous, reversed in RTL - not Next on a step that waits for the user (`AdvanceOn` or `AdvanceOnSignal` with `ShowNext = false`); a step that only hides the built-in Next, for a button of its own in custom markup, keeps the key |
+| `Home` / `End` | First / last step - `End` only where Next, pressed step by step, would get there: no step on the way has `CanAdvance`, `ResolveNext` or waits for the user |
 | `Tab` / `Shift+Tab` | Cycles inside the trap |
 | `Enter` / `Space` | Activates the focused button, as any button does |
 
@@ -2530,7 +2836,10 @@ new BonboardingTourDefinition { Id = "welcome", Version = 2, ... }
 
 A record written by an older version is discarded rather than resumed into, and
 `IsCompletedAsync` / `IsClosedAsync` report `false`, so `StartOnceAsync` offers the updated tour
-again.
+again. Those two take only an id, so they can tell an old record from a current one only for a tour whose definition
+the service holds: one that is registered (every tour declared in markup is, and `Register` adds one defined in code)
+or running. For a tour defined in code that is neither, they read the stored record as it is, whatever its `Version`.
+Register such a tour when anything asks after it by id - a checklist item with a `TourId` does too.
 
 When a bump should not mean "everyone sees it again", migrate the old record instead. Return it unchanged
 to keep everything (the right choice after rewording a tour), map renamed step ids, or return `null` to
@@ -2673,7 +2982,7 @@ user their progress. A "replay the tours" button in a settings page is `ResetAll
 ## Events and analytics
 
 Onboarding is only worth building if you can tell whether it worked. Every moment of a tour is
-published as an `BonboardingEvent`, including how long each step was on screen.
+published as a `BonboardingEvent`, including how long each step was on screen.
 
 ### The event stream
 
@@ -2705,12 +3014,20 @@ e.Session      // the IBonboardingTourSession
 e.Tour         // shorthand for e.Session.Tour
 e.Step         // the BonboardingStepDefinition, when the event is about one
 e.StepIndex
-e.Duration     // how long the step was shown, on StepLeft
+e.Duration     // how long the step was shown, on StepLeft; how long the tour ran, on the event that ends it
+e.ChangeReason // how the user reached the step (Start, Next, Previous, Jump, Resume, Retarget), on StepShown
+e.TargetIssue  // why the target could not be pointed at, on TargetMissing
 e.Action       // on ActionInvoked
 e.Reason       // BonboardingTourEndReason, on terminal events
 e.Error        // on TourFailed
-e.Timestamp
+e.IsPreview    // the tour was started as a preview; usually left out of analytics
+e.Timestamp    // by the registered TimeProvider
 ```
+
+`Duration` on the terminal event is the time from `TourStarted` to the end, the number behind "average
+completion time" and "time to drop-off"; it is `null` for a queued start withdrawn before it ran. Step durations,
+tour durations and timestamps all come from the registered `TimeProvider`, so a test that moves a fake clock gets
+exact values.
 
 ### Observers
 
@@ -2999,6 +3316,13 @@ rely on the old behaviour:
 | A double click on an action whose handler is still running | Ran the handler twice | The second click is ignored while the first runs | Nothing to do. |
 | An `AdvanceOn` trigger held back by `CanAdvance` | Never fired again | Stays armed until the step changes | Nothing to do. |
 | An unparseable target selector | Waited out the whole timeout silently | Logged as an error and handled as a timed-out wait at once | Nothing to do. |
+| A declarative `AutoStart = Always` | Started unless snoozed | Also asks `BonboardingOptions.CanAutoStart` (it is an automatic start) | Nothing to do unless you set `CanAutoStart`. |
+| `Duration` on the event that ends a tour | `null` | How long the tour ran | Read `Duration` only on `StepLeft` if you used it to mean step time. |
+| Event timestamps and step durations | `DateTimeOffset.UtcNow` | The registered `TimeProvider` (the system clock unless replaced) | Nothing to do. |
+
+`IBonboardingInteropCallbacks` has a new `OnTargetLostAsync(BonboardingTargetIssue)`, with a default that calls the
+old one, and `BonboardingStepGeometry` a new `TargetIssue`; a custom `IBonboardingInterop` keeps working and reports
+every lost or missing target as `NotFound` until it fills them in.
 
 New enum members are appended (`BonboardingTourStatus.Snoozed`, `BonboardingTourEndReason.Snoozed`,
 `BonboardingStepActionEffect.Snooze`, `BonboardingEventKind.AdvanceBlocked`/`TourSnoozed`/`TourQueued`, the
@@ -3072,7 +3396,7 @@ Members: `Definition`, `Session`, `IsRunning`, `StartAsync`, `StartOnceAsync`, `
 
 #### `BonboardingStep`
 
-Declares one step. Renders nothing. Must be inside an `BonboardingTour`.
+Declares one step. Renders nothing. Must be inside a `BonboardingTour`.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -3133,14 +3457,16 @@ Renders a `BonboardingChecklistDefinition`; see [Checklists](#checklists).
 | `HideWhenComplete` | `bool` | Render nothing once every task is done. |
 | `HeadingLevel` | `int` | 1-6, default `2`. |
 | `ItemTemplate` | `RenderFragment<BonboardingChecklistItemState>?` | Replace each task's markup. |
-| `OnCompleted` | `EventCallback` | The last task got done while on screen. |
+| `OnCompleted` | `EventCallback` | The last required task got done while on screen. |
+| `OnDismissed` | `EventCallback` | The user dismissed it; runs once it has gone, to move focus. |
 | `Theme`, `Class` | | |
 
 Members: `Items`, `IsComplete`, `RefreshAsync()`.
 
-`BonboardingChecklistDefinition`: `Id`, `Title`, `Description`, `Items`, `FindItem`, constant `StorageKeyPrefix`.
+`BonboardingChecklistDefinition`: `Id`, `Title`, `Description`, `Items`, `FindItem`, `Validate()`, constant `StorageKeyPrefix`.
 `BonboardingChecklistItem`: `Id`, `Title`, `Description`, `Tour`, `TourId`, `Route`, `OnClick`, `IsComplete`,
-`CompleteOnSignal`, `When`.
+`CompleteOnSignal`, `When`, `Optional`, `DependsOn`.
+`BonboardingChecklistItemState`: `Item`, `IsDone`, `IsActionable`, `IsLocked`, `BlockedBy`, `IsOptional`, `ActivateAsync`.
 
 #### `BonboardingTourList`
 
@@ -3211,6 +3537,11 @@ A decorator of your own (a logging or telemetry wrapper) forwards every member t
 nothing, and a wrapper that inherited it would silently drop signals and checklist progress. Checklists, tour lists
 and beacons keep working behind a wrapper that forwards.
 
+Where the services are not registered - an app that [lazy loads](#lazy-loading-on-webassembly) Bonboarding on
+WebAssembly - `IServiceProvider.GetBonboardingService()` returns the one the components use; where they are, it
+returns the registered `IBonboardingService`, which the components use too, so code that has to work both ways can
+always call it.
+
 #### `BonboardingStartOptions`
 
 | Member | Default | Description |
@@ -3222,6 +3553,8 @@ and beacons keep working behind a wrapper that forwards.
 | `State` | `null` | Seed values for `IBonboardingTourSession.State`. |
 | `StopOthers` | `true` | Deal with any other running tour first (see `WhenBusy`). |
 | `WhenBusy` | `Replace` | `Replace` the running tour, `Queue` behind it, or `Skip` this start. |
+| `Automatic` | `false` | Nobody asked for this start: pass over a snoozed tour and ask `CanAutoStart`. Implied by `StartOnceAsync` and `AutoStart`. |
+| `Preview` | `false` | Leave the user's progress alone (neither read nor written), bypass `CanStart`/`CanAutoStart`, mark the events `IsPreview`. |
 
 ---
 
@@ -3354,6 +3687,7 @@ member is nullable; `null` means "inherit". Resolution order is step, tour, glob
 | `StorageLocation` | `BonboardingStorageLocation` | `Local` (`Session` keeps progress for the visit) |
 | `StorageScope` | `Func<IServiceProvider, CancellationToken, ValueTask<string?>>?` | `null` (whose progress it is; see [Several people on one device](#several-people-on-one-device)) |
 | `AutoNavigateToStepRoute` | `bool` | `true` |
+| `CanAutoStart` | `Func<BonboardingTourContext, ValueTask<bool>>?` | `null` (asked before every automatic start; see [Automatic starts](#automatic-starts-and-turn-tips-off)) |
 | `EnableJsDiagnostics` | `bool` | `false` |
 
 #### `BonboardingEffectiveStepOptions`
@@ -3397,7 +3731,7 @@ Returns splattable attributes: `<button @attributes="BitBonboarding.Anchor("crea
 
 State: `Id`, `Tour`, `Status`, `CurrentStep`, `CurrentIndex`, `DisplayPosition`, `DisplayCount`,
 `CurrentOptions`, `TargetRect`, `Placement`, `HasTarget`, `IsWaiting`, `WaitReason`, `IsActive`, `IsFirstStep`,
-`IsLastStep`, `History`, `State`, `EndReason`, `Error`, `ValidationMessage`.
+`IsLastStep`, `History`, `State`, `EndReason`, `Error`, `ValidationMessage`, `IsPreview`, `TargetIssue`.
 
 Event: `Changed` (`BonboardingTourSessionChangedEventArgs.Change` is `Step`, `Geometry` and/or `Ended`).
 
@@ -3414,7 +3748,8 @@ inside a hook runs inline rather than deadlocking on the lock its caller holds.
 
 #### `BonboardingEvent`
 
-`Kind`, `Session`, `Tour`, `Step`, `StepIndex`, `Duration`, `Action`, `Reason`, `Error`, `Timestamp`.
+`Kind`, `Session`, `Tour`, `Step`, `StepIndex`, `Duration`, `ChangeReason`, `TargetIssue`, `Action`, `Reason`,
+`Error`, `IsPreview`, `Timestamp`.
 
 #### `IBonboardingObserver`
 
@@ -3475,7 +3810,8 @@ string? Localize(string? text) => text;    // default: unchanged
 `Next`, `Previous`, `Skip`, `Done`, `Close`, `DialogLabel`, `ProgressFormat`,
 `StepAnnouncementFormat`, `WaitingAnnouncement`, `ProgressLabel`, and for the on-page components
 `BeaconLabel`, `HintDone`, `ChecklistProgressFormat` (`{0}` done, `{1}` total), `ChecklistDismiss`,
-`ChecklistItemDone`, `ChecklistItemTodo`, `TourNew`, `TourInProgress`, `TourCompleted`, `TourStart`,
+`ChecklistItemDone`, `ChecklistItemTodo`, `ChecklistItemOptional`, `ChecklistItemLockedFormat` (`{0}` the items
+to do first), `ChecklistListSeparator`, `TourNew`, `TourInProgress`, `TourCompleted`, `TourStart`,
 `TourResume`, `TourReplay`. Static `Default`, instance `Clone()`.
 
 ---
@@ -3534,6 +3870,7 @@ static string Normalize(string? path);
 | `BonboardingTourStatus` | `Idle`, `Running`, `Waiting`, `Paused`, `Completed`, `Skipped`, `Dismissed`, `Cancelled`, `Failed`, `Snoozed` |
 | `BonboardingTourEndReason` | `Completed`, `Skipped`, `Dismissed`, `Cancelled`, `Failed`, `Snoozed` |
 | `BonboardingWaitReason` | `None`, `Target`, `Route` |
+| `BonboardingTargetIssue` | `None`, `NotFound`, `Hidden`, `InvalidSelector` |
 | `BonboardingBusyBehavior` | `Replace`, `Queue`, `Skip` |
 | `BonboardingValidationSeverity` | `Warning`, `Error` |
 | `BonboardingBeaconPosition` | `TopEnd`, `TopStart`, `Top`, `End`, `Center`, `Start`, `BottomEnd`, `BottomStart`, `Bottom` |
@@ -3561,6 +3898,8 @@ IServiceCollection AddBitBonboardingStore<TStore>()       where TStore : class, 
 IServiceCollection AddBitBonboardingInMemoryStore();
 IServiceCollection AddBitBonboardingLocalizer<TLocalizer>() where TLocalizer : class, IBonboardingLocalizer;
 IServiceCollection AddBitBonboardingObserver<TObserver>()  where TObserver : class, IBonboardingObserver;
+
+IBonboardingService GetBonboardingService(this IServiceProvider services); // registered, or lazy loaded - see lazy loading
 ```
 
 All services are scoped.
@@ -3597,5 +3936,5 @@ ValueTask FocusTargetAsync(BonboardingTargetDescriptor target, CancellationToken
 ```
 
 Supporting types: `BonboardingTargetDescriptor`, `BonboardingTargetKind`, `BonboardingAdvanceTriggerDescriptor`, `BonboardingStepActivation`,
-`BonboardingStepGeometry` (including `InvalidSelector`), `BonboardingBeaconActivation`, `BonboardingBrowserEnvironment`,
+`BonboardingStepGeometry` (including `InvalidSelector` and `TargetIssue`), `BonboardingBeaconActivation`, `BonboardingBrowserEnvironment`,
 `IBonboardingInteropCallbacks`.

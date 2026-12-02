@@ -41,7 +41,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     private ElementReference _inputTimeHourRef = default!;
     private TimeZoneInfo _timeZone = TimeZoneInfo.Local;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
-    private CancellationTokenSource _cancellationTokenSource = new();
+    private readonly BitSpinPress _spinPress = new();
 
     // One grid, one title and one (year, month) pair per rendered month: a calendar showing a quarter at a
     // time is the same day picker three times over, and everything each of them draws is read out of these
@@ -55,6 +55,8 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     // restored from, and the heading it takes its accessible name from.
     private string _eventDialogId => $"{_Id}-event-dialog";
     private string _eventDialogTitleId => $"{_Id}-event-dialog-title";
+    // The hidden text that describes the days grid of a Required calendar as required.
+    private string _RequiredId => $"{_Id}-required";
 
 
 
@@ -194,6 +196,16 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public RenderFragment<DateTimeOffset>? DayCellTemplate { get; set; }
 
     /// <summary>
+    /// The list of dates that are disabled (not selectable) in the calendar, in addition to MinDate and MaxDate.
+    /// </summary>
+    [Parameter] public IEnumerable<DateTimeOffset>? DisabledDates { get; set; }
+
+    /// <summary>
+    /// The days of the week that are disabled (not selectable) in the calendar (e.g. weekends).
+    /// </summary>
+    [Parameter] public IEnumerable<DayOfWeek>? DisabledDaysOfWeek { get; set; }
+
+    /// <summary>
     /// Disables every day after today, exactly as a <see cref="MaxDate"/> of now would.
     /// When both are set, the earlier of the two bounds wins.
     /// </summary>
@@ -218,25 +230,15 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     public bool DisablePast { get; set; }
 
     /// <summary>
-    /// The list of dates that are disabled (not selectable) in the calendar, in addition to MinDate and MaxDate.
+    /// The title (tooltip) and the accessible name of the close button of the event details dialog.
     /// </summary>
-    [Parameter] public IEnumerable<DateTimeOffset>? DisabledDates { get; set; }
-
-    /// <summary>
-    /// The days of the week that are disabled (not selectable) in the calendar (e.g. weekends).
-    /// </summary>
-    [Parameter] public IEnumerable<DayOfWeek>? DisabledDaysOfWeek { get; set; }
+    [Parameter] public string EventDetailsCloseButtonTitle { get; set; } = "Close";
 
     /// <summary>
     /// The list of events to display on calendar days. The events of a day are ordered the way an agenda of it
     /// is: the all-day ones (which carry no start time) first, then the rest by the time they start at.
     /// </summary>
     [Parameter] public IEnumerable<BitCalendarEvent>? Events { get; set; }
-
-    /// <summary>
-    /// The title (tooltip) and the accessible name of the close button of the event details dialog.
-    /// </summary>
-    [Parameter] public string EventDetailsCloseButtonTitle { get; set; } = "Close";
 
     /// <summary>
     /// Used to customize how an event is rendered in the details dialog, in place of its title, its time and
@@ -255,12 +257,6 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public string EventTimeUntilText { get; set; } = "Until";
 
     /// <summary>
-    /// Rendered under the pickers, inside the root of the calendar: the place for the actions a calendar is
-    /// often given of its own, such as a Clear button or a summary of the selection.
-    /// </summary>
-    [Parameter] public RenderFragment? FooterTemplate { get; set; }
-
-    /// <summary>
     /// Overrides the first day of the week in the day picker. If not set, the first day of the week of the Culture is used.
     /// </summary>
     [Parameter]
@@ -277,15 +273,15 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     public bool FixedWeeks { get; set; }
 
     /// <summary>
+    /// Rendered under the pickers, inside the root of the calendar: the place for the actions a calendar is
+    /// often given of its own, such as a Clear button or a summary of the selection.
+    /// </summary>
+    [Parameter] public RenderFragment? FooterTemplate { get; set; }
+
+    /// <summary>
     /// Custom function to provide additional CSS classes for each day button of the calendar.
     /// </summary>
     [Parameter] public Func<DateTimeOffset, string?>? GetDayClass { get; set; }
-
-    /// <summary>
-    /// Rendered above the pickers, inside the root of the calendar: the place for a caption or a legend of
-    /// its own, before the day, month and year grids.
-    /// </summary>
-    [Parameter] public RenderFragment? HeaderTemplate { get; set; }
 
     /// <summary>
     /// The title of the Go to next month button (tooltip).
@@ -301,22 +297,6 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     /// The title of the Go to next year button (tooltip).
     /// </summary>
     [Parameter] public string GoToNextYearTitle { get; set; } = "Go to next year {0}";
-
-    /// <summary>
-    /// Gets or sets the icon to display in the now button using custom CSS classes for external icon libraries.
-    /// Takes precedence over <see cref="NowButtonIconName"/> when both are set.
-    /// </summary>
-    [Parameter] public BitIconInfo? NowButtonIcon { get; set; }
-
-    /// <summary>
-    /// Gets or sets the name of the icon to display in the now button from the built-in Fluent UI icons.
-    /// </summary>
-    [Parameter] public string? NowButtonIconName { get; set; }
-
-    /// <summary>
-    /// The title of the now button (tooltip).
-    /// </summary>
-    [Parameter] public string NowButtonTitle { get; set; } = "Go to now";
 
     /// <summary>
     /// The title of the Go to previous month button (tooltip).
@@ -348,6 +328,12 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     /// The title of the GoToToday button (tooltip).
     /// </summary>
     [Parameter] public string GoToTodayTitle { get; set; } = "Go to today";
+
+    /// <summary>
+    /// Rendered above the pickers, inside the root of the calendar: the place for a caption or a legend of
+    /// its own, before the day, month and year grids.
+    /// </summary>
+    [Parameter] public RenderFragment? HeaderTemplate { get; set; }
 
     /// <summary>
     /// Gets or sets the icon to display in the HideTimePicker button using custom CSS classes for external icon libraries.
@@ -437,6 +423,11 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public int MinuteStep { get; set; } = 1;
 
     /// <summary>
+    /// Used to customize how content inside the month cell is rendered.
+    /// </summary>
+    [Parameter] public RenderFragment<DateTimeOffset>? MonthCellTemplate { get; set; }
+
+    /// <summary>
     /// The number of consecutive months rendered side by side in the day picker (1 to 3), which turns the
     /// calendar into a view of a whole season - the arrow keys, the selection and the events carry on
     /// across the months of it.
@@ -449,11 +440,6 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter, ResetClassBuilder]
     [CallOnSet(nameof(OnSetParameters))]
     public int MonthCount { get; set; } = 1;
-
-    /// <summary>
-    /// Used to customize how content inside the month cell is rendered.
-    /// </summary>
-    [Parameter] public RenderFragment<DateTimeOffset>? MonthCellTemplate { get; set; }
 
     /// <summary>
     /// The title of the month picker's toggle (tooltip).
@@ -492,6 +478,22 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     /// Gets or sets the name of the icon to display in the Go to next year range button from the built-in Fluent UI icons.
     /// </summary>
     [Parameter] public string? NextYearRangeNavIconName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the icon to display in the now button using custom CSS classes for external icon libraries.
+    /// Takes precedence over <see cref="NowButtonIconName"/> when both are set.
+    /// </summary>
+    [Parameter] public BitIconInfo? NowButtonIcon { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the icon to display in the now button from the built-in Fluent UI icons.
+    /// </summary>
+    [Parameter] public string? NowButtonIconName { get; set; }
+
+    /// <summary>
+    /// The title of the now button (tooltip).
+    /// </summary>
+    [Parameter] public string NowButtonTitle { get; set; } = "Go to now";
 
     /// <summary>
     /// Callback for when the displayed month of the day picker changes.
@@ -551,21 +553,16 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public string SelectedDateAriaAtomic { get; set; } = "Selected date {0}";
 
     /// <summary>
-    /// Whether the now button should be shown or not.
-    /// </summary>
-    [Parameter] public bool ShowNowButton { get; set; } = true;
-
-    /// <summary>
-    /// Whether the GoToToday button should be shown or not.
-    /// </summary>
-    [Parameter] public bool ShowGoToToday { get; set; } = true;
-
-    /// <summary>
     /// Whether clicking a day that carries events opens the dialog listing them.
     /// The day is selected either way; turning this off leaves the events to the indicator, the tooltip and
     /// whatever the page itself shows for the selected day.
     /// </summary>
     [Parameter] public bool ShowEventDetails { get; set; } = true;
+
+    /// <summary>
+    /// Whether the GoToToday button should be shown or not.
+    /// </summary>
+    [Parameter] public bool ShowGoToToday { get; set; } = true;
 
     /// <summary>
     /// Whether the month picker is shown or hidden.
@@ -580,6 +577,11 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter]
     [CallOnSet(nameof(OnSetParameters))]
     public bool ShowMonthPickerAsOverlay { get; set; }
+
+    /// <summary>
+    /// Whether the now button should be shown or not.
+    /// </summary>
+    [Parameter] public bool ShowNowButton { get; set; } = true;
 
     /// <summary>
     /// Whether the days of the previous and next months should be shown in the day picker.
@@ -667,11 +669,6 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public string TimePickerDecreaseHourTitle { get; set; } = "Decrease hour";
 
     /// <summary>
-    /// The title (tooltip) and the accessible name of the time-picker's decrease-minute button.
-    /// </summary>
-    [Parameter] public string TimePickerDecreaseMinuteTitle { get; set; } = "Decrease minute";
-
-    /// <summary>
     /// Gets or sets the icon to display in the decrease-minute button using custom CSS classes for external icon libraries.
     /// Takes precedence over <see cref="TimePickerDecreaseMinuteIconName"/> when both are set.
     /// </summary>
@@ -683,14 +680,14 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public string? TimePickerDecreaseMinuteIconName { get; set; }
 
     /// <summary>
+    /// The title (tooltip) and the accessible name of the time-picker's decrease-minute button.
+    /// </summary>
+    [Parameter] public string TimePickerDecreaseMinuteTitle { get; set; } = "Decrease minute";
+
+    /// <summary>
     /// The title (tooltip) and the accessible name of the time-picker's hour input.
     /// </summary>
     [Parameter] public string TimePickerHourTitle { get; set; } = "Hour";
-
-    /// <summary>
-    /// The title (tooltip) and the accessible name of the time-picker's minute input.
-    /// </summary>
-    [Parameter] public string TimePickerMinuteTitle { get; set; } = "Minute";
 
     /// <summary>
     /// Gets or sets the icon to display in the increase-hour button using custom CSS classes for external icon libraries.
@@ -704,6 +701,11 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public string? TimePickerIncreaseHourIconName { get; set; }
 
     /// <summary>
+    /// The title (tooltip) and the accessible name of the time-picker's increase-hour button.
+    /// </summary>
+    [Parameter] public string TimePickerIncreaseHourTitle { get; set; } = "Increase hour";
+
+    /// <summary>
     /// Gets or sets the icon to display in the increase-minute button using custom CSS classes for external icon libraries.
     /// Takes precedence over <see cref="TimePickerIncreaseMinuteIconName"/> when both are set.
     /// </summary>
@@ -715,17 +717,18 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public string? TimePickerIncreaseMinuteIconName { get; set; }
 
     /// <summary>
-    /// The title (tooltip) and the accessible name of the time-picker's increase-hour button.
-    /// </summary>
-    [Parameter] public string TimePickerIncreaseHourTitle { get; set; } = "Increase hour";
-
-    /// <summary>
     /// The title (tooltip) and the accessible name of the time-picker's increase-minute button.
     /// </summary>
     [Parameter] public string TimePickerIncreaseMinuteTitle { get; set; } = "Increase minute";
 
     /// <summary>
-    /// TimeZone for the DatePicker.
+    /// The title (tooltip) and the accessible name of the time-picker's minute input.
+    /// </summary>
+    [Parameter] public string TimePickerMinuteTitle { get; set; } = "Minute";
+
+    /// <summary>
+    /// The time zone the calendar reads its value, Today and the Min/Max dates in, and writes a picked date in.
+    /// Defaults to TimeZoneInfo.Local, which is the server's zone in a server-rendered app.
     /// </summary>
     [Parameter]
     [CallOnSet(nameof(OnSetParameters))]
@@ -746,7 +749,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public CalendarWeekRule? WeekNumberRule { get; set; }
 
     /// <summary>
-    /// The accessible name of the empty column header above the week numbers.
+    /// The accessible name of the column header above the week numbers, which shows a number sign (#).
     /// </summary>
     [Parameter] public string WeekNumbersHeaderTitle { get; set; } = "Week";
 
@@ -937,7 +940,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     protected override string? FormatValueAsString(DateTimeOffset? value)
     {
         return value.HasValue
-            ? value.Value.ToString(DateFormat ?? _culture.DateTimeFormat.ShortDatePattern, _culture)
+            ? TimeZoneInfo.ConvertTime(value.Value, _timeZone).ToString(DateFormat ?? _culture.DateTimeFormat.ShortDatePattern, _culture)
             : null;
     }
 
@@ -2066,6 +2069,20 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
         return FormattableString.Invariant($"{_Id}-month-{month:D2}");
     }
 
+    // The id of the title of the month shown at the given index, which names the days grid of that month - or null
+    // where the title is the button that toggles the month picker, which the markup renders in its place, so the
+    // grid is never labelled by an id that was not rendered. A title that is only text names the grid it heads: the
+    // grid carries the disabled state of the calendar, so its name is read as a part of the control that is
+    // unavailable rather than as text of its own, and the title of a disabled calendar is let off the contrast of
+    // body text the way the rest of the calendar is (WCAG 1.4.3). The toggle is a control with a name of its own,
+    // so the grid keeps its aria-label beside one. BitDatePicker and BitDateRangePicker do the same.
+    private string? GetMonthTitleId(int monthIndex)
+    {
+        if (monthIndex == 0 && ShowMonthPicker && (ShowMonthPickerAsOverlay || (ShowTimePicker && ShowTimePickerAsOverlay is false))) return null;
+
+        return FormattableString.Invariant($"{_Id}-title-{monthIndex}");
+    }
+
     private string GetYearButtonId(int year)
     {
         return FormattableString.Invariant($"{_Id}-year-{year:D4}");
@@ -2672,47 +2689,29 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
         if (ReadOnly) return;
         if (Disabled) return;
 
+        // Recorded before the step is taken, so a release handled while the step is pending - should it ever
+        // await anything - keeps the hold below from starting (see BitSpinPress).
+        _spinPress.Press();
+
         ChangeTime(isNext, isHour);
 
         if (IsDisposed) return;
 
-        ResetCts();
-
-        // The press-and-hold spin is deliberately not awaited: it lives as long as the button is held, so
-        // awaiting it would leave the pointerdown event handler (and the render it drives) pending for the
-        // whole duration of the press. Its lifetime is owned by the cancellation token source instead, which
-        // HandleOnPointerUpOrOut and DisposeAsync cancel.
-        _ = ContinuousChangeTimeAfterDelay(isNext, isHour, _cancellationTokenSource);
-    }
-
-    /// <summary>
-    /// Waits out the <see cref="ContinuousSpinDelay"/> and then starts the continuous spin, unless the
-    /// button was released (or the component went away) in the meantime.
-    /// </summary>
-    private async Task ContinuousChangeTimeAfterDelay(bool isNext, bool isHour, CancellationTokenSource cts)
-    {
-        try
-        {
-            await Task.Delay(Math.Max(1, ContinuousSpinDelay), cts.Token);
-
-            await InvokeAsync(() => ContinuousChangeTime(isNext, isHour, cts));
-        }
-        catch (OperationCanceledException) { } // the button was released before the continuous spin started
-        catch (ObjectDisposedException) { } // the component was disposed while the delay was pending
+        _spinPress.Hold(ContinuousSpinDelay, token => InvokeAsync(() => ContinuousChangeTime(isNext, isHour, token)));
     }
 
     // A loop rather than a call that ends in another one of itself: a button held for a few seconds is
     // hundreds of ticks, and every one of them would otherwise leave a frame of its own alive until the whole
     // chain unwinds at the end of the press.
-    private async Task ContinuousChangeTime(bool isNext, bool isHour, CancellationTokenSource cts)
+    private async Task ContinuousChangeTime(bool isNext, bool isHour, CancellationToken token)
     {
-        while (cts.IsCancellationRequested is false && IsDisposed is false)
+        while (token.IsCancellationRequested is false && IsDisposed is false)
         {
             var partBeforeStep = isHour ? _hour : _minute;
 
             ChangeTime(isNext, isHour);
 
-            if (cts.IsCancellationRequested || IsDisposed) return;
+            if (token.IsCancellationRequested || IsDisposed) return;
 
             // A tick that moved nothing will not move anything on the next one either - a step of a whole
             // range leaves a single value on the grid - so the held button has run out of room. Without this
@@ -2723,7 +2722,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
             try
             {
-                await Task.Delay(Math.Max(1, ContinuousSpinInterval), cts.Token);
+                await Task.Delay(Math.Max(1, ContinuousSpinInterval), token);
             }
             catch (OperationCanceledException)
             {
@@ -2748,16 +2747,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
     private void HandleOnPointerUpOrOut()
     {
-        ResetCts();
-    }
-
-    private void ResetCts()
-    {
-        if (IsDisposed) return;
-
-        _cancellationTokenSource?.Cancel();
-        _cancellationTokenSource?.Dispose();
-        _cancellationTokenSource = new();
+        _spinPress.Release();
     }
 
     // The step lays a grid over the day rather than adding itself to whatever the hour happens to be, so every
@@ -2981,8 +2971,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     {
         if (IsDisposed || disposing is false) return;
 
-        _cancellationTokenSource?.Cancel();
-        _cancellationTokenSource?.Dispose();
+        _spinPress.Dispose();
         OnValueChanged -= HandleOnValueChanged;
 
         try

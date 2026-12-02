@@ -9,11 +9,18 @@
     @* The overlay is a duplicate of what the Escape key and the swipe gesture already do, so it is left out
        of the accessibility tree instead of being announced as a control of its own. A disabled panel draws
        none at all: nothing of it answers a click while it is disabled, and an overlay over a page that
-       nothing left can dismiss is a page that cannot be used any more. *@
+       nothing left can dismiss is a page that cannot be used any more.
+       A tap is answered on its touchend as well: WebKit (iOS) makes no click of a tap on an element that
+       only a listener of the document answers, which every Blazor one is. The click the other engines make
+       of the tap is cancelled with it, so a tap closes the panel once and lands on nothing under it. Only a
+       tap, though - one finger lifted where it came down: a touch that ends a drag or a pinch is no tap. *@
     <div style="@Styles?.Overlay"
          class="bit-npn-ovl @_ShapeClass @Classes?.Overlay"
          aria-hidden="true"
-         @onclick="HandleOverlayClick"></div>
+         @onclick="HandleOverlayClick"
+         @ontouchstart="_onOverlayTouchStart"
+         @ontouchend="HandleOverlayTouchEnd"
+         @ontouchend:preventDefault="true"></div>
 }
 
 @* Reports which of its two shapes the panel currently has: the off-canvas drawer of a small screen, or the
@@ -26,7 +33,7 @@
 }
 
 @{
-    var isToggled = _IsToggled;
+    var isToggled = _Toggled;
     var items = Items ?? [];
     var isEmpty = items.Count > 0 && _filteredNavItems.Count == 0;
     var searchAnnouncement = GetSearchAnnouncement();
@@ -34,6 +41,9 @@
     // reports itself as a modal one, though: a drawer the keyboard can walk out of is not a surface the rest
     // of the page is inert behind, whatever the overlay in front of it looks like.
     var isModal = _IsModalDrawer;
+    // A drawer that has never been opened renders its root alone (see _RendersContent); once rendered, the content stays.
+    var rendersContent = _RendersContent;
+    _contentRendered |= rendersContent;
 
     RenderFragment content =
         @<div style="@Styles?.Container" class="bit-npn-cnt @Classes?.Container">
@@ -194,14 +204,14 @@
                registrations (and the expansion state of the branches) while a search matches nothing. *@
             @if (isEmpty && isToggled is false)
             {
-                if (EmptyListTemplate is not null)
+                if (NoResultsTemplate is not null)
                 {
-                    @EmptyListTemplate
+                    @NoResultsTemplate
                 }
                 else
                 {
-                    <BitText Style="@Styles?.EmptyListMessage" Class="@Classes?.EmptyListMessage">
-                        @(EmptyListMessage ?? "Nothing found!")
+                    <BitText Style="@Styles?.NoResults" Class="@Classes?.NoResults">
+                        @(NoResultsText ?? BitStrings.Current.NoResultsFound)
                     </BitText>
                 }
             }
@@ -271,8 +281,13 @@
      class="@((ClassBuilder.Value + $"{(isToggled ? $" bit-npn-tgl {Classes?.Toggled}" : "")}").Trim())"
      dir="@Dir?.ToString().ToLower()">
     @* A panel whose swipe gesture is turned off gets a plain wrapper instead: the trap of a gesture nothing
-       listens for is a set of pointer listeners installed on every panel of every page for nothing. *@
-    @if (NoSwipe)
+       listens for is a set of pointer listeners installed on every panel of every page for nothing. So does a
+       drawer whose content is not rendered yet: only an open drawer answers a swipe, and it has its content. *@
+    @if (rendersContent is false)
+    {
+        <div class="bit-npn-swp"></div>
+    }
+    else if (NoSwipe)
     {
         <div class="bit-npn-swp">@content</div>
     }

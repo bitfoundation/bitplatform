@@ -13,11 +13,12 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// auto pairs, auto close, Tab indenting and the Escape-then-Tab way out, indent unit, list continuation, line moves),
 /// the markdown spellings, ReadOnly, Disabled (with the page's handlers dropped), find and replace, the table tools,
 /// image upload through the picker, paste and drop (with rejections), pasted tables and links, the status bar,
-/// localized texts, EditForm validation, labels and descriptions, submit, the BitParams cascade, Style/Class/Styles/
+/// localized strings, EditForm validation, labels and descriptions, submit, the BitParams cascade, Style/Class/Styles/
 /// Classes and the public CSS variables, RTL, the help dialog, Escape inside a dialog, autosaved drafts, prerendering
 /// and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitMarkdownEditorE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/markdown-editor";
@@ -229,19 +230,24 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
         await Expect(body).ToHaveCSSAsync("min-height", "96px");
         await Expect(body).ToHaveCSSAsync("max-height", "320px");
 
-        // Drag the handle well past the maximum, then well past the minimum.
-        await body.ScrollIntoViewIfNeededAsync();
+        if (IsWebKit) Assert.Inconclusive("Playwright's WebKit does not drag a resize handle with the mouse it synthesizes - a bare box of resize: vertical stays put as well.");
+
+        // Drag the handle well past the maximum, then well past the minimum - each as far as the viewport goes and no
+        // further: a synthesized move outside it is one the resize handle of Firefox and WebKit takes no position from,
+        // which drops the body to its minimum at once. The body is scrolled to the top of the viewport for the room.
+        await body.EvaluateAsync("el => el.scrollIntoView({ block: 'start' })");
+        var viewportHeight = Page.ViewportSize!.Height;
         var box = (await body.BoundingBoxAsync())!;
         await Page.Mouse.MoveAsync(box.X + box.Width - 3, box.Y + box.Height - 3);
         await Page.Mouse.DownAsync();
-        await Page.Mouse.MoveAsync(box.X + box.Width - 3, box.Y + box.Height + 400, new() { Steps = 8 });
+        await Page.Mouse.MoveAsync(box.X + box.Width - 3, Math.Min(box.Y + box.Height + 400, viewportHeight - 5), new() { Steps = 8 });
         await Page.Mouse.UpAsync();
         await Expect(body).ToHaveCSSAsync("height", "320px");
 
         box = (await body.BoundingBoxAsync())!;
         await Page.Mouse.MoveAsync(box.X + box.Width - 3, box.Y + box.Height - 3);
         await Page.Mouse.DownAsync();
-        await Page.Mouse.MoveAsync(box.X + box.Width - 3, box.Y - 300, new() { Steps = 8 });
+        await Page.Mouse.MoveAsync(box.X + box.Width - 3, Math.Max(box.Y - 300, 5), new() { Steps = 8 });
         await Page.Mouse.UpAsync();
         await Expect(body).ToHaveCSSAsync("height", "96px");
     }
@@ -1012,8 +1018,21 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
         await Expect(textArea).ToHaveAttributeAsync("readonly", "");
         Assert.IsNull(await textArea.GetAttributeAsync("disabled"));
 
+        // From Chromium 159 on (Playwright 1.65), Control+End moves no caret in a read-only textarea, focused or clicked
+        // into, and while no caret is placed in it the Control+A below selects the whole page instead of its text. A plain
+        // <textarea readonly> does the same, so it is the engine's and not the editor's: there the caret is placed by
+        // script, and the other engines still move it with the key.
         await textArea.FocusAsync();
-        await Page.Keyboard.PressAsync("Control+End");
+        if (IsChromium)
+        {
+            await textArea.EvaluateAsync("t => t.setSelectionRange(t.value.length, t.value.length)");
+        }
+        else
+        {
+            await Page.Keyboard.PressAsync("Control+End");
+            var caret = await SelectionAsync("mde-readonly");
+            Assert.AreEqual("# Read-only\n\nselect me".Length, caret[0], "Control+End moves the caret of a read-only editor");
+        }
         await Page.Keyboard.TypeAsync("typed");
         await Page.Keyboard.PressAsync("Control+b");
         await Expect(textArea).ToHaveValueAsync("# Read-only\n\nselect me");
@@ -1049,8 +1068,10 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
         await Expect(Button("mde-disabled", "find")).ToBeDisabledAsync();
         await Expect(Button("mde-disabled", "heading")).ToBeDisabledAsync();
 
-        // A disabled editor runs none of the page's activation handlers, but keeps the hover one.
-        await root.Locator(".bit-mde-sbr").ClickAsync();
+        // A disabled editor runs none of the page's activation handlers, but keeps the hover one. Its status bar is a
+        // group that says it is disabled, which Playwright waits on before a click, so the click is forced.
+        await Expect(root.Locator(".bit-mde-sbr")).ToHaveAttributeAsync("aria-disabled", "true");
+        await root.Locator(".bit-mde-sbr").ClickAsync(new() { Force = true });
         await root.Locator(".bit-mde-lbl").ClickAsync(new() { Force = true });
         await root.DispatchEventAsync("click");
         await root.Locator(".bit-mde-sbr").HoverAsync();
@@ -1317,15 +1338,17 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
     [TestMethod]
     public async Task ImageUpload_APastedAndADroppedImage_AreUploaded()
     {
-        if (IsWebKit) Assert.Inconclusive("WebKit does not let a page construct a ClipboardEvent carrying files.");
-
         await OpenAsync(Route);
 
         await SetTextAsync("mde-image", "");
+        // The data is handed to the event as its own clipboardData: an event constructed with it gets an empty one
+        // of its own in Firefox.
         await TextArea("mde-image").EvaluateAsync(@"(t, bytes) => {
             const dt = new DataTransfer();
             dt.items.add(new File([new Uint8Array(bytes)], 'pasted.png', { type: 'image/png' }));
-            t.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+            const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+            Object.defineProperty(e, 'clipboardData', { value: dt });
+            t.dispatchEvent(e);
         }", TinyPng.Select(b => (int)b).ToArray());
         await Expect(TextArea("mde-image")).ToHaveValueAsync("![pasted.png](/samples/mdv-sample.png)");
 
@@ -1347,17 +1370,19 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
     [TestMethod]
     public async Task Paste_HtmlTablesSpreadsheetRowsAndUrlsBecomeMarkdown()
     {
-        if (IsWebKit) Assert.Inconclusive("WebKit does not let a page construct a ClipboardEvent with data.");
-
         await OpenAsync(Route);
 
         async Task PasteAsync(string text, string? html)
         {
+            // The data is handed to the event as its own clipboardData: an event constructed with it gets an empty one
+            // of its own in Firefox.
             await TextArea("mde-paste").EvaluateAsync(@"(t, d) => {
                 const dt = new DataTransfer();
                 dt.setData('text/plain', d[0]);
                 if (d[1]) dt.setData('text/html', d[1]);
-                t.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+                const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+                Object.defineProperty(e, 'clipboardData', { value: dt });
+                t.dispatchEvent(e);
             }", new[] { text, html });
         }
 
@@ -1411,7 +1436,7 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task Localization_TextsReplaceEveryStringTheEditorRenders()
+    public async Task Localization_StringsReplaceEveryWordTheEditorRenders()
     {
         await OpenAsync(Route);
 
@@ -1687,14 +1712,22 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
         await Expect(Page.Locator("#dialog-open")).ToHaveTextAsync("True");
         var textArea = TextArea("mde-dialog");
         await Expect(textArea).ToBeVisibleAsync();
+        // Ctrl+F is the editor's once its script has been set up for the field, which a dialog's content gets only after
+        // the dialog has opened; pressed before that, the key is the browser's own find bar's.
+        await Page.WaitForFunctionAsync("ta => Object.values(BitBlazorUI.MarkdownEditor._editors).some(e => e.textArea === ta)", await textArea.ElementHandleAsync());
+        // The dialog puts the focus where it opens with a few round trips after it is shown, which can be after the
+        // textarea is focused below and would take the focus back off it (WebKit gets there late); OnOpen comes after it.
+        await Expect(Page.Locator("#dialog-opened")).ToHaveTextAsync("1");
 
         await textArea.FocusAsync();
         await Page.Keyboard.PressAsync("Control+f");
         var panel = Page.Locator("#mde-dialog .bit-mde-fnd");
         await Expect(panel).ToBeVisibleAsync();
 
-        // The find box claims the Escape that closes the panel.
+        // The find box claims the Escape that closes the panel. It takes the focus a round trip after the panel shows, so
+        // the press waits for it: pressed before, the Escape is the textarea's.
         await Expect(panel.Locator("input[type='search']")).ToHaveAttributeAsync("data-bit-esc", "claim");
+        await Expect(panel.Locator("input[type='search']")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(panel).ToHaveCountAsync(0);
         await Expect(Page.Locator("#dialog-open")).ToHaveTextAsync("True");
@@ -1707,6 +1740,38 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Escape_InADialog_FromTheTextArea_ClosesTheOpenFindPanel_AndKeepsTheFocusThere()
+    {
+        await OpenAsync(Route);
+
+        await Page.ClickAsync("#btn-open-dialog");
+        await Expect(Page.Locator("#dialog-open")).ToHaveTextAsync("True");
+        var textArea = TextArea("mde-dialog");
+        await Expect(textArea).ToBeVisibleAsync();
+        // Same waits as the find box's case above: the editor's script set up for the field, and the dialog done
+        // placing its focus.
+        await Page.WaitForFunctionAsync("ta => Object.values(BitBlazorUI.MarkdownEditor._editors).some(e => e.textArea === ta)", await textArea.ElementHandleAsync());
+        await Expect(Page.Locator("#dialog-opened")).ToHaveTextAsync("1");
+
+        await textArea.FocusAsync();
+        await Page.Keyboard.PressAsync("Control+f");
+        var panel = Page.Locator("#mde-dialog .bit-mde-fnd");
+        await Expect(panel).ToBeVisibleAsync();
+        // The find box takes the focus a round trip after the panel shows; the focus is moved back to the textarea only
+        // once it has, so nothing takes it away again before the press.
+        await Expect(panel.Locator("input[type='search']")).ToBeFocusedAsync();
+
+        // Back in the textarea with the panel still open, the textarea claims the Escape that closes it.
+        await textArea.FocusAsync();
+        await Expect(textArea).ToBeFocusedAsync();
+        await Expect(textArea).ToHaveAttributeAsync("data-bit-esc", "claim");
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(panel).ToHaveCountAsync(0);
+        await Expect(textArea).ToBeFocusedAsync();
+        await Expect(Page.Locator("#dialog-open")).ToHaveTextAsync("True");
+    }
+
+    [TestMethod]
     public async Task AutoSave_KeepsADraftThatSurvivesAReload_UntilClearDraft()
     {
         await OpenAsync(Route);
@@ -1716,8 +1781,7 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
         await TextArea("mde-autosave").BlurAsync();
         await Page.WaitForFunctionAsync("() => localStorage.getItem('e2e-agent20-mde-draft') === 'my draft'");
 
-        await Page.ReloadAsync();
-        await WaitForStatusAsync("Ready");
+        await ReloadAsync();
         await Expect(TextArea("mde-autosave")).ToHaveValueAsync("my draft");
         await Expect(Page.Locator("#draft-restored")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#draft-value")).ToHaveTextAsync("my draft");
@@ -1725,8 +1789,7 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
         await Page.ClickAsync("#btn-clear-draft");
         await Page.WaitForFunctionAsync("() => localStorage.getItem('e2e-agent20-mde-draft') === null");
 
-        await Page.ReloadAsync();
-        await WaitForStatusAsync("Ready");
+        await ReloadAsync();
         await Expect(TextArea("mde-autosave")).ToHaveValueAsync("");
         await Expect(Page.Locator("#draft-restored")).ToHaveTextAsync("0");
     }

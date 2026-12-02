@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes the demo (Bit.Bdnd.Demo.Server) as bdnd.demo.cd.yml deploys it - its WebAssembly client trimmed, and with
+# Publishes the demo (Bit.Bdnd.Demo.Server) as cd.bdnd.demo.yml deploys it - its WebAssembly client trimmed, and with
 # the wasm-tools workload installed, as the deployment has it, its runtime relinked - and fails on any trim/AOT
 # analysis warning raised inside Bit.Bdnd. Pass -p:RunAOTCompilation=true for AOT: the deployed demo is not, but an
 # app using the library may be. The E2E suite then runs against the output (BDND_E2E_PUBLISHED_HOST), which is where
@@ -18,7 +18,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 
-# Unlike the other publish gates, no -p:TargetFrameworks=net10.0: the WebAssembly client would get it too and then
-# no longer resolve its runtime pack (WASM0005). Nor is it needed: the client, a net10.0 app, is the only project
+# Unlike the other publish gates, no -p:TargetFrameworks=net11.0: the WebAssembly client would get it too and then
+# no longer resolve its runtime pack (WASM0005). Nor is it needed: the client, a net11.0 app, is the only project
 # AOT compiles, and Bit.Bdnd's other frameworks demand no wasm-tools workload of their own.
 exec bash "$here/../../../../publish-gate.sh" Bit.Bdnd 'Demo|Tests' "$here/../../Demo/Server/Bit.Bdnd.Demo.Server.csproj" "$@"

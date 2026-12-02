@@ -24,6 +24,7 @@ public partial class BitTextField : BitTextInputBase<string?>
     private bool _selectOnFocusSetup;
     private bool _selectOnFocusSetupIsMultiline;
     private bool _chromeFocusSetup;
+    private bool _maskedChangeSetup;
     private int? _oldRows;
     private int? _oldMaxRows;
     private BitSize? _oldSize;
@@ -40,6 +41,7 @@ public partial class BitTextField : BitTextInputBase<string?>
     private string _labelId = string.Empty;
     private string _countId = string.Empty;
     private string _errorId = string.Empty;
+    private string _errorLabelId = string.Empty;
     private string _inputType = string.Empty;
     private string _descriptionId = string.Empty;
     private string _ariaDescriptionId = string.Empty;
@@ -235,16 +237,33 @@ public partial class BitTextField : BitTextInputBase<string?>
     /// </summary>
     /// <remarks>
     /// It is meant for a rejection the app itself knows about (a server response, a rule spanning two
-    /// fields). A field inside an <c>EditForm</c> already gets its messages from the cascading EditContext
-    /// through the <c>ValidationMessage</c> component.
+    /// fields). A field inside an <c>EditForm</c> already gets its messages from the cascading EditContext,
+    /// which <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while
+    /// it is set - or the <c>ValidationMessage</c> component shows wherever the page puts it.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public string? ErrorMessage { get; set; }
 
     /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the field the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for
+    /// the forced state, whose reason is usually explained (and announced) elsewhere - and the input references
+    /// it through its aria-describedby attribute, so the same reason is read out on every later focus too.
+    /// A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a
+    /// template switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text and
-    /// marks the field invalid in the same way. Only the plain text is announced by the live region, since a
-    /// template is free to render anything at all.
+    /// marks the field invalid in the same way. It replaces the message for a screen reader as well: a template
+    /// is free to render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for
+    /// it, or a bare "Invalid input" when that is not set.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public RenderFragment? ErrorMessageTemplate { get; set; }
@@ -335,7 +354,8 @@ public partial class BitTextField : BitTextInputBase<string?>
     /// Marks the value of the field as invalid, which gives a value rejected by something other than the
     /// cascading EditContext - a server, a rule of the app, a validator of its own - the same look and the
     /// same aria-invalid attribute that a failing data annotation gives it. A field failing its own
-    /// validation stays invalid regardless of this parameter.
+    /// validation stays invalid regardless of this parameter. It says nothing more to a screen reader unless
+    /// <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool Invalid { get; set; }
@@ -381,6 +401,25 @@ public partial class BitTextField : BitTextInputBase<string?>
     /// The custom content of the busy indicator, which replaces the default spinner.
     /// </summary>
     [Parameter] public RenderFragment? LoadingTemplate { get; set; }
+
+    /// <summary>
+    /// The pattern the text is laid out over as the user types: '#' takes a digit, 'A' a letter and '*' a letter or a
+    /// digit, and every other character is a literal inserted for the user - "##/##/####" turns 12312025 into
+    /// "12/31/2025". A backslash makes the character after it a literal (<c>\A</c> is the letter A itself). A character
+    /// a slot does not take is dropped, and so is what is typed beyond the last slot. The caret stays on the character it
+    /// was on as the literals move around it. Ignored in the <see cref="Multiline"/> mode.
+    /// <para>
+    /// The value is the formatted text, literals included, unless <see cref="MaskRawValue"/> is set.
+    /// </para>
+    /// </summary>
+    [Parameter] public string? Mask { get; set; }
+
+    /// <summary>
+    /// Makes the value of a field with a <see cref="Mask"/> hold only the characters that went into its slots
+    /// ("12312025") rather than the formatted text it shows ("12/31/2025"). A value set from outside is laid out over
+    /// the mask either way.
+    /// </summary>
+    [Parameter] public bool MaskRawValue { get; set; }
 
     /// <summary>
     /// Specifies the maximum number of characters allowed in the input.
@@ -531,7 +570,7 @@ public partial class BitTextField : BitTextInputBase<string?>
     /// <summary>
     /// Shows the custom prefix for text field.
     /// </summary>
-    [Parameter] public RenderFragment? PrefixTemplate { get; set; }
+    [Parameter, ResetClassBuilder] public RenderFragment? PrefixTemplate { get; set; }
 
     /// <summary>
     /// Prevents the enter to add new line character into the input in the Multiline mode.
@@ -599,6 +638,21 @@ public partial class BitTextField : BitTextInputBase<string?>
     [Parameter] public bool ShowCount { get; set; }
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations, or
+    /// of any other validator of the form - under the text field, where <see cref="ErrorMessage"/> goes, so an
+    /// <c>EditForm</c> needs no <c>ValidationMessage</c> component beside the field. The input references them
+    /// through its aria-describedby attribute, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the field: a submit
+    /// validates every field of the form at once, and a message from each of them read out in a row would bury the
+    /// form under its own errors - the field that takes the focus says what is wrong with it. A field that validates
+    /// nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// The size of the text field.
     /// </summary>
     /// <remarks>
@@ -628,7 +682,7 @@ public partial class BitTextField : BitTextInputBase<string?>
     /// <summary>
     /// Shows the custom suffix for text field.
     /// </summary>
-    [Parameter] public RenderFragment? SuffixTemplate { get; set; }
+    [Parameter, ResetClassBuilder] public RenderFragment? SuffixTemplate { get; set; }
 
     /// <summary>
     /// A more descriptive title of the text field, shown by the browser as its tooltip.
@@ -682,7 +736,7 @@ public partial class BitTextField : BitTextInputBase<string?>
     [JSInvokable("OnGhostTextAccepted")]
     public async Task _NotifyGhostTextAccepted(string? acceptedText)
     {
-        if (Disabled || ReadOnly) return;
+        if (IsDisposing || Disabled || ReadOnly) return;
 
         await OnGhostTextAccepted.InvokeAsync(acceptedText);
     }
@@ -791,6 +845,13 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         ClassBuilder.Register(() => PermanentGhost ? "bit-tfl-pgt" : string.Empty);
 
+        // The parts at an end of the frame take its corners only while nothing else sits beyond them, which the
+        // stylesheet reads off their position - except for a template, which may leave nothing but text there, and
+        // text is a thing no selector can see. These classes are what tell it that a template holds that end.
+        ClassBuilder.Register(() => PrefixTemplate is not null ? "bit-tfl-ptm" : string.Empty);
+
+        ClassBuilder.Register(() => SuffixTemplate is not null ? "bit-tfl-stm" : string.Empty);
+
         // Size, Accent, Background and Border publish nothing while they are unset, which is what lets the stylesheet
         // tell a default from a choice: the public --bit-TextField-* variables restyle the default and never an explicit value.
         ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tfl"));
@@ -829,6 +890,7 @@ public partial class BitTextField : BitTextInputBase<string?>
         _labelId = $"BitTextField-{UniqueId}-label";
         _countId = $"BitTextField-{UniqueId}-count";
         _errorId = $"BitTextField-{UniqueId}-error";
+        _errorLabelId = $"BitTextField-{UniqueId}-error-label";
         _descriptionId = $"BitTextField-{UniqueId}-description";
         _ariaDescriptionId = $"BitTextField-{UniqueId}-aria-description";
 
@@ -856,6 +918,16 @@ public partial class BitTextField : BitTextInputBase<string?>
             _oldCountStrategy = CountStrategy;
             _hasText = string.IsNullOrEmpty(Value) is false;
             _charCount = CountOf(Value);
+        }
+
+        // A value that moved without the field moving it - the page emptying it after a send, say - is what the
+        // input shows from then on, whatever had been typed into it before - but for the value the latest of the field's
+        // own commits wrote, handed back by the binding while the commits run, which is left to the commit to settle
+        // (see IsOwnCommitEcho): a field that commits something other than the text typed (a mask lays it out) must not
+        // take that for the page moving the value.
+        if (IsOwnCommitEcho is false)
+        {
+            ReleaseTypedTextIfMoved(Value);
         }
 
         SyncLiveRegion();
@@ -889,6 +961,8 @@ public partial class BitTextField : BitTextInputBase<string?>
         await SetupSelectOnFocus(isMultiline);
 
         await SetupChromeFocus();
+
+        await SetupMaskedChange();
 
         // The height the content needs follows more than the text itself: the row floor, the row ceiling and
         // the size of the field all move it, and none of them raises an input event the browser side listens
@@ -1027,11 +1101,104 @@ public partial class BitTextField : BitTextInputBase<string?>
         }
     }
 
+    // A masked field's layout is written into the input by a script, after which WebKit raises no change as the field
+    // loses the focus; the script raises the one it owed (TextField.setupMaskedChange). Wired before the field is typed
+    // into, so the text it compares with is known from the first focus on. A masked field is never multiline (see
+    // ActiveMask), so a switch to multiline takes the listeners away with the input, and one back wires the new input.
+    private async Task SetupMaskedChange()
+    {
+        var masked = ActiveMask is not null;
+
+        if (masked == _maskedChangeSetup) return;
+
+        _maskedChangeSetup = masked;
+
+        if (masked)
+        {
+            _jsSetup = true;
+            await _js.BitTextFieldSetupMaskedChange(_Id, InputElement);
+        }
+        else
+        {
+            await _js.BitTextFieldDisposeFeature(_Id, "maskedChange");
+        }
+    }
+
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out string? result, [NotNullWhen(false)] out string? parsingErrorMessage)
     {
         result = _trimOnParse ? value?.Trim() : value;
+
+        // The text of a masked field is committed laid out over the mask, or as the characters of its slots alone.
+        if (ActiveMask is { } mask && string.IsNullOrEmpty(result) is false)
+        {
+            var masked = ApplyMask(result, mask);
+            result = MaskRawValue ? BitMask.Strip(masked, mask, BitMask.TextTokens, BitMask.Escape) : masked;
+        }
+
         parsingErrorMessage = null;
         return true;
+    }
+
+    // A value is shown laid out over the mask whichever way it came: formatted, raw, or set from outside half formatted.
+    protected override string? FormatValueAsString(string? value)
+        => ActiveMask is { } mask && string.IsNullOrEmpty(value) is false ? ApplyMask(value, mask) : value;
+
+    // The mask the field formats with: a multiline field has none, since a mask lays out a single line.
+    private string? ActiveMask => Multiline || Mask.HasNoValue() ? null : Mask;
+
+    // Lays a text out over the mask, peeling off whatever layout it already carries first: the same text formatted
+    // again is what typing into a masked field does on every keystroke.
+    private static string ApplyMask(string text, string mask)
+        => BitMask.Apply(BitMask.Strip(text, mask, BitMask.TextTokens, BitMask.Escape), mask, BitMask.TextTokens, appendOverflow: false, BitMask.Escape);
+
+    // What the value attribute of the input is rendered with: the text typed into it while the value has not caught
+    // up with that text - Immediate off, a debounce or a throttle still running, a binding that refuses it - and the
+    // value itself otherwise (see TypedText).
+    private string? ElementValue => TypedText ?? CurrentValueAsString;
+
+    // The input event is bound rather than only handled for what the binding does before the handler runs: the
+    // renderer writes the text the event carries into the value attribute of the last render, so the render that
+    // follows finds no difference and leaves the element alone. Next to a plain handler, every render in reply to a
+    // keystroke wrote the text of that keystroke back into the element, which by then often holds the keys typed
+    // since, and fast typing lost them.
+    private async Task HandleOnElementInput(string? text)
+    {
+        // What the input holds from here on, as far as a render knows: the text the event carried, so a render writes
+        // nothing into it (see ElementValue).
+        RecordTypedText(text, Value);
+
+        // A masked field lays each keystroke out at once, and writes the layout into the input through a script that keeps
+        // the caret on the character it was on - never through a render, which would park the caret at the end - and only
+        // into an input that still holds the text the event carried: one typed into since holds a newer text, whose own
+        // input event lays it out.
+        if (ActiveMask is { } mask && string.IsNullOrEmpty(text) is false)
+        {
+            var masked = ApplyMask(text, mask);
+
+            if (masked != text)
+            {
+                try
+                {
+                    await _js.BitTextFieldSetMaskedValue(InputElement, masked, text, mask);
+                }
+                catch (JSException) { } // the element might not be ready yet
+
+                text = masked;
+            }
+        }
+
+        await HandleOnStringValueInputAsync(new ChangeEventArgs { Value = text });
+    }
+
+    protected override async Task HandleOnStringValueChangeAsync(ChangeEventArgs e)
+    {
+        // The value the commit writes is handed straight back by the binding while it runs, which OnParametersSet leaves
+        // to this to settle (see IsOwnCommitEcho).
+        await base.HandleOnStringValueChangeAsync(e);
+
+        // Once the value holds the typed text the input shows the value again; until then the value this commit
+        // ended up with is the field's own doing, not a change from the page (see OnParametersSet).
+        SettleTypedText(Value, CurrentValueAsString);
     }
 
     protected override async Task HandleOnStringValueInputAsync(ChangeEventArgs e)
@@ -1095,9 +1262,31 @@ public partial class BitTextField : BitTextInputBase<string?>
 
     private bool HasErrorMessage => ErrorMessage.HasValue() || ErrorMessageTemplate is not null;
 
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the field is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
     // A message saying what is wrong with the value is a rejection of it, so it marks the field the same way
     // the forced state does instead of drawing a red line under a field that still looks accepted.
     protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain
+    // message (see the markup) and is free to render anything at all, or the forced state without a message.
+    // A whitespace label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own
+    // text, while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than
+    // left in silence. The forced state is the one rejection only announced with a label of its own, its reason
+    // being explained - and announced - elsewhere.
+    private string? ErrorLiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
 
     // The textarea is only rendered for the plain text types: every other type has a behavior of its own
     // (a password mask, a number spinner, ...) that a textarea cannot provide.
@@ -1149,7 +1338,12 @@ public partial class BitTextField : BitTextInputBase<string?>
             var ids = string.Join(' ', new[]
             {
                 GetSplattedInputAttribute("aria-describedby"),
-                HasErrorMessage ? _errorId : null,
+                // A label stands in for the template on focus as well, which may well be a bare icon with no
+                // text to describe the field with at all. The forced state's label gives way to a message of the
+                // EditContext on screen, which is the text the reader can see.
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
+                    : HasErrorLine ? _errorId
+                    : null,
                 HasDescription ? _descriptionId : null,
                 AriaDescription.HasValue() ? _ariaDescriptionId : null,
                 hasCount ? _countId : null
@@ -1176,11 +1370,10 @@ public partial class BitTextField : BitTextInputBase<string?>
 
     // What the state of the field has to say out loud. The rejection wins over the other two, which say what
     // the field is doing rather than what is wrong with it.
-    private string? StateLiveText => ErrorMessage.HasValue()
-                                        ? ErrorMessage
-                                        : Loading
-                                            ? (LoadingAriaLabel ?? "Loading")
-                                            : (GhostText.HasValue() ? GhostText : null);
+    private string? StateLiveText => ErrorLiveText
+                                     ?? (Loading
+                                            ? (LoadingAriaLabel ?? BitStrings.Current.Loading)
+                                            : (GhostText.HasValue() ? GhostText : null));
 
     // A live region only announces what changes inside it after it is already on the page: one that is added
     // along with its text is regularly missed altogether. So a single empty region is kept in the markup and
@@ -1202,7 +1395,7 @@ public partial class BitTextField : BitTextInputBase<string?>
     // whole value away is announced explicitly. An empty announcement is how a consumer asks for silence.
     private void AnnounceCleared()
     {
-        var text = ClearedAnnouncement ?? "Cleared";
+        var text = ClearedAnnouncement ?? BitStrings.Current.Cleared;
 
         if (text.HasNoValue()) return;
 
@@ -1385,6 +1578,9 @@ public partial class BitTextField : BitTextInputBase<string?>
             _trimOnParse = false;
         }
 
+        // Whatever the commit made of the text - all of it, trimmed, or refused - the input shows the value from here on.
+        ReleaseTypedText();
+
         // The change event is the one that commits the value, so the counter and the clear button are
         // re-synced from what the value ended up being rather than from the text the event carried: an
         // internal change does not run OnParametersSet, and a trimmed value is shorter than what was typed.
@@ -1392,9 +1588,10 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         // What the field committed is not always what the element reported: Trim takes the whitespace off
         // on the way in, and a Value bound without a ValueChanged or an OnChange refuses the new text
-        // altogether. Blazor only patches the value attribute when it differs from the previous render, so
-        // a committed value that did not move - the same text with its spaces trimmed, or the old value
-        // kept - leaves the typed text sitting on screen under a field that holds something else.
+        // altogether. Blazor only patches the value attribute when it differs from the previous render, and a
+        // change raised without an input event before it - a script setting the text - never put that text
+        // into a render, so the committed value would leave the typed text sitting on screen under a field
+        // that holds something else.
         if (string.Equals(e.Value?.ToString() ?? string.Empty, CurrentValueAsString ?? string.Empty, StringComparison.Ordinal) is false)
         {
             await SyncInputElementValue();
@@ -1431,6 +1628,8 @@ public partial class BitTextField : BitTextInputBase<string?>
         ResetInputRateLimiter();
 
         await SetCurrentValueAsStringAsync(string.Empty, true);
+
+        ReleaseTypedText();
 
         var cleared = string.IsNullOrEmpty(CurrentValue);
 
@@ -1493,14 +1692,7 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         await base.DisposeAsync(disposing);
 
-        _dotnetObj?.Dispose();
-
-        if (_jsSetup is false) return;
-
-        try
-        {
-            await _js.BitTextFieldDispose(_Id);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
+        // The ghost text still calls back through the reference until the script lets go of the field.
+        await _dotnetObj.DisposeAfterAsync(() => _jsSetup ? _js.BitTextFieldDispose(_Id) : ValueTask.CompletedTask);
     }
 }

@@ -1,4 +1,4 @@
-﻿# bit Blex
+﻿# Bit.Blex
 
 Lightweight, source-generator-powered **reactive state management for Blazor and .NET MAUI** - with **Redux DevTools time-travel** built in.
 
@@ -43,7 +43,9 @@ instead of guessing at it - or at Fluxor's. Point an MCP client at `https://blex
 | Derived state | manual / selectors | `[BlexComputed]` (memoized) |
 | Derived state *across* stores | manual | `manager.CreateSelector(...)` (lazy, shared, memoized) |
 | Async side-effects | Effect classes | `[BlexEffect]` (auto loading/error) |
-| Effect cancellation / concurrency | manual | `CancellationToken` + `Latest`/`Drop`/`Queue` + `DebounceMilliseconds` |
+| Effect cancellation / concurrency | manual | `CancellationToken` + `Latest`/`Drop`/`Queue` + `DebounceMilliseconds` / `ThrottleMilliseconds` |
+| Actions that return a result | ✗ (dispatch returns nothing) | `int id = store.Create(...)`; an async action returns `Task<T>` |
+| Skip assignments that change nothing | manual | `[BlexState(Comparer = nameof(...))]` (an equal copy notifies, records and saves nothing) |
 | Effect retries / timeouts | manual | `RetryCount` (exponential backoff) + `TimeoutMilliseconds` |
 | Server-state cache (queries, mutations, optimistic rollback) | ✗ | `BlexQueryClient` / `UseQuery` / `<BlexQueryView>` (TanStack Query model, prerender handoff) |
 | Failed action leaves no partial state | ✗ | opt-in `[BlexStore(RollbackOnError = true)]` |
@@ -73,14 +75,14 @@ dotnet add package Bit.Blex.Maui        # .NET MAUI integration (XAML binding, P
 dotnet add package Bit.Blex.Testing     # optional, for unit tests
 ```
 
-The runtime packages target **net8.0, net9.0 and net10.0**. `Bit.Blex` is all a Blazor app needs:
+The runtime packages target **net10.0 and net11.0**. `Bit.Blex` is all a Blazor app needs:
 
 - **The source generator** that writes the store plumbing ships inside it, under `analyzers/dotnet/cs`, so it
   adds nothing to your app's output and there is no separate generator package to install. NuGet does not
   flow a package's analyzers to projects that only get it transitively, so reference `Bit.Blex` directly
   from every project that declares `[BlexStore]` classes.
 - **The Blazor integration** - `<BlexProvider>`, `BlexComponentBase`, browser-storage persistence and the
-  Redux DevTools bridge - lives in the `Bit.Blex.Blazor` namespace of the same assembly. Its two small JS
+  Redux DevTools bridge - ships in the same assembly and the same `Bit.Blex` namespace. Its two small JS
   modules are static web assets served from `_content/Bit.Blex/`, imported on demand by browser-storage
   persistence and the DevTools bridge.
 
@@ -119,6 +121,13 @@ base type.
   supported (they update the UI as they go but record as one action). Override the name with
   `[BlexAction(Name = "...")]`. Action arguments are captured as the action's payload (visible to
   middleware, subscribers and DevTools).
+- **Results**: an action may return a value - `T`, `Task<T>` or `ValueTask<T>` - and its wrapper hands it back
+  once the action is recorded (`var id = store.Create(draft);`, `var saved = await store.Save(order);`). A
+  middleware that vetoes the action stops it before the body runs, and the wrapper returns `default`.
+  Because the wrapper now returns `T` instead of `void`, its method group no longer converts to `Action` or an
+  event handler: write `@onclick="() => store.AddItem()"` (or `Action a = () => store.AddItem();`) for an
+  action whose method returns a value. A ref struct (`Span<T>`, `ReadOnlySpan<char>`) or pointer result cannot be
+  handed back; its wrapper returns `void` and `BLEX011` warns that the value is discarded.
 - Directly assigning a generated property (e.g. `store.Count = 5`) is recorded as a `Set Count` action.
 - **Batching from outside**: `store.Batch("Apply preset", () => { store.Count = 10; store.Step = 5; })`
   groups ad-hoc mutations into one named action with a single re-render (the `$patch`/`runInAction`
@@ -362,6 +371,18 @@ Subscribe(Store, () => Store.Todos.All.Where(t => !t.Done), BlexComparers.Sequen
 using var sub = store.Subscribe(() => store.SelectedIds, Refresh, BlexComparers.Set<int>());
 ```
 
+The same goes for state itself. An endpoint polled every few seconds returns a new array each time, and with
+the default reference comparison every poll re-renders whatever follows the store, writes it to storage and adds
+an undo step - for data that did not change. `[BlexState(Comparer = nameof(...))]` names a field or property of
+the store holding the `IEqualityComparer<T>` its setter decides with: an assignment it calls equal is skipped
+entirely (`BLEX029` when the member is missing or holds something else):
+
+```csharp
+private static readonly IEqualityComparer<Message[]> Unchanged = BlexComparers.Sequence<Message>();
+
+[BlexState(Comparer = nameof(Unchanged))] private Message[] _messages = [];
+```
+
 ### Selective rendering in markup
 
 A component subscribing to a store re-renders as a whole. `<BlexSelect>` narrows that to a fragment:
@@ -490,6 +511,18 @@ offered to middleware and records no action. A spinner bound to `IsLoading` ther
 once per keystroke, and DevTools does not fill up with searches that never happened. The gate is per
 effect, not per argument.
 
+A debounce runs the *last* invocation of a burst; `ThrottleMilliseconds` runs the *first* one at once and
+drops every invocation made within that window after a run started - the shape for a refresh button pressed
+repeatedly, or a list that loads more as it is scrolled. A dropped invocation leaves no trace, like one `Drop`
+ignores, and only one the middleware lets through opens a window (under `Queue`, once the run starts after
+its predecessor; an invocation made while an accepted run still waits is dropped). The window runs on the manager's
+`TimeProvider`, a replay never throttles, and the two settings are exclusive (`BLEX028`):
+
+```csharp
+[BlexEffect(ThrottleMilliseconds = 2000)]   // at most one refresh every two seconds
+private async Task OnRefresh(CancellationToken ct) => Orders = await _api.GetOrdersAsync(ct);
+```
+
 ### Retries and timeouts
 
 Networks fail transiently. `RetryCount` runs a failed body again, waiting `RetryDelayMilliseconds`
@@ -523,7 +556,7 @@ Only an action dispatched from inside another one's body is part of it.
 Stores hold state the app *owns*. A server's answer is different - a copy of someone else's state with a
 shelf life - and wants a cache rather than a store: fetched once and shared by every component that shows
 it, refreshed in the background once stale, refetched after a change, dropped when nobody has looked at it
-for a while. `BlexQueryClient` (namespace `Bit.Blex.Query`, same package) is that cache - the model TanStack
+for a while. `BlexQueryClient` (same package, same `Bit.Blex` namespace) is that cache - the model TanStack
 Query made standard, in idiomatic C#. It is kept out of the state tree, persistence, history and DevTools on
 purpose: undoing or persisting a server copy only brings back a stale one.
 
@@ -728,6 +761,28 @@ builder.Services.AddBitBlexLocalStoragePersistence(options =>
 });
 ```
 
+- **A store's own version** - `[BlexStore(Persist = true, Version = 2)]` versions one store's saved
+  state on its own, so a store that changes doesn't take the others' saved state with it. It wins
+  over `options.Version` for that store, and a stored version that differs goes to `options.Migrate`
+  with the store's name, or is discarded when there is none. `Version = 0` (the default) follows
+  `options.Version`; a negative version (`BLEX024`) or one on a store without `Persist = true`
+  (`BLEX025`) is reported. The store's versions are counted apart from the app's, so `Version = 2`
+  next to `options.Version = 2` is no clash: the store saves under an envelope of its own
+  (`{ "__blexStoreVersion": 2, "state": { … } }`), and what it saved before it had a version of its
+  own reaches `Migrate` as version `0`, whatever app version it was saved under. The one `Migrate`
+  now sees both kinds of version, so check the store name first (a scoped instance with a key arrives
+  as `"layout:{key}"`). A hook that hands other stores' state back unchanged keeps this store's too -
+  return `null` for it to drop its old state:
+
+```csharp
+options.Migrate = (storeName, fromVersion, state) => storeName.Split(':')[0] switch
+{
+    "layout" => null,                            // [BlexStore(Version = 2)]: drop layouts saved before v2
+    "settings" when fromVersion < 2 => UpgradeSettings(state),
+    _ => state,
+};
+```
+
 - **Restore write-back** - undo/redo and DevTools time-travel write the restored state back to
   storage, so a reload never resurrects the pre-restore state.
 - **Ordered writes** - saves are serialized in dispatch order; a stale payload can't overwrite a
@@ -744,6 +799,11 @@ builder.Services.AddBitBlexLocalStoragePersistence(options =>
   feature, a [scoped store](#scoped-stores)) is hydrated the moment it registers, and its saves wait until
   that has happened - writing its declared defaults first would overwrite the user's data. A store
   that leaves the manager writes the debounced save it still owes on its way out.
+- **Edits while hydrating** - the page is interactive while storage is read (on Blazor Server every read is
+  a round trip), and each store's saves wait for its *own* read only: an edit to a store already read is saved
+  as usual, and one to a store not read yet is held, then written if nothing was stored for it. A store whose
+  read failed keeps holding its saves until a later `StartAsync`/`RehydrateAsync` gets through, so a retry
+  after prerendering never finds its stored state overwritten by declared defaults.
 - **Rehydration hooks** - `options.OnRehydrated` fires once per persistent store with the slice that
   was applied, or `null` when nothing was stored - which is how you tell a returning user from a
   first visit.
@@ -927,7 +987,7 @@ as long as it lives, and unregistered and disposed when it goes away.
 
 `<BlexScope>` creates the store from DI (constructor dependencies resolved as usual; `Factory` builds one
 DI cannot), cascades it to every descendant, and disposes it with the component. Changing `Key` replaces
-the instance; omitting it assigns a unique one. Outside Blazor:
+the instance; omitting it assigns a unique one (`#1`, `#2`, ... - never mistaken for an id you give). Outside Blazor:
 
 ```csharp
 using var editor = manager.CreateScope(new DocumentStore(api), key: "42");
@@ -938,7 +998,7 @@ A scoped store marked `Persist = true` is hydrated as soon as it registers and s
 so give it a stable key (the document's id) for the next instance to find its state. Its saves wait for
 that read, so a quick edit never overwrites stored state nobody has seen yet; if nothing was stored, the
 edit is written once the read comes back empty. An instance whose key was assigned for it is never
-persisted: those keys count from `1` again in every session and every tab, so its state could only ever be
+persisted: those keys count from `#1` again in every session and every tab, so its state could only ever be
 found by an unrelated instance. Scoped stores are not registered with `AddBitBlexStore` and are not part
 of the prerender handoff.
 
@@ -1286,8 +1346,8 @@ code: `BLEX001` store not partial · `BLEX002/003` underivable action/computed n
 `BLEX004` computed with parameters · `BLEX005` generated-member collisions (including against
 your own members and `BlexStoreBase`) · `BLEX006` nested/generic/static stores · `BLEX007` non-async
 effects · `BLEX008` static/readonly members · `BLEX009` `Latest` effect without a
-`CancellationToken` (warning) · `BLEX010` `async void` actions · `BLEX011` discarded action
-return values (warning) · `BLEX012` state field/property name conflicts · `BLEX013` by-ref
+`CancellationToken` (warning) · `BLEX010` `async void` actions · `BLEX011` an action returning a ref struct
+or pointer, whose value the wrapper discards (warning) · `BLEX012` state field/property name conflicts · `BLEX013` by-ref
 parameters · `BLEX014` generic action/effect methods · `BLEX015` record stores ·
 `BLEX016` conflicting base class · `BLEX017` `void` computed methods · `BLEX018` a Blex member
 attribute used outside a `[BlexStore]` class (warning) - the one mistake that otherwise
@@ -1295,12 +1355,16 @@ compiles cleanly and silently generates nothing at all · `BLEX019` negative
 `DebounceMilliseconds` · `BLEX020` a store member already named `Actions`, so the typed action
 descriptors are not generated (warning) · `BLEX021` two actions dispatched under one name ·
 `BLEX022` negative `RetryCount`/`RetryDelayMilliseconds`/`TimeoutMilliseconds` · `BLEX023`
-`TimeoutMilliseconds` on an effect without a `CancellationToken` parameter.
+`TimeoutMilliseconds` on an effect without a `CancellationToken` parameter · `BLEX024` a negative
+store `Version` · `BLEX025` a store `Version` without `Persist = true` (warning) · `BLEX026` a store
+member of its own that the generated code also overrides (`PersistVersion` next to `Version = n`,
+`SerializeState`, …) · `BLEX027` a negative `ThrottleMilliseconds` · `BLEX028` an effect that both debounces
+and throttles · `BLEX029` a `[BlexState(Comparer = ...)]` naming no equality comparer of the state's type.
 
 ## Time-travel debugging
 
 1. Install the [Redux DevTools](https://github.com/reduxjs/redux-devtools) browser extension.
-2. Run the app and open DevTools - you'll see an instance named after `DevToolsName`.
+2. Turn the bridge on with `<BlexProvider EnableDevTools="true">` (it is off by default), run the app and open DevTools - you'll see an instance named after `DevToolsName`.
 3. Every action streams in with its argument payload and the resulting state tree.
 4. Use the slider / jump buttons to rewind and replay your application state live.
 
@@ -1332,8 +1396,10 @@ while time-travel restores keep working - which is the point. Both are readable 
 moves, since neither is an action a component would re-render on - and disconnecting the bridge clears them, so
 a monitor closed while locked cannot leave the application permanently frozen.
 
-For production, set `<BlexProvider EnableDevTools="false">` to disable the connection entirely, or
-redact sensitive values from the monitor with sanitizers:
+For production, keep `EnableDevTools` off (bind it to the host environment) so there is no connection at all.
+With interactive server rendering this matters beyond the extension: the bridge runs on the server, so any script
+on the page can read the state tree, dispatch any action and replace the state through it. In development, redact
+sensitive values from the monitor with sanitizers:
 
 ```csharp
 builder.Services.AddBitBlexServices(options =>
@@ -1350,16 +1416,16 @@ last - assigning `DevToolsStateSanitizer` afterwards replaces it outright.
 
 ## .NET MAUI
 
-All runtime packages ship plain `net8.0`/`net9.0`/`net10.0` builds that resolve from every MAUI platform
-target (`net8.0-android`, `net8.0-ios`, `net8.0-maccatalyst`, `net8.0-windows`) - no workloads
+All runtime packages ship plain `net10.0`/`net11.0` builds that resolve from every MAUI platform
+target (`net10.0-android`, `net10.0-ios`, `net10.0-maccatalyst`, `net10.0-windows`) - no workloads
 involved on the library side.
 
 ### Blazor Hybrid
 
 MAUI Blazor Hybrid apps use `Bit.Blex` exactly like any Blazor app: `AddBitBlexServices(...)` in
 `MauiProgram.cs` and `<BlexProvider>` wrapping the root component inside the `BlazorWebView`.
-There is no browser extension inside a WebView, so the DevTools bridge detects its absence and
-disables itself; set `<BlexProvider EnableDevTools="false">` to skip loading it entirely.
+There is no browser extension inside a WebView, so leave `EnableDevTools` at its default (`false`) and
+the DevTools bridge is never loaded; turned on, it detects the extension's absence and disables itself.
 `AddBitBlexLocalStoragePersistence()` works (the WebView provides `localStorage`), or add
 `Bit.Blex.Maui` and call `AddBitBlexPreferencesPersistence()` to persist to OS-native app preferences
 instead of the WebView profile.
@@ -1417,6 +1483,17 @@ before the first page appears. `AddBitBlexPreferencesPersistence()` supports the
 debounce/versioning/migration options as the browser-storage providers, and an unreadable
 payload is reported through `options.OnError` and discarded rather than crashing startup.
 
+A mobile OS stops a backgrounded app without disposing anything, so a debounced save still waiting would
+be lost with the process. Call `BlexPreferencesStorage.NotifySuspending()` where the app learns it is going
+to the background - the browser storage does the same on its own as the page is hidden:
+
+```csharp
+public partial class App : Application
+{
+    protected override void OnSleep() => BlexPreferencesStorage.NotifySuspending();
+}
+```
+
 To persist somewhere else (files, SQLite), register your own `IBlexStorage` before calling
 `AddBitBlexPreferencesPersistence()` - the first registration wins, so give it the same lifetime as
 the rest of your Blex registrations. An `IBlexStorage` that completes asynchronously should be
@@ -1427,11 +1504,17 @@ If the startup initializer cannot resolve its services (typically a lifetime mis
 `ValidateScopes`), it reports through `options.OnError` and lets the app start rather than failing
 `MauiApp.Build()`.
 
+## Upgrading
+
+- **Every Blex type is in the `Bit.Blex` namespace.** The Blazor integration moved there from `Bit.Blex.Blazor`, server
+  state from `Bit.Blex.Query`, the MAUI integration from `Bit.Blex.Maui` and the test harness from `Bit.Blex.Testing`.
+  Replace an import of any of them with `using Bit.Blex;` / `@using Bit.Blex`; the old ones fail with CS0246.
+
 ## Projects
 
 | Project | Description |
 |---|---|
-| `Bit.Blex` | The main package. Core runtime: `BlexStoreBase`, attributes, dispatch, middleware, persistence, entity adapter, undo/redo, the `BlexManager` cross-store manager. Blazor integration under `Blazor/` (namespace `Bit.Blex.Blazor`): `BlexComponentBase`, `<BlexProvider>`, browser-storage persistence, Redux DevTools bridge (TypeScript in `Scripts/`, compiled into `wwwroot/` on build). Packs the generator below under `analyzers/dotnet/cs`. |
+| `Bit.Blex` | The main package. Core runtime: `BlexStoreBase`, attributes, dispatch, middleware, persistence, entity adapter, undo/redo, the `BlexManager` cross-store manager. Blazor integration under `Blazor/` (in the same `Bit.Blex` namespace): `BlexComponentBase`, `<BlexProvider>`, browser-storage persistence, Redux DevTools bridge (TypeScript in `Scripts/`, compiled into `wwwroot/` on build). Packs the generator below under `analyzers/dotnet/cs`. |
 | `Bit.Blex.Generators` | Roslyn incremental source generator (netstandard2.0). Not a package of its own: it ships inside `Bit.Blex`. |
 | `Bit.Blex.Maui` | .NET MAUI integration: `UseBitBlex()` startup initializer, `Preferences`-backed persistence, XAML-bindable stores. |
 | `Bit.Blex.Testing` | Test harness and assertions (`BlexTestHarness`, `BlexActionLog`). |

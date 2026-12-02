@@ -83,14 +83,19 @@ public partial class BitLink : BitComponentBase
     [Parameter] public bool AllowDisabledFocus { get; set; }
 
     /// <summary>
-    /// Gives the link the focus as soon as it is rendered, through the <c>autofocus</c> attribute.
+    /// Reports the link as the current item of the set it belongs to, through the <c>aria-current</c> attribute.
     /// </summary>
     /// <remarks>
-    /// The browser honors this once per document, on the first element that asks for it, so only the one
-    /// element a page opens on should carry it. Being taken somewhere unasked is a jump the reader did not
-    /// make, so reserve it for a destination that is the point of the page.
+    /// A menu draws the link to the page already open differently from the rest, and a color is all that says
+    /// so - which is nothing at all to a reader who is not looking at it. This is the same statement made in a
+    /// way a screen reader announces: <see cref="BitNavAriaCurrent.Page"/> in a navigation menu,
+    /// <see cref="BitNavAriaCurrent.Step"/> in a wizard, <see cref="BitNavAriaCurrent.Location"/> in a
+    /// breadcrumb. Only one link of a set is ever the current one, and it is drawn underlined at rest.
+    /// <br />
+    /// With a <see cref="Match"/> set, the URL decides whether the link is the current one and this only says
+    /// which kind of current it is (<see cref="BitNavAriaCurrent.Page"/> when not set).
     /// </remarks>
-    [Parameter] public bool AutoFocus { get; set; }
+    [Parameter] public BitNavAriaCurrent? AriaCurrent { get; set; }
 
     /// <summary>
     /// A longer description of the link for the benefit of screen readers, rendered as visually hidden text the
@@ -105,19 +110,14 @@ public partial class BitLink : BitComponentBase
     [Parameter] public string? AriaDescription { get; set; }
 
     /// <summary>
-    /// Reports the link as the current item of the set it belongs to, through the <c>aria-current</c> attribute.
+    /// Gives the link the focus as soon as it is rendered, through the <c>autofocus</c> attribute.
     /// </summary>
     /// <remarks>
-    /// A menu draws the link to the page already open differently from the rest, and a color is all that says
-    /// so - which is nothing at all to a reader who is not looking at it. This is the same statement made in a
-    /// way a screen reader announces: <see cref="BitNavAriaCurrent.Page"/> in a navigation menu,
-    /// <see cref="BitNavAriaCurrent.Step"/> in a wizard, <see cref="BitNavAriaCurrent.Location"/> in a
-    /// breadcrumb. Only one link of a set is ever the current one, and it is drawn underlined at rest.
-    /// <br />
-    /// With a <see cref="Match"/> set, the URL decides whether the link is the current one and this only says
-    /// which kind of current it is (<see cref="BitNavAriaCurrent.Page"/> when not set).
+    /// The browser honors this once per document, on the first element that asks for it, so only the one
+    /// element a page opens on should carry it. Being taken somewhere unasked is a jump the reader did not
+    /// make, so reserve it for a destination that is the point of the page.
     /// </remarks>
-    [Parameter] public BitNavAriaCurrent? AriaCurrent { get; set; }
+    [Parameter] public bool AutoFocus { get; set; }
 
     /// <summary>
     /// The content of the link, can be any custom tag or a text.
@@ -168,6 +168,20 @@ public partial class BitLink : BitComponentBase
     [Parameter] public BitIconInfo? Icon { get; set; }
 
     /// <summary>
+    /// The text alternative of the <see cref="IconUrl"/> picture.
+    /// </summary>
+    /// <remarks>
+    /// The picture sits next to link text that already says where the link goes, so it is decorative by default:
+    /// it renders with an empty alt and is hidden from assistive technologies. Set this where the picture is the
+    /// whole content of the link (a logo link with no text and no <c>AriaLabel</c>), or where it says something the
+    /// text does not; the picture is then exposed and its alt names the link.
+    /// <br />
+    /// It reaches nothing but that picture, which only renders while no <see cref="Icon"/> and no
+    /// <see cref="IconName"/> has taken its place.
+    /// </remarks>
+    [Parameter] public string? IconAlt { get; set; }
+
+    /// <summary>
     /// Gets or sets the name of the icon rendered beside the link content, from the built-in Fluent UI icons.
     /// </summary>
     /// <remarks>
@@ -193,6 +207,17 @@ public partial class BitLink : BitComponentBase
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitPlacement? IconPlacement { get; set; }
+
+    /// <summary>
+    /// The url of a custom image rendered as the icon beside the link content, used when neither <see cref="Icon"/>
+    /// nor <see cref="IconName"/> is set.
+    /// </summary>
+    /// <remarks>
+    /// The picture is sized to the text beside it like the glyph is, sits where <see cref="IconPlacement"/> puts the
+    /// icon, and is drawn as decoration hidden from assistive technologies unless <see cref="IconAlt"/> gives it a text
+    /// alternative, so a link made of the picture alone needs an <see cref="IconAlt"/> or an <c>AriaLabel</c> to be named.
+    /// </remarks>
+    [Parameter] public string? IconUrl { get; set; }
 
     /// <summary>
     /// Follows the URL the app sits on and reports the link as the current one while its <see cref="Href"/>

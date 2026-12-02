@@ -12,7 +12,7 @@ public class ColorTweenDriverTests
         string? lastValue = null;
         var driver = new BmotionColorTweenDriver(
             "#000000", "#ffffff",
-            new BmotionTransitionConfig { Duration = 0.3, Ease = BmEase.Linear },
+            new BmotionTransitionConfig { Duration = 0.3, Ease = BmotionEase.Linear },
             v => lastValue = v);
 
         driver.Tick(0); // t=0 → from color
@@ -26,7 +26,7 @@ public class ColorTweenDriverTests
         string? lastValue = null;
         var driver = new BmotionColorTweenDriver(
             "#000000", "#ffffff",
-            new BmotionTransitionConfig { Duration = 0.3, Ease = BmEase.Linear },
+            new BmotionTransitionConfig { Duration = 0.3, Ease = BmotionEase.Linear },
             v => lastValue = v);
 
         driver.Tick(0);
@@ -41,13 +41,14 @@ public class ColorTweenDriverTests
         string? lastValue = null;
         var driver = new BmotionColorTweenDriver(
             "#000000", "#ffffff",
-            new BmotionTransitionConfig { Duration = 0.3, Ease = BmEase.Linear },
+            new BmotionTransitionConfig { Duration = 0.3, Ease = BmotionEase.Linear },
             v => lastValue = v);
 
         driver.Tick(0);
         bool done = driver.Tick(300); // t=1.0
 
-        Assert.AreEqual("rgba(255,255,255,1)", lastValue);
+        // A pass ends on the authored color itself, not on its sRGB re-encoding.
+        Assert.AreEqual("#ffffff", lastValue);
         Assert.IsTrue(done);
     }
 
@@ -62,7 +63,8 @@ public class ColorTweenDriverTests
 
         bool done = driver.Tick(0);
 
-        Assert.AreEqual("rgba(255,255,255,1)", lastValue);
+        // A pass ends on the authored color itself, not on its sRGB re-encoding.
+        Assert.AreEqual("#ffffff", lastValue);
         Assert.IsTrue(done);
     }
 
@@ -74,7 +76,7 @@ public class ColorTweenDriverTests
         string? lastValue = null;
         var driver = new BmotionColorTweenDriver(
             "#000000", "#ffffff",
-            new BmotionTransitionConfig { Duration = 0.3, Delay = 0.2, Ease = BmEase.Linear },
+            new BmotionTransitionConfig { Duration = 0.3, Delay = 0.2, Ease = BmotionEase.Linear },
             v => lastValue = v);
 
         driver.Tick(0);   // seeds startTime = 200
@@ -112,7 +114,7 @@ public class ColorTweenDriverTests
         var log = new List<string>();
         var driver = new BmotionColorTweenDriver(
             "#000000", "#ffffff",
-            new BmotionTransitionConfig { Duration = 0.3, Ease = BmEase.Linear, Repeat = 1 },
+            new BmotionTransitionConfig { Duration = 0.3, Ease = BmotionEase.Linear, Repeat = 1 },
             v => log.Add(v));
 
         driver.Tick(0);
@@ -132,17 +134,17 @@ public class ColorTweenDriverTests
             new BmotionTransitionConfig
             {
                 Duration = 0.3,
-                Ease = BmEase.Linear,
+                Ease = BmotionEase.Linear,
                 Repeat = 1,
-                RepeatType = BmRepeatType.Mirror,
+                RepeatType = BmotionRepeatType.Mirror,
             },
             v => lastValue = v);
 
         driver.Tick(0);   // value → rgba(0,0,0,1) at t=0
         driver.Tick(300); // end of first pass → rgba(255,255,255,1), mirrors
-        driver.Tick(600); // end of reversed pass → rgba(0,0,0,1)
+        driver.Tick(600); // end of reversed pass → the first color, as authored
 
-        Assert.AreEqual("rgba(0,0,0,1)", lastValue);
+        Assert.AreEqual("#000000", lastValue);
     }
 
     // ── Complete() terminal state ─────────────────────────────────────────────
@@ -156,9 +158,9 @@ public class ColorTweenDriverTests
             new BmotionTransitionConfig
             {
                 Duration = 0.3,
-                Ease = BmEase.Linear,
+                Ease = BmotionEase.Linear,
                 Repeat = 1,
-                RepeatType = BmRepeatType.Mirror,
+                RepeatType = BmotionRepeatType.Mirror,
             },
             v => lastValue = v);
 
@@ -177,8 +179,8 @@ public class ColorTweenDriverTests
             new BmotionTransitionConfig
             {
                 Duration = 0.3,
-                Ease = BmEase.Linear,
-                RepeatType = BmRepeatType.Reverse,
+                Ease = BmotionEase.Linear,
+                RepeatType = BmotionRepeatType.Reverse,
             },
             v => lastValue = v);
 
@@ -197,9 +199,9 @@ public class ColorTweenDriverTests
             new BmotionTransitionConfig
             {
                 Duration = 0.3,
-                Ease = BmEase.Linear,
+                Ease = BmotionEase.Linear,
                 Repeat = 1,
-                RepeatType = BmRepeatType.Reverse,
+                RepeatType = BmotionRepeatType.Reverse,
             },
             v => lastValue = v);
 

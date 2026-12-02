@@ -1,8 +1,8 @@
 ﻿namespace Bit.Bmotion;
 /// <summary>
 /// Internal flat transition representation consumed by the animation engine and drivers.
-/// The public API is the <see cref="BmTransition"/> hierarchy, which lowers into this
-/// via <see cref="BmTransition.ToConfig()"/>.
+/// The public API is the <see cref="BmotionTransition"/> hierarchy, which lowers into this
+/// via <see cref="BmotionTransition.ToConfig()"/>.
 /// </summary>
 internal sealed class BmotionTransitionConfig
 {
@@ -17,8 +17,8 @@ internal sealed class BmotionTransitionConfig
     /// <summary>Delay before animation starts, in seconds. Default: 0.</summary>
     public double Delay { get; set; } = 0;
 
-    /// <summary>Named easing preset. See <see cref="BmEase"/>. Default: Out.</summary>
-    public BmEase Ease { get; set; } = BmEase.Out;
+    /// <summary>Named easing preset. See <see cref="BmotionEase"/>. Default: Out.</summary>
+    public BmotionEase Ease { get; set; } = BmotionEase.Out;
 
     /// <summary>
     /// Custom cubic-bezier as [x1, y1, x2, y2]. Overrides <see cref="Ease"/> when set.
@@ -41,11 +41,11 @@ internal sealed class BmotionTransitionConfig
     /// </summary>
     public int StepCount { get; set; }
 
-    /// <summary>Where a stepped easing's jumps occur. See <see cref="BmStepJump"/>.</summary>
-    public BmStepJump StepJump { get; set; } = BmStepJump.End;
+    /// <summary>Where a stepped easing's jumps occur. See <see cref="BmotionStepJump"/>.</summary>
+    public BmotionStepJump StepJump { get; set; } = BmotionStepJump.End;
 
     /// <summary>Color space used when interpolating color properties. Default: sRGB.</summary>
-    public BmColorSpace ColorSpace { get; set; } = BmColorSpace.Srgb;
+    public BmotionColorSpace ColorSpace { get; set; } = BmotionColorSpace.Srgb;
 
     private static double[]? ValidateCubicBezier(double[]? value)
     {
@@ -56,7 +56,7 @@ internal sealed class BmotionTransitionConfig
                 nameof(value));
         // The control-point X coordinates must stay within [0, 1] so the bezier's x(t) curve is
         // monotonic. Outside that range x(t) can fold back on itself, and the Newton-Raphson solver
-        // in BmEaseFunctions can then converge to the wrong root (a visibly broken easing).
+        // in BmotionEaseFunctions can then converge to the wrong root (a visibly broken easing).
         if (value[0] is < 0 or > 1 || value[2] is < 0 or > 1)
             throw new ArgumentException(
                 "EaseCubicBezier X coordinates (x1, x2) must be within [0, 1]; only Y may overshoot.",
@@ -81,7 +81,7 @@ internal sealed class BmotionTransitionConfig
     internal bool IsInfiniteRepeat => RepeatInfinite || Repeat == int.MaxValue;
 
     /// <summary>How to repeat: Loop, Mirror (ping-pong), or Reverse.</summary>
-    public BmRepeatType RepeatType { get; set; } = BmRepeatType.Loop;
+    public BmotionRepeatType RepeatType { get; set; } = BmotionRepeatType.Loop;
 
     /// <summary>Delay between repetitions, in seconds.</summary>
     public double RepeatDelay { get; set; } = 0;
@@ -108,12 +108,12 @@ internal sealed class BmotionTransitionConfig
     /// frame <c>i</c> to frame <c>i+1</c>. When shorter than the segment count the last entry
     /// repeats; when omitted every segment uses <see cref="Ease"/>/<see cref="EaseCubicBezier"/>.
     /// </summary>
-    public BmEase[]? Eases
+    public BmotionEase[]? Eases
     {
-        get => _eases is null ? null : (BmEase[])_eases.Clone();
-        set => _eases = value is null ? null : (BmEase[])value.Clone();
+        get => _eases is null ? null : (BmotionEase[])_eases.Clone();
+        set => _eases = value is null ? null : (BmotionEase[])value.Clone();
     }
-    private BmEase[]? _eases;
+    private BmotionEase[]? _eases;
 
     private static double[]? ValidateTimes(double[]? value)
     {
@@ -185,6 +185,12 @@ internal sealed class BmotionTransitionConfig
     /// <summary>Optional upper bound for the inertia target.</summary>
     public double? InertiaMax { get; set; }
 
+    /// <summary>Stiffness of the spring that bounces an inertia off <see cref="InertiaMin"/>/<see cref="InertiaMax"/>; <c>null</c> = 500.</summary>
+    public double? BounceStiffness { get; set; }
+
+    /// <summary>Damping of the spring that bounces an inertia off <see cref="InertiaMin"/>/<see cref="InertiaMax"/>; <c>null</c> = 10.</summary>
+    public double? BounceDamping { get; set; }
+
     /// <summary>
     /// Adjusts the projected resting target before the coast begins (motion.dev's
     /// <c>modifyTarget</c>) - the snap-to-grid / snap-to-page hook. Applied before
@@ -203,20 +209,20 @@ internal sealed class BmotionTransitionConfig
     public double? DelayChildren { get; set; }
 
     /// <summary>Whether this element's own animation runs alongside its children or ahead of them.</summary>
-    public BmWhen When { get; set; } = BmWhen.Together;
+    public BmotionWhen When { get; set; } = BmotionWhen.Together;
 
     /// <summary>
     /// Curves the straight line between this animation's start and end <c>x</c>/<c>y</c>
-    /// (see <see cref="BmArc"/>). Ignored unless the target carries both as single values.
+    /// (see <see cref="BmotionArc"/>). Ignored unless the target carries both as single values.
     /// </summary>
-    public BmArc? Path { get; set; }
+    public BmotionArc? Path { get; set; }
 
     /// <summary>
     /// How long this transition takes to play, in seconds, ignoring <see cref="Delay"/> and
     /// repeats. Tweens report their duration exactly; springs report their visual duration when
     /// they have one and otherwise an estimate from the physics, since a spring has no true end.
     /// <para>
-    /// Used to schedule children behind a parent under <see cref="BmWhen.BeforeChildren"/>.
+    /// Used to schedule children behind a parent under <see cref="BmotionWhen.BeforeChildren"/>.
     /// </para>
     /// </summary>
     internal double EstimatedDurationSeconds()
@@ -226,12 +232,15 @@ internal sealed class BmotionTransitionConfig
             case BmotionTransitionType.Spring:
                 if (VisualDuration is { } visual && double.IsFinite(visual)) return Math.Max(visual, 0);
                 // Settling time of a damped oscillator: the envelope decays as e^(-ζω₀t), and
-                // 4/(ζω₀) is where that has fallen to ~2% - the usual "settled" threshold. Both
-                // factors are guarded because a caller can configure a zero/negative spring.
-                double mass = Mass > 0 ? Mass : 1;
-                double omega0 = Math.Sqrt(Math.Max(Stiffness, 1e-6) / mass);
-                double zeta = Damping / (2 * Math.Sqrt(Math.Max(Stiffness, 1e-6) * mass));
-                double decay = zeta * omega0;
+                // 4/(ζω₀) is where that has fallen to ~2% - the usual "settled" threshold. Estimated for
+                // the spring the driver runs (ResolveSpring): one that could never settle runs with the
+                // defaults, and scheduling waits for that one, not for the one configured.
+                var (stiffness, damping, mass, _) = ResolveSpring();
+                double omega0 = Math.Sqrt(stiffness / mass);
+                double zeta = damping / (2 * Math.Sqrt(stiffness * mass));
+                // An overdamped spring creeps in on its slow mode, which decays at ω₀(ζ - √(ζ²-1)) - far slower than
+                // ζω₀ (written as ω₀/(ζ + √(ζ²-1)), which keeps its precision for a large ζ).
+                double decay = zeta > 1 ? omega0 / (zeta + Math.Sqrt((zeta * zeta) - 1)) : zeta * omega0;
                 // An undamped spring never settles; cap rather than report infinity.
                 return decay <= 1e-6 ? 10 : Math.Min(4 / decay, 10);
 
@@ -242,6 +251,21 @@ internal sealed class BmotionTransitionConfig
             default:
                 return double.IsFinite(Duration) && Duration > 0 ? Duration : 0;
         }
+    }
+
+    /// <summary>
+    /// How long the whole transition lasts in seconds - its delay, every repeat and the repeat delays between them,
+    /// and the longest per-property override - with a spring's settling time estimated; infinity when it repeats
+    /// forever.
+    /// </summary>
+    internal double TotalSeconds()
+    {
+        if (IsInfiniteRepeat) return double.PositiveInfinity;
+        double total = Math.Max(0, Delay) + EstimatedDurationSeconds() * (Repeat + 1) + Math.Max(0, RepeatDelay) * Repeat;
+        if (Properties is { } overrides)
+            foreach (var config in overrides.Values)
+                total = Math.Max(total, config.TotalSeconds());
+        return total;
     }
 
     // ── Per-property overrides ────────────────────────────────────────────────
@@ -282,7 +306,7 @@ internal sealed class BmotionTransitionConfig
         RepeatType = RepeatType,
         RepeatDelay = RepeatDelay,
         Times = _times is null ? null : (double[])_times.Clone(),
-        Eases = _eases is null ? null : (BmEase[])_eases.Clone(),
+        Eases = _eases is null ? null : (BmotionEase[])_eases.Clone(),
         Stiffness = Stiffness,
         Damping = Damping,
         Mass = Mass,
@@ -297,6 +321,8 @@ internal sealed class BmotionTransitionConfig
         InertiaRestDelta = InertiaRestDelta,
         InertiaMin = InertiaMin,
         InertiaMax = InertiaMax,
+        BounceStiffness = BounceStiffness,
+        BounceDamping = BounceDamping,
         ModifyTarget = ModifyTarget,
         StaggerChildren = StaggerChildren,
         DelayChildren = DelayChildren,
@@ -349,11 +375,35 @@ internal sealed class BmotionTransitionConfig
         };
     }
 
-    public static BmotionTransitionConfig Tween(double duration = 0.3, BmEase ease = BmEase.Out)
+    public static BmotionTransitionConfig Tween(double duration = 0.3, BmotionEase ease = BmotionEase.Out)
         => new() { Type = BmotionTransitionType.Tween, Duration = duration, Ease = ease };
 
     public static BmotionTransitionConfig Inertia(double velocity = 0, double timeConstant = 700)
         => new() { Type = BmotionTransitionType.Inertia, InertiaVelocity = velocity, TimeConstant = timeConstant };
+
+    // Bm.Spring's defaults: what a stiffness or damping that could never settle falls back to.
+    internal const double DefaultSpringStiffness = 100;
+    internal const double DefaultSpringDamping = 10;
+
+    /// <summary>
+    /// The spring this configuration runs as: the mass (one &lt;= 0 falls back to 1), and the stiffness and damping -
+    /// derived from <see cref="Bounce"/> and <see cref="VisualDuration"/> (or <see cref="Duration"/>) when a bounce is
+    /// set. A stiffness &lt;= 0 or a negative damping could never settle (nothing pulls towards the target, or the
+    /// oscillation grows without bound) and falls back to the default; <c>Settles</c> is false then. The one rule the
+    /// spring driver and every estimate of how long a spring plays follow.
+    /// </summary>
+    internal (double Stiffness, double Damping, double Mass, bool Settles) ResolveSpring()
+    {
+        double mass = Mass > 0 ? Mass : 1.0;
+        double k = Stiffness;
+        double d = Damping;
+        if (Bounce is { } bounce) (k, d) = SpringFromBounce(VisualDuration ?? Duration, bounce, mass);
+        bool settles = k > 0 && d >= 0;
+        // A stiffness that falls back takes the default damping with it when the one given is zero: the default
+        // stiffness with no damping would oscillate forever. Zero damping beside a valid stiffness is kept.
+        double damping = d < 0 || (k <= 0 && d == 0) ? DefaultSpringDamping : d;
+        return (k > 0 ? k : DefaultSpringStiffness, damping, mass, settles);
+    }
 
     /// <summary>
     /// Derives <c>(stiffness, damping)</c> from Framer-Motion-compatible <paramref name="bounce"/>

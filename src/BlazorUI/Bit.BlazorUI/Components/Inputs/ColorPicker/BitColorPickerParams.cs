@@ -13,7 +13,7 @@ namespace Bit.BlazorUI;
 /// belongs to the picker it came from. The form-wide <c>ReadOnly</c> and <c>Required</c> come from
 /// <see cref="BitInputBaseParams{TValue}"/>.
 /// </remarks>
-public class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentParams
+public partial class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitColorPicker"/> cascading parameters within <see cref="BitParams"/>.
@@ -63,6 +63,29 @@ public class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentPa
     public BitColorInputsMode? DefaultInputsMode { get; set; }
 
     /// <summary>
+    /// A line at the foot of the picker saying why its color was rejected, which marks the picker invalid in the same
+    /// way <see cref="Invalid"/> does and is announced the moment it shows up.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every picker the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// pickers announce it too. A reason that fits one picker alone belongs on that picker.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// Custom content of the error message, replacing the plain <see cref="ErrorMessage"/> text and marking the
+    /// picker invalid in the same way.
+    /// </summary>
+    public RenderFragment? ErrorMessageTemplate { get; set; }
+
+    /// <summary>
     /// Gets or sets the icon of the eye dropper button using custom CSS classes for external icon libraries.
     /// Takes precedence over <see cref="EyeDropperIconName"/> when both are set.
     /// </summary>
@@ -89,6 +112,12 @@ public class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentPa
     /// Custom icon name for the inputs mode switch button. If unset, default will be the Sort icon.
     /// </summary>
     public string? InputsModeSwitchIconName { get; set; }
+
+    /// <summary>
+    /// Marks the color of the picker as invalid, giving it the same look and the same <c>aria-invalid</c> attribute,
+    /// on every control that holds the color, that a failing data annotation gives it.
+    /// </summary>
+    public bool? Invalid { get; set; }
 
     /// <summary>
     /// The text that names the picker.
@@ -158,6 +187,13 @@ public class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentPa
     public bool? ShowSaturationArea { get; set; }
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field at the foot of the picker, where
+    /// <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it.
+    /// An error message of the app's own wins the place while it is set.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// The size of the color picker.
     /// </summary>
     public BitSize? Size { get; set; }
@@ -172,7 +208,7 @@ public class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentPa
     /// component, and the one most worth cascading: a translation belongs to the application rather than
     /// to one picker in it.
     /// </summary>
-    public BitColorPickerTexts? Texts { get; set; }
+    public BitColorPickerStrings? Strings { get; set; }
 
 
 
@@ -213,6 +249,21 @@ public class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentPa
             bitColorPicker.TakeFromCascade(nameof(DefaultInputsMode), DefaultInputsMode.Value, static c => c.DefaultInputsMode, static (c, v) => c.DefaultInputsMode = v);
         }
 
+        if (ErrorMessage.HasValue())
+        {
+            bitColorPicker.TakeFromCascade(nameof(ErrorMessage), ErrorMessage, static c => c.ErrorMessage, static (c, v) => c.ErrorMessage = v);
+        }
+
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitColorPicker.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static c => c.ErrorMessageAriaLabel, static (c, v) => c.ErrorMessageAriaLabel = v);
+        }
+
+        if (ErrorMessageTemplate is not null)
+        {
+            bitColorPicker.TakeFromCascade(nameof(ErrorMessageTemplate), ErrorMessageTemplate, static c => c.ErrorMessageTemplate, static (c, v) => c.ErrorMessageTemplate = v);
+        }
+
 
         if (EyeDropperIcon is not null)
         {
@@ -238,6 +289,11 @@ public class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentPa
         if (InputsModeSwitchIconName.HasValue())
         {
             bitColorPicker.TakeFromCascade(nameof(InputsModeSwitchIconName), InputsModeSwitchIconName, static c => c.InputsModeSwitchIconName, static (c, v) => c.InputsModeSwitchIconName = v);
+        }
+
+        if (Invalid.HasValue)
+        {
+            bitColorPicker.TakeFromCascade(nameof(Invalid), Invalid.Value, static c => c.Invalid, static (c, v) => c.Invalid = v);
         }
 
         if (Label.HasValue())
@@ -300,6 +356,11 @@ public class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentPa
             bitColorPicker.TakeFromCascade(nameof(ShowSaturationArea), ShowSaturationArea.Value, static c => c.ShowSaturationArea, static (c, v) => c.ShowSaturationArea = v);
         }
 
+        if (ShowValidationMessage.HasValue)
+        {
+            bitColorPicker.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static c => c.ShowValidationMessage, static (c, v) => c.ShowValidationMessage = v);
+        }
+
         if (Size.HasValue)
         {
             bitColorPicker.TakeFromCascade(nameof(Size), Size.Value, static c => c.Size, static (c, v) => c.Size = v);
@@ -310,9 +371,9 @@ public class BitColorPickerParams : BitInputBaseParams<string?>, IBitComponentPa
             bitColorPicker.TakeFromCascade(nameof(Styles), Styles, static c => c.Styles, static (c, v) => c.Styles = v);
         }
 
-        if (Texts is not null)
+        if (Strings is not null)
         {
-            bitColorPicker.TakeFromCascade(nameof(Texts), Texts, static c => c.Texts, static (c, v) => c.Texts = v);
+            bitColorPicker.TakeFromCascade(nameof(Strings), Strings, static c => c.Strings, static (c, v) => c.Strings = v);
         }
     }
 }

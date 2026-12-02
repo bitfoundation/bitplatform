@@ -39,7 +39,7 @@
             checked state, <b>UncheckedIconName</b> puts an always-visible icon in the otherwise empty unchecked box -
             which by default only previews the check mark on hover - and <b>IndeterminateIconName</b> replaces the
             filled square of the indeterminate state. For icons from external libraries, the
-            <BitLink Href="#example16">External Icons</BitLink> section shows the <b>BitIconInfo</b> counterparts of
+            <BitLink Href="#example17">External Icons</BitLink> section shows the <b>BitIconInfo</b> counterparts of
             these parameters. The glyph is hidden from screen readers - the checkbox already announces its own
             state - unless <b>CheckIconAriaLabel</b> names it, which is worth doing only where a custom icon
             says something the label does not.
@@ -187,12 +187,12 @@
         <br />
         <div class="example-box">
             <BitCheckbox Label="One-way" Value="oneWayValue" />
-            <BitToggleButton @bind-IsChecked="oneWayValue" Text="Toggle" />
+            <BitToggleButton @bind-Checked="oneWayValue" Text="Toggle" />
         </div>
         <br />
         <div class="example-box">
             <BitCheckbox Label="Two-way controlled checkbox" @bind-Value="twoWayValue" />
-            <BitToggleButton @bind-IsChecked="twoWayValue" Text="Toggle" />
+            <BitToggleButton @bind-Checked="twoWayValue" Text="Toggle" />
         </div>
         <br /><br /><br /><br />
         <div><b>Indeterminate</b>:</div><br />
@@ -200,12 +200,12 @@
         <br />
         <div class="example-box">
             <BitCheckbox Label="One-way indeterminate" Indeterminate="oneWayIndeterminate" />
-            <BitToggleButton @bind-IsChecked="oneWayIndeterminate" Text="Toggle" />
+            <BitToggleButton @bind-Checked="oneWayIndeterminate" Text="Toggle" />
         </div>
         <br />
         <div class="example-box">
             <BitCheckbox Label="Two-way indeterminate" @bind-Indeterminate="twoWayIndeterminate" />
-            <BitToggleButton @bind-IsChecked="twoWayIndeterminate" Text="Toggle" />
+            <BitToggleButton @bind-Checked="twoWayIndeterminate" Text="Toggle" />
         </div>
     </DemoExample>
 
@@ -298,7 +298,7 @@
         </div><br />
         <div class="example-box">
             <BitCheckbox Label="Read-only checkbox" ReadOnly @bind-Value="readOnlyValue" />
-            <BitToggleButton @bind-IsChecked="readOnlyValue" Text="Change it from here" />
+            <BitToggleButton @bind-Checked="readOnlyValue" Text="Change it from here" />
         </div>
         <br /><br /><br />
         <div>
@@ -333,11 +333,8 @@
                           OnInvalidSubmit="HandleInvalidSubmit">
                     <DataAnnotationsValidator />
                     <BitCheckbox Label="I agree with the terms and conditions."
-                                 AriaDescribedby="terms-error"
+                                 ShowValidationMessage
                                  @bind-Value="validationModel.TermsAgreement" />
-                    <div id="terms-error">
-                        <ValidationMessage For="@(() => validationModel.TermsAgreement)" />
-                    </div>
                     <br />
                     <BitButton ButtonType="BitButtonType.Submit">Submit</BitButton>
                 </EditForm>
@@ -349,8 +346,44 @@
         </div>
         <br />
         <div>
-            <b>AriaDescribedby</b> points the checkbox at the element that holds the message, so the reason a submit
-            was refused is read out with the control rather than only shown next to it.
+            <b>ShowValidationMessage</b> puts the message of the form on the checkbox's own error line - the place
+            <b>ErrorMessage</b> takes below - and points the checkbox at it through <b>aria-describedby</b>, so the
+            reason a submit was refused is read out with the control rather than only shown next to it, and the form
+            needs no <b>ValidationMessage</b> component. Unlike an ErrorMessage it is not announced as it appears: a
+            submit validates every field at once, and a message from each of them read out in a row would bury the
+            form under its own errors. An ErrorMessage of the app's own wins the line while it is set, and a
+            <b>BitParams</b> holding a <b>BitCheckboxParams</b> with <b>ShowValidationMessage</b> turns it on for every
+            checkbox inside it. A message the page places itself can still be tied to the checkbox with
+            <b>AriaDescribedby</b>.
+        </div>
+        <br /><br /><br />
+        <div>
+            Not every rejection comes from an <b>EditForm</b>. <b>Invalid</b> forces the error styling and
+            <b>aria-invalid</b> on a state something else refused - a server, a rule spanning two controls -
+            and <b>ErrorMessage</b> adds the line that says why, on its own line under the checkbox and above
+            any <BitLink Href="#example5">description</BitLink>. A message implies <b>Invalid</b>, so the
+            flag on its own is for marking a checkbox whose explanation lives somewhere else. It is announced
+            by a live region the moment it appears, rather than waiting for the next focus.
+            <b>ErrorMessageTemplate</b> puts arbitrary markup there instead. A template has no text a screen
+            reader can be handed, so it is announced as a bare "Invalid input" unless <b>ErrorMessageAriaLabel</b>
+            says what it shows - which is also what the checkbox is described by on every later focus.
+        </div>
+        <br />
+        <div>
+            <BitCheckbox Label="Send paper invoices"
+                         Description="A printed copy of every invoice, posted to the billing address."
+                         ErrorMessage="@(paperInvoices ? "Paper invoices are not available on the free plan." : null)"
+                         @bind-Value="paperInvoices" />
+            <br />
+            <BitCheckbox Label="Marked invalid, explained elsewhere" Invalid />
+            <br />
+            <BitCheckbox Label="Share my activity with my team"
+                         ErrorMessageAriaLabel="This conflicts with your privacy settings.">
+                <ErrorMessageTemplate>
+                    This conflicts with your
+                    <BitLink Href="https://bitplatform.dev" Target="_blank">privacy settings</BitLink>.
+                </ErrorMessageTemplate>
+            </BitCheckbox>
         </div>
     </DemoExample>
 
@@ -470,7 +503,42 @@
         </div>
     </DemoExample>
 
-    <DemoExample Title="Color" RazorCode="@example15RazorCode" Id="example15">
+    <DemoExample Title="Variant" RazorCode="@example15RazorCode" Id="example15">
+        <div>
+            <b>Variant</b> draws the whole checkbox as a selectable card instead of a bare box and label. <b>Text</b> is
+            the default and is what every example above renders; <b>Outline</b> gives the card a border, <b>Fill</b> a
+            surface, and both tint the checked one and border it in the current Color. The label is stretched over the
+            card, so its whole area - the description included - is the click target, and the focus ring outlines the
+            card instead of the box. It stacks with the rest: <b>FullWidth</b> for a card that fills its column,
+            <b>Reversed</b> to move the box to the far edge, and a <b>Description</b> for a two line card.
+        </div>
+        <br />
+        <div class="card-panel">
+            <BitCheckbox Variant="BitVariant.Outline" FullWidth DefaultValue="true"
+                         Label="An AI assistant for your users"
+                         Description="Answers their questions from your app's data." />
+            <BitCheckbox Variant="BitVariant.Outline" FullWidth
+                         Label="Push notifications"
+                         Description="On phones, computers and browsers." />
+            <BitCheckbox Variant="BitVariant.Outline" FullWidth Disabled
+                         Label="Offline sync"
+                         Description="Not available on the free plan." />
+        </div>
+        <br /><br />
+        <div class="card-panel">
+            <BitCheckbox Variant="BitVariant.Fill" FullWidth Reversed DefaultValue="true"
+                         Label="Daily summary"
+                         Description="One email every morning." />
+            <BitCheckbox Variant="BitVariant.Fill" FullWidth Reversed
+                         Label="Weekly report"
+                         Description="Every Monday, with the numbers of the week before." />
+            <BitCheckbox Variant="BitVariant.Fill" FullWidth Reversed Color="BitColor.Success" DefaultValue="true"
+                         Label="Security alerts"
+                         Description="Sign-ins from a new device." />
+        </div>
+    </DemoExample>
+
+    <DemoExample Title="Color" RazorCode="@example16RazorCode" Id="example16">
         <div>
             <b>Color</b> picks the theme color the checked box and the indeterminate square fill with, with
             <b>Primary</b> as the default. The semantic colors - <b>Success</b>, <b>Warning</b>, <b>Error</b> and
@@ -692,7 +760,7 @@
         </div>
     </DemoExample>
 
-    <DemoExample Title="External Icons" RazorCode="@example16RazorCode" Id="example16">
+    <DemoExample Title="External Icons" RazorCode="@example17RazorCode" Id="example17">
         <div>
             The per-state icons are not limited to the built-in icon font: <b>CheckIcon</b>, <b>UncheckedIcon</b> and
             <b>IndeterminateIcon</b> take a <b>BitIconInfo</b> - or a raw CSS class string - that can point at any
@@ -726,7 +794,7 @@
         <BitCheckbox Label="Square (UncheckedIcon)" UncheckedIcon="@BitIconInfo.Bi("app")" />
     </DemoExample>
 
-    <DemoExample Title="Size" RazorCode="@example17RazorCode" Id="example17">
+    <DemoExample Title="Size" RazorCode="@example18RazorCode" Id="example18">
         <div>
             <b>Size</b> scales the box, its icon and the label together: <b>Small</b> for dense lists and table rows,
             <b>Medium</b> (the default) for forms, and <b>Large</b> where the BitCheckbox is a primary control or
@@ -760,7 +828,7 @@
         </div>
     </DemoExample>
 
-    <DemoExample Title="Style & Class" RazorCode="@example18RazorCode" Id="example18">
+    <DemoExample Title="Style & Class" RazorCode="@example19RazorCode" Id="example19">
         <div>
             <b>Style</b> and <b>Class</b> land on the root element, which inline styles and a single class cover well.
             For anything deeper, <b>Styles</b> and <b>Classes</b> reach the individual parts - box, icon, label,
@@ -823,7 +891,7 @@
         </div>
     </DemoExample>
 
-    <DemoExample Title="RTL" RazorCode="@example19RazorCode" Id="example19">
+    <DemoExample Title="RTL" RazorCode="@example20RazorCode" Id="example20">
         <div>
             Setting <b>Dir</b> to <b>BitDir.Rtl</b> mirrors the whole layout for right-to-left languages: the box
             moves to the right of the label and the spacing follows, so the BitCheckbox reads naturally inside an

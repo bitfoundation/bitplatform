@@ -5,15 +5,34 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// <summary>
 /// BitDataGrid's data modes on /e2e/data-grid/data: row virtualization of a 5,000-row list (a bounded DOM, the full
 /// scroll height, the rows of any scroll position with their absolute aria-rowindex), column virtualization of 40
-/// columns following a sideways scroll, OnRead with paging (the request's window, sorts, filters and search, the
+/// columns following a sideways scroll (and keeping its window while hidden), OnRead with paging (the request's window, sorts, filters and search, the
 /// Loading state and aria-busy, a superseded request cancelled), OnRead with virtualization (windows fetched as the
 /// viewport scrolls, the result's aggregates in the footer), OnLoadMore infinite scrolling (batches appended near the
-/// end, the skeleton row while one loads, the end message after a short batch), and an IQueryable source.
+/// end, the skeleton row while one loads, the end message after a short batch, none asked for while the grid is
+/// hidden), and an IQueryable source.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
 {
     private const string Url = "/e2e/data-grid/data";
+
+    // Records, from now on, whether the grid shows itself busy (aria-busy="true" on its table) and the part given (holding
+    // the text given, if any). The page's reads are in flight for a few hundred milliseconds only, which a polled
+    // assertion can miss altogether on a busy runner (it polls every half a second there), so what the grid shows
+    // meanwhile is recorded as it shows; BusySeenAsync then waits for both.
+    private Task WatchBusyAsync(string id, string partSelector, string partText = "") => Page.Locator($"#{id}").EvaluateAsync("""
+        (grid, [part, text]) => {
+            window.__e2eGridBusy = false;
+            window.__e2eGridPart = false;
+            new MutationObserver(() => {
+                if (grid.querySelector('.bit-dtg-table')?.getAttribute('aria-busy') === 'true') window.__e2eGridBusy = true;
+                if (grid.querySelector(part)?.textContent?.includes(text)) window.__e2eGridPart = true;
+            }).observe(grid, { attributes: true, childList: true, characterData: true, subtree: true });
+        }
+        """, new[] { partSelector, partText });
+
+    private Task BusySeenAsync() => Page.WaitForFunctionAsync("() => window.__e2eGridBusy && window.__e2eGridPart");
 
     // The id and aria-rowindex of the first row wholly in view under the sticky header.
     private Task<int[]> FirstRowInViewAsync(string gridId) => Viewport(gridId).EvaluateAsync<int[]>("""
@@ -26,6 +45,47 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
             return Number.isNaN(id) ? [0, 0] : [id, parseInt(row.getAttribute('aria-rowindex'))];
         }
         """);
+
+    // Wraps the script's initInfiniteScroll as the bundle defines it, marking each grid whose infinite-scroll watcher is
+    // attached (data-e2e-watched): what a grid does not ask for is only worth asserting once it has a watcher to ask.
+    private const string InfiniteWatcherSpy = """
+        (() => {
+            const ns = window.BitBlazorUI || (window.BitBlazorUI = {});
+            let dataGrid;
+            Object.defineProperty(ns, 'DataGrid', {
+                configurable: true,
+                enumerable: true,
+                get: () => dataGrid,
+                set: value => {
+                    const init = value.initInfiniteScroll;
+                    value.initInfiniteScroll = (viewport, ...args) => {
+                        const watcher = init(viewport, ...args);
+                        viewport.closest('.bit-dtg')?.setAttribute('data-e2e-watched', '');
+                        return watcher;
+                    };
+                    dataGrid = value;
+                }
+            });
+        })();
+        """;
+
+    // Waits for a shown infinite grid to fill its viewport - for its rows to reach past the 200px below the viewport's
+    // bottom within which the next batch is asked for - and checks it then stops, at most a batch short of reaching past.
+    private async Task ExpectFilledAsync(string id, int batch)
+    {
+        await Expect(Viewport(id)).ToBeVisibleAsync();
+        var fill = await Viewport(id).EvaluateAsync<int>("""
+            vp => {
+                const header = vp.querySelector(':scope > .bit-dtg-table > .bit-dtg-header').offsetHeight;
+                const row = vp.querySelector(':scope > .bit-dtg-table > .bit-dtg-body > .bit-dtg-row').offsetHeight;
+                return Math.ceil((vp.clientHeight + 200 - header) / row);
+            }
+            """);
+        await UntilAsync(async () => await DataRows(id).CountAsync() >= fill, $"The grid did not load the {fill} rows that fill its viewport.");
+        await Page.WaitForTimeoutAsync(500);
+        var rows = await DataRows(id).CountAsync();
+        Assert.IsTrue(rows < fill + batch, $"The grid loaded {rows} rows, more than a batch past the {fill} that fill its viewport.");
+    }
 
     [TestMethod]
     public async Task Virtualize_ATallList_RendersOnlyTheRowsInView()
@@ -95,6 +155,28 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
     }
 
     [TestMethod]
+    public async Task VirtualizeColumns_AHiddenGrid_KeepsRenderingOnlyItsWindow()
+    {
+        await OpenAsync(Url);
+
+        const string id = "grid-virtual-columns";
+        var renderedHeaders = HeaderRow(id).Locator("> [role=columnheader]:not([aria-hidden=true])");
+        await UntilAsync(async () => await renderedHeaders.CountAsync() < 20, "The columns out of view were rendered.");
+
+        // Its viewport measures 0 wide while an ancestor hides it, which must not read as one too narrow to window: that
+        // would render all 41 columns into a grid nobody can see.
+        await Page.Locator("#btn-toggle-columns").ClickAsync();
+        await Expect(Viewport(id)).ToBeHiddenAsync();
+        await Page.WaitForTimeoutAsync(500);
+        var hidden = await renderedHeaders.CountAsync();
+        Assert.IsTrue(hidden < 20, $"The hidden grid rendered {hidden} of its 41 columns.");
+
+        await Page.Locator("#btn-toggle-columns").ClickAsync();
+        await Expect(HeaderRow(id).Locator("> [aria-colindex='3']")).ToHaveTextAsync("C02");
+        Assert.IsTrue(await renderedHeaders.CountAsync() < 20);
+    }
+
+    [TestMethod]
     public async Task Server_OnRead_IsAskedForEachPageWithTheView()
     {
         await OpenAsync(Url);
@@ -132,10 +214,11 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
         await Expect(Cell(id, 0, 2)).ToHaveTextAsync("Item 0001");
         await Expect(Table(id)).Not.ToHaveAttributeAsync("aria-busy", new Regex(".*"));
 
+        await WatchBusyAsync(id, ".bit-dtg-loading", "Loading…");
+
         await Pagers(id).Locator("button[aria-label='Last page']").ClickAsync();
 
-        await Expect(Table(id)).ToHaveAttributeAsync("aria-busy", "true");
-        await Expect(Page.Locator($"#{id} .bit-dtg-loading")).ToContainTextAsync("Loading…");
+        await BusySeenAsync();
 
         await Expect(Cell(id, 0, 2)).ToHaveTextAsync("Item 0091");
         await Expect(Table(id)).Not.ToHaveAttributeAsync("aria-busy", new Regex(".*"));
@@ -203,10 +286,15 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
         await Expect(Table(id)).ToHaveAttributeAsync("aria-rowcount", "2002");
         Assert.IsTrue(await DataRows(id).CountAsync() < 100);
 
-        await Viewport(id).EvaluateAsync("el => el.scrollTop = el.scrollHeight * 0.75");
-
+        // Aimed again on every try: the list measures its rows again as each window of them lands, which changes how
+        // tall it is - on a loaded host after this scroll as well as before it - and so which rows three quarters of
+        // the way down are, which a scroll aimed once at the old height would no longer be looking at.
         int[] first = [];
-        await UntilAsync(async () => (first = await FirstRowInViewAsync(id))[0] is > 1300 and < 1700, "The rows three quarters down were not fetched into view.");
+        await UntilAsync(async () =>
+        {
+            await Viewport(id).EvaluateAsync("el => { const top = el.scrollHeight * 0.75; if (Math.abs(el.scrollTop - top) > 1) el.scrollTop = top; }");
+            return (first = await FirstRowInViewAsync(id))[0] is > 1300 and < 1700;
+        }, "The rows three quarters down were not fetched into view.");
         Assert.AreEqual(first[0] + 1, first[1], "A row's aria-rowindex is not its place in the whole set.");
         Assert.IsTrue(int.Parse(await Text("virtual-max-skip").InnerTextAsync()) > 1000, "No window of the scrolled-to rows was asked for.");
         Assert.IsTrue(await DataRows(id).CountAsync() < 100, "The scrolled-past rows piled up in the DOM.");
@@ -222,9 +310,9 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
         await Expect(Text("infinite-last")).ToHaveTextAsync("skip 0, take 20, got 20");
         await Expect(Pagers(id)).ToHaveCountAsync(0);
 
+        await WatchBusyAsync(id, ".bit-dtg-placeholder-row");
         await Viewport(id).EvaluateAsync("el => el.scrollTop = el.scrollHeight");
-        await Expect(Page.Locator($"#{id} .bit-dtg-placeholder-row")).ToHaveCountAsync(1);
-        await Expect(Table(id)).ToHaveAttributeAsync("aria-busy", "true");
+        await BusySeenAsync();
         await Expect(DataRows(id)).ToHaveCountAsync(40);
         await Expect(Text("infinite-last")).ToHaveTextAsync("skip 20, take 20, got 20");
         await Expect(Table(id)).Not.ToHaveAttributeAsync("aria-busy", new Regex(".*"));
@@ -233,12 +321,62 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
         await Expect(DataRows(id)).ToHaveCountAsync(55);
         await Expect(Text("infinite-last")).ToHaveTextAsync("skip 40, take 20, got 15");
         await Expect(Page.Locator($"#{id} .bit-dtg-infinite-end")).ToHaveTextAsync("- End of results -");
+        // The watcher's sentinel is marked too, so it stops asking .NET at all rather than asking for nothing.
+        await Expect(Page.Locator($"#{id} .bit-dtg-infinite-sentinel")).ToHaveAttributeAsync("data-bit-dtg-end", "true");
 
         // A short batch was the last one: scrolling on asks for nothing more.
         await Viewport(id).EvaluateAsync("el => el.scrollTop = el.scrollHeight");
         await NextFramesAsync();
         await Expect(Text("infinite-batches")).ToHaveTextAsync("3");
         await Expect(Cell(id, 54, 2)).ToHaveTextAsync("Item 0055");
+    }
+
+    [TestMethod]
+    public async Task Infinite_AHiddenGrid_LoadsNothingPastItsFirstBatchUntilItIsShown()
+    {
+        await Page.AddInitScriptAsync(InfiniteWatcherSpy);
+        await OpenAsync(Url);
+
+        const string id = "grid-infinite-hidden";
+        await Expect(Text("hidden-batches")).ToHaveTextAsync("1");
+        // Its viewport measures 0 while an ancestor hides it, which must not read as scrolled to the end: once its watcher
+        // is attached, batches that come at once would otherwise run through all 55 rows well within the wait.
+        await Expect(Page.Locator($"#{id}")).ToHaveAttributeAsync("data-e2e-watched", "");
+        await Page.WaitForTimeoutAsync(500);
+        await Expect(Text("hidden-batches")).ToHaveTextAsync("1");
+        await Expect(DataRows(id)).ToHaveCountAsync(3);
+
+        await Page.Locator("#btn-toggle-hidden").ClickAsync();
+        await ExpectFilledAsync(id, batch: 3);
+        await Expect(Page.Locator($"#{id} .bit-dtg-infinite-end")).ToHaveCountAsync(0);
+    }
+
+    [TestMethod]
+    public async Task Infinite_AGridHiddenWhileABatchLoads_LoadsNoMoreUntilItIsShownAgain()
+    {
+        await OpenAsync(Url);
+
+        const string id = "grid-infinite-hidden";
+        await Expect(DataRows(id)).ToHaveCountAsync(3);
+
+        // Shown with its next batch held, it asks for that batch, and is hidden again while the batch is still loading.
+        await Page.Locator("#btn-hold-hidden").ClickAsync();
+        await Page.Locator("#btn-toggle-hidden").ClickAsync();
+        await Expect(Text("hidden-held")).ToHaveTextAsync("yes");
+        await Page.Locator("#btn-toggle-hidden").ClickAsync();
+        await Expect(Viewport(id)).ToBeHiddenAsync();
+        await Page.Locator("#btn-release-hidden").ClickAsync();
+        await Expect(DataRows(id)).ToHaveCountAsync(6);
+
+        // What follows the batch landing finds the grid hidden: it asks for no more, where batches that come at once would
+        // otherwise run through all 55 rows well within the wait.
+        await Page.WaitForTimeoutAsync(500);
+        await Expect(Text("hidden-batches")).ToHaveTextAsync("2");
+        await Expect(DataRows(id)).ToHaveCountAsync(6);
+
+        // Shown again, it picks up where it stopped.
+        await Page.Locator("#btn-toggle-hidden").ClickAsync();
+        await ExpectFilledAsync(id, batch: 3);
     }
 
     [TestMethod]

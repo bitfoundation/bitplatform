@@ -1,9 +1,0 @@
-description = "Scaffold a complete CRUD entity across every layer (entity, EF config + migration, DTO, Mapperly mapper, controller, shared interface, Blazor pages, navigation, permission, tests)."
-
-prompt = """
-Follow these instructions exactly:
-
-@{.github/agents/scaffold-entity.agent.md}
-
-Entity to scaffold: {{args}}
-"""

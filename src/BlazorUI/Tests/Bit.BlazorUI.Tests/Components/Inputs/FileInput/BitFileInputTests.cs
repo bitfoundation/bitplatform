@@ -2228,6 +2228,44 @@ public class BitFileInputTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitFileInputAutoResetBrowseShouldResetInTheCallThatOpensTheDialog()
+    {
+        SetupFiles([new() { Name = "a.txt", Size = 10, FileId = "1" }]);
+
+        string? value = null;
+        var component = RenderComponent<BitFileInput>(parameters =>
+        {
+            parameters.Add(p => p.AutoReset, true);
+            parameters.Add(p => p.Value, value);
+            parameters.Add(p => p.ValueChanged, (string? v) => value = v);
+        });
+
+        component.Find(".bit-fin-fi").Change(string.Empty);
+
+        Assert.AreEqual("a.txt", value);
+
+        await component.InvokeAsync(() => component.Instance.Browse());
+
+        // nothing but the one call stands between the click and the dialog: it resets the input and opens the dialog,
+        // and the emptied list is published after it.
+        var browse = Context.JSInterop.Invocations["BitBlazorUI.FileInput.browse"].Single();
+        Assert.AreEqual(component.Instance.UniqueId, browse.Arguments[1]);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.FileInput.reset"].Count);
+        Assert.IsNull(value);
+        Assert.IsEmpty(component.Instance.Files);
+        Assert.IsEmpty(component.FindAll(".bit-fin-itm"));
+
+        // without AutoReset the dialog opens on the selection as it is.
+        component.Render(parameters => parameters.Add(p => p.AutoReset, false));
+        component.Find(".bit-fin-fi").Change(string.Empty);
+
+        await component.InvokeAsync(() => component.Instance.Browse());
+
+        Assert.IsNull(Context.JSInterop.Invocations["BitBlazorUI.FileInput.browse"][1].Arguments[1]);
+        Assert.HasCount(1, component.Instance.Files);
+    }
+
+    [TestMethod]
     public async Task BitFileInputResetShouldLeaveTheEditContextAlone()
     {
         SetupFiles([new() { Name = "a.txt", Size = 10, FileId = "1" }]);

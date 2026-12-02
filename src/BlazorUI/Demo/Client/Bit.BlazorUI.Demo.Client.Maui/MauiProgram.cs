@@ -3,6 +3,7 @@ using System.Reflection;
 using Bit.BlazorUI.Demo.Client.Core.Services.HttpMessageHandlers;
 using Bit.BlazorUI.Demo.Client.Core.Shared;
 using Bit.BlazorUI.Demo.Client.Maui.Services;
+using Bit.BlazorUI.Demo.Client.Telemetry;
 
 namespace Bit.BlazorUI.Demo.Client.Maui;
 
@@ -41,6 +42,22 @@ public static class MauiProgram
         });
 
         services.AddClientMauiServices();
+
+        // bitplatform's own telemetry (Client/Telemetry), sent only by the apps cd.blazorui.demo.yml builds.
+        services.AddAppTelemetry();
+#if ANDROID || IOS || MACCATALYST
+        if (AppTelemetry.SentryDsn is { } sentryDsn)
+        {
+            builder.UseSentry(options =>
+            {
+                // Crashes only, native ones included, which Belemetry can't see: it sends the other errors to Sentry itself.
+                options.Dsn = sentryDsn;
+                options.Environment = AppTelemetry.Environment;
+                options.MinimumEventLevel = Microsoft.Extensions.Logging.LogLevel.None;
+                options.DisableUnobservedTaskExceptionCapture();
+            });
+        }
+#endif
 
         SetupBlazorWebView();
 

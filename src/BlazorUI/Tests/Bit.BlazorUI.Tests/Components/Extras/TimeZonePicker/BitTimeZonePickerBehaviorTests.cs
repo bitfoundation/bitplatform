@@ -189,7 +189,13 @@ public class BitTimeZonePickerBehaviorTests : BunitTestContext
 
         Assert.IsTrue(component.FindAll("button.bit-tzp-itm")[1].ClassList.Contains("bit-tzp-act"));
 
+        // A letter is typed into the search box where it is (after whatever the box holds by the time it arrives), and
+        // reaches the search through the box's own input event, as a letter typed there does.
         component.Find("button.bit-tzp-fld").KeyDown("t");
+
+        CollectionAssert.AreEqual(new[] { "t" }, Context.JSInterop.Invocations.Where(i => i.Identifier == "BitBlazorUI.Extras.typeInto").Select(i => (string)i.Arguments[1]!).ToArray());
+
+        component.Find(".bit-tzp-srch").Input("t");
 
         Assert.AreEqual("t", searched);
 
@@ -939,7 +945,7 @@ public class BitTimeZonePickerBehaviorTests : BunitTestContext
         var component = RenderPicker<string>(parameters =>
         {
             parameters.Add(p => p.SearchResultsAnnouncement, count => { counts.Add(count); return $"{count} zonas"; });
-            parameters.Add(p => p.NoResultsMessage, "Nada");
+            parameters.Add(p => p.NoResultsText, "Nada");
         });
 
         component.Find("button.bit-tzp-fld").Click();
@@ -949,7 +955,7 @@ public class BitTimeZonePickerBehaviorTests : BunitTestContext
 
         component.Find(".bit-tzp-srch").Input("zzzz");
 
-        // An empty result is worded by NoResultsMessage, so the wording is never asked for zero.
+        // An empty result is worded by NoResultsText, so the wording is never asked for zero.
         StringAssert.StartsWith(component.Find(".bit-tzp-lvr").TextContent, "Nada");
         CollectionAssert.AreEqual(new[] { 3 }, counts);
     }

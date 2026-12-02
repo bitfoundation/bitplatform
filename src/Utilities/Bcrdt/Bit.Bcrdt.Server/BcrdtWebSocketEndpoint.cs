@@ -2,104 +2,13 @@
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-namespace Bit.Bcrdt.Server;
-
-/// <summary>
-/// Decides whether a request may work on a document, before the socket is accepted.
-/// </summary>
-/// <remarks>
-/// Given the <see cref="HttpContext"/> of the upgrade request, so an implementation has the
-/// authenticated user, the cookies, the headers and the query string to decide with - everything the
-/// connection will ever carry, since a WebSocket presents its credentials once and then only sends
-/// frames.
-/// </remarks>
-/// <param name="context">The upgrade request.</param>
-/// <param name="documentId">The document the request is asking for.</param>
-/// <returns><see langword="true"/> to accept the socket.</returns>
-public delegate ValueTask<bool> BcrdtWebSocketAuthorization(HttpContext context, string documentId);
-
-/// <summary>
-/// Decides what a request may do with a document - nothing, read it, or read and change it - before the
-/// socket is accepted.
-/// </summary>
-/// <param name="context">The upgrade request.</param>
-/// <param name="documentId">The document the request is asking for.</param>
-/// <returns>The access to grant; <see cref="BcrdtDocumentAccess.None"/> refuses the request.</returns>
-public delegate ValueTask<BcrdtDocumentAccess> BcrdtWebSocketAccessAuthorization(HttpContext context, string documentId);
-
-/// <summary>Settings for an endpoint mapped with <see cref="BcrdtWebSocketEndpoint.MapBitBcrdtWebSocket"/>.</summary>
-public sealed class BcrdtWebSocketEndpointOptions
-{
-    /// <summary>
-    /// Decides what each request may do with a document. Omitted means read-write for every request the
-    /// <c>authorize</c> callback admits.
-    /// </summary>
-    /// <remarks>
-    /// Consulted after the <c>authorize</c> callback, when both are given. A read-only connection receives
-    /// the document and every change and may publish presence, but every change it sends is dropped. The
-    /// client is told what it was granted as soon as its socket opens.
-    /// </remarks>
-    public BcrdtWebSocketAccessAuthorization? AuthorizeAccess { get; init; }
-
-    /// <summary>
-    /// A host that keeps a persisted, always-present replica of every document this endpoint carries,
-    /// or <see langword="null"/> to only relay. See <see cref="BcrdtDocumentHost"/>.
-    /// </summary>
-    /// <remarks>
-    /// A host is keyed by document identifier alone, so two endpoints given the same host - this one and a
-    /// <see cref="BcrdtHub"/>, say - share its documents, and the host passes changes between their
-    /// clients. Give each its own host when their documents must stay apart.
-    /// </remarks>
-    public BcrdtDocumentHost? DocumentHost { get; init; }
-
-    /// <summary>The default largest message a client may send: 16 MB.</summary>
-    public const int DefaultMaxMessageSize = BcrdtWebSocketFraming.DefaultMaxMessageSize;
-
-    /// <summary>
-    /// The largest message a client may send, in bytes. A larger one closes that client's socket with
-    /// <see cref="WebSocketCloseStatus.MessageTooBig"/> rather than being buffered without bound.
-    /// </summary>
-    public int MaxMessageSize { get; init; } = DefaultMaxMessageSize;
-
-    /// <summary>
-    /// How many messages may be queued for one client before it is disconnected.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Generous enough to absorb an ordinary latency spike, and finite because an unbounded queue in
-    /// front of a client that never drains simply relocates the problem into the server's memory.
-    /// </para>
-    /// <para>
-    /// A <see cref="DocumentHost"/>'s answer to a client's own handshake does not count: it can be the
-    /// whole document in many parts, all produced at once, and would disconnect the client it was meant
-    /// for - again on every reconnection. It is queued as the client drains, within a budget of this
-    /// many messages of its own, and the client's next message is not read until it is.
-    /// </para>
-    /// </remarks>
-    public int OutboundQueueCapacity { get; init; } = 256;
-
-    /// <summary>
-    /// How many bytes may be queued for one client before it is disconnected: 64 MB by default.
-    /// </summary>
-    /// <remarks>
-    /// The message count alone does not bound memory - 256 messages of up to
-    /// <see cref="MaxMessageSize"/> each could pin gigabytes behind one client that has stopped
-    /// reading. Must be at least <see cref="MaxMessageSize"/>, or a single large message would always
-    /// disconnect its recipients. A host's handshake answer is paced within a budget of this many bytes
-    /// of its own, as for <see cref="OutboundQueueCapacity"/>.
-    /// </remarks>
-    public long OutboundQueueByteLimit { get; init; } = 64L * 1024 * 1024;
-
-    /// <summary>
-    /// How long, once the host begins shutting down, clients are given to answer the close frame
-    /// before their sockets are aborted.
-    /// </summary>
-    public TimeSpan ShutdownGracePeriod { get; init; } = TimeSpan.FromSeconds(5);
-}
+namespace Bit.Bcrdt;
 
 /// <summary>
 /// The server half of the WebSocket transport: relays protocol messages between the clients working
@@ -152,8 +61,11 @@ public static class BcrdtWebSocketEndpoint
     /// <param name="pattern">The route pattern, optionally containing a <c>{documentId}</c> segment.</param>
     /// <param name="authorize">
     /// Consulted before the socket is accepted. Omitted means every request is accepted, which is
-    /// right for a demo and wrong for anything reachable from outside. A refusal is answered with 403,
-    /// which the client transport reports as a final refusal rather than a failure to retry.
+    /// right for a demo and wrong for anything reachable from outside. A refused socket is accepted only
+    /// to be sent an <c>Auth</c> message granting nothing, and closed: the client's provider reports that
+    /// as a final refusal rather than a failure to retry - in a browser too, whose WebSocket never shows
+    /// the status of a refused upgrade. A request naming a document identifier longer than
+    /// <see cref="BcrdtWebSocketEndpointOptions.MaxDocumentIdLength"/> is refused the same way, before this is consulted.
     /// </param>
     /// <param name="options">Message size, queue and shutdown settings; defaults when omitted.</param>
     /// <returns>The mapped endpoint, for further conventions such as authorization policies.</returns>
@@ -170,13 +82,19 @@ public static class BcrdtWebSocketEndpoint
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxMessageSize, 2, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.OutboundQueueCapacity, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.OutboundQueueByteLimit, options.MaxMessageSize, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxDocumentIdLength, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.KeepAliveInterval, TimeSpan.Zero, nameof(options));
+        if (options.KeepAliveTimeout != Timeout.InfiniteTimeSpan)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(options.KeepAliveTimeout, TimeSpan.Zero, nameof(options));
+        }
 
         // One relay - and so one set of rooms - per mapping.
-        var relay = new Relay(authorize, options);
+        var relay = new Relay(authorize, options, options.Connections ?? endpoints.ServiceProvider.GetService<BcrdtRelayConnections>());
         return endpoints.Map(pattern, (HttpContext context) => relay.HandleAsync(context));
     }
 
-    private sealed class Relay(BcrdtWebSocketAuthorization? authorize, BcrdtWebSocketEndpointOptions options)
+    private sealed class Relay(BcrdtWebSocketAuthorization? authorize, BcrdtWebSocketEndpointOptions options, BcrdtRelayConnections? connections)
     {
         /// <summary>How long a close frame may take before the socket is abandoned.</summary>
         private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(2);
@@ -201,11 +119,18 @@ public static class BcrdtWebSocketEndpoint
                 return;
             }
 
-            // Refused before the upgrade, so the client is told with an HTTP status it can read rather
-            // than by a socket that opens and closes again for no stated reason.
+            // Refused after the upgrade, with an Auth message, the way the hub refuses: a browser's WebSocket
+            // never shows the page the status of a failed upgrade, so a 403 there reads as a network failure the
+            // client would retry for ever.
+            if (BcrdtRelayRefusals.IsTooLong(documentId, options.MaxDocumentIdLength))
+            {
+                await RefuseAsync(context, BcrdtRelayRefusals.DocumentIdTooLong).ConfigureAwait(false);
+                return;
+            }
+
             if (authorize is not null && !await authorize(context, documentId).ConfigureAwait(false))
             {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await RefuseAsync(context, BcrdtRelayRefusals.AccessDenied).ConfigureAwait(false);
                 return;
             }
 
@@ -215,17 +140,18 @@ public static class BcrdtWebSocketEndpoint
 
             if (access == BcrdtDocumentAccess.None)
             {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await RefuseAsync(context, BcrdtRelayRefusals.AccessDenied).ConfigureAwait(false);
                 return;
             }
 
             // The hosted replica is loaded before the upgrade, so it is ready for the handshake the
             // client sends as soon as its socket opens - and a store that cannot load the document is
             // reported as a status the client retries, not as a socket that opens onto nothing.
-            var connection = new SocketHostConnection(context.Connection.Id, access, UserIdOf(context), _relayName);
+            var connection = new SocketHostConnection(documentId, context.Connection.Id, access, UserIdOf(context), _relayName);
             BcrdtHostSession? session = null;
             if (options.DocumentHost is { } host)
             {
+                connection.Host = host;
                 try
                 {
                     session = await host.JoinAsync(documentId, connection, context.RequestAborted).ConfigureAwait(false);
@@ -239,7 +165,7 @@ public static class BcrdtWebSocketEndpoint
 
             try
             {
-                using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
+                using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync(AcceptContext()).ConfigureAwait(false);
                 await RelayAsync(documentId, socket, context, connection, session).ConfigureAwait(false);
             }
             finally
@@ -248,15 +174,133 @@ public static class BcrdtWebSocketEndpoint
             }
         }
 
+        /// <summary>How the endpoint accepts a socket: with the keep-alive the options ask for.</summary>
+        private WebSocketAcceptContext AcceptContext() => new()
+        {
+            KeepAliveInterval = options.KeepAliveInterval,
+            KeepAliveTimeout = options.KeepAliveTimeout,
+        };
+
+        /// <summary>
+        /// Accepts the socket only to refuse it: an <c>Auth</c> message granting nothing - which the client's provider
+        /// treats as final, in a browser as anywhere - and then a close frame.
+        /// </summary>
+        /// <remarks>
+        /// The whole exchange - the refusal, the close frame and the client's answer to it - shares one
+        /// <see cref="CloseTimeout"/>, so a refused request holds its socket no longer than that, however the client
+        /// behaves; one that answers at once, as every browser does, holds it for a round trip. A client gone before
+        /// the upgrade completed is simply let go.
+        /// </remarks>
+        private static async Task RefuseAsync(HttpContext context, string reason)
+        {
+            WebSocket socket;
+            try
+            {
+                socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // The client dropped during the upgrade: nobody is left to tell, and nothing worth reporting happened.
+                return;
+            }
+
+            using (socket)
+            {
+                using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+                deadline.CancelAfter(CloseTimeout);
+
+                try
+                {
+                    await socket
+                        .SendAsync(BcrdtSyncProtocol.EncodeAuth(BcrdtDocumentAccess.None, reason), WebSocketMessageType.Binary, endOfMessage: true, deadline.Token)
+                        .ConfigureAwait(false);
+
+                    await socket
+                        .CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "Refused", deadline.Token)
+                        .ConfigureAwait(false);
+
+                    // Waits for the client's answer to the close frame, so the socket ends cleanly and the refusal
+                    // is read before the connection goes.
+                    byte[] buffer = new byte[256];
+                    while (socket.State is WebSocketState.CloseSent)
+                    {
+                        WebSocketReceiveResult result = await socket.ReceiveAsync(buffer, deadline.Token).ConfigureAwait(false);
+                        if (result.MessageType == WebSocketMessageType.Close) break;
+                    }
+                }
+                catch (Exception)
+                {
+                    // The client went away, or did not answer in time: the socket is dropped with the request.
+                }
+            }
+        }
+
         private static string? ResolveDocumentId(HttpContext context)
         {
             if (context.Request.RouteValues.TryGetValue(DocumentIdKey, out object? routeValue) &&
                 routeValue?.ToString() is { Length: > 0 } fromRoute)
             {
-                return fromRoute;
+                return UnescapeSlashes(context, fromRoute);
             }
 
             return context.Request.Query[DocumentIdKey].ToString() is { Length: > 0 } fromQuery ? fromQuery : null;
+        }
+
+        /// <summary>
+        /// The identifier a route value stands for, with the slashes it holds put back.
+        /// </summary>
+        /// <remarks>
+        /// The client escapes a <c>/</c> in an identifier as <c>%2F</c>, and the server decodes every escape of a
+        /// path but that one, so the route value of <c>team/notes</c> is <c>team%2Fnotes</c> - a different document
+        /// from the one the hub, the host and the application's own code call <c>team/notes</c>. Nor can the route
+        /// value simply be unescaped: an identifier that holds the text <c>%2F</c> arrives as the same route value.
+        /// So the segment the route captured is read again from the path as the client sent it, and unescaped once.
+        /// It is found by its place in the route pattern, not by its value: another segment - a tenant, say - can
+        /// decode to the same text, and stands for something else.
+        /// </remarks>
+        private static string UnescapeSlashes(HttpContext context, string routeValue)
+        {
+            if (!routeValue.Contains("%2F", StringComparison.OrdinalIgnoreCase)) return routeValue;
+
+            string? rawTarget = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
+            if (string.IsNullOrEmpty(rawTarget)) return routeValue;
+
+            // Only a segment that is the parameter and nothing else is the identifier as the client escaped it.
+            if (context.GetEndpoint() is not RouteEndpoint { RoutePattern: { } pattern }) return routeValue;
+            int index = pattern.PathSegments.ToList().FindIndex(segment =>
+                segment.Parts is [RoutePatternParameterPart { IsCatchAll: false } parameter] &&
+                string.Equals(parameter.Name, DocumentIdKey, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) return routeValue;
+
+            int query = rawTarget.IndexOfAny(['?', '#']);
+            string[] rawSegments = (query < 0 ? rawTarget : rawTarget[..query]).Split('/');
+
+            // The raw path is the path base and then the path the pattern matched, segment for segment: the server
+            // decodes no "/" within a segment. A path it rewrote - a dot segment resolved, say - is left as routed.
+            string pathBase = context.Request.PathBase.Value ?? string.Empty;
+            int position = (pathBase.Length == 0 ? 0 : pathBase.Split('/').Length - 1) + index + 1;
+            string[] pathSegments = (pathBase + context.Request.Path.Value).Split('/');
+            if (rawSegments.Length != pathSegments.Length || position >= rawSegments.Length) return routeValue;
+
+            string segment = rawSegments[position];
+            return string.Equals(UnescapeAllButSlashes(segment), routeValue, StringComparison.Ordinal)
+                ? Uri.UnescapeDataString(segment)
+                : routeValue;
+
+            // What the server makes of a raw segment: every escape decoded but %2F.
+            static string UnescapeAllButSlashes(string segment)
+            {
+                var decoded = new System.Text.StringBuilder(segment.Length);
+                int start = 0;
+                while (true)
+                {
+                    int slash = segment.IndexOf("%2F", start, StringComparison.OrdinalIgnoreCase);
+                    decoded.Append(Uri.UnescapeDataString(slash < 0 ? segment[start..] : segment[start..slash]));
+                    if (slash < 0) return decoded.ToString();
+                    decoded.Append(segment, slash, 3);
+                    start = slash + 3;
+                }
+            }
         }
 
         /// <summary>The signed-in user, the way SignalR identifies one by default, or null for an anonymous request.</summary>
@@ -277,16 +321,19 @@ public static class BcrdtWebSocketEndpoint
             BcrdtHostSession? session)
         {
             Member member = new(socket, options.OutboundQueueCapacity, options.OutboundQueueByteLimit);
-            connection.Attach(member);
 
             // The grant goes out before anything else, so the client knows whether it may write before
             // it hears - and answers - anybody.
-            member.TryEnqueue(BcrdtSyncProtocol.EncodeAuth(connection.Access, null));
+            connection.Attach(member);
 
             BcrdtRoomRegistry<Member>.Room room = _rooms.Join(documentId, member);
 
+            // Listed once it has a socket to be told on, so a revocation from here on reaches the client.
+            connections?.Add(connection);
+
             using CancellationTokenSource shutdown = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             Task pump = member.PumpAsync(shutdown.Token);
+            Task refusal = CloseWhenRefusedAsync(connection, pump, socket, shutdown);
 
             // A graceful host shutdown does not signal RequestAborted until its timeout has run out, so
             // without this every open socket would hold the host up for the whole timeout and then be
@@ -296,52 +343,52 @@ public static class BcrdtWebSocketEndpoint
             using CancellationTokenRegistration stopping = lifetime?.ApplicationStopping.Register(
                 () => Volatile.Write(ref closing, CloseForShutdownAsync(member, pump, socket, shutdown))) ?? default;
 
+            // The socket is read on its own, so that a receive is pending even while the host handles a message
+            // or the answer to one is paced out: a pong is only processed by a pending receive, and with none the
+            // keep-alive would give up on a client that is merely waiting for a large answer.
+            Inbound inbound = new(options.MaxMessageSize);
+            Task reading = ReadAsync(socket, inbound, shutdown.Token);
+
             try
             {
-                byte[] buffer = new byte[BcrdtWebSocketFraming.DefaultBufferSize];
-                using MemoryStream accumulator = new(BcrdtWebSocketFraming.DefaultBufferSize);
-
-                while (socket.State is WebSocketState.Open && !shutdown.IsCancellationRequested && !connection.Refused)
+                while (!connection.Refused && await inbound.ReadAsync(shutdown.Token).ConfigureAwait(false) is { } message)
                 {
-                    byte[]? message = await BcrdtWebSocketFraming
-                        .ReceiveMessageAsync(socket, buffer, accumulator, options.MaxMessageSize, shutdown.Token)
-                        .ConfigureAwait(false);
+                    // What a reader writes reaches nobody, nor anything from a connection refused while this
+                    // waited for it. A revocation waits for a message that got past here to go where it is going.
+                    if (connection.TryBeginRelay(message) is not { } relaying) continue;
 
-                    if (message is null) break;
-                    if (message.Length == 0) continue;
-
-                    // Only the server may refuse a client, and this endpoint does so with a 403 before
-                    // the upgrade; an Auth frame from a client is a forgery that would disconnect the
-                    // whole room for good.
-                    if (!BcrdtSyncProtocol.IsRelayable(message)) continue;
-
-                    // What a reader writes reaches nobody.
-                    if (connection.Access != BcrdtDocumentAccess.ReadWrite && BcrdtSyncProtocol.IsWrite(message)) continue;
-
-                    if (session is null)
-                    {
-                        Broadcast(room, member, message);
-                        continue;
-                    }
-
-                    // The host sees every message before the room does, so what it refuses - a
-                    // malformed message, a change its validator rejected - is never passed on.
-                    bool relay;
-                    List<byte[]>? answer;
-                    connection.BeginAnswer();
+                    List<byte[]>? answer = null;
                     try
                     {
-                        relay = await session.ReceiveAsync(message).ConfigureAwait(false);
+                        if (session is null)
+                        {
+                            Broadcast(room, member, message);
+                            continue;
+                        }
+
+                        // The host sees every message before the room does, so what it refuses - a
+                        // malformed message, a change its validator rejected - is never passed on.
+                        bool relay;
+                        connection.BeginAnswer();
+                        try
+                        {
+                            relay = await session.ReceiveAsync(message).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            answer = connection.EndAnswer();
+                        }
+
+                        // Revoked while the host was handling it: it was applied, but goes no further.
+                        if (relay && !connection.Refused) Broadcast(room, member, message);
                     }
                     finally
                     {
-                        answer = connection.EndAnswer();
+                        relaying.End();
                     }
 
-                    if (relay) Broadcast(room, member, message);
-
-                    // What the host answered is queued before this client is heard again, so however
-                    // often it asks, it has at most one answer waiting on the server.
+                    // What the host answered is queued before the next message from this client is handled,
+                    // so however often it asks, it has at most one answer waiting on the server.
                     await connection.DeliverAnswerAsync(answer, shutdown.Token).ConfigureAwait(false);
                 }
             }
@@ -349,17 +396,13 @@ public static class BcrdtWebSocketEndpoint
             {
                 // The client went away, was evicted for falling behind, or the host is shutting down.
             }
-            catch (WebSocketException)
-            {
-                // An abrupt disconnection is the ordinary way a browser tab closes, not an error worth
-                // reporting; an oversized message lands here too. The room is tidied below either way.
-            }
             finally
             {
                 // Order matters: leaving the room first means no further messages are queued for a
                 // socket that is about to go, so the pump can drain what it has and stop. An empty
                 // room is retired, so a long-lived server does not keep one per document it has seen.
                 _rooms.Leave(documentId, room, member);
+                connection.Unlist();
                 member.Complete();
 
                 try
@@ -383,12 +426,85 @@ public static class BcrdtWebSocketEndpoint
                     }
                 }
 
-                if (connection.Refused) await CloseRefusedAsync(socket).ConfigureAwait(false);
+                await refusal.ConfigureAwait(false);
+
+                // A refused client was sent a close frame and is given a moment to answer it; otherwise nothing
+                // more from this client is handled, so the read stops now.
+                if (!reading.IsCompleted && !connection.Refused) shutdown.Cancel();
+
+                await reading.ConfigureAwait(false);
                 await BcrdtWebSocketFraming.AcknowledgeCloseAsync(socket).ConfigureAwait(false);
             }
         }
 
-        /// <summary>Closes a socket the host refused, once the refusal itself has been sent.</summary>
+        /// <summary>
+        /// Reads the client's messages into <paramref name="inbound"/> until the socket closes, fails or the relay
+        /// stops, leaving out what is never handled: empty messages, and <c>Auth</c> frames, which only the server
+        /// may send - from a client one is a forgery that would disconnect the whole room for good.
+        /// </summary>
+        /// <remarks>Never throws: however the read ends, <paramref name="inbound"/> is completed.</remarks>
+        private async Task ReadAsync(WebSocket socket, Inbound inbound, CancellationToken cancellationToken)
+        {
+            try
+            {
+                byte[] buffer = new byte[BcrdtWebSocketFraming.DefaultBufferSize];
+                using MemoryStream accumulator = new(BcrdtWebSocketFraming.DefaultBufferSize);
+
+                while (socket.State is WebSocketState.Open)
+                {
+                    byte[]? message = await BcrdtWebSocketFraming
+                        .ReceiveMessageAsync(socket, buffer, accumulator, options.MaxMessageSize, cancellationToken)
+                        .ConfigureAwait(false);
+
+                    if (message is null) break;
+                    if (message.Length == 0 || !BcrdtSyncProtocol.IsRelayable(message)) continue;
+
+                    await inbound.WriteAsync(message, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or ObjectDisposedException or IOException)
+            {
+                // An abrupt disconnection is the ordinary way a browser tab closes, not an error worth reporting;
+                // an oversized message, an eviction and a shutdown end here too.
+            }
+            finally
+            {
+                inbound.Complete();
+            }
+        }
+
+        /// <summary>
+        /// Closes the socket of a refused client once the refusal itself has gone out, rather than leaving that
+        /// to the client: one that ignored the refusal could otherwise hold its socket open for as long as it
+        /// liked. A client that does not answer the close frame is dropped shortly after.
+        /// </summary>
+        private static async Task CloseWhenRefusedAsync(SocketHostConnection connection, Task pump, WebSocket socket, CancellationTokenSource shutdown)
+        {
+            // A refusal completes the member, so the pump sends what is queued - the refusal last - and stops;
+            // otherwise it stops when the relay does.
+            try
+            {
+                await pump.ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Its own failure is the relay's to notice.
+            }
+
+            if (!connection.Refused) return;
+            await CloseRefusedAsync(socket).ConfigureAwait(false);
+
+            try
+            {
+                shutdown.CancelAfter(CloseTimeout);
+            }
+            catch (ObjectDisposedException)
+            {
+                // The relay already finished.
+            }
+        }
+
+        /// <summary>Closes a refused socket, once the refusal itself has been sent.</summary>
         private static async Task CloseRefusedAsync(WebSocket socket)
         {
             try
@@ -471,37 +587,45 @@ public static class BcrdtWebSocketEndpoint
         }
     }
 
-    /// <summary>A socket as the document host sees it.</summary>
+    /// <summary>
+    /// A socket as the relay, the document host and the list of connections see it - whether or not there
+    /// is a host.
+    /// </summary>
     /// <remarks>
     /// Created before the socket is accepted, so the host can be joined - and the document loaded -
     /// first; attached to the socket's member once there is one. Anything sent before that is dropped,
-    /// which the client's handshake repairs.
+    /// which the client's handshake repairs; a refusal is kept, and is all the client hears.
     /// </remarks>
-    private sealed class SocketHostConnection(string id, BcrdtDocumentAccess access, string? userId, string relay) : IBcrdtHostConnection
+    private sealed class SocketHostConnection(string documentId, string id, BcrdtDocumentAccess access, string? userId, string relay)
+        : BcrdtRelayConnection(documentId, id, access, userId, relay)
     {
         private readonly object _gate = new();
         private Member? _member;
-        private int _refused;
+        private string? _refusal;
 
         // While the host handles a message this client sent, what it sends here - the answer to a
         // handshake, above all - is held, and then queued as the client drains rather than all at once.
         private bool _answering;
         private List<byte[]>? _answer;
 
-        public string Id => id;
+        /// <summary>Gives the connection its socket's member, and queues the grant - or the refusal - first.</summary>
+        public void Attach(Member member)
+        {
+            lock (_gate)
+            {
+                Volatile.Write(ref _member, member);
+                if (_refusal is null)
+                {
+                    member.TryEnqueue(BcrdtSyncProtocol.EncodeAuth(Access, null));
+                    return;
+                }
 
-        public BcrdtDocumentAccess Access => access;
+                member.TryEnqueue(BcrdtSyncProtocol.EncodeAuth(BcrdtDocumentAccess.None, _refusal));
+                member.Complete();
+            }
+        }
 
-        public string? UserId => userId;
-
-        public string Relay => relay;
-
-        /// <summary>Whether the host refused this connection, so the relay stops reading from it.</summary>
-        public bool Refused => Volatile.Read(ref _refused) != 0;
-
-        public void Attach(Member member) => Volatile.Write(ref _member, member);
-
-        public void Send(byte[] message)
+        public override void Send(byte[] message)
         {
             lock (_gate)
             {
@@ -550,14 +674,64 @@ public static class BcrdtWebSocketEndpoint
         }
 
         /// <summary>Queues the refusal as the last thing this client hears; the relay then closes it.</summary>
-        public void Refuse(string reason)
+        protected override void OnRefused(string reason)
         {
-            if (Interlocked.Exchange(ref _refused, 1) != 0) return;
-            if (Volatile.Read(ref _member) is not { } member) return;
+            lock (_gate)
+            {
+                _refusal = reason;
+                if (_member is not { } member) return;
 
-            member.TryEnqueue(BcrdtSyncProtocol.EncodeAuth(BcrdtDocumentAccess.None, reason));
-            member.Complete();
+                member.TryEnqueue(BcrdtSyncProtocol.EncodeAuth(BcrdtDocumentAccess.None, reason));
+                member.Complete();
+            }
         }
+    }
+
+    /// <summary>
+    /// What a client sent and the relay has not handled yet, between the socket's reader and the relay loop.
+    /// </summary>
+    /// <remarks>
+    /// Bounded by bytes: the reader waits once a budget's worth is queued - and with it the socket's receive, so a
+    /// client that keeps sending while the host is busy with it is slowed down rather than buffered without bound.
+    /// A message is always admitted to an empty queue, whatever its size.
+    /// </remarks>
+    private sealed class Inbound(long byteLimit)
+    {
+        private readonly Channel<byte[]> _messages = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+
+        // Released once for every message taken, so a writer waiting for room looks again.
+        private readonly SemaphoreSlim _taken = new(0);
+        private long _bytes;
+
+        /// <summary>Queues a message once there is room for it. Called by the reader alone.</summary>
+        public async ValueTask WriteAsync(byte[] message, CancellationToken cancellationToken)
+        {
+            while (Interlocked.Read(ref _bytes) is var queued && queued > 0 && queued + message.Length > byteLimit)
+            {
+                await _taken.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            Interlocked.Add(ref _bytes, message.Length);
+            _messages.Writer.TryWrite(message);
+        }
+
+        /// <summary>The next message, or <see langword="null"/> once the reader has finished and nothing is left.</summary>
+        public async ValueTask<byte[]?> ReadAsync(CancellationToken cancellationToken)
+        {
+            while (await _messages.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (!_messages.Reader.TryRead(out byte[]? message)) continue;
+
+                Interlocked.Add(ref _bytes, -message.Length);
+                _taken.Release();
+                return message;
+            }
+
+            return null;
+        }
+
+        /// <summary>Marks the end of what the client sent.</summary>
+        public void Complete() => _messages.Writer.TryComplete();
     }
 
     /// <summary>

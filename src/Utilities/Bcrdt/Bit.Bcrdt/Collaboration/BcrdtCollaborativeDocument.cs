@@ -50,6 +50,24 @@ public sealed class BcrdtCollaborativeDocument : IAsyncDisposable
     /// <summary>The synchronization provider, when the document is connected to a peer.</summary>
     public BcrdtSyncProvider? Sync { get; internal set; }
 
+    /// <summary>
+    /// The synchronization provider to the other tabs of this browser that have the document open, when cross-tab
+    /// sync is on (<see cref="BcrdtCollaborationBuilder.UseCrossTabSync"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is not the network: <see cref="ConnectionStatus"/>, <see cref="IsSynced"/>, <see cref="Access"/>,
+    /// <see cref="ConnectAsync"/> and <see cref="DisconnectAsync"/> are all about <see cref="Sync"/>, and this one
+    /// stays connected while the document is open - taking the document offline is exactly when the other tabs
+    /// matter. Its <see cref="BcrdtSyncProvider.IsSynced"/> says this tab has caught up with the others, or found
+    /// none within the handshake timeout.
+    /// </para>
+    /// <para>
+    /// It carries the document and nothing else: presence goes through <see cref="Sync"/> alone.
+    /// </para>
+    /// </remarks>
+    public BcrdtSyncProvider? CrossTabSync { get; internal set; }
+
     /// <summary>The persistence binding, when the document is backed by a store.</summary>
     public BcrdtDocumentPersistence? Persistence { get; internal set; }
 
@@ -112,6 +130,12 @@ public sealed class BcrdtCollaborativeDocument : IAsyncDisposable
 
     /// <summary>A named root set.</summary>
     public BcrdtSet Set(string name) => Scoped(Crdt.GetSet(name));
+
+    /// <summary>A named root counter.</summary>
+    public BcrdtCounter Counter(string name) => Scoped(Crdt.GetCounter(name));
+
+    /// <summary>A named root XML fragment: the tree a structured editor binds its document to.</summary>
+    public BcrdtXmlFragment XmlFragment(string name) => Scoped(Crdt.GetXmlFragment(name));
 
     /// <summary>Raised whenever anything in the document changes, locally or remotely.</summary>
     public event Action<BcrdtUpdateEventArgs>? Changed
@@ -180,6 +204,7 @@ public sealed class BcrdtCollaborativeDocument : IAsyncDisposable
     }
 
     /// <summary>Disconnects and stops reconnecting, leaving the document editable offline.</summary>
+    /// <remarks>The other tabs of this browser stay connected: see <see cref="CrossTabSync"/>.</remarks>
     public ValueTask DisconnectAsync(CancellationToken cancellationToken = default) =>
         Sync?.DisconnectAsync(cancellationToken) ?? ValueTask.CompletedTask;
 
@@ -212,28 +237,8 @@ public sealed class BcrdtCollaborativeDocument : IAsyncDisposable
 
         List<Exception>? failures = null;
 
-        if (Sync is not null)
-        {
-            // Bounded: disconnecting waits for the provider's synchronization context, and one that no
-            // longer runs posted work - an application shutting down - must not cost the store the
-            // writes flushed below.
-            using (var grace = new CancellationTokenSource(DisconnectGracePeriod))
-            {
-                try
-                {
-                    await Sync.DisconnectAsync(grace.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (grace.IsCancellationRequested)
-                {
-                    // Out of time; disposing the provider below tears the connection down regardless.
-                }
-                catch (Exception ex)
-                {
-                    (failures ??= []).Add(ex);
-                }
-            }
-            await Attempt(Sync.DisposeAsync).ConfigureAwait(false);
-        }
+        if (Sync is not null) await Close(Sync).ConfigureAwait(false);
+        if (CrossTabSync is not null) await Close(CrossTabSync).ConfigureAwait(false);
 
         for (int i = _ownedAsync.Count - 1; i >= 0; i--)
         {
@@ -261,6 +266,29 @@ public sealed class BcrdtCollaborativeDocument : IAsyncDisposable
             throw new AggregateException($"Document '{Id}' did not close cleanly.", failures);
         }
 
+        async ValueTask Close(BcrdtSyncProvider provider)
+        {
+            // Bounded: disconnecting waits for the provider's synchronization context, and one that no
+            // longer runs posted work - an application shutting down - must not cost the store the
+            // writes flushed below.
+            using (var grace = new CancellationTokenSource(DisconnectGracePeriod))
+            {
+                try
+                {
+                    await provider.DisconnectAsync(grace.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (grace.IsCancellationRequested)
+                {
+                    // Out of time; disposing the provider below tears the connection down regardless.
+                }
+                catch (Exception ex)
+                {
+                    (failures ??= []).Add(ex);
+                }
+            }
+            await Attempt(provider.DisposeAsync).ConfigureAwait(false);
+        }
+
         async ValueTask Attempt(Func<ValueTask> step)
         {
             try
@@ -273,61 +301,4 @@ public sealed class BcrdtCollaborativeDocument : IAsyncDisposable
             }
         }
     }
-}
-
-/// <summary>
-/// A batch of changes that becomes one update when committed.
-/// </summary>
-/// <remarks>
-/// <para>
-/// There is no rollback. Every change made inside the batch is already part of the document's
-/// history by the time the batch closes; what the batch controls is when the change is
-/// <i>published</i> - as one update and one round of events rather than many.
-/// </para>
-/// <para>
-/// Keep a batch synchronous: anything that runs while it is open joins it, including updates that
-/// arrive from peers during an <c>await</c>. See <see cref="BcrdtCollaborativeDocument.BeginTransaction"/>.
-/// </para>
-/// </remarks>
-public sealed class BcrdtCollaborativeTransaction : IDisposable, IAsyncDisposable
-{
-    private readonly BcrdtCollaborativeDocument _document;
-    private readonly IDisposable _scope;
-    private readonly bool _nested;
-    private bool _committed;
-
-    internal BcrdtCollaborativeTransaction(BcrdtCollaborativeDocument document, IDisposable scope, bool openedInsideAnother)
-    {
-        _document = document;
-        _scope = scope;
-        _nested = openedInsideAnother;
-    }
-
-    /// <summary>Whether this batch joined a transaction that was already open, and so publishes with it.</summary>
-    public bool IsNested => _nested;
-
-    /// <summary>Publishes the batch and waits for it to reach storage.</summary>
-    /// <remarks>
-    /// For a nested batch nothing is published until the enclosing transaction commits, so there is
-    /// nothing yet to wait for; this then returns once anything already queued has been stored.
-    /// </remarks>
-    public async ValueTask CommitAsync()
-    {
-        Commit();
-        await _document.FlushAsync().ConfigureAwait(false);
-    }
-
-    /// <summary>Publishes the batch without waiting for storage.</summary>
-    public void Commit()
-    {
-        if (_committed) return;
-        _committed = true;
-        _scope.Dispose();
-    }
-
-    /// <inheritdoc/>
-    public void Dispose() => Commit();
-
-    /// <inheritdoc/>
-    public ValueTask DisposeAsync() => CommitAsync();
 }

@@ -7,6 +7,13 @@
 /// <typeparam name="TItem">The row item type.</typeparam>
 public sealed class BitDataGridReadResult<TItem>
 {
+    /// <summary>Creates the result of a read.</summary>
+    /// <param name="items">The rows of the requested page or batch.</param>
+    /// <param name="totalCount">The number of rows that match the request on every page (see <see cref="TotalCount"/>),
+    /// or <c>0</c> for an <c>OnLoadMore</c> batch that does not know it.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="totalCount"/> is negative, or it is positive and
+    /// smaller than the number of <paramref name="items"/>.</exception>
     public BitDataGridReadResult(IReadOnlyList<TItem> items, int totalCount)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -33,6 +40,7 @@ public sealed class BitDataGridReadResult<TItem>
     /// Optional aggregates computed by the data source over the <b>whole</b> filtered dataset (not just
     /// the returned page). When provided in server mode, the footer shows these instead of aggregating
     /// the current page locally - which would otherwise present per-page numbers as if they were totals.
+    /// <see cref="BitDataGridReadRequest.Aggregates"/> lists the ones the footer shows.
     /// </summary>
     public IReadOnlyList<BitDataGridAggregateResult>? Aggregates { get; init; }
 

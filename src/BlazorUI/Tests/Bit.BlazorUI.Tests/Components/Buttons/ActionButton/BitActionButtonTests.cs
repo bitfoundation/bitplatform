@@ -440,11 +440,184 @@ public class BitActionButtonTests : BunitTestContext
         var component = RenderComponent<BitActionButton>(parameters =>
         {
             parameters.Add(p => p.IconUrl, "/images/icon.svg");
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
         });
 
         Assert.AreEqual(1, component.FindAll(".bit-acb-spn").Count);
         Assert.AreEqual(0, component.FindAll(".bit-acb-icu").Count);
+    }
+
+    [TestMethod]
+    public void BitActionButtonIconTemplateShouldRenderInTheIconSlotHiddenFromAssistiveTechnologies()
+    {
+        var component = RenderComponent<BitActionButton>(parameters =>
+        {
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.Add(p => p.Classes, new BitActionButtonClassStyles { Icon = "custom-icon" });
+            parameters.Add(p => p.Styles, new BitActionButtonClassStyles { Icon = "width: 2rem;" });
+            parameters.AddChildContent("Content");
+        });
+
+        var slot = component.Find(".bit-acb-ict");
+
+        Assert.AreEqual("span", slot.TagName, ignoreCase: true);
+        Assert.AreEqual("true", slot.GetAttribute("aria-hidden"));
+        Assert.IsTrue(slot.ClassList.Contains("custom-icon"));
+        Assert.AreEqual("width: 2rem;", slot.GetAttribute("style"));
+        Assert.AreEqual(1, slot.QuerySelectorAll(".custom-svg").Length);
+
+        // It is a direct child of the inner wrapper, ahead of the content, so IconPlacement flips it as it does the icon.
+        var inner = component.Find(".bit-acb-inn");
+
+        Assert.AreEqual(2, inner.Children.Length);
+        Assert.IsTrue(inner.Children[0].ClassList.Contains("bit-acb-ict"));
+        Assert.IsTrue(inner.Children[1].ClassList.Contains("bit-acb-con"));
+    }
+
+    [TestMethod,
+        DataRow(null, null, false),
+        DataRow("AriaLabel", "Close", true),
+        DataRow("aria-label", "Close", true),
+        DataRow("aria-labelledby", "close-label", true)]
+    public void BitActionButtonIconTemplateShouldBeHiddenOnlyWhileSomethingElseNamesTheButton(string? name, string? value, bool hidden)
+    {
+        // With nothing else to name it, the template is all a screen reader has, so an svg naming itself names the button.
+        var attributes = new Dictionary<string, object>
+        {
+            [nameof(BitActionButton.IconTemplate)] = (RenderFragment)(b => b.AddMarkupContent(0, "<svg role=\"img\" aria-label=\"Close\"></svg>"))
+        };
+
+        if (name is not null)
+        {
+            attributes[name] = value!;
+        }
+
+        var slot = RenderSplatted(attributes).Find(".bit-acb-ict");
+
+        Assert.AreEqual(hidden ? "true" : null, slot.GetAttribute("aria-hidden"));
+    }
+
+    [TestMethod,
+        DataRow(false, true),
+        DataRow(true, false)]
+    public void BitActionButtonIconTemplateShouldBeHiddenOnlyWhileTheContentNamesTheButton(bool iconOnly, bool hidden)
+    {
+        // IconOnly drops the content, and with it the only name the button had.
+        var component = RenderComponent<BitActionButton>(parameters =>
+        {
+            parameters.Add(p => p.IconOnly, iconOnly);
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.AddChildContent("Copy");
+        });
+
+        Assert.AreEqual(hidden ? "true" : null, component.Find(".bit-acb-ict").GetAttribute("aria-hidden"));
+    }
+
+    [TestMethod,
+        DataRow(null, false),
+        DataRow("   ", false),
+        DataRow("Copy", true)]
+    public void BitActionButtonIconTemplateShouldBeHiddenOnlyWhileTheContentRendersSomething(string? text, bool hidden)
+    {
+        // A ChildContent written around an @if that is false is set and renders nothing, so it names nothing either:
+        // the template is then what names the button and stays exposed.
+        var component = RenderComponent<BitActionButton>(parameters =>
+        {
+            parameters.Add(p => p.IconTemplate, "<svg role=\"img\" aria-label=\"Copy\"></svg>");
+            parameters.AddChildContent(b =>
+            {
+                if (text is not null)
+                {
+                    b.AddContent(0, text);
+                }
+            });
+        });
+
+        Assert.AreEqual(hidden ? "true" : null, component.Find(".bit-acb-ict").GetAttribute("aria-hidden"));
+    }
+
+    [TestMethod]
+    public void BitActionButtonIconTemplateShouldKeepNamingTheButtonWhileLoading()
+    {
+        // The spinner takes the template's slot, so a template that is the button's only name is kept as
+        // screen-reader-only text for as long as the button loads, and is back in its slot once it is done.
+        var component = RenderComponent<BitActionButton>(parameters =>
+        {
+            parameters.Add(p => p.IconOnly, true);
+            parameters.Add(p => p.IconTemplate, "<svg role=\"img\" aria-label=\"Copy\"></svg>");
+            parameters.Add(p => p.Loading, true);
+        });
+
+        Assert.AreEqual(1, component.FindAll(".bit-acb-spn").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-acb-ict").Count);
+        var kept = component.Find(".bit-acb-icn");
+        Assert.IsNull(kept.GetAttribute("aria-hidden"));
+        Assert.AreEqual("Copy", kept.QuerySelector("svg")!.GetAttribute("aria-label"));
+
+        component.Render(parameters => parameters.Add(p => p.Loading, false));
+
+        Assert.AreEqual(0, component.FindAll(".bit-acb-icn").Count);
+        Assert.IsNull(component.Find(".bit-acb-ict").GetAttribute("aria-hidden"));
+        Assert.AreEqual("Copy", component.Find(".bit-acb-ict svg").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void BitActionButtonIconTemplateShouldNotBeKeptWhileLoadingWhenSomethingElseNamesTheButton()
+    {
+        var component = RenderComponent<BitActionButton>(parameters =>
+        {
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.Add(p => p.Loading, true);
+            parameters.AddChildContent("Copy");
+        });
+
+        Assert.AreEqual(0, component.FindAll(".bit-acb-icn").Count);
+        Assert.AreEqual(0, component.FindAll(".custom-svg").Count);
+    }
+
+    [TestMethod]
+    public void BitActionButtonIconTemplateShouldTakePrecedenceOverIconIconNameAndIconUrl()
+    {
+        var component = RenderComponent<BitActionButton>(parameters =>
+        {
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.Add(p => p.Icon, BitIconInfo.Fa("solid house"));
+            parameters.Add(p => p.IconName, "Add");
+            parameters.Add(p => p.IconUrl, "/images/icon.svg");
+        });
+
+        Assert.AreEqual(1, component.FindAll(".bit-acb-ict .custom-svg").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-acb-ico").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-acb-icu").Count);
+    }
+
+    [TestMethod]
+    public void BitActionButtonIconTemplateShouldKeepTheIconOnlyShape()
+    {
+        var component = RenderComponent<BitActionButton>(parameters =>
+        {
+            parameters.Add(p => p.IconOnly, true);
+            parameters.Add(p => p.AriaLabel, "Copy");
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.AddChildContent("Copy");
+        });
+
+        Assert.IsTrue(component.Find(".bit-acb").ClassList.Contains("bit-acb-ion"));
+        Assert.AreEqual(0, component.FindAll(".bit-acb-con").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-acb-ict .custom-svg").Count);
+    }
+
+    [TestMethod]
+    public void BitActionButtonIconTemplateShouldBeReplacedBySpinnerWhileLoading()
+    {
+        var component = RenderComponent<BitActionButton>(parameters =>
+        {
+            parameters.Add(p => p.IconTemplate, "<svg class=\"custom-svg\"></svg>");
+            parameters.Add(p => p.Loading, true);
+        });
+
+        Assert.AreEqual(1, component.FindAll(".bit-acb-spn").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-acb-ict").Count);
     }
 
     [TestMethod,
@@ -776,11 +949,11 @@ public class BitActionButtonTests : BunitTestContext
         DataRow(true),
         DataRow(false)
     ]
-    public void BitActionButtonIsLoadingClassAndSpinnerTest(bool isLoading)
+    public void BitActionButtonLoadingClassAndSpinnerTest(bool isLoading)
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
             parameters.Add(p => p.IconName, "Add");
             parameters.AddChildContent("Content");
         });
@@ -807,7 +980,7 @@ public class BitActionButtonTests : BunitTestContext
 
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.IconName, "Add");
             parameters.Add(p => p.LoadingTemplate, builder =>
             {
@@ -1231,11 +1404,11 @@ public class BitActionButtonTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitActionButtonIsLoadingShouldHideIconAndShowSpinner()
+    public void BitActionButtonLoadingShouldHideIconAndShowSpinner()
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.IconName, "Add");
             parameters.AddChildContent("Content");
         });
@@ -1248,13 +1421,13 @@ public class BitActionButtonTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitActionButtonIsLoadingWithLoadingTemplateShouldNotShowSpinner()
+    public void BitActionButtonLoadingWithLoadingTemplateShouldNotShowSpinner()
     {
         const string loadingText = "Loading...";
 
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.IconName, "Add");
             parameters.Add(p => p.LoadingTemplate, builder => builder.AddContent(0, loadingText));
             parameters.AddChildContent("Content");
@@ -1268,11 +1441,11 @@ public class BitActionButtonTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitActionButtonIsLoadingWithIconOnlyShouldShowSpinner()
+    public void BitActionButtonLoadingWithIconOnlyShouldShowSpinner()
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.IconOnly, true);
             parameters.Add(p => p.IconName, "Add");
         });
@@ -1285,11 +1458,11 @@ public class BitActionButtonTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitActionButtonIsLoadingStateShouldUpdateDynamically()
+    public void BitActionButtonLoadingStateShouldUpdateDynamically()
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, false);
+            parameters.Add(p => p.Loading, false);
             parameters.Add(p => p.IconName, "Add");
             parameters.AddChildContent("Content");
         });
@@ -1299,7 +1472,7 @@ public class BitActionButtonTests : BunitTestContext
         Assert.IsFalse(button.ClassList.Contains("bit-acb-lod"));
         Assert.IsEmpty(component.FindAll(".bit-acb-spn"));
 
-        component.Render(parameters => parameters.Add(p => p.IsLoading, true));
+        component.Render(parameters => parameters.Add(p => p.Loading, true));
 
         Assert.IsTrue(button.ClassList.Contains("bit-acb-lod"));
         Assert.HasCount(1, component.FindAll(".bit-acb-spn"));
@@ -1359,7 +1532,7 @@ public class BitActionButtonTests : BunitTestContext
 
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Classes, classes);
             parameters.Add(p => p.Styles, styles);
             parameters.AddChildContent("Content");
@@ -1411,7 +1584,7 @@ public class BitActionButtonTests : BunitTestContext
 
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.IconName, "Save");
             parameters.Add(p => p.LoadingTemplate, builder => builder.AddContent(0, loadingText));
             parameters.AddChildContent("Save changes");
@@ -1431,7 +1604,7 @@ public class BitActionButtonTests : BunitTestContext
 
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Disabled, true);
             parameters.Add(p => p.OnClick, () => clicked = true);
         });
@@ -1444,12 +1617,12 @@ public class BitActionButtonTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitActionButtonAnchorWithIsLoadingShouldRenderLoadingState()
+    public void BitActionButtonAnchorWithLoadingShouldRenderLoadingState()
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
             parameters.Add(p => p.Href, "https://bitplatform.dev");
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.AddChildContent("Content");
         });
 
@@ -1598,7 +1771,7 @@ public class BitActionButtonTests : BunitTestContext
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => button.ClickAsync(new MouseEventArgs()));
 
-        Assert.IsFalse(component.Instance.IsLoading);
+        Assert.IsFalse(component.Instance.Loading);
         Assert.IsEmpty(component.FindAll(".bit-acb-spn"));
     }
 
@@ -1614,7 +1787,7 @@ public class BitActionButtonTests : BunitTestContext
         {
             parameters.Add(p => p.AutoLoading, true);
             parameters.Add(p => p.Reclickable, true);
-            parameters.Add(p => p.IsLoadingChanged, (bool value) => loadingStates.Add(value));
+            parameters.Add(p => p.LoadingChanged, (bool value) => loadingStates.Add(value));
             parameters.Add(p => p.OnClick, (MouseEventArgs _) => ++clickCount == 1 ? firstTcs.Task : secondTcs.Task);
         });
 
@@ -1622,7 +1795,7 @@ public class BitActionButtonTests : BunitTestContext
 
         var firstClick = button.ClickAsync(new MouseEventArgs());
 
-        component.WaitForAssertion(() => Assert.IsTrue(component.Instance.IsLoading));
+        component.WaitForAssertion(() => Assert.IsTrue(component.Instance.Loading));
 
         var secondClick = button.ClickAsync(new MouseEventArgs());
 
@@ -1632,18 +1805,18 @@ public class BitActionButtonTests : BunitTestContext
         firstTcs.SetResult();
         await firstClick;
 
-        Assert.IsTrue(component.Instance.IsLoading);
+        Assert.IsTrue(component.Instance.Loading);
         CollectionAssert.AreEqual(new List<bool> { true }, loadingStates);
 
         secondTcs.SetResult();
         await secondClick;
 
-        Assert.IsFalse(component.Instance.IsLoading);
+        Assert.IsFalse(component.Instance.Loading);
         CollectionAssert.AreEqual(new List<bool> { true, false }, loadingStates);
     }
 
     [TestMethod]
-    public async Task BitActionButtonAutoLoadingShouldNotifyIsLoadingChanged()
+    public async Task BitActionButtonAutoLoadingShouldNotifyLoadingChanged()
     {
         var loadingStates = new List<bool>();
         var tcs = new TaskCompletionSource();
@@ -1651,7 +1824,7 @@ public class BitActionButtonTests : BunitTestContext
         var component = RenderComponent<BitActionButton>(parameters =>
         {
             parameters.Add(p => p.AutoLoading, true);
-            parameters.Add(p => p.IsLoadingChanged, (bool value) => loadingStates.Add(value));
+            parameters.Add(p => p.LoadingChanged, (bool value) => loadingStates.Add(value));
             parameters.Add(p => p.OnClick, (MouseEventArgs _) => tcs.Task);
         });
 
@@ -1670,7 +1843,7 @@ public class BitActionButtonTests : BunitTestContext
 
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.OnClick, () => clicked = true);
         });
 
@@ -1687,7 +1860,7 @@ public class BitActionButtonTests : BunitTestContext
 
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingLabel, loadingLabel);
             parameters.AddChildContent(content);
         });
@@ -1730,7 +1903,7 @@ public class BitActionButtonTests : BunitTestContext
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             // The delay runs on the wall clock from the render on, so it is long enough that a test thread held
             // up by a busy runner still reads the markup before the spinner arrives.
             parameters.Add(p => p.LoadingDelay, 500);
@@ -1820,7 +1993,7 @@ public class BitActionButtonTests : BunitTestContext
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.AddChildContent("Content");
         });
 
@@ -1864,7 +2037,7 @@ public class BitActionButtonTests : BunitTestContext
         var component = RenderComponent<BitActionButton>(parameters =>
         {
             parameters.Add(p => p.Href, "https://bitplatform.dev");
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.TabIndex, tabIndex);
         });
 
@@ -1920,7 +2093,7 @@ public class BitActionButtonTests : BunitTestContext
         // control the two would concatenate into its accessible name ("Saving... Saving..."), so it is a sibling.
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingLabel, "Saving...");
             parameters.AddChildContent("Save");
         });
@@ -2112,7 +2285,7 @@ public class BitActionButtonTests : BunitTestContext
         var component = RenderComponent<BitActionButton>(parameters =>
         {
             parameters.Add(p => p.Disabled, disabled);
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
             parameters.Add(p => p.Reclickable, reclickable);
         });
 
@@ -2195,7 +2368,7 @@ public class BitActionButtonTests : BunitTestContext
         var component = RenderComponent<BitActionButton>(parameters =>
         {
             parameters.Add(p => p.IconOnly, true);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.IconName, "Save");
             parameters.Add(p => p.LoadingLabel, "Saving...");
             parameters.AddChildContent("Save");
@@ -2213,7 +2386,7 @@ public class BitActionButtonTests : BunitTestContext
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingLabel, "Saving...");
             parameters.Add(p => p.Classes, new BitActionButtonClassStyles { LoadingLabel = "custom-label" });
             parameters.Add(p => p.Styles, new BitActionButtonClassStyles { LoadingLabel = "color: red;" });
@@ -2231,14 +2404,14 @@ public class BitActionButtonTests : BunitTestContext
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingDelay, 5000);
             parameters.AddChildContent("Save");
         });
 
         Assert.IsEmpty(component.FindAll(".bit-acb-spn"));
 
-        component.Render(parameters => parameters.Add(p => p.IsLoading, false));
+        component.Render(parameters => parameters.Add(p => p.Loading, false));
 
         Assert.IsEmpty(component.FindAll(".bit-acb-spn"));
         Assert.IsFalse(component.Find(".bit-acb").HasAttribute("aria-busy"));
@@ -2250,7 +2423,7 @@ public class BitActionButtonTests : BunitTestContext
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.LoadingDelay, 5000);
             parameters.AddChildContent("Save");
         });
@@ -2330,7 +2503,7 @@ public class BitActionButtonTests : BunitTestContext
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Reclickable, reclickable);
             parameters.AddChildContent("Content");
         });
@@ -2346,13 +2519,13 @@ public class BitActionButtonTests : BunitTestContext
     {
         var component = RenderComponent<BitActionButton>(parameters =>
         {
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.AddChildContent("Content");
         });
 
         Assert.IsTrue(component.Find(".bit-acb").ClassList.Contains("bit-acb-lnc"));
 
-        component.Render(parameters => parameters.Add(p => p.IsLoading, false));
+        component.Render(parameters => parameters.Add(p => p.Loading, false));
 
         Assert.IsFalse(component.Find(".bit-acb").ClassList.Contains("bit-acb-lnc"));
     }

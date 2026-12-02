@@ -64,6 +64,12 @@ public interface IBlowContext
     /// <summary>The canvas's live node list, for overlays that draw from it (minimap, devtools).</summary>
     IReadOnlyList<BlowNode> CurrentNodes { get; }
 
+    /// <summary>
+    /// Whether a node is drawn: neither it nor any node it is nested in is hidden. Overlays that draw or hit-test the
+    /// nodes (the minimap) skip the ones this says are not, as the canvas does.
+    /// </summary>
+    bool IsNodeShown(BlowNode node) => !node.Hidden;
+
     /// <summary>Current size of the pane (the flow's outer container) in screen pixels.</summary>
     BlowDimensions PaneSize { get; }
 
@@ -101,9 +107,14 @@ public interface IBlowContext
     /// Begins a node resize gesture with size bounds, capturing <paramref name="pointerId"/> on
     /// the pane so the gesture survives the pointer leaving the flow.
     /// </summary>
+    /// <remarks>
+    /// Replaces the overload that took the bounds one parameter each (minimum and maximum width and height, the
+    /// aspect-ratio flag and the pointer id - ten in all). An implementation of this interface implements this
+    /// overload instead; <c>BlowCanvas</c> keeps the old one as an obsolete method of its own. No member of this
+    /// interface takes more than eight parameters (see <see cref="BlowResizeOptions"/> for why).
+    /// </remarks>
     void StartResize(string nodeId, BlowResizeDirection direction,
-        double clientX, double clientY, double minWidth, double minHeight, bool keepAspectRatio,
-        double maxWidth, double maxHeight, long pointerId);
+        double clientX, double clientY, BlowResizeOptions options, long pointerId);
 
     /// <summary>Begins dragging a node from a custom <c>BlowDragHandle</c> element.</summary>
     void BeginNodeDrag(BlowNode node, Microsoft.AspNetCore.Components.Web.PointerEventArgs e);
@@ -157,43 +168,4 @@ public interface IBlowContext
     /// connection being made from the keyboard - which says so - and a node press whose click never came.
     /// </summary>
     void PointerPressed() { }
-}
-
-/// <summary>
-/// The per-handle hooks a <c>BlowHandle</c> hands to the canvas: an optional validation predicate
-/// consulted before the handle is offered as a drop target, and a callback raised once a
-/// connection touching the handle has been made.
-/// </summary>
-public sealed class BlowHandleRegistration
-{
-    /// <summary>Extra validation for connections landing on (or starting from) this handle.</summary>
-    public Func<BlowConnection, bool>? IsValidConnection { get; init; }
-
-    /// <summary>Raised when a connection involving this handle is completed.</summary>
-    public EventCallback<BlowConnection> OnConnect { get; init; }
-
-    /// <summary>The handle's data type, overriding its declared port's; see <see cref="BlowPort.DataType"/>.</summary>
-    public string? DataType { get; init; }
-
-    /// <summary>The handle's connection limit, overriding its declared port's; see <see cref="BlowPort.MaxConnections"/>.</summary>
-    public int? MaxConnections { get; init; }
-
-    /// <summary>Builds the registry key identifying one handle of one node.</summary>
-    public static string Key(string nodeId, BlowHandleType type, string? handleId) =>
-        $"{nodeId}\u001f{type}\u001f{handleId ?? string.Empty}";
-}
-
-/// <summary>
-/// Cascaded down to the content of a single node so nested handles know which
-/// node they belong to.
-/// </summary>
-public sealed class BlowNodeContext
-{
-    /// <summary>
-    /// The node this content belongs to. Settable because the context is cascaded as a fixed
-    /// value: when the node instance behind an id is replaced (a restore, an undo), the renderer
-    /// points the same context at the new instance rather than handing out a new context the
-    /// content would never be told about.
-    /// </summary>
-    public required BlowNode Node { get; set; }
 }

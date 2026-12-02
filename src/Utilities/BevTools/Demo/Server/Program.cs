@@ -3,6 +3,9 @@ using Bit.BevTools.Demo.Client.Extension;
 using Bit.BevTools.Demo.Client.Models;
 using Bit.BevTools.Demo.Client.Services;
 using Bit.BevTools.Demo.Server.Components;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 
 DemoCulture.Apply();
@@ -18,6 +21,10 @@ builder.Services.AddRazorComponents()
     .AddInteractiveWebAssemblyComponents();
 
 builder.Services.AddDemoServices();
+// The server calls its own API at an address it decides (DemoApiAddress), never at one a visitor names: not at
+// NavigationManager.BaseUri, which ProductApi falls back to in the browser and which in an interactive Server circuit is
+// whatever the browser sent when the circuit started, and not at the request's Host header either.
+builder.Services.AddHttpClient("api").ConfigureHttpClient((services, client) => client.BaseAddress = DemoApiAddress.Resolve(services));
 
 // One line. An application leaves Enabled alone and BevTools turns itself on in Development only; this demo exists to
 // show BevTools, wherever it is deployed (bevtools.bitplatform.dev included), so it is on in every environment.
@@ -26,15 +33,17 @@ builder.Services.AddDemoServices();
 builder.Services.AddBitBevToolsServerServices(o =>
 {
     o.Enabled = true;
-    o.ValueAccess = BevValueAccess.Full;
+    o.ValueAccess = BevToolsValueAccess.Full;
+    // Request and response bodies, redacted: the demo's data is made up. Outside Development a process that serves many
+    // users does not read them whatever this says; an application would leave it off unless it needs it.
+    o.CaptureHttpBodies = true;
     // The same extension the client registers, so its panel, rule and commands are there on either runtime.
     o.Extensions.Add(new DemoBevToolsExtension());
 });
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.All;
-    options.ForwardedHostHeaderName = "X-Host";
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
     options.ForwardLimit = 1;
@@ -42,11 +51,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseWebAssemblyDebugging();
-}
-else
+if (app.Environment.IsDevelopment() is false)
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
@@ -89,7 +94,8 @@ api.MapGet("/orders/{id:int}", async (int id) =>
         : Results.NotFound();
 });
 api.MapGet("/flaky", () => Random.Shared.Next(3) == 0 ? Results.Ok("ok") : Results.Problem("The flaky endpoint failed (simulated).", statusCode: 500));
-api.MapGet("/profile", () => new Profile("ada.lovelace", "ada@example.com", "secret-access-token-from-api", "Pro"));
+// Sent with its length (a chunked body is not read): the Network panel shows its body, the access token redacted.
+api.MapGet("/profile", () => Results.Bytes(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new Profile("ada.lovelace", "ada@example.com", "secret-access-token-from-api", "Pro"), System.Text.Json.JsonSerializerOptions.Web), "application/json"));
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null)
@@ -97,6 +103,38 @@ app.MapRazorComponents<App>()
     .AddAdditionalAssemblies(typeof(Bit.BevTools.Demo.Client._Imports).Assembly);
 
 app.Run();
+
+/// <summary>
+/// Where the server reaches its own API. Configuration names it (<c>DemoApiBaseAddress</c>) where the server cannot reach
+/// an address it listens on: behind IIS out of process, Kestrel takes only the requests IIS forwards with its pairing
+/// token, so the deployment's web.config names the public address. Otherwise it is an address the server listens on,
+/// at <c>localhost</c> when that is every interface, HTTPS first: plain HTTP is redirected there anyway when both are.
+/// </summary>
+internal static class DemoApiAddress
+{
+    public static Uri Resolve(IServiceProvider services)
+    {
+        if (services.GetRequiredService<IConfiguration>()["DemoApiBaseAddress"] is { Length: > 0 } configured)
+        {
+            return new Uri(configured);
+        }
+
+        var address = services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses
+            .OrderBy(address => address.StartsWith("https:", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .FirstOrDefault() ?? throw new InvalidOperationException("The server is not listening on any address yet.");
+
+        // A wildcard binding (http://+:80, http://*:80, http://[::]:80, http://0.0.0.0:80) names every interface, not one
+        // to connect to.
+        var uri = new UriBuilder(address.Replace("://+:", "://localhost:").Replace("://*:", "://localhost:"));
+        if (System.Net.IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip) && (ip.Equals(System.Net.IPAddress.Any) || ip.Equals(System.Net.IPAddress.IPv6Any)))
+        {
+            uri.Host = "localhost";
+        }
+
+        uri.Path = "/";
+        return uri.Uri;
+    }
+}
 
 internal static class DemoCatalog
 {

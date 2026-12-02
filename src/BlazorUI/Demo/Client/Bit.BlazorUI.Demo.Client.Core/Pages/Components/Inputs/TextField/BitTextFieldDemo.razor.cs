@@ -5,6 +5,9 @@ namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Inputs.TextField;
 
 public partial class BitTextFieldDemo : IDisposable
 {
+    /// <summary>The topic the address names (/components/textfield/{Topic}); null for the overview.</summary>
+    [Parameter] public string? Topic { get; set; }
+
     private readonly List<ComponentParameter> componentParameters =
     [
         new()
@@ -166,10 +169,17 @@ public partial class BitTextFieldDemo : IDisposable
         },
         new()
         {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection that has no text of its own: an ErrorMessageTemplate, which is free to render anything at all, or the forced Invalid state. It is announced through the live region the moment the rejection shows up - in place of the default \"Invalid input\" for a template, and only when it is set for the forced state - and the input references it through aria-describedby, so the same reason is read out on every later focus too. A plain ErrorMessage is its own text and never uses it. Give it the reason the template shows, in the language of the page: a template switching to another reason is only announced again when this text switches along with it. Cascaded through BitParams it reaches every text field under it, so set it there only as a generic replacement for \"Invalid input\".",
+        },
+        new()
+        {
             Name = "ErrorMessageTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "The custom content of the error message, which replaces the plain ErrorMessage text and marks the field invalid in the same way. Only the plain text is announced by the live region, since a template is free to render anything at all.",
+            Description = "The custom content of the error message, which replaces the plain ErrorMessage text and marks the field invalid in the same way. It replaces the message for a screen reader as well: a template is free to render anything at all, so the live region announces ErrorMessageAriaLabel for it, or a bare \"Invalid input\" when that is not set.",
         },
         new()
         {
@@ -254,7 +264,7 @@ public partial class BitTextFieldDemo : IDisposable
             Name = "Invalid",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Marks the value of the field as invalid, which gives a value rejected by something other than the cascading EditContext - a server, a rule of the app, a validator of its own - the same look and the same aria-invalid attribute that a failing data annotation gives it. A field failing its own validation stays invalid regardless of this parameter.",
+            Description = "Marks the value of the field as invalid, which gives a value rejected by something other than the cascading EditContext - a server, a rule of the app, a validator of its own - the same look and the same aria-invalid attribute that a failing data annotation gives it. A field failing its own validation stays invalid regardless of this parameter. It says nothing more to a screen reader unless ErrorMessageAriaLabel gives it a reason to announce.",
         },
         new()
         {
@@ -299,6 +309,20 @@ public partial class BitTextFieldDemo : IDisposable
             Type = "RenderFragment?",
             DefaultValue = "null",
             Description = "The custom content of the busy indicator, which replaces the default spinner.",
+        },
+        new()
+        {
+            Name = "Mask",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The pattern the text is laid out over as the user types: '#' takes a digit, 'A' a letter and '*' a letter or a digit, every other character is a literal inserted for the user, and a backslash makes the next character a literal. What a slot does not take, and what is typed beyond the last slot, is dropped; the caret stays where it was. Ignored in the Multiline mode.",
+        },
+        new()
+        {
+            Name = "MaskRawValue",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Makes the value of a masked field hold only the characters that went into the slots of the Mask rather than the formatted text it shows.",
         },
         new()
         {
@@ -519,6 +543,13 @@ public partial class BitTextFieldDemo : IDisposable
             Type = "bool",
             DefaultValue = "false",
             Description = "Shows the number of characters that were typed under the text field, followed by the MaxLength when one is set. A count above the limit - only reachable from the code, since the maxlength attribute holds the keyboard back - is colored like a rejected value.",
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the text field, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside it. The input references them through aria-describedby, so they are read out when it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
         },
         new()
         {
@@ -945,7 +976,7 @@ public partial class BitTextFieldDemo : IDisposable
         {
             Name = "--bit-TextField-radius",
             DefaultValue = "--bit-shp-radius-control",
-            Description = "Corner radius of the frame, which its focus ring and the clear button follow.",
+            Description = "Corner radius of the frame, which its focus ring follows. The parts at the ends of the frame - the prefix, the suffix, the input (and the cover over an autofilled value) and the clear, reveal and icon buttons - take their corners from the frame itself, so a radius given to it through Styles.FieldGroup or Classes.FieldGroup reshapes them too. A part shaped through its own Classes keeps the shape it was given; an end a PrefixTemplate or SuffixTemplate holds is left to the template.",
         },
         new()
         {
@@ -1198,6 +1229,8 @@ public partial class BitTextFieldDemo : IDisposable
 
 
 
+    private string? maskedDate;
+    private string? maskedPhone;
     private string? oneWayValue;
     private string? twoWayValue;
     private string? onChangeValue;
@@ -1683,6 +1716,20 @@ private string? countValue;
 private static int CountTextElements(string? value) => new StringInfo(value ?? string.Empty).LengthInTextElements;";
 
     private readonly string example10RazorCode = @"
+<BitTextField Label=""Date"" Mask=""##/##/####"" Placeholder=""MM/DD/YYYY"" Immediate @bind-Value=""maskedDate"" />
+<BitText>Value: @maskedDate</BitText>
+
+<BitTextField Label=""Phone (raw value)"" Mask=""(###) ###-####"" MaskRawValue Immediate @bind-Value=""maskedPhone"" />
+<BitText>Value: @maskedPhone</BitText>
+
+<BitTextField Label=""License plate"" Mask=""AA-####"" Immediate />
+
+<BitTextField Label=""Part number (the A is escaped)"" Mask=""@(@""\AX-####"")"" Immediate />";
+
+    private readonly string example10CsharpCode = @"
+private string? maskedDate;
+private string? maskedPhone;";
+    private readonly string example11RazorCode = @"
 <BitTextField>
     <LabelTemplate>
         <BitLabel Style=""color:coral"">Custom Label</BitLabel>
@@ -1733,11 +1780,11 @@ private static int CountTextElements(string? value) => new StringInfo(value ?? s
 
 <BitTextField Label=""Custom error message"" DefaultValue=""admin"">
     <ErrorMessageTemplate>
-        <span>✖ This name is reserved. <a href=""#example17"">See the Validation section</a>.</span>
+        <span>✖ This name is reserved. <a href=""/components/textfield/validation#example18"">See the Validation section</a>.</span>
     </ErrorMessageTemplate>
 </BitTextField>";
 
-    private readonly string example11RazorCode = @"
+    private readonly string example12RazorCode = @"
 <BitTextField @bind-Value=""ghostBasicTextValue""
               Immediate
               Label=""Basic Single-line""
@@ -1786,7 +1833,7 @@ private static int CountTextElements(string? value) => new StringInfo(value ?? s
               OnGhostTextAccepted=""(_ => ClearGhostSuggestion(isMultiline: true))""
               OnChange=""(v => SetGhostSuggestionAsync(v, isMultiline: true))"" />
 <div>Value: [@ghostMultilineValue]</div>";
-    private readonly string example11CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private string? ghostBasicTextValue;
 private string? ghostBasicSuggestion;
 
@@ -1889,7 +1936,7 @@ private static async Task<string?> GetGhostSuggestionAsync(string? value, Cancel
     return GetGhostSuggestion(value);
 }";
 
-    private readonly string example12RazorCode = @"
+    private readonly string example13RazorCode = @"
 <BitTextField Label=""Type here and press Enter or Escape""
               OnEnter=""HandleOnEnter""
               OnEscape=""HandleOnEscape""
@@ -1914,7 +1961,7 @@ private static async Task<string?> GetGhostSuggestionAsync(string? value, Cancel
 
 <BitTextField Label=""Clearable"" ShowClearButton DefaultValue=""Clear me"" OnClear=""HandleOnClear"" />
 <div>OnClear: [@clearLog]</div>";
-    private readonly string example12CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private int eventCount;
 private int clearCount;
 private string? eventLog;
@@ -1948,7 +1995,7 @@ private string? onInputCommittedValue;
 
 private void HandleOnInput(ChangeEventArgs e) => onInputText = e.Value?.ToString();";
 
-    private readonly string example13RazorCode = @"
+    private readonly string example14RazorCode = @"
 <BitTextField Label=""SelectOnFocus"" SelectOnFocus DefaultValue=""Focus me and start typing"" />
 
 <BitTextField Label=""ReadOnly + SelectOnFocus"" SelectOnFocus ReadOnly DefaultValue=""AB12-CD34-EF56"" />
@@ -1960,10 +2007,10 @@ private void HandleOnInput(ChangeEventArgs e) => onInputText = e.Value?.ToString
     <BitButton OnClick=""async () => { if (selectionRef is not null) await selectionRef.SelectRangeAsync(4, 12); }"">SelectRangeAsync(4, 12)</BitButton>
     <BitButton OnClick=""async () => { if (selectionRef is not null) await selectionRef.SelectRangeAsync(0, 0); }"">Caret to the start</BitButton>
 </BitStack>";
-    private readonly string example13CsharpCode = @"
-private BitTextField? selectionRef;";
 
-    private readonly string example14RazorCode = @"
+    private readonly string example14CsharpCode = @"
+private BitTextField? selectionRef;";
+    private readonly string example15RazorCode = @"
 <BitTextField Label=""Top"" LabelPlacement=""BitPlacement.Top"" Placeholder=""Enter a text..."" />
 <BitTextField Label=""Bottom"" LabelPlacement=""BitPlacement.Bottom"" Placeholder=""Enter a text..."" />
 <BitTextField Label=""Start"" LabelPlacement=""BitPlacement.Start"" Placeholder=""Enter a text..."" />
@@ -1982,7 +2029,7 @@ private BitTextField? selectionRef;";
               Placeholder=""Enter a text...""
               Description=""The underlined variant lays its label out in a row of its own, and an explicit position takes that row apart."" />";
 
-    private readonly string example15RazorCode = @"
+    private readonly string example16RazorCode = @"
 <BitTextField Label=""Loading"" Loading DefaultValue=""Checking..."" />
 
 <BitTextField Label=""Loading with a clear button and an icon""
@@ -2005,7 +2052,8 @@ private BitTextField? selectionRef;";
               Description=""@userNameStatus""
               @bind-Value=""userName""
               OnChange=""CheckUserNameAsync"" />";
-    private readonly string example15CsharpCode = @"
+
+    private readonly string example16CsharpCode = @"
 private string? userName;
 private bool userNameLoading;
 private string? userNameStatus;
@@ -2055,8 +2103,7 @@ private static void CancelAndDispose(ref CancellationTokenSource? cts)
     cts?.Dispose();
     cts = null;
 }";
-
-    private readonly string example16RazorCode = @"
+    private readonly string example17RazorCode = @"
 <BitTextField Label=""With a hidden description""
               AriaDescription=""Use the number printed on the back of your card, without the spaces between the groups.""
               Description=""Card number""
@@ -2088,14 +2135,7 @@ private static void CancelAndDispose(ref CancellationTokenSource? cts)
               InputHtmlAttributes=""@(new() { { ""aria-labelledby"", ""shipping-heading"" } })""
               Description=""Named by the heading above it rather than by a label of its own."" />";
 
-    private readonly string example17RazorCode = @"
-<style>
-    .validation-message {
-        color: red;
-    }
-</style>
-
-
+    private readonly string example18RazorCode = @"
 <BitTextField Label=""Invalid"" Invalid DefaultValue=""Not accepted by the server"" />
 
 <BitTextField Label=""Invalid with a description""
@@ -2127,24 +2167,19 @@ private static void CancelAndDispose(ref CancellationTokenSource? cts)
 <EditForm Model=""validationTextFieldModel"" OnValidSubmit=""HandleValidSubmit"" OnInvalidSubmit=""HandleInvalidSubmit"" novalidate>
     <DataAnnotationsValidator />
 
-    <BitTextField Label=""Required"" Required @bind-Value=""validationTextFieldModel.Text"" />
-    <ValidationMessage For=""() => validationTextFieldModel.Text"" />
+    <BitTextField Label=""Required"" Required ShowValidationMessage @bind-Value=""validationTextFieldModel.Text"" />
 
-    <BitTextField Label=""Numeric"" @bind-Value=""validationTextFieldModel.NumericText"" />
-    <ValidationMessage For=""() => validationTextFieldModel.NumericText"" />
+    <BitTextField Label=""Numeric"" ShowValidationMessage @bind-Value=""validationTextFieldModel.NumericText"" />
 
-    <BitTextField Label=""Only chars"" @bind-Value=""validationTextFieldModel.CharacterText"" />
-    <ValidationMessage For=""() => validationTextFieldModel.CharacterText"" />
+    <BitTextField Label=""Only chars"" ShowValidationMessage @bind-Value=""validationTextFieldModel.CharacterText"" />
 
-    <BitTextField Label=""Email"" @bind-Value=""validationTextFieldModel.EmailText"" />
-    <ValidationMessage For=""() => validationTextFieldModel.EmailText"" />
+    <BitTextField Label=""Email"" ShowValidationMessage @bind-Value=""validationTextFieldModel.EmailText"" />
 
-    <BitTextField Label=""3 < Length < 5"" @bind-Value=""validationTextFieldModel.RangeText"" />
-    <ValidationMessage For=""() => validationTextFieldModel.RangeText"" />
+    <BitTextField Label=""3 < Length < 5"" ShowValidationMessage @bind-Value=""validationTextFieldModel.RangeText"" />
 
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
 </EditForm>";
-    private readonly string example17CsharpCode = @"
+    private readonly string example18CsharpCode = @"
 public class ValidationTextFieldModel
 {
     [Required(ErrorMessage = ""This field is required."")]
@@ -2176,7 +2211,7 @@ private ValidationTextFieldModel validationTextFieldModel = new();
 private void HandleValidSubmit() { }
 private void HandleInvalidSubmit() { }";
 
-    private readonly string example18RazorCode = @"
+    private readonly string example19RazorCode = @"
 <BitParams Parameters=""@textFieldParams"">
     <BitTextField Label=""Takes the underline, the clear button and the trimming from the cascade""
                   DefaultValue=""bit BlazorUI"" />
@@ -2188,7 +2223,7 @@ private void HandleInvalidSubmit() { }";
 
 
 <BitTextField Label=""Outside the cascade, and back to the defaults"" DefaultValue=""bit BlazorUI"" />";
-    private readonly string example18CsharpCode = @"
+    private readonly string example19CsharpCode = @"
 private readonly BitTextFieldParams[] textFieldParams =
 [
     new()
@@ -2200,19 +2235,19 @@ private readonly BitTextFieldParams[] textFieldParams =
     }
 ];";
 
-    private readonly string example19RazorCode = @"
+    private readonly string example20RazorCode = @"
 <BitTextField Label=""Primary"" Background=""BitColorKind.Primary"" IconName=""@BitIconName.Calendar"" />
 <BitTextField Label=""Secondary"" Background=""BitColorKind.Secondary"" IconName=""@BitIconName.Calendar"" />
 <BitTextField Label=""Tertiary"" Background=""BitColorKind.Tertiary"" IconName=""@BitIconName.Calendar"" />
 <BitTextField Label=""Transparent"" Background=""BitColorKind.Transparent"" IconName=""@BitIconName.Calendar"" />";
 
-    private readonly string example20RazorCode = @"
+    private readonly string example21RazorCode = @"
 <BitTextField Label=""Primary"" Border=""BitColorKind.Primary"" />
 <BitTextField Label=""Secondary"" Border=""BitColorKind.Secondary"" />
 <BitTextField Label=""Tertiary"" Border=""BitColorKind.Tertiary"" />
 <BitTextField Label=""Transparent"" Border=""BitColorKind.Transparent"" />";
 
-    private readonly string example21RazorCode = @"
+    private readonly string example22RazorCode = @"
 <BitTextField Label=""Primary"" Accent=""BitColor.Primary"" IconName=""@BitIconName.Calendar"" />
 <BitTextField Label=""Secondary"" Accent=""BitColor.Secondary"" IconName=""@BitIconName.Calendar"" />
 <BitTextField Label=""Tertiary"" Accent=""BitColor.Tertiary"" IconName=""@BitIconName.Calendar"" />
@@ -2235,7 +2270,7 @@ private readonly BitTextFieldParams[] textFieldParams =
 <BitTextField Label=""SecondaryBorder"" Accent=""BitColor.SecondaryBorder"" IconName=""@BitIconName.Calendar"" />
 <BitTextField Label=""TertiaryBorder"" Accent=""BitColor.TertiaryBorder"" IconName=""@BitIconName.Calendar"" />";
 
-    private readonly string example22RazorCode = @"
+    private readonly string example23RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
 <BitTextField Label=""House"" Icon=""@(""fa-solid fa-house"")"" />
@@ -2257,7 +2292,7 @@ private readonly BitTextFieldParams[] textFieldParams =
 
 <BitTextField Label=""Gear"" Icon=""@BitIconInfo.Bi(""gear-fill"")"" />";
 
-    private readonly string example23RazorCode = @"
+    private readonly string example24RazorCode = @"
 <BitTextField Label=""Small"" Size=""BitSize.Small"" Placeholder=""Enter a text..."" IconName=""@BitIconName.Calendar"" />
 <BitTextField Label=""Medium"" Size=""BitSize.Medium"" Placeholder=""Enter a text..."" IconName=""@BitIconName.Calendar"" />
 <BitTextField Label=""Large"" Size=""BitSize.Large"" Placeholder=""Enter a text..."" IconName=""@BitIconName.Calendar"" />
@@ -2268,7 +2303,7 @@ private readonly BitTextFieldParams[] textFieldParams =
 <BitTextField Label=""Large with a clear button"" Size=""BitSize.Large"" ShowClearButton
               DefaultValue=""A large field."" />";
 
-    private readonly string example24RazorCode = @"
+    private readonly string example25RazorCode = @"
 <style>
     .tfl-brand-scope {
         --bit-TextField-radius: 0.75rem;
@@ -2401,10 +2436,10 @@ private readonly BitTextFieldParams[] textFieldParams =
                                  Focused = ""custom-focus"",
                                  Input = ""custom-input"",
                                  Label = $""custom-label{(string.IsNullOrEmpty(classesValue) ? string.Empty : "" custom-label-top"")}"" })"" />";
-    private readonly string example24CsharpCode = @"
+    private readonly string example25CsharpCode = @"
 private string? classesValue;";
 
-    private readonly string example25RazorCode = @"
+    private readonly string example26RazorCode = @"
 <BitTextField Dir=""BitDir.Rtl""
               Placeholder=""پست الکترونیکی""
               IconName=""@BitIconName.EditMail"" />

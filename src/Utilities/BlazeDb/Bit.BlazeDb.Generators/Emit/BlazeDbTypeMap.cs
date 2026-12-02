@@ -1,6 +1,6 @@
 ﻿using Microsoft.CodeAnalysis;
 
-namespace Bit.BlazeDb.Generators;
+namespace Bit.BlazeDb;
 
 /// <summary>Maps C# types to scalar kinds and their wire encodings.</summary>
 internal static class BlazeDbTypeMap
@@ -63,11 +63,11 @@ internal static class BlazeDbTypeMap
         switch (kind)
         {
             case BlazeDbScalarKind.Single:
-                return "global::Bit.BlazeDb.Serialization.BlazeDbWireType.Fixed32";
+                return "global::Bit.BlazeDb.BlazeDbWireType.Fixed32";
             case BlazeDbScalarKind.Double:
             case BlazeDbScalarKind.DateTime:
             case BlazeDbScalarKind.TimeSpan:
-                return "global::Bit.BlazeDb.Serialization.BlazeDbWireType.Fixed64";
+                return "global::Bit.BlazeDb.BlazeDbWireType.Fixed64";
             case BlazeDbScalarKind.Decimal:
             case BlazeDbScalarKind.String:
             case BlazeDbScalarKind.ByteArray:
@@ -75,15 +75,23 @@ internal static class BlazeDbTypeMap
             case BlazeDbScalarKind.DateTimeOffset:
             case BlazeDbScalarKind.Int128:
             case BlazeDbScalarKind.UInt128:
-                return "global::Bit.BlazeDb.Serialization.BlazeDbWireType.LengthDelimited";
+                return "global::Bit.BlazeDb.BlazeDbWireType.LengthDelimited";
             default:
-                return "global::Bit.BlazeDb.Serialization.BlazeDbWireType.VarInt";
+                return "global::Bit.BlazeDb.BlazeDbWireType.VarInt";
         }
     }
 
-    /// <summary>Expression writing a non-null scalar value.</summary>
-    public static string WriteExpr(BlazeDbScalarKind kind, string writer, string value)
+    /// <summary>
+    /// Expression writing a non-null scalar value. <paramref name="column"/>, when given, is the
+    /// <c>"table", "property"</c> literal pair a refused string is reported with (ADR-018).
+    /// </summary>
+    public static string WriteExpr(BlazeDbScalarKind kind, string writer, string value, string? column = null)
     {
+        if (kind == BlazeDbScalarKind.String && column is not null)
+        {
+            return $"{writer}.WriteString({value}, {column})";
+        }
+
         switch (kind)
         {
             case BlazeDbScalarKind.Bool: return $"{writer}.WriteBool({value})";

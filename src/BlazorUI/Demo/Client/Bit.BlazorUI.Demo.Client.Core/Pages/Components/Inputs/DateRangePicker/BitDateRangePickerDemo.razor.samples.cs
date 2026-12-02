@@ -17,7 +17,7 @@ public partial class BitDateRangePickerDemo
 <BitDateRangePicker Label=""DropDirection: All"" DropDirection=""BitDropDirection.All"" />
 <BitDateRangePicker Label=""Disabled AutoClose"" AutoClose=""false"" />
 <BitDateRangePicker Label=""Show clear button when has a value"" ShowClearButton ClearButtonTitle=""Clear the dates"" />
-<BitDateRangePicker Label=""Hidden month picker"" IsMonthPickerVisible=""false"" />
+<BitDateRangePicker Label=""Hidden month picker"" ShowMonthPicker=""false"" />
 <BitDateRangePicker Label=""StartingValue: December 2020, Start Time: 10:12, End Time: 16:59"" ShowTimePicker StartingValue=""startingValue"" />";
     private readonly string example1CsharpCode = @"
 private BitDateRangePickerValue? startingValue = new()
@@ -225,7 +225,7 @@ private BitDateRangePickerValue? selectedDateRange = new()
                     OnApply=""@(v => applyOutcome = $""Applied {Fmt(v)}"")""
                     OnCancel=""@(() => applyOutcome = ""Cancelled"")"" />
 
-<div>Committed value: <b>@Fmt(applyValue)</b></div>
+<div>Current value: <b>@Fmt(applyValue)</b></div>
 <div>Last outcome: <b>@(applyOutcome ?? ""-"")</b></div>";
     private readonly string example12CsharpCode = @"
 private string? applyOutcome;
@@ -388,9 +388,7 @@ private CultureInfo culture = CultureInfo.CurrentUICulture;";
 <EditForm Model=""validationModel"" OnValidSubmit=""HandleValidSubmit"" OnInvalidSubmit=""HandleInvalidSubmit"">
     <DataAnnotationsValidator />
 
-    <BitDateRangePicker @bind-Value=""validationModel.DateRange"" />
-
-    <ValidationMessage For=""@(() => validationModel.DateRange)"" />
+    <BitDateRangePicker @bind-Value=""validationModel.DateRange"" ShowValidationMessage />
 
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
     <BitButton ButtonType=""BitButtonType.Reset"" Variant=""BitVariant.Outline""
@@ -404,16 +402,35 @@ private CultureInfo culture = CultureInfo.CurrentUICulture;";
     <BitMessage Color=""BitColor.Success"">@successMessage</BitMessage>
 }
 
-<BitDateRangePicker Label=""Custom messages""
-                    AllowTextInput
-                    DateFormat=""dd/MM/yyyy""
-                    ValueFormat=""{0} - {1}""
-                    MaxRange=""TimeSpan.FromDays(7)""
-                    DisabledDaysOfWeek=""@([DayOfWeek.Saturday, DayOfWeek.Sunday])""
-                    InvalidErrorMessage=""Write the range as dd/MM/yyyy - dd/MM/yyyy.""
-                    DisabledDateErrorMessage=""Weekends are not bookable.""
-                    OutOfRangeErrorMessage=""A booking cannot be longer than a week.""
-                    Placeholder=""dd/MM/yyyy - dd/MM/yyyy"" />";
+<EditForm Model=""customMessagesModel"">
+    <BitDateRangePicker Label=""Custom messages""
+                        @bind-Value=""customMessagesModel.DateRange""
+                        ShowValidationMessage
+                        AllowTextInput
+                        DateFormat=""dd/MM/yyyy""
+                        ValueFormat=""{0} - {1}""
+                        MaxRange=""TimeSpan.FromDays(7)""
+                        DisabledDaysOfWeek=""@([DayOfWeek.Saturday, DayOfWeek.Sunday])""
+                        InvalidErrorMessage=""Write the range as dd/MM/yyyy - dd/MM/yyyy.""
+                        DisabledDateErrorMessage=""Weekends are not bookable.""
+                        OutOfRangeErrorMessage=""A booking cannot be longer than a week.""
+                        Placeholder=""dd/MM/yyyy - dd/MM/yyyy"" />
+</EditForm>
+
+
+<BitDateRangePicker Label=""Stay""
+                    @bind-Value=""stayRange""
+                    ErrorMessage=""@GetStayError()"" />
+
+<BitDateRangePicker Label=""Marked invalid, explained elsewhere"" Invalid />
+
+<BitDateRangePicker Label=""Conference days""
+                    ErrorMessageAriaLabel=""Those days are fully booked."">
+    <ErrorMessageTemplate>
+        Those days are fully booked.
+        <BitLink Href=""https://bitplatform.dev"" Target=""_blank"">Join the waiting list</BitLink>
+    </ErrorMessageTemplate>
+</BitDateRangePicker>";
     private readonly string example20CsharpCode = @"
 public class FormValidationDateRangePickerModel
 {
@@ -435,6 +452,7 @@ public class CompleteDateRangeAttribute : ValidationAttribute
 
 private string successMessage = string.Empty;
 private FormValidationDateRangePickerModel validationModel = new();
+private FormValidationDateRangePickerModel customMessagesModel = new();
 
 private void HandleValidSubmit()
 {
@@ -444,6 +462,19 @@ private void HandleValidSubmit()
 private void HandleInvalidSubmit()
 {
     successMessage = string.Empty;
+}
+
+private BitDateRangePickerValue? stayRange = new()
+{
+    StartDate = new DateTimeOffset(DateTime.Today.AddDays(7)),
+    EndDate = new DateTimeOffset(DateTime.Today.AddDays(8)),
+};
+
+private string? GetStayError()
+{
+    if (stayRange?.StartDate is not { } start || stayRange.EndDate is not { } end) return null;
+
+    return (end - start).TotalDays < 2 ? ""A stay must be at least two nights."" : null;
 }";
 
     private readonly string example21RazorCode = @"

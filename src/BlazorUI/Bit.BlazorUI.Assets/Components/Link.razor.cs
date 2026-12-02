@@ -5,8 +5,6 @@ public partial class Link
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object> AdditionalAttributes { get; set; } = default!;
 
-    [Parameter] public string? Href { get; set; }
-
     /// <summary>
     /// Appends the content hash of the file to the Href, so that a changed file is never served from the browser cache.
     /// The hash is read from the web root of the ASP.NET Core host, so it is only computed where that host is part of the
@@ -15,6 +13,8 @@ public partial class Link
     /// and a render with nothing to reuse and no web root renders the Href unchanged.
     /// </summary>
     [Parameter] public bool AppendVersion { get; set; } = true;
+
+    [Parameter] public string? Href { get; set; }
 
 
 
@@ -27,14 +27,9 @@ public partial class Link
 
 
     // Whether this component renders again after prerendering, which is when what this render computed is
-    // carried over. Where the framework does not say (net8.0), every component carries its value over: one
-    // entry per page, read by a circuit or a WebAssembly client and otherwise left where the page's state goes.
+    // carried over.
     private bool Interactive =>
-#if NET9_0_OR_GREATER
         AssignedRenderMode is not null;
-#else
-        true;
-#endif
 
 
     protected override void OnInitialized()

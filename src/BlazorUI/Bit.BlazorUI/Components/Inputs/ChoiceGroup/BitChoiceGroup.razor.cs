@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace Bit.BlazorUI;
 
@@ -7,10 +8,30 @@ namespace Bit.BlazorUI;
 /// </summary>
 public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem, TValue> : BitInputBase<TValue> where TItem : class, new()
 {
+    // Why the options of this TItem never reach the ChoiceGroup (see BitItemValueType), worked out once per closed type.
+    private static readonly string? _optionValueTypeMismatch = BitItemValueType.GetOptionMismatch(nameof(BitChoiceGroup<TItem, TValue>), typeof(TItem), typeof(TValue), typeof(BitChoiceGroupOption<>));
+
+    // The units of a CSS length, which is all a MinItemWidth written as a number and a unit is checked against: a value
+    // the browser cannot read would throw the whole track list of the grid away, Columns' tracks included.
+    private static readonly HashSet<string> _cssLengthUnits = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "px", "cm", "mm", "q", "in", "pc", "pt",
+        "em", "rem", "ex", "rex", "ch", "rch", "cap", "rcap", "ic", "ric", "lh", "rlh",
+        "vw", "vh", "vi", "vb", "vmin", "vmax",
+        "svw", "svh", "svi", "svb", "svmin", "svmax",
+        "lvw", "lvh", "lvi", "lvb", "lvmin", "lvmax",
+        "dvw", "dvh", "dvi", "dvb", "dvmin", "dvmax",
+        "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax",
+        "%"
+    };
+
     private List<TItem> _items = [];
     private string _name = default!;
     private bool _autoFocusDone;
+    private bool _hasLiveRegion;
     private string _labelId = default!;
+    private string _errorId = default!;
+    private string _errorLabelId = default!;
     private bool _optionsOrderDirty;
     private bool _defaultValueApplied;
     private TItem? _inputTargetItem;
@@ -82,6 +103,26 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     public BitColor? Color { get; set; }
 
     /// <summary>
+    /// Lays the items of the ChoiceGroup out in a grid of this many equal columns, filled row by row in the order of
+    /// the items, instead of the single column (or the wrapping row of <see cref="Horizontal"/>) they flow in otherwise.
+    /// </summary>
+    /// <remarks>
+    /// Values below 1 are treated as 1. The columns share the width of the group equally: a group that hugs its
+    /// content is as wide as that many of its widest item, and with <see cref="FullWidth"/> the columns share the
+    /// width of its container.
+    /// <br />
+    /// <see cref="MinItemWidth"/> wins over this parameter when both are set, as it does on <see cref="BitGrid"/>.
+    /// <br />
+    /// The grid replaces the column or the row <see cref="Horizontal"/> lays the items out in; Horizontal still decides
+    /// the default gap, and <see cref="Gap"/> spaces the rows and the columns alike. The items keep the order they are
+    /// given in, and so does the arrow key navigation between them: every arrow key moves to the next or the previous
+    /// item in that order, not along the rows and columns. A grid is neither a row nor a column, so the group renders
+    /// no <c>aria-orientation</c> while it lays its items out in one.
+    /// </remarks>
+    [Parameter, ResetClassBuilder, ResetStyleBuilder]
+    public int? Columns { get; set; }
+
+    /// <summary>
     /// The comparer that decides which item carries the current value, and which item the DefaultValue
     /// seeds the selection with. It defaults to <see cref="EqualityComparer{TValue}.Default"/>, which is
     /// all a value type, a string or an enum needs; supply one when TValue is a class whose instances are
@@ -101,6 +142,47 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     /// Takes precedence over <see cref="Description"/> when both are set.
     /// </summary>
     [Parameter] public RenderFragment? DescriptionTemplate { get; set; }
+
+    /// <summary>
+    /// A line under the items of the ChoiceGroup saying why its choice was rejected, which marks the group invalid
+    /// in the same way <see cref="Invalid"/> does and is announced the moment it shows up rather than only on the
+    /// next focus.
+    /// </summary>
+    /// <remarks>
+    /// It is meant for a rejection the app itself knows about - a server that refused the choice, a rule spanning
+    /// two fields. A ChoiceGroup inside an <c>EditForm</c> already gets its messages from the cascading EditContext,
+    /// which <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is
+    /// set - or the <c>ValidationMessage</c> component shows wherever the page puts it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the ChoiceGroup the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for
+    /// the forced state, whose reason is usually explained (and announced) elsewhere - and the group references
+    /// it through its aria-describedby attribute, so the same reason is read out whenever the group is entered.
+    /// A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a template
+    /// switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// Custom content of the error message, replacing the plain <see cref="ErrorMessage"/> text and marking the
+    /// group invalid in the same way.
+    /// </summary>
+    /// <remarks>
+    /// It replaces the message for a screen reader as well: a template is free to render anything at all, so the
+    /// live region announces <see cref="ErrorMessageAriaLabel"/> for it, or a bare "Invalid input" when that is not
+    /// set - never the plain <see cref="ErrorMessage"/> it hides.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
 
     /// <summary>
     /// Expands the ChoiceGroup to the full width of its container instead of hugging its widest item.
@@ -131,9 +213,18 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     public bool Inline { get; set; }
 
     /// <summary>
-    /// Sets the data source that populates the items of the list.
+    /// Marks the choice of the ChoiceGroup as invalid, giving a choice rejected by something other than the
+    /// cascading EditContext - a server, a rule of the app, a validator of its own - the same look and the same
+    /// <c>aria-invalid</c> attribute, on the group and on each of its radios, that a failing data annotation gives it.
     /// </summary>
-    [Parameter] public IEnumerable<TItem> Items { get; set; } = [];
+    /// <remarks>
+    /// A ChoiceGroup failing its own validation stays invalid regardless of this parameter. Pair it with
+    /// <see cref="ErrorMessage"/> to say what is wrong; a message on its own already implies this state.
+    /// On its own it says nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a
+    /// reason to announce.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
 
     /// <summary>
     /// Used to customize the label for the Item Label content.
@@ -144,6 +235,13 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     /// Used to add a prefix to each item.
     /// </summary>
     [Parameter] public RenderFragment<TItem>? ItemPrefixTemplate { get; set; }
+
+    /// <summary>
+    /// Sets the data source that populates the items of the list.
+    /// The values of built-in items of another T than TValue are read as TValue when they are one or convert to one, like
+    /// those of BitChoiceGroupItem&lt;Guid&gt; items in a ChoiceGroup of Guid?, unless NameSelectors say how the items are read.
+    /// </summary>
+    [Parameter] public IEnumerable<TItem> Items { get; set; } = [];
 
     /// <summary>
     /// Used to add a suffix to each item, rendered after the content of the item.
@@ -184,6 +282,31 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public RenderFragment? LabelTemplate { get; set; }
 
     /// <summary>
+    /// Lays the items of the ChoiceGroup out in a grid of equal columns no narrower than this width, fitting as many
+    /// columns on a row as the width of the group allows and wrapping the rest of the items onto the next rows.
+    /// </summary>
+    /// <remarks>
+    /// Takes any CSS length (for example <c>240px</c>, <c>15rem</c> or <c>30%</c>). A bare number is read as pixels.
+    /// A width larger than the group is capped at the width of the group, so a narrow container gets a single column
+    /// rather than a row that overflows it.
+    /// <br />
+    /// The number of columns is worked out from the width of the group, so the group takes the full width of its
+    /// container while this is set, as <see cref="FullWidth"/> makes it. Every column keeps the same width, a last row
+    /// that is not full included (the CSS <c>repeat(auto-fill, minmax(MinItemWidth, 1fr))</c> layout), which keeps the
+    /// options of one choice the same size.
+    /// <br />
+    /// It wins over <see cref="Columns"/> when both are set, as it does on <see cref="BitGrid"/>, and replaces the
+    /// layout of <see cref="Horizontal"/> the way Columns does.
+    /// <br />
+    /// A value that is not a positive length - a zero or negative width, or one the browser could not read, such as
+    /// <c>14 rem</c> or an unknown unit - is ignored, as if it were not set, so <see cref="Columns"/> still lays the
+    /// items out when it is set. A CSS function (<c>calc()</c>, <c>clamp()</c>, <c>var()</c>, ...) is passed through
+    /// as written.
+    /// </remarks>
+    [Parameter, ResetClassBuilder, ResetStyleBuilder]
+    public string? MinItemWidth { get; set; }
+
+    /// <summary>
     /// Names and selectors of the custom input type properties.
     /// </summary>
     [Parameter] public BitChoiceGroupNameSelectors<TItem, TValue>? NameSelectors { get; set; }
@@ -213,6 +336,21 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     /// Alias of ChildContent.
     /// </summary>
     [Parameter] public RenderFragment? Options { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - under the items, where <see cref="ErrorMessage"/> goes, so an
+    /// <c>EditForm</c> needs no <c>ValidationMessage</c> component beside the group. The group references them
+    /// through its aria-describedby attribute, so they are read out whenever the group is entered.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the group: a submit
+    /// validates every field of the form at once, and a message from each of them read out in a row would bury the
+    /// form under its own errors - the group that takes the focus says what is wrong with it. A ChoiceGroup that
+    /// validates nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the BitChoiceGroup.
@@ -335,10 +473,24 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
 
 
+    protected override void OnInitialized()
+    {
+        // A group of options that never reach it is refused before it applies a value of its own, raises a change or
+        // renders: OnInitializedAsync does all of that, and a throw from the async method would only come after a render.
+        if (_optionValueTypeMismatch is not null)
+        {
+            throw new InvalidOperationException(_optionValueTypeMismatch);
+        }
+
+        base.OnInitialized();
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _name = $"BitChoiceGroup-{UniqueId}-input-name";
         _labelId = $"BitChoiceGroup-{UniqueId}-label";
+        _errorId = $"BitChoiceGroup-{UniqueId}-error";
+        _errorLabelId = $"BitChoiceGroup-{UniqueId}-error-label";
         _descriptionId = $"BitChoiceGroup-{UniqueId}-description";
         _optionsContainerId = $"BitChoiceGroup-{UniqueId}-options-container";
 
@@ -373,6 +525,18 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     protected override void OnParametersSet()
     {
         CascadingParameters?.UpdateParameters(this);
+
+        // The live region is only rendered for a group that is wired to say something through it - one whose
+        // ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now -
+        // so a form full of plain choice groups does not carry an empty live region per group. A label a BitParams
+        // hands down is not written by the markup, yet it is said out of the region the moment Invalid turns on, so
+        // holding one wires the group too. Once there it stays, since it has to be on the page before the text that
+        // is meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                          || ErrorMessageAriaLabel.HasValue()
+                          || LiveText is not null;
 
         base.OnParametersSet();
 
@@ -439,6 +603,12 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
         ClassBuilder.Register(() => Horizontal ? "bit-chg-hor" : string.Empty);
 
+        // The grid class is what turns the grid on, so it is only handed out alongside a column count or a width to
+        // read; the second class picks the fluid tracks of MinItemWidth over the counted ones of Columns.
+        ClassBuilder.Register(() => IsGrid ? "bit-chg-grd" : string.Empty);
+
+        ClassBuilder.Register(() => GetMinItemWidth(MinItemWidth) is not null ? "bit-chg-mnw" : string.Empty);
+
         ClassBuilder.Register(() => LabelPlacement switch
         {
             BitPlacement.Top => "bit-chg-ltp",
@@ -466,6 +636,10 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         StyleBuilder.Register(() => Styles?.Root);
 
         StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-chg-gap:{Gap}" : string.Empty);
+
+        StyleBuilder.Register(() => Columns.HasValue ? FormattableString.Invariant($"--bit-chg-cols:{Math.Max(1, Columns.Value)}") : string.Empty);
+
+        StyleBuilder.Register(() => GetMinItemWidth(MinItemWidth) is { } minItemWidth ? $"--bit-chg-mnw:{minItemWidth}" : string.Empty);
     }
 
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage)
@@ -495,6 +669,41 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         }
     }
 
+    // Columns, or a MinItemWidth that can be read, lay the items out in a grid; a MinItemWidth that cannot is no grid.
+    internal bool IsGrid => Columns.HasValue || GetMinItemWidth(MinItemWidth) is not null;
+
+    // The MinItemWidth written into the grid tracks, or null when there is none to write. A value the browser cannot
+    // read inside the minmax() of the tracks would throw the whole track list away - Columns' tracks with it, leaving
+    // a single column of items sized to their content - so only a positive length gets through: a bare number is read
+    // as pixels (what it was meant as, and what BitGrid reads its MinItemWidth as too), a number with a unit is checked
+    // against the units of a CSS length, and a sign is read as BitGrid reads it. A zero or negative width is none: its
+    // auto-fill would make the columns a pixel wide. The number is written out again rather than echoed, which turns
+    // the forms CSS does not accept (a leading plus, a trailing decimal point) into the one it does. A CSS function is
+    // left to the browser, as there is nothing to read here.
+    private static string? GetMinItemWidth(string? value)
+    {
+        if (value.HasValue() is false) return null;
+
+        var length = value!.Trim();
+
+        if (length.IndexOf('(') > 0 && length.EndsWith(')')) return length;
+
+        var unitStart = length.Length;
+        while (unitStart > 0 && length[unitStart - 1] is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '%')
+        {
+            unitStart--;
+        }
+
+        var unit = length[unitStart..];
+        if (unit.Length > 0 && _cssLengthUnits.Contains(unit) is false) return null;
+
+        if (double.TryParse(length[..unitStart], NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) is false) return null;
+
+        if (number <= 0 || double.IsFinite(number) is false) return null;
+
+        return FormattableString.Invariant($"{number}{(unit.Length > 0 ? unit : "px")}");
+    }
+
     // The internal label element is only rendered (and therefore only worth referencing) when there is a
     // label to show. Referencing it unconditionally would point the radiogroup at an empty element, and
     // since aria-labelledby wins over aria-label that would leave the group without an accessible name.
@@ -522,14 +731,73 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     // the description of the group: aria-describedby is a space separated list of IDREFs, so both are kept.
     internal bool HasDescription => DescriptionTemplate is not null || Description.HasValue();
 
+    // The error line joins it the same way, after the description: they are read in the order they sit on the page,
+    // the description under the label and the error line under the items. A label stands in for an error template,
+    // which may well be a bare icon with no text to describe the group with at all. The forced state's label gives
+    // way to a message of the EditContext on screen, which is the text the reader can see.
     private string? GetAriaDescribedBy()
     {
-        var splattedDescribedBy = GetSplattedAttribute("aria-describedby");
+        var describedBy = string.Join(' ', new[]
+        {
+            GetSplattedAttribute("aria-describedby"),
+            HasDescription ? _descriptionId : null,
+            HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
+                : HasErrorLine ? _errorId
+                : null,
+        }.Where(id => id.HasValue()));
 
-        if (HasDescription is false) return splattedDescribedBy;
-
-        return splattedDescribedBy.HasValue() ? $"{splattedDescribedBy} {_descriptionId}" : _descriptionId;
+        return describedBy.HasValue() ? describedBy : null;
     }
+
+    /// <summary>
+    /// Whether the group carries a visible error message, which is what the error line is rendered for.
+    /// </summary>
+    private bool HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line under the items is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
+    /// <summary>
+    /// Whether the app itself has rejected the choice of the group, by the flag or by a message saying why.
+    /// </summary>
+    /// <remarks>
+    /// A message saying what is wrong with the choice is a rejection of it, so it marks the group the same way the
+    /// flag does instead of leaving a red line under radios that still look accepted.
+    /// </remarks>
+    protected override bool HasError => Invalid || HasErrorMessage;
+
+    /// <summary>
+    /// Whether <see cref="ErrorMessageAriaLabel"/> speaks for the rejection on screen: a template, which wins over a
+    /// plain message and is free to render anything at all, or the forced state without a message.
+    /// </summary>
+    /// <remarks>
+    /// A whitespace label is no label - announcing it would leave the group sounding accepted.
+    /// </remarks>
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    /// <summary>
+    /// What the live region carries, which is the rejection on screen and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// It always matches what is shown: a plain message is its own text, while a template - never read out itself,
+    /// since a live region reading out a block of markup is worse than one saying nothing - is announced through its
+    /// label, or as "Invalid input" rather than left in silence. The forced state is the one rejection only announced
+    /// with a label of its own, its reason being explained elsewhere.
+    /// </remarks>
+    private string? LiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                : ErrorMessage.HasValue() ? ErrorMessage
+                                : null;
+
+    // The radios carry the invalid state as well as the group, the way the cascading EditContext marks both: a screen
+    // reader moving between the radios of a group does not read the group out again, so a rejection only the group
+    // said would go unheard after the first step. What the page splatted on the radios is kept while nothing is wrong.
+    internal string? GetInputAriaInvalid() => HasError ? "true" : GetSplattedInputAttribute("aria-invalid");
 
     // The index is used instead of the value, because a value is free-form (it can contain spaces or any
     // other character that is not valid in an id) and is not guaranteed to be unique among the items,
@@ -756,6 +1024,9 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         return name.HasValue() ? name : null;
     }
 
+    // Each item reader takes the built-in item and option of the ChoiceGroup's own TValue as they are. Any other item is
+    // read through the NameSelectors when there are any, and otherwise as the built-in item of another T it may be: the
+    // BitChoiceGroupItem<Guid> of a ChoiceGroup of Guid? (see IBitChoiceGroupItem).
     internal string? GetAriaLabel(TItem item)
     {
         if (item is BitChoiceGroupItem<TValue> choiceGroupItem)
@@ -768,7 +1039,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.AriaLabel;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.AriaLabel;
 
         if (NameSelectors.AriaLabel.Selector is not null)
         {
@@ -795,7 +1066,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.IsDisabled;
         }
 
-        if (NameSelectors is null) return false;
+        if (NameSelectors is null) return item is IBitChoiceGroupItem { IsDisabled: true };
 
         if (NameSelectors.IsDisabled.Selector is not null)
         {
@@ -817,7 +1088,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return BitIconInfo.From(choiceGroupOption.Icon, choiceGroupOption.IconName);
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return item is IBitChoiceGroupItem otherItem ? BitIconInfo.From(otherItem.Icon, otherItem.IconName) : null;
 
         BitIconInfo? icon = null;
         if (NameSelectors.Icon.Selector is not null)
@@ -854,7 +1125,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.ImageSrc;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.ImageSrc;
 
         if (NameSelectors.ImageSrc.Selector is not null)
         {
@@ -876,7 +1147,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.ImageAlt;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.ImageAlt;
 
         if (NameSelectors.ImageAlt.Selector is not null)
         {
@@ -900,7 +1171,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.ImageSize;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.ImageSize;
 
         if (NameSelectors.ImageSize.Selector is not null)
         {
@@ -954,7 +1225,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Prefix;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.Prefix;
 
         if (NameSelectors.Prefix.Selector is not null)
         {
@@ -976,7 +1247,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Suffix;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.Suffix;
 
         if (NameSelectors.Suffix.Selector is not null)
         {
@@ -998,7 +1269,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.SelectedImageSrc;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.SelectedImageSrc;
 
         if (NameSelectors.SelectedImageSrc.Selector is not null)
         {
@@ -1012,7 +1283,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         if (item is BitChoiceGroupItem<TValue> choiceGroupItem)
         {
-            return choiceGroupItem.Template as RenderFragment<TItem>;
+            return ((IBitChoiceGroupItem)choiceGroupItem).GetTemplate<TItem>();
         }
 
         if (item is BitChoiceGroupOption<TValue> choiceGroupOption)
@@ -1020,7 +1291,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Template as RenderFragment<TItem>;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.GetTemplate<TItem>();
 
         if (NameSelectors.Template.Selector is not null)
         {
@@ -1042,7 +1313,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Description;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.Description;
 
         if (NameSelectors.Description.Selector is not null)
         {
@@ -1064,7 +1335,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Text;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.Text;
 
         if (NameSelectors.Text.Selector is not null)
         {
@@ -1086,7 +1357,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Title;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.Title;
 
         if (NameSelectors.Title.Selector is not null)
         {
@@ -1108,7 +1379,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Value;
         }
 
-        if (NameSelectors is null) return default;
+        if (NameSelectors is null) return item is IBitChoiceGroupItem otherItem ? otherItem.GetValue<TValue>() : default;
 
         if (NameSelectors.Value.Selector is not null)
         {
@@ -1130,7 +1401,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Style;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.Style;
 
         if (NameSelectors.Style.Selector is not null)
         {
@@ -1152,7 +1423,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Class;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.Class;
 
         if (NameSelectors.Class.Selector is not null)
         {
@@ -1174,7 +1445,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return choiceGroupOption.Id;
         }
 
-        if (NameSelectors is null) return null;
+        if (NameSelectors is null) return (item as IBitChoiceGroupItem)?.Id;
 
         if (NameSelectors.Id.Selector is not null)
         {
@@ -1198,7 +1469,15 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return;
         }
 
-        if (NameSelectors is null) return;
+        if (NameSelectors is null)
+        {
+            if (item is IBitChoiceGroupItem otherItem)
+            {
+                otherItem.Index = value;
+            }
+
+            return;
+        }
 
         item.SetValueToProperty(NameSelectors.Index, value);
     }
@@ -1217,7 +1496,15 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return;
         }
 
-        if (NameSelectors is null) return;
+        if (NameSelectors is null)
+        {
+            if (item is IBitChoiceGroupItem otherItem)
+            {
+                otherItem.IsSelected = value;
+            }
+
+            return;
+        }
 
         item.SetValueToProperty(NameSelectors.IsSelected, value);
     }

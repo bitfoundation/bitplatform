@@ -105,7 +105,7 @@ Then render a `BormView` with a `Definition` and a `Model`, as above. The full w
 
 ## Requirements
 
-- .NET 8, .NET 9 or .NET 10
+- .NET 10 or .NET 11
 - Blazor WebAssembly, Blazor Server, Blazor Web App or Blazor Hybrid
 - `FluentValidation` 12 only when the optional `Bit.Borm.FluentValidation` package is used
 
@@ -132,6 +132,17 @@ To run it locally:
 ```bash
 dotnet run --project src/Utilities/Borm/Demo/Server
 ```
+
+[`Samples`](Samples/) is the hosting harness rather than the docs: one shared [Core](Samples/Core/) project of pages
+(a form generated from a C# type, the fluent builder with conditions, an async rule and a custom renderer, a wizard
+with a conditional step and a review, a JSON Schema form with a repeater and computed totals, and a form that posts
+with no interactivity), hosted unchanged under [Server](Samples/Server/), [WASM](Samples/Wasm/) and
+[Auto](Samples/Auto/) so the same forms run, prerendered first, in each render mode - and under [MAUI](Samples/Maui/)
+(Android, iOS, Mac Catalyst and Windows), where a `BlazorWebView` runs them as a Blazor Hybrid app - all but the form
+that posts, which has no server to post to there. Each host is also a
+minimal example of the wiring its platform needs: `AddBorm()` in every container that renders the pages - called
+through `AddCoreServices()` in each host's `Program.cs` (`MauiProgram.cs` in the MAUI app) - and the
+`_content/Bit.Borm/bit-borm.css` link in its `App.razor` (`wwwroot/index.html` in the MAUI app).
 
 ## How it fits together
 
@@ -421,8 +432,12 @@ The export writes the form these become (a choice and conditional fields), not t
 
 Use `TryImport` when the schema comes from a user. Besides malformed JSON, it reports a document that is not a
 schema, and one that goes past a budget no real form comes near: 10,000 fields, objects and arrays nested 32 levels
-deep, `allOf` nested 64 levels deep, or 80,000 `allOf`/`$ref` merges. A few hundred bytes of `$ref`s can describe
-millions of fields, and those documents are refused rather than built:
+deep, `allOf` nested 64 levels deep, 80,000 `allOf`/`$ref` merges, 250,000 choices and suggestions (10,000,000
+characters of them) read across its fields, fields built from more than 10,000,000 bytes of schema, or more than
+20,000,000 bytes of it copied by those merges — a definition every field refers to counts once for each of them. An
+`anyOf`/`oneOf` list is worked out once, however many fields refer to it. A property name with a `.`, `[` or `]` in
+it is refused too, since a field name is one step of a path. A few hundred bytes of `$ref`s can describe millions of
+fields, and those documents are refused rather than built:
 
 ```csharp
 if (BormJsonSchemaImporter.TryImport(json, out var definition, out var error))
@@ -1241,7 +1256,9 @@ in-app one asks `OnConfirm` (a dialog of yours) or the browser's `confirm()` wit
 
 `state.Snapshot(new BormSnapshotOptions { ExcludeHidden = true, ExcludeSensitive = true })` is the payload-shaped
 counterpart: a hidden answer is *retained* while the user can still toggle back to it, *cleared* when the field is
-`ClearOnHide`, and *excluded* from what is sent when the snapshot says so.
+`ClearOnHide`, and *excluded* from what is sent when the snapshot says so. A snapshot that leaves something out gives a
+repeater row by row (`Lines[0].Product`) rather than as its whole list, and everything inside a sensitive list or group
+counts as sensitive.
 
 A draft is plain JSON holding personal data. Keep it where the user's other data is kept, and not in storage another
 user of the same machine can read.
@@ -1835,7 +1852,7 @@ Give the view a `FormName`, and bind the page's model from the post:
 
 ```razor
 @page "/apply"
-@attribute [ExcludeFromInteractiveRouting]      @* .NET 9+: this page stays static in an interactive app *@
+@attribute [ExcludeFromInteractiveRouting]      @* This page stays static in an interactive app *@
 
 <BormView Definition="_definition" Model="Model" FormName="apply" OnValidSubmit="SaveAsync" />
 
@@ -1861,9 +1878,7 @@ another (an accordion is the browser's own and still opens); a repeater's rows a
 included, without add, remove or move buttons. Conditions are judged when the page is rendered, so a field that
 depends on another appears after the post that answered it. A box left unticked posts nothing and binds as `false`, so
 a `bool` whose default is `true` cannot be turned off without script; a file, a signature and a search lookup need an
-interactive page. Telling a static render from a prerender needs .NET 9 or later; on .NET 8 a named form still posts,
-but keeps its interactive shape - only the step and the page of rows on screen are posted - so give a form meant to
-work there without script a single step and no `PageSize`.
+interactive page.
 - **Blazor Hybrid**: register `AddBorm()` in `MauiProgram.cs` and link the stylesheet from `wwwroot/index.html`.
 
 ### Trimming

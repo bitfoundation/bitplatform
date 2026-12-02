@@ -491,6 +491,221 @@ public class BitPhoneInputTests : BunitTestContext
         Assert.AreEqual("+14155550123", value);
     }
 
+    [TestMethod]
+    public void BitPhoneInputWithImmediateShouldNotCommitTheSameNumberAgainOnBlur()
+    {
+        var changedValues = new List<string?>();
+        var changes = new List<string?>();
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.ValueChanged, v => changedValues.Add(v));
+            parameters.Add(p => p.OnChange, v => changes.Add(v));
+        });
+
+        component.Find("input.bit-phi-inp").Input("4155550123");
+
+        // The change event the browser raises as the field loses focus carries the text the input event committed.
+        component.Find("input.bit-phi-inp").Change("4155550123");
+
+        CollectionAssert.AreEqual(new List<string?> { "+14155550123" }, changedValues);
+        CollectionAssert.AreEqual(new List<string?> { "+14155550123" }, changes);
+    }
+
+    [TestMethod]
+    public void BitPhoneInputWithoutImmediateShouldReportEveryChangeEvent()
+    {
+        var changes = new List<string?>();
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.OnChange, v => changes.Add(v));
+        });
+
+        component.Find("input.bit-phi-inp").Change("4155550123");
+
+        // Without Immediate the change event is the only word of an edit there is, so it is reported whatever it carries.
+        component.Find("input.bit-phi-inp").Change("4155550123");
+
+        CollectionAssert.AreEqual(new List<string?> { "+14155550123", "+14155550123" }, changes);
+    }
+
+    [TestMethod]
+    public async Task BitPhoneInputShouldNotPutTheClearedNumberBackFromADebouncedInputOnceTheFieldWasLeft()
+    {
+        var values = new List<string?>();
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DebounceTime, 60_000);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.ValueChanged, v => values.Add(v));
+        });
+
+        var typing = component.Find("input.bit-phi-inp").InputAsync(new ChangeEventArgs { Value = "4155550123" });
+
+        // The change event raised on blur commits the number the keystroke is still waiting to, and drops the keystroke.
+        component.Find("input.bit-phi-inp").Change("4155550123");
+
+        await component.Instance.ClearAsync();
+
+        // Only a dropped keystroke ends before its minute is up, and a kept one would put the number back once it is.
+        await typing.WaitAsync(TimeSpan.FromSeconds(10));
+
+        CollectionAssert.AreEqual(new List<string?> { "+14155550123", null }, values);
+        Assert.IsNull(component.Instance.Value);
+    }
+
+    [TestMethod]
+    public async Task BitPhoneInputShouldNotPutTheClearedNumberBackFromADebouncedInput()
+    {
+        var values = new List<string?>();
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DebounceTime, 60_000);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.ValueChanged, v => values.Add(v));
+        });
+
+        component.Find("input.bit-phi-inp").Change("415");
+
+        var typing = component.Find("input.bit-phi-inp").InputAsync(new ChangeEventArgs { Value = "4155550123" });
+
+        await component.Instance.ClearAsync();
+
+        await typing.WaitAsync(TimeSpan.FromSeconds(10));
+
+        CollectionAssert.AreEqual(new List<string?> { "+1415", null }, values);
+        Assert.IsNull(component.Instance.Value);
+    }
+
+    [TestMethod]
+    public async Task BitPhoneInputSetNumberShouldNotBeOverwrittenByADebouncedInput()
+    {
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DebounceTime, 60_000);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+        });
+
+        var typing = component.Find("input.bit-phi-inp").InputAsync(new ChangeEventArgs { Value = "4155550123" });
+
+        await component.Instance.SetNumberAsync("2025550123");
+
+        await typing.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.AreEqual("+12025550123", component.Instance.Value);
+    }
+
+    [TestMethod]
+    public async Task BitPhoneInputShouldKeepShowingTheTypedTextWhileAThrottleHoldsItsNumberBack()
+    {
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.ThrottleTime, 60_000);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+        });
+
+        // The first keystroke is let through at once, and the next one waits out the throttle.
+        component.Find("input.bit-phi-inp").Input("2");
+        Assert.AreEqual("2", component.Instance.Number);
+
+        var typing = component.Find("input.bit-phi-inp").InputAsync(new ChangeEventArgs { Value = "20" });
+        Assert.AreEqual("2", component.Instance.Number);
+
+        // The input is rendered with what was typed into it rather than with the Number held back behind it: rendered with
+        // that Number, the reply to a keystroke wrote it back over the keys typed since.
+        Assert.AreEqual("20", component.Find("input.bit-phi-inp").GetAttribute("value"));
+
+        // The change event commits the text and drops the keystroke still waiting, and the input shows the Number again.
+        component.Find("input.bit-phi-inp").Change("20");
+
+        await typing.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.AreEqual("20", component.Instance.Number);
+        Assert.AreEqual("20", component.Find("input.bit-phi-inp").GetAttribute("value"));
+    }
+
+    // What the component makes of a typed text - its layout over the mask, the dialing code taken off its front - is
+    // written into the input by a script that leaves an input typed into since alone, never by a render: on a server
+    // circuit the render of a keystroke lands a round trip later, over the keys typed since, with the caret at the end.
+    [TestMethod]
+    public void BitPhoneInputShouldLayATypedTextOutOnlyIntoAnInputThatStillHoldsIt()
+    {
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Mask, "(###) ###-####");
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+        });
+
+        component.Find("input.bit-phi-inp").Input("4155550123");
+
+        Assert.AreEqual("(415) 555-0123", component.Instance.Number);
+
+        // The input goes on being rendered with the text the event carried, which a render leaves alone.
+        Assert.AreEqual("4155550123", component.Find("input.bit-phi-inp").GetAttribute("value"));
+
+        // The layout is written by the script, only into an input that still holds that text.
+        var layout = LastInputValueWrite();
+        Assert.AreEqual("(415) 555-0123", layout.Arguments[1]);
+        Assert.AreEqual("4155550123", layout.Arguments[2]);
+
+        // A Number something else moves is what the input is rendered with from then on.
+        component.Instance.SetNumberAsync("2025550123").GetAwaiter().GetResult();
+
+        Assert.AreEqual("(202) 555-0123", component.Find("input.bit-phi-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void BitPhoneInputShouldTakeATypedDialingCodeOffOnlyAnInputThatStillHoldsIt()
+    {
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+        });
+
+        component.Find("input.bit-phi-inp").Input("+33155551234");
+
+        Assert.AreEqual("FR", component.Instance.Country?.Iso2);
+        Assert.AreEqual("155551234", component.Instance.Number);
+        Assert.AreEqual("+33155551234", component.Find("input.bit-phi-inp").GetAttribute("value"));
+
+        // The local part the commit left is written over the text it was taken off, and only over that.
+        var local = LastInputValueWrite();
+        Assert.AreEqual("155551234", local.Arguments[1]);
+        Assert.AreEqual("+33155551234", local.Arguments[2]);
+    }
+
+    private JSRuntimeInvocation LastInputValueWrite()
+    {
+        return Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Extras.setInputValue");
+    }
+
+    [TestMethod]
+    public void BitPhoneInputClearButtonShouldLeaveTheFocusInTheField()
+    {
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.ShowClearButton, true);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.DefaultValue, "+14155550123");
+        });
+
+        // Taking the focus on the press would blur the field, and the commit of the change event raised for it can
+        // re-render the app between the press and the click.
+        Assert.IsTrue(component.Find(".bit-phi-cbt").Attributes.Any(a => a.Name.Equals("blazor:onmousedown:preventDefault", StringComparison.OrdinalIgnoreCase)));
+    }
+
     [TestMethod,
         DataRow("4", "(4"),
         DataRow("415", "(415"),
@@ -570,6 +785,27 @@ public class BitPhoneInputTests : BunitTestContext
         // A number that grew a '0' per keystroke would read "00..." soon enough, which is the
         // international call prefix of most of the world and would take the selection with it.
         Assert.AreEqual("US", component.Instance.Country?.Iso2);
+    }
+
+    [TestMethod]
+    public void BitPhoneInputShouldNotSpendADigitSlotOnASeparatorTypedIntoIt()
+    {
+        string? number = null;
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Countries, FiveCountries);
+            parameters.Add(p => p.Mask, "##0#");
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.NumberChanged, n => number = n);
+        });
+
+        // The '/' sits where the pattern wants a digit: it is dropped, and the slot still takes the '2'. Spending the slot
+        // on it would read the '0' that follows as a digit of the number rather than the pattern's own literal.
+        component.Find("input.bit-phi-inp").Input("1/207");
+
+        Assert.AreEqual("1207", number);
     }
 
     [TestMethod]
@@ -795,11 +1031,11 @@ public class BitPhoneInputTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitPhoneInputShouldRespectNoResultsMessage()
+    public void BitPhoneInputShouldRespectNoResultsText()
     {
         var component = RenderComponent<BitPhoneInput>(parameters =>
         {
-            parameters.Add(p => p.NoResultsMessage, "nothing here");
+            parameters.Add(p => p.NoResultsText, "nothing here");
         });
 
         component.Find("button.bit-phi-drp").Click();
@@ -1111,12 +1347,16 @@ public class BitPhoneInputTests : BunitTestContext
         Assert.AreEqual(focuses + 1, CountInvocations("Blazor._internal.domWrapper.focus"));
         Assert.IsNull(component.Find("button.bit-phi-drp").GetAttribute("aria-activedescendant"));
 
-        // A letter goes into the search box as if it had been typed there.
+        // A letter goes into the search box as if it had been typed there: typed into the box where it is, which focuses
+        // the box and reports what it holds through its own input event.
         component.Find("button.bit-phi-drp").KeyDown("c");
+
+        CollectionAssert.AreEqual(new[] { "c" }, Context.JSInterop.Invocations.Where(i => i.Identifier == "BitBlazorUI.Extras.typeInto").Select(i => (string)i.Arguments[1]!).ToArray());
+
+        component.Find(".bit-phi-srch").Input("c");
 
         Assert.AreEqual("c", component.Find(".bit-phi-srch").GetAttribute("value"));
         Assert.IsTrue(component.FindAll("button.bit-phi-itm").Count < FiveCountries.Count);
-        Assert.AreEqual(focuses + 2, CountInvocations("Blazor._internal.domWrapper.focus"));
 
         // Enter presses the button, which closes the list as a click on it does, and selects nothing.
         var country = component.Instance.Country;
@@ -1434,6 +1674,31 @@ public class BitPhoneInputTests : BunitTestContext
 
         var active = component.FindAll("button.bit-phi-itm").First(i => i.ClassList.Contains("bit-phi-act"));
         Assert.AreEqual(BitCountries.Germany.Name, active.GetAttribute("title"));
+    }
+
+    [TestMethod]
+    public void BitPhoneInputShouldCycleThroughTheCountriesStartingWithALetterTypedAgain()
+    {
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Countries, [BitCountries.UnitedStates, BitCountries.Canada, BitCountries.UnitedKingdom]);
+            parameters.Add(p => p.NoSearchBox, true);
+        });
+
+        var dropdown = component.Find("button.bit-phi-drp");
+        dropdown.Click();
+
+        string? Active() => component.FindAll("button.bit-phi-itm").First(i => i.ClassList.Contains("bit-phi-act")).GetAttribute("title");
+
+        dropdown.KeyDown("u");
+        var first = Active();
+
+        // The same letter again is the next country starting with it, not a search for one starting with "uu".
+        dropdown.KeyDown("u");
+
+        StringAssert.StartsWith(first, "United");
+        StringAssert.StartsWith(Active(), "United");
+        Assert.AreNotEqual(first, Active());
     }
 
     [TestMethod]
@@ -1812,6 +2077,53 @@ public class BitPhoneInputTests : BunitTestContext
 
         Assert.AreEqual("Land: Germany", component.Find("button.bit-phi-drp").GetAttribute("aria-label"));
         Assert.AreEqual("Germany", component.Find("button.bit-phi-drp").GetAttribute("title"));
+    }
+
+    [TestMethod]
+    public void BitPhoneInputShouldEndTheNameOfTheCountrySelectorWithTheDialCodeItShows()
+    {
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.DefaultCountry, BitCountries.Germany);
+        });
+
+        // The button shows "+49", so its name holds it (Label in Name).
+        var selector = component.Find("button.bit-phi-drp");
+        Assert.AreEqual($"+{BitCountries.Germany.Code}", selector.QuerySelector(".bit-phi-cod")!.TextContent.Trim());
+        Assert.AreEqual($"Country: Germany, +{BitCountries.Germany.Code}", selector.GetAttribute("aria-label"));
+
+        component.Render(parameters => parameters.Add(p => p.NoDialCode, true));
+
+        Assert.AreEqual("Country: Germany", component.Find("button.bit-phi-drp").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void BitPhoneInputShouldNameATemplatedCountrySelectorByTheCountryAndWhatTheTemplateShows()
+    {
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.DefaultCountry, BitCountries.Portugal);
+            parameters.Add(p => p.DropdownTemplate, c => builder => builder.AddContent(0, c?.Iso2));
+        });
+
+        // The template's "PT" is on the button, so the name is read off it rather than replaced by an aria-label
+        // of the country alone (Label in Name): the country first, from a visually hidden label, then the template.
+        var selector = component.Find("button.bit-phi-drp");
+        Assert.IsFalse(selector.HasAttribute("aria-label"));
+
+        var ids = selector.GetAttribute("aria-labelledby")!.Split(' ');
+        Assert.AreEqual(2, ids.Length);
+        Assert.AreEqual("Country: Portugal", selector.QuerySelector($"[id='{ids[0]}']")!.TextContent.Trim());
+        Assert.IsTrue(selector.QuerySelector($"[id='{ids[0]}']")!.ClassList.Contains("bit-phi-vhd"));
+        Assert.AreEqual("PT", selector.QuerySelector($"[id='{ids[1]}']")!.TextContent.Trim());
+
+        // Without the template the name is the aria-label again, and the template's ids are gone.
+        component.Render(parameters => parameters.Add(p => p.DropdownTemplate, (RenderFragment<BitCountry?>?)null));
+
+        selector = component.Find("button.bit-phi-drp");
+        Assert.IsFalse(selector.HasAttribute("aria-labelledby"));
+        Assert.AreEqual($"Country: Portugal, +{BitCountries.Portugal.Code}", selector.GetAttribute("aria-label"));
+        Assert.IsNull(selector.QuerySelector(".bit-phi-vhd"));
     }
 
     [TestMethod]
@@ -2860,7 +3172,7 @@ public class BitPhoneInputTests : BunitTestContext
         var component = RenderComponent<BitPhoneInput>(parameters =>
         {
             parameters.Add(p => p.Countries, FiveCountries);
-            parameters.Add(p => p.NoResultsMessage, "Kein Land gefunden");
+            parameters.Add(p => p.NoResultsText, "Kein Land gefunden");
             parameters.Add(p => p.SearchResultsAnnouncement, count => $"{count} Länder gefunden");
         });
 
@@ -2964,7 +3276,7 @@ public class BitPhoneInputTests : BunitTestContext
         var input = component.Find("input.bit-phi-inp");
 
         // A fixed country is no control, so the input points at it to have it read out at all.
-        Assert.AreEqual("Country: Japan", selector.QuerySelector(".bit-phi-vhd")!.TextContent);
+        Assert.AreEqual($"Country: Japan, +{BitCountries.Japan.Code}", selector.QuerySelector(".bit-phi-vhd")!.TextContent);
         Assert.AreEqual("true", selector.QuerySelector(".bit-phi-tcn")!.GetAttribute("aria-hidden"));
         Assert.AreEqual(selector.Id, input.GetAttribute("aria-describedby")!.Split(' ')[0]);
         StringAssert.Contains(input.GetAttribute("aria-describedby"), component.Find(".bit-phi-des").Id);
@@ -3128,7 +3440,7 @@ public class BitPhoneInputTests : BunitTestContext
         component.Instance.SetNumberAsync("+49 170 1234567").GetAwaiter().GetResult();
 
         Assert.AreEqual("1701234567", component.Find("input.bit-phi-inp").GetAttribute("value"));
-        Assert.AreEqual("Country: Germany", component.Find("button.bit-phi-drp").GetAttribute("aria-label"));
+        Assert.AreEqual($"Country: Germany, +{BitCountries.Germany.Code}", component.Find("button.bit-phi-drp").GetAttribute("aria-label"));
     }
 
     [TestMethod]

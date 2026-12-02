@@ -29,7 +29,7 @@ The extension asks for **no permission** and has **no content script**: nothing 
 talks to the inspected page only through `chrome.devtools.inspectedWindow.eval`, which DevTools allows while it is
 open on that tab, and only to the page hub BevTools exposes there (`window.__BIT_BEVTOOLS__`). Every answer comes from
 the runtime's own protocol (`BevToolsProtocol` in .NET), through the same inspection and redaction as the in-app
-panel, so the extension never sees more than the panel would; `BitBevToolsOptions.ValueAccess` applies to it as well.
+panel, so the extension never sees more than the panel would; `BevToolsOptions.ValueAccess` applies to it as well.
 A page whose BevTools is off exposes no hub, and the panel says so.
 
 | File | What it is |
@@ -38,6 +38,7 @@ A page whose BevTools is off exposes no hub, and the panel says so.
 | `devtools.html` / `devtools.js` | Creates the **Blazor** panel |
 | `panel.html` / `panel.js` | Hosts the companion with the DevTools source; starts over after each navigation |
 | `devtools-source.js` | The companion's source over `inspectedWindow.eval`, with a page-side mailbox for asynchronous answers |
+| `icon-16.png` … `icon-128.png` | The extension's icon (the BevTools mark), as the browser's extension pages and stores show it |
 | `build.mjs` | Copies these files and the companion bundle into `dist/` |
 
 Tests: `Tests/bit-bevtools-js/extension.test.js` (requests, answers, picking, the Elements selection, and that request

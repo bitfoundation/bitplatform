@@ -110,9 +110,9 @@ private BitChartOptions ModeOptions() => new()
 
 <BitChart Type=""BitChartType.Bar""
           Data=""EmptyDemoData()""
-          IsLoading=""_loading""
+          Loading=""_loading""
           LoadingLabel=""Fetching revenue...""
-          NoDataText=""No results for this filter"" />";
+          EmptyText=""No results for this filter"" />";
     private readonly string emptyCsharpCode = @"
 private bool _hasData = true;
 private bool _loading;

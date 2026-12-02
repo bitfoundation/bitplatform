@@ -23,6 +23,9 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     private bool _helpTrapped;
     private bool _showFind;
     private bool _focusFind;
+    // Set by an Escape from a pane that closed the find panel: the render taking the panel away may take a focus
+    // that was on its way into the find box with it, which OnAfterRenderAsync then puts back on the pane.
+    private bool _restorePaneFocus;
     private bool _matchCase;
     private string _findText = string.Empty;
     private string _replaceText = string.Empty;
@@ -69,13 +72,29 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     /// <remarks>
     /// This property receives its value from an ancestor component via Blazor's cascading parameter mechanism.
     /// <br />
-    /// The intended use is to allow shared configuration or settings (the texts of a localized app, its toolbar and
+    /// The intended use is to allow shared configuration or settings (the strings of a localized app, its toolbar and
     /// its image upload handler, above all) to be applied to multiple editors through the <see cref="BitParams"/> component.
     /// </remarks>
     [CascadingParameter(Name = BitMarkdownEditorParams.ParamName)]
     public BitMarkdownEditorParams? CascadingParameters { get; set; }
 
 
+
+    /// <summary>
+    /// The image types the paste/drop/picker upload accepts, as a comma separated list of MIME types
+    /// or extensions (the shape of an input's accept attribute, e.g. <c>image/png,image/jpeg</c>
+    /// or <c>.png,.jpg</c>). Null (the default) accepts every image type.
+    /// </summary>
+    [Parameter] public string? AcceptedImageTypes { get; set; }
+
+    /// <summary>
+    /// Closes a bracket or a quote as it is typed with nothing selected: the closing half is
+    /// inserted after the caret, typing that closing character steps over it instead of
+    /// doubling it, and Backspace between the two halves removes both. Only
+    /// <c>(</c>, <c>[</c>, <c>{</c>, <c>`</c> and <c>"</c> take part - a <c>*</c> or a
+    /// <c>-</c> opens a list far more often than it opens a span. Defaults to false.
+    /// </summary>
+    [Parameter] public bool AutoClosePairs { get; set; }
 
     /// <summary>
     /// Moves the keyboard focus into the editor as soon as it is initialized.
@@ -91,10 +110,10 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     public bool AutoHeight { get; set; }
 
     /// <summary>
-    /// Custom CSS classes for different parts of the editor.
+    /// Enables wrapping the current selection when a pairing character
+    /// (for example <c>*</c>, <c>`</c>, <c>[</c>) is typed. Defaults to true.
     /// </summary>
-    [Parameter, ResetClassBuilder]
-    public BitMarkdownEditorClassStyles? Classes { get; set; }
+    [Parameter] public bool AutoPair { get; set; } = true;
 
     /// <summary>
     /// A stable key under which the editor content is autosaved to the browser's
@@ -106,29 +125,9 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [Parameter] public string? AutoSaveId { get; set; }
 
     /// <summary>
-    /// Enables wrapping the current selection when a pairing character
-    /// (for example <c>*</c>, <c>`</c>, <c>[</c>) is typed. Defaults to true.
-    /// </summary>
-    [Parameter] public bool AutoPair { get; set; } = true;
-
-    /// <summary>
-    /// Closes a bracket or a quote as it is typed with nothing selected: the closing half is
-    /// inserted after the caret, typing that closing character steps over it instead of
-    /// doubling it, and Backspace between the two halves removes both. Only
-    /// <c>(</c>, <c>[</c>, <c>{</c>, <c>`</c> and <c>"</c> take part - a <c>*</c> or a
-    /// <c>-</c> opens a list far more often than it opens a span. Defaults to false.
-    /// </summary>
-    [Parameter] public bool AutoClosePairs { get; set; }
-
-    /// <summary>
     /// The characters the Bold command wraps a selection in: <c>**</c> (the default) or <c>__</c>.
     /// </summary>
     [Parameter] public BitMarkdownEditorEmphasisStyle BoldStyle { get; set; }
-
-    /// <summary>
-    /// The character the Italic command wraps a selection in: <c>*</c> (the default) or <c>_</c>.
-    /// </summary>
-    [Parameter] public BitMarkdownEditorEmphasisStyle ItalicStyle { get; set; }
 
     /// <summary>
     /// The character an unordered or task list item starts with: <c>-</c> (the default),
@@ -137,15 +136,21 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [Parameter] public BitMarkdownEditorBulletStyle BulletStyle { get; set; }
 
     /// <summary>
-    /// The debounce window (in milliseconds) before the preview re-renders while typing.
-    /// </summary>
-    [Parameter] public int DebounceTime { get; set; } = 150;
-
-    /// <summary>
     /// The debounce window (in milliseconds) before the typed value is pushed to .NET.
     /// Increase it to reduce interop traffic on Blazor Server. Defaults to 0 (immediate).
     /// </summary>
     [Parameter] public int ChangeDebounceTime { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes for different parts of the editor.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public BitMarkdownEditorClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// The debounce window (in milliseconds) before the preview re-renders while typing.
+    /// </summary>
+    [Parameter] public int DebounceTime { get; set; } = 150;
 
     /// <summary>
     /// A hint rendered below the panes (the markdown flavor accepted, what the text is for) and tied to the
@@ -171,18 +176,14 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     public string? Height { get; set; }
 
     /// <summary>
-    /// The smallest height the editor may shrink to (any CSS length), which is also the floor
-    /// of the <see cref="Resizable"/> drag handle. Ignored in full-screen mode.
+    /// The string inserted per indent level (default: two spaces).
     /// </summary>
-    [Parameter, ResetStyleBuilder]
-    public string? MinHeight { get; set; }
+    [Parameter] public string IndentUnit { get; set; } = "  ";
 
     /// <summary>
-    /// The largest height the editor may grow to (any CSS length), which is also the ceiling
-    /// of the <see cref="Resizable"/> drag handle. Ignored in full-screen mode.
+    /// The character the Italic command wraps a selection in: <c>*</c> (the default) or <c>_</c>.
     /// </summary>
-    [Parameter, ResetStyleBuilder]
-    public string? MaxHeight { get; set; }
+    [Parameter] public BitMarkdownEditorEmphasisStyle ItalicStyle { get; set; }
 
     /// <summary>
     /// A visible label rendered above the toolbar and tied to the textarea, so clicking it
@@ -196,9 +197,18 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [Parameter] public RenderFragment? LabelTemplate { get; set; }
 
     /// <summary>
-    /// The string inserted per indent level (default: two spaces).
+    /// The largest height the editor may grow to (any CSS length), which is also the ceiling
+    /// of the <see cref="Resizable"/> drag handle. Ignored in full-screen mode.
     /// </summary>
-    [Parameter] public string IndentUnit { get; set; } = "  ";
+    [Parameter, ResetStyleBuilder]
+    public string? MaxHeight { get; set; }
+
+    /// <summary>
+    /// The largest pasted, dropped or picked image (in bytes) the editor uploads. A bigger file is
+    /// refused before its bytes are read, and reported through <see cref="OnImageRejected"/>.
+    /// Null (the default) leaves the size unlimited.
+    /// </summary>
+    [Parameter] public long? MaxImageSize { get; set; }
 
     /// <summary>
     /// The maximum number of characters the editor accepts. Null (the default) leaves the
@@ -210,24 +220,41 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [Parameter] public int? MaxLength { get; set; }
 
     /// <summary>
-    /// The largest pasted, dropped or picked image (in bytes) the editor uploads. A bigger file is
-    /// refused before its bytes are read, and reported through <see cref="OnImageRejected"/>.
-    /// Null (the default) leaves the size unlimited.
+    /// The smallest height the editor may shrink to (any CSS length), which is also the floor
+    /// of the <see cref="Resizable"/> drag handle. Ignored in full-screen mode.
     /// </summary>
-    [Parameter] public long? MaxImageSize { get; set; }
-
-    /// <summary>
-    /// The image types the paste/drop/picker upload accepts, as a comma separated list of MIME types
-    /// or extensions (the shape of an input's accept attribute, e.g. <c>image/png,image/jpeg</c>
-    /// or <c>.png,.jpg</c>). Null (the default) accepts every image type.
-    /// </summary>
-    [Parameter] public string? AcceptedImageTypes { get; set; }
+    [Parameter, ResetStyleBuilder]
+    public string? MinHeight { get; set; }
 
     /// <summary>
     /// Determines which panes of the editor are visible (edit / split / preview).
     /// </summary>
     [Parameter, TwoWayBound]
     public BitMarkdownEditorMode Mode { get; set; } = BitMarkdownEditorMode.Split;
+
+    /// <summary>
+    /// Callback for when the editor loses the keyboard focus.
+    /// </summary>
+    [Parameter] public EventCallback OnBlur { get; set; }
+
+    /// <summary>
+    /// Callback for an autosaved draft restored at initialization, carrying the restored text.
+    /// It only fires when <see cref="AutoSaveId"/> is set and the draft was actually used, so
+    /// the app can say so and offer to drop it rather than guessing where the text came from.
+    /// </summary>
+    [Parameter] public EventCallback<string?> OnDraftRestored { get; set; }
+
+    /// <summary>
+    /// Callback for when the editor receives the keyboard focus.
+    /// </summary>
+    [Parameter] public EventCallback OnFocus { get; set; }
+
+    /// <summary>
+    /// Callback for a pasted or dropped image the editor refused to upload because of
+    /// <see cref="MaxImageSize"/> or <see cref="AcceptedImageTypes"/>, so the app can tell
+    /// the user why nothing was inserted.
+    /// </summary>
+    [Parameter] public EventCallback<BitMarkdownEditorImageRejection> OnImageRejected { get; set; }
 
     /// <summary>
     /// A handler that uploads a pasted, dropped or picked image and returns the URL to reference
@@ -240,11 +267,6 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [Parameter] public Func<BitMarkdownEditorImageUploadInfo, Task<string?>>? OnImageUpload { get; set; }
 
     /// <summary>
-    /// Callback for when the editor loses the keyboard focus.
-    /// </summary>
-    [Parameter] public EventCallback OnBlur { get; set; }
-
-    /// <summary>
     /// Callback for Ctrl/Cmd+Enter pressed inside the editor, carrying the current value.
     /// The shortcut is only captured while this callback is set, so a form that binds it
     /// elsewhere keeps its own submit key otherwise.
@@ -252,38 +274,9 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [Parameter] public EventCallback<string?> OnSubmit { get; set; }
 
     /// <summary>
-    /// Callback for when the editor receives the keyboard focus.
-    /// </summary>
-    [Parameter] public EventCallback OnFocus { get; set; }
-
-    /// <summary>
-    /// Callback for an autosaved draft restored at initialization, carrying the restored text.
-    /// It only fires when <see cref="AutoSaveId"/> is set and the draft was actually used, so
-    /// the app can say so and offer to drop it rather than guessing where the text came from.
-    /// </summary>
-    [Parameter] public EventCallback<string?> OnDraftRestored { get; set; }
-
-    /// <summary>
-    /// Callback for a pasted or dropped image the editor refused to upload because of
-    /// <see cref="MaxImageSize"/> or <see cref="AcceptedImageTypes"/>, so the app can tell
-    /// the user why nothing was inserted.
-    /// </summary>
-    [Parameter] public EventCallback<BitMarkdownEditorImageRejection> OnImageRejected { get; set; }
-
-    /// <summary>
     /// The placeholder text shown when the editor is empty.
     /// </summary>
     [Parameter] public string? Placeholder { get; set; }
-
-    /// <summary>
-    /// How many columns the toolbar's table command inserts. Defaults to 2.
-    /// </summary>
-    [Parameter] public int TableColumns { get; set; } = 2;
-
-    /// <summary>
-    /// How many body rows the toolbar's table command inserts, beside its header row. Defaults to 1.
-    /// </summary>
-    [Parameter] public int TableRows { get; set; } = 1;
 
     /// <summary>
     /// The markdown processing pipeline used by the preview pane.
@@ -304,16 +297,6 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     public bool Resizable { get; set; }
 
     /// <summary>
-    /// Whether the word/character status bar is shown.
-    /// </summary>
-    [Parameter] public bool ShowStatusBar { get; set; } = true;
-
-    /// <summary>
-    /// Whether the estimated reading time is shown in the status bar.
-    /// </summary>
-    [Parameter] public bool ShowReadingTime { get; set; }
-
-    /// <summary>
     /// Whether the status bar reports the caret's line and column, and how much text is
     /// selected. Reporting it costs a (debounced) round trip per caret move, so it is off
     /// by default.
@@ -321,27 +304,19 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [Parameter] public bool ShowCursorPosition { get; set; }
 
     /// <summary>
+    /// Whether the estimated reading time is shown in the status bar.
+    /// </summary>
+    [Parameter] public bool ShowReadingTime { get; set; }
+
+    /// <summary>
+    /// Whether the word/character status bar is shown.
+    /// </summary>
+    [Parameter] public bool ShowStatusBar { get; set; } = true;
+
+    /// <summary>
     /// Whether the formatting toolbar is shown.
     /// </summary>
     [Parameter] public bool ShowToolbar { get; set; } = true;
-
-    /// <summary>
-    /// Synchronizes scrolling between the editor and preview panes in split mode.
-    /// Defaults to true.
-    /// </summary>
-    [Parameter] public bool SyncScroll { get; set; } = true;
-
-    /// <summary>
-    /// Whether the Tab key indents the selection instead of moving the focus to the next
-    /// control. Defaults to true; pressing Escape first always lets a single Tab out, so the
-    /// editor never traps the keyboard either way.
-    /// </summary>
-    [Parameter] public bool TabIndents { get; set; } = true;
-
-    /// <summary>
-    /// Words-per-minute used to estimate reading time. Defaults to 200.
-    /// </summary>
-    [Parameter] public int WordsPerMinute { get; set; } = 200;
 
     /// <summary>
     /// Enables the native browser spell checking in the textarea.
@@ -357,22 +332,50 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     public bool StickyToolbar { get; set; }
 
     /// <summary>
+    /// The localized strings of the editor UI (status bar, help panel, aria labels).
+    /// Defaults to English; override individual properties on a <see cref="BitMarkdownEditorStrings"/>
+    /// instance to localize them.
+    /// </summary>
+    [Parameter] public BitMarkdownEditorStrings? Strings { get; set; }
+
+    /// <summary>
     /// Custom CSS styles for different parts of the editor.
     /// </summary>
     [Parameter, ResetStyleBuilder]
     public BitMarkdownEditorClassStyles? Styles { get; set; }
 
     /// <summary>
-    /// The localized strings of the editor UI (status bar, help panel, aria labels).
-    /// Defaults to English; override individual properties on a <see cref="BitMarkdownEditorTexts"/>
-    /// instance to localize them.
+    /// Synchronizes scrolling between the editor and preview panes in split mode.
+    /// Defaults to true.
     /// </summary>
-    [Parameter] public BitMarkdownEditorTexts? Texts { get; set; }
+    [Parameter] public bool SyncScroll { get; set; } = true;
+
+    /// <summary>
+    /// Whether the Tab key indents the selection instead of moving the focus to the next
+    /// control. Defaults to true; pressing Escape first always lets a single Tab out, so the
+    /// editor never traps the keyboard either way.
+    /// </summary>
+    [Parameter] public bool TabIndents { get; set; } = true;
+
+    /// <summary>
+    /// How many columns the toolbar's table command inserts. Defaults to 2.
+    /// </summary>
+    [Parameter] public int TableColumns { get; set; } = 2;
+
+    /// <summary>
+    /// How many body rows the toolbar's table command inserts, beside its header row. Defaults to 1.
+    /// </summary>
+    [Parameter] public int TableRows { get; set; } = 1;
 
     /// <summary>
     /// A custom toolbar layout. Defaults to <see cref="BitMarkdownEditorToolbar.Default"/> when null.
     /// </summary>
     [Parameter] public IReadOnlyList<BitMarkdownEditorToolbarItem>? Toolbar { get; set; }
+
+    /// <summary>
+    /// Words-per-minute used to estimate reading time. Defaults to 200.
+    /// </summary>
+    [Parameter] public int WordsPerMinute { get; set; } = 200;
 
 
 
@@ -578,7 +581,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitMarkdownEditorEditResult))]
     public BitMarkdownEditorEditResult _ApplyCommand(string command, int start, int end, string value)
     {
-        if (ReadOnly || Disabled || Enum.TryParse<BitMarkdownEditorCommand>(command, out var cmd) is false)
+        if (IsDisposing || ReadOnly || Disabled || Enum.TryParse<BitMarkdownEditorCommand>(command, out var cmd) is false)
         {
             return BitMarkdownEditorEditResult.NotHandled(value, start, end);
         }
@@ -593,7 +596,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [JSInvokable("OnHistoryChanged")]
     public void _OnHistoryChanged(bool canUndo, bool canRedo)
     {
-        if (canUndo == _canUndo && canRedo == _canRedo) return;
+        if (IsDisposing || (canUndo == _canUndo && canRedo == _canRedo)) return;
 
         _canUndo = canUndo;
         _canRedo = canRedo;
@@ -609,6 +612,8 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [JSInvokable("OnSelectionChanged")]
     public void _OnSelectionChanged(int start, int end, string value, int line = 1, int column = 1, int selectedLength = 0)
     {
+        if (IsDisposing) return;
+
         var formats = BitMarkdownEditorCommands.DetectActiveFormats(value ?? string.Empty, start, end, CommandOptions);
 
         var formatsChanged = formats.Count != _activeFormats.Count || formats.All(_activeFormats.Contains) is false;
@@ -654,6 +659,8 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [JSInvokable("OnDraftRestored")]
     public async Task _OnDraftRestored(string? value)
     {
+        if (IsDisposing) return;
+
         await OnDraftRestored.InvokeAsync(value);
     }
 
@@ -663,6 +670,8 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [JSInvokable("OnSubmit")]
     public async Task _OnSubmit(string? value)
     {
+        if (IsDisposing) return;
+
         _value = value ?? string.Empty;
 
         await OnSubmit.InvokeAsync(value);
@@ -675,7 +684,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [JSInvokable("UploadImage")]
     public async Task<string?> _UploadImage(string fileName, string base64, string contentType)
     {
-        if (OnImageUpload is null || ReadOnly || Disabled) return null;
+        if (IsDisposing || OnImageUpload is null || ReadOnly || Disabled) return null;
 
         byte[] data;
         try
@@ -697,7 +706,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [JSInvokable("OnImageRejected")]
     public async Task _OnImageRejected(string fileName, string contentType, long size, string reason)
     {
-        if (OnImageRejected.HasDelegate is false) return;
+        if (IsDisposing || OnImageRejected.HasDelegate is false) return;
 
         var parsed = Enum.TryParse<BitMarkdownEditorImageRejectionReason>(reason, out var value)
             ? value
@@ -713,6 +722,8 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [JSInvokable("OnEscape")]
     public async Task _OnEscape()
     {
+        if (IsDisposing) return;
+
         if (_showHelp)
         {
             _showHelp = false;
@@ -723,6 +734,12 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         if (_showFind)
         {
             _showFind = false;
+            // An Escape pressed in a pane right after Ctrl+F, before the find box has taken the focus: the focus the
+            // render of the panel still owes the box is not given, so it stays in the pane the key was pressed in. One
+            // already on its way there is lost with the box the render below takes away, and is put back on the pane
+            // after it (OnAfterRenderAsync) - only then, so a pane that kept the focus keeps it.
+            _focusFind = false;
+            _restorePaneFocus = true;
             await InvokeAsync(StateHasChanged);
             return;
         }
@@ -751,6 +768,10 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [JSInvokable("OnShortcut")]
     public async Task _OnShortcut(string name)
     {
+        // A full-screen toggled while the editor is being disposed would take the scroll lock after the disposal
+        // has already let go of it, and nothing would ever release it again.
+        if (IsDisposing) return;
+
         switch (name)
         {
             case "find":
@@ -906,6 +927,12 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
             await _findRef.FocusSafelyAsync();
         }
 
+        if (_restorePaneFocus && _showFind is false)
+        {
+            _restorePaneFocus = false;
+            try { await _js.BitMarkdownEditorRestoreFocus(_Id); } catch (JSDisconnectedException) { }
+        }
+
         var config = BuildConfig();
 
         if (firstRender)
@@ -944,11 +971,11 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         BulletStyle = BulletStyle
     };
 
-    private static readonly BitMarkdownEditorTexts _defaultTexts = new();
+    private static readonly BitMarkdownEditorStrings _defaultStrings = new();
 
     private IReadOnlyList<BitMarkdownEditorToolbarItem> ActiveToolbar => Toolbar ?? BitMarkdownEditorToolbar.Default;
 
-    private BitMarkdownEditorTexts ActiveTexts => Texts ?? _defaultTexts;
+    private BitMarkdownEditorStrings ActiveStrings => Strings ?? _defaultStrings;
 
     private BitMarkdownEditorConfig BuildConfig() => new()
     {
@@ -965,7 +992,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         AutoHeight = AutoHeight,
         MaxImageSize = MaxImageSize is > 0 ? MaxImageSize.Value : 0,
         ImageAccept = string.IsNullOrWhiteSpace(AcceptedImageTypes) ? null : AcceptedImageTypes,
-        UploadingText = ActiveTexts.UploadingText,
+        UploadingText = ActiveStrings.UploadingText,
         // Nothing on screen reacts to the caret unless a command button can light up or the
         // status bar prints the position, so the (per-caret-move) round trip is not worth
         // making otherwise.
@@ -1124,12 +1151,12 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     private bool IsAtLimit => MaxLength is > 0 && LimitedCount >= MaxLength.Value;
 
     private string CharCountText => MaxLength is > 0
-        ? string.Format(ActiveTexts.CharsWithMaxFormat, LimitedCount, MaxLength.Value)
-        : string.Format(ActiveTexts.CharsFormat, CharCount);
+        ? string.Format(ActiveStrings.CharsWithMaxFormat, LimitedCount, MaxLength.Value)
+        : string.Format(ActiveStrings.CharsFormat, CharCount);
 
-    private string CursorPositionText => string.Format(ActiveTexts.CursorPositionFormat, _caretLine, _caretColumn);
+    private string CursorPositionText => string.Format(ActiveStrings.CursorPositionFormat, _caretLine, _caretColumn);
 
-    private string SelectedText => string.Format(ActiveTexts.SelectedFormat, _selectedLength);
+    private string SelectedText => string.Format(ActiveStrings.SelectedFormat, _selectedLength);
 
     private string TextAreaId => $"{_Id}-txt";
 
@@ -1161,7 +1188,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     // A visible label already names the field through its for/id pair, and an aria-label on
     // top of it would win over the label and hide it from the accessibility tree.
     private string? TextAreaAriaLabel => AriaLabel ??
-        (Label is null && LabelTemplate is null ? ActiveTexts.EditorAriaLabel : null);
+        (Label is null && LabelTemplate is null ? ActiveStrings.EditorAriaLabel : null);
 
     private int ReadingMinutes
     {
@@ -1178,8 +1205,8 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     private string FindStatusText => _findResult is not { } result
         ? string.Empty
         : result.HasMatches
-            ? string.Format(ActiveTexts.MatchesFormat, result.Index, result.Count)
-            : ActiveTexts.NoMatchesText;
+            ? string.Format(ActiveStrings.MatchesFormat, result.Index, result.Count)
+            : ActiveStrings.NoMatchesText;
 
     private bool IsToolbarItemDisabled(BitMarkdownEditorToolbarItem item)
     {
@@ -1254,7 +1281,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
     // An item with no title of its own is named by its text.
     private string GetToolbarItemLabel(BitMarkdownEditorToolbarItem item) =>
-        ActiveTexts.GetToolbarTitle(item.Name, string.IsNullOrEmpty(item.Title) ? item.Text ?? string.Empty : item.Title);
+        ActiveStrings.GetToolbarTitle(item.Name, string.IsNullOrEmpty(item.Title) ? item.Text ?? string.Empty : item.Title);
 
     private string GetToolbarItemTitle(BitMarkdownEditorToolbarItem item)
     {
@@ -1280,7 +1307,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
             // A shortcut the editor does not capture has no business being documented as one,
             // and Ctrl+Enter is only captured while something is listening for the submit.
-            if (OnSubmit.HasDelegate) yield return (ActiveTexts.ShortcutSubmit, "Ctrl/Cmd + Enter");
+            if (OnSubmit.HasDelegate) yield return (ActiveStrings.ShortcutSubmit, "Ctrl/Cmd + Enter");
 
             // The app's own: every custom item's bound shortcut, and a command item's on keys of its own choosing.
             HashSet<string> listed = [];
@@ -1302,30 +1329,30 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
     private IEnumerable<(string Label, string Keys)> _helpShortcuts =>
     [
-        (ActiveTexts.ShortcutBold, "Ctrl/Cmd + B"),
-        (ActiveTexts.ShortcutItalic, "Ctrl/Cmd + I"),
-        (ActiveTexts.ShortcutStrikethrough, "Ctrl/Cmd + Shift + S"),
-        (ActiveTexts.ShortcutInlineCode, "Ctrl/Cmd + E"),
-        (ActiveTexts.ShortcutCodeBlock, "Ctrl/Cmd + Alt + C"),
-        (ActiveTexts.ShortcutLink, "Ctrl/Cmd + K"),
-        (ActiveTexts.ShortcutHeadings, "Ctrl/Cmd + Alt + 1 … 6"),
-        (ActiveTexts.ShortcutQuote, "Ctrl/Cmd + Shift + ."),
-        (ActiveTexts.ShortcutOrderedList, "Ctrl/Cmd + Shift + 7"),
-        (ActiveTexts.ShortcutUnorderedList, "Ctrl/Cmd + Shift + 8"),
-        (ActiveTexts.ShortcutTaskList, "Ctrl/Cmd + Shift + 9"),
-        (ActiveTexts.ShortcutUndo, "Ctrl/Cmd + Z"),
-        (ActiveTexts.ShortcutRedo, "Ctrl/Cmd + Y (or Shift + Z)"),
-        (ActiveTexts.ShortcutIndentOutdent, "Tab / Shift + Tab"),
-        (ActiveTexts.ShortcutTableCells, "Tab / Shift + Tab"),
-        (ActiveTexts.ShortcutContinueList, "Enter"),
-        (ActiveTexts.ShortcutMoveLine, "Alt + ↑ / ↓"),
-        (ActiveTexts.ShortcutDuplicateLine, "Ctrl/Cmd + D"),
-        (ActiveTexts.ShortcutDeleteLine, "Ctrl/Cmd + Shift + D"),
-        (ActiveTexts.ShortcutFind, "Ctrl/Cmd + F"),
-        (ActiveTexts.ShortcutTogglePreview, "F9"),
-        (ActiveTexts.ShortcutFullScreen, "F11"),
-        (ActiveTexts.ShortcutHelp, "Ctrl/Cmd + /"),
-        (ActiveTexts.ShortcutEscapeTab, "Esc, then Tab")
+        (ActiveStrings.ShortcutBold, "Ctrl/Cmd + B"),
+        (ActiveStrings.ShortcutItalic, "Ctrl/Cmd + I"),
+        (ActiveStrings.ShortcutStrikethrough, "Ctrl/Cmd + Shift + S"),
+        (ActiveStrings.ShortcutInlineCode, "Ctrl/Cmd + E"),
+        (ActiveStrings.ShortcutCodeBlock, "Ctrl/Cmd + Alt + C"),
+        (ActiveStrings.ShortcutLink, "Ctrl/Cmd + K"),
+        (ActiveStrings.ShortcutHeadings, "Ctrl/Cmd + Alt + 1 … 6"),
+        (ActiveStrings.ShortcutQuote, "Ctrl/Cmd + Shift + ."),
+        (ActiveStrings.ShortcutOrderedList, "Ctrl/Cmd + Shift + 7"),
+        (ActiveStrings.ShortcutUnorderedList, "Ctrl/Cmd + Shift + 8"),
+        (ActiveStrings.ShortcutTaskList, "Ctrl/Cmd + Shift + 9"),
+        (ActiveStrings.ShortcutUndo, "Ctrl/Cmd + Z"),
+        (ActiveStrings.ShortcutRedo, "Ctrl/Cmd + Y (or Shift + Z)"),
+        (ActiveStrings.ShortcutIndentOutdent, "Tab / Shift + Tab"),
+        (ActiveStrings.ShortcutTableCells, "Tab / Shift + Tab"),
+        (ActiveStrings.ShortcutContinueList, "Enter"),
+        (ActiveStrings.ShortcutMoveLine, "Alt + ↑ / ↓"),
+        (ActiveStrings.ShortcutDuplicateLine, "Ctrl/Cmd + D"),
+        (ActiveStrings.ShortcutDeleteLine, "Ctrl/Cmd + Shift + D"),
+        (ActiveStrings.ShortcutFind, "Ctrl/Cmd + F"),
+        (ActiveStrings.ShortcutTogglePreview, "F9"),
+        (ActiveStrings.ShortcutFullScreen, "F11"),
+        (ActiveStrings.ShortcutHelp, "Ctrl/Cmd + /"),
+        (ActiveStrings.ShortcutEscapeTab, "Esc, then Tab")
     ];
 
     private async Task OnToolbarItemClick(BitMarkdownEditorToolbarItem item)
@@ -1490,6 +1517,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
         _showFind = true;
         _focusFind = true;
+        _restorePaneFocus = false;
     }
 
     private async Task CloseFind()
@@ -1539,7 +1567,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         if (await AssignMode(next) is false) return;
 
         // Which panes are on screen is only ever shown, so a screen reader is told what the cycle landed on.
-        _announcement = string.Format(ActiveTexts.ModeAnnouncementFormat, ActiveTexts.GetModeLabel(Mode));
+        _announcement = string.Format(ActiveStrings.ModeAnnouncementFormat, ActiveStrings.GetModeLabel(Mode));
     }
 
     // A full-screen editor covers the viewport, so a page that goes on scrolling behind it
@@ -1554,7 +1582,8 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
     private async Task ApplyScrollLock()
     {
-        if (FullScreen == _scrollLocked) return;
+        // The disposal releases a lock still held on its own, and one taken after it would be held for good.
+        if (IsDisposing || FullScreen == _scrollLocked) return;
 
         _scrollLocked = FullScreen;
 
@@ -1615,9 +1644,8 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         _debounceCts?.Dispose();
         _debounceCts = null;
 
-        _dotnetObj?.Dispose();
-
-        try
+        // The editor's listeners still call back through the reference until they are removed.
+        await _dotnetObj.DisposeAfterAsync(async () =>
         {
             if (_scrollLocked)
             {
@@ -1632,8 +1660,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
             }
 
             await _js.BitMarkdownEditorDispose(_Id);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
+        });
 
         await base.DisposeAsync(disposing);
     }

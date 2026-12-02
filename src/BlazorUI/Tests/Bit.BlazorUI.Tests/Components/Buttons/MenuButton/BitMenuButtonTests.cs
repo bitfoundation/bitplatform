@@ -1,6 +1,8 @@
-﻿using System.Linq;
+﻿using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -272,7 +274,7 @@ public class BitMenuButtonTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitMenuButtonToggleShouldSetIsToggledOnClick()
+    public void BitMenuButtonToggleShouldSetToggledOnClick()
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
@@ -294,14 +296,14 @@ public class BitMenuButtonTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitMenuButtonToggleShouldRespectDefaultIsToggled()
+    public void BitMenuButtonToggleShouldRespectDefaultToggled()
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Split, true);
             parameters.Add(p => p.Toggle, true);
-            parameters.Add(p => p.DefaultIsToggled, true);
+            parameters.Add(p => p.DefaultToggled, true);
         });
 
         var bitMenuButton = com.Find(".bit-mnb");
@@ -563,14 +565,14 @@ public class BitMenuButtonTests : BunitTestContext
         DataRow(true),
         DataRow(false)
     ]
-    public void BitMenuButtonIsLoadingTest(bool isLoading)
+    public void BitMenuButtonLoadingTest(bool isLoading)
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Text, "loading test");
             parameters.Add(p => p.IconName, "Add");
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
         });
 
         var spinners = com.FindAll(".bit-mnb-spn");
@@ -865,7 +867,7 @@ public class BitMenuButtonTests : BunitTestContext
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Text, "Save");
             parameters.Add(p => p.LoadingLabel, "Saving...");
-            parameters.Add(p => p.IsLoading, isLoading);
+            parameters.Add(p => p.Loading, isLoading);
         });
 
         var status = com.Find(".bit-mnb-sts");
@@ -988,7 +990,7 @@ public class BitMenuButtonTests : BunitTestContext
         {
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Split, true);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
         });
 
         com.Find(".bit-mnb-chb").Click();
@@ -1055,7 +1057,7 @@ public class BitMenuButtonTests : BunitTestContext
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
             parameters.Add(p => p.Items, items);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
         });
 
         com.Find(".bit-mnb-opb").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
@@ -1125,12 +1127,12 @@ public class BitMenuButtonTests : BunitTestContext
 
         com.Find(".bit-mnb-opb").Click();
 
-        Assert.IsTrue(com.Instance.IsLoading);
+        Assert.IsTrue(com.Instance.Loading);
         com.WaitForAssertion(() => Assert.IsNotNull(com.Find(".bit-mnb-spn")));
 
         tcs.SetResult();
 
-        com.WaitForAssertion(() => Assert.IsFalse(com.Instance.IsLoading));
+        com.WaitForAssertion(() => Assert.IsFalse(com.Instance.Loading));
         com.WaitForAssertion(() => Assert.AreEqual(0, com.FindAll(".bit-mnb-spn").Count));
     }
 
@@ -1142,7 +1144,7 @@ public class BitMenuButtonTests : BunitTestContext
         {
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Split, true);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.OnClick, (BitMenuButtonItem _) => { clicked++; });
         });
 
@@ -1169,7 +1171,7 @@ public class BitMenuButtonTests : BunitTestContext
             parameters.Add(p => p.Split, true);
             parameters.Add(p => p.AutoLoading, true);
             parameters.Add(p => p.Reclickable, true);
-            parameters.Add(p => p.IsLoadingChanged, (bool value) => loadingStates.Add(value));
+            parameters.Add(p => p.LoadingChanged, (bool value) => loadingStates.Add(value));
             // the second click abandons the run the first one started, the way a handler that replaces its own
             // in-flight work does
             parameters.Add(p => p.OnClick, (BitMenuButtonItem _) =>
@@ -1191,13 +1193,13 @@ public class BitMenuButtonTests : BunitTestContext
 
         // the abandoned first run is gone, but the second one is still in flight and still loading
         Assert.AreEqual(2, clickCount);
-        Assert.IsTrue(com.Instance.IsLoading);
+        Assert.IsTrue(com.Instance.Loading);
         CollectionAssert.AreEqual(new List<bool> { true }, loadingStates);
 
         secondTcs.SetResult();
         await secondClick;
 
-        Assert.IsFalse(com.Instance.IsLoading);
+        Assert.IsFalse(com.Instance.Loading);
         CollectionAssert.AreEqual(new List<bool> { true, false }, loadingStates);
     }
 
@@ -1226,12 +1228,12 @@ public class BitMenuButtonTests : BunitTestContext
         firstTcs.SetResult();
         await firstClick;
 
-        Assert.IsTrue(com.Instance.IsLoading);
+        Assert.IsTrue(com.Instance.Loading);
 
         secondTcs.SetResult();
         await secondClick;
 
-        Assert.IsFalse(com.Instance.IsLoading);
+        Assert.IsFalse(com.Instance.Loading);
     }
 
     [TestMethod]
@@ -1241,7 +1243,7 @@ public class BitMenuButtonTests : BunitTestContext
         {
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.LoadingDelay, 3000);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
         });
 
         // The class (and with it the click guard) applies at once; only the spinner waits for the delay.
@@ -1255,7 +1257,7 @@ public class BitMenuButtonTests : BunitTestContext
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
             parameters.Add(p => p.Items, items);
-            parameters.Add(p => p.IsLoading, true);
+            parameters.Add(p => p.Loading, true);
             parameters.Add(p => p.Text, "Save");
             parameters.Add(p => p.LoadingTemplate, (RenderFragment)(builder =>
             {
@@ -1644,7 +1646,7 @@ public class BitMenuButtonTests : BunitTestContext
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Split, true);
             parameters.Add(p => p.Toggle, true);
-            parameters.Add(p => p.DefaultIsToggled, true);
+            parameters.Add(p => p.DefaultToggled, true);
             parameters.Add(p => p.Style, "--bit-MenuButton-callout-background:red");
             parameters.Add(p => p.Styles, new BitMenuButtonClassStyles { Toggled = "--bit-MenuButton-background:green" });
         });
@@ -2028,6 +2030,174 @@ public class BitMenuButtonTests : BunitTestContext
 
         Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Callouts.clear"));
         Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.MenuButtons.dispose"));
+    }
+
+    [TestMethod]
+    public void BitMenuButtonShouldMakeOnlyItsMenuASheetInTheResponsiveMode()
+    {
+        var withSubmenu = new List<BitMenuButtonItem>
+        {
+            new() { Text = "More", Key = "more", ChildItems = [new() { Text = "Child", Key = "child" }] }
+        };
+
+        var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, withSubmenu);
+        });
+
+        Assert.IsFalse(com.Find(".bit-mnb-cal:not(.bit-mnb-sub)").ClassList.Contains("bit-mnb-res"));
+
+        com.Render(parameters =>
+        {
+            parameters.Add(p => p.Items, withSubmenu);
+            parameters.Add(p => p.Responsive, true);
+        });
+
+        // A submenu stays a callout beside the item it belongs to, inside the sheet it was opened from.
+        Assert.IsTrue(com.Find(".bit-mnb-cal:not(.bit-mnb-sub)").ClassList.Contains("bit-mnb-res"));
+        Assert.IsFalse(com.Find(".bit-mnb-sub").ClassList.Contains("bit-mnb-res"));
+    }
+
+    [TestMethod,
+        DataRow(false, BitResponsiveMode.None),
+        DataRow(true, BitResponsiveMode.Bottom)]
+    public void BitMenuButtonShouldAskForASheetFromTheBottomEdgeInTheResponsiveMode(bool responsive, BitResponsiveMode expected)
+    {
+        var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+            parameters.Add(p => p.Responsive, responsive);
+        });
+
+        com.Find(".bit-mnb-opb").Click();
+
+        var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
+
+        // The arguments of Callouts.toggle, in order: dotnetObj, componentId, component, calloutId, callout,
+        // overlayId, isCalloutOpen, responsiveMode, ...
+        Assert.AreEqual(expected, toggle.Arguments[7]);
+    }
+
+    [TestMethod]
+    public async Task BitMenuButtonDisposeShouldKeepItsDotNetReferenceUntilItsScriptIsDisposed()
+    {
+        // The script answers later, the way it does in a browser: until the callout is cleared a click outside of it
+        // still calls back through the reference it was opened with.
+        var dispose = Context.JSInterop.SetupVoid("BitBlazorUI.MenuButtons.dispose", _ => true);
+
+        var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+        });
+
+        com.Find(".bit-mnb-opb").Click();
+
+        var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
+        var reference = (DotNetObjectReference<BitMenuButton<BitMenuButtonItem>>)toggle.Arguments[0]!;
+        var menuButton = com.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        Assert.HasCount(1, dispose.Invocations);
+        Assert.AreSame(menuButton, reference.Value);
+
+        dispose.SetVoidResult();
+        await disposal;
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
+    }
+
+    [TestMethod]
+    public async Task BitMenuButtonShouldIgnoreACloseItsCalloutSendsWhileItIsBeingDisposed()
+    {
+        // The callout cleared as the menu goes away, or an outer one cleared along with it, dismisses the menu through
+        // the reference that is alive until the teardown returns - which is no dismissal to report.
+        var dispose = Context.JSInterop.SetupVoid("BitBlazorUI.MenuButtons.dispose", _ => true);
+        var isOpen = false;
+
+        var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+            parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
+        });
+
+        com.Find(".bit-mnb-opb").Click();
+
+        Assert.IsTrue(isOpen);
+
+        var menuButton = com.Instance;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        await com.InvokeAsync(() => menuButton.CloseCalloutBeforeAnotherCalloutIsOpened());
+
+        dispose.SetVoidResult();
+        await disposal;
+
+        Assert.IsTrue(isOpen);
+    }
+
+    [TestMethod]
+    public async Task BitMenuButtonDisposeShouldKeepTheDotNetReferenceOfAnOpenSubmenuUntilItsScriptIsDisposed()
+    {
+        // The script answers later, the way it does in a browser: until the submenu's callout is cleared a click
+        // outside of it still calls back through the reference it was opened with.
+        var disposeSubmenu = Context.JSInterop.SetupVoid("BitBlazorUI.MenuButtons.disposeSubmenu", _ => true);
+
+        var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<BitMenuButtonItem>
+            {
+                new() { Text = "More", Key = "more", ChildItems = [new() { Text = "Child", Key = "child" }] }
+            });
+        });
+
+        com.FindAll(".bit-mnb-itm").First(e => e.TextContent.Contains("More")).Click();
+
+        var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
+        var reference = (DotNetObjectReference<_BitMenuButtonItem<BitMenuButtonItem>>)toggle.Arguments[0]!;
+        var submenu = reference.Value;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        Assert.HasCount(1, disposeSubmenu.Invocations);
+        Assert.AreSame(submenu, reference.Value);
+
+        disposeSubmenu.SetVoidResult();
+        await disposal;
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
+    }
+
+    [TestMethod]
+    public async Task BitMenuButtonSubmenuShouldIgnoreACloseItsCalloutSendsWhileItIsBeingDisposed()
+    {
+        // Clearing the menu's callout as the menu goes away closes the submenu opened from it as well, through the
+        // reference that is alive until the submenu's own teardown returns. That teardown is already taking the
+        // submenu down, so the close must not do it a second time.
+        var disposeSubmenu = Context.JSInterop.SetupVoid("BitBlazorUI.MenuButtons.disposeSubmenu", _ => true);
+
+        var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<BitMenuButtonItem>
+            {
+                new() { Text = "More", Key = "more", ChildItems = [new() { Text = "Child", Key = "child" }] }
+            });
+        });
+
+        com.FindAll(".bit-mnb-itm").First(e => e.TextContent.Contains("More")).Click();
+
+        var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
+        var submenu = ((DotNetObjectReference<_BitMenuButtonItem<BitMenuButtonItem>>)toggle.Arguments[0]!).Value;
+
+        var disposal = Context.DisposeComponentsAsync();
+
+        await com.InvokeAsync(() => submenu.CloseCalloutBeforeAnotherCalloutIsOpened());
+
+        disposeSubmenu.SetVoidResult();
+        await disposal;
+
+        Assert.HasCount(1, disposeSubmenu.Invocations);
     }
 
     [TestMethod]

@@ -57,6 +57,16 @@ public static class IBitBlazorUIServiceCollectionExtensions
             services.TryAddScoped(sp => new BitModalService(sp.GetService<ILoggerFactory>()));
         }
 
+        // The modal service of panels, registered the same way for the same reasons.
+        if (trySingleton)
+        {
+            services.TryAddSingleton(sp => new BitPanelService(sp.GetService<ILoggerFactory>()));
+        }
+        else
+        {
+            services.TryAddScoped(sp => new BitPanelService(sp.GetService<ILoggerFactory>()));
+        }
+
         // Scoped for the same reason as the modal service: the host it shows through belongs to one circuit.
         if (trySingleton)
         {
@@ -72,7 +82,8 @@ public static class IBitBlazorUIServiceCollectionExtensions
 
     /// <summary>
     /// Registers the core Bit.BlazorUI services and applies the library's runtime options in the same call - the lazy
-    /// scripts and where the packages' assets are served from - so an app configures the library in its Program.cs.
+    /// scripts, where the packages' assets are served from and the strings the components fall back on - so an app
+    /// configures the library in its Program.cs.
     /// </summary>
     /// <param name="services">The service collection to add the services to.</param>
     /// <param name="configure">Sets the options; see <see cref="BitBlazorUIOptions"/> for what each one covers.</param>
@@ -93,6 +104,8 @@ public static class IBitBlazorUIServiceCollectionExtensions
                 if (string.IsNullOrWhiteSpace(options.ContentPath) is false) BitBlazorUIScripts.SetContentPath(options.ContentPath);
                 break;
         }
+
+        if (options.Strings is not null) BitStrings.Current = options.Strings;
 
         return AddBitBlazorUIServices(services, options.TrySingleton);
     }

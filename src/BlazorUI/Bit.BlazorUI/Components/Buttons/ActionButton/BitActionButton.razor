@@ -18,7 +18,7 @@
     var download = Download ?? GetSplattedAttribute("download");
     var ariaLabel = ResolveAriaLabel();
     var ariaHidden = AriaHidden || GetSplattedAttribute("aria-hidden") is "true";
-    var ariaBusy = IsLoading ? "true" : GetSplattedAttribute("aria-busy");
+    var ariaBusy = Loading ? "true" : GetSplattedAttribute("aria-busy");
     var ariaDisabled = Disabled ? "true" : GetSplattedAttribute("aria-disabled");
     // Out of reach natively unless AllowDisabledFocus keeps it in the tab order, where aria-disabled carries the state alone.
     var nativeDisabled = Disabled && AllowDisabledFocus is false;
@@ -26,7 +26,7 @@
     var describedBy = string.Join(' ', new[] { GetSplattedAttribute("aria-describedby"), descriptionId }.Where(id => id.HasValue()));
     // An anchor loses its href when it is disabled or loading, and with it the implicit link role, so the role is put
     // back - unless the page gave the button a role of its own (a menuitem, a tab), which is the one it should keep.
-    var anchorRole = GetSplattedAttribute("role") ?? (Disabled is false && IsLoading is false ? null : "link");
+    var anchorRole = GetSplattedAttribute("role") ?? (Disabled is false && Loading is false ? null : "link");
     var tabIndex = GetTabIndex(ariaHidden);
     // Autofocus follows the same rule as the tab order: a control hidden from assistive technologies, or a disabled one
     // that is not kept focusable, must not pull the focus on the first render - a hand-written autofocus included.
@@ -36,12 +36,30 @@
     // The two states whose click is ignored are also the two whose native default has to be suppressed: a disabled
     // button kept in the tab order (AllowDisabledFocus) carries no native disabled attribute, and a loading one is
     // only kept from the pointer by pointer-events - both would still submit their form on Enter without this.
-    var suppressDefault = Disabled || (IsLoading && Reclickable is false);
+    var suppressDefault = Disabled || (Loading && Reclickable is false);
+    // An IconTemplate is hidden from assistive technologies as the icon is, as long as something else names the button:
+    // its content, an aria-label or an aria-labelledby. With none of them (an IconOnly button drops its content) the
+    // template is all the button has, so it is left exposed - an svg with a role="img" and an aria-label of its own, or
+    // a <title>, is then what names the button rather than being hidden along with everything else.
+    // The content counts only when it renders something: a ChildContent written around an @if that is false is set and
+    // names nothing, so it is run to find out (BitRenderFragments), after the cheaper sources have had their say.
+    var hideIconTemplate = IconTemplate is not null
+                        && (ariaLabel.HasValue()
+                            || GetSplattedAttribute("aria-labelledby").HasValue()
+                            || (body is not null && BitRenderFragments.RendersContent(Body ?? ChildContent)));
+    // While it loads, the spinner takes the icon's slot and the template with it, so a template that is the button's
+    // name is kept as screen-reader-only text instead: the name does not drop out for as long as the button works.
+    var keepIconTemplateName = IconTemplate is not null && hideIconTemplate is false;
 
     RenderFragment inner =
         @<text>
             @if (_showLoading)
             {
+                @if (keepIconTemplateName)
+                {
+                    <span class="bit-acb-icn">@IconTemplate</span>
+                }
+
                 @if (LoadingTemplate is not null)
                 {
                     @LoadingTemplate
@@ -62,7 +80,13 @@
             }
             else
             {
-                @if (icon is not null)
+                @* The template takes the icon's slot, so it is hidden from assistive technologies as the icon is - unless
+                   nothing else names the button, in which case it is left to (see hideIconTemplate). *@
+                @if (IconTemplate is not null)
+                {
+                    <span style="@Styles?.Icon" class="bit-acb-ict @Classes?.Icon" aria-hidden="@(hideIconTemplate ? "true" : null)">@IconTemplate</span>
+                }
+                else if (icon is not null)
                 {
                     <i style="@Styles?.Icon" class="bit-acb-ico @icon.GetCssClasses() @Classes?.Icon" aria-hidden="true" />
                 }
@@ -109,7 +133,7 @@ else
        style="@StyleBuilder.Value"
        class="@ClassBuilder.Value"
        dir="@dir"
-       href="@(Disabled is false && IsLoading is false ? Href : null)"
+       href="@(Disabled is false && Loading is false ? Href : null)"
        role="@anchorRole"
        autofocus="@autoFocus"
        title="@title"
@@ -134,7 +158,7 @@ else
    what changes inside one already in the document - but a button given no loading label has nothing to announce. *@
 @if (LoadingLabel.HasValue())
 {
-    <span class="bit-acb-sts" role="status">@(IsLoading ? LoadingLabel : null)</span>
+    <span class="bit-acb-sts" role="status">@(Loading ? LoadingLabel : null)</span>
 }
 
 @if (descriptionId is not null)

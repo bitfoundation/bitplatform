@@ -5,7 +5,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// The parameters for <see cref="BitToggle"/> component.
 /// </summary>
-public class BitToggleParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitToggleParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitToggle"/> cascading parameters within <see cref="BitParams"/>.
@@ -91,6 +91,17 @@ public class BitToggleParams : BitComponentBaseParams, IBitComponentParams
     public string? ErrorMessage { get; set; }
 
     /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every toggle the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// toggles announce it too. A reason that fits one toggle alone belongs on that toggle.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// Renders the toggle in full width of its container while putting space between the label and the knob.
     /// </summary>
     public bool? FullWidth { get; set; }
@@ -166,6 +177,12 @@ public class BitToggleParams : BitComponentBaseParams, IBitComponentParams
     public string? Role { get; set; }
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the toggle, where its
+    /// ErrorMessage goes, so the toggles of an <c>EditForm</c> need no <c>ValidationMessage</c> component beside them.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// The size of the toggle.
     /// </summary>
     public BitSize? Size { get; set; }
@@ -189,6 +206,12 @@ public class BitToggleParams : BitComponentBaseParams, IBitComponentParams
     /// The native tooltip of the toggle, shown when the pointer rests anywhere on it.
     /// </summary>
     public string? Title { get; set; }
+
+    /// <summary>
+    /// The visual style of the toggle. The default is <see cref="BitVariant.Text"/>, the bare switch and label;
+    /// <see cref="BitVariant.Outline"/> and <see cref="BitVariant.Fill"/> render it as a selectable card.
+    /// </summary>
+    public BitVariant? Variant { get; set; }
 
 
 
@@ -264,6 +287,11 @@ public class BitToggleParams : BitComponentBaseParams, IBitComponentParams
             bitToggle.TakeFromCascade(nameof(ErrorMessage), ErrorMessage, static t => t.ErrorMessage, static (t, v) => t.ErrorMessage = v);
         }
 
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitToggle.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static t => t.ErrorMessageAriaLabel, static (t, v) => t.ErrorMessageAriaLabel = v);
+        }
+
         if (FullWidth.HasValue)
         {
             bitToggle.TakeFromCascade(nameof(FullWidth), FullWidth.Value, static t => t.FullWidth, static (t, v) => t.FullWidth = v);
@@ -336,6 +364,11 @@ public class BitToggleParams : BitComponentBaseParams, IBitComponentParams
             bitToggle.TakeFromCascade(nameof(Role), Role, static t => t.Role, static (t, v) => t.Role = v);
         }
 
+        if (ShowValidationMessage.HasValue)
+        {
+            bitToggle.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static t => t.ShowValidationMessage, static (t, v) => t.ShowValidationMessage = v);
+        }
+
         if (Size.HasValue)
         {
             bitToggle.TakeFromCascade(nameof(Size), Size.Value, static t => t.Size, static (t, v) => t.Size = v);
@@ -359,6 +392,11 @@ public class BitToggleParams : BitComponentBaseParams, IBitComponentParams
         if (Title.HasValue())
         {
             bitToggle.TakeFromCascade(nameof(Title), Title, static t => t.Title, static (t, v) => t.Title = v);
+        }
+
+        if (Variant.HasValue)
+        {
+            bitToggle.TakeFromCascade(nameof(Variant), Variant.Value, static t => t.Variant, static (t, v) => t.Variant = v);
         }
     }
 }

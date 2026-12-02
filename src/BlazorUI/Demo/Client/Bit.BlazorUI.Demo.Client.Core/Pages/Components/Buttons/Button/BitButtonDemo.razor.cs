@@ -140,6 +140,13 @@ public partial class BitButtonDemo
         },
         new()
         {
+            Name = "Gradient",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "Fills the button with a gradient instead of a flat color: any CSS background-image value (a linear-gradient, a radial-gradient, a conic-gradient, or several layered). It covers the whole box, border included, over the background color, and wins over the background and border color variables. Under the pointer and while pressed it is washed with the button's foreground. Only the Fill variant has a fill, so the Outline and Text variants ignore it; a disabled button and a forced-colors palette drop it.",
+        },
+        new()
+        {
             Name = "Href",
             Type = "string?",
             DefaultValue = "null",
@@ -181,6 +188,13 @@ public partial class BitButtonDemo
         },
         new()
         {
+            Name = "IconTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "The custom template to render in place of the icon of the button (an inline SVG, for example), which takes precedence over Icon, IconName and IconUrl. It renders in the icon's slot, so it keeps the icon's place, IconPlacement and the square shape of an icon-only button, gets the Icon class/style, and is hidden from assistive technologies just as the icon is while the button has a name of its own (its text, AriaLabel, aria-label or aria-labelledby) - with none, it is left exposed so an SVG with role=\"img\" and an aria-label names the button. Its font size is the icon size, so an SVG sized 1em (or one with no size of its own) is as big as the icon.",
+        },
+        new()
+        {
             Name = "IconUrl",
             Type = "string?",
             DefaultValue = "null",
@@ -188,7 +202,7 @@ public partial class BitButtonDemo
         },
         new()
         {
-            Name = "IsLoading",
+            Name = "Loading",
             Type = "bool",
             DefaultValue = "false",
             Description = "Determines whether the button is in loading mode or not. The spinner is stacked over the content rather than replacing it, so the box keeps its size and its accessible name, and the button reports aria-busy - plus aria-disabled unless Reclickable is set, since the click is refused."
@@ -269,17 +283,17 @@ public partial class BitButtonDemo
         },
         new()
         {
-            Name = "SecondaryText",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "The text of the secondary section of the button.",
-        },
-        new()
-        {
             Name = "SecondaryTemplate",
             Type = "RenderFragment?",
             DefaultValue = "",
             Description = "The custom template for the secondary section of the button.",
+        },
+        new()
+        {
+            Name = "SecondaryText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text of the secondary section of the button.",
         },
         new()
         {
@@ -352,7 +366,7 @@ public partial class BitButtonDemo
                    Name = "Icon",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Custom class or style applied to the icon element (the glyph, or the image rendered for IconUrl)."
+                   Description = "Custom class or style applied to the icon element (the glyph, the image rendered for IconUrl, or the element IconTemplate is rendered in)."
                },
                new()
                {
@@ -541,13 +555,13 @@ public partial class BitButtonDemo
         {
             Name = "--bit-Button-fill-background",
             DefaultValue = "--bit-Button-background",
-            Description = "Background in the rest state of a Fill button alone, read ahead of --bit-Button-background so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Background in the rest state of a Fill button alone, read ahead of --bit-Button-background so a theme can set this variant apart from the other two. The Color parameter wins over it, and a Gradient is painted over it.",
         },
         new()
         {
             Name = "--bit-Button-fill-border-color",
             DefaultValue = "--bit-Button-border-color",
-            Description = "Border color in the rest state of a Fill button alone, read ahead of --bit-Button-border-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Border color in the rest state of a Fill button alone, read ahead of --bit-Button-border-color so a theme can set this variant apart from the other two. The Color parameter wins over it, and a Gradient takes its place with a transparent border it shows through.",
         },
         new()
         {
@@ -773,6 +787,18 @@ public partial class BitButtonDemo
         },
         new()
         {
+            Name = "--bit-Button-hover-shadow",
+            DefaultValue = "The resting shadow",
+            Description = "Elevation of the box under the pointer, on every variant - a glow under a call to action. It falls back to --bit-Button-shadow, or to --bit-Button-float-shadow for a Float or FloatAbsolute button, and a press settles the button back to that resting shadow. The focus ring is a shadow too and replaces it while the button is focused.",
+        },
+        new()
+        {
+            Name = "--bit-Button-hover-lift",
+            DefaultValue = "none",
+            Description = "How far the box rises under the pointer, on every variant, as a length: 2px lifts it by 2px, and a value below 0 lifts nothing. A press keeps the lift, so the button never slides out from under the pointer pressing it, and the room the lift leaves under the button stays part of it. It moves the box by the translate property rather than a transform, so it composes with a transform of the button's own, and under reduced motion it steps there instead of gliding.",
+        },
+        new()
+        {
             Name = "--bit-Button-padding",
             DefaultValue = "--bit-siz-ctrl-pad-y-md --bit-siz-ctrl-pad-x-md",
             Description = "Padding of the box. An icon-only button takes its vertical padding on all four sides instead. The Size parameter wins over it.",
@@ -835,7 +861,7 @@ public partial class BitButtonDemo
         {
             Name = "--bit-Button-icon-size",
             DefaultValue = "--bit-siz-icon-md",
-            Description = "Size of the icon, for a glyph and an IconUrl image alike. The Size parameter wins over it.",
+            Description = "Size of the icon, for a glyph, an IconUrl image and an IconTemplate alike. The Size parameter wins over it.",
         },
         new()
         {
@@ -882,14 +908,14 @@ public partial class BitButtonDemo
 
     private bool noWrap = true;
 
-    private bool fillIsLoading;
-    private bool outlineIsLoading;
-    private bool textIsLoading;
+    private bool fillLoading;
+    private bool outlineLoading;
+    private bool textLoading;
 
-    private bool stylesIsLoading;
-    private bool classesIsLoading;
+    private bool stylesLoading;
+    private bool classesLoading;
 
-    private bool templateIsLoading;
+    private bool templateLoading;
 
     private string? floatOffset = "63px";
     private BitPosition floatPosition = BitPosition.BottomRight;
@@ -904,23 +930,23 @@ public partial class BitButtonDemo
 
     private async Task LoadingFillClick()
     {
-        fillIsLoading = true;
+        fillLoading = true;
         await Task.Delay(3000);
-        fillIsLoading = false;
+        fillLoading = false;
     }
 
     private async Task LoadingOutlineClick()
     {
-        outlineIsLoading = true;
+        outlineLoading = true;
         await Task.Delay(3000);
-        outlineIsLoading = false;
+        outlineLoading = false;
     }
 
     private async Task LoadingTextClick()
     {
-        textIsLoading = true;
+        textLoading = true;
         await Task.Delay(3000);
-        textIsLoading = false;
+        textLoading = false;
     }
 
     // Finishes inside the 500ms delay of the second button, so that one never shows a spinner.
@@ -964,23 +990,23 @@ public partial class BitButtonDemo
 
     private async Task LoadingStylesClick()
     {
-        stylesIsLoading = true;
+        stylesLoading = true;
         await Task.Delay(3000);
-        stylesIsLoading = false;
+        stylesLoading = false;
     }
 
     private async Task LoadingClassesClick()
     {
-        classesIsLoading = true;
+        classesLoading = true;
         await Task.Delay(3000);
-        classesIsLoading = false;
+        classesLoading = false;
     }
 
     private async Task LoadingTemplateClick()
     {
-        templateIsLoading = true;
+        templateLoading = true;
         await Task.Delay(3000);
-        templateIsLoading = false;
+        templateLoading = false;
     }
 
     private int clickCounter;

@@ -1,4 +1,4 @@
-﻿# bit Bmage
+﻿# Bit.Bmage
 
 Browser-side image processing for Blazor. Load, transform, annotate and export images entirely on the user's device,
 from strongly typed C#.
@@ -8,15 +8,15 @@ No server round trips. No base64. No JavaScript image library.
 ```csharp
 var result = await processor.ProcessAsync(
     uploadedFile,
-    ImagePipeline.Create()
+    BmageImagePipeline.Create()
         .AutoOrient()
         .Cover(512, 512)
         .Sharpen(0.3f),
-    new ImageExportOptions
+    new BmageImageExportOptions
     {
-        Format      = ImageFormat.WebP,
+        Format      = BmageImageFormat.WebP,
         Quality     = 0.82,
-        Metadata    = MetadataPolicy.StripSensitive,
+        Metadata    = BmageMetadataPolicy.StripSensitive,
         MaxFileSize = 120 * 1024,
     });
 ```
@@ -24,8 +24,8 @@ var result = await processor.ProcessAsync(
 That runs in the browser. The original file never leaves it, the phone's rotation is applied, the GPS coordinates are
 stripped, and the result is a WebP that fits the size budget you asked for.
 
-> Targets **.NET 8, 9, and 10** · Everything works on **Blazor WebAssembly** and **Interactive Auto** once interactive.
-> **Interactive Server** works too: PNG, JPEG, BMP and GIF are coded on the server, while WebP, AVIF and editor previews
+> Targets **.NET 10 and 11** · Everything works on **Blazor WebAssembly** and **Interactive Auto** once interactive.
+> **Interactive Server** works too: images are decoded and encoded on the server, while AVIF exports and editor previews
 > cross the circuit. So does **Blazor Hybrid** (MAUI, WPF, Windows Forms), the same way but inside the app.
 > Prerendering, ASP.NET Core and console hosts get the headless API with the managed codecs.
 
@@ -44,6 +44,7 @@ Bmage's documentation website lives in [`Demo`](https://github.com/bitfoundation
 - [What is in the box](#what-is-in-the-box)
 - [Performance](#performance)
 - [Where it runs](#where-it-runs)
+- [Upgrading](#upgrading)
 - [MCP server (for AI agents)](#mcp-server-for-ai-agents)
 - [Tests](#tests)
 - [Documentation](#documentation)
@@ -60,7 +61,10 @@ Blazor-native image processing platform where the engine itself is C#.
 - **Non-destructive by construction.** An edit is a list of operations, not a mutated buffer. Undo costs a few hundred
   bytes, previews are cheap, and any earlier step can be changed without redoing the rest.
 - **The engine is this project.** The resampler, rasteriser, colour pipeline, TrueType text engine, and the PNG, JPEG,
-  BMP and GIF codecs are implemented here. The browser is used only for what only it can do: WebP and AVIF.
+  BMP, GIF and WebP codecs and an AVIF decoder are implemented here, so a server reads WebP and AVIF and writes WebP
+  with no native library. In Blazor WebAssembly the browser's own codecs also decode PNG and JPEG, and WebP and AVIF
+  where it supports them, and encode PNG, JPEG and WebP, because they are faster there; only the browser writes AVIF,
+  and only it manages colour.
 - **Large images stay usable.** Interactive editing runs on a proxy sized for the display and replays at full resolution
   on export, so a 24 megapixel photo does not stall the interface.
 - **Privacy is the default.** Metadata is removed unless you ask for it. Location data cannot leak into an exported
@@ -84,15 +88,20 @@ Blazor-native image processing platform where the engine itself is C#.
 
 | Package | What it contains | Depends on |
 | --- | --- | --- |
-| `Bit.Bmage` | The engine, browser codecs, capabilities, loading and export, headless processing on a server, and the `BmageEditor` / `BmageDropZone` components | `Microsoft.AspNetCore.Components.Web` |
+| `Bit.Bmage` | The engine: pixel buffers, operations, pipelines, layers, masks, annotations, metadata, the managed codecs and headless processing on a server | `Microsoft.Extensions.DependencyInjection.Abstractions` |
+| `Bit.Bmage.Blazor` | The browser integration: browser codecs, capabilities, loading and export, and the `BmageEditor` / `BmageDropZone` components | `Bit.Bmage`, `Microsoft.AspNetCore.Components.Web` |
+| `Bit.Bmage.BbScanner` | Barcodes and QR codes read from Bmage images by BbScanner's managed decoders, retried sharpened or enlarged when a photo does not read | `Bit.Bmage`, `Bit.BbScanner` |
+| `Bit.Bmage.Bink` | Bmage images opened as Bink documents to sign or mark up, and Bink drawings back as Bmage images or layers | `Bit.Bmage`, `Bit.Bink` |
 
-Everything ships in the one package. The editor's stylesheet is opt-in, so an app that brings its own UI or only
-processes images headlessly never loads it.
+A browser app takes `Bit.Bmage.Blazor`, which brings `Bit.Bmage` along at exactly its own version. An ASP.NET Core
+API, a console tool or a worker that only processes images headlessly takes `Bit.Bmage` alone, without Blazor. The
+editor's stylesheet is opt-in, so an app that brings its own UI never loads it. The two integration packages are only
+for apps that use BbScanner or Bink as well; see [integrations](docs/integrations.md).
 
 ## Installation
 
 ```bash
-dotnet add package Bit.Bmage
+dotnet add package Bit.Bmage.Blazor
 ```
 
 Register the services in `Program.cs`:
@@ -103,15 +112,16 @@ using Bit.Bmage;
 builder.Services.AddBitBmageServices();
 ```
 
-For server-side or console use, without any browser integration, register `AddBitBmageHeadlessServices()` instead.
+For server-side or console use, without any browser integration, add `Bit.Bmage` alone and register
+`AddBitBmageHeadlessServices()` instead.
 
-A WebAssembly app whose only use of Bmage is `BmageEditor` can skip the registration and lazy load `Bit.Bmage.wasm`
-instead; see [lazy loading](docs/getting-started.md#lazy-loading-bmage-on-webassembly).
+A WebAssembly app whose only use of Bmage is `BmageEditor` can skip the registration and lazy load `Bit.Bmage.wasm` and
+`Bit.Bmage.Blazor.wasm` instead; see [lazy loading](docs/getting-started.md#lazy-loading-bmage-on-webassembly).
 
 Add the stylesheet if you use the editor:
 
 ```html
-<link rel="stylesheet" href="_content/Bit.Bmage/bit-bmage-editor.css" />
+<link rel="stylesheet" href="_content/Bit.Bmage.Blazor/bit-bmage-editor.css" />
 ```
 
 In the browser, consider AOT compilation in the project that runs on WebAssembly. Bmage is tuned for the default
@@ -125,8 +135,8 @@ faster compiled ahead of time:
 ## The simple path
 
 ```razor
-@inject ImageLoader Loader
-@inject ImageExporter Exporter
+@inject BmageImageLoader Loader
+@inject BmageImageExporter Exporter
 
 <InputFile OnChange="OnChange" accept="image/*" />
 
@@ -134,13 +144,13 @@ faster compiled ahead of time:
     async Task OnChange(InputFileChangeEventArgs e)
     {
         using var image = await Loader.LoadAsync(e.File);
-        using var thumb = await ImagePipeline.Create()
+        using var thumb = await BmageImagePipeline.Create()
             .AutoOrient()
             .MaxSize(400, 400)
             .ExecuteAsync(image);
 
         await Exporter.DownloadAsync(thumb, "thumbnail",
-            new ImageExportOptions { Format = ImageFormat.WebP, Quality = 0.85 });
+            new BmageImageExportOptions { Format = BmageImageFormat.WebP, Quality = 0.85 });
     }
 }
 ```
@@ -148,7 +158,7 @@ faster compiled ahead of time:
 ## The full editor
 
 ```razor
-@using Bit.Bmage.Editor.Components
+@using Bit.Bmage
 
 <BmageEditor @ref="editor" />
 <button @onclick="() => editor.DownloadAsync(&quot;edited&quot;)">Save</button>
@@ -163,7 +173,7 @@ Every part of its UI can be replaced while keeping the engine:
 ```razor
 <BmageEditor Strings="german" Direction="rtl" Class="bmg-theme-dark">
     <Toolbar Context="editor">
-        <button @onclick="() => editor.SetTool(EditorToolKind.Crop)">Crop</button>
+        <button @onclick="() => editor.SetTool(BmageEditorToolKind.Crop)">Crop</button>
         <button disabled="@(!editor.CanUndo)" @onclick="editor.Undo">Undo</button>
     </Toolbar>
 </BmageEditor>
@@ -174,12 +184,12 @@ Every part of its UI can be replaced while keeping the engine:
 | Area | What you get |
 | --- | --- |
 | Loading | `IBrowserFile`, byte arrays, streams, data URLs, object URLs, remote URLs, clipboard, drag and drop, camera |
-| Decoding | PNG, JPEG, BMP and GIF in managed code; PNG, JPEG, WebP, AVIF and GIF through the browser |
-| Encoding | PNG, JPEG and BMP in managed code; PNG, JPEG, WebP and AVIF through the browser |
+| Decoding | PNG, JPEG, BMP, GIF, WebP, AVIF and ICO in managed code; PNG, JPEG, WebP, AVIF and GIF through the browser |
+| Encoding | PNG (full colour or indexed, 1 to 8 bits), JPEG, BMP, GIF, ICO and WebP (lossy or lossless) in managed code; PNG, JPEG, WebP and AVIF through the browser; palettes by median cut with optional dithering |
 | Transforms | Crop, aspect crop, resize in six modes, rotate, flip, straighten, canvas size and margins, trim to content, skew, affine and perspective warps; annotations and layers stay on the content they mark |
-| Adjustments | Brightness, contrast, saturation, hue, exposure, gamma, levels, temperature, tint, vibrance, shadows, highlights, whites, blacks, white balance (picked or automatic), per-colour HSL, channel mixer, colorize, opacity |
-| Filters | Grayscale, black and white mixer, sepia, invert, posterize, threshold, gradient map and duotone, blur, motion blur, sharpen, high pass, pixelate, noise, median denoise, vignette, custom convolution and colour matrices |
-| Analysis | Histograms, luminance statistics, dominant colour palettes, auto-levels, auto-contrast, saliency-based smart cropping, content bounds for trimming, colour sampling, low-quality placeholders |
+| Adjustments | Brightness, contrast, saturation, hue, exposure, gamma, levels, temperature, tint, vibrance, shadows, highlights, whites, blacks, white balance (picked or automatic), per-colour HSL, channel mixer, colorize, 3D colour lookup tables from `.cube` files, opacity |
+| Filters | Grayscale, black and white mixer, sepia, invert, posterize, threshold, adaptive threshold for documents, gradient map and duotone, blur, motion blur, zoom and spin blur, sharpen, high pass, pixelate, noise, median denoise, vignette, custom convolution and colour matrices |
+| Analysis | Histograms, luminance statistics, dominant colour palettes, auto-levels, auto-contrast, saliency-based smart cropping, content bounds for trimming, document skew, sharpness, colour sampling, low-quality placeholders |
 | Masks | Rectangles, ellipses, lassos, paths, brush strokes, linear and radial gradients, luminance and colour ranges, magic wand, bitmap mattes, combinations; expand, contract, border, feathering, inversion, relative units; masked edits, alpha cut-outs and plain background removal |
 | Layers | Image, fill, adjustment and paint layers (brush with hardness and pen pressure, eraser) with opacity, masks and the W3C blend modes, from `Multiply` and `Screen` to `Color` and `Luminosity`; pass-through and isolated groups, and clipping to the layer below |
 | Drawing | Anti-aliased paths, strokes with caps, joins and dashes, gradients, ellipses, polygons, arrows, freehand, text |
@@ -218,10 +228,10 @@ median filter 8.5×. In the browser, decoding and encoding run in Web Workers, o
 | Blazor WebAssembly | Everything |
 | Blazor Web App, Interactive WebAssembly | Everything |
 | Blazor Web App, Interactive Auto | Everything once interactive |
-| Blazor Web App, Interactive Server | Everything; PNG, JPEG, BMP and GIF are coded on the server, WebP, AVIF and editor previews cross the circuit; see [docs/browser-support.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/browser-support.md) |
+| Blazor Web App, Interactive Server | Everything; images are coded on the server, AVIF exports and editor previews cross the circuit; see [docs/browser-support.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/browser-support.md) |
 | Blazor Hybrid (MAUI, WPF, Windows Forms) | Everything; as Interactive Server, but .NET runs in the app and reaches the WebView without a network; saving a file on Android and iOS is the app's job; see [docs/browser-support.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/browser-support.md#blazor-hybrid-maui-wpf-windows-forms) |
 | Prerendering | Managed codecs only, and capability detection reports `Prerendering`; call browser features from `OnAfterRenderAsync` |
-| ASP.NET Core, console, worker | Headless API with the managed codecs, no browser involved |
+| ASP.NET Core, console, worker | Headless API with the managed codecs, no browser involved; `Bit.Bmage` alone, without Blazor |
 
 [`Samples`](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bmage/Samples/) is the render-mode
 harness rather than the docs: one shared [Core](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bmage/Samples/Core/)
@@ -231,7 +241,24 @@ unchanged under [Server](https://github.com/bitfoundation/bitplatform/tree/devel
 [Auto](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bmage/Samples/Auto/) so the same code
 runs, prerendered first, in each render mode, and under [MAUI](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bmage/Samples/MAUI/),
 a Blazor Hybrid app for Android, iOS, macOS and Windows. Each host is also a minimal example of the wiring that
-platform needs.
+platform needs. [Lazy](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bmage/Samples/Lazy/)
+stands apart: a Blazor Web App of its own whose browser half downloads `Bit.Bmage.wasm` and `Bit.Bmage.Blazor.wasm`
+only when its editor opens (see [lazy loading](docs/getting-started.md#lazy-loading-bmage-on-webassembly)).
+
+## Upgrading
+
+- **Every Bmage type is in the `Bit.Bmage` namespace.** The types of `Bit.Bmage.Codecs.*`, `Bit.Bmage.Drawing`,
+  `Bit.Bmage.Editing`, `Bit.Bmage.Editor.*`, `Bit.Bmage.Geometry`, `Bit.Bmage.Input`, `Bit.Bmage.Layers`,
+  `Bit.Bmage.Metadata`, `Bit.Bmage.Operations.*`, `Bit.Bmage.Pipeline`, `Bit.Bmage.Text` and the library's other
+  namespaces moved into it, those of `Bit.Bmage.Bink` and `Bit.Bmage.BbScanner` too. Replace every import of them
+  with `using Bit.Bmage;` / `@using Bit.Bmage`; the old ones fail with CS0246.
+- **Types whose names .NET MAUI or Windows Forms also use carry the `Bmage` prefix**, so that `using Bit.Bmage;`
+  next to a Blazor Hybrid app's implicit usings never makes a name ambiguous (CS0104): `ImageSource`, `ImageFormat`,
+  `BlendMode`, `TextAlignment`, `LineCap`, `LineJoin`, `PathBuilder`, `SolidPaint`, `LinearGradientPaint`,
+  `RadialGradientPaint`, `FontFile`, `ResizeMode` and `Orientation` are now `BmageImageSource`, `BmageImageFormat`,
+  `BmageBlendMode`, `BmageTextAlignment`, `BmageLineCap`, `BmageLineJoin`, `BmagePathBuilder`, `BmageSolidPaint`,
+  `BmageLinearGradientPaint`, `BmageRadialGradientPaint`, `BmageFontFile`, `BmageResizeMode` and `BmageOrientation`.
+  Members keep their names (`BmageLayer.BlendMode`, `BmageImageMetadata.Orientation`, `BmageImageExportOptions.Format`, ...).
 
 ## MCP server (for AI agents)
 
@@ -246,6 +273,7 @@ cd src/Utilities/Bmage/Tests/Bit.Bmage.Tests && dotnet test        # engine test
 cd src/Utilities/Bmage/Tests/Bit.Bmage.Tests.E2E && dotnet test    # drives a real browser against the demo website and the samples
 cd src/Utilities/Bmage/Tests/Bit.Bmage.Tests.Mcp && dotnet test    # the MCP server, hosted in-memory
 cd src/Utilities/Bmage/Tests/Bit.Bmage.Tests.Hosting && dotnet test    # the samples in every render mode, hosted in-memory
+cd src/Utilities/Bmage/Tests/Bit.Bmage.Tests.Integrations && dotnet test    # the BbScanner and Bink packages
 dotnet run --project src/Utilities/Bmage/Tests/Bit.Bmage.Benchmarks -c Release -- --filter "*"
 ```
 
@@ -264,6 +292,7 @@ dotnet run --project src/Utilities/Bmage/Tests/Bit.Bmage.Benchmarks -c Release -
 - [Security](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/security.md)
 - [Browser support](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/browser-support.md)
 - [Extending](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/extending.md)
+- [Integrations with BbScanner, Bink and other bit utilities](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/integrations.md)
 - [Troubleshooting](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/troubleshooting.md)
 
 ## License

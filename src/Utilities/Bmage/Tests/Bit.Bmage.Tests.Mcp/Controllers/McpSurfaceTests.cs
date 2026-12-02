@@ -35,7 +35,7 @@ public class McpSurfaceTests
 
         foreach (var name in ToolNames)
         {
-            StringAssert.Contains(name, "Bmage", $"'{name}' does not carry the product word, so it collides with the other bit products on bitplatform.dev/mcp.");
+            StringAssert.Contains(name, "Bmage", $"'{name}' does not carry the product word, so it collides with the other bit products' tools in a client that lists them together, as bitplatform.dev's chatbot does.");
         }
     }
 
@@ -216,13 +216,13 @@ public class McpSurfaceTests
     public void Resources_EachOne_RendersSomethingReadable()
     {
         StringAssert.StartsWith(McpResources.ApiList(), "# Bit.Bmage public API");
-        StringAssert.Contains(McpResources.ApiList(), "## Bit.Bmage.Pipeline (Bit.Bmage)");
+        StringAssert.Contains(McpResources.ApiList(), "## Bit.Bmage (Bit.Bmage)");
         StringAssert.Contains(McpResources.ApiList(), "**BmageEditor** (Component)");
 
-        StringAssert.Contains(McpResources.ApiType("ImagePipeline"), "# ImagePipeline");
-        StringAssert.Contains(McpResources.ApiType("ImagePipeline"), "`using Bit.Bmage.Pipeline;`");
+        StringAssert.Contains(McpResources.ApiType("BmageImagePipeline"), "# BmageImagePipeline");
+        StringAssert.Contains(McpResources.ApiType("BmageImagePipeline"), "`using Bit.Bmage;`");
 
-        StringAssert.Contains(McpResources.Guide(), "# bit Bmage");
+        StringAssert.Contains(McpResources.Guide(), "# Bit.Bmage");
 
         foreach (var recipe in BmageRecipeCatalog.All)
         {
@@ -297,7 +297,7 @@ public class McpSurfaceTests
     {
         foreach (var query in new[] { "avatar", "strip gps", "prerender", "MaxFileSize", "editor toolbar", "thumbnail server", "webp", "dispose" })
         {
-            foreach (var hit in BmageSearchIndex.Search(query, 50))
+            foreach (var hit in BmageSearchIndex.Search(query, 50).Hits)
             {
                 var tool = hit.Tool[..hit.Tool.IndexOf('(', StringComparison.Ordinal)];
 

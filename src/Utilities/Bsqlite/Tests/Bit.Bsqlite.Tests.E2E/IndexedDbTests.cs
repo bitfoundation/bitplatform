@@ -97,6 +97,73 @@ public sealed class IndexedDbTests : BsqliteTest
         Assert.MatchesRegex(new Regex("fixed", RegexOptions.IgnoreCase), error.Message);
     }
 
+    /// <summary>
+    /// The import cuts an image into 4096-byte blocks, and the VFS finds a page by the nearest block start at or
+    /// below it. A database of 1024-byte pages imported that way read fine until its first write added a
+    /// 1024-byte block inside one of them, after which it was "malformed". It is refused instead.
+    /// </summary>
+    [TestMethod]
+    public async Task Admin_import_refuses_a_database_whose_pages_are_not_4096_bytes()
+    {
+        await OpenHostAsync(Page, new HostOptions { DatabaseName = UniqueName("p1024-source") });
+        await ExecAsync(Page, "PRAGMA page_size = 1024");
+        await ExecAsync(Page, "VACUUM");
+        await ExecAsync(Page, "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)");
+        await ExecAsync(Page, "INSERT INTO t (v) SELECT printf('%.300c', 'x') FROM (WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50) SELECT i FROM n)");
+
+        var name = UniqueName("idb-p1024");
+        var outcome = await Page.EvaluateAsync<string>(
+            """
+            async name => {
+              const image = await globalThis.host.export();
+              const pageSize = (image[16] << 8) | image[17];
+              const admin = await import('/_content/Bit.Bsqlite/bit-bsqlite-idb-admin.js');
+              try {
+                await admin.importDatabase(name, image);
+                return `imported ${pageSize}-byte pages`;
+              } catch (error) {
+                return `refused ${pageSize}-byte pages: ${error.message} exists=${await admin.exists(name)}`;
+              }
+            }
+            """, name);
+
+        StringAssert.StartsWith(outcome, "refused 1024-byte pages:");
+        StringAssert.Contains(outcome, "4096-byte pages");
+        StringAssert.EndsWith(outcome, "exists=false");
+    }
+
+    /// <summary>
+    /// A migration reads the header before it exports the database, so a database the target cannot keep is
+    /// refused without being read out whole.
+    /// </summary>
+    [TestMethod]
+    public async Task Admin_read_header_returns_the_first_100_bytes_or_null()
+    {
+        await OpenHostAsync(Page);
+        var name = UniqueName("idb-header");
+
+        var outcome = await Page.EvaluateAsync<JsonElement>(
+            """
+            async name => {
+              const image = await globalThis.host.export();
+              const admin = await import('/_content/Bit.Bsqlite/bit-bsqlite-idb-admin.js');
+              await admin.importDatabase(name, image);
+              try {
+                const header = await admin.readHeader(name);
+                return {
+                  matches: header.length === 100 && header.every((b, i) => b === image[i]),
+                  missing: await admin.readHeader(name + '-missing'),
+                };
+              } finally {
+                await admin.deleteDatabase(name);
+              }
+            }
+            """, name);
+
+        Assert.IsTrue(outcome.GetProperty("matches").GetBoolean());
+        Assert.AreEqual(JsonValueKind.Null, outcome.GetProperty("missing").ValueKind);
+    }
+
     [TestMethod]
     public async Task Persistence_the_default_page_size_is_4096()
     {
@@ -337,6 +404,71 @@ public sealed class IndexedDbTests : BsqliteTest
         {
             await context.CloseAsync();
         }
+    }
+
+    /// <summary>
+    /// A snapshot of an open database reads every page through the VFS - and on IndexedDB a read, and the
+    /// lock taken before it, can suspend - so it is taken on a worker freshly opened, whose page cache
+    /// holds nothing yet.
+    /// </summary>
+    [TestMethod]
+    public async Task Snapshot_of_an_open_database_reads_pages_the_cache_does_not_hold()
+    {
+        var databaseName = UniqueName("idb-snapshot");
+        await OpenIdbAsync(Page, databaseName);
+        await ExecAsync(Page, "CREATE TABLE product (id INTEGER PRIMARY KEY, name TEXT)");
+        await ExecAsync(Page, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO product (name) SELECT 'row ' || i FROM n");
+        await Page.EvaluateAsync(
+            """
+            async () => {
+              await globalThis.host.close();
+              globalThis.host.dispose();
+            }
+            """);
+
+        await OpenIdbAsync(Page, databaseName);
+        var copyName = UniqueName("idb-snapshot-copy");
+        var header = await Page.EvaluateAsync<JsonElement>(
+            """
+            async copyName => {
+              const image = await globalThis.host.export();
+              const admin = await import('/_content/Bit.Bsqlite/bit-bsqlite-idb-admin.js');
+              await admin.importDatabase(copyName, image);
+              return { length: image.byteLength, magic: new TextDecoder().decode(image.subarray(0, 15)) };
+            }
+            """, copyName);
+
+        Assert.AreEqual("SQLite format 3", header.GetProperty("magic").GetString());
+        Assert.IsGreaterThan(4096, header.GetProperty("length").GetInt32());
+
+        // The image is the database, not only its header: opened under a name of its own, every row is there and
+        // SQLite finds nothing wrong with it.
+        await OpenIdbAsync(Page, copyName);
+        AssertJson.AreEqual(
+            """[[2000, 2001000, "row 2000"]]""",
+            (await QueryAsync(Page, "SELECT COUNT(*), SUM(id), (SELECT name FROM product WHERE id = 2000) FROM product")).Rows);
+        AssertJson.AreEqual("""[["ok"]]""", (await QueryAsync(Page, "PRAGMA integrity_check")).Rows);
+    }
+
+    /// <summary>
+    /// The snapshot's VACUUM rebuilds every index on a connection of its own: an index on a column EF Core
+    /// declares with the <c>EF_DECIMAL</c> collation needs that connection to have the collation too.
+    /// </summary>
+    [TestMethod]
+    public async Task Snapshot_of_a_database_with_an_index_on_a_function_or_collation_of_the_engine()
+    {
+        await OpenIdbAsync(Page, UniqueName("idb-snapshot-collation"));
+        await ExecAsync(Page, "CREATE TABLE price (id INTEGER PRIMARY KEY, amount TEXT COLLATE EF_DECIMAL)");
+        await ExecAsync(Page, "CREATE INDEX ix_price_amount ON price (amount)");
+        await ExecAsync(Page, "CREATE INDEX ix_price_rounded ON price (ef_add(amount, '0'))");
+        await ExecAsync(Page, "INSERT INTO price (amount) VALUES ('10.5'), ('2.25')");
+
+        var magic = await Page.EvaluateAsync<string>(
+            """
+            async () => new TextDecoder().decode((await globalThis.host.export()).subarray(0, 15))
+            """);
+
+        Assert.AreEqual("SQLite format 3", magic);
     }
 
     private static Task<HostVersion> OpenIdbAsync(IPage page, string databaseName) => OpenHostAsync(page, Storages.IndexedDb(databaseName));

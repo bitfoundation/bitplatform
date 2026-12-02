@@ -9,9 +9,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.Extras.FullCalendar;
 
 /// <summary>
-/// Covers <see cref="BitFcRecurrenceScopeDialog"/>, the "this event or the whole series" prompt an edit or a delete
+/// Covers <see cref="_BitFcRecurrenceScopeDialog"/>, the "this event or the whole series" prompt an edit or a delete
 /// of a recurring occurrence opens, through the calendar that renders it: its markup and accessible names, its
-/// texts and parts, the modal setup, the choice it confirms and every way it backs out.
+/// strings and parts, the modal setup, the choice it confirms and every way it backs out.
 /// </summary>
 [TestClass]
 public class BitFullCalendarRecurrenceScopeDialogTests : BunitTestContext
@@ -117,22 +117,23 @@ public class BitFullCalendarRecurrenceScopeDialogTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitFullCalendarScopeDialogShouldOfferTwoChoicesWithThisEventPreselected()
+    public void BitFullCalendarScopeDialogShouldOfferThreeChoicesWithThisEventPreselected()
     {
         var component = RenderSeries();
         OpenDelete(component);
 
         var radios = Radios(component);
-        Assert.AreEqual(2, radios.Count);
+        Assert.AreEqual(3, radios.Count);
         Assert.IsTrue(radios[0].HasAttribute("checked"));
         Assert.IsFalse(radios[1].HasAttribute("checked"));
+        Assert.IsFalse(radios[2].HasAttribute("checked"));
 
         // One group, so the arrow keys move between them and only one is ever checked.
         Assert.IsFalse(string.IsNullOrEmpty(radios[0].GetAttribute("name")));
-        Assert.AreEqual(radios[0].GetAttribute("name"), radios[1].GetAttribute("name"));
+        Assert.AreEqual(1, radios.Select(r => r.GetAttribute("name")).Distinct().Count());
 
         CollectionAssert.AreEqual(
-            new[] { "This event", "All events in the series" },
+            new[] { "This event", "This and following events", "All events in the series" },
             component.FindAll($"{Scope} .bit-bfc-scope-option").Select(o => o.TextContent.Trim()).ToArray());
         Assert.IsTrue(component.FindAll($"{Scope} .bit-bfc-scope-option").All(o => o.TagName == "LABEL"), "a click on the text checks the radio");
     }
@@ -150,12 +151,13 @@ public class BitFullCalendarRecurrenceScopeDialogTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitFullCalendarScopeDialogShouldTakeItsWordsFromTheTexts()
+    public void BitFullCalendarScopeDialogShouldTakeItsWordsFromTheStrings()
     {
-        var component = RenderSeries(configure: p => p.Add(c => c.Texts, new BitFullCalendarTexts
+        var component = RenderSeries(configure: p => p.Add(c => c.Strings, new BitFullCalendarStrings
         {
             RecurringDeleteTitle = "Remove a repeating meeting",
             ThisOccurrenceOption = "Only this one",
+            ThisAndFollowingOption = "From this one on",
             AllOccurrencesOption = "Every one",
             CancelButton = "Keep",
             OkButton = "Go",
@@ -164,7 +166,7 @@ public class BitFullCalendarRecurrenceScopeDialogTests : BunitTestContext
 
         Assert.AreEqual("Remove a repeating meeting", component.Find($"{Scope} h3").TextContent.Trim());
         CollectionAssert.AreEqual(
-            new[] { "Only this one", "Every one" },
+            new[] { "Only this one", "From this one on", "Every one" },
             component.FindAll($"{Scope} .bit-bfc-scope-option").Select(o => o.TextContent.Trim()).ToArray());
         CollectionAssert.AreEqual(
             new[] { "Keep", "Go" },
@@ -202,6 +204,30 @@ public class BitFullCalendarRecurrenceScopeDialogTests : BunitTestContext
         Assert.AreEqual(teardowns + 1, Context.JSInterop.Invocations["BitBlazorUI.FullCalendar.teardownDialog"].Count);
     }
 
+    [TestMethod]
+    public void BitFullCalendarDialogsShouldKeepTheirFocusTrapAndRestoreByTheIdOfTheirElement()
+    {
+        var component = RenderSeries();
+        var before = Context.JSInterop.Invocations["BitBlazorUI.FullCalendar.setupDialog"].Count;
+
+        OpenDelete(component);
+
+        // The shared trap and the focus it hands back are kept by the id of the dialog element, which every dialog
+        // carries: the details dialog, and the prompt on top of it.
+        var ids = Context.JSInterop.Invocations["BitBlazorUI.FullCalendar.setupDialog"].Skip(before).Select(i => (string?)i.Arguments[0]).ToArray();
+        var dialogs = component.FindAll(".bit-bfc-dialog").Select(d => d.Id).ToArray();
+
+        Assert.AreEqual(2, ids.Length);
+        Assert.AreEqual(2, ids.Distinct().Count());
+        CollectionAssert.AreEquivalent(dialogs, ids);
+
+        var scopeId = component.Find(Scope).Id;
+        component.Find($"{Scope} .bit-bfc-dialog-footer .bit-bfc-btn:not(.bit-bfc-btn-primary)").Click();
+
+        // The prompt is torn down by the same id, although its element has left the page by then.
+        Assert.AreEqual(scopeId, Context.JSInterop.Invocations["BitBlazorUI.FullCalendar.teardownDialog"].Last().Arguments[0]);
+    }
+
     #endregion
 
     #region Choosing
@@ -213,9 +239,12 @@ public class BitFullCalendarRecurrenceScopeDialogTests : BunitTestContext
         var component = RenderSeries(changes);
         OpenDelete(component);
 
+        Radios(component)[2].Change(true);
+        Assert.IsTrue(Radios(component)[2].HasAttribute("checked"));
+        Assert.IsFalse(Radios(component)[0].HasAttribute("checked"));
         Radios(component)[1].Change(true);
         Assert.IsTrue(Radios(component)[1].HasAttribute("checked"));
-        Assert.IsFalse(Radios(component)[0].HasAttribute("checked"));
+        Assert.IsFalse(Radios(component)[2].HasAttribute("checked"));
 
         Radios(component)[0].Change(true);
         component.Find($"{Scope} .bit-bfc-btn-primary").Click();
@@ -234,7 +263,7 @@ public class BitFullCalendarRecurrenceScopeDialogTests : BunitTestContext
         var component = RenderSeries();
         OpenEdit(component);
 
-        Radios(component)[1].Change(true);
+        Radios(component)[2].Change(true);
         component.Find($"{Scope} .bit-bfc-btn-primary").Click();
 
         Assert.AreEqual(0, component.FindAll(Scope).Count);
@@ -246,13 +275,14 @@ public class BitFullCalendarRecurrenceScopeDialogTests : BunitTestContext
     {
         var component = RenderSeries();
         OpenDelete(component);
-        Radios(component)[1].Change(true);
+        Radios(component)[2].Change(true);
         component.Find($"{Scope} .bit-bfc-dialog-footer .bit-bfc-btn:not(.bit-bfc-btn-primary)").Click();
 
         component.Find(".bit-bfc-dialog-footer .bit-bfc-btn-danger").Click();
 
         Assert.IsTrue(Radios(component)[0].HasAttribute("checked"));
         Assert.IsFalse(Radios(component)[1].HasAttribute("checked"));
+        Assert.IsFalse(Radios(component)[2].HasAttribute("checked"));
     }
 
     [TestMethod]

@@ -13,7 +13,7 @@ namespace Bit.BlazorUI;
 /// The values are defaults, not overrides: a parameter a Modal sets itself wins, and so does one a Modal shown
 /// through the <see cref="BitModalService"/> is given for that one showing.
 /// </remarks>
-public class BitModalParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitModalParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitModal"/> cascading parameters within <see cref="BitParams"/>.
@@ -112,7 +112,7 @@ public class BitModalParams : BitComponentBaseParams, IBitComponentParams
     /// <summary>
     /// Determines the ARIA role of the Modal (alertdialog/dialog).
     /// </summary>
-    public bool? IsAlert { get; set; }
+    public bool? Alert { get; set; }
 
     /// <summary>
     /// Keeps the Modal in the page while it is closed instead of building it again the next time it opens.
@@ -285,9 +285,9 @@ public class BitModalParams : BitComponentBaseParams, IBitComponentParams
             bitModal.TakeFromCascade(nameof(Height), Height, static m => m.Height, static (m, v) => m.Height = v);
         }
 
-        if (IsAlert.HasValue)
+        if (Alert.HasValue)
         {
-            bitModal.TakeFromCascade(nameof(IsAlert), IsAlert.Value, static m => m.IsAlert, static (m, v) => m.IsAlert = v);
+            bitModal.TakeFromCascade(nameof(Alert), Alert.Value, static m => m.Alert, static (m, v) => m.Alert = v);
         }
 
         if (KeepMounted.HasValue)

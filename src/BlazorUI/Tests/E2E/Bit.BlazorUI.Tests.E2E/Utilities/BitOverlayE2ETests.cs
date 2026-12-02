@@ -13,6 +13,7 @@ namespace Bit.BlazorUI.Tests.E2E.Utilities;
 /// handed back on close, reduced motion and ForceAnimation, and an open Overlay unmounted.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitOverlayE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/overlay";
@@ -78,6 +79,9 @@ public class BitOverlayE2ETests : E2ETestBase
         await Page.ClickAsync("#btn-open-basic");
         var layer = Page.Locator("#ovl-basic");
         await Expect(layer).ToHaveClassAsync(HasClass("bit-ovl-opn"));
+        // OnOpen is raised once the scroller has been taken, a few round trips after the class shows, and a closing
+        // that overtakes it stands it down: a click before then is reported as a close of an opening never reported.
+        await Expect(Page.Locator("#basic-opened")).ToHaveTextAsync("1");
 
         await Page.Mouse.ClickAsync(10, 10);
 
@@ -243,11 +247,15 @@ public class BitOverlayE2ETests : E2ETestBase
         await Page.ClickAsync("#btn-open-dismiss");
         await Expect(Page.Locator("#ovl-dismiss")).ToHaveClassAsync(HasClass("bit-ovl-opn"));
 
+        // Pressed on the first line and dragged forward through the text, then out past its end onto the layer. Not
+        // pressed halfway down the box, which can be the gap between two wrapped lines, nor dragged back out over its
+        // start, where an engine may extend the selection to the very point it was pressed at and leave it empty.
         var text = (await Page.Locator("#dismiss-text").BoundingBoxAsync())!;
-        await Page.Mouse.MoveAsync(text.X + 5, text.Y + text.Height / 2);
+        var viewport = Page.ViewportSize!;
+        await Page.Mouse.MoveAsync(text.X + 5, text.Y + 5);
         await Page.Mouse.DownAsync();
-        await Page.Mouse.MoveAsync(text.X + text.Width / 2, text.Y + text.Height / 2, new() { Steps = 5 });
-        await Page.Mouse.MoveAsync(10, 10, new() { Steps = 5 });
+        await Page.Mouse.MoveAsync(text.X + text.Width / 2, text.Y + text.Height - 5, new() { Steps = 5 });
+        await Page.Mouse.MoveAsync(viewport.Width - 10, viewport.Height - 10, new() { Steps = 5 });
         await Page.Mouse.UpAsync();
 
         // The click the browser raised on the layer did not dismiss.
@@ -383,6 +391,24 @@ public class BitOverlayE2ETests : E2ETestBase
         await Expect(Page.Locator("#dismiss-open")).ToHaveTextAsync("False");
 
         await Expect(Page.Locator("#btn-open-dismiss")).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task Focus_MovedOutsideWhileOpen_IsLeftWhereItWasMovedWhenTheOverlayCloses()
+    {
+        await OpenAsync(Route);
+
+        await Page.ClickAsync("#btn-open-dismiss");
+        await Expect(Page.Locator("#dismiss-opened")).ToHaveTextAsync("1");
+
+        // The focus is moved somewhere outside the Overlay of the page's own accord: it is no longer the Overlay's to
+        // hand back, so closing the Overlay leaves it there rather than pulling it back to the opener.
+        await Page.FocusAsync("#btn-toggle-blocking");
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator("#dismiss-open")).ToHaveTextAsync("False");
+
+        await Page.WaitForTimeoutAsync(300);
+        await Expect(Page.Locator("#btn-toggle-blocking")).ToBeFocusedAsync();
     }
 
     [TestMethod]

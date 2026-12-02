@@ -15,11 +15,16 @@
         // The elements a link of that chain is created as when it stands for one of them, so that a selector
         // naming the tag of an ancestor (aside, nav, section, li, td, ...) still matches the copy. Everything
         // else - a form, a label, a button, a custom element, an element display: contents would hide, anything
-        // whose copy would act rather than only look like it - is copied as a div.
+        // whose copy would act rather than only look like it - is copied as a div. So is an element HTML allows no
+        // role="none" on (main, dt, dd, caption): a copy takes that role to drop out of the accessibility tree (see
+        // syncChainLink), and a <main role="none"> is a role the element does not permit, while a main left a
+        // landmark would be a second main of the page. That is a trade made on purpose: a selector naming one of
+        // those tags as an ancestor (`main .menu`, `dd > .x`, `caption ...`) no longer reaches a popup moved to the
+        // body, which a class on that ancestor (copied with it) still does.
         export const MIRRORED_TAGS = [
-            'div', 'span', 'section', 'article', 'aside', 'nav', 'main', 'header', 'footer', 'search', 'hgroup',
-            'p', 'blockquote', 'address', 'figure', 'figcaption', 'ul', 'ol', 'li', 'menu', 'dl', 'dt', 'dd',
-            'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'
+            'div', 'span', 'section', 'article', 'aside', 'nav', 'header', 'footer', 'search', 'hgroup',
+            'p', 'blockquote', 'address', 'figure', 'figcaption', 'ul', 'ol', 'li', 'menu', 'dl',
+            'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'
         ];
         // How close to a corner of the callout the arrow may be placed, so that it never lands on the
         // rounded corner itself, where half of it would be cut away by the radius.
@@ -136,14 +141,14 @@
             // It is watched from the open to the close, in the same calls, so it costs no round trip of its own.
             nestedEscape: boolean = false,
         ) {
-            component ??= document.getElementById(componentId);
-            if (component == null) return false;
-
             callout ??= document.getElementById(calloutId);
             if (callout == null) return false;
 
             const arrow = arrowId ? document.getElementById(arrowId) : null;
 
+            // A close has no use for the component, so it is only looked up for an open: an anchor the page has
+            // removed since the callout opened (a BitCallout's AnchorId) must not keep it on the screen, in its
+            // chain and on the stack.
             if (!isCalloutOpen) {
                 const windowWidth = window.innerWidth;
                 const slidesOut = windowWidth < Utils.MAX_MOBILE_WIDTH && responsiveMode;
@@ -158,7 +163,7 @@
                 }
                 if (slidesOut) {
                     // The panel slides and fades out from here, so it stays in the chain that hands it what its
-                    // root and ancestors declare until that transition is over.
+                    // root and ancestors declare until that transition is over - and stays visible until then too.
                     Callouts.restoreAfterTransition(calloutId, callout);
                 } else {
                     Callouts.restoreCalloutToOriginalParent(calloutId, callout);
@@ -169,13 +174,28 @@
                 return false;
             }
 
+            component ??= document.getElementById(componentId);
+            if (component == null) return false;
+
+            // WebKit brings the element a focus() lands on into view at its next rendering update rather than at once,
+            // so a callout that a key opens right after that focus would be laid out against a component still out
+            // of view - and hidden as detached from it, where nothing inside can take the focus. The scroll the
+            // browser is about to make is made here first, the way the other engines have already made it; one it
+            // still makes after it is followed rather than dismissing the callout (see focusScrollDue).
+            const focusScrollPending = Callouts.isFocusOutOfView(componentId);
+            if (focusScrollPending) {
+                document.activeElement?.scrollIntoView({ block: 'center', inline: 'nearest' });
+            }
+
             Callouts.makeOverlayTappable(overlayId ? document.getElementById(overlayId) : null);
 
             Callouts.moveCalloutToBody(calloutId, callout, overlayId, arrowId, rootId);
 
             Callouts.replaceCurrent({
                 dotnetObj, componentId, calloutId, overlayId, arrowId, responsiveMode, scrollContainerId, noDismiss,
-                noScrollDismiss: noDismiss || noScrollDismiss, trapFocus, tabOut: !!tabOutTriggerId, nestedEscape
+                noScrollDismiss: noDismiss || noScrollDismiss, trapFocus, tabOut: !!tabOutTriggerId, nestedEscape,
+                openedMidScroll: performance.now() - Callouts._lastScroll < Callouts.SCROLL_PAUSE,
+                focusScrollDue: focusScrollPending ? performance.now() + Callouts.FOCUS_SCROLL_WAIT : 0
             });
 
             if (nestedEscape) {
@@ -342,11 +362,21 @@
             scrollContainer.style.height = '';
             scrollContainer.style.maxHeight = '';
 
-            const componentWidth = component.offsetWidth;
+            // The widths are read off getBoundingClientRect rather than off offsetWidth, which rounds the layout width
+            // to the nearest whole pixel: a callout whose widest item lands just above one (97.09px read as 97) would
+            // be set that rounded width below and come out a fraction narrower than its content, cutting that item
+            // off with an ellipsis - and a component of a fractional width would be handed a callout a fraction
+            // narrower or wider than itself. The exact width is what gets written (style.width takes fractional
+            // pixels) and what the placement below works with, so nothing is rounded anywhere. The transform a
+            // callout opens with (see playEntryAnimation) is only ever a translation, which leaves the size of
+            // the box alone.
+            const componentRect = component.getBoundingClientRect();
+            const componentWidth = componentRect.width;
             const componentHeight = component.offsetHeight;
-            const { x: componentX, y: componentY } = component.getBoundingClientRect();
+            const { x: componentX, y: componentY } = componentRect;
 
-            let calloutWidth = callout.offsetWidth;
+            const calloutRect = callout.getBoundingClientRect();
+            let calloutWidth = calloutRect.width;
             // The consumer's cap shortens the scrollable list (and only it), so the callout the placement
             // below decides for can be shorter than the one measured here: whatever the cap takes off that
             // list comes off this height too, or a list that fits under the component only because of the
@@ -354,7 +384,7 @@
             const calloutHeight = callout.offsetHeight - (maxHeight > 0 && scrollContainerId
                                                             ? Math.max(0, (scrollContainer as HTMLElement).offsetHeight - maxHeight)
                                                             : 0);
-            const { x: calloutLeft } = callout.getBoundingClientRect();
+            const calloutLeft = calloutRect.x;
 
             // Distances from the component to each edge of the visible band (getBoundingClientRect space),
             // less the room the requested gap takes out of each of them.
@@ -397,13 +427,33 @@
             }
 
             if (windowWidth < Utils.MAX_MOBILE_WIDTH && responsiveMode) {
+                // The safe area at the bottom of the screen - the room a phone's home indicator (or an app shell's bottom
+                // bar) takes, which would cover what a panel shows there. Only a panel of a component that lays its
+                // content out itself names it (responsive-panel-safe-area, functions.scss), in a length that is not
+                // inherited, so any other callout reads none, whatever its consumer pads it with. While the on-screen
+                // keyboard is up the bottom of the visible band is the top of the keyboard rather than the bottom edge
+                // of the screen, and nothing of the safe area is left showing above it. The keyboard is told by the
+                // focus, for the reason the placement below is - though not by a field that cannot be typed into, such as
+                // the read-only input a picker is opened from, which still holds the focus while its panel is placed.
+                const bottomSafeArea = () => {
+                    const active = document.activeElement as HTMLInputElement | null;
+                    const keyboardUp = Utils.hasOnScreenKeyboard() && Utils.isEditableElementFocused() && active?.readOnly !== true;
+                    return keyboardUp ? 0 : (parseFloat(getComputedStyle(callout).getPropertyValue('--bit-callout-sa-bottom')) || 0);
+                };
+
                 callout.style.opacity = '1';
                 callout.style.transform = 'translate(0,0)';
-                callout.style.maxHeight = visualHeight + 'px';
+                // A panel with no list of its own for the cap below - one coming down from the top edge, whose container
+                // scrolls whatever does not fit in it - is capped itself, so content that grows it down to the bottom of
+                // the screen ends above the safe area there rather than under it.
+                callout.style.maxHeight = (scrollContainerId ? visualHeight : Math.max(0, visualHeight - bottomSafeArea())) + 'px';
                 // A panel is sized against the screen rather than placed against the component, so it is
                 // never the detached one the placement below can hide - including when the screen only
                 // just became narrow enough for the panel, with the callout already hidden as detached.
-                callout.style.visibility = '';
+                // Inherited rather than left to the stylesheet, which hides a closed panel (see concealPanel): this
+                // is what tells the open one apart from it. Inherited rather than visible, so an open panel still
+                // hides with the part of the page it was opened from, as every other callout does.
+                callout.style.visibility = 'inherit';
 
                 // A callout shown as a panel is sized against the screen rather than placed against the
                 // component, so there is nothing left for an arrow to point at.
@@ -418,10 +468,16 @@
                     // instead: the slide taken back off its box, and for a panel growing upwards from the bottom edge
                     // no lower than its place in a panel as tall as the screen.
                     const box = scrollContainer.getBoundingClientRect().y;
-                    const transform = getComputedStyle(callout).transform;
+                    const calloutStyle = getComputedStyle(callout);
+                    const transform = calloutStyle.transform;
                     const slide = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m42 : 0;
                     const top = Math.min(box - slide, rawTop + (box - callout.getBoundingClientRect().y));
-                    scrollContainer.style.maxHeight = cap(Math.max(0, rawBottom - top - footerHeight - 10)) + 'px';
+                    // The list stops short of the bottom of the screen by the gap it has always kept, or by the safe area
+                    // at the bottom of the screen where that is the larger, which would cover its last items. Read here
+                    // rather than with the cap of the panel above: a panel that focuses its search box once it opens
+                    // has only raised the keyboard by now.
+                    const bottomGap = Math.max(10, bottomSafeArea());
+                    scrollContainer.style.maxHeight = cap(Math.max(0, rawBottom - top - footerHeight - bottomGap)) + 'px';
                 });
 
                 return true;
@@ -875,11 +931,11 @@
         // with a reflow, and then dropped, which transitions the callout to its open state - sliding
         // down out of the component when it sits below it, and up when it sits above it. The placement it
         // reads is already on the callout as `data-bit-cal-pos`, written by the layout pass above.
-        // Components opt in by styling `.bit-cal-ent`; for the ones that don't this is a no-op.
+        // Components opt in by styling `.bit--entry`; for the ones that don't this is a no-op.
         export function playEntryAnimation(callout: HTMLElement) {
-            callout.classList.add('bit-cal-ent');
+            callout.classList.add('bit--entry');
             void callout.offsetHeight;
-            callout.classList.remove('bit-cal-ent');
+            callout.classList.remove('bit--entry');
         }
 
         // Measures the layout viewport's edges in getBoundingClientRect() space by stretching a
@@ -1052,13 +1108,18 @@
         // page somewhere outside of them. Every other callout is dismissed by the click landing on the
         // overlay that covers the page for it; one that was asked to leave the page its own clicks has
         // nothing between it and the page to hear them, so the page tells it instead.
-        export function dismissOnOutsideInteraction(target: Node | null) {
+        export function dismissOnOutsideInteraction(target: Node | null, openAtTheTime?: ReadonlySet<string>) {
             // Innermost first, since a callout without an overlay can still have been opened from inside
             // one that has one, and only down to the first callout that speaks for itself: an overlay of
             // its own takes the interaction before the page ever sees it, and a callout that asked not to
-            // be dismissed from outside covers everything it is nested in as well.
+            // be dismissed from outside covers everything it is nested in as well. An interaction judged
+            // after the fact (a right-click, see below) is about the callouts open when it happened, so it
+            // stops at one opened since - by whatever came after it - and leaves it, and what it is nested
+            // in, alone.
             while (Callouts._stack.length > 0) {
                 const top = Callouts.current;
+
+                if (openAtTheTime && openAtTheTime.has(top.calloutId) === false) return;
 
                 if (top.overlayId || top.noDismiss) return;
 
@@ -1557,20 +1618,34 @@
 
         // A responsive panel fades and slides out once it is closed, so it is left in the chain that hands it
         // what its root and its ancestors declare until that transition has run, and only then put back beside
-        // its root. Reopening it before then keeps it where it is (see moveCalloutToBody), and the component
-        // going away takes it back at once (see clear).
+        // its root and concealed. Reopening it before then keeps it where it is (see moveCalloutToBody), and the
+        // component going away takes it back at once (see clear). A panel that was never relocated is waited
+        // for all the same, since it is still sliding out on the screen until then.
         export function restoreAfterTransition(calloutId: string, callout: HTMLElement) {
             Callouts.cancelPendingRestore(calloutId);
 
-            if (Callouts._calloutOriginalParents.has(calloutId) === false) return;
-
             const duration = Callouts.transitionTime(callout);
             if (duration <= 0) {
+                Callouts.concealPanel(callout);
                 Callouts.restoreCalloutToOriginalParent(calloutId, callout);
                 return;
             }
 
             Callouts._pendingRestores.set(calloutId, window.setTimeout(() => Callouts.flushPendingRestore(calloutId), duration));
+        }
+
+        // A closed panel is never display:none - it is laid out off the screen, for the slide that brings it in -
+        // so the stylesheet of each component declares its closed state, hidden with visibility as well as with
+        // its opacity (the responsive-panel-closed mixin), which takes its content out of the accessibility tree
+        // and its controls out of the tab order. What position wrote inline to show the open one - and the
+        // opacity the close faded it out with - is taken back here once it has slid out of sight, all of it, so
+        // that state is the one the panel is left in at every width: a panel closed on a narrow screen that then
+        // widens goes back to the display:none of its plain popup instead of being held in the page by the
+        // display of the open panel, and opens there as a popup that is not still faded out.
+        export function concealPanel(callout: HTMLElement) {
+            callout.style.display = '';
+            callout.style.opacity = '';
+            callout.style.visibility = '';
         }
 
         export function cancelPendingRestore(calloutId: string) {
@@ -1588,7 +1663,12 @@
         export function flushPendingRestore(calloutId: string) {
             if (Callouts.cancelPendingRestore(calloutId) === false) return;
 
-            Callouts.restoreCalloutToOriginalParent(calloutId, document.getElementById(calloutId));
+            const callout = document.getElementById(calloutId);
+            if (callout) {
+                Callouts.concealPanel(callout);
+            }
+
+            Callouts.restoreCalloutToOriginalParent(calloutId, callout);
         }
 
         // How long the transitions of an element run, delays included: the longest of the durations it lists,
@@ -1731,15 +1811,17 @@
         // close), Escape is listened for on the page, Tab and Shift+Tab are kept inside the callout, or the
         // callout is put into the tab order after its trigger. Each is asked for on its own, and the ones the
         // component has already set up are not asked for again. Reports whether a focus origin was remembered.
+        // The callout is the scope of the origin (see Utils.storeFocus): a focus already inside it - a callout
+        // moved from its anchor to a point from its own keyboard - is no origin.
         export function setupKeyboard(
             calloutId: string,
             dotnetObj: DotNetObject,
-            captureFocusOrigin: boolean,
+            storeFocusOrigin: boolean,
             escape: boolean,
             escapeTriggerId: string | null,
             focusTrap: boolean,
             tabOutTriggerId: string | null) {
-            const captured = captureFocusOrigin && Utils.captureFocusOrigin(calloutId);
+            const stored = storeFocusOrigin && Utils.storeFocus(calloutId, calloutId);
 
             if (escape) {
                 Utils.setupEscape(calloutId, dotnetObj, escapeTriggerId);
@@ -1753,7 +1835,7 @@
                 Utils.setupTabOut(calloutId, tabOutTriggerId, dotnetObj);
             }
 
-            return captured;
+            return stored;
         }
 
         // The keyboard handling of an open BitDropMenu, brought to the mode asked for and the focus moved into the
@@ -1819,7 +1901,7 @@
             Utils.disposeFocusIn(calloutId);
 
             if (forgetFocusOrigin) {
-                Utils.disposeFocusOrigin(calloutId);
+                Utils.forgetFocus(calloutId);
             }
         }
 
@@ -1964,6 +2046,10 @@ namespace BitBlazorUI {
     };
 
     window.addEventListener('scroll', (e: Event) => {
+        const now = performance.now();
+        const sinceLastScroll = now - BitBlazorUI.Callouts._lastScroll;
+        BitBlazorUI.Callouts._lastScroll = now;
+
         const currentCallout = BitBlazorUI.Callouts.current;
         if (window.innerWidth < BitBlazorUI.Utils.MAX_MOBILE_WIDTH && currentCallout.responsiveMode) return;
 
@@ -2004,6 +2090,28 @@ namespace BitBlazorUI {
         if (currentCallout.noScrollDismiss) {
             repositionOnNextFrame();
             return;
+        }
+
+        // The scroll that brings the focused part of the component into view, which WebKit had not made yet when the
+        // callout opened (see focusScrollDue), is the start of a scroll the callout follows like one it opened in the
+        // middle of.
+        if (now < (currentCallout.focusScrollDue ?? 0)) {
+            currentCallout.focusScrollDue = 0;
+            currentCallout.openedMidScroll = true;
+            repositionOnNextFrame();
+            return;
+        }
+
+        // A callout opened while the page was still scrolling - a focus() bringing its trigger into view smoothly,
+        // which an Enter pressed right after the Tab beats - follows its component through the rest of that scroll
+        // rather than closing a moment after it opened. A scroll started once that one has stopped dismisses it.
+        if (currentCallout.openedMidScroll) {
+            if (sinceLastScroll < BitBlazorUI.Callouts.SCROLL_PAUSE) {
+                repositionOnNextFrame();
+                return;
+            }
+
+            currentCallout.openedMidScroll = false;
         }
 
         BitBlazorUI.Callouts.replaceCurrent();
@@ -2064,12 +2172,18 @@ namespace BitBlazorUI {
     // that opens a context menu of its own calls preventDefault on it - since that is the page moving its own
     // menu to the new point rather than the user leaving it. Whether the click was taken is only known once
     // the event has been dispatched, which is what the deferral is for: the handlers that take it, Blazor's
-    // among them, all run before the task queued here does.
+    // among them, all run before the task queued here does. Only the callouts open as the click was made are
+    // its to dismiss: the task can run late, after a right-click that came next opened a context menu, which
+    // the earlier click had nothing to do with.
     document.addEventListener('contextmenu', (e: MouseEvent) => {
+        if (BitBlazorUI.Callouts._stack.length === 0) return;
+
+        const open = new Set(BitBlazorUI.Callouts._stack.map(entry => entry.calloutId));
+
         setTimeout(() => {
             if (e.defaultPrevented) return;
 
-            BitBlazorUI.Callouts.dismissOnOutsideInteraction(e.target as Node);
+            BitBlazorUI.Callouts.dismissOnOutsideInteraction(e.target as Node, open);
         });
     }, true);
 

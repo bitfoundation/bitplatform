@@ -13,12 +13,12 @@ namespace Bit.Bmotion.Tests.Components;
 [TestClass]
 public class ConfigCascadeTests
 {
-    private static RenderFragment Box(BmProps animate, BmTransition? transition = null, BmProps? initial = null) => b =>
+    private static RenderFragment Box(BmotionProps animate, BmotionTransition? transition = null, BmotionProps? initial = null) => b =>
     {
         b.OpenComponent<Bmotion>(0);
         b.AddComponentParameter(1, nameof(Bmotion.Id), "box");
-        if (initial is not null) b.AddComponentParameter(2, nameof(Bmotion.Initial), (BmTarget?)initial);
-        b.AddComponentParameter(3, nameof(Bmotion.Animate), (BmTarget?)animate);
+        if (initial is not null) b.AddComponentParameter(2, nameof(Bmotion.Initial), (BmotionTarget?)initial);
+        b.AddComponentParameter(3, nameof(Bmotion.Animate), (BmotionTarget?)animate);
         if (transition is not null) b.AddComponentParameter(4, nameof(Bmotion.Transition), transition);
         b.AddComponentParameter(5, nameof(Bmotion.ChildContent), (RenderFragment)(leaf =>
         {
@@ -61,14 +61,15 @@ public class ConfigCascadeTests
         using var ctx = new BmotionTestContext();
         ctx.Render<BmotionConfig>(ps => ps
             .Add(p => p.ReduceMotion, true)
-            .Add(p => p.ChildContent, Box(Bm.To(x: 100, opacity: 0.2), Bm.Tween(1, ease: BmEase.Linear))));
+            .Add(p => p.ChildContent, Box(Bm.To(x: 100, opacity: 0.2), Bm.Tween(1, ease: BmotionEase.Linear))));
 
-        Assert.IsNull(OffloadTiming(ctx), "a reduced transition is split per property, which stays on the frame loop");
-        await ctx.RunFramesAsync(0, 96);
-
+        // The move lands at once; the fade keeps its normal transition, played by the browser - on every runtime.
         var state = State(ctx);
         Assert.AreEqual(100, state.Transforms["x"], 1e-9, "transforms snap under reduced motion");
-        Assert.IsTrue(state.NumericValues["opacity"] > 0.2, "opacity keeps its normal (still running) transition");
+        Assert.AreEqual(1000.0, (double)OffloadTiming(ctx)!["duration"]!, "opacity keeps its normal transition");
+        var keyframes = (Dictionary<string, object>[])ctx.Interop.ArgsOf("playWaapiAnimation").Last()[2]!;
+        Assert.IsTrue(keyframes.All(k => !k.ContainsKey("transform")), "the snapped move is not part of the fade");
+        Assert.AreEqual("0.2", keyframes[^1]["opacity"]);
         Assert.IsFalse(ctx.Interop.WasCalled("prefersReducedMotion"), "an explicit override needs no OS probe");
     }
 
@@ -76,7 +77,7 @@ public class ConfigCascadeTests
     public void ReduceMotionFalse_OverridesAnAlwaysReducePolicy()
     {
         using var ctx = new BmotionTestContext();
-        ctx.Options.ReducedMotion = BmReducedMotionMode.Always;
+        ctx.Options.ReducedMotion = BmotionReducedMotionMode.Always;
         ctx.Render<BmotionConfig>(ps => ps
             .Add(p => p.ReduceMotion, false)
             .Add(p => p.ChildContent, Box(Bm.To(x: 100), Bm.Tween(0.6))));
@@ -123,14 +124,15 @@ public class ConfigCascadeTests
     }
 
     // Plays a red→blue linear tween to its midpoint under the given cascade and returns the colour.
-    private static async Task<string> MidpointColor(BmColorSpace? globalSpace, BmColorSpace? ownSpace = null)
+    private static async Task<string> MidpointColor(BmotionColorSpace? globalSpace, BmotionColorSpace? ownSpace = null)
     {
         using var ctx = new BmotionTestContext();
+        ctx.Interop.WebAnimationsSupported = false; // sampled mid-way on the frame loop
         ctx.Render<BmotionConfig>(ps => ps
             .Add(p => p.ColorSpace, globalSpace)
             .Add(p => p.ChildContent, Box(
                 Bm.To(backgroundColor: "#0000ff"),
-                Bm.Tween(1, ease: BmEase.Linear, colorSpace: ownSpace),
+                Bm.Tween(1, ease: BmotionEase.Linear, colorSpace: ownSpace),
                 initial: Bm.To(backgroundColor: "#ff0000"))));
 
         await ctx.RunFramesAsync(0, 496);
@@ -141,7 +143,7 @@ public class ConfigCascadeTests
     public async Task ColorSpace_AppliesToTransitionsThatDontSetTheirOwn()
     {
         var srgb = await MidpointColor(null);
-        var oklab = await MidpointColor(BmColorSpace.Oklab);
+        var oklab = await MidpointColor(BmotionColorSpace.Oklab);
 
         Assert.AreNotEqual(srgb, oklab, "a perceptual mix must differ from the plain sRGB one mid-way");
     }
@@ -150,7 +152,7 @@ public class ConfigCascadeTests
     public async Task ColorSpace_ATransitionsOwnSpaceWins()
     {
         var srgb = await MidpointColor(null);
-        var overridden = await MidpointColor(BmColorSpace.Oklab, ownSpace: BmColorSpace.Srgb);
+        var overridden = await MidpointColor(BmotionColorSpace.Oklab, ownSpace: BmotionColorSpace.Srgb);
 
         Assert.AreEqual(srgb, overridden);
     }

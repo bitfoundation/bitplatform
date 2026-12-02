@@ -5,7 +5,7 @@
 <div class="bb-intro">
     <h1>Console, in-memory and custom exporters</h1>
     <p class="bb-subtitle">
-        Besides OTLP and Azure Monitor, Belemetry ships a console exporter for development and an in-memory exporter for
+        Besides OTLP, Azure Monitor and Sentry, Belemetry ships a console exporter for development and an in-memory exporter for
         tests and in-app viewers, and takes any <code>IBelemetryExporter</code> of your own. All of them can be combined
         with the others: every exporter receives every batch.
     </p>
@@ -69,7 +69,9 @@
             Belemetry's diagnostics (the <code>Bit.Belemetry</code> log category, at Debug - Information with
             <code>options.Debug</code>); it never reaches the app. Every call is counted on the
             <code>Bit.Belemetry</code> meter's <code>belemetry.records.exported</code>, under the exporter's
-            <code>Name</code>, as <code>delivered</code> or <code>failed</code> (see <a href="/dotnet">.NET instrumentation</a>).
+            <code>Name</code>, as <code>delivered</code> or <code>failed</code> - or <code>withdrawn</code>, without a
+            call, when the user revoked a feature of the batch's records after it left the queue (see
+            <a href="/dotnet">.NET instrumentation</a>).
         </li>
         <li>
             Retries and offline persistence belong to the built-in HTTP exporters. A custom exporter's

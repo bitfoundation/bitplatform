@@ -55,8 +55,8 @@ public static class PlaywrightSession
         {
             playwright.Dispose();
             return Session.Fail(E2EEnvironment.Browser is "chromium"
-                ? "no Chromium-based browser could be launched. Run 'pwsh bin/<configuration>/net10.0/playwright.ps1 install chromium', or install Chrome or Edge."
-                : $"{E2EEnvironment.Browser} could not be launched. Run 'pwsh bin/<configuration>/net10.0/playwright.ps1 install {E2EEnvironment.Browser}'.");
+                ? "no Chromium-based browser could be launched. Run 'pwsh bin/<configuration>/net11.0/playwright.ps1 install chromium', or install Chrome or Edge."
+                : $"{E2EEnvironment.Browser} could not be launched. Run 'pwsh bin/<configuration>/net11.0/playwright.ps1 install {E2EEnvironment.Browser}'.");
         }
 
         try
@@ -67,7 +67,7 @@ public static class PlaywrightSession
         {
             await browser.CloseAsync();
             playwright.Dispose();
-            return Session.Fail($"the demo application could not be started in the {E2EEnvironment.Configuration} configuration: {ex.Message}");
+            return Session.Fail($"the published demo application could not be started: {ex.Message}");
         }
     }
 

@@ -6,7 +6,7 @@ namespace Bit.BlazorUI.Demo.Server.Services;
 /// Compiles SCSS files into CSS in real-time during development, no extensions required.
 /// Combined with the Watch items of the client/library csproj files, this lets dotnet watch
 /// hot-apply style changes to the browser without a rebuild.
-/// (Mirrors the ScssCompilerService of the bit Boilerplate template.)
+/// (Mirrors the ScssCompilerService of the bit Boilerplate template, in bitfoundation/bitfabric.)
 /// </summary>
 public static class ScssCompilerService
 {
@@ -45,6 +45,7 @@ public static class ScssCompilerService
             "../../../Bit.BlazorUI.Extras/Styles/Fluent2/bit.blazorui.fluent2.scss:../../../Bit.BlazorUI.Extras/wwwroot/styles/bit.blazorui.fluent2.css",
             "../../../Bit.BlazorUI.Extras/Styles/Material/bit.blazorui.material.scss:../../../Bit.BlazorUI.Extras/wwwroot/styles/bit.blazorui.material.css",
             "../../../Bit.BlazorUI.Extras/Styles/Cupertino/bit.blazorui.cupertino.scss:../../../Bit.BlazorUI.Extras/wwwroot/styles/bit.blazorui.cupertino.css",
+            "../../../Bit.BlazorUI.AI/Bit.BlazorUI.AI/Styles/bit.blazorui.ai.scss:../../../Bit.BlazorUI.AI/Bit.BlazorUI.AI/wwwroot/styles/bit.blazorui.ai.css",
             "../../../Bit.BlazorUI.Icons/Styles/bit.blazorui.icons.scss:../../../Bit.BlazorUI.Icons/wwwroot/styles/bit.blazorui.icons.css",
             "../../../Bit.BlazorUI.Assets/Styles/bit.blazorui.assets.scss:../../../Bit.BlazorUI.Assets/wwwroot/styles/bit.blazorui.assets.css",
         };
@@ -56,12 +57,15 @@ public static class ScssCompilerService
         // ActionButton/BitActionButton.scss). Those partials are outside every watched root, so editing one
         // would NOT retrigger a compile and the css would go stale on hot reload. Adding each Components/
         // folder as a load-path brings it under a watched root. Do not remove these: without them, editing a
-        // component's scss (BitButton.scss, etc.) silently stops hot-reloading its styles.
+        // component's scss (BitButton.scss, etc.) silently stops hot-reloading its styles. The same goes for
+        // Bit.BlazorUI/scss, the Sass partials the package ships, which the demo's Styles/abstracts import.
         var loadPaths = new List<string>
         {
             "--load-path=.",
             "--load-path=../../../Bit.BlazorUI/Components",
             "--load-path=../../../Bit.BlazorUI.Extras/Components",
+            "--load-path=../../../Bit.BlazorUI.AI/Bit.BlazorUI.AI/Components",
+            "--load-path=../../../Bit.BlazorUI/scss",
         };
 
         // --no-source-map is required for style hot reload to work. dart-sass emits a *.css.map next to

@@ -13,6 +13,7 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// the lifecycle - prerender, re-render, mount open, AutoFocus and unmount while open.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitDatePickerE2ETests : BitDatePickersE2ETestBase
 {
     private const string Route = "/e2e/date-picker";
@@ -464,7 +465,7 @@ public class BitDatePickerE2ETests : BitDatePickersE2ETestBase
     }
 
     [TestMethod]
-    public async Task MonthPicker_HiddenByIsMonthPickerVisible_LeavesTheDayPickerAlone()
+    public async Task MonthPicker_HiddenByShowMonthPicker_LeavesTheDayPickerAlone()
     {
         await OpenAsync(Route);
 
@@ -918,6 +919,9 @@ public class BitDatePickerE2ETests : BitDatePickersE2ETestBase
         await Expect(panes.Nth(0).Locator(".bit-dtp-ptb")).ToHaveTextAsync("June 2024");
         await Expect(panes.Nth(0).Locator(".bit-dtp-ptb")).ToHaveAttributeAsync("title", "Choose another month than June 2024");
         await Expect(panes.Nth(2).Locator(".bit-dtp-pkt")).ToHaveTextAsync("August 2024");
+        // The pane whose title is the toggle names its grid with an aria-label, the others through their title.
+        await Expect(panes.Nth(0).Locator("[role=grid]")).ToHaveAccessibleNameAsync("June 2024");
+        await Expect(panes.Nth(2).Locator("[role=grid]")).ToHaveAccessibleNameAsync("August 2024");
 
         await panes.Nth(2).Locator(".bit-dtp-nbt[title='Go to next month']").ClickAsync();
         await Expect(panes.Nth(0).Locator(".bit-dtp-ptb")).ToHaveTextAsync("September 2024");
@@ -1137,7 +1141,8 @@ public class BitDatePickerE2ETests : BitDatePickersE2ETestBase
         await Expect(templated.Locator("#desc-tpl")).ToBeVisibleAsync();
         await Expect(templated.Locator("#error-tpl")).ToBeVisibleAsync();
         await Expect(templated).ToHaveClassAsync(HasClass("bit-inv"));
-        await Expect(templated.Locator("[role=status]")).ToHaveTextAsync("");
+        // A template has no text of its own, so the region says the value was rejected instead of staying silent.
+        await Expect(templated.Locator("[role=status]")).ToHaveTextAsync("Invalid input");
     }
 
     [TestMethod]
@@ -1209,7 +1214,9 @@ public class BitDatePickerE2ETests : BitDatePickersE2ETestBase
         var callout = Callout(pid);
 
         await Expect(Page.Locator($"#{pid}-dialog")).ToHaveAttributeAsync("aria-label", "Stay calendar");
-        await Expect(callout.Locator(".bit-dtp-dwp [role=grid]")).ToHaveAttributeAsync("aria-label", "June 2024");
+        // The grid is named by the month title it heads (aria-labelledby) here, and by an aria-label only where that
+        // title is the month picker's toggle (see Layout_PagedNavigationMovesAWholeStripOfMonths) - the name is the same.
+        await Expect(callout.Locator(".bit-dtp-dwp [role=grid]")).ToHaveAccessibleNameAsync("June 2024");
         await Expect(callout.Locator(".bit-dtp-dgh [role=columnheader]").First).ToHaveAttributeAsync("aria-label", "Wk");
         await Expect(callout.Locator(".bit-dtp-dgh [role=columnheader]").Nth(1)).ToHaveAttributeAsync("aria-label", "Sunday");
         var week = WeekOfYear(new DateTime(2024, 5, 26), CalendarWeekRule.FirstFullWeek, DayOfWeek.Sunday);

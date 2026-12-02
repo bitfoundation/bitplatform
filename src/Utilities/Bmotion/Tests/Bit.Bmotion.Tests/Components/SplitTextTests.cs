@@ -15,7 +15,7 @@ public class SplitTextTests
     [TestMethod]
     public void Split_Words_KeepsWhitespaceAsGaps()
     {
-        var chunks = BmotionTextSplitter.Split("hi  there", BmSplitBy.Words);
+        var chunks = BmotionTextSplitter.Split("hi  there", BmotionSplitBy.Words);
 
         Assert.AreEqual(3, chunks.Count);
         Assert.AreEqual("hi", chunks[0].Units.Single());
@@ -28,7 +28,7 @@ public class SplitTextTests
     [TestMethod]
     public void Split_Chars_GroupsCharactersByWord()
     {
-        var chunks = BmotionTextSplitter.Split("ab c", BmSplitBy.Chars);
+        var chunks = BmotionTextSplitter.Split("ab c", BmotionSplitBy.Chars);
 
         Assert.AreEqual(3, chunks.Count);
         CollectionAssert.AreEqual(new[] { "a", "b" }, chunks[0].Units.ToArray());
@@ -41,7 +41,7 @@ public class SplitTextTests
     {
         // A ZWJ emoji sequence and a combining accent must each stay one animatable character
         // rather than being torn into unrenderable UTF-16 halves.
-        var chunks = BmotionTextSplitter.Split("👨‍👩‍👧é", BmSplitBy.Chars);
+        var chunks = BmotionTextSplitter.Split("👨‍👩‍👧é", BmotionSplitBy.Chars);
 
         var units = chunks.Single().Units;
         Assert.AreEqual(2, units.Count);
@@ -52,7 +52,7 @@ public class SplitTextTests
     [TestMethod]
     public void Split_Lines_SplitsOnAuthoredNewlines_NormalisingCrLf()
     {
-        var chunks = BmotionTextSplitter.Split("one\r\ntwo\n\nthree", BmSplitBy.Lines);
+        var chunks = BmotionTextSplitter.Split("one\r\ntwo\n\nthree", BmotionSplitBy.Lines);
 
         Assert.AreEqual(4, chunks.Count);
         Assert.AreEqual("one", chunks[0].Units.Single());
@@ -65,8 +65,8 @@ public class SplitTextTests
     [TestMethod]
     public void Split_EmptyText_ProducesNoChunks()
     {
-        Assert.AreEqual(0, BmotionTextSplitter.Split(null, BmSplitBy.Chars).Count);
-        Assert.AreEqual(0, BmotionTextSplitter.Split("", BmSplitBy.Words).Count);
+        Assert.AreEqual(0, BmotionTextSplitter.Split(null, BmotionSplitBy.Chars).Count);
+        Assert.AreEqual(0, BmotionTextSplitter.Split("", BmotionSplitBy.Words).Count);
     }
 
     // ── Rendering ─────────────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ public class SplitTextTests
         using var ctx = new BmotionTestContext();
         var cut = ctx.Render<BmotionSplitText>(ps => ps
             .Add(p => p.Text, "ab c")
-            .Add(p => p.By, BmSplitBy.Words)
+            .Add(p => p.By, BmotionSplitBy.Words)
             .Add(p => p.UnitClass, "u")
             .Add(p => p.Animate, Bm.To(opacity: 1)));
 
@@ -134,6 +134,83 @@ public class SplitTextTests
         Assert.AreEqual("text", root.GetAttribute("role"));
         // Each word group hides its characters, so the sentence is announced once.
         Assert.AreEqual(2, cut.FindAll("span[aria-hidden='true']").Count);
+    }
+
+    [TestMethod]
+    [DataRow("h1")]
+    [DataRow("h2")]
+    [DataRow("h6")]
+    [DataRow("button")]
+    [DataRow("li")]
+    [DataRow("label")]
+    [DataRow("summary")]
+    [DataRow("figcaption")]
+    [DataRow("blockquote")]
+    public void Accessible_KeepsTheRoleOfAContainerThatCanBeNamed(string tag)
+    {
+        // A heading named by its aria-label stays a heading - in the headings list, at its level - where
+        // role="text" would turn it into plain text. The same goes for a link or a button, and for any
+        // element with a role of its own: a list item stays one of its list's items.
+        using var ctx = new BmotionTestContext();
+        var cut = ctx.Render<BmotionSplitText>(ps => ps
+            .Add(p => p.Text, "ab cd")
+            .Add(p => p.As, tag)
+            .Add(p => p.Animate, Bm.To(opacity: 1)));
+
+        var root = cut.Find($"{tag}[aria-label]");
+        Assert.AreEqual("ab cd", root.GetAttribute("aria-label"));
+        Assert.IsNull(root.GetAttribute("role"));
+        Assert.AreEqual(2, cut.FindAll("span[aria-hidden='true']").Count);
+    }
+
+    [TestMethod]
+    [DataRow("span")]
+    [DataRow("div")]
+    [DataRow("p")]
+    [DataRow("strong")]
+    [DataRow("em")]
+    [DataRow("code")]
+    public void Accessible_GivesAContainerThatCannotBeNamedTheTextRole(string tag)
+    {
+        // A generic container or a paragraph may not carry an aria-label of its own (ARIA prohibits naming
+        // them), so the label is only read when role="text" makes the run a single text node.
+        using var ctx = new BmotionTestContext();
+        var cut = ctx.Render<BmotionSplitText>(ps => ps
+            .Add(p => p.Text, "ab")
+            .Add(p => p.As, tag)
+            .Add(p => p.Animate, Bm.To(opacity: 1)));
+
+        Assert.AreEqual("text", cut.Find($"{tag}[aria-label]").GetAttribute("role"));
+    }
+
+    [TestMethod]
+    public void Accessible_KeepsTheLinkRoleOfAnAnchorWithAnHref()
+    {
+        // The href, like any attribute the component has no parameter for, lands on the container - and makes it a link,
+        // which its label names.
+        using var ctx = new BmotionTestContext();
+        var cut = ctx.Render<BmotionSplitText>(ps => ps
+            .Add(p => p.Text, "ab cd")
+            .Add(p => p.As, "a")
+            .AddUnmatched("href", "/about")
+            .Add(p => p.Animate, Bm.To(opacity: 1)));
+
+        var root = cut.Find("a[aria-label]");
+        Assert.AreEqual("/about", root.GetAttribute("href"));
+        Assert.IsNull(root.GetAttribute("role"));
+    }
+
+    [TestMethod]
+    public void Accessible_GivesAnAnchorWithoutAnHrefTheTextRole()
+    {
+        // An anchor with no href is no link but a generic container, which may not be named either.
+        using var ctx = new BmotionTestContext();
+        var cut = ctx.Render<BmotionSplitText>(ps => ps
+            .Add(p => p.Text, "ab")
+            .Add(p => p.As, "a")
+            .Add(p => p.Animate, Bm.To(opacity: 1)));
+
+        Assert.AreEqual("text", cut.Find("a[aria-label]").GetAttribute("role"));
     }
 
     [TestMethod]

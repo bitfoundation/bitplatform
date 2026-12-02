@@ -40,6 +40,20 @@ public partial class BitFooter : BitComponentBase
 
 
     /// <summary>
+    /// Renders the footer with an absolute position at the bottom of its nearest positioned ancestor.
+    /// </summary>
+    /// <remarks>
+    /// This is <see cref="Fixed"/> scoped to a box instead of to the page: the footer of a card, a panel or a dialog
+    /// pins itself to the bottom of that container and scrolls away with it, rather than staying on the screen.
+    /// It needs an ancestor with a position other than static to pin itself to, and it overlaps the content of that
+    /// ancestor just like a fixed footer overlaps the page.
+    /// <br />
+    /// <see cref="Fixed"/> takes precedence over it, and it takes precedence over <see cref="Sticky"/>.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool Absolute { get; set; }
+
+    /// <summary>
     /// Gets or sets the horizontal distribution of the content of the BitFooter (the CSS justify-content of the container).
     /// </summary>
     /// <remarks>
@@ -54,20 +68,6 @@ public partial class BitFooter : BitComponentBase
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitAlignment? Alignment { get; set; }
-
-    /// <summary>
-    /// Renders the footer with an absolute position at the bottom of its nearest positioned ancestor.
-    /// </summary>
-    /// <remarks>
-    /// This is <see cref="Fixed"/> scoped to a box instead of to the page: the footer of a card, a panel or a dialog
-    /// pins itself to the bottom of that container and scrolls away with it, rather than staying on the screen.
-    /// It needs an ancestor with a position other than static to pin itself to, and it overlaps the content of that
-    /// ancestor just like a fixed footer overlaps the page.
-    /// <br />
-    /// <see cref="Fixed"/> takes precedence over it, and it takes precedence over <see cref="Sticky"/>.
-    /// </remarks>
-    [Parameter, ResetClassBuilder]
-    public bool Absolute { get; set; }
 
     /// <summary>
     /// Renders a divider line on the top edge of the BitFooter to separate it from the content above.
@@ -102,6 +102,12 @@ public partial class BitFooter : BitComponentBase
     public BitColor? Color { get; set; }
 
     /// <summary>
+    /// Renders the BitFooter with a shadow cast upwards, to lift it above the content it overlaps.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public bool Elevated { get; set; }
+
+    /// <summary>
     /// Keeps the BitFooter flat while the scrolling area sits at its end and lets it cast its shadow only while
     /// there is content left underneath it.
     /// </summary>
@@ -116,12 +122,6 @@ public partial class BitFooter : BitComponentBase
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool ElevateOnScroll { get; set; }
-
-    /// <summary>
-    /// Renders the BitFooter with a shadow cast upwards, to lift it above the content it overlaps.
-    /// </summary>
-    [Parameter, ResetClassBuilder]
-    public bool Elevated { get; set; }
 
     /// <summary>
     /// Renders the footer with a fixed position at the bottom of the page.
@@ -229,7 +229,8 @@ public partial class BitFooter : BitComponentBase
     /// The footer is always revealed at the very top and at the very end of the page.
     /// <br />
     /// Unlike <see cref="Hidden"/>, a footer slid away by the scroll stays reachable: it comes back as soon as
-    /// anything inside it takes the focus, so a keyboard user is never stranded on a control they cannot see.
+    /// anything inside it takes the focus, and it does not slide away again while it holds the keyboard focus, so a
+    /// keyboard user is never stranded on a control they cannot see.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool Reveal { get; set; }
@@ -652,16 +653,10 @@ public partial class BitFooter : BitComponentBase
 
         if (_dotnetObj is null) return;
 
-        _dotnetObj.Dispose();
+        // The scroll listener still calls back through the reference until it is removed, and it is keyed by the id
+        // it was attached under, which is not the current one anymore when the Id changed after the setup and the
+        // component went away before the next render could move the registration over.
+        await _dotnetObj.DisposeAfterAsync(() => _js.BitFootersDispose(_attachedId ?? _Id));
         _dotnetObj = null;
-
-        try
-        {
-            // The listener is keyed by the id it was attached under, which is not the current one
-            // anymore when the Id changed after the setup and the component went away before the
-            // next render could move the registration over.
-            await _js.BitFootersDispose(_attachedId ?? _Id);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
     }
 }

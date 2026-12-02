@@ -59,10 +59,12 @@ public partial class BitColorPicker : BitInputBase<string?>
     private BitColorFormat? _formatEmitted;
     private BitColorFormat? _formatParam;
     private bool _formatParamRead;
+    // Whether the live region that announces an error message is rendered (see OnParametersSet).
+    private bool _hasLiveRegion;
     private string? _contrastParam;
     private BitInternalColor? _contrastColor;
     private readonly BitInternalColor _color = new();
-    private static readonly BitColorPickerTexts _defaultTexts = new();
+    private static readonly BitColorPickerStrings _defaultStrings = new();
     private BitColorFormat _format = BitColorFormat.Rgb;
     private ElementReference _saturationPickerRef;
     private ElementReference _hexInputRef;
@@ -132,6 +134,48 @@ public partial class BitColorPicker : BitInputBase<string?>
     [Parameter] public BitColorInputsMode? DefaultInputsMode { get; set; }
 
     /// <summary>
+    /// A line at the foot of the picker saying why its color was rejected, which marks the picker invalid in the
+    /// same way <see cref="Invalid"/> does and is announced the moment it shows up rather than only on the next focus.
+    /// </summary>
+    /// <remarks>
+    /// It is meant for a rejection the app itself knows about - a server that refused the color, a rule spanning two
+    /// fields. A picker inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it. The picker holds one color, so it has
+    /// one message, which every control that holds the color - the gradient, the sliders and the text fields - is
+    /// described by.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the picker the moment the rejection
+    /// shows up - in place of the default "Invalid input" for a template, and only when it is set for the forced
+    /// state, whose reason is usually explained (and announced) elsewhere - and every control that holds the color
+    /// references it through its aria-describedby attribute, so the same reason is read out on every later focus too.
+    /// A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a template
+    /// switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// Custom content of the error message, replacing the plain <see cref="ErrorMessage"/> text and marking the
+    /// picker invalid in the same way.
+    /// </summary>
+    /// <remarks>
+    /// It replaces the message for a screen reader as well: a template is free to render anything at all, so the
+    /// live region announces <see cref="ErrorMessageAriaLabel"/> for it, or a bare "Invalid input" when that is not
+    /// set - never the plain <see cref="ErrorMessage"/> it hides.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
+
+    /// <summary>
     /// Gets or sets the icon of the eye dropper button using custom CSS classes for external icon libraries.
     /// Takes precedence over <see cref="EyeDropperIconName"/> when both are set.
     /// </summary>
@@ -183,6 +227,20 @@ public partial class BitColorPicker : BitInputBase<string?>
     [Parameter] public string? InputsModeSwitchIconName { get; set; }
 
     /// <summary>
+    /// Marks the color of the picker as invalid, giving a color rejected by something other than the cascading
+    /// EditContext - a server, a rule of the app, a validator of its own - the same look and the same
+    /// <c>aria-invalid</c> attribute, on every control that holds the color, that a failing data annotation gives it.
+    /// </summary>
+    /// <remarks>
+    /// A picker failing its own validation stays invalid regardless of this parameter. Pair it with
+    /// <see cref="ErrorMessage"/> to say what is wrong; a message on its own already implies this state. On its own
+    /// it says nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a reason to
+    /// announce.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
+
+    /// <summary>
     /// The text that names the picker. It is not a <c>label</c> element: with no single input to point a
     /// <c>for</c> at, one would label nothing, so the panel is named through <c>aria-labelledby</c> instead.
     /// </summary>
@@ -195,16 +253,6 @@ public partial class BitColorPicker : BitInputBase<string?>
     [Parameter] public RenderFragment? LabelTemplate { get; set; }
 
     /// <summary>
-    /// Callback for when the color changed, carrying it in every notation along with its alpha. It fires on
-    /// every step of a drag.
-    /// </summary>
-    /// <remarks>
-    /// The base <see cref="BitInputBase{TValue}.OnChange"/> reports the same moves with the value alone; this one
-    /// also reports a move of the alpha that the value's notation has no room for.
-    /// </remarks>
-    [Parameter] public EventCallback<BitColorChangeEventArgs> OnColorChange { get; set; }
-
-    /// <summary>
     /// Callback for when the user finishes changing the value: the drag ends, the slider is released, a
     /// text field is committed, or a preset is picked.
     /// </summary>
@@ -213,6 +261,16 @@ public partial class BitColorPicker : BitInputBase<string?>
     /// since <see cref="OnColorChange"/> fires for every frame of a drag while this one fires once at the end of it.
     /// </remarks>
     [Parameter] public EventCallback<BitColorChangeEventArgs> OnChangeEnd { get; set; }
+
+    /// <summary>
+    /// Callback for when the color changed, carrying it in every notation along with its alpha. It fires on
+    /// every step of a drag.
+    /// </summary>
+    /// <remarks>
+    /// The base <see cref="BitInputBase{TValue}.OnChange"/> reports the same moves with the value alone; this one
+    /// also reports a move of the alpha that the value's notation has no room for.
+    /// </remarks>
+    [Parameter] public EventCallback<BitColorChangeEventArgs> OnColorChange { get; set; }
 
     /// <summary>
     /// The colors offered as a row of one-click swatches under the picker, in any of the notations the
@@ -293,6 +351,22 @@ public partial class BitColorPicker : BitInputBase<string?>
     [Parameter] public bool ShowSaturationArea { get; set; } = true;
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - at the foot of the picker, where <see cref="ErrorMessage"/> goes, so
+    /// an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it. Every control that holds the color -
+    /// the gradient, the sliders and the text fields - references them through its aria-describedby attribute, so
+    /// they are read out whenever one of them takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it is
+    /// set. Unlike an ErrorMessage, the messages are not announced through the live region of the picker: a submit
+    /// validates every field of the form at once, and a message from each of them read out in a row would bury the
+    /// form under its own errors - the control that takes the focus says what is wrong with the color. A picker that
+    /// validates nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// The size of the color picker.
     /// </summary>
     /// <remarks>
@@ -301,11 +375,6 @@ public partial class BitColorPicker : BitInputBase<string?>
     /// unless those variables say otherwise.
     /// </remarks>
     [Parameter, ResetClassBuilder] public BitSize? Size { get; set; }
-
-    /// <summary>
-    /// Custom CSS styles for different parts of the BitColorPicker.
-    /// </summary>
-    [Parameter, ResetStyleBuilder] public BitColorPickerClassStyles? Styles { get; set; }
 
     /// <summary>
     /// Every piece of text the picker writes for itself: the accessible names of its controls, the captions
@@ -317,7 +386,12 @@ public partial class BitColorPicker : BitInputBase<string?>
     /// property keeps its English default, and the object cascades through <see cref="BitColorPickerParams"/>,
     /// so an application usually sets it once rather than per picker.
     /// </remarks>
-    [Parameter] public BitColorPickerTexts? Texts { get; set; }
+    [Parameter] public BitColorPickerStrings? Strings { get; set; }
+
+    /// <summary>
+    /// Custom CSS styles for different parts of the BitColorPicker.
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public BitColorPickerClassStyles? Styles { get; set; }
 
 
 
@@ -469,6 +543,9 @@ public partial class BitColorPicker : BitInputBase<string?>
 
     protected override async Task OnInitializedAsync()
     {
+        _onHueSliderPointerDown = EventCallback.Factory.Create<PointerEventArgs>(new object(), HoldHueSlider);
+        _onAlphaSliderPointerDown = EventCallback.Factory.Create<PointerEventArgs>(new object(), HoldAlphaSlider);
+
         // The cascade is read here as well as in OnParametersSet, since DefaultInputsMode is only acted on
         // while the picker initializes and a cascaded one applied there alone would arrive one lifecycle
         // step after the mode it is the default for has already been settled.
@@ -489,6 +566,18 @@ public partial class BitColorPicker : BitInputBase<string?>
         // Applied before anything is read off the parameters, so a Format, an InputsMode or a palette that
         // arrives through the cascade is in place by the time the color is parsed against it.
         CascadingParameters?.UpdateParameters(this);
+
+        // The live region is only rendered for a picker that is wired to say something through it - one whose
+        // ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now - so a
+        // form full of plain pickers does not carry an empty live region per picker. A label a BitParams hands down is
+        // not written by the markup, yet it is said out of the region the moment Invalid turns on, so holding one
+        // wires the picker too. Once there it stays, since it has to be on the page before the text that is meant to
+        // be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                          || ErrorMessageAriaLabel.HasValue()
+                          || _ErrorLiveText is not null;
 
         var first = _initialized is false;
 
@@ -713,12 +802,12 @@ public partial class BitColorPicker : BitInputBase<string?>
     {
         get
         {
-            var texts = _Texts;
+            var strings = _Strings;
 
             return ShowAlphaSlider
-                ? string.Format(CultureInfo.InvariantCulture, texts.PickerLabelWithAlphaFormat,
+                ? string.Format(CultureInfo.InvariantCulture, strings.PickerLabelWithAlphaFormat,
                                 _color.ColorDescription, _color.R, _color.G, _color.B, Math.Round(_color.A * 100))
-                : string.Format(CultureInfo.InvariantCulture, texts.PickerLabelFormat,
+                : string.Format(CultureInfo.InvariantCulture, strings.PickerLabelFormat,
                                 _color.ColorDescription, _color.R, _color.G, _color.B);
         }
     }
@@ -734,7 +823,7 @@ public partial class BitColorPicker : BitInputBase<string?>
         {
             var (_, saturation, value) = _color.Hsv;
 
-            return string.Format(CultureInfo.InvariantCulture, _Texts.SaturationValueFormat,
+            return string.Format(CultureInfo.InvariantCulture, _Strings.SaturationValueFormat,
                                  _color.ColorDescription, Math.Round(saturation * 100), Math.Round(value * 100), _color.Hex);
         }
     }
@@ -782,13 +871,97 @@ public partial class BitColorPicker : BitInputBase<string?>
         {
             var hue = _color.Hsv.Hue;
 
-            return string.Format(CultureInfo.InvariantCulture, _Texts.HueValueFormat, Math.Round(hue), BitInternalColor.HueDescription(hue));
+            return string.Format(CultureInfo.InvariantCulture, _Strings.HueValueFormat, Math.Round(hue), BitInternalColor.HueDescription(hue));
         }
     }
 
-    private string _AlphaValueText => string.Format(CultureInfo.InvariantCulture, _Texts.AlphaValueFormat, _AlphaPercentValue);
+    private string _AlphaValueText => string.Format(CultureInfo.InvariantCulture, _Strings.AlphaValueFormat, _AlphaPercentValue);
 
     private string _AlphaValue => _color.A.ToString(CultureInfo.InvariantCulture);
+
+    // The value the hue slider and the one the alpha slider were rendered with when a pointer pressed it, each held for
+    // as long as its own press lasts. WebKit fires no change event at the release of a range input whose value was
+    // written after the last move of the drag - which is where the render of an earlier step lands, a round trip behind
+    // the pointer - so OnChangeEnd would be lost there; a slider under a pointer is therefore not written to until its
+    // press is over. The thumb it draws is its own, so it follows the pointer in the meantime all the same. The two are
+    // held apart, so the release of one - and the render it causes - never writes into the other while it is pressed.
+    // A press released off the slider can reach it with neither a pointerup nor a change, so the color the presses
+    // themselves last left the picker on is kept with the values: once the color has moved by anything else - a Value
+    // pushed in, a hex typed, the saturation area dragged - the presses are over, and the holds are let go of (see
+    // DropStaleSliderHolds).
+    private string? _heldHueValue;
+    private string? _heldAlphaValue;
+    private ((double Hue, double Saturation, double Value) Hsv, double A) _sliderPressColor;
+
+    // Bound to a receiver that is not the component, so the press costs no render: nothing changes until it moves.
+    private EventCallback<PointerEventArgs> _onHueSliderPointerDown;
+    private EventCallback<PointerEventArgs> _onAlphaSliderPointerDown;
+
+    private string _HueSliderValue
+    {
+        get
+        {
+            DropStaleSliderHolds();
+
+            return _heldHueValue ?? _HueValue;
+        }
+    }
+
+    private string _AlphaSliderValue
+    {
+        get
+        {
+            DropStaleSliderHolds();
+
+            return _heldAlphaValue ?? _AlphaValue;
+        }
+    }
+
+    private void DropStaleSliderHolds()
+    {
+        if (_heldHueValue is null && _heldAlphaValue is null) return;
+
+        if (_sliderPressColor.Hsv != _color.Hsv || _sliderPressColor.A != _color.A)
+        {
+            _heldHueValue = _heldAlphaValue = null;
+        }
+    }
+
+    private void HoldHueSlider()
+    {
+        DropStaleSliderHolds();
+
+        _heldHueValue ??= _HueValue;
+        _sliderPressColor = (_color.Hsv, _color.A);
+    }
+
+    private void HoldAlphaSlider()
+    {
+        DropStaleSliderHolds();
+
+        _heldAlphaValue ??= _AlphaValue;
+        _sliderPressColor = (_color.Hsv, _color.A);
+    }
+
+    // A move of a slider under a press is the presses' own, and keeps the holds.
+    private void FollowSliderPress()
+    {
+        if (_heldHueValue is null && _heldAlphaValue is null) return;
+
+        _sliderPressColor = (_color.Hsv, _color.A);
+    }
+
+    // The re-render these cause is what writes into the slider the value its press held back; the other slider, still
+    // pressed, keeps rendering the value it holds, which is the one it was last rendered with.
+    private void ReleaseHueSlider()
+    {
+        _heldHueValue = null;
+    }
+
+    private void ReleaseAlphaSlider()
+    {
+        _heldAlphaValue = null;
+    }
 
     private string _AlphaPercentValue => Math.Round(_color.A * 100).ToString(CultureInfo.InvariantCulture);
 
@@ -825,7 +998,7 @@ public partial class BitColorPicker : BitInputBase<string?>
     {
         get
         {
-            var texts = _Texts;
+            var strings = _Strings;
 
             switch (InputsMode)
             {
@@ -838,9 +1011,9 @@ public partial class BitColorPicker : BitInputBase<string?>
 
                         return
                         [
-                            (0, "h", texts.HueFieldLabel, texts.HueLabel, Rounded(hue), 360),
-                            (1, "s", texts.SaturationFieldLabel, texts.SaturationLabel, Percent(saturation), 100),
-                            (2, "l", texts.LightnessFieldLabel, texts.LightnessLabel, Percent(lightness), 100)
+                            (0, "h", strings.HueFieldLabel, strings.HueLabel, Rounded(hue), 360),
+                            (1, "s", strings.SaturationFieldLabel, strings.SaturationLabel, Percent(saturation), 100),
+                            (2, "l", strings.LightnessFieldLabel, strings.LightnessLabel, Percent(lightness), 100)
                         ];
                     }
 
@@ -850,18 +1023,18 @@ public partial class BitColorPicker : BitInputBase<string?>
 
                         return
                         [
-                            (0, "h", texts.HueFieldLabel, texts.HueLabel, Rounded(hue), 360),
-                            (1, "s", texts.SaturationFieldLabel, texts.SaturationLabel, Percent(saturation), 100),
-                            (2, "v", texts.BrightnessFieldLabel, texts.BrightnessLabel, Percent(value), 100)
+                            (0, "h", strings.HueFieldLabel, strings.HueLabel, Rounded(hue), 360),
+                            (1, "s", strings.SaturationFieldLabel, strings.SaturationLabel, Percent(saturation), 100),
+                            (2, "v", strings.BrightnessFieldLabel, strings.BrightnessLabel, Percent(value), 100)
                         ];
                     }
 
                 default:
                     return
                     [
-                        (0, "r", texts.RedFieldLabel, texts.RedLabel, _color.R.ToString(CultureInfo.InvariantCulture), 255),
-                        (1, "g", texts.GreenFieldLabel, texts.GreenLabel, _color.G.ToString(CultureInfo.InvariantCulture), 255),
-                        (2, "b", texts.BlueFieldLabel, texts.BlueLabel, _color.B.ToString(CultureInfo.InvariantCulture), 255)
+                        (0, "r", strings.RedFieldLabel, strings.RedLabel, _color.R.ToString(CultureInfo.InvariantCulture), 255),
+                        (1, "g", strings.GreenFieldLabel, strings.GreenLabel, _color.G.ToString(CultureInfo.InvariantCulture), 255),
+                        (2, "b", strings.BlueFieldLabel, strings.BlueLabel, _color.B.ToString(CultureInfo.InvariantCulture), 255)
                     ];
             }
         }
@@ -874,11 +1047,11 @@ public partial class BitColorPicker : BitInputBase<string?>
     /// </summary>
     private string _InputsModeLabel => InputsMode switch
     {
-        BitColorInputsMode.Hex => _Texts.HexModeLabel,
-        BitColorInputsMode.Rgb => _Texts.RgbModeLabel,
-        BitColorInputsMode.Hsl => _Texts.HslModeLabel,
-        BitColorInputsMode.Hsv => _Texts.HsvModeLabel,
-        _ => _Texts.HexRgbModeLabel
+        BitColorInputsMode.Hex => _Strings.HexModeLabel,
+        BitColorInputsMode.Rgb => _Strings.RgbModeLabel,
+        BitColorInputsMode.Hsl => _Strings.HslModeLabel,
+        BitColorInputsMode.Hsv => _Strings.HsvModeLabel,
+        _ => _Strings.HexRgbModeLabel
     };
 
     private bool _ShowHexField => InputsMode is BitColorInputsMode.HexRgb or BitColorInputsMode.Hex;
@@ -886,11 +1059,11 @@ public partial class BitColorPicker : BitInputBase<string?>
     private bool _HasLabel => LabelTemplate is not null || Label.HasValue();
 
     /// <summary>
-    /// The texts the picker writes with, which is the consumer's object wherever there is one and the
+    /// The strings the picker writes with, which is the consumer's object wherever there is one and the
     /// English defaults otherwise. The fallback is a single shared instance rather than one per picker,
     /// since nothing ever writes to it.
     /// </summary>
-    private BitColorPickerTexts _Texts => Texts ?? _defaultTexts;
+    private BitColorPickerStrings _Strings => Strings ?? _defaultStrings;
 
     private string _LabelId => $"{_Id}-label";
 
@@ -899,6 +1072,89 @@ public partial class BitColorPicker : BitInputBase<string?>
     /// verdict is read out with the control it is about rather than waiting to be found further down.
     /// </summary>
     private string _ContrastId => $"{_Id}-contrast";
+
+    /// <summary>
+    /// The id of the error line, which is what the controls that hold the color point at while it is shown.
+    /// </summary>
+    private string _ErrorId => $"{_Id}-error";
+
+    /// <summary>
+    /// The id of the visually hidden <see cref="ErrorMessageAriaLabel"/>, which stands in for the error line.
+    /// </summary>
+    private string _ErrorLabelId => $"{_Id}-error-label";
+
+    /// <summary>
+    /// Whether the picker carries a visible error message, which is what the error line is rendered for.
+    /// </summary>
+    private bool _HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    /// <summary>
+    /// The messages of the EditContext the error line shows (<see cref="ShowValidationMessage"/>), which only take it
+    /// while the app has no message of its own there. They mark nothing themselves: the EditContext already has.
+    /// </summary>
+    private string? _ShownValidationMessage => ShowValidationMessage && _HasErrorMessage is false ? FieldValidationMessage : null;
+
+    /// <summary>
+    /// Whether the error line at the foot of the picker is rendered, for the app's own message or for the
+    /// EditContext's.
+    /// </summary>
+    private bool _HasErrorLine => _HasErrorMessage || _ShownValidationMessage is not null;
+
+    /// <summary>
+    /// Whether the app itself has rejected the color of the picker, by the flag or by a message saying why.
+    /// </summary>
+    /// <remarks>
+    /// A message saying what is wrong with the color is a rejection of it, so it marks the picker the same way the
+    /// flag does instead of leaving a red line under a panel that still looks accepted.
+    /// </remarks>
+    protected override bool HasError => Invalid || _HasErrorMessage;
+
+    /// <summary>
+    /// Whether <see cref="ErrorMessageAriaLabel"/> speaks for the rejection on screen: a template, which wins over a
+    /// plain message and is free to render anything at all, or the forced state without a message.
+    /// </summary>
+    /// <remarks>
+    /// A whitespace label is no label - announcing it would leave the picker sounding accepted.
+    /// </remarks>
+    private bool _HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                       && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    /// <summary>
+    /// What the live region carries, which is the rejection on screen and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// It always matches what is shown: a plain message is its own text, while a template - never read out itself,
+    /// since a live region reading out a block of markup is worse than one saying nothing - is announced through its
+    /// label, or as "Invalid input" rather than left in silence. The forced state is the one rejection only announced
+    /// with a label of its own, its reason being explained elsewhere.
+    /// </remarks>
+    private string? _ErrorLiveText => _HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                      : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                      : ErrorMessage.HasValue() ? ErrorMessage
+                                      : null;
+
+    /// <summary>
+    /// What a control that holds the color is described by: the error line (or the label standing in for it) on every
+    /// one of them, and the contrast readout on the first one only (see the markup).
+    /// </summary>
+    /// <remarks>
+    /// What is wrong with the color comes first, since it is the more urgent thing to hear, then the verdict of the
+    /// readout. The error is on every control rather than the first alone because every one of them carries
+    /// aria-invalid, and a control that says it is invalid has to be able to say why. The forced state's label gives
+    /// way to a message of the EditContext on screen, which is the text the reader can see.
+    /// </remarks>
+    private string? GetDescribedBy(bool withContrast)
+    {
+        var describedBy = string.Join(' ', new[]
+        {
+            _HasErrorAriaLabel && (_HasErrorMessage || _ShownValidationMessage is null) ? _ErrorLabelId
+                : _HasErrorLine ? _ErrorId
+                : null,
+            withContrast && ShowContrast ? _ContrastId : null,
+        }.Where(id => id.HasValue()));
+
+        return describedBy.HasValue() ? describedBy : null;
+    }
 
     /// <summary>
     /// The aria-label and the aria-labelledby of the group, of which at most one is written. An explicit AriaLabel
@@ -1128,6 +1384,9 @@ public partial class BitColorPicker : BitInputBase<string?>
     // of them only ends the gesture - it does not report a change that has already been reported.
     private async Task HandleOnHueInput(ChangeEventArgs args, bool final)
     {
+        // The change that ends a drag ends its press as well, released off the slider or not.
+        if (final) ReleaseHueSlider();
+
         // A read-only picker keeps its sliders focusable, and a native range has no readonly state to refuse
         // an arrow key with, so the thumb has already moved by the time this runs and is put back here. The
         // renderer would not do it: the value it last rendered has not changed.
@@ -1142,12 +1401,15 @@ public partial class BitColorPicker : BitInputBase<string?>
         var before = _color.Hsv;
 
         _color.Update(hue, before.Saturation, before.Value, _color.A);
+        FollowSliderPress();
 
         await ChangeAsync(final, notifyChange: _color.Hsv != before);
     }
 
     private async Task HandleOnAlphaInput(ChangeEventArgs args, bool final)
     {
+        if (final) ReleaseAlphaSlider();
+
         if (_IsInteractive is false)
         {
             await RestoreInputAsync(_alphaSliderRef, args.Value as string, _AlphaValue);
@@ -1159,6 +1421,7 @@ public partial class BitColorPicker : BitInputBase<string?>
         var before = _color.A;
 
         _color.A = alpha;
+        FollowSliderPress();
 
         await ChangeAsync(final, notifyChange: _color.A != before);
     }

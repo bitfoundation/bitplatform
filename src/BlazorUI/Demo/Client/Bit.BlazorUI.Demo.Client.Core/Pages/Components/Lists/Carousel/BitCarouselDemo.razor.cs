@@ -43,6 +43,15 @@ public partial class BitCarouselDemo
         },
         new()
         {
+            Name = "ButtonsPlacement",
+            Type = "BitPlacement?",
+            DefaultValue = "null",
+            Description = "Moves the next/prev buttons out of the slides to one of their sides: Bottom, Top, or in a column at the Start or End, which follow the reading direction. On the side of the dots (DotsPlacement) they flank the dots, and hold that row on their own while the dots are hidden; on another side they get a row of their own, which also takes the play/pause button when it comes before the dots (Top, then Start, then End, then Bottom). Left unset, and for every other value, they sit over the edges of the slides. Outside the slides, a button at an end only turns invisible, so the dots beside it do not shift.",
+            LinkType = LinkType.Link,
+            Href = "#placement-enum",
+        },
+        new()
+        {
             Name = "ChildContent",
             Type = "RenderFragment?",
             DefaultValue = "null",
@@ -92,7 +101,7 @@ public partial class BitCarouselDemo
             Name = "DotsPlacement",
             Type = "BitPlacement?",
             DefaultValue = "null",
-            Description = "Where the dots (and the play/pause button) are placed around the slides: Bottom (the default), Top, or in a column at the Start or End, which follow the reading direction. Every other value renders the default.",
+            Description = "Where the dots (and the play/pause button) are placed around the slides: Bottom (the default), Top, or in a column at the Start or End, which follow the reading direction. Every other value renders the default. The next/prev buttons join them when ButtonsPlacement names the same side, and take the play/pause button into their own row on a side that comes before them.",
             LinkType = LinkType.Link,
             Href = "#placement-enum",
         },
@@ -126,56 +135,6 @@ public partial class BitCarouselDemo
         },
         new()
         {
-            Name = "GoLeftAriaLabel",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "The accessible label of the go to left button. When not set, the button is labelled after what it does (next or previous slide, depending on the direction)."
-        },
-        new()
-        {
-            Name = "GoLeftIcon",
-            Type = "BitIconInfo?",
-            DefaultValue = "null",
-            Description = "Gets or sets the icon for the go to left button using custom CSS classes for external icon libraries. Takes precedence over GoLeftIconName when both are set.",
-            LinkType = LinkType.Link,
-            Href = "#bit-icon-info",
-        },
-        new()
-        {
-            Name = "GoLeftIconName",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "Gets or sets the name of the icon for the go to left button from the built-in Fluent UI icons.",
-            LinkType = LinkType.Link,
-            Href = "https://blazorui.bitplatform.dev/iconography",
-        },
-        new()
-        {
-            Name = "GoRightAriaLabel",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "The accessible label of the go to right button. When not set, the button is labelled after what it does (previous or next slide, depending on the direction)."
-        },
-        new()
-        {
-            Name = "GoRightIcon",
-            Type = "BitIconInfo?",
-            DefaultValue = "null",
-            Description = "Gets or sets the icon for the go to right button using custom CSS classes for external icon libraries. Takes precedence over GoRightIconName when both are set.",
-            LinkType = LinkType.Link,
-            Href = "#bit-icon-info",
-        },
-        new()
-        {
-            Name = "GoRightIconName",
-            Type = "string?",
-            DefaultValue = "null",
-            Description = "Gets or sets the name of the icon for the go to right button from the built-in Fluent UI icons.",
-            LinkType = LinkType.Link,
-            Href = "https://blazorui.bitplatform.dev/iconography",
-        },
-        new()
-        {
             Name = "HideDots",
             Type = "bool",
             DefaultValue = "false",
@@ -204,6 +163,31 @@ public partial class BitCarouselDemo
         },
         new()
         {
+            Name = "NextAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The accessible label of the next button (\"Next slide\" when not set). It goes with the button to the side the direction puts it on: the right edge in LTR, the left edge in RTL and the bottom when Vertical."
+        },
+        new()
+        {
+            Name = "NextIcon",
+            Type = "BitIconInfo?",
+            DefaultValue = "null",
+            Description = "Gets or sets the icon for the next button using custom CSS classes for external icon libraries. Takes precedence over NextIconName when both are set. The icon is given for LTR, where the button sits at the right edge, and is mirrored in RTL, where it sits at the left edge.",
+            LinkType = LinkType.Link,
+            Href = "#bit-icon-info",
+        },
+        new()
+        {
+            Name = "NextIconName",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "Gets or sets the name of the icon for the next button from the built-in Fluent UI icons. Like NextIcon, it is given for LTR and mirrored in RTL.",
+            LinkType = LinkType.Link,
+            Href = "https://blazorui.bitplatform.dev/iconography",
+        },
+        new()
+        {
             Name = "NoDrag",
             Type = "bool",
             DefaultValue = "false",
@@ -221,6 +205,12 @@ public partial class BitCarouselDemo
             Name = "OnChange",
             Type = "EventCallback<int>",
             Description = "The event that will be called on carousel page navigation. The provided value is the zero based index of the page the carousel moved to."
+        },
+        new()
+        {
+            Name = "OnNavigationStateChange",
+            Type = "EventCallback",
+            Description = "The event that will be called when CanGoNext, CanGoPrev, CurrentPage or PagesCount changes. Unlike OnChange it is also called once the carousel is first laid out and when a re-layout (a resize, a slide added or removed) changes the state without a move, which is what keeps the page's own controls in step with the carousel."
         },
         new()
         {
@@ -288,6 +278,31 @@ public partial class BitCarouselDemo
         },
         new()
         {
+            Name = "PrevAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The accessible label of the previous button (\"Previous slide\" when not set). It goes with the button to the side the direction puts it on: the left edge in LTR, the right edge in RTL and the top when Vertical."
+        },
+        new()
+        {
+            Name = "PrevIcon",
+            Type = "BitIconInfo?",
+            DefaultValue = "null",
+            Description = "Gets or sets the icon for the previous button using custom CSS classes for external icon libraries. Takes precedence over PrevIconName when both are set. The icon is given for LTR, where the button sits at the left edge, and is mirrored in RTL, where it sits at the right edge.",
+            LinkType = LinkType.Link,
+            Href = "#bit-icon-info",
+        },
+        new()
+        {
+            Name = "PrevIconName",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "Gets or sets the name of the icon for the previous button from the built-in Fluent UI icons. Like PrevIcon, it is given for LTR and mirrored in RTL.",
+            LinkType = LinkType.Link,
+            Href = "https://blazorui.bitplatform.dev/iconography",
+        },
+        new()
+        {
             Name = "ResponsiveOptions",
             Type = "IEnumerable<BitCarouselResponsiveOption>?",
             DefaultValue = "null",
@@ -314,7 +329,7 @@ public partial class BitCarouselDemo
             Name = "ShowPlayPause",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Renders a play/pause button next to the dots, so the auto scrolling can be stopped and started again. Only rendered while AutoPlay is enabled."
+            Description = "Renders a play/pause button next to the dots, so the auto scrolling can be stopped and started again. Only rendered while AutoPlay is enabled. It moves to the row of the next/prev buttons when ButtonsPlacement puts that row on a side that comes before the dots."
         },
         new()
         {
@@ -364,17 +379,10 @@ public partial class BitCarouselDemo
         },
         new()
         {
-            Name = "VisibleItemsCountXs",
+            Name = "VisibleItemsCountLg",
             Type = "int?",
             DefaultValue = "null",
-            Description = "Number of visible items in the extra small breakpoint (from 0 up)."
-        },
-        new()
-        {
-            Name = "VisibleItemsCountSm",
-            Type = "int?",
-            DefaultValue = "null",
-            Description = "Number of visible items in the small breakpoint (from 600px up)."
+            Description = "Number of visible items in the large breakpoint (from 1280px up)."
         },
         new()
         {
@@ -385,10 +393,10 @@ public partial class BitCarouselDemo
         },
         new()
         {
-            Name = "VisibleItemsCountLg",
+            Name = "VisibleItemsCountSm",
             Type = "int?",
             DefaultValue = "null",
-            Description = "Number of visible items in the large breakpoint (from 1280px up)."
+            Description = "Number of visible items in the small breakpoint (from 600px up)."
         },
         new()
         {
@@ -396,6 +404,13 @@ public partial class BitCarouselDemo
             Type = "int?",
             DefaultValue = "null",
             Description = "Number of visible items in the extra large breakpoint (from 1920px up)."
+        },
+        new()
+        {
+            Name = "VisibleItemsCountXs",
+            Type = "int?",
+            DefaultValue = "null",
+            Description = "Number of visible items in the extra small breakpoint (from 0 up)."
         },
         new()
         {
@@ -519,31 +534,38 @@ public partial class BitCarouselDemo
                },
                new()
                {
-                   Name = "GoLeftButton",
+                   Name = "NextButton",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Custom CSS classes/styles for the go to left button of the BitCarousel."
+                   Description = "Custom CSS classes/styles for the next button of the BitCarousel."
                },
                new()
                {
-                   Name = "GoLeftButtonIcon",
+                   Name = "NextButtonIcon",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Custom CSS classes/styles for the icon of the go to left button of the BitCarousel."
+                   Description = "Custom CSS classes/styles for the icon of the next button of the BitCarousel."
                },
                new()
                {
-                   Name = "GoRightButton",
+                   Name = "PrevButton",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Custom CSS classes/styles for the go to right button of the BitCarousel."
+                   Description = "Custom CSS classes/styles for the previous button of the BitCarousel."
                },
                new()
                {
-                   Name = "GoRightButtonIcon",
+                   Name = "PrevButtonIcon",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Custom CSS classes/styles for the icon of the go to right button of the BitCarousel."
+                   Description = "Custom CSS classes/styles for the icon of the previous button of the BitCarousel."
+               },
+               new()
+               {
+                   Name = "ButtonsContainer",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for the row of its own the next/prev buttons get when ButtonsPlacement puts them on a side the dots are not on."
                },
                new()
                {
@@ -623,6 +645,18 @@ public partial class BitCarouselDemo
 
     private readonly List<ComponentParameter> componentPublicMembers =
     [
+        new()
+        {
+            Name = "CanGoNext",
+            Type = "bool",
+            Description = "Whether the carousel can move to a page after the one it is showing (when its next button is shown). Always true with InfiniteScrolling and more than one page, false with a single page.",
+        },
+        new()
+        {
+            Name = "CanGoPrev",
+            Type = "bool",
+            Description = "Whether the carousel can move to a page before the one it is showing (when its previous button is shown). Always true with InfiniteScrolling and more than one page, false with a single page.",
+        },
         new()
         {
             Name = "CurrentPage",
@@ -771,7 +805,7 @@ public partial class BitCarouselDemo
         {
             Name = "--bit-Carousel-button-width",
             DefaultValue = "10%",
-            Description = "Hit area of the next/prev buttons across the scrolling axis (their height in a vertical carousel).",
+            Description = "Hit area of the next/prev buttons across the scrolling axis (their height in a vertical carousel), while they sit over the slides.",
         },
         new()
         {
@@ -825,7 +859,7 @@ public partial class BitCarouselDemo
         {
             Name = "--bit-Carousel-dots-margin",
             DefaultValue = "spacing(1.25)",
-            Description = "Space between the slides and the dots, on whichever side DotsPlacement puts them.",
+            Description = "Space between the slides and the dots, on whichever side DotsPlacement puts them, and the next/prev buttons ButtonsPlacement moves out of the slides.",
         },
     ];
 

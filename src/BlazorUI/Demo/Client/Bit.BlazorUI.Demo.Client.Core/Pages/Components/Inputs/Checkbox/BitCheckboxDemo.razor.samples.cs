@@ -148,19 +148,19 @@ private void HandleSubscribedValueChanged(bool value) => subscribed = subscribed
 <BitCheckbox Label=""One-way checked (Fixed)"" Value=""true"" />
 
 <BitCheckbox Label=""One-way"" Value=""oneWayValue"" />
-<BitToggleButton @bind-IsChecked=""oneWayValue"" Text=""Toggle"" />
+<BitToggleButton @bind-Checked=""oneWayValue"" Text=""Toggle"" />
 
 <BitCheckbox Label=""Two-way controlled checkbox"" @bind-Value=""twoWayValue"" />
-<BitToggleButton @bind-IsChecked=""twoWayValue"" Text=""Toggle"" />
+<BitToggleButton @bind-Checked=""twoWayValue"" Text=""Toggle"" />
 
 
 <BitCheckbox Label=""One-way indeterminate (Fixed)"" Indeterminate />
 
 <BitCheckbox Label=""One-way indeterminate"" Indeterminate=""oneWayIndeterminate"" />
-<BitToggleButton @bind-IsChecked=""oneWayIndeterminate"" Text=""Toggle"" />
+<BitToggleButton @bind-Checked=""oneWayIndeterminate"" Text=""Toggle"" />
 
 <BitCheckbox Label=""Two-way indeterminate"" @bind-Indeterminate=""twoWayIndeterminate"" />
-<BitToggleButton @bind-IsChecked=""twoWayIndeterminate"" Text=""Toggle"" />";
+<BitToggleButton @bind-Checked=""twoWayIndeterminate"" Text=""Toggle"" />";
 
     private readonly string example7CsharpCode = @"
 private bool oneWayValue;
@@ -276,7 +276,7 @@ private void HandleOnChanging(BitCheckboxChangeArgs args)
 
     private readonly string example10RazorCode = @"
 <BitCheckbox Label=""Read-only checkbox"" ReadOnly @bind-Value=""readOnlyValue"" />
-<BitToggleButton @bind-IsChecked=""readOnlyValue"" Text=""Change it from here"" />
+<BitToggleButton @bind-Checked=""readOnlyValue"" Text=""Change it from here"" />
 
 
 <BitCheckbox Label=""I accept the terms"" Required />
@@ -291,13 +291,6 @@ private void HandleOnChanging(BitCheckboxChangeArgs args)
 private bool readOnlyValue;";
 
     private readonly string example11RazorCode = @"
-<style>
-    .validation-message {
-        color: red;
-        font-size: 0.75rem;
-    }
-</style>
-
 @if (string.IsNullOrEmpty(SuccessMessage))
 {
     <EditForm Model=""validationModel""
@@ -305,11 +298,8 @@ private bool readOnlyValue;";
               OnInvalidSubmit=""HandleInvalidSubmit"">
         <DataAnnotationsValidator />
         <BitCheckbox Label=""I agree with the terms and conditions.""
-                     AriaDescribedby=""terms-error""
+                     ShowValidationMessage
                      @bind-Value=""validationModel.TermsAgreement"" />
-        <div id=""terms-error"">
-            <ValidationMessage For=""@(() => validationModel.TermsAgreement)"" />
-        </div>
 
         <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
     </EditForm>
@@ -317,11 +307,29 @@ private bool readOnlyValue;";
 else
 {
     <BitMessage Color=""BitColor.Success"">@SuccessMessage</BitMessage>
-}";
+}
+
+
+<BitCheckbox Label=""Send paper invoices""
+             Description=""A printed copy of every invoice, posted to the billing address.""
+             ErrorMessage=""@(paperInvoices ? ""Paper invoices are not available on the free plan."" : null)""
+             @bind-Value=""paperInvoices"" />
+
+<BitCheckbox Label=""Marked invalid, explained elsewhere"" Invalid />
+
+<BitCheckbox Label=""Share my activity with my team""
+             ErrorMessageAriaLabel=""This conflicts with your privacy settings."">
+    <ErrorMessageTemplate>
+        This conflicts with your
+        <BitLink Href=""https://bitplatform.dev"" Target=""_blank"">privacy settings</BitLink>.
+    </ErrorMessageTemplate>
+</BitCheckbox>";
 
     private readonly string example11CsharpCode = @"
 private string SuccessMessage = string.Empty;
 private BitCheckboxValidationModel validationModel = new();
+
+private bool paperInvoices = true;
 
 public class BitCheckboxValidationModel
 {
@@ -426,6 +434,43 @@ private readonly BitCheckboxParams[] checkboxParams =
 ];";
 
     private readonly string example15RazorCode = @"
+<style>
+    .card-panel {
+        gap: 0.5rem;
+        width: 24rem;
+        display: flex;
+        max-width: 100%;
+        flex-direction: column;
+    }
+</style>
+
+
+<div class=""card-panel"">
+    <BitCheckbox Variant=""BitVariant.Outline"" FullWidth DefaultValue=""true""
+                 Label=""An AI assistant for your users""
+                 Description=""Answers their questions from your app's data."" />
+    <BitCheckbox Variant=""BitVariant.Outline"" FullWidth
+                 Label=""Push notifications""
+                 Description=""On phones, computers and browsers."" />
+    <BitCheckbox Variant=""BitVariant.Outline"" FullWidth Disabled
+                 Label=""Offline sync""
+                 Description=""Not available on the free plan."" />
+</div>
+
+
+<div class=""card-panel"">
+    <BitCheckbox Variant=""BitVariant.Fill"" FullWidth Reversed DefaultValue=""true""
+                 Label=""Daily summary""
+                 Description=""One email every morning."" />
+    <BitCheckbox Variant=""BitVariant.Fill"" FullWidth Reversed
+                 Label=""Weekly report""
+                 Description=""Every Monday, with the numbers of the week before."" />
+    <BitCheckbox Variant=""BitVariant.Fill"" FullWidth Reversed Color=""BitColor.Success"" DefaultValue=""true""
+                 Label=""Security alerts""
+                 Description=""Sign-ins from a new device."" />
+</div>";
+
+    private readonly string example16RazorCode = @"
 <BitCheckbox Color=""BitColor.Primary"" Label=""Primary"" />
 <BitCheckbox Color=""BitColor.Primary"" Label=""Primary"" Indeterminate />
 <BitCheckbox Color=""BitColor.Primary"" Label=""Primary"" Value />
@@ -565,7 +610,7 @@ private readonly BitCheckboxParams[] checkboxParams =
 <BitCheckbox Disabled Color=""BitColor.TertiaryBorder"" Label=""TertiaryBorder"" Indeterminate />
 <BitCheckbox Disabled Color=""BitColor.TertiaryBorder"" Label=""TertiaryBorder"" Value />";
 
-    private readonly string example16RazorCode = @"
+    private readonly string example17RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
 <BitCheckbox Label=""House (CheckIcon string)"" CheckIcon=""@(""fa-solid fa-house"")"" />
@@ -587,7 +632,7 @@ private readonly BitCheckboxParams[] checkboxParams =
 
 <BitCheckbox Label=""Square (UncheckedIcon)"" UncheckedIcon=""@BitIconInfo.Bi(""app"")"" />";
 
-    private readonly string example17RazorCode = @"
+    private readonly string example18RazorCode = @"
 <BitCheckbox Size=""BitSize.Small"" Label=""Checkbox"" />
 <BitCheckbox Size=""BitSize.Small"" Label=""Checkbox"" Indeterminate />
 <BitCheckbox Size=""BitSize.Small"" Label=""Checkbox"" Value />
@@ -600,7 +645,7 @@ private readonly BitCheckboxParams[] checkboxParams =
 <BitCheckbox Size=""BitSize.Large"" Label=""Checkbox"" Indeterminate />
 <BitCheckbox Size=""BitSize.Large"" Label=""Checkbox"" Value />";
 
-    private readonly string example18RazorCode = @"
+    private readonly string example19RazorCode = @"
 <style>
     .custom-class {
         padding: 0.5rem;
@@ -675,7 +720,7 @@ private readonly BitCheckboxParams[] checkboxParams =
     <BitCheckbox Label=""Crash reports"" Description=""Stack traces only, never your data."" />
 </div>";
 
-    private readonly string example19RazorCode = @"
+    private readonly string example20RazorCode = @"
 <BitCheckbox Dir=""BitDir.Rtl"" Label=""چکباکس راست به چپ"" />
 <BitCheckbox Dir=""BitDir.Rtl"" Label=""چکباکس غیرفعال"" Disabled />
 <BitCheckbox Dir=""BitDir.Rtl"" Label=""چکباکس غیرفعال چک شده"" Disabled Value=""true"" />";

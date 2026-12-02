@@ -146,7 +146,31 @@ public partial class BitLinkStylesheetTests
 
         // A link left in its hover color after a mouse click reads as stuck, so only :focus-visible is styled.
         Assert.IsFalse(Regex.IsMatch(rules, @"&:focus\b(?!-visible)"), "A bare :focus is styled.");
-        StringAssert.Contains(rules, "@include focus-ring-own(var(--bit-lnk-clr-focus, var(--bit-Link-focus-color)));");
+        StringAssert.Contains(rules, "@include focus-ring-own(var(--bit-lnk-clr-focus, var(--bit-Link-focus-color)), $also: var(--bit-Link-shadow, 0 0 transparent));");
+    }
+
+    [TestMethod]
+    public void BitLinkShouldKeepItsShadowUnderEveryFocusRing()
+    {
+        var stylesheet = ReadStylesheet();
+        var rules = SourceFiles.StripScssComments(stylesheet);
+
+        // The shadow is drawn at rest, and none is what an unset one stands for there.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-lnk {"), "box-shadow: var(--bit-Link-shadow, none);");
+
+        // A ring is a box-shadow too, so every one of them keeps the shadow as its last layer instead of replacing it -
+        // and an unset shadow falls back to a layer that draws nothing, since none is not a valid layer of a list and
+        // would void the whole declaration, the ring with it.
+        var rings = Regex.Matches(rules, @"@include focus-ring[a-z-]*\((?<args>[^;]+)\);").Select(m => m.Groups["args"].Value).ToArray();
+
+        Assert.IsTrue(rings.Length >= 2, "The enabled and the disabled focus rings are not both found.");
+
+        foreach (var ring in rings)
+        {
+            StringAssert.EndsWith(ring, ", $also: var(--bit-Link-shadow, 0 0 transparent)", $"A focus ring replaces the link's shadow: {ring}");
+        }
+
+        Assert.IsFalse(Regex.IsMatch(rules, @"\$also:[^;]*var\(--bit-Link-shadow, none\)"), "A focus ring falls back to none inside its box-shadow list.");
     }
 
     [TestMethod]
@@ -189,7 +213,7 @@ public partial class BitLinkStylesheetTests
         var disabled = SourceFiles.GetScssBlock(ReadStylesheet(), "\n    &.bit-dis {");
 
         StringAssert.Contains(disabled, "color: var(--bit-lnk-clr-dis, var(--bit-Link-disabled-color, #{$clr-pri-dis-text}));");
-        StringAssert.Contains(disabled, "@include focus-ring(var(--bit-lnk-clr-dis, var(--bit-Link-disabled-color, #{$clr-pri-dis-text})));");
+        StringAssert.Contains(disabled, "@include focus-ring(var(--bit-lnk-clr-dis, var(--bit-Link-disabled-color, #{$clr-pri-dis-text})), $also: var(--bit-Link-shadow, 0 0 transparent));");
         Assert.IsFalse(disabled.Contains("--bit-Link-color"), "A disabled link reads the enabled color variable.");
         Assert.IsFalse(disabled.Contains("--bit-Link-hover-color"), "A disabled link reads the hover color variable.");
     }
@@ -228,6 +252,27 @@ public partial class BitLinkStylesheetTests
 
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-lnk-sic {"), "margin-inline-end: var(--bit-Link-icon-gap, ");
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-lnk-eic {"), "margin-inline-start: var(--bit-Link-icon-gap, ");
+    }
+
+    [TestMethod]
+    public void BitLinkShouldSizeTheIconUrlPictureLikeTheGlyph()
+    {
+        var picture = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-lnk-icu {");
+
+        // The glyph is 1em of the text beside it and lowered by an eighth of that; the picture standing in for it
+        // is the same square, lowered the same way.
+        StringAssert.Contains(picture, "width: 1em;");
+        StringAssert.Contains(picture, "height: 1em;");
+        StringAssert.Contains(picture, "object-fit: contain;");
+        StringAssert.Contains(picture, "vertical-align: -0.125em;");
+    }
+
+    [TestMethod]
+    public void BitLinkShouldFadeTheIconUrlPictureWhenDisabled()
+    {
+        var dimmed = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-lnk.bit-dis > .bit-lnk-icu {");
+
+        StringAssert.Contains(dimmed, "opacity: var(--bit-Link-disabled-icon-opacity, #{$opa-dis});");
     }
 
     private static string[] DocumentedVariables(string stylesheet)

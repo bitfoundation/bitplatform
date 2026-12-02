@@ -3,14 +3,14 @@
 // Keyboard shortcuts and paste behavior.
 public partial class BitRichTextEditor
 {
-    /// <summary>When true, pasted content is inserted as plain text.</summary>
-    [Parameter] public bool PasteAsPlainText { get; set; }
-
     /// <summary>
     /// Custom key-combo → command map, merged over the built-in defaults. Keys use the form
     /// "ctrl+b", "ctrl+shift+k" (use "ctrl" for the primary modifier on all platforms).
     /// </summary>
     [Parameter] public IReadOnlyDictionary<string, string>? KeyboardShortcuts { get; set; }
+
+    /// <summary>When true, pasted content is inserted as plain text.</summary>
+    [Parameter] public bool PasteAsPlainText { get; set; }
 
     private static readonly Dictionary<string, string> DefaultShortcuts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -46,7 +46,7 @@ public partial class BitRichTextEditor
         // Source view (and ReadOnly) disable command execution: ExecAsync no-ops when
         // ControlsDisabled, so report the shortcut as unhandled instead of suppressing the
         // browser default for a command that will not run.
-        if (ControlsDisabled) return false;
+        if (IsDisposing || ControlsDisabled) return false;
 
         // Custom shortcut keys are advertised to the JS bridge lowercased (see
         // BuildOwnedShortcutCombos), so the user-supplied map is probed case-insensitively to keep

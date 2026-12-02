@@ -22,6 +22,9 @@
             let sx = 0;
             let sy = 0;
             let thresholdDragged = false;
+            // The pointer the drag under way follows, or null between drags. Another contact (a second finger on the
+            // button) neither moves the button nor ends the drag, and a press of its own does not restart it.
+            let pointerId: number | null = null;
 
             dragElement.classList.add('bit-nta');
             const origCursor = dragElement.style.cursor;
@@ -38,12 +41,24 @@
                 //e.preventDefault();
                 //e.stopPropagation();
 
+                // Only a pointer that is not primary is turned away while a drag is under way: a primary one is the
+                // first contact of its kind, so the drag it would be refused for has lost its end - it restarts the
+                // drag rather than leave the button undraggable for good.
+                if (pointerId !== null && e.pointerId !== pointerId && e.isPrimary === false) return;
+
+                pointerId = e.pointerId;
                 x = sx = e.clientX;
                 y = sy = e.clientY;
                 thresholdDragged = false;
 
                 document.addEventListener('pointerup', handlePointerUp, { signal: ac.signal });
                 document.addEventListener('pointermove', handlePointerMove, { signal: ac.signal });
+                // A drag the browser takes away (a system gesture, an alert, a contact it turns into a pan) ends in a
+                // pointercancel and never in a pointerup, so it is ended the same way. Left running, the document would
+                // go on moving the element under every later pointer, a mouse merely hovering included, and the
+                // component would never hear that the drag is over (BitButton would swallow its next click as the
+                // one that ends a drag).
+                document.addEventListener('pointercancel', handlePointerUp, { signal: ac.signal });
 
                 dragElement.style.cursor = 'grabbing';
 
@@ -53,6 +68,8 @@
             async function handlePointerMove(e: PointerEvent) {
                 //e.preventDefault();
                 //e.stopPropagation();
+
+                if (e.pointerId !== pointerId) return;
 
                 if (!thresholdDragged) {
                     const diffX = e.clientX - sx;
@@ -99,6 +116,9 @@
             // transform with the anchor's edges: left in place, it would carry the element half its size away from
             // where the pointer or the key put it - on the very first move - and past the edge the move is clamped to.
             // The fixed element's rect already includes the shift; offsetLeft/offsetTop do not.
+            // The rect also includes the element's translate property, which move() leaves in place since it is not
+            // part of the position (BitButton's hover lift moves the element by it while the pointer is over it), so
+            // it is taken back out: written into top/left, it would add the lift to the position on every move.
             function moveBy(deltaX: number, deltaY: number) {
                 const parent = element.offsetParent as HTMLElement | null;
 
@@ -108,8 +128,9 @@
                     move(element.offsetLeft + shift.x + deltaX, element.offsetTop + shift.y + deltaY, parent.clientWidth, parent.clientHeight);
                 } else {
                     const rect = element.getBoundingClientRect();
+                    const lift = ownTranslate();
 
-                    move(rect.left + deltaX, rect.top + deltaY, document.documentElement.clientWidth, document.documentElement.clientHeight);
+                    move(rect.left - lift.x + deltaX, rect.top - lift.y + deltaY, document.documentElement.clientWidth, document.documentElement.clientHeight);
                 }
             }
 
@@ -137,6 +158,27 @@
                 return { x: matrix.m41, y: matrix.m42 };
             }
 
+            // The element's computed translate property, in pixels - mid-transition too, since the computed value is
+            // the one drawn. Its two lengths are pixels or a percentage of the element's own box; a value that is
+            // neither (a calc() mixing the two) counts as no shift.
+            function ownTranslate() {
+                const value = getComputedStyle(element).getPropertyValue('translate');
+
+                if (!value || value === 'none') return { x: 0, y: 0 };
+
+                const [x, y] = value.trim().split(/\s+/);
+
+                return { x: toPixels(x, element.offsetWidth), y: toPixels(y, element.offsetHeight) };
+            }
+
+            function toPixels(length: string | undefined, size: number) {
+                if (!length || !/^-?[\d.]+(e[+-]?\d+)?(px|%)$/i.test(length)) return 0;
+
+                const value = parseFloat(length);
+
+                return length.endsWith('%') ? value * size / 100 : value;
+            }
+
             // A box smaller than the element it holds has a negative maximum, which would otherwise clamp to
             // the far side instead of the near one.
             function clamp(value: number, max: number) {
@@ -147,8 +189,13 @@
                 //e.preventDefault();
                 //e.stopPropagation();
 
+                if (e.pointerId !== pointerId) return;
+
+                pointerId = null;
+
                 document.removeEventListener('pointerup', handlePointerUp);
                 document.removeEventListener('pointermove', handlePointerMove);
+                document.removeEventListener('pointercancel', handlePointerUp);
 
                 dragElement.style.cursor = origCursor;
                 //dragElement.classList.remove('bit-nta');

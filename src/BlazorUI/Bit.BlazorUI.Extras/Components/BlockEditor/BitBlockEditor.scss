@@ -1,0 +1,734 @@
+﻿@import '../../../Bit.BlazorUI/Styles/functions.scss';
+
+// Public CSS variables, read with a fallback and never declared here, so a value set on :root (or on an ancestor)
+// re-tunes every editor under it, and one set on the Style of an instance that one and the editors nested in it:
+//   --bit-BlockEditor-color               text of the document                         (default: $clr-fg-pri)
+//   --bit-BlockEditor-background          background of the document                   (default: $clr-bg-pri)
+//   --bit-BlockEditor-border-color        outer border                                 (default: $clr-brd-pri)
+//   --bit-BlockEditor-border-width        outer border width                           (default: $shp-border-width)
+//   --bit-BlockEditor-border-radius       outer corner radius                          (default: $shp-radius-surface)
+//   --bit-BlockEditor-padding             space around the blocks                      (default: spacing(1.5) spacing(2))
+//   --bit-BlockEditor-block-gap           space between two blocks                     (default: spacing(0.5))
+//   --bit-BlockEditor-focus-color         ring around the document while it has focus  (default: $clr-pri-focus)
+//   --bit-BlockEditor-placeholder-color   placeholder of an empty block                (default: $clr-fg-sec)
+//   --bit-BlockEditor-muted-color         list markers, a ticked task, a caption       (default: $clr-fg-sec)
+//   --bit-BlockEditor-quote-border-color  bar beside a quote                           (default: $clr-brd-pri)
+//   --bit-BlockEditor-code-background     background of a code block and inline code   (default: $clr-bg-sec)
+//   --bit-BlockEditor-code-font-family    font of a code block and inline code         (default: $tg-font-family-mono)
+//   --bit-BlockEditor-divider-color       line of a divider                            (default: $clr-brd-sec)
+//   --bit-BlockEditor-label-color         text of the label                            (default: --bit-BlockEditor-color)
+//   --bit-BlockEditor-highlight-background highlighted text                            (default: $clr-wrn-light)
+//   --bit-BlockEditor-selection-background a selected block                            (default: $clr-pri-light)
+//   --bit-BlockEditor-drag-outline-color  outline of the block the pointer drags       (default: $clr-pri)
+//   --bit-BlockEditor-preview-opacity     the picture of it that follows the pointer   (default: 0.92)
+//   --bit-BlockEditor-preview-shadow      that picture's shadow                        (default: $box-shadow-popup)
+//
+// Everything is set in the theme's font ($tg-font-family), which the root sets. The picture that follows the pointer is
+// placed above the page, outside the editor, so only a value set on :root (or an ancestor of the body) reaches it.
+
+$bke-color: var(--bit-BlockEditor-color, #{$clr-fg-pri});
+$bke-muted: var(--bit-BlockEditor-muted-color, #{$clr-fg-sec});
+$bke-code-background: var(--bit-BlockEditor-code-background, #{$clr-bg-sec});
+$bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono});
+
+.bit-bke {
+    width: 100%;
+    display: flex;
+    // The containing block of the visually hidden live region inside it, which is absolutely positioned.
+    position: relative;
+    box-sizing: border-box;
+    flex-direction: column;
+    gap: spacing(0.5);
+    color: $bke-color;
+    font-family: $tg-font-family;
+    font-weight: $tg-fw-regular;
+    font-size: $tg-fs-md;
+    line-height: $tg-line-height;
+
+    &.bit-dis {
+        color: $clr-fg-dis;
+    }
+}
+
+.bit-bke-lbl {
+    font-size: $tg-fs-sm;
+    color: var(--bit-BlockEditor-label-color, #{$bke-color});
+    font-weight: $tg-field-label-font-weight;
+}
+
+.bit-bke-doc {
+    display: flex;
+    box-sizing: border-box;
+    flex-direction: column;
+    gap: var(--bit-BlockEditor-block-gap, #{spacing(0.5)});
+    padding: var(--bit-BlockEditor-padding, #{spacing(1.5) spacing(2)});
+    background: var(--bit-BlockEditor-background, #{$clr-bg-pri});
+    border-radius: var(--bit-BlockEditor-border-radius, #{$shp-radius-surface});
+    border: var(--bit-BlockEditor-border-width, #{$shp-border-width}) $shp-border-style var(--bit-BlockEditor-border-color, #{$clr-brd-pri});
+
+    &:focus-within {
+        @include focus-ring-own(var(--bit-BlockEditor-focus-color));
+    }
+
+    // Selected blocks are blocks: no text is selected across them as the pointer drags.
+    &[data-bke-selecting] {
+        user-select: none;
+        -webkit-user-select: none;
+    }
+}
+
+.bit-bke-blk {
+    display: flex;
+    min-width: 0;
+    position: relative;
+    flex-direction: column;
+    gap: var(--bit-BlockEditor-block-gap, #{spacing(0.5)});
+}
+
+.bit-bke-sel {
+    border-radius: $shp-radius-sm;
+    background: var(--bit-BlockEditor-selection-background, #{$clr-pri-light});
+}
+
+// The grip beside a block, in the document's padding: shown while the block is under the pointer (not its parent's,
+// which a block nested in it is under too), while its menu is open and while it is selected, and always where nothing
+// hovers.
+.bit-bke-hdl {
+    --bit-bke-hdl-bg: initial;
+    // A finger on the grip drags the block rather than scroll the page.
+    touch-action: none;
+    top: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    border: none;
+    display: flex;
+    cursor: grab;
+    position: absolute;
+    align-items: center;
+    justify-content: center;
+    inset-inline-end: 100%;
+    width: spacing(2);
+    height: calc(1em * #{$tg-line-height});
+    color: $bke-muted;
+    border-radius: $shp-radius-sm;
+    background: var(--bit-bke-hdl-bg, transparent);
+
+    > svg {
+        width: $siz-icon-sm;
+        height: $siz-icon-sm;
+        fill: currentColor;
+    }
+
+    &:focus-visible {
+        opacity: 1;
+        @include focus-ring;
+    }
+
+    &[aria-expanded="true"],
+    &[data-bke-expanded] {
+        opacity: 1;
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-hdl-bg: #{$clr-bg-pri-hover};
+        }
+    }
+
+    @media (hover: none) {
+        opacity: 1;
+    }
+}
+
+.bit-bke-blk:hover > .bit-bke-hdl,
+.bit-bke-sel > .bit-bke-hdl {
+    opacity: 1;
+}
+
+// The block the pointer drags stays in the document where it would land, outlined on the tint of a selection; a picture
+// of it follows the pointer. Its text is not faded: it is still read, and has to keep its contrast.
+.bit-bke-drg {
+    border-radius: $shp-radius-sm;
+    background: var(--bit-BlockEditor-selection-background, #{$clr-pri-light});
+    outline: $shp-border-width-thick dashed var(--bit-BlockEditor-drag-outline-color, #{$clr-pri});
+    outline-offset: calc(-1 * #{$shp-border-width-thick});
+}
+
+// That picture: a copy of the block above the page, on the document's background (the script sets it).
+.bit-bke-prv {
+    opacity: var(--bit-BlockEditor-preview-opacity, 0.92);
+    box-shadow: var(--bit-BlockEditor-preview-shadow, #{$box-shadow-popup});
+    // A copy of the block, which may carry the outline of the one in the document.
+    outline: none;
+
+    > .bit-bke-hdl {
+        opacity: 1;
+    }
+}
+
+// A parent's grip waits while a block nested in it is under the pointer. An engine without :has() shows both.
+.bit-bke-blk:has(.bit-bke-blk:hover) > .bit-bke-hdl:not([aria-expanded="true"], [data-bke-expanded]) {
+    opacity: 0;
+}
+
+.bit-bke-row {
+    display: flex;
+    min-width: 0;
+    gap: spacing(1);
+    align-items: baseline;
+}
+
+.bit-bke-txt {
+    flex: 1;
+    min-width: 0;
+    outline: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-height: calc(1em * #{$tg-line-height});
+
+    &[data-placeholder]:empty::before {
+        pointer-events: none;
+        content: attr(data-placeholder);
+        color: var(--bit-BlockEditor-placeholder-color, #{$clr-fg-sec});
+    }
+
+    code {
+        font-size: 0.9em;
+        font-family: $bke-code-font;
+        border-radius: $shp-radius-sm;
+        padding: 0 spacing(0.5);
+        background: $bke-code-background;
+    }
+
+    a {
+        color: $clr-pri;
+    }
+
+    mark {
+        color: inherit;
+        background: var(--bit-BlockEditor-highlight-background, #{$clr-wrn-light});
+    }
+}
+
+.bit-bke-h1,
+.bit-bke-h2,
+.bit-bke-h3,
+.bit-bke-h4,
+.bit-bke-h5,
+.bit-bke-h6 {
+    line-height: 1.3;
+    font-weight: $tg-fw-semibold;
+}
+
+.bit-bke-h1 {
+    font-size: $tg-fs-3xl;
+}
+
+.bit-bke-h2 {
+    font-size: $tg-fs-2xl;
+}
+
+.bit-bke-h3 {
+    font-size: $tg-fs-xl;
+}
+
+.bit-bke-h4 {
+    font-size: $tg-fs-lg;
+}
+
+.bit-bke-h5 {
+    font-size: $tg-fs-md;
+}
+
+.bit-bke-h6 {
+    font-size: $tg-fs-sm;
+}
+
+.bit-bke-qot {
+    padding-inline-start: spacing(1.5);
+    border-inline-start: $shp-border-width-thick $shp-border-style var(--bit-BlockEditor-quote-border-color, #{$clr-brd-pri});
+}
+
+// Code keeps every space and line break it holds, and wraps a long line rather than widening the document.
+.bit-bke-cod {
+    font-size: $tg-fs-sm;
+    white-space: pre-wrap;
+    font-family: $bke-code-font;
+    border-radius: $shp-radius-sm;
+    padding: spacing(1) spacing(1.5);
+    background: $bke-code-background;
+}
+
+.bit-bke-mrk {
+    flex-shrink: 0;
+    min-width: 1.25em;
+    text-align: end;
+    color: $bke-muted;
+    font-variant-numeric: tabular-nums;
+}
+
+.bit-bke-bullet > .bit-bke-row > .bit-bke-mrk::before {
+    content: "\2022";
+}
+
+.bit-bke-chd .bit-bke-bullet > .bit-bke-row > .bit-bke-mrk::before {
+    content: "\25E6";
+}
+
+.bit-bke-chd .bit-bke-chd .bit-bke-bullet > .bit-bke-row > .bit-bke-mrk::before {
+    content: "\25AA";
+}
+
+.bit-bke-chk {
+    margin: 0;
+    min-width: 0;
+    width: 1em;
+    height: 1em;
+    align-self: center;
+    accent-color: $clr-pri;
+}
+
+.bit-bke-don > .bit-bke-row > .bit-bke-txt {
+    color: $bke-muted;
+    text-decoration: line-through;
+}
+
+.bit-bke-chd {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bit-BlockEditor-block-gap, #{spacing(0.5)});
+    padding-inline-start: spacing(3);
+}
+
+.bit-bke-hr {
+    width: 100%;
+    border: none;
+    margin: spacing(1) 0;
+    border-top: $shp-border-width $shp-border-style var(--bit-BlockEditor-divider-color, #{$clr-brd-sec});
+}
+
+.bit-bke-img {
+    margin: 0;
+
+    img {
+        height: auto;
+        max-width: 100%;
+    }
+
+    figcaption {
+        font-size: $tg-fs-sm;
+        color: $bke-muted;
+    }
+}
+
+.bit-bke-atm {
+    min-width: 0;
+}
+
+// A block the editor cannot show: kept, and shown as what it is.
+.bit-bke-unk {
+    font-style: italic;
+    font-size: $tg-fs-sm;
+    color: $bke-muted;
+    padding: spacing(0.5) spacing(1);
+    border-radius: $shp-radius-sm;
+    border: $shp-border-width dashed $clr-brd-sec;
+}
+
+.bit-bke-ann {
+    @include visually-hidden;
+}
+
+// The toolbar over selected text and the panel asking for a link's address, placed by the C# in the root's coordinates,
+// and the block menu, placed by the script under a block's grip.
+.bit-bke-tbr,
+.bit-bke-lnk,
+.bit-bke-mnu {
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    position: absolute;
+    align-items: center;
+    gap: spacing(0.25);
+    padding: spacing(0.25);
+    box-sizing: border-box;
+    box-shadow: $box-shadow-popup;
+    border-radius: $shp-radius-popup;
+    max-width: calc(100% - #{spacing(1)});
+    background: var(--bit-BlockEditor-background, #{$clr-bg-pri});
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+}
+
+.bit-bke-lnk {
+    gap: spacing(0.5);
+    padding: spacing(0.75);
+}
+
+// The states move the variable a button is painted from, so a button an app paints through Classes keeps that paint.
+.bit-bke-tbb {
+    --bit-bke-tbb-bg: initial;
+    margin: 0;
+    padding: 0;
+    border: none;
+    display: flex;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    color: inherit;
+    width: $siz-ctrl-md;
+    height: $siz-ctrl-md;
+    border-radius: $shp-radius-button;
+    background: var(--bit-bke-tbb-bg, transparent);
+
+    > svg {
+        width: $siz-icon-md;
+        height: $siz-icon-md;
+    }
+
+    &[aria-pressed="true"] {
+        color: $clr-pri;
+        background: var(--bit-bke-tbb-bg, #{$clr-bg-sec});
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-tbb-bg: #{$clr-bg-pri-hover};
+        }
+    }
+}
+
+.bit-bke-lni,
+.bit-bke-sin,
+.bit-bke-ipi {
+    flex: 1;
+    min-width: spacing(20);
+    color: inherit;
+    font: inherit;
+    box-sizing: border-box;
+    height: $siz-ctrl-md;
+    padding: 0 $siz-ctrl-pad-x-md;
+    border-radius: $shp-radius-control;
+    background: var(--bit-BlockEditor-background, #{$clr-bg-pri});
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+    @include input-placeholder(var(--bit-BlockEditor-placeholder-color, #{$clr-fg-sec}));
+
+    .bit-dis & {
+        @include input-placeholder($clr-fg-dis);
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &[aria-invalid="true"] {
+        border-color: $clr-err;
+    }
+}
+
+.bit-bke-lnb {
+    --bit-bke-lnb-bg: initial;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    height: $siz-ctrl-md;
+    font-size: $tg-fs-sm;
+    padding: 0 $siz-ctrl-pad-x-md;
+    border-radius: $shp-radius-button;
+    letter-spacing: $tg-ctrl-letter-spacing;
+    text-transform: $tg-ctrl-text-transform;
+    background: var(--bit-bke-lnb-bg, transparent);
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-lnb-bg: #{$clr-bg-pri-hover};
+        }
+    }
+}
+
+.bit-bke-lne {
+    width: 100%;
+    color: $clr-err;
+    font-size: $tg-fs-xs;
+}
+
+.bit-bke-mnu {
+    flex-wrap: nowrap;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: spacing(22);
+    max-height: $siz-popup-max-height;
+    overflow-y: auto;
+}
+
+.bit-bke-mng {
+    display: flex;
+    flex-direction: column;
+}
+
+.bit-bke-mnh {
+    color: $bke-muted;
+    font-size: $tg-fs-xs;
+    font-weight: $tg-fw-semibold;
+    padding: spacing(0.5) $siz-ctrl-pad-x-sm;
+}
+
+.bit-bke-mns {
+    margin: spacing(0.25) 0;
+    border-top: $shp-border-width $shp-border-style $clr-brd-sec;
+}
+
+.bit-bke-mni {
+    --bit-bke-mni-bg: initial;
+    margin: 0;
+    border: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: start;
+    font-size: $tg-fs-sm;
+    min-height: $siz-item-md;
+    padding: 0 $siz-ctrl-pad-x-sm;
+    border-radius: $shp-radius-sm;
+    letter-spacing: $tg-ctrl-letter-spacing;
+    background: var(--bit-bke-mni-bg, transparent);
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &:focus {
+        --bit-bke-mni-bg: #{$clr-bg-pri-hover};
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-mni-bg: #{$clr-bg-pri-hover};
+        }
+    }
+}
+
+// The slash menu, placed by the C# under the slash that opened it, in the root's coordinates.
+.bit-bke-sls {
+    z-index: 3;
+    display: flex;
+    position: absolute;
+    flex-direction: column;
+    gap: spacing(0.25);
+    width: spacing(30);
+    padding: spacing(0.5);
+    box-sizing: border-box;
+    box-shadow: $box-shadow-popup;
+    border-radius: $shp-radius-popup;
+    max-width: calc(100% - #{spacing(1)});
+    background: var(--bit-BlockEditor-background, #{$clr-bg-pri});
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+}
+
+.bit-bke-sin {
+    flex: none;
+    min-width: 0;
+    width: 100%;
+}
+
+.bit-bke-sll {
+    display: flex;
+    overflow-y: auto;
+    flex-direction: column;
+    max-height: $siz-popup-max-height;
+}
+
+// The highlighted item moves the variable it is painted from, as a state does.
+.bit-bke-sli {
+    --bit-bke-sli-bg: initial;
+    margin: 0;
+    border: none;
+    display: flex;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    gap: spacing(1);
+    text-align: start;
+    align-items: center;
+    font-size: $tg-fs-sm;
+    min-height: $siz-item-md;
+    padding: 0 $siz-ctrl-pad-x-sm;
+    border-radius: $shp-radius-sm;
+    letter-spacing: $tg-ctrl-letter-spacing;
+    background: var(--bit-bke-sli-bg, transparent);
+
+    &.bit-bke-sla {
+        --bit-bke-sli-bg: #{$clr-bg-pri-hover};
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-sli-bg: #{$clr-bg-pri-hover};
+        }
+    }
+}
+
+.bit-bke-sic {
+    display: flex;
+    color: $bke-muted;
+
+    > svg {
+        width: $siz-icon-md;
+        height: $siz-icon-md;
+    }
+}
+
+.bit-bke-sle {
+    color: $bke-muted;
+    font-size: $tg-fs-sm;
+    padding: spacing(0.5) $siz-ctrl-pad-x-sm;
+}
+
+// An image with no address yet: a button asking for one, where the image will be.
+.bit-bke-iad {
+    --bit-bke-iad-bg: initial;
+    margin: 0;
+    width: 100%;
+    display: flex;
+    font: inherit;
+    cursor: pointer;
+    gap: spacing(1);
+    color: $bke-muted;
+    align-items: center;
+    font-size: $tg-fs-sm;
+    padding: spacing(2);
+    box-sizing: border-box;
+    border-radius: $shp-radius-sm;
+    background: var(--bit-bke-iad-bg, transparent);
+    border: $shp-border-width dashed $clr-brd-sec;
+
+    > svg {
+        width: $siz-icon-md;
+        height: $siz-icon-md;
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-iad-bg: #{$clr-bg-pri-hover};
+        }
+    }
+}
+
+// The panel editing an image, placed by the script under the image.
+.bit-bke-ipn {
+    z-index: 3;
+    display: flex;
+    position: absolute;
+    flex-direction: column;
+    gap: spacing(0.75);
+    width: spacing(40);
+    padding: spacing(1);
+    box-sizing: border-box;
+    box-shadow: $box-shadow-popup;
+    border-radius: $shp-radius-popup;
+    max-width: calc(100% - #{spacing(1)});
+    background: var(--bit-BlockEditor-background, #{$clr-bg-pri});
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+}
+
+.bit-bke-ipl {
+    display: flex;
+    gap: spacing(0.25);
+    flex-direction: column;
+    font-size: $tg-fs-xs;
+    color: $bke-muted;
+
+    // In the label's column, the field's own height holds rather than the shared rule's flex.
+    > .bit-bke-ipi {
+        flex: none;
+        font-size: $tg-fs-sm;
+        color: var(--bit-BlockEditor-color, #{$clr-fg-pri});
+    }
+}
+
+.bit-bke-ipw {
+    flex: none;
+    min-width: 0;
+    width: spacing(12);
+}
+
+// The upload: a label drawn as a button, with the file input laid over it, so a press anywhere on it is the input's.
+.bit-bke-ipu {
+    --bit-bke-ipu-bg: initial;
+    display: flex;
+    cursor: pointer;
+    gap: spacing(0.5);
+    position: relative;
+    align-self: flex-start;
+    align-items: center;
+    height: $siz-ctrl-md;
+    font-size: $tg-fs-sm;
+    padding: 0 $siz-ctrl-pad-x-md;
+    box-sizing: border-box;
+    border-radius: $shp-radius-button;
+    letter-spacing: $tg-ctrl-letter-spacing;
+    text-transform: $tg-ctrl-text-transform;
+    background: var(--bit-bke-ipu-bg, transparent);
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+
+    > svg {
+        width: $siz-icon-sm;
+        height: $siz-icon-sm;
+    }
+
+    &:focus-within {
+        @include focus-ring;
+    }
+
+    &:has(.bit-bke-ipf:disabled) {
+        cursor: default;
+        opacity: $opa-dis;
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-bke-ipu-bg: #{$clr-bg-pri-hover};
+        }
+    }
+}
+
+.bit-bke-ipf {
+    margin: 0;
+    opacity: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: inherit;
+    position: absolute;
+
+    &:disabled,
+    &[aria-disabled="true"] {
+        cursor: default;
+    }
+}
+
+.bit-bke-ipa {
+    display: flex;
+    gap: spacing(0.5);
+    justify-content: flex-end;
+}
+
+// What went wrong with an image pasted or dropped, under the document.
+.bit-bke-err {
+    color: $clr-err;
+    font-size: $tg-fs-xs;
+    padding-top: spacing(0.5);
+}

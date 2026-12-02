@@ -5,7 +5,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// The parameters for <see cref="BitHeader"/> component.
 /// </summary>
-public class BitHeaderParams : BitComponentBaseParams, IBitComponentParams
+public partial class BitHeaderParams : BitComponentBaseParams, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitHeader"/> cascading parameters within <see cref="BitParams"/>.
@@ -99,6 +99,11 @@ public class BitHeaderParams : BitComponentBaseParams, IBitComponentParams
     /// Removes the default paddings around the content of the header.
     /// </summary>
     public bool? NoGutter { get; set; }
+
+    /// <summary>
+    /// Publishes the live height of the header as the --bit-env-header-height custom property of its scrolling area.
+    /// </summary>
+    public bool? PublishHeight { get; set; }
 
     /// <summary>
     /// Slides the header out of the view while the page is scrolled down and brings it back while the page is scrolled up.
@@ -255,6 +260,11 @@ public class BitHeaderParams : BitComponentBaseParams, IBitComponentParams
         if (NoGutter.HasValue)
         {
             bitHeader.TakeFromCascade(nameof(NoGutter), NoGutter.Value, static h => h.NoGutter, static (h, v) => h.NoGutter = v);
+        }
+
+        if (PublishHeight.HasValue)
+        {
+            bitHeader.TakeFromCascade(nameof(PublishHeight), PublishHeight.Value, static h => h.PublishHeight, static (h, v) => h.PublishHeight = v);
         }
 
         if (Reveal.HasValue)

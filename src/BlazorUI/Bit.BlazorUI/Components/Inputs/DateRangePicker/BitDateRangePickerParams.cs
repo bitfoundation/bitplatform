@@ -6,7 +6,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// The parameters for <see cref="BitDateRangePicker"/> component.
 /// </summary>
-public class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerValue?>, IBitComponentParams
+public partial class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerValue?>, IBitComponentParams
 {
     /// <summary>
     /// Represents the parameter name used to identify the <see cref="BitDateRangePicker"/> cascading parameters within <see cref="BitParams"/>.
@@ -278,6 +278,17 @@ public class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerVal
     public string? EndTimeMinuteInputAriaLabel { get; set; }
 
     /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every DateRangePicker the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// DateRangePickers announce it too. A reason that fits one DateRangePicker alone belongs on that DateRangePicker.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// Whether the disabled days are excluded from the selected range. By default a range simply spans over
     /// the disabled days between its two ends. When enabled, once the start date is picked every day whose
     /// range would contain a disabled day becomes unselectable, so the produced range never covers one.
@@ -446,11 +457,6 @@ public class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerVal
     /// Custom function to determine if a specific date is disabled (not selectable) in the DateRangePicker.
     /// </summary>
     public Func<DateTimeOffset, bool>? IsDateDisabled { get; set; }
-
-    /// <summary>
-    /// Whether the month picker is shown or hidden.
-    /// </summary>
-    public bool? IsMonthPickerVisible { get; set; }
 
     /// <summary>
     /// The text of the DateRangePicker's label.
@@ -637,6 +643,11 @@ public class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerVal
     public bool? ShowGoToToday { get; set; }
 
     /// <summary>
+    /// Whether the month picker is shown or hidden.
+    /// </summary>
+    public bool? ShowMonthPicker { get; set; }
+
+    /// <summary>
     /// Show month picker on top of date range picker when visible.
     /// </summary>
     public bool? ShowMonthPickerAsOverlay { get; set; }
@@ -673,6 +684,12 @@ public class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerVal
     /// The title of the ShowTimePicker button (tooltip).
     /// </summary>
     public string? ShowTimePickerTitle { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the DateRangePicker, where its
+    /// ErrorMessage goes, so the fields of an <c>EditForm</c> need no <c>ValidationMessage</c> component beside them.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Whether the week number (weeks 1 to 53) should be shown before each week row.
@@ -809,7 +826,7 @@ public class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerVal
     public string? WeekNumberTitle { get; set; }
 
     /// <summary>
-    /// The accessible name of the empty header cell above the week numbers column.
+    /// The accessible name of the header cell above the week numbers column, which shows a number sign (#).
     /// </summary>
     public string? WeekNumbersHeaderTitle { get; set; }
 
@@ -1068,6 +1085,11 @@ public class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerVal
             bitDateRangePicker.TakeFromCascade(nameof(EndTimeMinuteInputAriaLabel), EndTimeMinuteInputAriaLabel!, static d => d.EndTimeMinuteInputAriaLabel, static (d, v) => d.EndTimeMinuteInputAriaLabel = v);
         }
 
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitDateRangePicker.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel!, static d => d.ErrorMessageAriaLabel, static (d, v) => d.ErrorMessageAriaLabel = v);
+        }
+
         if (ExcludeDisabledDates.HasValue)
         {
             bitDateRangePicker.TakeFromCascade(nameof(ExcludeDisabledDates), ExcludeDisabledDates.Value, static d => d.ExcludeDisabledDates, static (d, v) => d.ExcludeDisabledDates = v);
@@ -1211,9 +1233,9 @@ public class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerVal
             bitDateRangePicker.TakeFromCascade(nameof(IsDateDisabled), IsDateDisabled, static d => d.IsDateDisabled, static (d, v) => d.IsDateDisabled = v);
         }
 
-        if (IsMonthPickerVisible.HasValue)
+        if (ShowMonthPicker.HasValue)
         {
-            bitDateRangePicker.TakeFromCascade(nameof(IsMonthPickerVisible), IsMonthPickerVisible.Value, static d => d.IsMonthPickerVisible, static (d, v) => d.IsMonthPickerVisible = v);
+            bitDateRangePicker.TakeFromCascade(nameof(ShowMonthPicker), ShowMonthPicker.Value, static d => d.ShowMonthPicker, static (d, v) => d.ShowMonthPicker = v);
         }
 
         if (Label.HasValue())
@@ -1421,6 +1443,11 @@ public class BitDateRangePickerParams : BitInputBaseParams<BitDateRangePickerVal
         if (ShowTimePickerTitle.HasValue())
         {
             bitDateRangePicker.TakeFromCascade(nameof(ShowTimePickerTitle), ShowTimePickerTitle!, static d => d.ShowTimePickerTitle, static (d, v) => d.ShowTimePickerTitle = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitDateRangePicker.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static d => d.ShowValidationMessage, static (d, v) => d.ShowValidationMessage = v);
         }
 
         if (ShowWeekNumbers.HasValue)

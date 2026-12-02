@@ -1,0 +1,61 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitAiComponentBase
+
+@if (Visible)
+{
+    <span @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
+          id="@_Id"
+          style="@StyleBuilder.Value"
+          class="@ClassBuilder.Value"
+          dir="@Dir?.ToString().ToLower()">
+        @* The name says what a press does next - Dictate, or Stop dictation - and that is the one thing announced: a
+           pressed state on top of a name that changes with it would say the same twice and read ambiguously ("Stop
+           dictation, pressed"), so the toggle button leaves aria-pressed out, as it does by default for a name that
+           changes. The live region beside it says that the microphone is on, and the listening look of the root
+           (bit-aivci-lsn) shows it. While a recording is being transcribed the button waits for it, unavailable but
+           focusable, so the focus stays where the user left it. *@
+        <BitToggleButton IconName="Microphone"
+                         Checked="@_listening"
+                         OnClick="ToggleAsync"
+                         Disabled="Disabled"
+                         Loading="_transcribing"
+                         Variant="BitVariant.Text"
+                         OnAriaLabel="@Strings.StopDictation"
+                         OffAriaLabel="@Strings.StartDictation"
+                         OnTitle="@Strings.StopDictation"
+                         OffTitle="@Strings.StartDictation"
+                         Class="bit-aivci-btn"
+                         Styles="@Styles?.Button"
+                         Classes="_ButtonClasses" />
+
+        @* The time left of a recording, for the eye: the live region announces it once as the end nears, rather than
+           every second. *@
+        @if (_countdown is { } countdown)
+        {
+            <span aria-hidden="true"
+                  style="@Styles?.Countdown"
+                  class="bit-aivci-cdn @Classes?.Countdown">@countdown</span>
+        }
+
+        @* Why the dictation failed, for the eye, for a few seconds: the live region announces the same text, so it is
+           hidden from assistive technologies rather than read twice. It floats above the button rather than taking room
+           beside it, so a narrow toolbar (the composer's) neither overflows nor jumps as it comes and goes. Keyed by the
+           failure, so a second one with the same text is drawn anew, its entrance playing again. *@
+        @if (_error is { } error)
+        {
+            <span @key="_errorVersion"
+                  aria-hidden="true"
+                  title="@error"
+                  style="@Styles?.Error"
+                  class="bit-aivci-err @Classes?.Error">@error</span>
+        }
+
+        @* The name of the button does not say that the microphone is live; this does, politely. Each announcement is an
+           element of its own, keyed by it, so one with the words of the last (the same failure twice) is still a change
+           to the region, and announced. *@
+        <span role="status"
+              aria-live="polite"
+              style="@Styles?.LiveRegion"
+              class="bit-aivci-sts @Classes?.LiveRegion">@if (_status is not null){<span @key="_statusVersion">@_status</span>}</span>
+    </span>
+}

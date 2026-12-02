@@ -36,7 +36,7 @@ public sealed class BmotionScrollTracker : IAsyncDisposable
     private readonly List<string> _subscriptionKeys = new();
     private DotNetObjectReference<BmotionScrollTracker>? _dotnet;
 
-    private Func<BmScrollInfo, Task>? _onScroll;
+    private Func<BmotionScrollInfo, Task>? _onScroll;
     private bool _disposed;
 
     public BmotionScrollTracker(IBmotionInterop interop, ILogger<BmotionScrollTracker>? logger = null)
@@ -61,37 +61,37 @@ public sealed class BmotionScrollTracker : IAsyncDisposable
 
     /// <summary>
     /// Progress (0–1) of the tracked target element between the configured offsets, or
-    /// <c>null</c> when no target is tracked (see <see cref="BmScrollOptions"/>).
+    /// <c>null</c> when no target is tracked (see <see cref="BmotionScrollOptions"/>).
     /// </summary>
     public double? TargetProgress { get; private set; }
 
     // ── Motion-value projections (motion.dev's useScroll return values) ──────
     // Created lazily; once touched they update on every scroll event, so they compose with
     // Transform(...) / Motion.Spring(...) and bind to elements via the Bmotion Values parameter.
-    private BmValue<double>? _progressXValue, _progressYValue, _scrollXValue, _scrollYValue, _targetProgressValue;
+    private BmotionValue<double>? _progressXValue, _progressYValue, _scrollXValue, _scrollYValue, _targetProgressValue;
 
     /// <summary>Horizontal scroll progress (0–1) as a composable motion value.</summary>
-    public BmValue<double> ProgressXValue => _progressXValue ??= Bm.Value(ProgressX);
+    public BmotionValue<double> ProgressXValue => _progressXValue ??= Bm.Value(ProgressX);
 
     /// <summary>Vertical scroll progress (0–1) as a composable motion value.</summary>
-    public BmValue<double> ProgressYValue => _progressYValue ??= Bm.Value(ProgressY);
+    public BmotionValue<double> ProgressYValue => _progressYValue ??= Bm.Value(ProgressY);
 
     /// <summary>Horizontal pixel offset as a composable motion value.</summary>
-    public BmValue<double> ScrollXValue => _scrollXValue ??= Bm.Value(ScrollX);
+    public BmotionValue<double> ScrollXValue => _scrollXValue ??= Bm.Value(ScrollX);
 
     /// <summary>Vertical pixel offset as a composable motion value.</summary>
-    public BmValue<double> ScrollYValue => _scrollYValue ??= Bm.Value(ScrollY);
+    public BmotionValue<double> ScrollYValue => _scrollYValue ??= Bm.Value(ScrollY);
 
     /// <summary>Tracked target progress (0–1) as a composable motion value.</summary>
-    public BmValue<double> TargetProgressValue
+    public BmotionValue<double> TargetProgressValue
         => _targetProgressValue ??= Bm.Value(TargetProgress ?? 0);
 
     /// <summary>Start observing window scroll events.</summary>
-    public Task ObserveAsync(Func<BmScrollInfo, Task> onChange)
-        => ObserveAsync(new BmScrollOptions(), onChange);
+    public Task ObserveAsync(Func<BmotionScrollInfo, Task> onChange)
+        => ObserveAsync(new BmotionScrollOptions(), onChange);
 
     /// <summary>Start observing window scroll events (synchronous callback).</summary>
-    public Task ObserveAsync(Action<BmScrollInfo> onChange)
+    public Task ObserveAsync(Action<BmotionScrollInfo> onChange)
     {
         ArgumentNullException.ThrowIfNull(onChange);
         return ObserveAsync(info => { onChange(info); return Task.CompletedTask; });
@@ -100,11 +100,11 @@ public sealed class BmotionScrollTracker : IAsyncDisposable
     /// <summary>Start observing scroll events on the given container element.</summary>
     /// <param name="containerId">HTML element id of the scroll container.</param>
     /// <param name="onChange">Callback invoked on every scroll event.</param>
-    public Task ObserveAsync(string containerId, Func<BmScrollInfo, Task> onChange)
-        => ObserveAsync(new BmScrollOptions { ContainerId = containerId }, onChange);
+    public Task ObserveAsync(string containerId, Func<BmotionScrollInfo, Task> onChange)
+        => ObserveAsync(new BmotionScrollOptions { ContainerId = containerId }, onChange);
 
     /// <summary>Synchronous overload.</summary>
-    public Task ObserveAsync(string containerId, Action<BmScrollInfo> onChange)
+    public Task ObserveAsync(string containerId, Action<BmotionScrollInfo> onChange)
     {
         ArgumentNullException.ThrowIfNull(onChange);
         return ObserveAsync(containerId, info => { onChange(info); return Task.CompletedTask; });
@@ -114,9 +114,9 @@ public sealed class BmotionScrollTracker : IAsyncDisposable
     /// Start observing with full options - including tracking a target element's progress
     /// through the container between two scroll offsets (motion.dev's <c>useScroll</c> with
     /// <c>target</c>/<c>offset</c>). The tracked value is reported via
-    /// <see cref="BmScrollInfo.TargetProgress"/> / <see cref="TargetProgressValue"/>.
+    /// <see cref="BmotionScrollInfo.TargetProgress"/> / <see cref="TargetProgressValue"/>.
     /// </summary>
-    public async Task ObserveAsync(BmScrollOptions options, Func<BmScrollInfo, Task> onChange)
+    public async Task ObserveAsync(BmotionScrollOptions options, Func<BmotionScrollInfo, Task> onChange)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(options);
@@ -126,13 +126,25 @@ public sealed class BmotionScrollTracker : IAsyncDisposable
             await _interop.UnobserveScrollAsync(existing);
         _subscriptionKeys.Clear();
 
+        // Disposed while the old subscriptions were being removed: there is nothing to observe for any more.
+        if (_disposed) return;
+
         _onScroll = onChange;
         var key = await _interop.ObserveScrollAsync(options.ContainerId, Dotnet, options.ToJsObject());
-        if (key != null) _subscriptionKeys.Add(key);
+        if (key == null) return;
+        // Disposed while the subscription was being set up (the owning component went away within the round trip):
+        // DisposeAsync found no key to remove, so remove this one here, or the JS listener outlives the tracker and
+        // keeps calling back into its disposed reference.
+        if (_disposed)
+        {
+            await _interop.UnobserveScrollAsync(key);
+            return;
+        }
+        _subscriptionKeys.Add(key);
     }
 
     /// <summary>Synchronous overload.</summary>
-    public Task ObserveAsync(BmScrollOptions options, Action<BmScrollInfo> onChange)
+    public Task ObserveAsync(BmotionScrollOptions options, Action<BmotionScrollInfo> onChange)
     {
         ArgumentNullException.ThrowIfNull(onChange);
         return ObserveAsync(options, info => { onChange(info); return Task.CompletedTask; });
@@ -141,11 +153,11 @@ public sealed class BmotionScrollTracker : IAsyncDisposable
     // ── JS → C# callback ─────────────────────────────────────────────────────
 
     [JSInvokable]
-    public async Task OnScroll(BmScrollInfo info)
+    public Task OnScroll(BmotionScrollInfo info)
     {
         // info crosses the JS→C# boundary; guard against a null payload so the property reads below
         // don't throw a NullReferenceException inside the interop callback.
-        if (info is null) return;
+        if (info is null) return Task.CompletedTask;
         ProgressX = info.ProgressX;
         ProgressY = info.ProgressY;
         ScrollX   = info.ScrollX;
@@ -163,14 +175,20 @@ public sealed class BmotionScrollTracker : IAsyncDisposable
             // Keep the motion value consistent with TargetProgressValue's null → 0 convention
             // instead of leaving a stale last value when tracking reports no target.
             _targetProgressValue?.SetSync(0);
-        if (_onScroll != null)
-        {
-            // Guard the user callback so a faulting handler can't fault the JS-invokable flow
-            // (which would destabilise the interop bridge / host circuit). Log at debug so the
-            // failure is still diagnosable instead of vanishing silently.
-            try { await _onScroll(info); }
-            catch (Exception ex) { _logger?.LogDebug(ex, "Bmotion scroll callback threw; swallowed to keep the scroll bridge alive."); }
-        }
+        // Started, not awaited: the bridge sends the next position once this call returns (one at a time, so
+        // positions never queue up behind a Blazor Server round trip), and a slow handler mustn't hold the motion
+        // values above back. It runs synchronously up to its first await, as before.
+        if (_onScroll != null) _ = RunCallbackAsync(_onScroll, info);
+        return Task.CompletedTask;
+    }
+
+    private async Task RunCallbackAsync(Func<BmotionScrollInfo, Task> callback, BmotionScrollInfo info)
+    {
+        // Guard the user callback so a faulting handler can't fault the JS-invokable flow
+        // (which would destabilise the interop bridge / host circuit). Log at debug so the
+        // failure is still diagnosable instead of vanishing silently.
+        try { await callback(info); }
+        catch (Exception ex) { _logger?.LogDebug(ex, "Bmotion scroll callback threw; swallowed to keep the scroll bridge alive."); }
     }
 
     public async ValueTask DisposeAsync()

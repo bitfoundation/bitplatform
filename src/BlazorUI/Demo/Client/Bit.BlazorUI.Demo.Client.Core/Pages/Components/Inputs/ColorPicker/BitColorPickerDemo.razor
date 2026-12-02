@@ -243,7 +243,7 @@
         </div>
         <br />
         <div>
-            <b>Texts</b> translates every string the picker writes - accessible names, field captions and
+            <b>Strings</b> translates every string the picker writes - accessible names, field captions and
             announcements. Its <b>...Format</b> properties are <b>string.Format</b> templates, so a translation can
             reorder or drop placeholders.
         </div>
@@ -264,7 +264,7 @@
         <div dir="rtl">
             <div class="example-box">
                 <BitColorPicker Dir="BitDir.Rtl" ShowAlphaSlider ShowInputs ShowPreview ShowInputsModeSwitch
-                                Texts="persianTexts"
+                                Strings="persianStrings"
                                 Label="رنگ برند"
                                 Presets="brandPresets"
                                 @bind-Value="localizedColor" />
@@ -341,7 +341,7 @@
         </div>
     </DemoExample>
 
-    <DemoExample Title="Validation" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" CodeFiles="@example13CodeFiles" Id="example13">
+    <DemoExample Title="Validation" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
         <div>
             Inside an <b>EditForm</b> the picker is a form field like any other: <b>@@bind-Value</b> joins the
             EditContext, every change is reported to it, and while the value is invalid every border the panel draws,
@@ -351,18 +351,67 @@
             also makes it readable by a plain form post.
         </div>
         <br />
+        <div>
+            <b>ShowValidationMessage</b> shows the messages of the form at the foot of the picker, where
+            <b>ErrorMessage</b> goes, so the form below needs no <b>ValidationMessage</b> component. Every control that
+            holds the color - the gradient, the sliders and the text fields - is described by them through
+            <b>aria-describedby</b>, so they are read out when one of them takes the focus, and an <b>ErrorMessage</b>
+            of the app's own wins the place while it is set. They are not announced as they appear: a submit validates
+            every field at once, and a message from each of them read out in a row would bury the form under its own
+            errors. A <b>BitParams</b> holding a <b>BitColorPickerParams</b> with <b>ShowValidationMessage</b> turns it
+            on for every picker inside it.
+        </div>
+        <br />
         <div class="example-box">
             <EditForm Model="validationModel" OnValidSubmit="HandleValidSubmit" OnInvalidSubmit="HandleInvalidSubmit">
                 <DataAnnotationsValidator />
 
                 <BitColorPicker Required ShowInputs ShowPreview
                                 Label="Brand color"
+                                ShowValidationMessage
                                 @bind-Value="validationModel.Color" />
-                <ValidationMessage For="@(() => validationModel.Color)" />
 
                 <BitButton ButtonType="BitButtonType.Submit">Submit</BitButton>
             </EditForm>
             <div>@validationResult</div>
+        </div>
+
+        <br /><br />
+
+        <div>
+            Not every rejection comes from an <b>EditForm</b>. <b>Invalid</b> forces the error look, and the
+            <b>aria-invalid</b> of every control that holds the color, on a color something else refused - a server, a
+            rule spanning two fields - and <b>ErrorMessage</b> adds the line that says why, as the last row of the
+            panel. A message implies <b>Invalid</b>, so the flag on its own is for marking a picker whose explanation
+            lives somewhere else. Every control that holds the color is described by the line, and a live region says
+            it the moment it appears - once, not again at every frame of a drag. <b>ErrorMessageTemplate</b> puts
+            arbitrary markup there instead. A template has no text a screen reader can be handed, so it is announced as
+            a bare "Invalid input" unless <b>ErrorMessageAriaLabel</b> says what it shows.
+        </div>
+
+        <br />
+
+        <div class="example-box">
+            <div>A message tied to the color - move the alpha slider:</div>
+            <BitColorPicker ShowAlphaSlider ShowPreview
+                            Label="Logo color"
+                            @bind-Value="logoColor"
+                            @bind-Alpha="logoAlpha"
+                            ErrorMessage="@(logoAlpha < 1 ? "A logo color has to be fully opaque." : null)" />
+            <br />
+            <div>Marked invalid, explained elsewhere:</div>
+            <BitColorPicker ShowSaturationArea="false" ShowInputs Label="Accent color" Invalid />
+            <br />
+            <div>A template, with the text a screen reader is given:</div>
+            <BitColorPicker ShowInputs
+                            Label="Theme color"
+                            @bind-Value="themeColor"
+                            ErrorMessageAriaLabel="Your plan does not include custom theme colors. Upgrade to use them.">
+                <ErrorMessageTemplate>
+                    Your plan does not include custom theme colors.
+                    <BitLink Href="https://bitplatform.dev" Target="_blank">Upgrade</BitLink>
+                </ErrorMessageTemplate>
+            </BitColorPicker>
         </div>
     </DemoExample>
 

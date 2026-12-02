@@ -69,7 +69,7 @@ private readonly List<BitCountry> preferredCountries =
 <BitCountryPicker Label=""Search box""
                   Placeholder=""Select a country""
                   SearchBoxPlaceholder=""Country or ISO code""
-                  NoResultsMessage=""No matching country"" />
+                  NoResultsText=""No matching country"" />
 
 <BitCountryPicker Label=""NoSearchBox"" NoSearchBox Placeholder=""Select a country"" />";
 
@@ -109,8 +109,8 @@ private static string? GetFlagUrl(BitCountry country) => $""https://flagcdn.com/
     <BitCountryPicker Label=""Nationality""
                       Required
                       Placeholder=""Select a country""
+                      ShowValidationMessage
                       @bind-Value=""validationModel.Nationality"" />
-    <ValidationMessage For=""() => validationModel.Nationality"" />
     <br />
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
 </EditForm>
@@ -211,7 +211,7 @@ private BitCountry? submissionCountry;";
                   Placeholder=""Land auswählen""
                   SearchBoxPlaceholder=""Suchen""
                   SearchBoxAriaLabel=""Land suchen""
-                  NoResultsMessage=""Kein Land gefunden""
+                  NoResultsText=""Kein Land gefunden""
                   SearchResultsAnnouncement=""@(count => count == 1 ? ""1 Land gefunden"" : $""{count} Länder gefunden"")"" />";
     private readonly string example17CsharpCode = @"
 private readonly List<BitCountry> germanCountries =
@@ -224,6 +224,15 @@ private readonly List<BitCountry> germanCountries =
 ];";
 
     private readonly string example18RazorCode = @"
+<BitCountryPicker Label=""Country of birth""
+                  Required
+                  Description=""Arrow keys open the list, typing searches it, Enter picks.""
+                  Placeholder=""Select a country"" />
+
+<BitCountryPicker AriaLabel=""Country of citizenship""
+                  NoSearchBox
+                  Placeholder=""Named by AriaLabel, no search box"" />";
+    private readonly string example19RazorCode = @"
 <BitParams Parameters=""@countryPickerParams"">
     <BitCountryPicker Label=""Takes the market and the list order"" />
     <BitCountryPicker Label=""So does this one"" />
@@ -231,7 +240,8 @@ private readonly List<BitCountry> germanCountries =
 </BitParams>
 
 <BitCountryPicker Label=""Outside the cascade"" />";
-    private readonly string example18CsharpCode = @"
+
+    private readonly string example19CsharpCode = @"
 private readonly BitCountryPickerParams[] countryPickerParams =
 [
     new()
@@ -242,7 +252,7 @@ private readonly BitCountryPickerParams[] countryPickerParams =
     }
 ];";
 
-    private readonly string example19RazorCode = @"
+    private readonly string example20RazorCode = @"
 <BitCountryPicker Color=""BitColor.Primary"" Placeholder=""Primary"" />
 <BitCountryPicker Color=""BitColor.Secondary"" Placeholder=""Secondary"" />
 <BitCountryPicker Color=""BitColor.Tertiary"" Placeholder=""Tertiary"" />
@@ -254,7 +264,7 @@ private readonly BitCountryPickerParams[] countryPickerParams =
 <BitCountryPicker Color=""BitColor.PrimaryForeground"" Placeholder=""PrimaryForeground"" />
 <BitCountryPicker Color=""BitColor.TertiaryBorder"" Placeholder=""TertiaryBorder"" />";
 
-    private readonly string example20RazorCode = @"
+    private readonly string example21RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
 <BitCountryPicker Responsive
@@ -262,12 +272,12 @@ private readonly BitCountryPickerParams[] countryPickerParams =
                   ResponsiveCloseIcon=""@BitIconInfo.Css(""fa-solid fa-xmark"")""
                   Placeholder=""Select a country"" />";
 
-    private readonly string example21RazorCode = @"
+    private readonly string example22RazorCode = @"
 <BitCountryPicker Size=""BitSize.Small"" DefaultValue=""BitCountries.UnitedStates"" />
 <BitCountryPicker Size=""BitSize.Medium"" DefaultValue=""BitCountries.UnitedStates"" />
 <BitCountryPicker Size=""BitSize.Large"" DefaultValue=""BitCountries.UnitedStates"" />";
 
-    private readonly string example22RazorCode = @"
+    private readonly string example23RazorCode = @"
 <BitCountryPicker DefaultValue=""BitCountries.Netherlands""
                   Style=""--bit-CountryPicker-radius: 1.5rem;
                          --bit-CountryPicker-focus-color: #7c4dff;
@@ -284,7 +294,7 @@ private readonly BitCountryPickerParams[] countryPickerParams =
                   Class=""custom-class""
                   Styles=""@(new() { Field = ""border-color: blueviolet;"", ItemName = ""color: blueviolet;"" })""
                   Classes=""@(new() { Text = ""custom-text"" })"" />";
-    private const string example22ScssCode = @"
+    private const string example23ScssCode = @"
 // The public custom properties are inherited, so one scope re-skins every picker inside it, and the
 // country list each one opens, without a rule naming a part of the component.
 .cnp-brand-scope {
@@ -309,16 +319,16 @@ private readonly BitCountryPickerParams[] countryPickerParams =
     color: blueviolet;
     font-weight: bold;
 }";
-    private readonly DemoCodeFile[] example22CodeFiles =
+    private readonly DemoCodeFile[] example23CodeFiles =
     [
-        new("BitCountryPickerDemo.razor.scss", example22ScssCode),
+        new("BitCountryPickerDemo.razor.scss", example23ScssCode),
     ];
 
-    private readonly string example23RazorCode = @"
+    private readonly string example24RazorCode = @"
 <div dir=""rtl"">
     <BitCountryPicker Dir=""BitDir.Rtl"" Countries=""persianCountries"" Label=""کشور"" Placeholder=""یک کشور انتخاب کنید"" />
 </div>";
-    private readonly string example23CsharpCode = @"
+    private readonly string example24CsharpCode = @"
 private readonly List<BitCountry> persianCountries =
 [
     new(""ایران"", ""98"", ""IR"", ""IRN""),

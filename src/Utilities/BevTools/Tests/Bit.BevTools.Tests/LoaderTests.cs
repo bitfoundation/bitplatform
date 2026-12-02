@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace Bit.BevTools.Tests;
@@ -21,7 +22,7 @@ public class LoaderTests : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         var module = JSInterop.SetupModule("./_content/Bit.BevTools/bit-bevtools.js");
-        module.Setup<BevBrowserSnapshot>("attach", _ => true).SetResult(new BevBrowserSnapshot { Online = true, Visibility = "visible" });
+        module.Setup<BevToolsBrowserSnapshot>("attach", _ => true).SetResult(new BevToolsBrowserSnapshot { Online = true, Visibility = "visible" });
         module.Setup<string?>("loadPrefs", _ => true).SetResult("""{"open":false}""");
     }
 
@@ -63,8 +64,8 @@ public class LoaderTests : BunitContext
         session.Components.Refresh(force: true);
         var late = session.Components.All.Single(r => r.Type == typeof(ChildComponent) && r.Parent?.Type == typeof(LoaderHost));
         Assert.AreEqual(1, late.RenderCount);
-        Assert.AreEqual(BevRenderCause.Initial, late.LastRender!.Cause);
-        Assert.AreEqual(BevCapabilityStatus.Available, session.Capabilities.Single(c => c.Name == "Component instances").Status);
+        Assert.AreEqual(BevToolsRenderCause.Initial, late.LastRender!.Cause);
+        Assert.AreEqual(BevToolsCapabilityStatus.Available, session.Capabilities.Single(c => c.Name == "Component instances").Status);
 
         // The loader's panel host lives in another assembly, but in BevTools' namespace: it is BevTools, not the app.
         Assert.IsTrue(session.Components.All.Where(r => r.Type == typeof(BevToolsLoaderPanel)).All(r => r.IsBevTools));
@@ -83,7 +84,7 @@ public class LoaderTests : BunitContext
         var session = cut.Instance.Session;
         Assert.IsNotNull(session.Registry.ServiceGraph);
         Assert.IsTrue(session.Registry.ServiceGraph.Services.Any(s => s.ServiceType == typeof(LoaderTestService)));
-        Assert.AreEqual(BevCapabilityStatus.Available, session.Capabilities.Single(c => c.Area == "DI" && c.Name.StartsWith("Registrations", StringComparison.Ordinal)).Status);
+        Assert.AreEqual(BevToolsCapabilityStatus.Available, session.Capabilities.Single(c => c.Area == "DI" && c.Name.StartsWith("Registrations", StringComparison.Ordinal)).Status);
     }
 
     [TestMethod]
@@ -104,7 +105,7 @@ public class LoaderTests : BunitContext
         }
 
         Assert.AreEqual(2, transport.Calls);
-        Assert.AreEqual(BevHttpClientAttachment.InPipeline, session.Attachment!.HttpClient, "a pipeline that already records must not be wrapped a second time");
+        Assert.AreEqual(BevToolsHttpClientAttachment.InPipeline, session.Attachment!.HttpClient, "a pipeline that already records must not be wrapped a second time");
         Assert.AreEqual(1, session.Http.Count);
         Assert.AreEqual(1, session.Http.FailedCount);
     }
@@ -125,7 +126,7 @@ public class LoaderTests : BunitContext
         }
 
         Assert.AreEqual(1, session.Http.Count);
-        Assert.AreEqual(BevCapabilityStatus.Partial, session.Capabilities.Single(c => c.Area == "Network" && c.Name == "HTTP requests").Status);
+        Assert.AreEqual(BevToolsCapabilityStatus.Partial, session.Capabilities.Single(c => c.Area == "Network" && c.Name == "HTTP requests").Status);
     }
 
     [TestMethod]
@@ -145,7 +146,7 @@ public class LoaderTests : BunitContext
             await client.GetAsync("items");
         }
 
-        Assert.AreEqual(BevHttpClientAttachment.InPipeline, session.Attachment!.HttpClient, "the factory's pipeline records through the loader's hook already");
+        Assert.AreEqual(BevToolsHttpClientAttachment.InPipeline, session.Attachment!.HttpClient, "the factory's pipeline records through the loader's hook already");
         Assert.AreEqual(1, session.Http.Count);
     }
 
@@ -167,7 +168,7 @@ public class LoaderTests : BunitContext
         Assert.IsTrue(loader.CanOpen);
         Assert.IsTrue(await loader.OpenAsync(), loader.Problem);
 
-        var session = RuntimeAttachment.Resolve(scope.ServiceProvider)!;
+        var session = BevToolsRuntimeAttacher.Resolve(scope.ServiceProvider)!;
         Assert.IsTrue(session.IsEnabled);
         Assert.IsTrue(session.IsAttachedAtRuntime);
     }
@@ -184,8 +185,8 @@ public class LoaderTests : BunitContext
 
         await first.ServiceProvider.GetRequiredService<BevToolsLoader>().OpenAsync();
         await second.ServiceProvider.GetRequiredService<BevToolsLoader>().OpenAsync();
-        var one = RuntimeAttachment.Resolve(first.ServiceProvider)!;
-        var other = RuntimeAttachment.Resolve(second.ServiceProvider)!;
+        var one = BevToolsRuntimeAttacher.Resolve(first.ServiceProvider)!;
+        var other = BevToolsRuntimeAttacher.Resolve(second.ServiceProvider)!;
 
         Assert.AreNotSame(one, other);
         Assert.AreSame(one.Registry, other.Registry);
@@ -205,7 +206,7 @@ public class LoaderTests : BunitContext
 
         Assert.IsTrue(session.Attachment!.FactoryClientsHooked);
         Assert.IsTrue(session.Registry.ServiceGraph!.Services.Any(s => s.ServiceType == typeof(LoaderTestService)));
-        Assert.AreEqual(BevCapabilityStatus.Available, session.Capabilities.Single(c => c.Area == "DI" && c.Name.StartsWith("Registrations", StringComparison.Ordinal)).Status);
+        Assert.AreEqual(BevToolsCapabilityStatus.Available, session.Capabilities.Single(c => c.Area == "DI" && c.Name.StartsWith("Registrations", StringComparison.Ordinal)).Status);
         StringAssert.Contains(session.Capabilities.Single(c => c.Area == "Network" && c.Name == "HTTP requests").Explanation, "IHttpClientFactory clients go through the handlers Bit.BevTools.Loader added");
         session.Dispose();
     }
@@ -254,7 +255,7 @@ public class LoaderTests : BunitContext
 
         var session = BitBevTools.Attach(scope.ServiceProvider);
 
-        Assert.AreEqual(BevHttpClientAttachment.Transient, session.Attachment!.HttpClient);
+        Assert.AreEqual(BevToolsHttpClientAttachment.Transient, session.Attachment!.HttpClient);
         StringAssert.Contains(session.Capabilities.Single(c => c.Area == "Network" && c.Name == "HTTP requests").Explanation, "BevToolsHttpHookHandler");
         session.Dispose();
     }
@@ -280,6 +281,82 @@ public class LoaderTests : BunitContext
 
         Assert.IsTrue(cut.Instance.Loader.IsActive);
         Assert.IsNotEmpty(cut.FindAll(".bev-root"));
+    }
+
+    [TestMethod]
+    public async Task Authorize_decides_who_sees_a_BevTools_registered_at_startup_too()
+    {
+        var accepted = false;
+        Services.AddBitBevToolsLoaderServices(o =>
+        {
+            o.RegisterAtStartup = true;
+            o.Authorize = _ => ValueTask.FromResult(accepted);
+        });
+        var cut = RenderHost();
+        var loader = cut.Instance.Loader;
+
+        Assert.IsTrue(loader.IsActive);
+        Assert.IsEmpty(cut.FindAll(".bev-root"));
+        Assert.IsFalse(await loader.IsAuthorizedAsync());
+        Assert.IsFalse(await Renderer.Dispatcher.InvokeAsync(() => loader.OpenAsync()));
+        StringAssert.Contains(loader.Problem, "did not accept");
+        Assert.IsEmpty(cut.FindAll(".bev-root"));
+
+        accepted = true;
+        Assert.IsTrue(await Renderer.Dispatcher.InvokeAsync(() => loader.OpenAsync()), loader.Problem);
+        cut.WaitForAssertion(() => Assert.IsNotEmpty(cut.FindAll(".bev-root")));
+
+        accepted = false;
+        Assert.IsFalse(await Renderer.Dispatcher.InvokeAsync(() => loader.OpenAsync()));
+        StringAssert.Contains(loader.Problem, "did not accept");
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".bev-root")));
+    }
+
+    [TestMethod]
+    public async Task An_open_a_newer_open_overtook_does_not_act_on_its_authorization()
+    {
+        var first = new TaskCompletionSource<bool>();
+        var answers = new Queue<Task<bool>>(new[] { first.Task, Task.FromResult(false) });
+        Services.AddBitBevToolsLoaderServices(o =>
+        {
+            o.RegisterAtStartup = true;
+            o.Authorize = _ => new ValueTask<bool>(answers.Dequeue());
+        });
+        var cut = RenderHost();
+        var loader = cut.Instance.Loader;
+
+        var overtaken = Renderer.Dispatcher.InvokeAsync(() => loader.OpenAsync());
+        Assert.IsFalse(await Renderer.Dispatcher.InvokeAsync(() => loader.OpenAsync()));
+        first.SetResult(true);
+
+        Assert.IsFalse(await overtaken);
+        Assert.IsEmpty(cut.FindAll(".bev-root"));
+    }
+
+    [TestMethod]
+    public async Task Authorize_runs_as_BevTools_own_work()
+    {
+        var authorization = new TaskCompletionSource<bool>();
+        var resolved = new List<BevToolsSession?>();
+        Services.AddBitBevToolsLoaderServices(o =>
+        {
+            o.RegisterAtStartup = true;
+            o.Authorize = async _ =>
+            {
+                resolved.Add(BevToolsSessionResolver.Resolve());
+                await authorization.Task;
+                resolved.Add(BevToolsSessionResolver.Resolve());
+                return true;
+            };
+        });
+        var cut = RenderHost();
+
+        var opening = Renderer.Dispatcher.InvokeAsync(() => cut.Instance.Loader.OpenAsync());
+        authorization.SetResult(true);
+
+        Assert.IsTrue(await opening);
+        Assert.HasCount(2, resolved);
+        Assert.IsTrue(resolved.All(session => session is null), "requests, logs and activities of the callback are not the app's, before or after it awaits");
     }
 
     [TestMethod]
@@ -317,6 +394,209 @@ public class LoaderTests : BunitContext
     }
 
     [TestMethod]
+    public async Task The_app_configuration_reaches_a_session_attached_on_demand()
+    {
+        var configured = 0;
+        Services.AddBitBevToolsLoaderServices(o => o
+            .ConfigureBevTools(options =>
+            {
+                configured++;
+                var bevTools = (BevToolsOptions)options;
+                bevTools.AddPanel<LoaderAppPanel>("app", "App");
+                bevTools.SensitiveNamePatterns.Add("handle");
+                bevTools.CaptureHttpBodies = true;
+                bevTools.Enabled = false;
+            })
+            .RegisterAtStartup = false);
+        Assert.AreEqual(0, configured, "nothing of Bit.BevTools runs until it is attached");
+        var cut = RenderHost();
+
+        Assert.IsTrue(await Renderer.Dispatcher.InvokeAsync(() => cut.Instance.Loader.OpenAsync()), cut.Instance.Loader.Problem);
+
+        var session = cut.Instance.Session;
+        Assert.AreEqual(1, configured);
+        Assert.IsTrue(session.IsEnabled, "BevToolsOptions.Enabled from the shared configuration does not overrule the loader");
+        Assert.Contains(p => p.Id == "app", session.Registry.Panels);
+        Assert.Contains("handle", session.Options.SensitiveNamePatterns);
+        Assert.IsTrue(session.Options.CaptureHttpBodies);
+        Assert.IsTrue(session.Redactor.IsSensitiveName("SupportHandle"));
+    }
+
+    [TestMethod]
+    public void The_same_configuration_reaches_a_BevTools_registered_at_startup()
+    {
+        Services.AddBitBevToolsLoaderServices(o => o
+            .ConfigureBevTools(options =>
+            {
+                var bevTools = (BevToolsOptions)options;
+                bevTools.AddPanel<LoaderAppPanel>("app", "App");
+                bevTools.Enabled = false;
+            })
+            .RegisterAtStartup = true);
+        // A later call, from another part of the app, adds to the BevTools the first one registered.
+        Services.AddBitBevToolsLoaderServices(o => o.ConfigureBevTools(options => ((BevToolsOptions)options).SensitiveNamePatterns.Add("handle")));
+
+        var session = Services.GetRequiredService<BevToolsSession>();
+        Assert.IsTrue(session.IsEnabled);
+        Assert.Contains(p => p.Id == "app", session.Registry.Panels);
+        Assert.AreEqual(1, session.Options.SensitiveNamePatterns.Count(p => p == "handle"), "each callback runs once");
+    }
+
+    [TestMethod]
+    public void A_callback_a_callback_registered_at_startup_runs_once()
+    {
+        var registered = 0;
+        Services.AddBitBevToolsLoaderServices(o => o
+            .ConfigureBevTools(_ => o.ConfigureBevTools(_ => registered++))
+            .RegisterAtStartup = true);
+        Assert.AreEqual(1, registered);
+
+        // A later call that adds no callbacks of its own.
+        Services.AddBitBevToolsLoaderServices(o => o.ShowBadge = false);
+
+        Assert.AreEqual(1, registered, "the callback the first one registered ran already");
+        Assert.IsTrue(Services.GetRequiredService<BevToolsSession>().IsEnabled);
+    }
+
+    [TestMethod]
+    public async Task OpenAsync_lands_on_the_panel_and_filter_the_app_asks_for()
+    {
+        Services.AddBitBevToolsLoaderServices(o => o
+            .ConfigureBevTools(options => ((BevToolsOptions)options).AddPanel<LoaderAppPanel>("app", "App"))
+            .RegisterAtStartup = false);
+        var cut = RenderHost();
+        var loader = cut.Instance.Loader;
+
+        Assert.IsTrue(await Renderer.Dispatcher.InvokeAsync(() => loader.OpenAsync("logs", "level:warning")), loader.Problem);
+        var ui = cut.Instance.Session.Ui;
+        cut.WaitForAssertion(() => Assert.IsNotEmpty(cut.FindAll(".bev-panel")));
+        Assert.IsTrue(ui.IsOpen);
+        Assert.AreEqual("logs", ui.ActivePanelId);
+        Assert.AreEqual("level:warning", ui.GetQuery("logs"));
+
+        Assert.IsTrue(await Renderer.Dispatcher.InvokeAsync(() => loader.OpenAsync("app")), loader.Problem);
+        Assert.AreEqual("app", ui.ActivePanelId);
+        cut.WaitForAssertion(() => Assert.IsNotEmpty(cut.FindAll(".loader-app-panel")));
+
+        Assert.IsFalse(await Renderer.Dispatcher.InvokeAsync(() => loader.OpenAsync("nope")));
+        StringAssert.Contains(loader.Problem, "no panel 'nope'");
+        StringAssert.Contains(loader.Problem, "logs");
+        StringAssert.Contains(loader.Problem, "app");
+        Assert.AreEqual("app", ui.ActivePanelId, "a panel that does not exist leaves the panel as it was");
+    }
+
+    [TestMethod]
+    public async Task Prefetching_loads_BevTools_without_attaching_it()
+    {
+        var services = ScopeServices();
+        services.AddBitBevToolsLoaderServices(o => o.RegisterAtStartup = false);
+        var context = Context(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var loader = scope.ServiceProvider.GetRequiredService<BevToolsLoader>();
+
+        Assert.IsTrue(await loader.PrefetchAsync());
+
+        Assert.IsNotNull(context.EntryPoint);
+        Assert.IsFalse(loader.IsActive);
+        Assert.IsNull(BevToolsRuntimeAttacher.Resolve(scope.ServiceProvider));
+        Assert.IsNull(loader.Problem);
+    }
+
+    [TestMethod]
+    public async Task Nothing_is_prefetched_where_BevTools_could_not_be_opened()
+    {
+        var services = ScopeServices(environment: "Production");
+        services.AddBitBevToolsLoaderServices(o => o.RegisterAtStartup = false);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var loader = scope.ServiceProvider.GetRequiredService<BevToolsLoader>();
+
+        Assert.IsFalse(await loader.PrefetchAsync());
+        Assert.IsFalse(loader.IsActive);
+    }
+
+    [TestMethod]
+    public async Task An_additional_assembly_the_app_did_not_start_with_keeps_BevTools_from_registering_at_startup()
+    {
+        var services = ScopeServices();
+        services.AddBitBevToolsLoaderServices(o =>
+        {
+            o.RegisterAtStartup = true;
+            o.AdditionalAssemblies.Add("Bit.BevTools.Tests.NoSuchIntegration");
+            o.AdditionalAssemblies.Add("Bit.BevTools.Tests");
+        });
+        var context = Context(services);
+
+        Assert.IsFalse(context.RegisteredAtStartup);
+        Assert.IsFalse(services.Any(d => d.ServiceType == typeof(BevToolsSession)));
+        StringAssert.Contains(context.StartupDecision, "Bit.BevTools.Tests.NoSuchIntegration (FileNotFoundException) is not among the assemblies this app started with");
+        Assert.DoesNotContain("Bit.BevTools.Tests (", context.StartupDecision);
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var loader = scope.ServiceProvider.GetRequiredService<BevToolsLoader>();
+        Assert.IsFalse(await loader.OpenAsync(), "outside a browser nothing can be downloaded");
+        StringAssert.Contains(loader.Problem, "Bit.BevTools.Tests.NoSuchIntegration");
+        Assert.IsFalse(loader.DownloadFailed, "the app is set up without it; nothing failed to download");
+    }
+
+    [TestMethod]
+    public void A_later_call_naming_an_assembly_the_app_did_not_start_with_leaves_its_callbacks_out_of_a_startup_registration()
+    {
+        var services = ScopeServices();
+        services.AddBitBevToolsLoaderServices(o => o.RegisterAtStartup = true);
+        Assert.IsTrue(Context(services).RegisteredAtStartup);
+
+        var ran = false;
+        services.AddBitBevToolsLoaderServices(o =>
+        {
+            o.AdditionalAssemblies.Add("Bit.BevTools.Tests.NoSuchIntegration");
+            o.ConfigureBevTools(_ => ran = true);
+        });
+
+        Assert.IsFalse(ran, "the callback may use a type of the missing assembly, and would fail the app's startup");
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var session = scope.ServiceProvider.GetRequiredService<BevToolsSession>();
+        Assert.IsTrue(session.IsEnabled);
+        Assert.Contains(e => e.Message.Contains("Bit.BevTools.Tests.NoSuchIntegration (FileNotFoundException) is not among the assemblies this app started with"), session.Errors.Snapshot());
+    }
+
+    [TestMethod]
+    public async Task An_assembly_named_after_BevTools_was_loaded_is_loaded_before_the_attach()
+    {
+        var services = ScopeServices();
+        services.AddBitBevToolsLoaderServices(o => o.RegisterAtStartup = false);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var loader = scope.ServiceProvider.GetRequiredService<BevToolsLoader>();
+        Assert.IsTrue(await loader.PrefetchAsync(), loader.Problem);
+
+        var ran = false;
+        services.AddBitBevToolsLoaderServices(o =>
+        {
+            o.AdditionalAssemblies.Add("Bit.BevTools.Tests.NoSuchIntegration");
+            o.ConfigureBevTools(_ => ran = true);
+        });
+
+        Assert.IsFalse(await loader.OpenAsync(), "outside a browser nothing can be downloaded");
+        StringAssert.Contains(loader.Problem, "Bit.BevTools.Tests.NoSuchIntegration");
+        Assert.IsFalse(ran, "no callback runs before the assemblies it may use are loaded");
+    }
+
+    [TestMethod]
+    [DataRow("Error: download 'http://localhost/_framework/Bit.BevTools.abc.wasm' for Bit.BevTools.wasm failed 404 Not Found", "the server answered HTTP 404 Not Found.")]
+    [DataRow("download 'x' for y failed 503", "the server answered HTTP 503.")]
+    [DataRow("download 'http://localhost/_framework/Bit.BevTools.abc.wasm' for Bit.BevTools.abc.wasm failed 0 TypeError: Failed to fetch", "no answer from the server (TypeError: Failed to fetch).")]
+    [DataRow("TypeError: Failed to fetch", "TypeError: Failed to fetch.")]
+    [DataRow("NetworkError when attempting to fetch resource.", "NetworkError when attempting to fetch resource.")]
+    public void A_failed_download_is_described_in_plain_words(string message, string expected)
+    {
+        Assert.AreEqual(expected, BevToolsLoaderContext.DescribeDownloadError(message));
+    }
+
+    [TestMethod]
     public async Task The_attached_session_ends_with_the_scope_that_opened_it()
     {
         var services = ScopeServices();
@@ -326,7 +606,7 @@ public class LoaderTests : BunitContext
         using (var scope = provider.CreateScope())
         {
             Assert.IsTrue(await scope.ServiceProvider.GetRequiredService<BevToolsLoader>().OpenAsync());
-            session = RuntimeAttachment.Resolve(scope.ServiceProvider)!;
+            session = BevToolsRuntimeAttacher.Resolve(scope.ServiceProvider)!;
             Assert.IsFalse(session.IsDisposed);
         }
 
@@ -346,7 +626,7 @@ public class LoaderTests : BunitContext
         Assert.IsFalse(loader.CanOpen);
         Assert.IsFalse(await loader.OpenAsync());
         StringAssert.Contains(loader.Problem, "AllowInMultiUserHost");
-        Assert.IsNull(RuntimeAttachment.Resolve(scope.ServiceProvider));
+        Assert.IsNull(BevToolsRuntimeAttacher.Resolve(scope.ServiceProvider));
     }
 
     [TestMethod]
@@ -370,7 +650,7 @@ public class LoaderTests : BunitContext
 
         Assert.IsTrue(loader.CanOpen);
         Assert.IsTrue(await loader.OpenAsync());
-        Assert.IsTrue(RuntimeAttachment.Resolve(scope.ServiceProvider)!.IsEnabled);
+        Assert.IsTrue(BevToolsRuntimeAttacher.Resolve(scope.ServiceProvider)!.IsEnabled);
     }
 
     [TestMethod]
@@ -389,7 +669,7 @@ public class LoaderTests : BunitContext
         Assert.IsFalse(loader.CanOpen);
         Assert.IsFalse(await loader.OpenAsync());
         StringAssert.Contains(loader.Problem, "Authorize");
-        Assert.IsNull(RuntimeAttachment.Resolve(scope.ServiceProvider));
+        Assert.IsNull(BevToolsRuntimeAttacher.Resolve(scope.ServiceProvider));
     }
 
     [TestMethod]
@@ -417,8 +697,87 @@ public class LoaderTests : BunitContext
         Assert.IsFalse(await loader.IsAuthorizedAsync());
         Assert.IsFalse(await loader.OpenAsync());
         StringAssert.Contains(loader.Problem, throws ? "threw InvalidOperationException" : "did not accept");
+        Assert.IsFalse(loader.Problem!.Contains("no user", StringComparison.Ordinal), "the refused user is not shown what the callback threw");
         Assert.AreEqual(2, asked, "asked again on open, never answered from a cache");
-        Assert.IsNull(RuntimeAttachment.Resolve(scope.ServiceProvider));
+        Assert.IsNull(BevToolsRuntimeAttacher.Resolve(scope.ServiceProvider));
+    }
+
+    /// <summary>
+    /// The app renders its button through IsAuthorizedAsync for every visitor, on every render: a callback that throws for
+    /// anonymous visitors would otherwise write a warning with a stack trace each time.
+    /// </summary>
+    [TestMethod]
+    public async Task A_throwing_Authorize_is_logged_when_someone_opens_BevTools_not_whenever_the_button_is_rendered()
+    {
+        var logs = new ListLoggerProvider();
+        var services = ScopeServices(environment: "Production");
+        services.AddLogging(logging => logging.AddProvider(logs));
+        services.AddBitBevToolsLoaderServices(o =>
+        {
+            o.RegisterAtStartup = false;
+            o.AllowInMultiUserHost = true;
+            o.Authorize = _ => throw new InvalidOperationException("no user");
+        });
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var loader = scope.ServiceProvider.GetRequiredService<BevToolsLoader>();
+
+        for (var render = 0; render < 3; render++)
+        {
+            Assert.IsFalse(await loader.IsAuthorizedAsync());
+        }
+
+        Assert.IsEmpty(logs.Entries);
+        Assert.IsFalse(await loader.OpenAsync());
+        var entry = logs.Entries.Single();
+        Assert.AreEqual(LogLevel.Warning, entry.Level);
+        Assert.AreEqual("no user", entry.Exception?.Message);
+        StringAssert.Contains(loader.Problem, "(logged)");
+    }
+
+    [TestMethod]
+    public async Task A_throwing_Authorize_is_not_said_to_be_logged_where_nothing_logs_it()
+    {
+        var services = ScopeServices(environment: "Production");
+        services.AddBitBevToolsLoaderServices(o =>
+        {
+            o.RegisterAtStartup = false;
+            o.AllowInMultiUserHost = true;
+            o.Authorize = _ => throw new InvalidOperationException("no user");
+        });
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var loader = scope.ServiceProvider.GetRequiredService<BevToolsLoader>();
+
+        Assert.IsFalse(await loader.OpenAsync());
+        StringAssert.Contains(loader.Problem, "Authorize threw InvalidOperationException");
+        Assert.IsFalse(loader.Problem!.Contains("(logged)", StringComparison.Ordinal), loader.Problem);
+    }
+
+    [TestMethod]
+    public async Task A_failure_of_BevTools_before_it_asks_Authorize_is_not_blamed_on_the_callback()
+    {
+        var asked = 0;
+        var services = ScopeServices();
+        services.AddBitBevToolsLoaderServices(o =>
+        {
+            o.RegisterAtStartup = false;
+            o.Authorize = _ =>
+            {
+                asked++;
+                return ValueTask.FromResult(true);
+            };
+        });
+        Context(services).Deferred(new ThrowingEntryPoint(new InvalidOperationException("boom")), "test");
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var loader = scope.ServiceProvider.GetRequiredService<BevToolsLoader>();
+
+        Assert.IsFalse(await loader.OpenAsync());
+        StringAssert.Contains(loader.Problem, "Bit.BevTools failed before asking");
+        StringAssert.Contains(loader.Problem, "boom");
+        Assert.IsFalse(loader.Problem!.Contains("Authorize threw", StringComparison.Ordinal), loader.Problem);
+        Assert.AreEqual(0, asked, "a refusal: the callback is not asked outside BevTools' own work");
     }
 
     [TestMethod]
@@ -435,11 +794,11 @@ public class LoaderTests : BunitContext
         using var scope = provider.CreateScope();
 
         Assert.IsTrue(await scope.ServiceProvider.GetRequiredService<BevToolsLoader>().OpenAsync());
-        var session = RuntimeAttachment.Resolve(scope.ServiceProvider)!;
+        var session = BevToolsRuntimeAttacher.Resolve(scope.ServiceProvider)!;
 
-        Assert.AreEqual(BevValueAccess.None, session.ValueAccess);
+        Assert.AreEqual(BevToolsValueAccess.None, session.ValueAccess);
         var node = session.Inspector.Describe("Customer", new { Name = "Ada" });
-        Assert.AreEqual(BevRedactor.HiddenValue, node.Display);
+        Assert.AreEqual(BevToolsRedactor.HiddenValue, node.Display);
         Assert.IsFalse(node.IsExpandable);
     }
 
@@ -481,12 +840,7 @@ public class LoaderTests : BunitContext
         var activator = scope.ServiceProvider.GetRequiredService<IComponentActivator>();
         Assert.IsInstanceOfType<BevToolsComponentActivator>(activator);
 
-#if NET9_0_OR_GREATER
         Assert.IsNotNull(((ConstructorInjected)activator.CreateInstance(typeof(ConstructorInjected))).Service);
-#else
-        // .NET 8's own activator has no constructor injection: such a component fails without BevTools too.
-        Assert.ThrowsExactly<MissingMethodException>(() => activator.CreateInstance(typeof(ConstructorInjected)));
-#endif
     }
 
     [TestMethod]
@@ -547,6 +901,36 @@ public class LoaderTests : BunitContext
         public bool TryAddServices(IServiceCollection services, BevToolsLoaderContext context, out string reason) => throw exception;
 
         public IBevToolsAttachment Attach(IServiceProvider services, BevToolsLoaderContext context) => throw exception;
+
+        public Task PrefetchAssetsAsync(IJSRuntime js) => throw exception;
+
+        public IDisposable BeginOwnWork() => throw exception;
+    }
+
+    private sealed class ListLoggerProvider : ILoggerProvider
+    {
+        public List<(string Category, LogLevel Level, Exception? Exception)> Entries { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(ListLoggerProvider provider, string category) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (category == "Bit.BevTools")
+                {
+                    provider.Entries.Add((category, logLevel, exception));
+                }
+            }
+        }
     }
 
     private sealed class CountingActivator : IComponentActivator
@@ -579,6 +963,18 @@ public class LoaderTests : BunitContext
     }
 }
 
+/// <summary>A panel of the app's own, added through <c>BevToolsLoaderOptions.ConfigureBevTools</c>.</summary>
+public class LoaderAppPanel : ComponentBase
+{
+    protected override void BuildRenderTree(RenderTreeBuilder builder)
+    {
+        builder.OpenElement(0, "p");
+        builder.AddAttribute(1, "class", "loader-app-panel");
+        builder.AddContent(2, "The app's own panel");
+        builder.CloseElement();
+    }
+}
+
 /// <summary>An app's layout as it uses the loader: its own components, a way to open BevTools, and the loader's panel.</summary>
 public class LoaderHost : ComponentBase
 {
@@ -586,7 +982,7 @@ public class LoaderHost : ComponentBase
 
     [Inject] public IServiceProvider Services { get; set; } = default!;
 
-    public BevToolsSession Session => RuntimeAttachment.Resolve(Services)!;
+    public BevToolsSession Session => BevToolsRuntimeAttacher.Resolve(Services)!;
 
     private bool _lateChild;
 

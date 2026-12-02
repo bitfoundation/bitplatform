@@ -39,17 +39,17 @@ public partial class BitMarkdownViewerLegacyDemo
         },
         new()
         {
-           Name = "OnParsing",
-           Type = "EventCallback<string?>",
-           DefaultValue = "null",
-           Description = "A callback that is called before starting to parse the markdown.",
-        },
-        new()
-        {
            Name = "OnParsed",
            Type = "EventCallback<string?>",
            DefaultValue = "null",
            Description = "A callback that is called after parsing the markdown.",
+        },
+        new()
+        {
+           Name = "OnParsing",
+           Type = "EventCallback<string?>",
+           DefaultValue = "null",
+           Description = "A callback that is called before starting to parse the markdown.",
         },
         new()
         {
@@ -67,7 +67,7 @@ public partial class BitMarkdownViewerLegacyDemo
 <br/>
 
 ![License](https://img.shields.io/github/license/bitfoundation/bitplatform.svg)
-![CI Status](https://github.com/bitfoundation/bitplatform/actions/workflows/bit.ci.yml/badge.svg)
+![CI Status](https://github.com/bitfoundation/bitplatform/actions/workflows/ci.blazorui.yml/badge.svg)
 ![NuGet version](https://img.shields.io/nuget/v/bit.blazorui.svg?logo=nuget)
 [![Nuget downloads](https://img.shields.io/badge/packages_download-8.2M-blue.svg?logo=nuget)](https://www.nuget.org/profiles/bit-foundation)
 [![Average time to resolve an issue](http://isitmaintained.com/badge/resolution/bitfoundation/bitplatform.svg)](http://isitmaintained.com/project/bitfoundation/bitplatform ""Average time to resolve an issue"")
@@ -85,9 +85,9 @@ Yet, bitplatform doesn't stop there. Our platform introduces exclusive tools tha
 
 ***Butil***: Embracing Blazor because of your love for C#? Butil enables you to stay true to that sentiment by providing essential Browser APIs in C#, eliminating the need to revert to JavaScript for any functionality 👌
 
-***Besql***: Dreaming of an offline web application capable of saving data and syncing later? Enter Besql, your solution to incorporating ef core & sqlite in your browser. It's a crucial aid for achieving this objective seamlessly 🕺
+***Bsqlite***: Dreaming of an offline web application capable of saving data and syncing later? Enter Bsqlite, your solution to incorporating ef core & sqlite in your browser - and in your Blazor Hybrid app. It's a crucial aid for achieving this objective seamlessly 🕺
 
-***Bit Boilerplate Project Template***: If the aforementioned features have piqued your interest, dive into the Bit Boilerplate project template. Experience everything mentioned above along with additional features such as ASP.NET Core Identity integration, multilingualism, and other cool features that empowers you to develop unified Web, Android, iOS, Windows, and macOS apps from a single codebase, while providing seamless integration with native platform features and third-party Java, Kotlin, Swift, Objective-C, and JavaScript libraries 💯
+***Bit Boilerplate Project Template***: If the aforementioned features have piqued your interest, dive into the Bit Boilerplate project template, now part of [bit Fabric](https://bitfabric.co). Experience everything mentioned above along with additional features such as ASP.NET Core Identity integration, multilingualism, and other cool features that empowers you to develop unified Web, Android, iOS, Windows, and macOS apps from a single codebase, while providing seamless integration with native platform features and third-party Java, Kotlin, Swift, Objective-C, and JavaScript libraries 💯
 
 For more details, visit us at [bitplatform.dev](https://bitplatform.dev/).
 
@@ -176,7 +176,7 @@ private string advancedMarkdown = @""![Header](https://user-images.githubusercon
 <br/>
 
 ![License](https://img.shields.io/github/license/bitfoundation/bitplatform.svg)
-![CI Status](https://github.com/bitfoundation/bitplatform/actions/workflows/bit.ci.yml/badge.svg)
+![CI Status](https://github.com/bitfoundation/bitplatform/actions/workflows/ci.blazorui.yml/badge.svg)
 ![NuGet version](https://img.shields.io/nuget/v/bit.blazorui.svg?logo=nuget)
 [![Nuget downloads](https://img.shields.io/badge/packages_download-8.2M-blue.svg?logo=nuget)](https://www.nuget.org/profiles/bit-foundation)
 [![Average time to resolve an issue](http://isitmaintained.com/badge/resolution/bitfoundation/bitplatform.svg)](http://isitmaintained.com/project/bitfoundation/bitplatform """"Average time to resolve an issue"""")
@@ -194,9 +194,9 @@ Yet, bitplatform doesn't stop there. Our platform introduces exclusive tools tha
 
 ***Butil***: Embracing Blazor because of your love for C#? Butil enables you to stay true to that sentiment by providing essential Browser APIs in C#, eliminating the need to revert to JavaScript for any functionality 👌
 
-***Besql***: Dreaming of an offline web application capable of saving data and syncing later? Enter Besql, your solution to incorporating ef core & sqlite in your browser. It's a crucial aid for achieving this objective seamlessly 🕺
+***Bsqlite***: Dreaming of an offline web application capable of saving data and syncing later? Enter Bsqlite, your solution to incorporating ef core & sqlite in your browser - and in your Blazor Hybrid app. It's a crucial aid for achieving this objective seamlessly 🕺
 
-***Bit Boilerplate Project Template***: If the aforementioned features have piqued your interest, dive into the Bit Boilerplate project template. Experience everything mentioned above along with additional features such as ASP.NET Core Identity integration, multilingualism, and other cool features that empowers you to develop unified Web, Android, iOS, Windows, and macOS apps from a single codebase, while providing seamless integration with native platform features and third-party Java, Kotlin, Swift, Objective-C, and JavaScript libraries 💯
+***Bit Boilerplate Project Template***: If the aforementioned features have piqued your interest, dive into the Bit Boilerplate project template, now part of [bit Fabric](https://bitfabric.co). Experience everything mentioned above along with additional features such as ASP.NET Core Identity integration, multilingualism, and other cool features that empowers you to develop unified Web, Android, iOS, Windows, and macOS apps from a single codebase, while providing seamless integration with native platform features and third-party Java, Kotlin, Swift, Objective-C, and JavaScript libraries 💯
 
 For more details, visit us at [bitplatform.dev](https://bitplatform.dev/).
 

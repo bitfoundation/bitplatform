@@ -62,7 +62,9 @@ public static partial class BlazeDbSetupGuide
                 and must not render the components that open it: OPFS, IndexedDB and Web Locks exist only in the browser.
                 This demo turns prerendering off for the whole app, since every page opens the database; an app that wants
                 prerendering opens the database in `OnAfterRenderAsync` (or behind `OperatingSystem.IsBrowser()`) instead.
-                The files below are the demo's own.
+                The files below are the demo's own. A client that lazy loads Bit.BlazeDb gives `Routes` the
+                InteractiveWebAssembly render mode and keeps the singleton's fields free of BlazeDb's types - see
+                `GetBlazeDbGuideSection(heading: "Lazy loading on WebAssembly")`.
                 """,
                 ["Blazor Web App", "Blazor WebAssembly"],
                 null,
@@ -73,7 +75,9 @@ public static partial class BlazeDbSetupGuide
                 "standalone Blazor WebAssembly",
                 """
                 One project and no prerendering: the database is opened in the browser from the first render, once per tab,
-                by a singleton service every page shares.
+                by a singleton service every page shares. This is the setup for an app that loads Bit.BlazeDb at startup; one
+                that lazy loads it keeps the service's fields free of BlazeDb's types - see
+                `GetBlazeDbGuideSection(heading: "Lazy loading on WebAssembly")`.
                 """,
                 ["Blazor WebAssembly"],
                 StandaloneFiles,
@@ -85,9 +89,11 @@ public static partial class BlazeDbSetupGuide
                 """
                 The first visit renders on the server while the WebAssembly runtime downloads, later ones in the browser - but
                 the database only ever lives in the browser. Put the code that uses it in the .Client project and open it only
-                once the component runs in the browser (`OperatingSystem.IsBrowser()`, or `RendererInfo.Name == "WebAssembly"`
-                on .NET 9 and later), rendering a placeholder during the server-rendered visit. Pages that need the
-                database on every visit are simpler as `InteractiveWebAssembly` without prerendering, as in this demo.
+                once the component runs in the browser (`OperatingSystem.IsBrowser()`, or `RendererInfo.Name == "WebAssembly"`),
+                rendering a placeholder during the server-rendered visit. Pages that need the
+                database on every visit are simpler as `InteractiveWebAssembly` without prerendering, as in this demo. A
+                client that lazy loads Bit.BlazeDb only does so in the browser - see
+                `GetBlazeDbGuideSection(heading: "Lazy loading on WebAssembly")`.
                 """,
                 ["Blazor Web App", "Blazor WebAssembly"],
                 null,
@@ -183,15 +189,17 @@ public static partial class BlazeDbSetupGuide
 
         1. `dotnet add package Bit.BlazeDb` - plus `Bit.BlazeDb.EntityFrameworkCore` for `UseBlazeDb()`. In a Blazor
            Web App, add them to the .Client project. The package brings the source generator and the browser backends
-           (`Bit.BlazeDb.Browser`). Reference it directly from the project that declares the tables: the generator does
+           (`BlazeDbOpfsStorage`, `BlazeDbIndexedDbStorage`, ...), all in the one `Bit.BlazeDb` namespace. Reference it directly from the project that declares the tables: the generator does
            not flow transitively (through a project reference or the EF Core package), and without it a `[BlazeDbTable]`
            type compiles but gets no `Table` and no `Indexes`.
         2. Declare each table as a top-level `partial` type marked `[BlazeDbTable("name")]` with one `[BlazeDbKey]`
            property, and check it with `InspectBlazeDbTable`.
         3. Open the database ONCE per tab, in a singleton service, and share it - not per component or per page. The
-           storage (`BlazeDbOpfsStorage.CreateAsync`) takes the tab's writer lock; dispose it after the database.
+           storage (`BlazeDbOpfsStorage.CreateAsync`) takes the tab's writer lock; dispose it after the database. (An app
+           that lazy loads Bit.BlazeDb keeps that service's fields free of BlazeDb's types, since Program.cs names it
+           before the assembly is there - see the guide's lazy loading section.)
         4. Never open a browser backend outside the browser: not during prerendering, not in an InteractiveServer or
-           InteractiveAuto server render. Every type in `Bit.BlazeDb.Browser` is `[SupportedOSPlatform("browser")]`.
+           InteractiveAuto server render. Every browser backend is `[SupportedOSPlatform("browser")]`.
         5. Handle the second tab: `CreateAsync` throws `BlazeDbDatabaseLockedException` when another tab is the writer -
            open a read-only replica there (`CreateReadOnlyAsync` + `ReadOnly = true`), or fall back to in-memory storage.
         6. Where OPFS cannot be written (Firefox private windows, Safari before 26), use `BlazeDbIndexedDbStorage`;
@@ -205,7 +213,8 @@ public static partial class BlazeDbSetupGuide
 
         1. `dotnet add package Bit.BlazeDb` - plus `Bit.BlazeDb.EntityFrameworkCore` for `UseBlazeDb()`. The package
            brings the source generator; reference it directly from the project that declares the `[BlazeDbTable]` types.
-           `Bit.BlazeDb.Browser` does not apply here: its backends ship in the same package but exist only on WebAssembly.
+           The browser backends (`BlazeDbOpfsStorage`, `BlazeDbIndexedDbStorage`) do not apply here: they ship in the
+           same package but exist only on WebAssembly.
         2. Declare each table as a top-level `partial` type marked `[BlazeDbTable("name")]` with one `[BlazeDbKey]`
            property, and check it with `InspectBlazeDbTable`.
         3. Open each database once and keep it for the process's lifetime. `BlazeDbFileStorage` takes an exclusive lock on
@@ -257,8 +266,6 @@ public static partial class BlazeDbSetupGuide
 
         ```csharp
         using Bit.BlazeDb;
-        using Bit.BlazeDb.Browser;
-        using Bit.BlazeDb.Storage;
 
         /// <summary>The tab's one database, opened on first use and shared by every page.</summary>
         public sealed class AppDatabase : IAsyncDisposable
@@ -362,7 +369,6 @@ public static partial class BlazeDbSetupGuide
 
         ```csharp
         using Bit.BlazeDb;
-        using Bit.BlazeDb.Storage;
 
         /// <summary>
         /// One database for the process, and one lock around every use of it: the engine's reads take no lock
@@ -434,7 +440,6 @@ public static partial class BlazeDbSetupGuide
 
         ```csharp
         using Bit.BlazeDb;
-        using Bit.BlazeDb.Storage;
 
         public sealed class AppDatabase(BlazeDbFileStorage storage) : IAsyncDisposable
         {
@@ -461,7 +466,6 @@ public static partial class BlazeDbSetupGuide
 
         ```csharp
         using Bit.BlazeDb;
-        using Bit.BlazeDb.Storage;
 
         using var storage = new BlazeDbFileStorage("data");   // exclusive lock on the directory while it lives
         await using var db = await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage }

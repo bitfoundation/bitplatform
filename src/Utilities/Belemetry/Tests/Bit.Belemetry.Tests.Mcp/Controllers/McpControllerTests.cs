@@ -129,8 +129,10 @@ public class McpControllerTests
     {
         foreach (var host in BelemetrySetupGuide.HostIds)
         {
-            var result = _mcp.GenerateBelemetryConfiguration(host, "otlp,azure,console", "opt-in", "Diagnostics,PageViews", "Relay");
+            var result = _mcp.GenerateBelemetryConfiguration(host, "otlp,azure,sentry,console", "opt-in", "Diagnostics,PageViews", "Relay");
             var code = string.Join("\n", result.Files.Select(f => f.Content));
+
+            StringAssert.Contains(code, "options.AddSentryExporter(", $"{host}: the Sentry exporter asked for was not generated.");
 
             var review = _mcp.ReviewBelemetryConfiguration(code);
 
@@ -151,6 +153,15 @@ public class McpControllerTests
         Assert.IsTrue(result.Notes.Any(n => n.Contains("maybe", StringComparison.Ordinal)));
         Assert.IsTrue(result.Notes.Any(n => n.Contains("Clicks", StringComparison.Ordinal)));
         Assert.IsTrue(result.Notes.Any(n => n.Contains("sideways", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void Generator_RefusesAnOversizedArgument()
+    {
+        var result = _mcp.GenerateBelemetryConfiguration("server", string.Join(",", Enumerable.Range(0, 1000).Select(i => "x" + i)));
+
+        Assert.IsEmpty(result.Files);
+        StringAssert.StartsWith(result.Notes.Single(), "Not generated");
     }
 
     [TestMethod]

@@ -14,6 +14,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// Style / Class / Styles / Classes, every --bit-InfiniteScrolling-* variable, RTL, prerendering and unmounting.
 /// </summary>
 [TestClass]
+[E2ERetry]
 public class BitInfiniteScrollingE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/infinite-scrolling";
@@ -126,14 +127,14 @@ public class BitInfiniteScrollingE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task Empty_AFirstPageWithNoItem_ShowsTheEmptyMessage()
+    public async Task Empty_AFirstPageWithNoItem_ShowsTheEmptyText()
     {
         await OpenAsync(Route);
         await ShowAsync("isc-empty");
         await ShowAsync("isc-empty-default");
 
         await Expect(List("isc-empty").Locator(".bit-isc-emp")).ToHaveTextAsync("Nothing to show here.");
-        await Expect(List("isc-empty-default").Locator(".bit-isc-emp")).ToHaveTextAsync("There is no item");
+        await Expect(List("isc-empty-default").Locator(".bit-isc-emp")).ToHaveTextAsync("No items found");
         await Expect(Status("isc-empty")).ToHaveTextAsync("Nothing to show here.");
         await Expect(List("isc-empty").Locator(".bit-isc-ldg")).ToHaveCountAsync(0);
     }
@@ -284,7 +285,11 @@ public class BitInfiniteScrollingE2ETests : E2ETestBase
         await note.FillAsync("mine");
         var anchorTop = await list.Locator(".msg[data-id='35']").EvaluateAsync<double>("e => e.getBoundingClientRect().top");
 
-        await list.EvaluateAsync("e => e.scrollTop = 0");
+        // Scrolled to the top again until the older page is in: Firefox can leave the list a few pixels short of its top
+        // after the scroll (16 of them, with the note just typed still focused in it), which keeps the sentinel there
+        // out of view - a reader would simply scroll up again.
+        await Page.WaitForFunctionAsync("e => { if (e.querySelectorAll('.msg').length >= 20) return true; if (e.scrollTop > 0) e.scrollTop = 0; return false; }",
+                                        await list.ElementHandleAsync(), new() { PollingInterval = 100 });
         await Expect(ItemsOf("isc-reversed", "msg")).ToHaveCountAsync(20);
         await Expect(ItemsOf("isc-reversed", "msg").First).ToContainTextAsync("Message 20");
         await Expect(list.Locator(".msg[data-id='35'] .note")).ToHaveValueAsync("mine");
@@ -360,15 +365,17 @@ public class BitInfiniteScrollingE2ETests : E2ETestBase
         await Expect(ItemsOf("isc-scroller")).ToHaveCountAsync(10);
         var outer = Page.Locator("#isc-outer");
 
-        // Stop 120px short of the sentinel: inside the 150px margin, out of sight.
-        await outer.EvaluateAsync(
+        // Stop 120px short of the sentinel: inside the 150px margin, out of sight. Where the scroll leaves it is read in
+        // the same turn as the scroll: by a later read the next page it starts can already be loading, and while it does
+        // the sentinel is out of the layout (display:none), whose box of zeros reads as far above the end of the scroller.
+        var sentinelBelow = await outer.EvaluateAsync<double>(
             """
             o => {
                 const last = o.querySelector('.bit-isc-lst');
                 o.scrollTop += last.getBoundingClientRect().top - o.getBoundingClientRect().bottom - 120;
+                return last.getBoundingClientRect().top - o.getBoundingClientRect().bottom;
             }
             """);
-        var sentinelBelow = await outer.EvaluateAsync<double>("o => o.querySelector('.bit-isc-lst').getBoundingClientRect().top - o.getBoundingClientRect().bottom");
         Assert.IsTrue(sentinelBelow > 50, $"The sentinel is out of sight ({sentinelBelow}px below).");
         await Expect(ItemsOf("isc-scroller")).ToHaveCountAsync(20);
     }

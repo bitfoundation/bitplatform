@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
@@ -10,12 +10,15 @@
 
   <ItemGroup>
     <!-- Serves the client's _framework payload and enables WebAssembly debugging from this host. -->
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.13" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\Bit.BevTools.Server\Bit.BevTools.Server.csproj" />
     <ProjectReference Include="..\Client\Bit.BevTools.Demo.Client.csproj" />
   </ItemGroup>
+
+  <!-- bitplatform's own telemetry, which the deployed site sends to Application Insights. -->
+  <Import Project="..\..\..\..\Websites\Telemetry\Bit.Websites.Telemetry.targets" />
 
 </Project>
