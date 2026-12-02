@@ -97,10 +97,20 @@ public class ServerModeTests : PrerenderedWebModeTests
     [TestMethod]
     public async Task Stores_survive_the_circuit_being_paused_and_resumed()
     {
+        await Page.AddInitScriptAsync(TrackCircuitActivity);
+
         await GotoAsync("/");
         await WaitForInteractiveAsync();
         var token = await Page.Locator("#token").GetAttributeAsync("data-token");
         Assert.AreEqual(32, token?.Length, "The page has no token to lose.");
+
+        // Blazor.pauseCircuit() does not wait for the JS interop calls the circuit has in flight: one the browser
+        // answers after the pause stopped the connection makes blazor.web.js reject its own send ("Cannot send data
+        // if the connection is not in the 'Connected' State.") with nobody to catch it. Right after the first
+        // interactive render those calls are <BlexProvider>'s start - reading storage, then importing the DevTools
+        // and query modules, one after the other - so the pause waits, as the framework's own auto-pause does, for
+        // the circuit to report itself idle through 'circuitactivitychanged', and to stay idle past that chain.
+        await Page.WaitForFunctionAsync("() => window.__circuitActivity.busy === false && performance.now() - window.__circuitActivity.since > 500", null, new() { Timeout = 30_000, PollingInterval = 100 });
 
         // .NET 10 persists a paused circuit's component state and restores it into the circuit that resumes it.
         // <BlexProvider> hands its stores over through that same PersistentComponentState, so the token -
@@ -117,6 +127,14 @@ public class ServerModeTests : PrerenderedWebModeTests
         await IncrementAsync(1);
         await ExpectCountAsync(1);
     }
+
+    /// <summary>Records the circuit's busy state from its first message on, before the harness makes any call.</summary>
+    private const string TrackCircuitActivity = """
+        window.__circuitActivity = { busy: false, since: performance.now() };
+        document.addEventListener('DOMContentLoaded', () => window.Blazor?.addEventListener?.('circuitactivitychanged', e => {
+            window.__circuitActivity = { busy: e.busy, since: performance.now() };
+        }));
+        """;
 }
 
 [TestClass]
