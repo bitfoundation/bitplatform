@@ -42,17 +42,10 @@
                         @* type="search" already carries the searchbox role, so none is declared here. *@
                         @* The term is applied as the user types, debounced by SearchDebounce, so the
                            grid answers a keystroke instead of waiting for Enter or a blur - while a
-                           burst of typing still issues a single search. It is a binding rather than a value
-                           and an oninput handler (see RenderFilterInput): a binding is what has Blazor take
-                           what the box held when each keystroke was sent as what it last rendered, so a
-                           render that arrives while later keystrokes are on their way never writes an older
-                           text back over them. *@
-                        <input disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="search" class="bit-dtg-search-input"
-                               placeholder="@Strings.SearchPlaceholder"
-                               aria-label="@Strings.SearchLabel"
-                               @bind:get="_searchBoxText ?? _search"
-                               @bind:set="DebouncedSearchAsync"
-                               @bind:event="oninput" />
+                           burst of typing still issues a single search. It is a typed box (see
+                           RenderTypedBox), so a render that arrives while later keystrokes are on their way
+                           never writes an older text back over them. *@
+                        @RenderTypedBox(_searchBoxText ?? _search, SearchBoxInput, null, "search", "bit-dtg-search-input", Strings.SearchPlaceholder, Strings.SearchLabel)
                         @if (!string.IsNullOrEmpty(_search))
                         {
                             <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="bit-dtg-icon-btn bit-dtg-search-clear"
@@ -936,30 +929,22 @@
         // it targets (placeholders and bare selects are not exposed as accessible names).
         var filterLabel = string.Format(Strings.FilterByFormat, column.DisplayTitle);
 
-        @* The typed boxes bind their text rather than write a value and listen to oninput: only a binding has Blazor
-           take what a box held when each keystroke was sent as what it last rendered there. With a value and a
-           handler of its own, every render writes the text of the last keystroke the server has handled back into
-           the box - and on a slow link, or with FilterDebounce at 0 and a server-side grid that renders as its
-           request comes and goes, the keystrokes typed since are lost under it. *@
+        @* The boxes typed into are typed boxes (see RenderTypedBox): a box that wrote a value and listened to oninput
+           would have every render write the text of the last keystroke the server has handled back into it - and on a
+           slow link, or with FilterDebounce at 0 and a server-side grid that renders as its request comes and goes, the
+           keystrokes typed since would be lost under it. *@
 
         if (type is BitDataGridColumnDataType.Text or BitDataGridColumnDataType.Number && IsSetOperator(EffectiveFilterOperator(column)))
         {
-            <input disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-filter-input" placeholder="@Strings.FilterListPlaceholder" aria-label="@filterLabel"
-                   inputmode="@(type is BitDataGridColumnDataType.Number ? "decimal" : null)"
-                   @bind:get="EditorText(column, FormatFilterRaw(current))"
-                   @bind:set="raw => OnFilterInputAsync(column, raw)"
-                   @bind:event="oninput"
-                   @onchange="e => OnFilterCommitAsync(column, (string?)e.Value)" />
+            var handlers = FilterBoxHandlers(column);
+            @RenderTypedBox(EditorText(column, FormatFilterRaw(current)), handlers.Input, handlers.Commit, null, "bit-dtg-filter-input", Strings.FilterListPlaceholder, filterLabel, inputMode: type is BitDataGridColumnDataType.Number ? "decimal" : null)
         }
         else if (type is BitDataGridColumnDataType.Number)
         {
             @* A text box, not type="number": a number input reports what it cannot parse yet ("-", "12.") as an empty
                value, and the render that follows a keystroke would write that empty value back over the typing. *@
-            <input disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-filter-input" type="text" inputmode="decimal" autocomplete="off" placeholder="=" aria-label="@filterLabel"
-                   @bind:get="EditorText(column, FormatFilterNumber(current))"
-                   @bind:set="raw => OnFilterInputAsync(column, raw)"
-                   @bind:event="oninput"
-                   @onchange="e => OnFilterCommitAsync(column, (string?)e.Value)" />
+            var handlers = FilterBoxHandlers(column);
+            @RenderTypedBox(EditorText(column, FormatFilterNumber(current)), handlers.Input, handlers.Commit, "text", "bit-dtg-filter-input", "=", filterLabel, inputMode: "decimal", autocomplete: "off")
         }
         else if (type is BitDataGridColumnDataType.Date or BitDataGridColumnDataType.DateTime or BitDataGridColumnDataType.DateTimeOffset)
         {
@@ -989,11 +974,8 @@
         }
         else
         {
-            <input disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-filter-input" placeholder="@Strings.FilterPlaceholder" aria-label="@filterLabel"
-                   @bind:get="EditorText(column, current?.ToString())"
-                   @bind:set="raw => OnFilterInputAsync(column, raw)"
-                   @bind:event="oninput"
-                   @onchange="e => OnFilterCommitAsync(column, (string?)e.Value)" />
+            var handlers = FilterBoxHandlers(column);
+            @RenderTypedBox(EditorText(column, current?.ToString()), handlers.Input, handlers.Commit, null, "bit-dtg-filter-input", Strings.FilterPlaceholder, filterLabel)
         }
     };
 

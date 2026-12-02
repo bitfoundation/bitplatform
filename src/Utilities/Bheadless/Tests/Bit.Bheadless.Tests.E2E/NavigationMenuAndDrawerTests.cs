@@ -188,16 +188,47 @@ public sealed class NavigationMenuAndDrawerTests : DemoTest
     }
 
     /// <summary>
-    /// A short, quick move let go at once: a single move, so only the round trip between it and the release is timed
-    /// (the drawer counts the movement into it from at most 100ms before it, however long ago the press was).
+    /// A short, quick move let go at once: pressed, moved in a single step 60ms later and let go a frame after that.
+    /// Each event carries the time it happens, as a real pointer's events do, so it stays a flick however long the page
+    /// takes to handle it. Playwright's mouse can't do that: it sends an event only once the page has handled the one
+    /// before, and Chromium stamps an event with the time it gets it, so on a busy page (the WebAssembly runtime shares
+    /// its thread) the release came over 100ms after the move, a pointer held still before it was let go.
     /// </summary>
     private static async Task FlickAsync(IPage page, ILocator from, double dx, double dy)
     {
         var (x, y) = await CenterAsync(from);
         await page.Mouse.MoveAsync((float)x, (float)y);
-        await page.Mouse.DownAsync();
-        await page.Mouse.MoveAsync((float)(x + dx), (float)(y + dy));
-        await page.Mouse.UpAsync();
+
+        var cdp = await page.Context.NewCDPSessionAsync(page);
+        var start = DateTimeOffset.UtcNow;
+        // Sent no earlier than the time it carries, in seconds since the Unix epoch.
+        async Task SendAsync(string type, double atX, double atY, int buttons, int ms)
+        {
+            var at = start.AddMilliseconds(ms);
+            var wait = at - DateTimeOffset.UtcNow;
+            if (wait > TimeSpan.Zero) await Task.Delay(wait);
+            await cdp.SendAsync("Input.dispatchMouseEvent", new Dictionary<string, object>
+            {
+                ["type"] = type,
+                ["x"] = atX,
+                ["y"] = atY,
+                ["button"] = "left",
+                ["buttons"] = buttons,
+                ["clickCount"] = type == "mouseMoved" ? 0 : 1,
+                ["timestamp"] = (at - DateTimeOffset.UnixEpoch).TotalSeconds,
+            });
+        }
+
+        try
+        {
+            await SendAsync("mousePressed", x, y, 1, 0);
+            await SendAsync("mouseMoved", x + dx, y + dy, 1, 60);
+            await SendAsync("mouseReleased", x + dx, y + dy, 0, 76);
+        }
+        finally
+        {
+            await cdp.DetachAsync();
+        }
     }
 
     [TestMethod]
@@ -250,12 +281,13 @@ public sealed class NavigationMenuAndDrawerTests : DemoTest
             true, "the focused element on screen");
         await Expect(output).Not.ToHaveTextAsync("Snap point: 160px");
 
-        // A flick moves on past the snap point a drag of that length would settle back on.
+        // A flick moves on past the snap point a drag of that length would settle back on: 90px in 60ms goes on to the
+        // next one, short of the speed that carries it all the way.
         await handle.FocusAsync();
         await page.Keyboard.PressAsync("Home");
         await ShowsAboutAsync(panel, 160, "the peek");
         await FlickAsync(page, handle, 0, -90);
-        await Expect(panel).Not.ToHaveAttributeAsync("data-snap-point", "160px");
+        await Expect(panel).ToHaveAttributeAsync("data-snap-point", "0.5");
 
         // Dragged below the smallest snap point, past a quarter of it, the sheet closes.
         await handle.FocusAsync();

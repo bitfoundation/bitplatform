@@ -79,7 +79,7 @@ public partial class _BitEditorMenu<TItem> : ComponentBase
         catch (JSException) { } // interop is unavailable: the menu still works by pointer
     }
 
-    private Task HandleOnInput(ChangeEventArgs e) => OnFilterInput.InvokeAsync(e.Value?.ToString() ?? "");
+    private Task HandleOnInput(string? filter) => OnFilterInput.InvokeAsync(filter ?? "");
 
     private async Task HandleOnKeyDownAsync(KeyboardEventArgs e)
     {

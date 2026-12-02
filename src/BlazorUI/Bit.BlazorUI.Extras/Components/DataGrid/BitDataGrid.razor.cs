@@ -2991,6 +2991,61 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             : Task.CompletedTask;
     }
 
+    // The handlers of each column's filter box, made once per column: a box keeps the same handlers for as long as it is
+    // on the page (see RenderTypedBox). They find their column by its id when they run, so a column registered again under
+    // the same id is the one they act on.
+    private readonly Dictionary<string, (EventCallback<ChangeEventArgs> Input, EventCallback<ChangeEventArgs> Commit)> _filterBoxHandlers = new();
+
+    private (EventCallback<ChangeEventArgs> Input, EventCallback<ChangeEventArgs> Commit) FilterBoxHandlers(BitDataGridColumn<TItem> column)
+    {
+        var id = column.Id;
+        if (_filterBoxHandlers.TryGetValue(id, out var handlers)) return handlers;
+
+        handlers = (EventCallback.Factory.Create<ChangeEventArgs>(this, e => _columnsById.TryGetValue(id, out var c) ? OnFilterInputAsync(c, e.Value as string) : Task.CompletedTask),
+                    EventCallback.Factory.Create<ChangeEventArgs>(this, e => _columnsById.TryGetValue(id, out var c) ? OnFilterCommitAsync(c, e.Value as string) : Task.CompletedTask));
+        _filterBoxHandlers[id] = handlers;
+        return handlers;
+    }
+
+    // The search box's handler, made once (see RenderTypedBox).
+    private EventCallback<ChangeEventArgs>? _searchBoxInput;
+
+    private EventCallback<ChangeEventArgs> SearchBoxInput => _searchBoxInput ??= EventCallback.Factory.Create<ChangeEventArgs>(this, e => DebouncedSearchAsync(e.Value as string));
+
+    /// <summary>
+    /// A box the user types into - the search box, the filter box of a text or number column - written here rather than
+    /// bound with @bind:get/@bind:set. A binding makes its box a new input handler on every render, and a grid on Blazor
+    /// Server renders several times for each key typed into it (the key, then its read starting and ending), so the keys
+    /// typed meanwhile reach the server naming a handler a newer render has replaced. One that comes in after the server
+    /// let go of that handler fails ("There is no event handler associated with this event"); one whose handler no longer
+    /// leads to the box in what the server last rendered is handled without the box's text taken as what it shows, and a
+    /// render then writes an older text over the keys typed since. A box made here keeps the handlers it was given, which
+    /// are the same on every render, so the browser always names the one the server holds; and it tells Blazor, as
+    /// @bind does, that the text each key's event carries is what the box shows, so a render writes nothing over it.
+    /// </summary>
+    private RenderFragment RenderTypedBox(string? text, EventCallback<ChangeEventArgs> onInput, EventCallback<ChangeEventArgs>? onCommit,
+                                          string? type, string cssClass, string? placeholder, string ariaLabel,
+                                          string? inputMode = null, string? autocomplete = null) => builder =>
+    {
+        builder.OpenElement(0, "input");
+        builder.AddAttribute(1, "disabled", Disabled);
+        builder.AddAttribute(2, "aria-disabled", Disabled ? "true" : null);
+        builder.AddAttribute(3, "type", type);
+        builder.AddAttribute(4, "class", cssClass);
+        builder.AddAttribute(5, "inputmode", inputMode);
+        builder.AddAttribute(6, "autocomplete", autocomplete);
+        builder.AddAttribute(7, "placeholder", placeholder);
+        builder.AddAttribute(8, "aria-label", ariaLabel);
+        builder.AddAttribute(9, "value", text);
+        builder.AddAttribute(10, "oninput", onInput);
+        builder.SetUpdatesAttributeName("value");
+        if (onCommit is { } commit)
+        {
+            builder.AddAttribute(11, "onchange", commit);
+        }
+        builder.CloseElement();
+    };
+
     /// <summary>Removes every column filter, along with the operators chosen beside them.</summary>
     public async Task ClearFiltersAsync()
     {

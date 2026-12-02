@@ -3347,26 +3347,37 @@ function createRuntime() {
                 el.focus({ preventScroll: true });
                 const startX = e.clientX;
                 const startWidth = parseFloat(el.getAttribute('data-bit-bh-resizer-width') || '0') || 0;
+                const widthAt = (ev: PointerEvent) => startWidth + (rtl ? startX - ev.clientX : ev.clientX - startX);
                 let busy = false;
                 let pending: number | null = null;
-                const send = (phase: string, width: number) => {
-                    if (phase === 'move' && busy) { pending = width; return; }
+                let ending = false;
+                // One call in flight: a move made meanwhile waits as the latest width, and the end goes after it.
+                const call = (phase: string, width: number) => {
                     busy = true;
                     dotnet.invokeMethodAsync('OnResize', phase, width).catch(() => { }).finally(() => {
                         busy = false;
-                        if (pending !== null) { const w = pending; pending = null; send('move', w); }
+                        if (pending !== null) { const w = pending; pending = null; call('move', w); }
+                        else if (ending) { ending = false; call('end', 0); }
                     });
                 };
                 try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
                 el.setAttribute('data-resizing', '');
-                const move = (ev: PointerEvent) => send('move', startWidth + (rtl ? startX - ev.clientX : ev.clientX - startX));
-                const up = () => {
+                const move = (ev: PointerEvent) => {
+                    if (busy) { pending = widthAt(ev); return; }
+                    call('move', widthAt(ev));
+                };
+                // The drag ends where the pointer let go: that width goes through before the end, even when it was
+                // still waiting behind a call in flight, as it does when each call crosses a network (Blazor Server).
+                const up = (ev: PointerEvent) => {
                     el.removeEventListener('pointermove', move);
                     el.removeEventListener('pointerup', up);
                     el.removeEventListener('pointercancel', up);
                     el.removeAttribute('data-resizing');
-                    pending = null;
-                    send('end', 0);
+                    if (ev.type === 'pointerup') pending = widthAt(ev);
+                    ending = true;
+                    if (busy) return;
+                    if (pending !== null) { const w = pending; pending = null; call('move', w); }
+                    else { ending = false; call('end', 0); }
                 };
                 el.addEventListener('pointermove', move);
                 el.addEventListener('pointerup', up);
