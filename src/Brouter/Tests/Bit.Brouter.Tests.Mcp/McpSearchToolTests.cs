@@ -60,6 +60,7 @@ public class McpSearchToolTests
             ("built-in route constraints", ["Built-in constraint catalog"]),
             ("number", ["{value:int}", "{value:long}", "{value:decimal}", "{value:min(10)}", "{value:max(10)}", "{value:range(1,10)}"]),
             ("boolean", ["{value:bool}"]),
+            ("floating point parameter", ["{value:double}", "{value:float}"]),
             ("guid route parameter", ["{value:guid}", "Built-in constraint catalog"]),
             ("{id:int}", ["{value:int}", "Built-in constraint catalog"]),
         ];
