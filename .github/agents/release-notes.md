@@ -72,7 +72,7 @@ update every line of the comment and add one to the log.
    below).
 5. One list per section (Platform, bit BlazorUI, Tooling, Websites) in the format GitHub generates:
    `* <PR title> by @author in <url>`. Titles stay exactly as they are on GitHub.
-6. Leave out "Update project dependencies" and "Prerelease" PRs.
+6. Leave out "Update project dependencies", "Prerelease" and "Release" PRs.
 7. `## New Contributors` when GitHub lists any, then the Full Changelog link.
 
 Inside each list, order by importance: new features and the most visible changes first, fixes and tests last. Keep
