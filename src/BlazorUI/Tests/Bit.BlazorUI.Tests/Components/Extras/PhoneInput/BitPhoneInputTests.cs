@@ -549,6 +549,47 @@ public class BitPhoneInputTests : BunitTestContext
         Assert.AreEqual("+14155", value);
     }
 
+    // A decimal digit outside the Basic Multilingual Plane is a surrogate pair in a string (U+1D7D9 MATHEMATICAL
+    // DOUBLE-STRUCK DIGIT ONE, U+1D7D2 MATHEMATICAL BOLD DIGIT FOUR): it counts as the one digit it stands for, and an
+    // unpaired surrogate counts as no digit.
+    [TestMethod,
+        DataRow("4\U0001D7D95", "+1415"),
+        DataRow("\U0001D7D21\U0001D7D9", "+1411"),
+        DataRow("41\uD8355", "+1415"),
+        DataRow("41\uDFD95", "+1415")]
+    public void BitPhoneInputWithStrictShouldReadDigitsWrittenAsSurrogatePairs(string typed, string expected)
+    {
+        string? value = null;
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.Strict, true);
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.ValueChanged, v => value = v);
+        });
+
+        component.Find("input.bit-phi-inp").Input(typed);
+
+        Assert.AreEqual(expected, value);
+    }
+
+    [TestMethod]
+    public void BitPhoneInputShouldReadDigitsWrittenAsSurrogatePairs()
+    {
+        string? value = null;
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.ValueChanged, v => value = v);
+        });
+
+        component.Find("input.bit-phi-inp").Change("(4\U0001D7D95) 555-0123");
+
+        Assert.AreEqual("+14155550123", value);
+    }
+
     [TestMethod]
     public void BitPhoneInputShouldFormatTheNumberWithAMask()
     {

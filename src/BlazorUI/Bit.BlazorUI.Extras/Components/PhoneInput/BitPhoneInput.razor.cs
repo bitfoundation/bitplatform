@@ -716,19 +716,17 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
         var builder = new StringBuilder(text.Length);
 
-        foreach (var c in text)
+        // By Unicode scalar rather than by char, so a decimal digit outside the Basic Multilingual Plane (a surrogate
+        // pair, such as the mathematical digits U+1D7CE-U+1D7FF) is kept as the digit it stands for (see ToAsciiDigits).
+        foreach (var rune in text.EnumerateRunes())
         {
-            if (char.IsAsciiDigit(c))
+            if (Rune.IsDigit(rune))
             {
-                builder.Append(c);
+                builder.Append(ToAsciiDigit(rune));
             }
-            else if (char.IsDigit(c))
+            else if (keepLeadingPlus && rune.Value == '+' && builder.Length == 0)
             {
-                builder.Append(ToAsciiDigit(c));
-            }
-            else if (keepLeadingPlus && c == '+' && builder.Length == 0)
-            {
-                builder.Append(c);
+                builder.Append('+');
             }
         }
 
@@ -736,33 +734,36 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     }
 
     // A Persian or Arabic keyboard types its own digits (U+06F0-U+06F9, U+0660-U+0669), and so does a number pasted
-    // from a text written in them: every decimal digit of Unicode (char.IsDigit) is read as the ASCII digit it stands for,
-    // so it is formatted, parsed and composed into the Value like the ASCII one.
+    // from a text written in them: every decimal digit of Unicode (Rune.IsDigit) is read as the ASCII digit it stands for,
+    // so it is formatted, parsed and composed into the Value like the ASCII one. The text is read by Unicode scalar, so a
+    // digit written as a surrogate pair is one digit too; an unpaired surrogate is not a digit and is left as it is.
     private static string? ToAsciiDigits(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text;
 
         StringBuilder? builder = null;
 
-        for (var i = 0; i < text.Length; i++)
+        for (var i = 0; i < text.Length;)
         {
-            var c = text[i];
+            Rune.DecodeFromUtf16(text.AsSpan(i), out var rune, out var consumed);
 
-            if (char.IsAsciiDigit(c) is false && char.IsDigit(c))
+            if (rune.IsAscii is false && Rune.IsDigit(rune))
             {
                 builder ??= new StringBuilder(text, 0, i, text.Length);
-                builder.Append(ToAsciiDigit(c));
+                builder.Append(ToAsciiDigit(rune));
             }
             else
             {
-                builder?.Append(c);
+                builder?.Append(text, i, consumed);
             }
+
+            i += consumed;
         }
 
         return builder?.ToString() ?? text;
     }
 
-    private static char ToAsciiDigit(char digit) => (char)('0' + (int)char.GetNumericValue(digit));
+    private static char ToAsciiDigit(Rune digit) => (char)('0' + (int)Rune.GetNumericValue(digit));
 
     // The pattern the local number is currently formatted with, or null when it is left alone.
     private string? CurrentMask => MaskSelector?.Invoke(Country) ?? Mask;

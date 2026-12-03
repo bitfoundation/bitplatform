@@ -309,11 +309,13 @@
             if (digits < total) {
                 caret = 0;
                 let seen = 0;
-                for (let i = 0; i < value.length; i++) {
-                    if (!Extras.isPhoneDigit(value[i])) continue;
+                for (let i = 0; i < value.length;) {
+                    const char = String.fromCodePoint(value.codePointAt(i)!);
+                    i += char.length;
+                    if (!Extras.isPhoneDigit(char)) continue;
                     seen++;
                     if (seen === digits) {
-                        caret = i + 1;
+                        caret = i;
                         break;
                     }
                 }
@@ -325,16 +327,24 @@
         }
 
         // The characters a phone number is actually made of, which are the ones that survive the
-        // reformatting: everything else is a separator the mask owns rather than the user.
+        // reformatting: everything else is a separator the mask owns rather than the user. Any decimal
+        // digit of Unicode counts, not only the ASCII ones: the component reads a Persian or Arabic digit
+        // typed into the input as the ASCII digit it stands for, so the text typed holds that digit where
+        // the text written back holds the ASCII one, and the caret has to be counted the same in both.
         private static isPhoneDigit(char: string) {
-            return (char >= '0' && char <= '9') || char === '+';
+            return char === '+' || Extras.decimalDigit.test(char);
         }
 
+        private static readonly decimalDigit = /^\p{Nd}$/u;
+
+        // Counted by code point, so a digit written as a surrogate pair is one digit, as it is to the component.
         private static countPhoneDigits(text: string, end: number) {
             let count = 0;
             const last = Math.min(end, text.length);
-            for (let i = 0; i < last; i++) {
-                if (Extras.isPhoneDigit(text[i])) count++;
+            for (let i = 0; i < last;) {
+                const char = String.fromCodePoint(text.codePointAt(i)!);
+                i += char.length;
+                if (Extras.isPhoneDigit(char)) count++;
             }
             return count;
         }
