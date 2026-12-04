@@ -4,6 +4,8 @@
         "allowJs": true,
         "target": "ES2019",
         "lib": [ "WebWorker", "ES2019" ],
+        "strict": false,
+        "rootDir": "./Scripts",
         "outDir": "wwwroot"
     },
     "include": [ "./Scripts/bit-bswup.sw.ts", "./Scripts/bit-bswup.sw-cleanup.ts" ]

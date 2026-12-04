@@ -4,6 +4,8 @@
         "allowJs": true,
         "target": "ES2019",
         "lib": [ "DOM", "ES2019" ],
+        "strict": false,
+        "rootDir": "./Scripts",
         "outDir": "wwwroot"
     },
     "include": [ "./Scripts/bit-bswup.ts", "./Scripts/bit-bswup.progress.ts" ]
