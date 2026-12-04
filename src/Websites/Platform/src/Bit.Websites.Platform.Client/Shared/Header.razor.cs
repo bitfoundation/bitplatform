@@ -15,10 +15,12 @@ public partial class Header : IDisposable
 
     private sealed record ProductSubMenu(string Id, string Title, string Description, ProductLink[] Items);
 
-    // The toolings, for developers, sit in a submenu, so the root of the Products menu stays with what a business needs.
+    // The tech behind bit Fabric, for curious developers, sits in submenus under a label of its own, so the root of the
+    // Products menu stays with what a business needs.
     private static readonly ProductSubMenu[] productSubMenus =
     [
-        new("toolings", "Toolings", $"{ProductCatalog.Toolings.Length} libraries and tools for developers", ProductCatalog.Toolings),
+        new("utilities", "Utilities", $"{ProductCatalog.Utilities.Length} libraries for what users love in an app", ProductCatalog.Utilities),
+        new("toolings", "Toolings", $"{ProductCatalog.Toolings.Length} tools for faster, safer apps on more devices", ProductCatalog.Toolings),
     ];
 
 

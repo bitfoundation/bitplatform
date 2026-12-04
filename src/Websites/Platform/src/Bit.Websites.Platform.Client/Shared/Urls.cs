@@ -19,6 +19,20 @@ public static class Urls
     public const string Bswup = "https://bswup.bitplatform.dev/";
     public const string Butil = "https://butil.bitplatform.dev/";
     public const string Brouter = "https://brouter.bitplatform.dev/";
+    public const string Bmage = "https://bmage.bitplatform.dev/";
+    public const string BbScanner = "https://bbscanner.bitplatform.dev/";
+    public const string Bink = "https://bink.bitplatform.dev/";
+    public const string Bcrdt = "https://bcrdt.bitplatform.dev/";
+    public const string Bonboarding = "https://bonboarding.bitplatform.dev/";
+    public const string Bmotion = "https://bmotion.bitplatform.dev/";
+    public const string Borm = "https://borm.bitplatform.dev/";
+    public const string Blow = "https://blow.bitplatform.dev/";
+    public const string Bdnd = "https://bdnd.bitplatform.dev/";
+    public const string Bsqlite = "https://bsqlite.bitplatform.dev/";
+    public const string BlazeDb = "https://blazedb.bitplatform.dev/";
+    public const string Belemetry = "https://belemetry.bitplatform.dev/";
+    public const string Bheadless = "https://bheadless.bitplatform.dev/";
+    public const string Blex = "https://blex.bitplatform.dev/";
 
     public const string Minifier = "/toolings/minifier";
     public const string BlazorES2019 = "/toolings/blazor-es2019";

@@ -472,8 +472,7 @@
 
 // The Workbench's three parts sit under their own label, and the Toolings entry closes the list, each behind a hairline.
 .menu-group,
-.menu-sub,
-.header-nav-sub {
+.menu-tech-label {
     margin-top: rem2(4px);
     padding-top: rem2(4px);
     border-top: 1px solid $bit-color-border-secondary;
@@ -498,11 +497,10 @@
     color: $bit-color-foreground-secondary;
 }
 
-.menu-sub + .menu-sub,
-.header-nav-sub + .header-nav-sub {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: none;
+::deep .menu-tech-desc {
+    font-size: rem2(13px);
+    padding: 0 rem2(16px) rem2(4px);
+    color: $bit-color-foreground-tertiary;
 }
 
 ::deep .menu-sub-trigger,

@@ -40,6 +40,7 @@
                         @MainMenuItemsTemplate(HandleProductMenuItemClick)
                         @* The flyout is positioned against the popup (not this wrapper), so it opens flush
                            with the popup's top-right corner whatever the trigger's row. *@
+                        @TechLabelTemplate
                         @foreach (var subMenu in productSubMenus)
                         {
                             <div class="menu-sub @(openSubMenu == subMenu ? "open" : null)">
@@ -126,6 +127,7 @@
             {
                 <div class="header-nav-products" id="header-nav-products">
                     @MainMenuItemsTemplate(ToggleHeaderMenu)
+                    @TechLabelTemplate
                     @foreach (var subMenu in productSubMenus)
                     {
                         <div class="header-nav-sub">
@@ -179,7 +181,13 @@
             @ProductMenuItemTemplate(ProductCatalog.BlazorUI, onClick)
         </text>;
 
-    // Shared between the desktop popup (and its Toolings flyout) and the mobile list; only the
+    private static readonly RenderFragment TechLabelTemplate =
+        @<div class="menu-tech-label">
+            <BitText Typography="BitTypography.Inherit" Element="div" Class="menu-group-title">The tech behind bit Fabric</BitText>
+            <BitText Typography="BitTypography.Inherit" Element="div" Class="menu-tech-desc">For curious developers</BitText>
+        </div>;
+
+    // Shared between the desktop popup (and its Utilities and Toolings flyouts) and the mobile list; only the
     // click behavior differs.
     private RenderFragment ProductMenuItemTemplate(ProductLink item, Func<Task> onClick) =>
         @<text>
