@@ -99,14 +99,14 @@ public sealed class LayoutTests : BmotionPageTest
         // It travels from where it was - its own x included - rather than jumping 50px when the FLIP starts (or, on
         // Blazor Server, flashing at its new place for the round trip before the FLIP): no frame moves much further
         // than the steady travel does. That is about 20px a frame at 60 fps; a browser drawing fewer frames (headless
-        // Firefox here) travels further per frame, so the bound follows the typical step. A frame is the time between
-        // two frames on the document timeline, not one sample: a page too busy to run the sampler in a frame sees two
-        // frames' travel at its next sample, over two frames' time, which is no jump.
+        // Firefox here) travels further per frame, so the bound follows the typical step. A step is shared out over the
+        // frames the document timeline says it spans: a page too busy to run the sampler in a frame sees two frames'
+        // travel at its next sample, over two frames' time, which is no jump.
         var samples = await SampleOnTheTimelineAsync("#both-box", 500);
         var steps = samples.Zip(samples.Skip(1), (a, b) => (Px: Math.Abs(b.Left - a.Left), Ms: b.Time - a.Time)).ToArray();
         Assert.IsTrue(steps.Length > 0, "No frames sampled.");
         var frameMs = steps.Select(s => s.Ms).Order().ElementAt(steps.Length / 2);
-        var jumps = steps.Select(s => s.Px * frameMs / s.Ms).ToArray();
+        var jumps = steps.Select(s => s.Px / Math.Max(1, Math.Round(s.Ms / frameMs))).ToArray();
         var moving = jumps.Where(j => j > 1).Order().ToArray();
         var typical = moving.Length > 0 ? moving[moving.Length / 2] : 0;
         Assert.IsTrue(jumps.All(j => j < Math.Max(45, typical * 1.8)),
