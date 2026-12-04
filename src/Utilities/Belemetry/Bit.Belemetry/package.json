@@ -2,6 +2,6 @@
     "private": true,
     "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "5.9.3"
+        "typescript": "7.0.2"
     }
 }
