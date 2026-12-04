@@ -37,10 +37,7 @@
                 </BitLink>
                 <div class="header-menu-popup" id="header-products-menu">
                     <div class="col">
-                        @foreach (var item in mainProductMenuItems)
-                        {
-                            @ProductMenuItemTemplate(item, HandleProductMenuItemClick)
-                        }
+                        @MainMenuItemsTemplate(HandleProductMenuItemClick)
                         @* The flyout is positioned against the popup (not this wrapper), so it opens flush
                            with the popup's top-right corner whatever the trigger's row. *@
                         @foreach (var subMenu in productSubMenus)
@@ -69,9 +66,6 @@
                                 </div>
                             </div>
                         }
-                        <div class="menu-all">
-                            @ProductMenuItemTemplate(allProductsMenuItem, HandleProductMenuItemClick)
-                        </div>
                     </div>
                 </div>
             </div>
@@ -131,10 +125,7 @@
             @if (isMobileProductsOpen)
             {
                 <div class="header-nav-products" id="header-nav-products">
-                    @foreach (var item in mainProductMenuItems)
-                    {
-                        @ProductMenuItemTemplate(item, ToggleHeaderMenu)
-                    }
+                    @MainMenuItemsTemplate(ToggleHeaderMenu)
                     @foreach (var subMenu in productSubMenus)
                     {
                         <div class="header-nav-sub">
@@ -163,9 +154,6 @@
                             }
                         </div>
                     }
-                    <div class="header-nav-all">
-                        @ProductMenuItemTemplate(allProductsMenuItem, ToggleHeaderMenu)
-                    </div>
                 </div>
             }
         </div>
@@ -176,7 +164,22 @@
 }
 
 @code {
-    // Shared between the desktop popup (and its Utilities flyout) and the mobile list; only the
+    // bit Fabric, its Workbench's three parts under a label of their own, then BlazorUI: the root of the menu, shared
+    // between the desktop popup and the mobile list.
+    private RenderFragment MainMenuItemsTemplate(Func<Task> onClick) =>
+        @<text>
+            @ProductMenuItemTemplate(ProductCatalog.BitFabric, onClick)
+            <div class="menu-group" role="group" aria-label="Workbench">
+                <BitText Typography="BitTypography.Inherit" Element="div" Class="menu-group-title" aria-hidden="true">Workbench</BitText>
+                @foreach (var item in ProductCatalog.Workbench)
+                {
+                    @ProductMenuItemTemplate(item, onClick)
+                }
+            </div>
+            @ProductMenuItemTemplate(ProductCatalog.BlazorUI, onClick)
+        </text>;
+
+    // Shared between the desktop popup (and its Toolings flyout) and the mobile list; only the
     // click behavior differs.
     private RenderFragment ProductMenuItemTemplate(ProductLink item, Func<Task> onClick) =>
         @<text>

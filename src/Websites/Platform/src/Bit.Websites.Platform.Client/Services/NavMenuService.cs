@@ -27,11 +27,11 @@ public class NavMenuService
     /// </summary>
     public bool IsDocsRoute { get; private set; }
 
-    public bool IsProductsRoute => IsDocsRoute || IsCurrentUrl(Urls.Products);
+    public bool IsProductsRoute => IsDocsRoute;
 
     /// <summary>
     /// Whether <paramref name="url"/> is the current page. Case-insensitive, like the Blazor router,
-    /// which serves /Products the same page as /products.
+    /// which serves /Demos the same page as /demos.
     /// </summary>
     public bool IsCurrentUrl(string url) => string.Equals(CurrentUrl, url, StringComparison.OrdinalIgnoreCase);
 
@@ -46,7 +46,7 @@ public class NavMenuService
             currentUrl = currentUrl[..fragmentIndex];
         }
 
-        // The router ignores a trailing slash, so /products/ renders the /products page and has to match it too.
+        // The router ignores a trailing slash, so /demos/ renders the /demos page and has to match it too.
         currentUrl = currentUrl.TrimEnd('/');
 
         CurrentUrl = currentUrl.Length == 0 ? "/" : currentUrl;

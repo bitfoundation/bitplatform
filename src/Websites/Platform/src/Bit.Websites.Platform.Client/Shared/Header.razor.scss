@@ -470,15 +470,32 @@
     }
 }
 
-// The Utilities entry closes the main list in both the desktop popup and the mobile nav, and the
-// All products entry closes the whole menu, each behind a hairline.
+// The Workbench's three parts sit under their own label, and the Toolings entry closes the list, each behind a hairline.
+.menu-group,
 .menu-sub,
-.header-nav-sub,
-.menu-all,
-.header-nav-all {
+.header-nav-sub {
     margin-top: rem2(4px);
     padding-top: rem2(4px);
     border-top: 1px solid $bit-color-border-secondary;
+}
+
+.menu-group {
+    margin-bottom: rem2(4px);
+    padding-bottom: rem2(4px);
+    border-bottom: 1px solid $bit-color-border-secondary;
+
+    ::deep .menu-item {
+        padding-left: rem2(28px);
+    }
+}
+
+::deep .menu-group-title {
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    font-size: rem2(12px);
+    text-transform: uppercase;
+    padding: rem2(8px) rem2(16px) rem2(2px);
+    color: $bit-color-foreground-secondary;
 }
 
 .menu-sub + .menu-sub,
