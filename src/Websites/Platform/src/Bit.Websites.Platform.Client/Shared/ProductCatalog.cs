@@ -49,7 +49,7 @@ public static class ProductCatalog
         new("Butil", "130+ device and browser features, from the camera to the clipboard", Urls.Butil, External: true),
         new("BlazorES2019", "Runs on Windows 7+, Android 8+ and iOS 15+, not just the newest devices", Urls.BlazorES2019),
         new("Minifier", "About 400 KB less to download, so your web app opens faster", Urls.Minifier),
-        new("Brouter", "A link to every page, with who may open it built in", Urls.Brouter, External: true),
+        new("Brouter", "Makes even the most advanced navigation between pages possible", Urls.Brouter, External: true),
         new("Code Analyzers", "Mistakes caught while the code is written, not after you ship", Urls.CodeAnalyzers),
         new("Source Generators", "Less code to write and review, so your AI costs less", Urls.SourceGenerators),
     ];
