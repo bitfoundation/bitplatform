@@ -26,7 +26,7 @@
         <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
         <!-- Compiles the C# files the setup guides hand out against the real packages, so a guide
              cannot show a member that does not exist or a call that does not bind. -->
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     </ItemGroup>
 
     <ItemGroup>
