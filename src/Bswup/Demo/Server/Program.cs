@@ -10,6 +10,8 @@ using Bit.Bswup.Demo.Server.Services;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.ResponseCompression;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol;
+using System.Text.Json.Serialization;
 
 // The rate-limiting policy the MCP endpoints and their HTTP mirror share.
 const string McpRateLimiterPolicy = "mcp";
@@ -132,7 +134,8 @@ passing the asset URLs the change is about as assetUrls, before reporting the wo
     options.Handlers.CompleteHandler = BswupCompletions.CompleteAsync;
 })
     .WithHttpTransport()
-    .WithToolsFromAssembly()
+    // A member with nothing in it is left out of a tool's answer: the SDK's default options would write it as null.
+    .WithToolsFromAssembly(serializerOptions: new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly()
     // A tool refusing its input answers with the reason as its error result - caught here, inside

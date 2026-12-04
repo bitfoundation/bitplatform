@@ -8,6 +8,7 @@ using Bit.BlazeDb.Demo.Server.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using ModelContextProtocol.Protocol;
 using System.Text.Json.Serialization;
+using ModelContextProtocol;
 
 // InspectBlazeDbTable compiles what a caller sends in a child process of this app, with a capped heap and a
 // deadline, so a source that is expensive to compile costs that process and not this one - see
@@ -49,7 +50,8 @@ builder.Services.AddMcpServer(options =>
     options.ServerInstructions = BlazeDbServerInstructions.Text;
 })
     .WithHttpTransport()
-    .WithToolsFromAssembly()
+    // A member with nothing in it is left out of a tool's answer: the SDK's default options would write it as null.
+    .WithToolsFromAssembly(serializerOptions: new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly()
     // Every key this server takes - a guide heading, a type name, a diagnostic id, a source path - comes
