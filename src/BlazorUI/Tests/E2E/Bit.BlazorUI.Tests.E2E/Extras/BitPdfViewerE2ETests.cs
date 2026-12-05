@@ -980,6 +980,71 @@ public class BitPdfViewerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Properties_ClosedWhileAnotherViewersLaterPromptIsOpen_HandsTheFocusBackToItsOpener()
+    {
+        await OpenLoadedAsync();
+
+        var opener = Btn("pdv-main", "Document properties");
+        // From the keyboard: a click focuses no button in WebKit, which would leave the dialog no opener to go back to.
+        await opener.FocusAsync();
+        await opener.PressAsync("Enter");
+        var properties = Page.Locator("#pdv-main [role='dialog']");
+        await Page.WaitForFunctionAsync("() => document.querySelector('#pdv-main [role=dialog]')?.contains(document.activeElement)");
+
+        // Another viewer asks for its password while the reader is still in the properties: a click from script moves
+        // no focus, so the prompt is trapped after the properties and leaves the focus where it is.
+        await Page.EvaluateAsync("() => document.getElementById('btn-load-encrypted-late').click()");
+        await Expect(Page.Locator("#pdv-encrypted-late [role='dialog']")).ToHaveAttributeAsync("aria-modal", "false");
+
+        // The properties close first, and hand the focus back to the button that opened them, not to the later prompt.
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(properties).ToHaveCountAsync(0);
+        await Expect(opener).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task Properties_TrappedAgainWhileOpen_StillHandsTheFocusBackToItsOpener()
+    {
+        await OpenLoadedAsync();
+
+        var opener = Btn("pdv-main", "Document properties");
+        // From the keyboard: a click focuses no button in WebKit, which would leave the dialog no opener to go back to.
+        await opener.FocusAsync();
+        await opener.PressAsync("Enter");
+        var properties = Page.Locator("#pdv-main [role='dialog']");
+        await Page.WaitForFunctionAsync("() => document.querySelector('#pdv-main [role=dialog]')?.contains(document.activeElement)");
+
+        // Trapped again with the reader inside it, the dialog keeps the one record that names its opener.
+        await Page.EvaluateAsync("() => BitBlazorUI.PdfViewer.trapFocus(document.querySelector('#pdv-main [role=dialog]'))");
+        Assert.AreEqual(1, await Page.EvaluateAsync<int>("() => BitBlazorUI.PdfViewer._focusReturn.filter(r => r.root?.id === 'pdv-main').length"));
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(properties).ToHaveCountAsync(0);
+        await Expect(opener).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task Properties_OpenedBeforeTheFocusTrackerIsRegistered_StillHandsTheFocusBackToItsOpener()
+    {
+        await OpenLoadedAsync();
+
+        var opener = Btn("pdv-main", "Document properties");
+        // From the keyboard: a click focuses no button in WebKit, which would leave the dialog no opener to go back to.
+        await opener.FocusAsync();
+        await opener.PressAsync("Enter");
+        var properties = Page.Locator("#pdv-main [role='dialog']");
+        await Page.WaitForFunctionAsync("() => document.querySelector('#pdv-main [role=dialog]')?.contains(document.activeElement)");
+
+        // The first render's registration may arrive after a later render has trapped a dialog: it keeps the record.
+        await Page.EvaluateAsync("() => BitBlazorUI.PdfViewer.registerFocusTracker(document.getElementById('pdv-main'))");
+        Assert.IsTrue(await Page.EvaluateAsync<bool>("() => BitBlazorUI.PdfViewer._focusReturn.some(r => r.root?.id === 'pdv-main')"));
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(properties).ToHaveCountAsync(0);
+        await Expect(opener).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
     public async Task Encrypted_APromptLeftUnanswered_KeepsNothingOfItsViewerOnceTheViewerIsGone()
     {
         await OpenAsync(Route);
