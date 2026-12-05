@@ -209,7 +209,7 @@ public abstract class BmotionPageTest
     }
 
     /// <summary>
-    /// Samples x and height once per frame, in the page, stamped with the document timeline's time - the instant the
+    /// Samples x, the left edge and the height once per frame, in the page, stamped with the document timeline's time - the instant the
     /// browser computed that frame's animated values at - rather than with when the sampler happened to run, which
     /// can be most of a frame later (or two callbacks a millisecond apart after a long task). A velocity is only
     /// meaningful against the former. A frame sampled twice is kept once. Unlike <see cref="SampleAsync"/>, no round
@@ -227,7 +227,8 @@ public abstract class BmotionPageTest
                     const t = document.timeline.currentTime;
                     if (t !== last) {
                         const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-                        out.push({ t: t - start, x: m.m41, h: el.getBoundingClientRect().height });
+                        const r = el.getBoundingClientRect();
+                        out.push({ t: t - start, x: m.m41, l: r.left, h: r.height });
                         last = t;
                     }
                     await new Promise(r => requestAnimationFrame(r));
@@ -236,7 +237,7 @@ public abstract class BmotionPageTest
             }
             """, new object[] { selector, milliseconds });
         return [.. json.EnumerateArray().Select(s => new MotionState(
-            s.GetProperty("x").GetDouble(), 0, 1, 1, 0, 1, 0, 0, 0, s.GetProperty("h").GetDouble(), "", "", "") { Time = s.GetProperty("t").GetDouble() })];
+            s.GetProperty("x").GetDouble(), 0, 1, 1, 0, 1, s.GetProperty("l").GetDouble(), 0, 0, s.GetProperty("h").GetDouble(), "", "", "") { Time = s.GetProperty("t").GetDouble() })];
     }
 
     /// <summary>

@@ -95,21 +95,40 @@ public sealed class LayoutTests : BmotionPageTest
         await ExpectEventAsync("both:complete", 2);
         var shifted = await ProbeAsync("#both-box");
 
-        await ClickAsync("move");
         // It travels from where it was - its own x included - rather than jumping 50px when the FLIP starts (or, on
         // Blazor Server, flashing at its new place for the round trip before the FLIP): no frame moves much further
         // than the steady travel does. That is about 20px a frame at 60 fps; a browser drawing fewer frames (headless
-        // Firefox here) travels further per frame, so the bound follows the typical step.
-        var samples = await SampleAsync("#both-box", 500);
-        var jumps = samples.Zip(samples.Skip(1), (a, b) => Math.Abs(b.Left - a.Left)).ToArray();
-        Assert.IsTrue(jumps.Length > 0, "No frames sampled.");
-        var moving = jumps.Where(j => j > 1).Order().ToArray();
-        var typical = moving.Length > 0 ? moving[moving.Length / 2] : 0;
-        Assert.IsTrue(jumps.All(j => j < Math.Max(45, typical * 1.8)), $"The layout animation jumped: {string.Join(", ", jumps.Select(j => j.ToString("0")))}");
+        // Firefox here) travels further per frame, so the bound follows the typical step, the travel of a step shared
+        // out over the frames the document timeline says it spans. A page too busy to run the sampler in a frame sees
+        // several frames' travel at its next sample, where a jump hides as well as steady travel does: such a step
+        // past the bound tells neither, and the element is moved again, back and forth, until a move is sampled
+        // finely enough to tell (#15619).
+        var unsampled = "";
+        for (var move = 1; move <= 5; move++)
+        {
+            await ClickAsync("move");
+            var samples = await SampleOnTheTimelineAsync("#both-box", 500);
+            var steps = samples.Zip(samples.Skip(1), (a, b) => (Px: Math.Abs(b.Left - a.Left), Ms: b.Time - a.Time)).ToArray();
+            Assert.IsTrue(steps.Length > 0, "No frames sampled.");
+            var frameMs = steps.Select(s => s.Ms).Order().ElementAt(steps.Length / 2);
+            var frames = steps.Select(s => Math.Max(1, Math.Round(s.Ms / frameMs))).ToArray();
+            var moving = steps.Select((s, i) => s.Px / frames[i]).Where(p => p > 1).Order().ToArray();
+            var typical = moving.Length > 0 ? moving[moving.Length / 2] : 0;
+            var bound = Math.Max(45, typical * 1.8);
+            var trace = string.Join(", ", steps.Select(s => $"{s.Px:0}/{s.Ms:0}"));
+            Assert.IsTrue(steps.Select((s, i) => s.Px / frames[i]).All(p => p < bound), $"The layout animation jumped (px over ms): {trace}");
 
-        await ExpectEventAsync("both:layout-complete");
-        var rest = await WaitForRestAsync("#both-box");
-        Assert.AreEqual(-50, rest.X, 0.5);
+            await ExpectEventAsync("both:layout-complete", move);
+            var rest = await WaitForRestAsync("#both-box");
+            Assert.AreEqual(-50, rest.X, 0.5);
+
+            if (steps.Where((s, i) => frames[i] > 1).All(s => s.Px < bound))
+            {
+                return;
+            }
+            unsampled += $"{Environment.NewLine}{trace}";
+        }
+        Assert.Fail($"No move was sampled finely enough to tell a jump from steady travel (px over ms):{unsampled}");
     }
 
     [TestMethod]

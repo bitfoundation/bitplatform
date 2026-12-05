@@ -136,7 +136,11 @@
     <BitPdfViewer Id="pdv-encrypted-noprompt" Source="_encryptedSource" Height="200px" ShowPasswordPrompt="false" OnError="e => _noPromptError = e" />
     <div>No prompt error: <span id="noprompt-error">@_noPromptError</span></div>
     <button id="btn-load-encrypted-late" @onclick="() => _encryptedLateSource = _encryptedSource">Load encrypted</button>
-    <BitPdfViewer Id="pdv-encrypted-late" Source="_encryptedLateSource" Height="200px" />
+    <button id="btn-toggle-encrypted-late" @onclick="() => _encryptedLateMounted = !_encryptedLateMounted">Toggle the encrypted viewer</button>
+    @if (_encryptedLateMounted)
+    {
+        <BitPdfViewer Id="pdv-encrypted-late" Source="_encryptedLateSource" Height="200px" />
+    }
 </E2ESection>
 
 <E2ESection Id="states" Title="Loading, empty and error states">
@@ -230,6 +234,7 @@
     private BitPdfSource _encryptedSource = default!;
     private BitPdfSource _encryptedKnownSource = default!;
     private BitPdfSource? _encryptedLateSource;
+    private bool _encryptedLateMounted = true;
     private BitPdfSource _brokenSource = default!;
     private BitPdfSource? _missingSource;
     private BitPdfSource? _slowSource;
