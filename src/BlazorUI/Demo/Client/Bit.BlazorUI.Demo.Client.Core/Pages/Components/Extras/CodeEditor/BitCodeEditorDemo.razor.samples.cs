@@ -91,6 +91,17 @@ private readonly BitCodeEditorLanguage[] customLanguages =
 private readonly string lockedCode = ""server:\n  port: 8080\n  host: localhost\nlogging: true"";";
 
     private readonly string example8RazorCode = @"
+<BitCodeEditor Value=""@indentCode"" Language=""csharp"" />
+<BitCodeEditor Value=""@yamlCode"" Language=""yaml"" TabSize=""2"" />
+<BitCodeEditor Value=""@tabsCode"" Language=""javascript"" InsertSpaces=""false"" TabIndents=""false"" AutoClosePairs=""false"" />";
+    private readonly string example8CsharpCode = @"
+private readonly string indentCode = ""public class Greeter\n{\n    public string Greet(string name)\n    {\n        return $\""Hello, {name}!\"";\n    }\n}"";
+
+private readonly string yamlCode = ""services:\n  web:\n    image: nginx\n    ports:\n      - \""80:80\"""";
+
+private readonly string tabsCode = ""function sum(items) {\n\treturn items.reduce((a, b) => a + b, 0);\n}"";";
+
+    private readonly string example9RazorCode = @"
 <style>
     .custom-editor {
         --bit-CodeEditor-height: 8rem;
@@ -121,13 +132,13 @@ private readonly string lockedCode = ""server:\n  port: 8080\n  host: localhost\
 <BitCodeEditor Value=""@styleCode"" Language=""javascript""
                Class=""custom-editor""
                Classes=""@(new() { Gutter = ""custom-gutter"" })"" />";
-    private readonly string example8CsharpCode = @"
+    private readonly string example9CsharpCode = @"
 private readonly string styleCode = ""const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum"";";
 
-    private readonly string example9RazorCode = @"
+    private readonly string example10RazorCode = @"
 <div dir=""rtl"">
     <BitCodeEditor Dir=""BitDir.Rtl"" Label=""کد"" Value=""@rtlCode"" Language=""csharp"" />
 </div>";
-    private readonly string example9CsharpCode = @"
+    private readonly string example10CsharpCode = @"
 private readonly string rtlCode = ""var greeting = \""سلام\"";\nConsole.WriteLine(greeting);"";";
 }

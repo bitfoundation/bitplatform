@@ -37,6 +37,16 @@
     <BitCodeEditor Id="cde-disabled" Value="@LockedCode" Language="yaml" Disabled />
 </E2ESection>
 
+<E2ESection Id="indent" Title="Indentation, brackets, line moves and comments">
+    <BitCodeEditor Id="cde-ind" @bind-Value="_indent" Language="csharp" />
+    <pre id="cde-ind-value">@_indent</pre>
+    <BitButton Id="cde-ind-after">After the editor</BitButton>
+    <BitCodeEditor Id="cde-yaml" Language="yaml" TabSize="2" />
+    <BitCodeEditor Id="cde-html" Language="html" />
+    <BitCodeEditor Id="cde-notab" Language="javascript" TabIndents="false" AutoClosePairs="false" InsertSpaces="false" />
+    <BitButton Id="cde-notab-after">After the plain one</BitButton>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -49,6 +59,7 @@
     private string? _basic = "";
     private int _basicChanges;
     private string? _language = "csharp";
+    private string? _indent = "";
 
     private readonly BitCodeEditorLanguage[] _languages =
     [

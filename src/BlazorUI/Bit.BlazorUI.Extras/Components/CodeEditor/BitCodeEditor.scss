@@ -12,7 +12,7 @@
 //   --bit-CodeEditor-font-family              font of the code                             (default: $tg-font-family-mono)
 //   --bit-CodeEditor-font-size                text size of the code                        (default: $tg-fs-sm)
 //   --bit-CodeEditor-line-height              height of a line, as a length                (default: 1.5em)
-//   --bit-CodeEditor-tab-size                 width of a tab, in spaces                    (default: 4)
+//   --bit-CodeEditor-tab-size                 width of a tab, in spaces                    (default: 4); TabSize wins over it
 //   --bit-CodeEditor-focus-color              ring around the box while it has focus       (default: $clr-pri-focus)
 //   --bit-CodeEditor-caret-color              the caret                                    (default: --bit-CodeEditor-color)
 //   --bit-CodeEditor-selection-background     selected text, over the colored code         (default: 30% of $clr-pri)
@@ -22,6 +22,8 @@
 //   --bit-CodeEditor-line-number-color        a line number                                (default: $clr-fg-ter)
 //   --bit-CodeEditor-current-line-number-color the number of the caret's line              (default: $clr-fg-pri)
 //   --bit-CodeEditor-label-color              text of the label                            (default: --bit-CodeEditor-color)
+//   --bit-CodeEditor-bracket-match-background a bracket and its partner at the caret        (default: 12% of $clr-pri)
+//   --bit-CodeEditor-bracket-match-border-color the outline around each of them            (default: 60% of $clr-pri)
 //
 // The syntax colors are the AI code view's: each kind of token a theme role's "-fg" color, legible on the page in the
 // light and in the dark scheme alike, or one of the neutral text colors, the quietest with a little of the text color
@@ -54,15 +56,15 @@ $cde-line-height: var(--bit-CodeEditor-line-height, 1.5em);
 $cde-padding: var(--bit-CodeEditor-padding, #{spacing(1) spacing(1.5)});
 $cde-quiet: color-mix(in srgb, #{$clr-fg-ter}, #{$clr-fg-pri} 15%);
 
-// The private variables the script writes on the root: the number of digits of the last line number, which sizes the
-// gutter.
-$cde-private-properties: dig;
+// The private variables written on the root: the number of digits of the last line number, which sizes the gutter (by the
+// script), and the TabSize parameter (by the component).
+$cde-private-properties: dig, tbs;
 
 @mixin cde-metrics {
     margin: 0;
     border: none;
-    tab-size: var(--bit-CodeEditor-tab-size, 4);
-    -moz-tab-size: var(--bit-CodeEditor-tab-size, 4);
+    tab-size: var(--bit-cde-tbs, var(--bit-CodeEditor-tab-size, 4));
+    -moz-tab-size: var(--bit-cde-tbs, var(--bit-CodeEditor-tab-size, 4));
     font-family: $cde-font;
     font-size: $cde-font-size;
     font-weight: $tg-fw-regular;
@@ -171,6 +173,13 @@ $cde-private-properties: dig;
 
 .bit-cde-cur {
     background: var(--bit-CodeEditor-current-line-background, #{translucent($clr-fg-pri, 4%)});
+}
+
+// A bracket at the caret and its partner. An outline takes no room, so the glyph stays where the text area lays it out.
+.bit-cde-brk {
+    border-radius: $shp-radius-xs;
+    background: var(--bit-CodeEditor-bracket-match-background, #{translucent($clr-pri, 12%)});
+    outline: $shp-border-width solid var(--bit-CodeEditor-bracket-match-border-color, #{translucent($clr-pri, 60%)});
 }
 
 .bit-cde-lno.bit-cde-cur {

@@ -70,9 +70,20 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
 
     /// <summary>
+    /// Whether typing an opening bracket or quote closes it too (and wraps a selection in the pair), typing its closing
+    /// one over the closer steps over it, and Backspace between an empty pair takes both away.
+    /// </summary>
+    [Parameter] public bool AutoClosePairs { get; set; } = true;
+
+    /// <summary>
     /// Custom CSS classes for different parts of the editor.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitCodeEditorClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// Whether a level of indentation is written as spaces (TabSize of them) rather than as a tab character.
+    /// </summary>
+    [Parameter] public bool InsertSpaces { get; set; } = true;
 
     /// <summary>
     /// The label shown above the editor, which names it for screen readers.
@@ -117,6 +128,18 @@ public partial class BitCodeEditor : BitInputBase<string?>
     /// Custom CSS styles for different parts of the editor.
     /// </summary>
     [Parameter, ResetStyleBuilder] public BitCodeEditorClassStyles? Styles { get; set; }
+
+    /// <summary>
+    /// Whether Tab indents (and Shift+Tab outdents) instead of moving the focus to the next control. Escape, then Tab,
+    /// still moves the focus on, so the editor never traps the keyboard.
+    /// </summary>
+    [Parameter] public bool TabIndents { get; set; } = true;
+
+    /// <summary>
+    /// The width of a tab and of a level of indentation, in spaces. When unset, the --bit-CodeEditor-tab-size CSS
+    /// variable decides it (4 by default).
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public int? TabSize { get; set; }
 
     /// <summary>
     /// Whether long lines wrap at the edge of the editor rather than scroll sideways.
@@ -205,6 +228,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
     protected override void RegisterCssStyles()
     {
         StyleBuilder.Register(() => Styles?.Root);
+        // A TabSize set on the component wins over the --bit-CodeEditor-tab-size variable; unset, it publishes nothing.
+        StyleBuilder.Register(() => TabSize is > 0 ? FormattableString.Invariant($"--bit-cde-tbs:{TabSize}") : null);
     }
 
     protected override void OnInitialized()
@@ -318,6 +343,20 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
     private string? Description => LanguageName is { } name ? string.Format(ActiveStrings.LanguageDescription, name) : null;
 
+    // Tab is the editor's only while it is editable and TabIndents is on, and then the way out is part of the description.
+    private bool TabTaken => TabIndents && Editable;
+
+    private string TabHintId => $"{_Id}-tab";
+
+    private string? InputDescribedBy
+    {
+        get
+        {
+            var ids = string.Join(' ', new[] { Description is null ? null : DescriptionId, TabTaken ? TabHintId : null }.Where(id => id is not null));
+            return ids.Length == 0 ? null : ids;
+        }
+    }
+
     // A textarea holds its line breaks as \n, whatever it was given.
     private static string Normalize(string? value) => (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
 
@@ -354,7 +393,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
     // What the script is set up with; a change of it after the first render is sent as an update.
     private string OptionsKey() => string.Join('\u001f',
-        Language, WordWrap, MaxHighlightLength, LineNumbers, Languages is null ? 0 : Languages.GetHashCode());
+        Language, WordWrap, MaxHighlightLength, LineNumbers, Languages is null ? 0 : Languages.GetHashCode(),
+        TabSize, InsertSpaces, TabIndents, AutoClosePairs);
 
     private JsonObject Options()
     {
@@ -367,6 +407,10 @@ public partial class BitCodeEditor : BitInputBase<string?>
             ["wordWrap"] = WordWrap,
             ["maxHighlightLength"] = MaxHighlightLength,
             ["epoch"] = _epoch,
+            ["tabSize"] = TabSize,
+            ["insertSpaces"] = InsertSpaces,
+            ["tabIndents"] = TabIndents,
+            ["autoClosePairs"] = AutoClosePairs,
         };
     }
 }

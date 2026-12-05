@@ -44,7 +44,7 @@
                       style="@Styles?.Input"
                       placeholder="@Placeholder"
                       aria-label="@InputAriaLabel"
-                      aria-describedby="@(Description is null ? null : DescriptionId)"
+                      aria-describedby="@InputDescribedBy"
                       readonly="@(ReadOnly || Disabled)"
                       disabled="@Disabled"
                       aria-disabled="@GetInputAriaDisabled(Disabled)"
@@ -61,5 +61,10 @@
     @if (Description is not null)
     {
         <span id="@DescriptionId" class="bit-cde-des" hidden>@Description</span>
+    }
+
+    @if (TabTaken)
+    {
+        <span id="@TabHintId" class="bit-cde-des" hidden>@ActiveStrings.TabHint</span>
     }
 </div>

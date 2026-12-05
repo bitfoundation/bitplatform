@@ -10,4 +10,7 @@ public class BitCodeEditorStrings
 
     /// <summary>The description of the editor, with the name of its language ({0}).</summary>
     public string LanguageDescription { get; set; } = "{0} code";
+
+    /// <summary>How to leave the editor while Tab indents, part of its description.</summary>
+    public string TabHint { get; set; } = "Tab indents. Press Escape, then Tab, to move on.";
 }

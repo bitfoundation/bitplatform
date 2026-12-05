@@ -6,12 +6,26 @@ public partial class BitCodeEditorDemo
     [
         new()
         {
+            Name = "AutoClosePairs",
+            Type = "bool",
+            DefaultValue = "true",
+            Description = "Whether typing an opening bracket or quote closes it too (and wraps a selection in the pair), typing its closing one over the closer steps over it, and Backspace between an empty pair takes both away.",
+        },
+        new()
+        {
             Name = "Classes",
             Type = "BitCodeEditorClassStyles?",
             DefaultValue = "null",
             Description = "Custom CSS classes for different parts of the editor.",
             LinkType = LinkType.Link,
             Href = "#class-styles",
+        },
+        new()
+        {
+            Name = "InsertSpaces",
+            Type = "bool",
+            DefaultValue = "true",
+            Description = "Whether a level of indentation is written as spaces (TabSize of them) rather than as a tab character.",
         },
         new()
         {
@@ -77,6 +91,20 @@ public partial class BitCodeEditorDemo
         },
         new()
         {
+            Name = "TabIndents",
+            Type = "bool",
+            DefaultValue = "true",
+            Description = "Whether Tab indents (and Shift+Tab outdents) instead of moving the focus to the next control. Escape, then Tab, still moves the focus on, so the editor never traps the keyboard.",
+        },
+        new()
+        {
+            Name = "TabSize",
+            Type = "int?",
+            DefaultValue = "null",
+            Description = "The width of a tab and of a level of indentation, in spaces. When unset, the --bit-CodeEditor-tab-size CSS variable decides it (4 by default).",
+        },
+        new()
+        {
             Name = "WordWrap",
             Type = "bool",
             DefaultValue = "false",
@@ -139,6 +167,7 @@ public partial class BitCodeEditorDemo
             [
                 new() { Name = "Editor", Type = "string", DefaultValue = "\"Code editor\"", Description = "The name of the editor when it has no Label or AriaLabel." },
                 new() { Name = "LanguageDescription", Type = "string", DefaultValue = "\"{0} code\"", Description = "The description of the editor, with the name of its language ({0})." },
+                new() { Name = "TabHint", Type = "string", DefaultValue = "\"Tab indents. Press Escape, then Tab, to move on.\"", Description = "How to leave the editor while Tab indents, part of its description." },
             ]
         },
         new()
@@ -166,6 +195,8 @@ public partial class BitCodeEditorDemo
                 new() { Name = "VariablePrefix", Type = "string?", DefaultValue = "null", Description = "The character that starts a variable, such as $." },
                 new() { Name = "AnnotationPrefix", Type = "string?", DefaultValue = "null", Description = "The character that starts an annotation or attribute, such as @. A [ counts only at the start of a line, the way C# writes attributes." },
                 new() { Name = "Markup", Type = "bool", DefaultValue = "false", Description = "Whether the language is markup (tags, attributes, entities and comments, as HTML and XML are written), which the word lists and string settings then do not apply to." },
+                new() { Name = "Brackets", Type = "string?", DefaultValue = "null", Description = "The bracket pairs, each opening character followed by its closing one: \"()[]{}\" when unset, none for an empty string. The editor marks a bracket's partner, closes a pair as its opening bracket is typed, and indents after an opening one." },
+                new() { Name = "IndentOnColon", Type = "bool", DefaultValue = "false", Description = "Whether Enter after a colon adds a level of indentation, as YAML and Python are indented." },
             ]
         },
     ];
@@ -182,7 +213,7 @@ public partial class BitCodeEditorDemo
         new() { Name = "--bit-CodeEditor-font-family", DefaultValue = "--bit-tpg-font-family-mono", Description = "Font of the code and the line numbers." },
         new() { Name = "--bit-CodeEditor-font-size", DefaultValue = "--bit-tpg-fs-sm", Description = "Text size of the code and the line numbers." },
         new() { Name = "--bit-CodeEditor-line-height", DefaultValue = "1.5em", Description = "Height of a line, as a length." },
-        new() { Name = "--bit-CodeEditor-tab-size", DefaultValue = "4", Description = "Width of a tab, in spaces." },
+        new() { Name = "--bit-CodeEditor-tab-size", DefaultValue = "4", Description = "Width of a tab, in spaces. The TabSize parameter wins over it." },
         new() { Name = "--bit-CodeEditor-focus-color", DefaultValue = "--bit-clr-pri-focus", Description = "The ring around the editor while it has focus. While it is unset, the ring is the library's own --bit-shd-focus-ring." },
         new() { Name = "--bit-CodeEditor-caret-color", DefaultValue = "--bit-CodeEditor-color", Description = "The caret." },
         new() { Name = "--bit-CodeEditor-selection-background", DefaultValue = "30% of --bit-clr-pri", Description = "Selected text, over the colored code." },
@@ -192,6 +223,8 @@ public partial class BitCodeEditorDemo
         new() { Name = "--bit-CodeEditor-line-number-color", DefaultValue = "--bit-clr-fg-ter", Description = "A line number." },
         new() { Name = "--bit-CodeEditor-current-line-number-color", DefaultValue = "--bit-clr-fg-pri", Description = "The number of the caret's line." },
         new() { Name = "--bit-CodeEditor-label-color", DefaultValue = "--bit-CodeEditor-color", Description = "Text of the label." },
+        new() { Name = "--bit-CodeEditor-bracket-match-background", DefaultValue = "12% of --bit-clr-pri", Description = "A bracket and its partner at the caret." },
+        new() { Name = "--bit-CodeEditor-bracket-match-border-color", DefaultValue = "60% of --bit-clr-pri", Description = "The outline around a bracket and its partner at the caret." },
         new() { Name = "--bit-CodeEditor-keyword-color", DefaultValue = "--bit-clr-pri-fg", Description = "Keywords." },
         new() { Name = "--bit-CodeEditor-type-color", DefaultValue = "--bit-clr-suc-fg", Description = "Type names." },
         new() { Name = "--bit-CodeEditor-string-color", DefaultValue = "--bit-clr-swr-fg", Description = "String and character literals." },
@@ -266,6 +299,12 @@ public partial class BitCodeEditorDemo
     ];
 
     private readonly string lockedCode = "server:\n  port: 8080\n  host: localhost\nlogging: true";
+
+    private readonly string indentCode = "public class Greeter\n{\n    public string Greet(string name)\n    {\n        return $\"Hello, {name}!\";\n    }\n}";
+
+    private readonly string yamlCode = "services:\n  web:\n    image: nginx\n    ports:\n      - \"80:80\"";
+
+    private readonly string tabsCode = "function sum(items) {\n\treturn items.reduce((a, b) => a + b, 0);\n}";
 
     private readonly string styleCode = "const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";
 

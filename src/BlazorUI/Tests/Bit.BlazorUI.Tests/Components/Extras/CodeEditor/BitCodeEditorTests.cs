@@ -59,7 +59,7 @@ public class BitCodeEditorTests : BunitTestContext
         Assert.AreEqual("Code editor", input.GetAttribute("aria-label"));
         Assert.AreEqual("off", input.GetAttribute("wrap"));
         Assert.AreEqual("false", input.GetAttribute("spellcheck"));
-        Assert.IsNull(input.GetAttribute("aria-describedby"));
+        Assert.AreEqual("Tab indents. Press Escape, then Tab, to move on.", component.Find($"#{input.GetAttribute("aria-describedby")}").TextContent);
         Assert.AreEqual("true", component.Find(".bit-cde-lay").GetAttribute("aria-hidden"));
         Assert.AreEqual("true", component.Find(".bit-cde-gut").GetAttribute("aria-hidden"));
         Assert.AreEqual("ltr", component.Find(".bit-cde-bdy").GetAttribute("dir"));
@@ -95,8 +95,7 @@ public class BitCodeEditorTests : BunitTestContext
     {
         var component = Render(null, p => p.Add(x => x.Language, language));
 
-        var id = component.Find("textarea").GetAttribute("aria-describedby");
-        Assert.IsNotNull(id);
+        var id = component.Find("textarea").GetAttribute("aria-describedby")!.Split(' ')[0];
         var span = component.Find($"#{id}");
         Assert.AreEqual(description, span.TextContent);
         Assert.IsTrue(span.HasAttribute("hidden"));
@@ -105,7 +104,11 @@ public class BitCodeEditorTests : BunitTestContext
     [TestMethod]
     public void ALanguageNobodyKnowsShouldDescribeNothing()
     {
-        var component = Render(null, p => p.Add(x => x.Language, "cobol"));
+        var component = Render(null, p =>
+        {
+            p.Add(x => x.Language, "cobol");
+            p.Add(x => x.TabIndents, false);
+        });
 
         Assert.IsNull(component.Find("textarea").GetAttribute("aria-describedby"));
     }
@@ -121,7 +124,7 @@ public class BitCodeEditorTests : BunitTestContext
             p.Add(x => x.Strings, new BitCodeEditorStrings { LanguageDescription = "Code: {0}" });
         });
 
-        var id = component.Find("textarea").GetAttribute("aria-describedby");
+        var id = component.Find("textarea").GetAttribute("aria-describedby")!.Split(' ')[0];
         Assert.AreEqual("Code: Log", component.Find($"#{id}").TextContent);
 
         var sent = (JsonObject)SetupOptions()["languages"]![0]!;
@@ -157,6 +160,90 @@ public class BitCodeEditorTests : BunitTestContext
         Assert.AreEqual(100, (int)options["maxHighlightLength"]!);
         Assert.AreEqual(0, (int)options["epoch"]!);
         Assert.IsNull(options["languages"]);
+        Assert.IsNull(options["tabSize"]);
+        Assert.IsTrue((bool)options["insertSpaces"]!);
+        Assert.IsTrue((bool)options["tabIndents"]!);
+        Assert.IsTrue((bool)options["autoClosePairs"]!);
+    }
+
+    [TestMethod]
+    public void TheIndentationOptionsShouldReachTheScript()
+    {
+        Render("x", p =>
+        {
+            p.Add(x => x.TabSize, 2);
+            p.Add(x => x.InsertSpaces, false);
+            p.Add(x => x.TabIndents, false);
+            p.Add(x => x.AutoClosePairs, false);
+        });
+
+        var options = SetupOptions();
+        Assert.AreEqual(2, (int)options["tabSize"]!);
+        Assert.IsFalse((bool)options["insertSpaces"]!);
+        Assert.IsFalse((bool)options["tabIndents"]!);
+        Assert.IsFalse((bool)options["autoClosePairs"]!);
+    }
+
+    [TestMethod]
+    public void ATabSizeShouldBePublishedOnTheRootAndNoneWhileUnset()
+    {
+        var component = Render("x");
+        Assert.IsFalse((component.Find(".bit-cde").GetAttribute("style") ?? "").Contains("--bit-cde-tbs"));
+
+        component.Render(p => p.Add(x => x.TabSize, 2));
+
+        Assert.IsTrue(component.Find(".bit-cde").GetAttribute("style")!.Contains("--bit-cde-tbs:2"));
+        Assert.AreEqual(2, (int)((JsonObject)Context.JSInterop.Invocations[Update].Single().Arguments[1]!)["tabSize"]!);
+    }
+
+    [DataTestMethod]
+    [DataRow(false, false, true)]
+    [DataRow(true, false, false)]
+    [DataRow(false, true, false)]
+    public void TheTabHintShouldDescribeTheTextAreaOnlyWhileTabIndents(bool readOnly, bool tabOff, bool described)
+    {
+        var component = Render("x", p =>
+        {
+            p.Add(x => x.ReadOnly, readOnly);
+            p.Add(x => x.TabIndents, !tabOff);
+        });
+
+        var ids = component.Find("textarea").GetAttribute("aria-describedby");
+        Assert.AreEqual(described, ids is not null);
+        Assert.AreEqual(described ? 1 : 0, component.FindAll(".bit-cde-des").Count);
+    }
+
+    [TestMethod]
+    public void ADisabledEditorShouldNotBeDescribedAsTakingTab()
+    {
+        var component = Render("x", p => p.Add(x => x.Disabled, true));
+
+        Assert.IsNull(component.Find("textarea").GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod]
+    public void TheLanguageAndTheTabHintShouldBothDescribeTheTextArea()
+    {
+        var component = Render("x", p =>
+        {
+            p.Add(x => x.Language, "json");
+            p.Add(x => x.Strings, new BitCodeEditorStrings { TabHint = "Escape, Tab" });
+        });
+
+        var ids = component.Find("textarea").GetAttribute("aria-describedby")!.Split(' ');
+        Assert.AreEqual(2, ids.Length);
+        Assert.AreEqual("JSON code", component.Find($"#{ids[0]}").TextContent);
+        Assert.AreEqual("Escape, Tab", component.Find($"#{ids[1]}").TextContent);
+    }
+
+    [TestMethod]
+    public void TheBracketsAndTheColonIndentOfAnAppLanguageShouldReachTheScript()
+    {
+        Render(null, p => p.Add(x => x.Languages, [new BitCodeEditorLanguage { Name = "py", Brackets = "()[]", IndentOnColon = true }]));
+
+        var sent = SetupOptions()["languages"]![0]!;
+        Assert.AreEqual("()[]", (string?)sent["brackets"]);
+        Assert.IsTrue((bool)sent["indentOnColon"]!);
     }
 
     [TestMethod]
