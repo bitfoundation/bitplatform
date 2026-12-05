@@ -48,6 +48,43 @@ public class BitNotificationCenterE2ETests : E2ETestBase
         await Expect(Bell).ToBeFocusedAsync();
     }
 
+    // A tall viewport has room for the whole panel, where only the list scrolls and the unread items it holds below its
+    // fold must not stretch the callout; a short one is too short for the panel, the list at the full height it caps
+    // itself to, so the callout is capped to the room under the bell and the list has to give up the rest - forced
+    // colors included, where the callout draws a border inside that cap.
+    [TestMethod]
+    [DataRow(900, false)]
+    [DataRow(420, false)]
+    [DataRow(420, true)]
+    public async Task ALongList_ScrollsInTheListAlone(int viewportHeight, bool forcedColors)
+    {
+        await Page.SetViewportSizeAsync(800, viewportHeight);
+        if (forcedColors)
+        {
+            await Page.EmulateMediaAsync(new() { ForcedColors = ForcedColors.Active });
+        }
+        await OpenAsync(Route);
+        await Page.Locator("#btn-many").ClickAsync();
+        await Expect(Bell.Locator(".bit-ntc-bdg")).ToHaveTextAsync("12");
+
+        // From the keyboard: in a viewport this short the stack of snack bars covers the bell.
+        await Bell.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Panel).ToBeVisibleAsync();
+
+        await Expect(Panel.Locator(".bit-ntc-itm")).ToHaveCountAsync(12);
+        // The list is what scrolls, and the panel around it does not: one scrollbar, never two.
+        await Page.WaitForFunctionAsync("() => { const l = document.querySelector('.bit-ntc-cal .bit-ntc-lst'); return l && l.scrollHeight > l.clientHeight; }");
+        Assert.IsFalse(await Panel.EvaluateAsync<bool>("e => e.scrollHeight > e.clientHeight + 1"),
+                       "The callout around the list scrolls as well.");
+
+        // And the whole panel, the header and the end of the list included, is still on the screen.
+        var box = await Panel.BoundingBoxAsync();
+        Assert.IsNotNull(box);
+        Assert.IsTrue(box.Y >= 0 && box.Y + box.Height <= viewportHeight, $"The panel runs from {box.Y} to {box.Y + box.Height}.");
+        await Expect(Panel.Locator(".bit-ntc-clr")).ToBeInViewportAsync();
+    }
+
     [TestMethod]
     public async Task ClearAll_EmptiesTheList()
     {

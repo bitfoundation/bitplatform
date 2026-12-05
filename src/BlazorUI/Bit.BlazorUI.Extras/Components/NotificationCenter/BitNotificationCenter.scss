@@ -47,14 +47,26 @@
     background-color: var(--bit-NotificationCenter-badge-background, #{$clr-err});
 }
 
+// The drop menu caps its callout to the room the viewport leaves (an inline max-height) and scrolls it past that, so
+// a panel taller than the room would scroll there as well as in its list: two scrollbars. The panel takes the same cap
+// instead, and the list, the one part of it that shrinks, gives up what the header cannot. The cap is put on the
+// content box of the callout, which is what the panel fills, so a border (the one forced colors draw) or a padding of
+// the callout cannot leave the panel those few pixels too tall for it; the drop menu's own border-box ties with this
+// rule, and loses it the way the core stylesheet does to the Extras one: by being linked before it.
+.bit-ntc-cal {
+    box-sizing: content-box;
+}
+
 .bit-ntc-pnl {
     display: flex;
     flex-direction: column;
+    max-height: inherit;
     max-width: calc(100vw - #{spacing(4)});
     width: var(--bit-NotificationCenter-width, #{rem2(360px)});
 }
 
 .bit-ntc-hdr {
+    flex-shrink: 0;
     gap: spacing(1);
     display: flex;
     align-items: center;
@@ -91,9 +103,14 @@
     }
 }
 
+// Positioned so that it is the containing block of the visually hidden "Unread" prefixes of its items: those are
+// absolutely positioned, and with the callout as their containing block they would escape the list's own scrolling
+// and stretch the callout's, which then scrolled as well, down to where the last unread item sits in the list.
 .bit-ntc-lst {
     margin: 0;
     padding: 0;
+    min-height: 0;
+    position: relative;
     list-style: none;
     overflow-y: auto;
     overscroll-behavior: contain;
