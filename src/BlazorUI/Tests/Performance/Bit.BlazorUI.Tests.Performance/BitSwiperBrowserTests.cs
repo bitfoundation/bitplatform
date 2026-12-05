@@ -150,12 +150,17 @@ public class BitSwiperBrowserTests : PerformanceTestBase
     private ILocator Report(string probe, string name) => Probe(probe).Locator($".report .{name}");
 
     // What the reader sees and what the page is told: the item standing in the viewport, the scroll that puts it
-    // there, the current item marker and the index reported through OnChange.
+    // there, the current item marker, the index reported through OnChange, and the buttons. The index changes half way
+    // through a glide, while the end a glide arrives at is noticed a frame after its scroll got there and its button
+    // hidden a round trip after that: until then a Tab can land on that button, and the swiper moves the focus from it
+    // on to its box as the button goes.
     private async Task ExpectAt(string probe, int index)
     {
         await Expect(Report(probe, "index")).ToHaveTextAsync(index.ToString());
         await ExpectScroll(probe, index * 300);
         await Expect(Probe(probe).Locator(".bit-swpi").Nth(index)).ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"\bbit-swpi-cur\b"));
+        await (index == 0 ? Expect(Prev(probe)).ToBeHiddenAsync() : Expect(Prev(probe)).ToBeVisibleAsync());
+        await (index == 5 ? Expect(Next(probe)).ToBeHiddenAsync() : Expect(Next(probe)).ToBeVisibleAsync());
 
         var offset = await Probe(probe).EvaluateAsync<double>(
             "(el, i) => el.querySelectorAll('.bit-swpi')[i].getBoundingClientRect().left - el.querySelector('.bit-swp-cnt').getBoundingClientRect().left",

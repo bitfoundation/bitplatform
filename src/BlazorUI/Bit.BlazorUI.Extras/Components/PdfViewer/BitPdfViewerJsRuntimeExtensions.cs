@@ -118,9 +118,9 @@ internal static class BitPdfViewerJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.trapFocus", dialog, initial, unasked);
     }
 
-    public static ValueTask BitPdfViewerReleaseFocus(this IJSRuntime jsRuntime)
+    public static ValueTask BitPdfViewerReleaseFocus(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.releaseFocus");
+        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.releaseFocus", root);
     }
 
     public static ValueTask BitPdfViewerFocusThumb(this IJSRuntime jsRuntime, ElementReference container, int pageNumber)
