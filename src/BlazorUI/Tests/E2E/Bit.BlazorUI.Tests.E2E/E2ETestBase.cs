@@ -539,11 +539,14 @@ public abstract class E2ETestBase
     }
 
     /// <summary>
-    /// Keeps Playwright taking over the page's file pickers until the test ends, for a test that opens the picker of an
-    /// input it has opened before. RunAndWaitForFileChooserAsync stops the take-over as soon as its chooser arrives, and
+    /// Keeps Playwright taking over the page's file pickers until the test ends, for a test that opens more than one
+    /// picker (the file inputs' AutoReset, the Markdown editor's image upload). Playwright takes a picker over only while
+    /// the page listens for choosers, and RunAndWaitForFileChooserAsync stops listening as soon as its chooser arrives.
     /// Playwright's Firefox reports a chooser as Firefox starts to open the picker, but decides whether to take it over
-    /// only a moment later, when Firefox opens it: a picker opened after the take-over stopped is Firefox's own, which
+    /// only a moment later, when Firefox opens it: a picker opened after the listening stopped is Firefox's own, which
     /// stays open in a headless Firefox, and while it is open Firefox opens no other picker on that input (#15625).
+    /// Call it before the test opens its first picker - best before <see cref="OpenAsync"/>: a picker that has already
+    /// escaped is not taken back.
     /// </summary>
     protected void KeepTakingOverFilePickers()
     {

@@ -1270,6 +1270,7 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
     [TestMethod]
     public async Task ImageUpload_TheToolbarButtonPicksAFile_AndTheReturnedUrlReplacesThePlaceholder()
     {
+        KeepTakingOverFilePickers();
         await OpenAsync(Route);
 
         // The upload button exists only with an upload handler.
@@ -1311,6 +1312,7 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
     [TestMethod]
     public async Task ImageUpload_RefusesAWrongTypeATooLargeFileAndOneThatDoesNotFit()
     {
+        KeepTakingOverFilePickers();
         await OpenAsync(Route);
 
         await SetTextAsync("mde-image", "");
