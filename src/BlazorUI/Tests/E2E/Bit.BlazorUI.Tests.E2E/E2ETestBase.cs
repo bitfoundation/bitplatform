@@ -192,7 +192,7 @@ public abstract class E2ETestBase
 
         try
         {
-            var broken = _pageCrashed;
+            var broken = false;
 
             if (_context is not null)
             {
@@ -224,7 +224,8 @@ public abstract class E2ETestBase
             if (_contextBrowser is { } browser)
             {
                 _contextBrowser = null;
-                await ReleaseBrowserAsync(browser, broken);
+                // Read only now: the page can crash while the cleanup still waits on it.
+                await ReleaseBrowserAsync(browser, broken || _pageCrashed);
             }
         }
         finally
