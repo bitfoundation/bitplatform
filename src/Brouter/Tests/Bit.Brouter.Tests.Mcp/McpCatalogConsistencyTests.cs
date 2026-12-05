@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Reflection;
+using System.Text.RegularExpressions;
 using Bit.Brouter.Demo.Client;
 using Bit.Brouter.Demo.Server.Dtos;
 
@@ -160,6 +161,34 @@ public partial class McpCatalogConsistencyTests
             var inspection = analysis.Routes.Single();
 
             Assert.IsTrue(inspection.IsValid, $"The documented constraint '{constraint.Token}' does not parse: {inspection.Error}");
+        }
+    }
+
+    [TestMethod]
+    public async Task Every_built_in_constraint_the_router_ships_is_in_the_documented_table()
+    {
+        // The table says a constraint it does not list is a parse error, so a built-in missing from
+        // it is one an agent is told not to use. The names are read from the router's own registry,
+        // not written down here, so a constraint added to Brouter fails this until it is documented.
+        static IEnumerable<string> PrivateNames(string field)
+        {
+            var value = typeof(BrouterConstraintRegistry).GetField(field, BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+            Assert.IsNotNull(value, $"BrouterConstraintRegistry no longer has '{field}', which this test reads the built-in names from.");
+            return value is System.Collections.IDictionary dictionary ? dictionary.Keys.Cast<string>() : ((IEnumerable<string>)value);
+        }
+
+        var builtIns = PrivateNames("_builtIns").Concat(PrivateNames("_parameterizedBuiltInNames")).ToArray();
+        var table = await McpCall.TextAsync("GetBrouterRouteConstraints");
+
+        Assert.IsTrue(builtIns.Length > 0, "No built-in constraint was read from the registry.");
+
+        foreach (var name in builtIns)
+        {
+            Assert.IsTrue(ConstraintCatalog.All.Any(constraint => constraint.Category is "type" or "validation"
+                                                                  && string.Equals(constraint.Token.Split('(')[0], name, StringComparison.OrdinalIgnoreCase)),
+                $"The built-in constraint '{name}' has no row in ConstraintCatalog, so GetBrouterRouteConstraints and the constraints page leave it out.");
+
+            StringAssert.Contains(table, $"`{{value:{name}", $"The built-in constraint '{name}' is not in the documented table.");
         }
     }
 

@@ -694,7 +694,8 @@ internal sealed class McpSearch
 
     /// <summary>
     /// Whether a word of the query is one to search by. One- and two-letter words ("a", "in", "do") match
-    /// everything and rank nothing, unless they are a name here or a key made of a letter and a digit ("F2"). A
+    /// everything and rank nothing, unless they are a name here, a key made of a letter and a digit ("F2") or a
+    /// word the server gave a synonym for ("KB" of "under 200 KB", which the library calls a file-size limit). A
     /// stop word is not searched by either, unless it is written as the exact name of something here: "Without"
     /// asks for the member called that, "without" in a sentence asks for nothing.
     /// </summary>
@@ -703,7 +704,8 @@ internal sealed class McpSearch
         if (word.Length == 0) return false;
         if (_stopWords.Contains(word)) return word.Any(char.IsUpper) && ValueOf(ref _names, BuildNames).Contains(word);
 
-        return word.Length > 2 || ValueOf(ref _shortNames, BuildShortNames).Contains(word) || (word.Any(char.IsDigit) && word.Any(char.IsLetter));
+        return word.Length > 2 || ValueOf(ref _shortNames, BuildShortNames).Contains(word) || (word.Any(char.IsDigit) && word.Any(char.IsLetter))
+               || _synonyms.ContainsKey(StemOf(word));
     }
 
     /// <summary>An entry as it is searched: with its name taken apart into the words a term is matched against.</summary>

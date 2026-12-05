@@ -55,6 +55,23 @@ public class SearchIndexTests
                                   string.Join(" | ", hits.Select(hit => $"{hit.Kind}: {hit.Title}")));
     }
 
+    /// <summary>
+    /// A byte limit said the way a caller says it ("under 200 KB", "no larger than 1 MB") is the export option an
+    /// app sets for it, and the recipe that sets it - not only the tool that measures one on a test image.
+    /// </summary>
+    [TestMethod]
+    [DataRow("shrink an uploaded photo under 200 KB without its location")]
+    [DataRow("keep the file under 150 KB")]
+    [DataRow("compress a photo to at most 1 MB before upload")]
+    public void Search_AByteLimit_FindsTheExportOptionAndItsRecipe(string query)
+    {
+        var tools = BmageSearchIndex.Search(query, 8).Hits.Select(hit => hit.Tool).ToArray();
+        var found = string.Join(" | ", tools);
+
+        CollectionAssert.Contains(tools, "GetBmageRecipe(id: \"size-budget\")", found);
+        CollectionAssert.Contains(tools, "GetBmageApiDetails(typeName: \"BmageImageExportOptions.MaxFileSize\")", found);
+    }
+
     [TestMethod]
     public void Search_AnExactTypeName_IsTheFirstHit()
     {

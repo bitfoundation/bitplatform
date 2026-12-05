@@ -60,8 +60,9 @@ public static class BmageServerInstructions
           cannot write it, as Bmage's own encoder would hold the UI thread.
         - Metadata is removed by default. `BmageMetadataPolicy.Preserve` keeps GPS; use `StripSensitive` to keep camera data.
         - Look up a type with `GetBmageApiDetails` before using it - its types are spread over a dozen namespaces.
-        - Choose formats, qualities and size budgets with `RunBmagePipeline`, which measures them on the real engine,
-          and run `ReviewBmageCode` on what you wrote: its rules catch the mistakes that compile cleanly.
+        - Choose formats, qualities and size budgets with `RunBmagePipeline`, which measures them on the real engine;
+          the app itself meets a byte budget with `BmageImageExportOptions.MaxFileSize` (recipe `size-budget`).
+          Run `ReviewBmageCode` on what you wrote: its rules catch the mistakes that compile cleanly.
 
         Every tool on this server is read-only and changes nothing anywhere, so there is no reason to ration them or to
         ask before calling one.

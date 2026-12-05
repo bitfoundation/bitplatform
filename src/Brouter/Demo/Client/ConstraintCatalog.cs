@@ -30,6 +30,8 @@ public static class ConstraintCatalog
         new("guid", "guid", "type", "Any standard Guid format; binds a Guid.", "0f8fad5b-d9cb-469f-a165-70867728950e", "not-a-guid"),
         new("datetime", "datetime", "type", "Invariant-culture DateTime; binds a DateTime.", "2026-07-19", "tomorrow"),
         new("decimal", "decimal", "type", "Invariant-culture decimal; binds a decimal.", "49.99", "1.2.3"),
+        new("double", "double", "type", "Invariant-culture double, exponent allowed; binds a double.", "6.02e23", "1.2.3"),
+        new("float", "float", "type", "Invariant-culture float, exponent allowed; binds a float.", "3.14", "pi"),
 
         // ---- validation constraints: accept/reject, value stays a string ----
         new("alpha", "alpha", "validation", "ASCII letters A-Z only (empty passes too).", "Hello", "h3llo"),

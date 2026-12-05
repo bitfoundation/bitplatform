@@ -68,11 +68,43 @@ public partial class HostE2ETests : E2ETestBase
         var onScreen = 0;
         var issuedDuring = new Dictionary<IRequest, int>();
         var cutOff = new HashSet<string>(StringComparer.Ordinal);
+        // The fetches WebKit refused to start because the page was being left. Once the navigation away is under way
+        // (its frame loader is provisional), WebKit fails every load the page being left starts before it reaches the
+        // network (CachedResource::load, "Failed security check -- state is provisional") and turns that cancellation
+        // into an access control failure (CachedResourceLoader::requestResource, "Synchronous cancellations are likely
+        // due to access control"): it says the fetch "cannot load ... due to access control checks" - which Playwright
+        // hands over as a page error, even when the page catches the rejection - and reports no request for it, so it
+        // is never among the requests cut off. A WebAssembly page still loading on a slow runner (the PDF viewer fetching
+        // its samples) starts one in that window. Such an error is taken for one only when it is raised while the page
+        // is being left and the browser reported no request for its address since the test set off: a fetch that failed
+        // for real went to the network, and was reported.
+        var lastIssued = new Dictionary<string, int>(StringComparer.Ordinal);
+        var refusedWhileLeaving = (Console: new HashSet<int>(), Page: new HashSet<int>());
+        // Marks the error the base's own handler has just added to its list when WebKit raised it for a fetch it refused
+        // to start while the page was being left.
+        void NoteIfRefusedWhileLeaving(string error, IReadOnlyList<string> errors, HashSet<int> refused)
+        {
+            var onScreenNow = Volatile.Read(ref onScreen);
+            if (Volatile.Read(ref navigations) <= onScreenNow) return;
+            if (WebKitCutOffFetch().Match(error) is not { Success: true } fetch) return;
+            if (lastIssued.TryGetValue(NormalizeUrl(fetch.Groups[1].Value), out var issued) && issued > onScreenNow) return;
+
+            lock (cutOff)
+            {
+                var index = errors.Count - 1;
+                if (index >= 0 && errors[index] == error) refused.Add(index);
+            }
+        }
         Page.Request += (_, request) =>
         {
             if (request.IsNavigationRequest && request.Frame == Page.MainFrame) Volatile.Write(ref requested, Interlocked.Increment(ref navigations));
-            else issuedDuring[request] = Volatile.Read(ref navigations);
+            else lastIssued[NormalizeUrl(request.Url)] = issuedDuring[request] = Volatile.Read(ref navigations);
         };
+        Page.Console += (_, message) =>
+        {
+            if (message.Type == "error") NoteIfRefusedWhileLeaving(message.Text, ConsoleErrors, refusedWhileLeaving.Console);
+        };
+        Page.PageError += (_, error) => NoteIfRefusedWhileLeaving(error, PageErrors, refusedWhileLeaving.Page);
         Page.RequestFailed += (_, request) =>
         {
             var now = Volatile.Read(ref navigations);
@@ -116,10 +148,14 @@ public partial class HostE2ETests : E2ETestBase
             List<string> leaving;
             lock (cutOff)
             {
-                leaving = ConsoleErrors.Skip(checkedTo.Console).Take(commit.Console - checkedTo.Console)
-                                       .Concat(PageErrors.Skip(checkedTo.Page).Take(commit.Page - checkedTo.Page))
-                                       .Where(error => IsTheConnectionGone(error) is false && IsCutOffByLeaving(error, cutOff) is false)
-                                       .ToList();
+                leaving = Enumerable.Range(checkedTo.Console, Math.Max(0, commit.Console - checkedTo.Console))
+                                    .Where(index => refusedWhileLeaving.Console.Contains(index) is false)
+                                    .Select(index => ConsoleErrors[index])
+                                    .Concat(Enumerable.Range(checkedTo.Page, Math.Max(0, commit.Page - checkedTo.Page))
+                                                      .Where(index => refusedWhileLeaving.Page.Contains(index) is false)
+                                                      .Select(index => PageErrors[index]))
+                                    .Where(error => IsTheConnectionGone(error) is false && IsCutOffByLeaving(error, cutOff) is false)
+                                    .ToList();
             }
 
             checkedTo = (Math.Max(checkedTo.Console, commit.Console), Math.Max(checkedTo.Page, commit.Page));
@@ -212,7 +248,8 @@ public partial class HostE2ETests : E2ETestBase
     // "cannot load ... due to access control checks" (the PDF viewer's sample it was still fetching). WebKit says the
     // same of a request a real CORS check refused, or one that failed for real (a refused connection, an aborted
     // response), so the WebKit one is only taken for one cut off when the request it names is one the browser saw fail
-    // after the navigation away had started (cutOff).
+    // after the navigation away had started (cutOff). One WebKit refused to start while the page was left, which the
+    // browser never reports as a request, is told apart as it is raised (refusedWhileLeaving).
     private static bool IsCutOffByLeaving(string error, IReadOnlySet<string> cutOff)
     {
         if (error.Contains("status=2152398850", StringComparison.Ordinal)) return true;
