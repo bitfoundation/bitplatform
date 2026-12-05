@@ -108,7 +108,8 @@
            handler acts on - closing the menu, or else stopping the turn. The text is a
            binding rather than a value and an oninput handler: a binding is what has Blazor take what the textarea held
            when each keystroke was sent as what it last rendered, so a render that arrives while later keystrokes are on
-           their way (a Blazor Server circuit, a slow ValueChanged) never writes an older text back over them. *@
+           their way (a Blazor Server circuit, a slow ValueChanged) never writes an older text back over them. The text
+           reads in the direction it is typed in (dir="auto"), and the placeholder of an empty one in the Dir of the input. *@
         <textarea @ref="_textarea"
                   @bind:get="Value"
                   @bind:set="HandleOnInput"
@@ -116,6 +117,7 @@
                   @onkeydown="HandleOnKeyDown"
                   @onkeyup="HandleOnKeyUp"
                   @onblur="HandleOnBlur"
+                  dir="auto"
                   rows="1"
                   tabindex="@TabIndex"
                   maxlength="@MaxLength"

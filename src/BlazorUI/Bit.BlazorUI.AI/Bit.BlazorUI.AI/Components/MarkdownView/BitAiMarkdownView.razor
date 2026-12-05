@@ -29,10 +29,10 @@
                 <ol class="bit-aimdv-fnl">
                     @foreach (var footnote in document.Footnotes)
                     {
-                        <li id="@FootnoteId(footnote.Number)" class="bit-aimdv-fni">
+                        <li id="@FootnoteId(footnote.Number)" class="bit-aimdv-fni" dir="auto">
                             @foreach (var child in footnote.Blocks)
                             {
-                                @RenderBlock(child)
+                                @RenderBlock(child, directed: true)
                             }
                             @for (var i = 1; i <= footnote.ReferenceCount; i++)
                             {
@@ -60,12 +60,18 @@
 @code {
     private static readonly string[] HeadingTags = ["h2", "h3", "h4", "h5", "h6"];
 
-    private RenderFragment RenderBlock(BitAiMarkdownBlock block) => __builder =>
+    // A block of text reads in the direction of its own text (dir="auto"), not in the Dir of the view, since an answer
+    // follows the language of the question rather than the page's. A list item, a quote and a footnote take theirs from
+    // their own text too, and the blocks inside them read it from them (directed): the browser's dir="auto" passes over
+    // every element that has a dir of its own, so blocks of their own direction inside would leave nothing to read.
+    private RenderFragment RenderBlock(BitAiMarkdownBlock block, bool directed = false) => __builder =>
     {
+        var dir = directed ? null : "auto";
+
         switch (block)
         {
             case BitAiParagraphBlock paragraph:
-                <p style="@Styles?.Paragraph" class="bit-aimdv-par @Classes?.Paragraph">
+                <p dir="@dir" style="@Styles?.Paragraph" class="bit-aimdv-par @Classes?.Paragraph">
                     @RenderInlines(paragraph.Inlines)
                     @if (ReferenceEquals(_caretHost, paragraph))
                     {
@@ -75,7 +81,7 @@
                 break;
 
             case BitAiHeadingBlock heading:
-                @RenderHeading(heading)
+                @RenderHeading(heading, dir)
                 break;
 
             case BitAiCodeBlock fenced:
@@ -98,16 +104,16 @@
                 break;
 
             case BitAiQuoteBlock quote:
-                <blockquote style="@Styles?.Quote" class="bit-aimdv-quo @Classes?.Quote">
+                <blockquote dir="auto" style="@Styles?.Quote" class="bit-aimdv-quo @Classes?.Quote">
                     @foreach (var child in quote.Blocks)
                     {
-                        @RenderBlock(child)
+                        @RenderBlock(child, directed: true)
                     }
                 </blockquote>
                 break;
 
             case BitAiTableBlock table:
-                @RenderTable(table)
+                @RenderTable(table, dir)
                 break;
 
             case BitAiThematicBreakBlock:
@@ -134,20 +140,21 @@
                 }
                 else
                 {
-                    <p style="@Styles?.Paragraph" class="bit-aimdv-par @Classes?.Paragraph">@html.Html</p>
+                    <p dir="@dir" style="@Styles?.Paragraph" class="bit-aimdv-par @Classes?.Paragraph">@html.Html</p>
                 }
                 break;
         }
     };
 
     // One level below the Markdown's own, so a "# Title" in an answer does not compete with the page's h1.
-    private RenderFragment RenderHeading(BitAiHeadingBlock heading) => __builder =>
+    private RenderFragment RenderHeading(BitAiHeadingBlock heading, string? dir) => __builder =>
     {
         __builder.OpenElement(0, HeadingTags[Math.Clamp(heading.Level + 1, 2, 6) - 2]);
         if (heading.Id is not null)
         {
             __builder.AddAttribute(1, "id", HeadingId(heading.Id));
         }
+        __builder.AddAttribute(6, "dir", dir);
         __builder.AddAttribute(2, "style", Styles?.Heading);
         __builder.AddAttribute(3, "class", Join("bit-aimdv-hdg", Classes?.Heading));
         __builder.AddContent(4, RenderInlines(heading.Inlines));
@@ -182,6 +189,7 @@
         {
             __builder.OpenElement(4, "li");
             __builder.SetKey(key++);
+            __builder.AddAttribute(22, "dir", "auto");
             __builder.AddAttribute(5, "style", Styles?.ListItem);
 
             if (item.IsChecked is { } isChecked)
@@ -204,7 +212,7 @@
                 __builder.AddAttribute(14, "class", "bit-aimdv-tkb");
                 foreach (var child in item.Blocks)
                 {
-                    __builder.AddContent(15, RenderBlock(child));
+                    __builder.AddContent(15, RenderBlock(child, directed: true));
                 }
                 if (ReferenceEquals(_caretHost, item))
                 {
@@ -217,7 +225,7 @@
                 __builder.AddAttribute(16, "class", Join("bit-aimdv-itm", Classes?.ListItem));
                 foreach (var child in item.Blocks)
                 {
-                    __builder.AddContent(17, RenderBlock(child));
+                    __builder.AddContent(17, RenderBlock(child, directed: true));
                 }
                 if (ReferenceEquals(_caretHost, item))
                 {
@@ -235,10 +243,12 @@
     // semantics assistive technologies read it with. The container takes the focus itself while the table is too wide for
     // it (data-bit-ai-scroll, see BitAiScrollStops.ts), so a keyboard can scroll it in an engine that does not make a
     // scrolling box focusable on its own (WebKit), and a tab stop is announced by its name, so it is a named group (never a
-    // region, a landmark every table would repeat).
-    private RenderFragment RenderTable(BitAiTableBlock table) => __builder =>
+    // region, a landmark every table would repeat). The table reads as a whole in the direction of its first text (dir),
+    // so its columns run the way its cells read.
+    private RenderFragment RenderTable(BitAiTableBlock table, string? dir) => __builder =>
     {
         <div data-bit-ai-scroll
+             dir="@dir"
              role="group"
              aria-label="@Strings.Table"
              style="@Styles?.TableContainer"
@@ -296,7 +306,9 @@
                 break;
 
             case BitAiCodeInline span:
-                <code style="@Styles?.InlineCode" class="bit-aimdv-cod @Classes?.InlineCode">@span.Code</code>
+                @* Code reads left to right whatever the sentence around it does, and an element with a dir of its own is one the
+                   dir="auto" of its block passes over, so a sentence that opens with code still reads in its own direction. *@
+                <code dir="ltr" style="@Styles?.InlineCode" class="bit-aimdv-cod @Classes?.InlineCode">@span.Code</code>
                 break;
 
             case BitAiLinkInline link:

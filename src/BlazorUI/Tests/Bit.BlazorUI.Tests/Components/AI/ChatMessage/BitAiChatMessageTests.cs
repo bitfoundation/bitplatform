@@ -376,6 +376,28 @@ public class BitAiChatMessageTests : BitAiTestBase
         Assert.AreEqual("Edit", with.Find(".bit-aicms-act button[title='Edit']").GetAttribute("aria-label"));
     }
 
+    // #15595: the words of a user message read in the direction they were typed in, the bubble in the chat's.
+    [TestMethod]
+    public void TheTextOfAUserMessageReadsInItsOwnDirection()
+    {
+        var session = new BitAiChatSession(new SilentTransport(), options: new BitAiChatSessionOptions { Pacing = null });
+        var message = session.Conversation.AddMessage(BitAiRole.User, "سلام");
+
+        var component = RenderComponent<BitAiChatMessage>(p => p
+            .Add(c => c.Message, message)
+            .Add(c => c.Session, session)
+            .Add(c => c.Dir, BitDir.Ltr));
+
+        var bubble = component.Find(".bit-aicms-bbl");
+        Assert.IsFalse(bubble.HasAttribute("dir"));
+        Assert.AreEqual("auto", bubble.QuerySelector("div")!.GetAttribute("dir"));
+        Assert.AreEqual("سلام", bubble.TextContent);
+
+        component.Find("button[title='Edit']").Click();
+
+        Assert.AreEqual("auto", component.Find(".bit-aicms-edt textarea").GetAttribute("dir"));
+    }
+
     [TestMethod]
     public async Task AUserMessageIsEditedInPlaceAndResent()
     {

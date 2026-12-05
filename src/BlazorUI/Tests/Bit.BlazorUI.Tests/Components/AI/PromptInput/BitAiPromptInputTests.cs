@@ -52,6 +52,18 @@ public class BitAiPromptInputTests : BitAiTestBase
         Assert.IsNotNull(component.Find(".bit-aipri > .bit-aipri-bdy > textarea.bit-aipri-inp"));
     }
 
+    // #15595: what is typed reads in its own direction, whatever the Dir of the composer.
+    [TestMethod,
+        DataRow(null),
+        DataRow(BitDir.Ltr),
+        DataRow(BitDir.Rtl)]
+    public void BitAiPromptInputShouldLetItsTextReadInItsOwnDirection(BitDir? dir)
+    {
+        var component = RenderComponent<BitAiPromptInput>(parameters => parameters.Add(p => p.Dir, dir));
+
+        Assert.AreEqual("auto", component.Find("textarea.bit-aipri-inp").GetAttribute("dir"));
+    }
+
     [TestMethod]
     public void BitAiPromptInputShouldRespectClassStyleIdAndDir()
     {
