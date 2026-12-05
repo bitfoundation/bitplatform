@@ -10,7 +10,8 @@
         // one released is the dialog of that viewer that left the DOM, not whichever was trapped last.
         // `ifLost` marks a dialog that left the focus where it was (see trapFocus): its opener only gets the focus
         // back once the reader went into the dialog on their own (`entered`) and its closing dropped them onto <body>.
-        private static readonly _focusReturn: { root: Element | null; dialog: HTMLElement; opener: HTMLElement | null; ifLost: boolean; entered: boolean }[] = [];
+        // `watching` marks the listener waiting for the reader to go into such a dialog.
+        private static readonly _focusReturn: { root: Element | null; dialog: HTMLElement; opener: HTMLElement | null; ifLost: boolean; entered: boolean; watching: boolean }[] = [];
         private static readonly _CAPS: CanvasLineCap[] = ["butt", "round", "square"];
         private static readonly _JOINS: CanvasLineJoin[] = ["miter", "round", "bevel"];
 
@@ -945,7 +946,9 @@
             if (!root) {
                 return;
             }
-            PdfViewer.disposeFocusTracker(root);
+            // The listeners alone: the viewer's trapped dialogs stay. A dialog may open before the viewer's first render
+            // gets this far - a pass of a later render awaits nothing of this one - and its record is still needed.
+            PdfViewer.removeFocusListeners(root);
             const r = root as any;
             const onFocusIn = (e: FocusEvent) => {
                 r.__bitPdvPanelFocus = !!(e.target as Element)?.closest?.(PdfViewer.panelSelector);
@@ -965,6 +968,10 @@
         public static disposeFocusTracker(root: HTMLElement) {
             // A disposed viewer is off the page by now, which leaves its root unreachable (null) from here.
             PdfViewer.dropDialogs(root ?? undefined);
+            PdfViewer.removeFocusListeners(root);
+        }
+
+        private static removeFocusListeners(root: HTMLElement) {
             if (!root) {
                 return;
             }
@@ -1053,24 +1060,36 @@
             // Focus left where it is is remembered too, but only handed back when the reader went into the dialog
             // on their own and its closing lost them the focus.
             // The record of focus left where it is stays inactive until the reader goes into the dialog.
-            const record = {
-                root,
-                dialog,
-                opener: opener && opener !== dialog && !dialog.contains(opener) ? opener : null,
-                ifLost: !takeFocus,
-                entered: takeFocus,
-            };
-            PdfViewer._focusReturn.push(record);
+            const outside = opener && opener !== dialog && !dialog.contains(opener) ? opener : null;
+            // A dialog trapped again while it is still open (a new password request taking the place of the one on
+            // screen) keeps its one record and its one Tab handler. A second record would name no opener while the
+            // reader is in the dialog, and would hide the first one, whose opener would then never get the focus back.
+            // Only a reader who has gone somewhere else meanwhile starts the record over, from where they are now.
+            let record = PdfViewer._focusReturn.find(r => r.dialog === dialog);
+            const retrapped = !!record;
+            if (!record) {
+                record = { root, dialog, opener: outside, ifLost: !takeFocus, entered: takeFocus, watching: false };
+                PdfViewer._focusReturn.push(record);
+            } else if (outside) {
+                record.opener = outside;
+                record.ifLost = !takeFocus;
+                record.entered = takeFocus;
+            }
 
             // A dialog that leaves the focus on another control of the page is not modal to assistive tech until
             // the reader goes into it: aria-modal would hide the rest of the page, the focused control included,
             // from a screen reader. Blazor only re-emits an attribute whose value changed, so a render keeps this.
-            if (!takeFocus) {
+            if (!record.entered) {
+                const entering = record;
                 dialog.setAttribute("aria-modal", "false");
-                dialog.addEventListener("focusin", () => {
-                    dialog.setAttribute("aria-modal", "true");
-                    record.entered = true;
-                }, { once: true });
+                if (!entering.watching) {
+                    entering.watching = true;
+                    dialog.addEventListener("focusin", () => {
+                        dialog.setAttribute("aria-modal", "true");
+                        entering.entered = true;
+                        entering.watching = false;
+                    }, { once: true });
+                }
             }
 
             const focusables = () => Utils.getFocusables(dialog);
@@ -1091,6 +1110,10 @@
                         box.scrollTo({ top, left, behavior: "instant" as ScrollBehavior });
                     }
                 }
+            }
+
+            if (retrapped) {
+                return;
             }
 
             const onKeyDown = (e: KeyboardEvent) => {
