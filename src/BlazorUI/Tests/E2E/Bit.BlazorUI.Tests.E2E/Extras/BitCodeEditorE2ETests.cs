@@ -281,7 +281,8 @@ public class BitCodeEditorE2ETests : E2ETestBase
         await Expect(root).ToHaveClassAsync(new Regex("bit-cde-pln"));
         await Expect(root.Locator(".bit-cde-lay span")).ToHaveCountAsync(0);
         Assert.AreNotEqual("rgba(0, 0, 0, 0)", await Input("cde-plain").EvaluateAsync<string>("t => getComputedStyle(t).color"));
-        Assert.AreEqual("hidden", await root.Locator(".bit-cde-lay").EvaluateAsync<string>("l => getComputedStyle(l).visibility"));
+        // The layer draws none of the text, only what goes under it (the caret's line, a search's matches).
+        Assert.AreEqual("rgba(0, 0, 0, 0)", await root.Locator(".bit-cde-lay").EvaluateAsync<string>("l => getComputedStyle(l).color"));
     }
 
     [TestMethod]

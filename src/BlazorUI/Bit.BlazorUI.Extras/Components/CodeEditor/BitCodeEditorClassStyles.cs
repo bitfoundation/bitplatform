@@ -30,4 +30,9 @@ public class BitCodeEditorClassStyles
     /// under it, so a change of its font, size, line height or padding goes in the editor's CSS variables instead.
     /// </summary>
     public string? Input { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the search panel, drawn over the top corner of the code while it is open.
+    /// </summary>
+    public string? SearchPanel { get; set; }
 }

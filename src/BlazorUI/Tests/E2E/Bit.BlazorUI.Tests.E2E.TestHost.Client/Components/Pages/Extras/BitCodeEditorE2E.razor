@@ -47,6 +47,22 @@
     <BitButton Id="cde-notab-after">After the plain one</BitButton>
 </E2ESection>
 
+<E2ESection Id="search" Title="Search and replace">
+    <BitCodeEditor Id="cde-srch" @bind-Value="_search" Language="csharp" />
+    <pre id="cde-srch-value">@_search</pre>
+    <BitCodeEditor Id="cde-srch-ro" Value="@SearchCode" Language="csharp" ReadOnly />
+    <BitCodeEditor Id="cde-own" @ref="_ownEditor" @bind-Value="_own" Language="csharp" ShowSearchPanel="false" />
+    <pre id="cde-own-value">@_own</pre>
+    <BitButton Id="cde-own-next" OnClick="@(() => Search(() => _ownEditor.FindAsync("item")))">Next</BitButton>
+    <BitButton Id="cde-own-prev" OnClick="@(() => Search(() => _ownEditor.FindAsync("item", null, true)))">Previous</BitButton>
+    <BitButton Id="cde-own-word" OnClick="@(() => Search(() => _ownEditor.FindAsync("item", new() { WholeWord = true })))">Whole word</BitButton>
+    <BitButton Id="cde-own-invalid" OnClick="@(() => Search(() => _ownEditor.FindAsync("(", new() { Regex = true })))">Invalid</BitButton>
+    <BitButton Id="cde-own-clear" OnClick="@(() => Search(() => _ownEditor.FindAsync("")))">Clear</BitButton>
+    <BitButton Id="cde-own-replace" OnClick="@(() => Search(() => _ownEditor.ReplaceAsync("item", "x")))">Replace</BitButton>
+    <BitButton Id="cde-own-all" OnClick="@(async () => _ownStatus = $"replaced {await _ownEditor.ReplaceAllAsync("(\\w+)\\.Count", "$1.Length", new() { Regex = true })}")">Replace all</BitButton>
+    <span id="cde-own-status">@_ownStatus</span>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -60,6 +76,17 @@
     private int _basicChanges;
     private string? _language = "csharp";
     private string? _indent = "";
+    private const string SearchCode = "var item = items[0];\nforeach (var item in items) Use(item);\nvar itemCount = items.Count;";
+    private string? _search = SearchCode;
+    private BitCodeEditor _ownEditor = default!;
+    private string? _own = SearchCode;
+    private string? _ownStatus;
+
+    private async Task Search(Func<Task<BitCodeEditorSearchResult>> run)
+    {
+        var r = await run();
+        _ownStatus = $"{r.Index}/{r.Count} at {r.Start}+{r.Length}{(r.InvalidPattern ? " invalid" : "")}";
+    }
 
     private readonly BitCodeEditorLanguage[] _languages =
     [

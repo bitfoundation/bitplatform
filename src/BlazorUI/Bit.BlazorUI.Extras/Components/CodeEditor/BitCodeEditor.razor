@@ -20,6 +20,95 @@
          style="@Styles?.Body"
          dir="ltr">
 
+        @if (SearchPanelShown)
+        {
+            @* The search panel (BL-50 §8). Its parts are the script's once it runs: whether it is open, the replace row,
+               the toggles and the count are set on the elements themselves, and this renders the closed panel the same way
+               every time, so a render never takes them back. data-bit-esc claims the Escape that closes it (see
+               Utils.claimEscape), so a dialog around the editor waits for the next press. *@
+            <div id="@SearchPanelId"
+                 class="bit-cde-srp @Classes?.SearchPanel"
+                 style="@Styles?.SearchPanel"
+                 role="search"
+                 aria-label="@ActiveStrings.Search"
+                 data-bit-esc="claim"
+                 hidden>
+                <div class="bit-cde-srw">
+                    @if (Editable)
+                    {
+                        <button type="button"
+                                class="bit-cde-sbt bit-cde-stg"
+                                data-action="toggle"
+                                aria-expanded="false"
+                                aria-controls="@ReplaceRowId"
+                                aria-label="@ActiveStrings.ToggleReplace"
+                                title="@ActiveStrings.ToggleReplace"></button>
+                    }
+                    <input type="text"
+                           class="bit-cde-sfi"
+                           aria-label="@ActiveStrings.Find"
+                           placeholder="@ActiveStrings.Find"
+                           autocomplete="off"
+                           spellcheck="false" />
+                    <button type="button"
+                            class="bit-cde-sbt bit-cde-sop"
+                            data-option="matchCase"
+                            aria-pressed="false"
+                            aria-label="@ActiveStrings.MatchCase"
+                            title="@ActiveStrings.MatchCase"></button>
+                    <button type="button"
+                            class="bit-cde-sbt bit-cde-sop"
+                            data-option="wholeWord"
+                            aria-pressed="false"
+                            aria-label="@ActiveStrings.WholeWord"
+                            title="@ActiveStrings.WholeWord"></button>
+                    <button type="button"
+                            class="bit-cde-sbt bit-cde-sop"
+                            data-option="regex"
+                            aria-pressed="false"
+                            aria-label="@ActiveStrings.RegularExpression"
+                            title="@ActiveStrings.RegularExpression"></button>
+                    <span class="bit-cde-scn"
+                          aria-live="polite"
+                          data-format="@ActiveStrings.MatchCount"
+                          data-none="@ActiveStrings.NoMatches"
+                          data-invalid="@ActiveStrings.InvalidPattern"></span>
+                    <button type="button"
+                            class="bit-cde-sbt"
+                            data-action="previous"
+                            aria-label="@ActiveStrings.PreviousMatch"
+                            title="@ActiveStrings.PreviousMatch"></button>
+                    <button type="button"
+                            class="bit-cde-sbt"
+                            data-action="next"
+                            aria-label="@ActiveStrings.NextMatch"
+                            title="@ActiveStrings.NextMatch"></button>
+                    <button type="button"
+                            class="bit-cde-sbt"
+                            data-action="close"
+                            aria-label="@ActiveStrings.CloseSearch"
+                            title="@ActiveStrings.CloseSearch"></button>
+                </div>
+                @if (Editable)
+                {
+                    <div id="@ReplaceRowId" class="bit-cde-srw bit-cde-srr" hidden>
+                        <input type="text"
+                               class="bit-cde-sri"
+                               aria-label="@ActiveStrings.Replace"
+                               placeholder="@ActiveStrings.Replace"
+                               autocomplete="off"
+                               spellcheck="false" />
+                        <button type="button"
+                                class="bit-cde-sbt bit-cde-stx"
+                                data-action="replace">@ActiveStrings.ReplaceOne</button>
+                        <button type="button"
+                                class="bit-cde-sbt bit-cde-stx"
+                                data-action="replaceAll">@ActiveStrings.ReplaceAll</button>
+                    </div>
+                }
+            </div>
+        }
+
         @if (LineNumbers)
         {
             @* The line numbers are drawn by the script, one per line. A screen reader has its own reading of the lines. *@
