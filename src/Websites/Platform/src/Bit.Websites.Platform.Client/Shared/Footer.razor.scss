@@ -74,30 +74,11 @@ footer {
     height: 100%;
     display: grid;
     grid-auto-columns: 1fr;
-    grid-template-columns: 2fr 1fr 1fr;
+    grid-template-columns: repeat(4, 1fr);
 
     @include sm {
         grid-template-columns: 1fr 1fr;
     }
-}
-
-.footer-products {
-    @include sm {
-        grid-column: 1 / -1;
-    }
-}
-
-.footer-product-links {
-    columns: 2;
-    column-gap: rem2(20px);
-    align-self: stretch;
-}
-
-.footer-products .footer-product-links ::deep .footer-link {
-    margin-top: 0;
-    display: block;
-    break-inside: avoid;
-    padding-top: rem2(10px);
 }
 
 // A plain button with an inline JS handler, so it works on the prerendered page before the

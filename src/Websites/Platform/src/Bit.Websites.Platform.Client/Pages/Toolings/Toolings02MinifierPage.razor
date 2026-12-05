@@ -93,7 +93,7 @@
         <div class="section-card-txt">
             <BitText Typography="BitTypography.H5" Gutter>Reading a stack trace</BitText>
             Every publish writes a map of the names it changed to <code>obj/&lt;configuration>/&lt;tfm>/bit-minifier.map</code>.
-            <BitLink Href="@Urls.BitFabricCli" Target="_blank">bit CLI</BitLink>, bit Fabric's command line, reads a stack trace your app logged back into the names its source has, without installing anything:
+            bit CLI, bit Fabric's command line, reads a stack trace your app logged back into the names its source has, without installing anything:
             <CodeBox>dnx Bit.Cli --prerelease -- decode bit-minifier.map trace.txt</CodeBox>
             turns
             <CodeBox HideCopyButton>   at _aN+_a.MoveNext()
