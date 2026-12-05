@@ -516,6 +516,13 @@ $cde-private-properties: dig, tbs;
     opacity: 1;
 }
 
+// A primary pointer that cannot hover (a touch screen) never reveals them, so they are shown all the time.
+@media (hover: none) {
+    .bit-cde-lno[data-fold="open"]::after {
+        opacity: 1;
+    }
+}
+
 .bit-cde-lno[data-fold="closed"]::after {
     content: "\25B8";
 }

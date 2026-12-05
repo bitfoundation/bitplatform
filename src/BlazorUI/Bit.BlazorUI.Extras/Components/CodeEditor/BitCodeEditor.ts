@@ -153,8 +153,9 @@
         maxHighlightLength: number;
         undo: CodeEditorStep[];
         redo: CodeEditorStep[];
-        // The selection as the edit under way began: read in beforeinput, ahead of the change.
+        // The selection as the edit under way began, and its inputType: read in beforeinput, ahead of the change.
         before: [number, number] | null;
+        inputType: string;
         composing: boolean;
         // The edits not sent to .NET yet: start and removed length in pairs, and the inserted texts.
         ranges: number[];
@@ -201,14 +202,16 @@
         // Folding: whether it is on, the app's ranges, the folds (in the order of the document, none inside another) and
         // the document itself while there is one (the text area, and text, then hold its projection); the ranges that can
         // be folded, by the line of the projection they start on, with their start and end in the projection; the timer
-        // that finds them again after typing; whether the gutter's numbers are the document's rather than the
-        // projection's; and whether an edit found a fold in its way, unfolded it and asks for the command to run again.
+        // that finds them again after typing; whether a Fold All is under way (the ranges and the markers are found once,
+        // after its last fold); whether the gutter's numbers are the document's rather than the projection's; and whether
+        // an edit found a fold in its way, unfolded it and asks for the command to run again.
         folding: boolean;
         foldRanges: number[];
         folds: CodeEditorFold[];
         doc: string;
         candidates: Map<number, [number, number]>;
         candidateTimer: number;
+        foldingAll: boolean;
         renumbered: boolean;
         retry: boolean;
         // The columns of the placeholders, by the line of the projection they are on, and how many line numbers carry a
@@ -248,7 +251,7 @@
         public static readonly MAX_WORD_SCAN = 1000000;
         public static readonly MAX_WORDS = 5000;
         // The character a fold puts in place of its range, how long after typing the ranges that can be folded are found
-        // again, and the most lines they are found in (a larger file is folded through FoldAllAsync's ranges only).
+        // again, and the most lines they are found in (a larger file is folded through the app's FoldRanges only).
         public static readonly PLACEHOLDER = '⋯';
         public static readonly FOLD_DELAY_MS = 250;
         public static readonly MAX_FOLD_LINES = 20000;
@@ -276,6 +279,7 @@
                 undo: [],
                 redo: [],
                 before: null,
+                inputType: '',
                 composing: false,
                 ranges: [],
                 texts: [],
@@ -311,6 +315,7 @@
                 doc: '',
                 candidates: new Map(),
                 candidateTimer: 0,
+                foldingAll: false,
                 renumbered: false,
                 retry: false,
                 fph: new Map(),
@@ -355,6 +360,9 @@
             on(ta, 'copy', e => CodeEditor.onCopy(state, e as ClipboardEvent, false));
             on(ta, 'cut', e => CodeEditor.onCopy(state, e as ClipboardEvent, true));
             on(ta, 'dragstart', e => { if (CodeEditor.selectionFolds(state).length) e.preventDefault(); });
+            // A form the text area is in submits the document, never the projection: heard on the document, since the form
+            // the text area belongs to may change, and in the capture phase, since the event does not bubble.
+            on(document, 'formdata', e => CodeEditor.onFormData(state, e as FormDataEvent), true);
 
             if (typeof ResizeObserver !== 'undefined') {
                 state.resize = new ResizeObserver(() => CodeEditor.measure(state));
@@ -561,16 +569,66 @@
             const lines = state.lines;
             const children = state.layer.children;
 
+            // The offset of each line in the projection, which a line holding a placeholder is tokenized from.
+            let offset = 0;
+            if (state.folds.length) for (let k = 0; k < first; k++) offset += lines[k].length + 1;
+
             for (let k = first; k < lines.length; k++) {
                 const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
                 const out: number[] = [];
-                const end = state.plain ? '' : CodeEditorTokenizer.line(state.language, lines[k], start, out);
+                const end = state.plain ? '' : CodeEditor.tokenizeLine(state, k, start, out, offset);
                 (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k));
+                offset += lines[k].length + 1;
 
                 const previous = state.ends[k];
                 state.ends[k] = end;
                 if (k >= minEnd - 1 && previous === end) break;
             }
+        }
+
+        // Tokenizes a line of the projection from the state the line before it ends in, and returns the state it ends in.
+        // A line holding a fold's placeholder is tokenized as the lines of the document it stands for, so the state after
+        // it is the document's (a comment whose end a fold hides still ends there), and only the tokens of its visible text
+        // are kept, at their columns of the projection. lineStart is the line's offset in the projection, when known.
+        private static tokenizeLine(state: CodeEditorState, k: number, start: string, out: number[], lineStart?: number): string {
+            const line = state.lines[k];
+            const columns = state.folds.length ? state.fph.get(k) : undefined;
+            if (!columns || !columns.length) return CodeEditorTokenizer.line(state.language, line, start, out);
+
+            if (lineStart === undefined) {
+                lineStart = 0;
+                for (let j = 0; j < k; j++) lineStart += state.lines[j].length + 1;
+            }
+
+            // The line as the document has it, and each visible piece of it: its offset there, its column and its length.
+            const pieces: [number, number, number][] = [];
+            let text = '';
+            let column = 0;
+            for (const c of columns) {
+                const fold = CodeEditor.foldAtPlaceholder(state, lineStart + c);
+                if (!fold) continue;
+                pieces.push([text.length, column, c - column]);
+                text += line.slice(column, c) + state.doc.slice(fold.start, fold.end);
+                column = c + 1;
+            }
+            pieces.push([text.length, column, line.length - column]);
+            text += line.slice(column);
+
+            let st = start;
+            let at = 0;
+            for (const docLine of text.split('\n')) {
+                const tokens: number[] = [];
+                st = CodeEditorTokenizer.line(state.language, docLine, st, tokens);
+                for (let t = 0; t < tokens.length; t += 3) {
+                    for (const [piece, col, length] of pieces) {
+                        const from = Math.max(at + tokens[t], piece);
+                        const to = Math.min(at + tokens[t + 1], piece + length);
+                        if (from < to) out.push(col + from - piece, col + to - piece, tokens[t + 2]);
+                    }
+                }
+                at += docLine.length + 1;
+            }
+            return st;
         }
 
         // Draws one line again, its text unchanged: a bracket mark, a match or a diagnostic came or went.
@@ -585,7 +643,7 @@
 
         private static tokenize(state: CodeEditorState, k: number, out: number[]) {
             const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
-            CodeEditorTokenizer.line(state.language, state.lines[k], start, out);
+            CodeEditor.tokenizeLine(state, k, start, out);
         }
 
         // The markup of a line: its tokens as spans, each marked column (a bracket of the matching pair) as a span of its
@@ -720,7 +778,7 @@
             state.layer.insertBefore(fragment, children[first] ?? null);
 
             if (state.gutter && lines.length !== last - first + 1) CodeEditor.numberLines(state);
-            CodeEditor.markFolds(state);
+            if (!state.foldingAll) CodeEditor.markFolds(state);
 
             const wasPlain = state.plain;
             state.plain = state.language.mode === 'plain'
@@ -816,6 +874,7 @@
             }
 
             state.before = [state.ta.selectionStart, state.ta.selectionEnd];
+            state.inputType = e.inputType;
         }
 
         private static onInput(state: CodeEditorState) {
@@ -825,7 +884,7 @@
 
             // The change in the text area, and the document's change it is: typing over or deleting a placeholder takes the
             // folded text with it, as cutting it does.
-            const edit = CodeEditor.diff(state.text, text);
+            const edit = CodeEditor.inputEdit(state, text);
             const selected = state.before ?? [edit.start, edit.start + edit.removed.length];
             const before: [number, number] = [CodeEditor.toDoc(state, selected[0]), CodeEditor.toDoc(state, selected[1])];
             state.before = null;
@@ -837,6 +896,29 @@
             CodeEditor.record(state, docEdit, before, CodeEditor.docSelection(state));
             CodeEditor.queue(state, docEdit.start, docEdit.removed.length, docEdit.inserted);
             CodeEditor.afterInput(state, edit);
+        }
+
+        // The edit that turned the text area's text into its new value. The shortest diff cannot tell which of two equal
+        // characters went (a literal ⋯ beside a placeholder), and a placeholder taking its fold's text with it makes the
+        // difference, so while something is folded the selection the edit began with decides: an edit of it - or, with a
+        // caret, a deletion before or after it as the input says - is taken when it gives the new value.
+        private static inputEdit(state: CodeEditorState, text: string): CodeEditorEdit {
+            const old = state.text;
+            const selected = state.before;
+            if (state.folds.length && selected) {
+                const [s, e] = selected;
+                const shrink = old.length - text.length;
+                const ranges: [number, number][] = [[s, e]];
+                if (s === e && shrink > 0) ranges.push(/Backward/.test(state.inputType) ? [s - shrink, s] : [s, s + shrink]);
+                for (const [from, to] of ranges) {
+                    const length = text.length - (old.length - (to - from));
+                    if (from < 0 || to > old.length || length < 0) continue;
+                    if (text.startsWith(old.slice(0, from)) && text.endsWith(old.slice(to))) {
+                        return { start: from, removed: old.slice(from, to), inserted: text.slice(from, from + length) };
+                    }
+                }
+            }
+            return CodeEditor.diff(old, text);
         }
 
         private static onKeyDown(state: CodeEditorState, e: KeyboardEvent) {
@@ -1156,16 +1238,7 @@
         // - unless takeFolds says the folded text goes with it (a cut). The history keeps the document's edit.
         private static edit(state: CodeEditorState, start: number, end: number, text: string, selStart: number, selEnd: number = selStart, takeFolds: boolean = false) {
             const ta = state.ta;
-            if (!takeFolds && state.folds.length) {
-                const inWay = CodeEditor.foldsIn(state, start, end);
-                if (inWay.length) {
-                    const selection = CodeEditor.docSelection(state);
-                    inWay.forEach(f => CodeEditor.unfold(state, f, false));
-                    CodeEditor.setDocSelection(state, selection);
-                    state.retry = true;
-                    return;
-                }
-            }
+            if (!takeFolds && CodeEditor.unfoldForRetry(state, start, end)) return;
 
             const before = CodeEditor.docSelection(state);
             const removed = state.text.slice(start, end);
@@ -1182,6 +1255,20 @@
             if (state.undo.length > CodeEditor.MAX_STEPS) state.undo.shift();
             state.redo = [];
             CodeEditor.onCaret(state);
+        }
+
+        // Unfolds the folds whose placeholders are in a range of the text area, the selection staying where it is in the
+        // document, and asks the command to run again on the whole text (state.retry, see run); says whether there were any.
+        private static unfoldForRetry(state: CodeEditorState, start: number, end: number) {
+            if (!state.folds.length) return false;
+            const inWay = CodeEditor.foldsIn(state, start, end);
+            if (!inWay.length) return false;
+
+            const selection = CodeEditor.docSelection(state);
+            inWay.forEach(f => CodeEditor.unfold(state, f, false));
+            CodeEditor.setDocSelection(state, selection);
+            state.retry = true;
+            return true;
         }
 
         // The width of a tab: the TabSize the app set, else the text area's own tab-size (the CSS variable's).
@@ -1446,6 +1533,8 @@
             const s = ta.selectionStart;
             const e = ta.selectionEnd;
             const [first, end] = CodeEditor.selectedLines(state);
+            // The copy is of the document's lines: a fold among them is unfolded, and the lines found again, first.
+            if (CodeEditor.unfoldForRetry(state, first, end)) return;
             const block = state.text.slice(first, end);
 
             if (up) CodeEditor.edit(state, first, first, block + '\n', s, e);
@@ -2970,7 +3059,7 @@
             state.folds = folds;
 
             CodeEditor.viewReplace(state, start, end - start, CodeEditor.PLACEHOLDER, selection);
-            CodeEditor.findCandidates(state);
+            if (!state.foldingAll) CodeEditor.findCandidates(state);
             if (announce) CodeEditor.announceFold(state, 'data-folded', from, to);
         }
 
@@ -3037,18 +3126,26 @@
             folds.forEach(f => CodeEditor.unfold(state, f, true));
         }
 
-        // Folds every outermost range (FoldAllAsync), the last first, so the ranges before it stay where they are.
+        // Folds every outermost range (FoldAllAsync), the last first, so the ranges before it stay where they are; the
+        // ranges that can be folded and the gutter's markers are found once, after the last fold.
         public static foldAll(root: HTMLElement) {
             const state = CodeEditor.state(root);
             if (!state || !state.folding) return;
 
-            CodeEditor.findCandidates(state);
-            const ranges = Array.from(state.candidates.values()).sort((a, b) => a[0] - b[0]);
+            const ranges = Array.from(CodeEditor.findCandidates(state).values()).sort((a, b) => a[0] - b[0]);
             const outer: [number, number][] = [];
             for (const range of ranges) {
                 if (!outer.length || range[0] >= outer[outer.length - 1][1]) outer.push(range);
             }
-            for (let k = outer.length - 1; k >= 0; k--) CodeEditor.fold(state, outer[k][0], outer[k][1], false);
+            if (!outer.length) return;
+
+            state.foldingAll = true;
+            try {
+                for (let k = outer.length - 1; k >= 0; k--) CodeEditor.fold(state, outer[k][0], outer[k][1], false);
+            } finally {
+                state.foldingAll = false;
+            }
+            CodeEditor.findCandidates(state);
         }
 
         public static unfoldAll(root: HTMLElement) {
@@ -3065,26 +3162,35 @@
 
         // The ranges of the projection that can be folded, by the line each starts on: between a bracket and its partner on
         // a later line; the lines indented under one (YAML, the markup languages, a language with no brackets); the
-        // sections under a Markdown heading; and the app's own ranges.
+        // sections under a Markdown heading (in a file of up to MAX_FOLD_LINES lines); and the app's own ranges, in a file of
+        // any size. A line's range is the first one found for it, which a marker folds; the widest one found for each line
+        // is returned, which Fold All folds.
         private static findCandidates(state: CodeEditorState) {
             clearTimeout(state.candidateTimer);
             state.candidateTimer = 0;
 
             const map = new Map<number, [number, number]>();
+            const widest = new Map<number, [number, number]>();
             const lines = state.lines;
-            if (state.folding && lines.length <= CodeEditor.MAX_FOLD_LINES) {
-                const starts: number[] = [];
-                let offset = 0;
-                for (const l of lines) { starts.push(offset); offset += l.length + 1; }
-                const lineEnd = (k: number) => starts[k] + lines[k].length;
+            if (state.folding) {
                 const add = (k: number, start: number, end: number) => {
-                    if (end > start && !map.has(k)) map.set(k, [start, end]);
+                    if (end <= start) return;
+                    if (!map.has(k)) map.set(k, [start, end]);
+                    const wide = widest.get(k);
+                    if (!wide || end - start > wide[1] - wide[0]) widest.set(k, [start, end]);
                 };
 
-                const language = state.language;
-                if (language.name === 'markdown') CodeEditor.headingRanges(lines, lineEnd, add);
-                else if (language.colonIndent || language.mode === 'markup' || !language.br) CodeEditor.indentRanges(state, lines, lineEnd, add);
-                else CodeEditor.bracketRanges(state, lines, starts, add);
+                if (lines.length <= CodeEditor.MAX_FOLD_LINES) {
+                    const starts: number[] = [];
+                    let offset = 0;
+                    for (const l of lines) { starts.push(offset); offset += l.length + 1; }
+                    const lineEnd = (k: number) => starts[k] + lines[k].length;
+
+                    const language = state.language;
+                    if (language.name === 'markdown') CodeEditor.headingRanges(lines, lineEnd, add);
+                    else if (language.colonIndent || language.mode === 'markup' || !language.br) CodeEditor.indentRanges(state, lines, lineEnd, add);
+                    else CodeEditor.bracketRanges(state, lines, starts, add);
+                }
 
                 // The app's ranges are lines of the document.
                 if (state.foldRanges.length) {
@@ -3107,6 +3213,7 @@
 
             state.candidates = map;
             CodeEditor.markFolds(state);
+            return widest;
         }
 
         // From after a bracket to before its partner on a later line, skipping strings and comments; the first to close
@@ -3162,11 +3269,13 @@
         }
 
         // From the end of a Markdown heading to the end of the last line before the next heading of its level or above,
-        // outside fenced code.
+        // outside fenced code. A fence closes on a line of the opening one's character, at least as long, and nothing else;
+        // a shorter one, or one of the other character, is a line of the code.
         private static headingRanges(lines: string[], lineEnd: (k: number) => number, add: (k: number, s: number, e: number) => void) {
             const stack: [number, number][] = [];
             let last = -1;
-            let fenced = false;
+            // The opening fence of the code the line is in, or none.
+            let fence = '';
             const close = (level: number) => {
                 while (stack.length && level <= stack[stack.length - 1][1]) {
                     const [line] = stack.pop()!;
@@ -3175,8 +3284,16 @@
             };
             for (let k = 0; k < lines.length; k++) {
                 const text = lines[k];
-                if (/^\s*(```|~~~)/.test(text)) fenced = !fenced;
-                const heading = fenced ? null : /^(#{1,6})\s/.exec(text);
+                const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(text);
+                let heading: RegExpExecArray | null = null;
+                if (fence) {
+                    if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = '';
+                } else if (marker && !(marker[1][0] === '`' && marker[2].includes('`'))) {
+                    // A backtick fence's info string holds no backtick.
+                    fence = marker[1];
+                } else {
+                    heading = /^(#{1,6})\s/.exec(text);
+                }
                 if (heading) {
                     close(heading[1].length);
                     stack.push([k, heading[1].length]);
@@ -3212,10 +3329,11 @@
             if (CodeEditor.gutterMarkOf(state, e.target)) e.preventDefault();
         }
 
-        // A marker clicked folds its line's range, or unfolds its line's folds.
+        // A marker clicked folds its line's range, or unfolds its line's folds - in a read-only editor too, but not in a
+        // disabled one.
         private static onGutterClick(state: CodeEditorState, e: MouseEvent) {
             const mark = CodeEditor.gutterMarkOf(state, e.target);
-            if (!mark || !state.gutter) return;
+            if (!mark || !state.gutter || state.ta.disabled) return;
 
             const line = Array.prototype.indexOf.call(state.gutter.children, mark) as number;
             if (mark.getAttribute('data-fold') === 'closed') {
@@ -3251,6 +3369,23 @@
                 const start = state.ta.selectionStart;
                 CodeEditor.edit(state, start, state.ta.selectionEnd, '', start, start, true);
             }
+        }
+
+        // While something is folded, the text area's entry of a form's data (a native submission, a new FormData) is the
+        // document rather than the projection with its placeholders. A disabled text area, or one with no name, has no
+        // entry, and the entries keep their order.
+        private static onFormData(state: CodeEditorState, e: FormDataEvent) {
+            const ta = state.ta;
+            if (!state.folds.length || !ta.name || ta.disabled || !ta.form || e.target !== ta.form) return;
+
+            const entries: [string, FormDataEntryValue][] = [];
+            e.formData.forEach((value, name) => { entries.push([name, value]); });
+            const at = entries.findIndex(([name, value]) => name === ta.name && typeof value === 'string' && value.replace(/\r\n?/g, '\n') === state.text);
+            if (at < 0) return;
+
+            entries[at] = [ta.name, state.doc];
+            new Set(entries.map(([name]) => name)).forEach(name => e.formData.delete(name));
+            entries.forEach(([name, value]) => e.formData.append(name, value));
         }
 
         private static kindOf(edit: CodeEditorEdit) {
