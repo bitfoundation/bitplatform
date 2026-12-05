@@ -393,7 +393,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
         {
             if (item is null || string.IsNullOrEmpty(item.Label)) continue;
 
-            result.Add(new JsonObject
+            // Typed as JsonNode so the trim-safe Add(JsonNode) is bound, not the generic Add<T>(T).
+            result.Add((JsonNode)new JsonObject
             {
                 ["label"] = item.Label,
                 ["insert"] = item.InsertText,
@@ -639,7 +640,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
                 end = d.EndColumn is { } endColumn ? Offset(endLine, endColumn) : LineEnd(endLine);
             }
 
-            result.Add(new JsonObject
+            // Typed as JsonNode so the trim-safe Add(JsonNode) is bound, not the generic Add<T>(T).
+            result.Add((JsonNode)new JsonObject
             {
                 ["start"] = start,
                 ["end"] = Math.Max(start, end),
