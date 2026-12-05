@@ -1,0 +1,38 @@
+﻿// A plain element of the page, which carries the scope attribute itself.
+.example-content {
+    gap: 1rem;
+    display: flex;
+    flex-direction: column;
+}
+
+.buttons {
+    gap: 0.5rem;
+    display: flex;
+    flex-flow: row wrap;
+}
+
+// Handed to the editors inside an .example-content, the plain element their scoped rules anchor on.
+::deep {
+    .custom-editor {
+        --bit-CodeEditor-height: 8rem;
+        --bit-CodeEditor-border-radius: 0;
+        --bit-CodeEditor-background: #1e1e2e;
+        --bit-CodeEditor-color: #cdd6f4;
+        --bit-CodeEditor-caret-color: #f5e0dc;
+        --bit-CodeEditor-keyword-color: #cba6f7;
+        --bit-CodeEditor-string-color: #a6e3a1;
+        --bit-CodeEditor-number-color: #fab387;
+        --bit-CodeEditor-comment-color: #9399b2;
+        --bit-CodeEditor-function-color: #89b4fa;
+        --bit-CodeEditor-punctuation-color: #bac2de;
+        --bit-CodeEditor-operator-color: #89dceb;
+        --bit-CodeEditor-constant-color: #fab387;
+        --bit-CodeEditor-current-line-background: rgb(255 255 255 / 6%);
+    }
+
+    .custom-gutter {
+        --bit-CodeEditor-line-number-color: #7f849c;
+        --bit-CodeEditor-current-line-number-color: #cdd6f4;
+        background: #181825;
+    }
+}
