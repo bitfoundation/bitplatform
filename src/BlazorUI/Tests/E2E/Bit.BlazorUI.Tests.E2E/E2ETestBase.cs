@@ -529,6 +529,19 @@ public abstract class E2ETestBase
     }
 
     /// <summary>
+    /// Keeps Playwright taking over the page's file pickers until the test ends, for a test that opens the picker of an
+    /// input it has opened before. Playwright takes a picker over only while the page listens for choosers, and
+    /// RunAndWaitForFileChooserAsync stops listening as soon as its chooser arrives. Playwright's Firefox reports a
+    /// chooser as Firefox starts to open the picker, but decides whether to take it over only a moment later, when Firefox
+    /// opens it: a picker opened after the listening stopped is Firefox's own, which stays open in a headless Firefox, and
+    /// while it is open Firefox opens no other picker on that input (#15625).
+    /// </summary>
+    protected void KeepTakingOverFilePickers()
+    {
+        Page.FileChooser += (_, _) => { };
+    }
+
+    /// <summary>
     /// Wheels a scroller - the element the selector finds, or the page itself for "window" - with the mouse where it
     /// already is, to where one wheel of that delta takes it in Chromium: as far as asked, or to the end it has when the
     /// wheel starts. Firefox moves a scroller by no more than a page for one wheel event however large its delta is, so

@@ -571,6 +571,7 @@ public class BitFileUploadE2ETests : E2ETestBase
     [TestMethod]
     public async Task AutoReset_EmptiesTheListWhenTheChooserOpensAgain()
     {
+        KeepTakingOverFilePickers();
         await OpenAsync(Route);
 
         await PickThroughChooserAsync(Browse("upl-autoreset"), Text("first.txt"));
