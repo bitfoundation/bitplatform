@@ -310,9 +310,9 @@
                 caret = 0;
                 let seen = 0;
                 for (let i = 0; i < value.length;) {
-                    const char = String.fromCodePoint(value.codePointAt(i)!);
-                    i += char.length;
-                    if (!Extras.isPhoneDigit(char)) continue;
+                    const glyph = String.fromCodePoint(value.codePointAt(i)!);
+                    i += glyph.length;
+                    if (!Extras.isPhoneDigit(glyph)) continue;
                     seen++;
                     if (seen === digits) {
                         caret = i;
@@ -331,8 +331,8 @@
         // digit of Unicode counts, not only the ASCII ones: the component reads a Persian or Arabic digit
         // typed into the input as the ASCII digit it stands for, so the text typed holds that digit where
         // the text written back holds the ASCII one, and the caret has to be counted the same in both.
-        private static isPhoneDigit(char: string) {
-            return char === '+' || Extras.decimalDigit.test(char);
+        private static isPhoneDigit(glyph: string) {
+            return glyph === '+' || Extras.decimalDigit.test(glyph);
         }
 
         private static readonly decimalDigit = /^\p{Nd}$/u;
@@ -342,9 +342,9 @@
             let count = 0;
             const last = Math.min(end, text.length);
             for (let i = 0; i < last;) {
-                const char = String.fromCodePoint(text.codePointAt(i)!);
-                i += char.length;
-                if (Extras.isPhoneDigit(char)) count++;
+                const glyph = String.fromCodePoint(text.codePointAt(i)!);
+                i += glyph.length;
+                if (Extras.isPhoneDigit(glyph)) count++;
             }
             return count;
         }

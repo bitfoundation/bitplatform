@@ -871,7 +871,9 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     {
         if (string.IsNullOrWhiteSpace(full)) return (Country, null);
 
-        var text = full.Trim();
+        // A Value set from outside has not been through NormalizeTyped, and a national number is handed back as it is
+        // written, so its Persian or Arabic digits are read as ASCII here too: the mask finds no other digit to lay out.
+        var text = ToAsciiDigits(full)!.Trim();
 
         var digits = KeepDigits(text);
 
