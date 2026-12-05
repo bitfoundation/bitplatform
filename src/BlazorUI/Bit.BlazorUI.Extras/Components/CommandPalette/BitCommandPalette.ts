@@ -363,6 +363,9 @@ namespace BitBlazorUI {
 
             function onDialogKeyDown(e: KeyboardEvent): void {
                 if (disposed || Utils.isComposingKey(e)) return;
+                // A closed modal palette owns no key: one pressed while the focus is still in its hidden dialog (an engine whose
+                // focus fixup comes late, a close that did not go through close()) is the page's, its toggle the one reopening it.
+                if (!isInline && !modal.open) return;
                 // In a page, a key the modal palette already claimed (its toggle, say) is not also a key of this one; and an
                 // Escape something inside the palette claimed (a control of a template) is that one's, in either.
                 if (e.defaultPrevented && (isInline || e.key === 'Escape')) return;
@@ -501,8 +504,10 @@ namespace BitBlazorUI {
                         if (inputEl) inputEl.focus({ preventScroll: true });
                         return;
                     }
-                    previouslyFocused = invoker();
                     if (!modal.open) {
+                        // Recorded only as the dialog opens: an open() while it is already open would find the focus inside
+                        // it and hand the close back the palette's own input rather than what opened it.
+                        previouslyFocused = invoker();
                         try {
                             modal.showModal();
                         } catch {
@@ -531,6 +536,15 @@ namespace BitBlazorUI {
                         try { previouslyFocused.focus({ preventScroll: true }); } catch { /* the element is gone */ }
                     }
                     previouslyFocused = null;
+                    // What had the focus may take none (the body, an element removed since): WebKit then leaves it on the
+                    // input of the closed dialog until its next focus fixup, and a key pressed meanwhile is that input's - its
+                    // Ctrl+K a Vim "up" the dialog claims, rather than the toggle that reopens the palette. The blur/focusout a
+                    // control of a template hears from it is the one the focus moving back to the opener sends it in every other
+                    // case, before OnClosed as well: no close leaves the focus, nor the events of losing it, in the hidden dialog.
+                    const active = document.activeElement;
+                    if ((active instanceof HTMLElement || active instanceof SVGElement) && dialog.contains(active)) {
+                        active.blur();
+                    }
                 },
 
                 focusInput(input) {
