@@ -37,6 +37,8 @@ public class BitCodeEditorTests : BunitTestContext
         Context.JSInterop.SetupVoid("BitBlazorUI.CodeEditor.redo");
         Context.JSInterop.SetupVoid("BitBlazorUI.CodeEditor.dispose");
         Context.JSInterop.SetupVoid(SetDiagnostics);
+        Context.JSInterop.SetupVoid("BitBlazorUI.CodeEditor.foldAll");
+        Context.JSInterop.SetupVoid("BitBlazorUI.CodeEditor.unfoldAll");
         _text = Context.JSInterop.Setup<IJSStreamReference?>(Text, _ => true);
     }
 
@@ -862,6 +864,52 @@ public class BitCodeEditorTests : BunitTestContext
         // Batch 4 is one this side has not applied: its text is not the script's.
         Assert.IsNull(await failing.InvokeAsync(() => failing.Instance._OnCompletions(0, 4, 3, 2, null)));
         Assert.AreEqual(1, asked);
+    }
+
+    [TestMethod]
+    public void TheFoldingOptionsShouldReachTheScript()
+    {
+        var component = Render("x", p => p.Add(x => x.FoldRanges, new BitCodeEditorFoldRange[]
+        {
+            new() { StartLine = 2, EndLine = 5 },
+            // A range of one line hides nothing, and is left out.
+            new() { StartLine = 7, EndLine = 7 },
+        }));
+
+        var options = SetupOptions();
+        Assert.IsTrue(options["folding"]!.GetValue<bool>());
+        CollectionAssert.AreEqual(new[] { 2, 5 }, options["foldRanges"]!.AsArray().Select(n => n!.GetValue<int>()).ToArray());
+
+        // Turned off, the script is updated.
+        component.Render(p => p.Add(x => x.Folding, false));
+        Assert.IsFalse(((JsonObject)Context.JSInterop.Invocations[Update].Last().Arguments[1]!)["folding"]!.GetValue<bool>());
+    }
+
+    [TestMethod]
+    public async Task FoldAllAsyncAndUnfoldAllAsyncShouldRunTheScriptsFolding()
+    {
+        var component = Render("x");
+
+        await component.InvokeAsync(() => component.Instance.FoldAllAsync());
+        await component.InvokeAsync(() => component.Instance.UnfoldAllAsync());
+
+        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.CodeEditor.foldAll"].Count);
+        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.CodeEditor.unfoldAll"].Count);
+
+        // With folding off, there is nothing to fold.
+        component.Render(p => p.Add(x => x.Folding, false));
+        await component.InvokeAsync(() => component.Instance.FoldAllAsync());
+        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.CodeEditor.foldAll"].Count);
+    }
+
+    [TestMethod]
+    public void TheLiveRegionShouldCarryTheWordsOfAFold()
+    {
+        var component = Render("x", p => p.Add(x => x.Strings, new BitCodeEditorStrings { Folded = "Zeilen {0} bis {1} eingeklappt" }));
+
+        var live = component.Find(".bit-cde-ann");
+        Assert.AreEqual("Zeilen {0} bis {1} eingeklappt", live.GetAttribute("data-folded"));
+        Assert.AreEqual("Unfolded lines {0} to {1}", live.GetAttribute("data-unfolded"));
     }
 
     // A stream of a text's UTF-8 bytes, as the script hands one over.

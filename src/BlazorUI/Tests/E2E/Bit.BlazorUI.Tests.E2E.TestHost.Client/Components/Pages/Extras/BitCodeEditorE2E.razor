@@ -79,6 +79,18 @@
     <BitCodeEditor Id="cde-cmp-off" Language="csharp" ShowCompletions="false" />
 </E2ESection>
 
+<E2ESection Id="folding" Title="Folding">
+    <BitCodeEditor Id="cde-fold" @ref="_foldEditor" @bind-Value="_fold" Language="csharp" />
+    <pre id="cde-fold-value">@_fold</pre>
+    <BitButton Id="cde-fold-all" OnClick="() => _foldEditor.FoldAllAsync()">Fold all</BitButton>
+    <BitButton Id="cde-unfold-all" OnClick="() => _foldEditor.UnfoldAllAsync()">Unfold all</BitButton>
+    <BitCodeEditor Id="cde-fold-yaml" Value="@FoldYaml" Language="yaml" />
+    <BitCodeEditor Id="cde-fold-md" @ref="_foldMarkdown" Value="@FoldMarkdown" Language="markdown" />
+    <BitButton Id="cde-fold-md-all" OnClick="() => _foldMarkdown.FoldAllAsync()">Fold all Markdown</BitButton>
+    <BitCodeEditor Id="cde-fold-app" Value="@FoldLetters" FoldRanges="_foldRanges" />
+    <BitCodeEditor Id="cde-fold-off" Value="@FoldCode" Language="csharp" Folding="false" />
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -138,6 +150,16 @@
         await Task.Delay(600);
         return [new() { Label = "abc" }, new() { Label = "abd" }, new() { Label = "cdx" }, new() { Label = "cdy" }];
     }
+
+    // The braces of line 2 (1-based) close on line 7, and those of line 4 on line 6.
+    private const string FoldCode = "class A\n{\n    void F()\n    {\n        var x = 1;\n    }\n}\nend";
+    private const string FoldYaml = "a:\n  b: 1\n  c: 2\nd: 3";
+    private const string FoldMarkdown = "# One\ntext\n## Two\nmore\n# Three";
+    private const string FoldLetters = "a\nb\nc\nd\ne";
+    private BitCodeEditor _foldEditor = default!;
+    private BitCodeEditor _foldMarkdown = default!;
+    private string? _fold = FoldCode;
+    private readonly BitCodeEditorFoldRange[] _foldRanges = [new() { StartLine = 2, EndLine = 4 }];
 
     private readonly BitCodeEditorLanguage[] _languages =
     [

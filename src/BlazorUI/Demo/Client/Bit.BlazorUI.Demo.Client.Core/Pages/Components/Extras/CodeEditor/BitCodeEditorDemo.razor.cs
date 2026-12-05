@@ -54,6 +54,22 @@ public partial class BitCodeEditorDemo
         },
         new()
         {
+            Name = "Folding",
+            Type = "bool",
+            DefaultValue = "true",
+            Description = "Whether ranges of lines can be folded to their first line: from a marker in the gutter, with Ctrl+Shift+[ and Ctrl+Shift+] (Cmd on a Mac), and with FoldAllAsync and UnfoldAllAsync. The editor finds the ranges in the code - between a bracket and its partner on a later line, the lines indented under one in YAML and the markup languages, the sections under a Markdown heading - beside the app's FoldRanges.",
+        },
+        new()
+        {
+            Name = "FoldRanges",
+            Type = "IEnumerable<BitCodeEditorFoldRange>?",
+            DefaultValue = "null",
+            Description = "The app's own ranges that can be folded, by their lines, beside the ones the editor finds in the code.",
+            LinkType = LinkType.Link,
+            Href = "#fold-range",
+        },
+        new()
+        {
             Name = "InsertSpaces",
             Type = "bool",
             DefaultValue = "true",
@@ -185,6 +201,13 @@ public partial class BitCodeEditorDemo
         },
         new()
         {
+            Name = "FoldAllAsync",
+            Type = "Task",
+            DefaultValue = "",
+            Description = "Folds every outermost range that can be folded, so the code reads as an outline. The value does not change.",
+        },
+        new()
+        {
             Name = "RedoAsync",
             Type = "Task",
             DefaultValue = "",
@@ -214,6 +237,13 @@ public partial class BitCodeEditorDemo
             Type = "Task",
             DefaultValue = "",
             Description = "Takes back the last change.",
+        },
+        new()
+        {
+            Name = "UnfoldAllAsync",
+            Type = "Task",
+            DefaultValue = "",
+            Description = "Unfolds every fold.",
         },
     ];
 
@@ -269,6 +299,8 @@ public partial class BitCodeEditorDemo
                 new() { Name = "OneWarning", Type = "string", DefaultValue = "\"1 warning\"", Description = "The number of warnings, part of the editor's description while there is one." },
                 new() { Name = "WarningCount", Type = "string", DefaultValue = "\"{0} warnings\"", Description = "The number of warnings ({0}), part of the editor's description while there are several." },
                 new() { Name = "Suggestions", Type = "string", DefaultValue = "\"Suggestions\"", Description = "The name of the list of completions." },
+                new() { Name = "Folded", Type = "string", DefaultValue = "\"Folded lines {0} to {1}\"", Description = "What screen readers hear when lines are folded, with the first ({0}) and the last ({1}) of them." },
+                new() { Name = "Unfolded", Type = "string", DefaultValue = "\"Unfolded lines {0} to {1}\"", Description = "What screen readers hear when lines are unfolded, with the first ({0}) and the last ({1}) of them." },
             ]
         },
         new()
@@ -374,6 +406,17 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Documentation", Type = "string?", DefaultValue = "null", Description = "A longer description, shown under the list while the suggestion is the active one." },
             ]
         },
+        new()
+        {
+            Id = "fold-range",
+            Title = "BitCodeEditorFoldRange",
+            Description = "A range of lines that can be folded, beside the ones the editor finds in the code: folded, its first line stays shown and the lines after it, up to its last, are hidden.",
+            Parameters =
+            [
+                new() { Name = "StartLine", Type = "int", DefaultValue = "1", Description = "The line the range starts on, from 1, which stays shown while it is folded." },
+                new() { Name = "EndLine", Type = "int", DefaultValue = "1", Description = "The last line the range hides, from 1; it must be after StartLine." },
+            ]
+        },
     ];
 
     private readonly List<ComponentSubEnum> componentSubEnums =
@@ -460,6 +503,8 @@ public partial class BitCodeEditorDemo
         new() { Name = "--bit-CodeEditor-warning-color", DefaultValue = "--bit-clr-wrn", Description = "The wavy underline, the gutter marker and the tooltip edge of a warning." },
         new() { Name = "--bit-CodeEditor-info-color", DefaultValue = "--bit-clr-inf", Description = "The wavy underline, the gutter marker and the tooltip edge of an info." },
         new() { Name = "--bit-CodeEditor-hint-color", DefaultValue = "--bit-clr-fg-ter", Description = "The dotted underline and the tooltip edge of a hint." },
+        new() { Name = "--bit-CodeEditor-fold-marker-color", DefaultValue = "--bit-clr-fg-sec", Description = "The fold markers of the gutter." },
+        new() { Name = "--bit-CodeEditor-fold-placeholder-background", DefaultValue = "12% of --bit-clr-fg-pri", Description = "The placeholder that stands for the lines of a fold." },
         new() { Name = "--bit-CodeEditor-keyword-color", DefaultValue = "--bit-clr-pri-fg", Description = "Keywords." },
         new() { Name = "--bit-CodeEditor-type-color", DefaultValue = "--bit-clr-suc-fg", Description = "Type names." },
         new() { Name = "--bit-CodeEditor-string-color", DefaultValue = "--bit-clr-swr-fg", Description = "String and character literals." },
@@ -665,6 +710,9 @@ public partial class BitCodeEditorDemo
 
         return Task.FromResult<IEnumerable<BitCodeEditorCompletionItem>?>(items);
     }
+
+    private BitCodeEditor foldingEditor = default!;
+    private string? foldingCode = "public class Inventory\n{\n    private readonly List<Item> items = [];\n\n    public void Add(Item item)\n    {\n        if (item.Quantity <= 0)\n        {\n            throw new ArgumentException(\"Nothing to add.\");\n        }\n\n        items.Add(item);\n    }\n\n    public int Count() => items.Count;\n}";
 
     private readonly string styleCode ="const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";
 

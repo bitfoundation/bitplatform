@@ -118,6 +118,19 @@ public partial class BitCodeEditor : BitInputBase<string?>
     [Parameter] public IEnumerable<BitCodeEditorDiagnostic>? Diagnostics { get; set; }
 
     /// <summary>
+    /// Whether ranges of lines can be folded to their first line: from a marker in the gutter, with Ctrl+Shift+[ and
+    /// Ctrl+Shift+] (Cmd on a Mac), and with <see cref="FoldAllAsync"/> and <see cref="UnfoldAllAsync"/>. The editor finds
+    /// the ranges in the code - between a bracket and its partner on a later line, the lines indented under one in YAML
+    /// and the markup languages, the sections under a Markdown heading - beside the app's <see cref="FoldRanges"/>.
+    /// </summary>
+    [Parameter] public bool Folding { get; set; } = true;
+
+    /// <summary>
+    /// The app's own ranges that can be folded, by their lines, beside the ones the editor finds in the code.
+    /// </summary>
+    [Parameter] public IEnumerable<BitCodeEditorFoldRange>? FoldRanges { get; set; }
+
+    /// <summary>
     /// Whether a level of indentation is written as spaces (TabSize of them) rather than as a tab character.
     /// </summary>
     [Parameter] public bool InsertSpaces { get; set; } = true;
@@ -219,6 +232,26 @@ public partial class BitCodeEditor : BitInputBase<string?>
         if (IsRendered is false || IsDisposing || Editable is false) return;
 
         await _js.BitCodeEditorRedo(RootElement);
+    }
+
+    /// <summary>
+    /// Folds every outermost range that can be folded, so the code reads as an outline. The value does not change.
+    /// </summary>
+    public async Task FoldAllAsync()
+    {
+        if (IsRendered is false || IsDisposing || Folding is false) return;
+
+        await _js.BitCodeEditorFoldAll(RootElement);
+    }
+
+    /// <summary>
+    /// Unfolds every fold.
+    /// </summary>
+    public async Task UnfoldAllAsync()
+    {
+        if (IsRendered is false || IsDisposing) return;
+
+        await _js.BitCodeEditorUnfoldAll(RootElement);
     }
 
     /// <summary>
@@ -360,7 +393,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
         {
             if (item is null || string.IsNullOrEmpty(item.Label)) continue;
 
-            result.Add(new JsonObject
+            // Typed as JsonNode so the trim-safe Add(JsonNode) is bound, not the generic Add<T>(T).
+            result.Add((JsonNode)new JsonObject
             {
                 ["label"] = item.Label,
                 ["insert"] = item.InsertText,
@@ -606,7 +640,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
                 end = d.EndColumn is { } endColumn ? Offset(endLine, endColumn) : LineEnd(endLine);
             }
 
-            result.Add(new JsonObject
+            // Typed as JsonNode so the trim-safe Add(JsonNode) is bound, not the generic Add<T>(T).
+            result.Add((JsonNode)new JsonObject
             {
                 ["start"] = start,
                 ["end"] = Math.Max(start, end),
@@ -665,7 +700,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
     private string OptionsKey() => string.Join('\u001f',
         Language, WordWrap, MaxHighlightLength, LineNumbers, Languages is null ? 0 : Languages.GetHashCode(),
         TabSize, InsertSpaces, TabIndents, AutoClosePairs,
-        CompletionsShown, CompletionProvider is not null, CompletionDelay, CompletionTriggers);
+        CompletionsShown, CompletionProvider is not null, CompletionDelay, CompletionTriggers,
+        Folding, FoldRanges is null ? "" : string.Join(',', FoldRanges.Where(r => r is not null).Select(r => FormattableString.Invariant($"{r.StartLine}-{r.EndLine}"))));
 
     private JsonObject Options()
     {
@@ -686,6 +722,10 @@ public partial class BitCodeEditor : BitInputBase<string?>
             ["completionProvider"] = CompletionProvider is not null,
             ["completionDelay"] = Math.Max(0, CompletionDelay),
             ["completionTriggers"] = CompletionTriggers,
+            ["folding"] = Folding,
+            ["foldRanges"] = FoldRanges is null ? null : new JsonArray([.. FoldRanges
+                .Where(r => r is not null && r.EndLine > r.StartLine)
+                .SelectMany(r => new JsonNode?[] { r.StartLine, r.EndLine })]),
         };
     }
 }

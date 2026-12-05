@@ -255,6 +255,15 @@ private Task<IEnumerable<BitCodeEditorCompletionItem>?> SuggestSql(BitCodeEditor
 }";
 
     private readonly string example12RazorCode = @"
+<BitButton Variant=""BitVariant.Outline"" OnClick=""() => foldingEditor.FoldAllAsync()"">Fold all</BitButton>
+<BitButton Variant=""BitVariant.Outline"" OnClick=""() => foldingEditor.UnfoldAllAsync()"">Unfold all</BitButton>
+
+<BitCodeEditor @ref=""foldingEditor"" @bind-Value=""foldingCode"" Language=""csharp"" />";
+    private readonly string example12CsharpCode = @"
+private BitCodeEditor foldingEditor = default!;
+private string? foldingCode = ""public class Inventory\n{\n    private readonly List<Item> items = [];\n\n    public void Add(Item item)\n    {\n        if (item.Quantity <= 0)\n        {\n            throw new ArgumentException(\""Nothing to add.\"");\n        }\n\n        items.Add(item);\n    }\n\n    public int Count() => items.Count;\n}"";";
+
+    private readonly string example13RazorCode = @"
 <style>
     .custom-editor {
         --bit-CodeEditor-height: 8rem;
@@ -285,13 +294,13 @@ private Task<IEnumerable<BitCodeEditorCompletionItem>?> SuggestSql(BitCodeEditor
 <BitCodeEditor Value=""@styleCode"" Language=""javascript""
                Class=""custom-editor""
                Classes=""@(new() { Gutter = ""custom-gutter"" })"" />";
-    private readonly string example12CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private readonly string styleCode = ""const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum"";";
 
-    private readonly string example13RazorCode = @"
+    private readonly string example14RazorCode = @"
 <div dir=""rtl"">
     <BitCodeEditor Dir=""BitDir.Rtl"" Label=""کد"" Value=""@rtlCode"" Language=""csharp"" />
 </div>";
-    private readonly string example13CsharpCode = @"
+    private readonly string example14CsharpCode = @"
 private readonly string rtlCode = ""var greeting = \""سلام\"";\nConsole.WriteLine(greeting);"";";
 }

@@ -31,6 +31,8 @@
 //   --bit-CodeEditor-warning-color            underline and marker of a warning            (default: $clr-wrn)
 //   --bit-CodeEditor-info-color               underline and marker of an info              (default: $clr-inf)
 //   --bit-CodeEditor-hint-color               dotted underline of a hint                   (default: $clr-fg-ter)
+//   --bit-CodeEditor-fold-marker-color        the fold markers of the gutter               (default: $clr-fg-sec)
+//   --bit-CodeEditor-fold-placeholder-background the placeholder of a fold                 (default: 12% of $clr-fg-pri)
 //
 // The syntax colors are the AI code view's: each kind of token a theme role's "-fg" color, legible on the page in the
 // light and in the dark scheme alike, or one of the neutral text colors, the quietest with a little of the text color
@@ -483,6 +485,48 @@ $cde-private-properties: dig, tbs;
     content: "\2026";
 }
 
+// The placeholder of a fold, standing for the lines it hides; a click on it unfolds it.
+.bit-cde-fph {
+    border-radius: $shp-radius-xs;
+    background: var(--bit-CodeEditor-fold-placeholder-background, #{translucent($clr-fg-pri, 12%)});
+}
+
+// The fold markers, after a line's number: a range that can be folded shows its marker while the pointer is over the
+// gutter, a fold always. A click on one folds or unfolds.
+.bit-cde-lno[data-fold] {
+    cursor: pointer;
+    position: relative;
+
+    &::after {
+        position: absolute;
+        text-align: center;
+        width: spacing(1.5);
+        inset-inline-end: 0;
+        color: var(--bit-CodeEditor-fold-marker-color, #{$clr-fg-sec});
+    }
+}
+
+.bit-cde-lno[data-fold="open"]::after {
+    content: "\25BE";
+    opacity: 0;
+    transition: opacity $mot-duration-short $mot-easing;
+}
+
+.bit-cde-gut:hover .bit-cde-lno[data-fold="open"]::after {
+    opacity: 1;
+}
+
+// A primary pointer that cannot hover (a touch screen) never reveals them, so they are shown all the time.
+@media (hover: none) {
+    .bit-cde-lno[data-fold="open"]::after {
+        opacity: 1;
+    }
+}
+
+.bit-cde-lno[data-fold="closed"]::after {
+    content: "\25B8";
+}
+
 // The editor's live region: heard, not seen.
 .bit-cde-ann {
     @include visually-hidden;
@@ -794,6 +838,10 @@ $cde-private-properties: dig, tbs;
 
     .bit-cde-sbt[aria-pressed="true"] {
         border-color: Highlight;
+    }
+
+    .bit-cde-lno[data-fold]::after {
+        color: CanvasText;
     }
 
     .bit-cde-cop[aria-selected="true"] {

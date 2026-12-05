@@ -50,6 +50,16 @@ internal static class BitCodeEditorJsRuntimeExtensions
         return jsRuntime.Invoke<int>("BitBlazorUI.CodeEditor.replaceAll", root, query, replacement, options);
     }
 
+    public static ValueTask BitCodeEditorFoldAll(this IJSRuntime jsRuntime, ElementReference root)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.CodeEditor.foldAll", root);
+    }
+
+    public static ValueTask BitCodeEditorUnfoldAll(this IJSRuntime jsRuntime, ElementReference root)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.CodeEditor.unfoldAll", root);
+    }
+
     // The app's diagnostics as ranges of the value .NET holds, which is the epoch's after the batch of edits named: the
     // script moves them on through the edits it has made since.
     public static ValueTask BitCodeEditorSetDiagnostics(this IJSRuntime jsRuntime, ElementReference root, JsonArray diagnostics, int epoch, int batch)
