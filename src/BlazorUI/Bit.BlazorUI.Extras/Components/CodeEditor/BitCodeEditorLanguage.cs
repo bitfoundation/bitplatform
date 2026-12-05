@@ -106,6 +106,18 @@ public class BitCodeEditorLanguage
     /// </summary>
     public bool Markup { get; set; }
 
+    /// <summary>
+    /// The bracket pairs, each opening character followed by its closing one: <c>"()[]{}"</c> when unset, none for an
+    /// empty string. The editor marks a bracket's partner, closes a pair as its opening bracket is typed, and indents
+    /// after an opening one.
+    /// </summary>
+    public string? Brackets { get; set; }
+
+    /// <summary>
+    /// Whether Enter after a colon adds a level of indentation, as YAML and Python are indented.
+    /// </summary>
+    public bool IndentOnColon { get; set; }
+
     // The form the script reads (CodeEditorLanguageData): a markup language is a mode of its own there.
     internal JsonObject ToScript() => new()
     {
@@ -126,6 +138,8 @@ public class BitCodeEditorLanguage
         ["hyphenatedWords"] = HyphenatedWords,
         ["variablePrefix"] = VariablePrefix,
         ["annotationPrefix"] = AnnotationPrefix,
+        ["brackets"] = Brackets,
+        ["indentOnColon"] = IndentOnColon,
     };
 
     private static JsonArray? Array(IEnumerable<string>? words) => words is null ? null : new([.. words.Select(w => (JsonNode?)JsonValue.Create(w))]);

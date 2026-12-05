@@ -29,6 +29,10 @@
         hyphenatedWords?: boolean | null;
         variablePrefix?: string | null;
         annotationPrefix?: string | null;
+        // The bracket pairs, opening and closing in turn ("()[]{}" when unset), which are matched, closed and indented.
+        brackets?: string | null;
+        // Whether Enter after a colon adds a level, as YAML indents.
+        indentOnColon?: boolean | null;
         // The switches of the built-ins only.
         preprocessor?: boolean;
         stringPrefixes?: string;
@@ -59,6 +63,8 @@
         raw: boolean;
         hc: boolean;
         url: boolean;
+        br: string;
+        colonIndent: boolean;
         word: RegExp;
     }
 
@@ -108,7 +114,7 @@
                 name: 'json', aliases: ['jsonc', 'json5'], constants: ['true', 'false', 'null'],
                 lineComments: ['//'], blockCommentStart: '/*', blockCommentEnd: '*/', stringDelimiters: '"', colonProperties: true
             },
-            { name: 'html', aliases: ['xml', 'svg', 'xhtml', 'razor', 'cshtml', 'vue'], mode: 'markup' },
+            { name: 'html', aliases: ['xml', 'svg', 'xhtml', 'razor', 'cshtml', 'vue'], mode: 'markup', blockCommentStart: '<!--', blockCommentEnd: '-->' },
             {
                 name: 'css', aliases: ['scss', 'sass', 'less'],
                 keywords: ['important', 'media', 'import', 'use', 'forward', 'include', 'mixin', 'extend', 'keyframes', 'supports', 'layer', 'container', 'font-face', 'if', 'else', 'each', 'for', 'function', 'return'],
@@ -139,9 +145,9 @@
             },
             {
                 name: 'yaml', aliases: ['yml'], constants: ['true', 'false', 'null', 'yes', 'no', 'on', 'off', '~'],
-                lineComments: ['#'], stringDelimiters: '"\'', colonProperties: true, hyphenatedWords: true
+                lineComments: ['#'], stringDelimiters: '"\'', colonProperties: true, hyphenatedWords: true, indentOnColon: true
             },
-            { name: 'markdown', aliases: ['md'], mode: 'markdown' },
+            { name: 'markdown', aliases: ['md'], mode: 'markdown', blockCommentStart: '<!--', blockCommentEnd: '-->' },
             { name: 'diff', aliases: ['patch'], mode: 'diff' }
         ];
 
@@ -215,8 +221,16 @@
                 raw: !!data.rawStrings,
                 hc: !!data.hyphenatedCommands,
                 url: !!data.urlFunctions,
+                br: CodeEditorTokenizer.pairs(data.brackets),
+                colonIndent: !!data.indentOnColon,
                 word
             };
+        }
+
+        // The bracket pairs of a language: whole pairs only, "()[]{}" when it names none, none for an empty string.
+        private static pairs(brackets: string | null | undefined) {
+            if (brackets === null || brackets === undefined) return '()[]{}';
+            return brackets.length % 2 === 0 ? brackets : brackets.slice(0, -1);
         }
 
         // Tokenizes one line from the state the line before it ended in: the tokens go into out, and the state the line

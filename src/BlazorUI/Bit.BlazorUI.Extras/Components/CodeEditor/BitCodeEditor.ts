@@ -29,6 +29,11 @@
         wordWrap?: boolean;
         maxHighlightLength?: number;
         epoch?: number;
+        // The width of a tab in spaces, when the app sets one; otherwise the text area's own tab-size is read.
+        tabSize?: number | null;
+        insertSpaces?: boolean;
+        tabIndents?: boolean;
+        autoClosePairs?: boolean;
     }
 
     interface CodeEditorState {
@@ -60,6 +65,16 @@
         current: number;
         listeners: [EventTarget, string, EventListener][];
         resize: ResizeObserver | null;
+        tabSize: number | null;
+        insertSpaces: boolean;
+        tabIndents: boolean;
+        autoClose: boolean;
+        // An Escape was just pressed: the Tab after it moves the focus on rather than indent (BL-50 §6).
+        tabEscape: boolean;
+        // The brackets marked as a matching pair, by line and column, and the offset of the partner of the one at the
+        // caret (-1 for none), which Ctrl+Shift+\ goes to.
+        marks: Map<number, number[]>;
+        partner: number;
     }
 
     export class CodeEditor {
@@ -72,6 +87,12 @@
         // The most inserted text a batch of edits carries; past it, the whole text goes as a stream.
         public static readonly MAX_EDIT_CHARS = 8000;
         public static readonly MAX_STEPS = 500;
+        // How far the partner of a bracket is looked for, in lines, before the search gives up.
+        public static readonly MAX_MATCH_LINES = 2000;
+        // The keys that only modify another: pressing one keeps an Escape's way out armed.
+        public static readonly MODIFIER_KEYS = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'];
+        // The HTML elements that have no closing tag, so Enter after one adds no level.
+        public static readonly VOID_TAGS = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
 
         public static setup(root: HTMLElement, dotnet: DotNetObject, options: CodeEditorOptions) {
             CodeEditor.dispose(root);
@@ -103,8 +124,16 @@
                 epoch: options.epoch ?? 0,
                 current: -1,
                 listeners: [],
-                resize: null
+                resize: null,
+                tabSize: null,
+                insertSpaces: true,
+                tabIndents: true,
+                autoClose: true,
+                tabEscape: false,
+                marks: new Map(),
+                partner: -1
             };
+            CodeEditor.applyOptions(state, options);
             (root as any)._bitCde = state;
 
             const on = (target: EventTarget, type: string, handler: EventListener) => {
@@ -119,7 +148,7 @@
             on(ta, 'compositionstart', () => { state.composing = true; });
             on(ta, 'compositionend', () => { state.composing = false; CodeEditor.closeStep(state); });
             on(ta, 'blur', () => { CodeEditor.closeStep(state); CodeEditor.flush(state); });
-            on(document, 'selectionchange', () => { if (document.activeElement === ta) CodeEditor.markCurrent(state); });
+            on(document, 'selectionchange', () => { if (document.activeElement === ta) CodeEditor.onCaret(state); });
 
             if (typeof ResizeObserver !== 'undefined') {
                 state.resize = new ResizeObserver(() => CodeEditor.measure(state));
@@ -140,7 +169,15 @@
             state.language = CodeEditorTokenizer.find(options.language, state.own);
             state.wrap = !!options.wordWrap;
             state.maxHighlightLength = options.maxHighlightLength ?? 0;
+            CodeEditor.applyOptions(state, options);
             CodeEditor.load(state, state.text);
+        }
+
+        private static applyOptions(state: CodeEditorState, options: CodeEditorOptions) {
+            state.tabSize = options.tabSize && options.tabSize > 0 ? options.tabSize : null;
+            state.insertSpaces = options.insertSpaces ?? true;
+            state.tabIndents = options.tabIndents ?? true;
+            state.autoClose = options.autoClosePairs ?? true;
         }
 
         // A value .NET sets: one step of the history (none while there is no history yet, where it is where the history
@@ -230,11 +267,13 @@
                 CodeEditor.numberLines(state);
             }
 
+            state.marks = new Map();
+            state.partner = -1;
             CodeEditor.paint(state, 0, state.lines.length);
             state.current = -1;
             CodeEditor.measure(state);
             CodeEditor.onScroll(state);
-            CodeEditor.markCurrent(state);
+            CodeEditor.onCaret(state);
         }
 
         private static lineElement() {
@@ -268,15 +307,41 @@
         private static paint(state: CodeEditorState, first: number, minEnd: number) {
             const lines = state.lines;
             const children = state.layer.children;
-            const kinds = CodeEditorTokenizer.KINDS;
 
             for (let k = first; k < lines.length; k++) {
                 const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
                 const out: number[] = [];
                 const end = state.plain ? '' : CodeEditorTokenizer.line(state.language, lines[k], start, out);
+                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k));
 
-                const line = lines[k];
-                let html = '';
+                const previous = state.ends[k];
+                state.ends[k] = end;
+                if (k >= minEnd - 1 && previous === end) break;
+            }
+        }
+
+        // Draws one line again, its text unchanged: a bracket mark came or went.
+        private static repaint(state: CodeEditorState, k: number) {
+            const child = state.layer.children[k] as HTMLElement | undefined;
+            if (!child || k >= state.lines.length) return;
+
+            const out: number[] = [];
+            if (!state.plain) CodeEditor.tokenize(state, k, out);
+            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k));
+        }
+
+        private static tokenize(state: CodeEditorState, k: number, out: number[]) {
+            const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
+            CodeEditorTokenizer.line(state.language, state.lines[k], start, out);
+        }
+
+        // The markup of a line: its tokens as spans, and each marked column (a bracket of the matching pair) as a span of
+        // its own carrying bit-cde-brk, inside the color of its token.
+        private static lineHtml(line: string, out: number[], marks: number[] | undefined) {
+            const kinds = CodeEditorTokenizer.KINDS;
+            let html = '';
+
+            if (!marks || !marks.length) {
                 let at = 0;
                 for (let t = 0; t < out.length; t += 3) {
                     if (out[t] > at) html += CodeEditor.escape(line.slice(at, out[t]));
@@ -284,12 +349,27 @@
                     at = out[t + 1];
                 }
                 if (at < line.length) html += CodeEditor.escape(line.slice(at));
-                (children[k] as HTMLElement).innerHTML = html;
-
-                const previous = state.ends[k];
-                state.ends[k] = end;
-                if (k >= minEnd - 1 && previous === end) break;
+                return html;
             }
+
+            const points = new Set<number>([0, line.length]);
+            for (let t = 0; t < out.length; t += 3) { points.add(out[t]); points.add(out[t + 1]); }
+            for (const m of marks) { if (m < line.length) { points.add(m); points.add(m + 1); } }
+            const sorted = Array.from(points).filter(p => p <= line.length).sort((a, b) => a - b);
+
+            let t = 0;
+            for (let p = 0; p < sorted.length - 1; p++) {
+                const a = sorted[p];
+                const b = sorted[p + 1];
+                if (b <= a) continue;
+                while (t < out.length && out[t + 1] <= a) t += 3;
+                const kind = t < out.length && out[t] <= a ? `bit-cde-${kinds[out[t + 2]]}` : '';
+                const marked = marks.indexOf(a) >= 0 && b === a + 1 ? 'bit-cde-brk' : '';
+                const text = CodeEditor.escape(line.slice(a, b));
+                const cls = [kind, marked].filter(c => c).join(' ');
+                html += cls ? `<span class="${cls}">${text}</span>` : text;
+            }
+            return html;
         }
 
         private static escape(text: string) {
@@ -310,6 +390,9 @@
 
         // Applies an edit the textarea already holds to the lines, the layer and the gutter.
         private static apply(state: CodeEditorState, start: number, removed: number, inserted: string) {
+            // The marks are drawn on lines the edit may move: taken off first, and found again for the caret after it.
+            CodeEditor.setMarks(state, new Map(), -1);
+
             const [first, firstStart] = CodeEditor.lineAt(state, start);
             const [last, lastStart] = CodeEditor.lineAt(state, start + removed);
 
@@ -341,7 +424,7 @@
 
             if (state.wrap) CodeEditor.measure(state);
             state.current = -1;
-            CodeEditor.markCurrent(state);
+            CodeEditor.onCaret(state);
         }
 
         // Writes an edit into the textarea itself (undo, redo, a value from .NET) and applies it.
@@ -373,6 +456,13 @@
                 return;
             }
 
+            // A character typed (AltGr's included, an IME's not): the pairs and the closing brackets act on it first.
+            if (e.inputType === 'insertText' && !Utils.isComposingKey(e) && !state.composing && CodeEditor.editable(state)
+                && e.data && e.data.length === 1 && CodeEditor.onType(state, e.data)) {
+                e.preventDefault();
+                return;
+            }
+
             state.before = [state.ta.selectionStart, state.ta.selectionEnd];
         }
 
@@ -394,17 +484,78 @@
         private static onKeyDown(state: CodeEditorState, e: KeyboardEvent) {
             if (Utils.isComposingKey(e)) return;
 
+            // Escape arms the way out: the Tab right after it moves the focus on. Escape itself does nothing here, so it is
+            // not claimed and goes on to a dialog the editor sits in. Shift (of a Shift+Tab) and the other modifiers alone
+            // keep it armed.
+            if (e.key === 'Escape') {
+                state.tabEscape = true;
+                return;
+            }
+            if (e.key !== 'Tab' && CodeEditor.MODIFIER_KEYS.indexOf(e.key) < 0) state.tabEscape = false;
+
             // AltGr reaches the page as Ctrl+Alt: never read as a shortcut.
             const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
-            if (!mod) return;
-
+            const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
             const key = e.key.toLowerCase();
-            if (key === 'z' && !e.shiftKey) {
+
+            if (mod && key === 'z' && !e.shiftKey) {
                 e.preventDefault();
                 CodeEditor.undoStep(state);
-            } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+                return;
+            }
+            if (mod && (key === 'y' || (key === 'z' && e.shiftKey))) {
                 e.preventDefault();
                 CodeEditor.redoStep(state);
+                return;
+            }
+
+            // Going to the matching bracket changes nothing, so a read-only editor does it too.
+            if (mod && e.shiftKey && (e.code === 'Backslash' || e.key === '|' || e.key === '\\')) {
+                e.preventDefault();
+                CodeEditor.goToBracket(state);
+                return;
+            }
+
+            if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                const escaped = state.tabEscape;
+                state.tabEscape = false;
+                // Never a keyboard trap: read-only, TabIndents off and an Escape just before all let the browser move the
+                // focus on.
+                if (!CodeEditor.editable(state) || !state.tabIndents || escaped) return;
+                e.preventDefault();
+                if (e.shiftKey) CodeEditor.indentLines(state, true);
+                else CodeEditor.tab(state);
+                return;
+            }
+
+            if (!CodeEditor.editable(state)) return;
+
+            if (mod && !e.shiftKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+                e.preventDefault();
+                CodeEditor.indentLines(state, e.code === 'BracketLeft');
+                return;
+            }
+
+            if (mod && !e.shiftKey && (e.code === 'Slash' || e.key === '/')) {
+                e.preventDefault();
+                CodeEditor.toggleComment(state);
+                return;
+            }
+
+            if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                e.preventDefault();
+                if (e.shiftKey) CodeEditor.copyLines(state, e.key === 'ArrowUp');
+                else CodeEditor.moveLines(state, e.key === 'ArrowUp');
+                return;
+            }
+
+            if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                if (CodeEditor.enter(state)) e.preventDefault();
+                return;
+            }
+
+            if (e.key === 'Backspace' && plain && CodeEditor.backspace(state)) {
+                e.preventDefault();
             }
         }
 
@@ -440,6 +591,478 @@
             state.layer.children[line]?.classList.add('bit-cde-cur');
             state.gutter?.children[line]?.classList.add('bit-cde-cur');
             state.current = line;
+        }
+
+        // The caret moved, or the text under it changed: its line and the brackets around it are marked again.
+        private static onCaret(state: CodeEditorState) {
+            CodeEditor.markCurrent(state);
+            CodeEditor.matchBrackets(state);
+        }
+
+        private static editable(state: CodeEditorState) {
+            return !state.ta.readOnly && !state.ta.disabled;
+        }
+
+        // Puts new marks in place of the old ones, drawing again only the lines either is on.
+        private static setMarks(state: CodeEditorState, marks: Map<number, number[]>, partner: number) {
+            const old = state.marks;
+            state.marks = marks;
+            state.partner = partner;
+
+            const lines = new Set<number>([...old.keys(), ...marks.keys()]);
+            for (const k of lines) {
+                const a = (old.get(k) || []).join();
+                const b = (marks.get(k) || []).join();
+                if (a !== b) CodeEditor.repaint(state, k);
+            }
+        }
+
+        // The spans of a line that are no code - strings and comments - where a bracket is text, not a bracket.
+        private static textRanges(state: CodeEditorState, k: number): number[] {
+            const out: number[] = [];
+            if (!state.plain) CodeEditor.tokenize(state, k, out);
+            const ranges: number[] = [];
+            const str = CodeEditorTokenizer.KINDS.indexOf('str');
+            const cmt = CodeEditorTokenizer.KINDS.indexOf('cmt');
+            for (let t = 0; t < out.length; t += 3) {
+                if (out[t + 2] === str || out[t + 2] === cmt) ranges.push(out[t], out[t + 1]);
+            }
+            return ranges;
+        }
+
+        private static inRanges(ranges: number[], col: number) {
+            for (let r = 0; r < ranges.length; r += 2) if (col >= ranges[r] && col < ranges[r + 1]) return true;
+            return false;
+        }
+
+        // The bracket at the caret (the one before it, else the one after it) and its partner are marked (BL-50 §7).
+        // Brackets in strings and comments do not count. The search for the partner gives up past MAX_MATCH_LINES.
+        private static matchBrackets(state: CodeEditorState) {
+            const ta = state.ta;
+            const brackets = state.language.br;
+            const none = new Map<number, number[]>();
+
+            if (state.plain || !brackets || ta.selectionStart !== ta.selectionEnd || document.activeElement !== ta) {
+                if (state.marks.size || state.partner >= 0) CodeEditor.setMarks(state, none, -1);
+                return;
+            }
+
+            const text = state.text;
+            const caret = ta.selectionStart;
+
+            for (const at of [caret - 1, caret]) {
+                if (at < 0 || at >= text.length) continue;
+                const index = brackets.indexOf(text[at]);
+                if (index < 0) continue;
+
+                const [line, lineStart] = CodeEditor.lineAt(state, at);
+                if (CodeEditor.inRanges(CodeEditor.textRanges(state, line), at - lineStart)) continue;
+
+                const open = index % 2 === 0;
+                const self = text[at];
+                const other = brackets[open ? index + 1 : index - 1];
+                const partner = CodeEditor.findPartner(state, line, at - lineStart, open, self, other);
+
+                const marks = new Map<number, number[]>();
+                const add = (k: number, col: number) => marks.set(k, [...(marks.get(k) || []), col].sort((a, b) => a - b));
+                add(line, at - lineStart);
+                let offset = -1;
+                if (partner) {
+                    add(partner[0], partner[1]);
+                    offset = CodeEditor.offsetOf(state, partner[0]) + partner[1];
+                }
+                CodeEditor.setMarks(state, marks, offset);
+                return;
+            }
+
+            if (state.marks.size || state.partner >= 0) CodeEditor.setMarks(state, none, -1);
+        }
+
+        // The line and column of the bracket that closes (or opens) the one at a line and column, skipping strings,
+        // comments and the nested pairs between them.
+        private static findPartner(state: CodeEditorState, line: number, col: number, forward: boolean, self: string, other: string): [number, number] | null {
+            let depth = 0;
+            const lines = state.lines;
+            const last = forward ? Math.min(lines.length - 1, line + CodeEditor.MAX_MATCH_LINES) : Math.max(0, line - CodeEditor.MAX_MATCH_LINES);
+
+            for (let k = line; forward ? k <= last : k >= last; k += forward ? 1 : -1) {
+                const text = lines[k];
+                const ranges = CodeEditor.textRanges(state, k);
+                const from = k === line ? col + (forward ? 1 : -1) : (forward ? 0 : text.length - 1);
+                for (let c = from; forward ? c < text.length : c >= 0; c += forward ? 1 : -1) {
+                    const ch = text[c];
+                    if (ch !== self && ch !== other) continue;
+                    if (CodeEditor.inRanges(ranges, c)) continue;
+                    if (ch === self) depth++;
+                    else if (depth === 0) return [k, c];
+                    else depth--;
+                }
+            }
+            return null;
+        }
+
+        private static offsetOf(state: CodeEditorState, line: number) {
+            let offset = 0;
+            for (let k = 0; k < line; k++) offset += state.lines[k].length + 1;
+            return offset;
+        }
+
+        // Ctrl+Shift+\: the caret goes to the matching bracket, before an opening one and after a closing one.
+        private static goToBracket(state: CodeEditorState) {
+            if (state.partner < 0) return;
+            const brackets = state.language.br;
+            const opening = brackets.indexOf(state.text[state.partner]) % 2 === 0;
+            const at = opening ? state.partner : state.partner + 1;
+            state.ta.setSelectionRange(at, at);
+            CodeEditor.onCaret(state);
+        }
+
+        // One edit the editor makes itself: written into the text area, one closed step of the history, sent to .NET, and
+        // the selection put where it belongs after it.
+        private static edit(state: CodeEditorState, start: number, end: number, text: string, selStart: number, selEnd: number = selStart) {
+            const ta = state.ta;
+            const before: [number, number] = [ta.selectionStart, ta.selectionEnd];
+            const removed = state.text.slice(start, end);
+            if (removed === text) {
+                ta.setSelectionRange(selStart, selEnd);
+                CodeEditor.onCaret(state);
+                return;
+            }
+
+            CodeEditor.closeStep(state);
+            CodeEditor.replace(state, start, end - start, text, true);
+            ta.setSelectionRange(selStart, selEnd);
+            state.undo.push({ edits: [{ start, removed, inserted: text }], before, after: [selStart, selEnd], kind: 'other', at: Date.now(), closed: true });
+            if (state.undo.length > CodeEditor.MAX_STEPS) state.undo.shift();
+            state.redo = [];
+            CodeEditor.onCaret(state);
+        }
+
+        // The width of a tab: the TabSize the app set, else the text area's own tab-size (the CSS variable's).
+        private static tabWidth(state: CodeEditorState) {
+            if (state.tabSize) return state.tabSize;
+            const size = parseInt(getComputedStyle(state.ta).tabSize || '', 10);
+            return size > 0 ? size : 4;
+        }
+
+        private static unit(state: CodeEditorState) {
+            return state.insertSpaces ? ' '.repeat(CodeEditor.tabWidth(state)) : '\t';
+        }
+
+        private static lineStartOf(text: string, offset: number) {
+            return text.lastIndexOf('\n', offset - 1) + 1;
+        }
+
+        private static lineEndOf(text: string, offset: number) {
+            const at = text.indexOf('\n', offset);
+            return at < 0 ? text.length : at;
+        }
+
+        // The whole lines a selection touches: a selection ending at the start of a line leaves that line out.
+        private static selectedLines(state: CodeEditorState): [number, number] {
+            const ta = state.ta;
+            const text = state.text;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            const first = CodeEditor.lineStartOf(text, s);
+            const end = CodeEditor.lineEndOf(text, e > s && text[e - 1] === '\n' ? e - 1 : e);
+            return [first, end];
+        }
+
+        // Tab: a selection over several lines indents them; otherwise the selection is replaced by the space to the next
+        // tab stop (or a tab character).
+        private static tab(state: CodeEditorState) {
+            const ta = state.ta;
+            const text = state.text;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            if (text.slice(s, e).indexOf('\n') >= 0) {
+                CodeEditor.indentLines(state, false);
+                return;
+            }
+
+            let insert = '\t';
+            if (state.insertSpaces) {
+                const width = CodeEditor.tabWidth(state);
+                let column = 0;
+                for (let k = CodeEditor.lineStartOf(text, s); k < s; k++) column = text[k] === '\t' ? column + width - (column % width) : column + 1;
+                insert = ' '.repeat(width - (column % width));
+            }
+            CodeEditor.edit(state, s, e, insert, s + insert.length);
+        }
+
+        // Indents (or outdents) every line the selection touches by one level, keeping what was selected selected. An
+        // empty line is left as it is.
+        private static indentLines(state: CodeEditorState, outdent: boolean) {
+            const ta = state.ta;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            const [first, end] = CodeEditor.selectedLines(state);
+            const unit = CodeEditor.unit(state);
+            const width = CodeEditor.tabWidth(state);
+
+            const lines = state.text.slice(first, end).split('\n');
+            const deltas: number[] = [];
+            const changed = lines.map(line => {
+                if (!outdent) {
+                    if (!line.length) { deltas.push(0); return line; }
+                    deltas.push(unit.length);
+                    return unit + line;
+                }
+                let cut = 0;
+                if (line[0] === '\t') cut = 1;
+                else while (cut < width && line[cut] === ' ') cut++;
+                deltas.push(-cut);
+                return line.slice(cut);
+            });
+
+            const total = deltas.reduce((a, b) => a + b, 0);
+            if (total === 0 && outdent) return;
+
+            const newStart = Math.max(first, s + deltas[0]);
+            const newEnd = s === e ? newStart : Math.max(newStart, e + total);
+            CodeEditor.edit(state, first, end, changed.join('\n'), newStart, newEnd);
+        }
+
+        // Enter keeps the line's indentation, and adds a level after an opening bracket, an opened tag or (in a language
+        // that indents so) a colon. Between a bracket and its partner, the closing one goes on a line of its own. Nothing
+        // to indent leaves the key to the browser.
+        private static enter(state: CodeEditorState): boolean {
+            const ta = state.ta;
+            const text = state.text;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            const lineStart = CodeEditor.lineStartOf(text, s);
+            const head = text.slice(lineStart, s);
+            const indent = /^[ \t]*/.exec(head)![0];
+            const before = head.replace(/[ \t]+$/, '');
+            const last = before[before.length - 1] || '';
+            const next = text[e] || '';
+            const language = state.language;
+            const brackets = language.br;
+
+            let extra = '';
+            let split = false;
+            const index = brackets.indexOf(last);
+            if (index >= 0 && index % 2 === 0) {
+                extra = CodeEditor.unit(state);
+                split = next === brackets[index + 1];
+            } else if (language.colonIndent && last === ':') {
+                extra = CodeEditor.unit(state);
+            } else if (language.mode === 'markup') {
+                const tag = /<([A-Za-z][\w:.\-]*)(?:\s[^<>]*)?>$/.exec(before);
+                if (tag && !before.endsWith('/>') && CodeEditor.VOID_TAGS.indexOf(tag[1].toLowerCase()) < 0) {
+                    extra = CodeEditor.unit(state);
+                    split = text.startsWith(`</${tag[1]}`, e);
+                }
+            }
+
+            if (!indent && !extra) return false;
+
+            if (split) {
+                const insert = '\n' + indent + extra + '\n' + indent;
+                const caret = s + 1 + indent.length + extra.length;
+                CodeEditor.edit(state, s, e, insert, caret);
+            } else {
+                const insert = '\n' + indent + extra;
+                CodeEditor.edit(state, s, e, insert, s + insert.length);
+            }
+            return true;
+        }
+
+        // Backspace between an empty pair takes both away; in the spaces that indent a line it goes back to the previous
+        // tab stop.
+        private static backspace(state: CodeEditorState): boolean {
+            const ta = state.ta;
+            const text = state.text;
+            const s = ta.selectionStart;
+            if (s !== ta.selectionEnd || s === 0) return false;
+
+            if (state.autoClose) {
+                const closer = CodeEditor.closerOf(state, text[s - 1]);
+                if (closer && text[s] === closer) {
+                    CodeEditor.edit(state, s - 1, s + 1, '', s - 1);
+                    return true;
+                }
+            }
+
+            if (state.insertSpaces) {
+                const lineStart = CodeEditor.lineStartOf(text, s);
+                const head = text.slice(lineStart, s);
+                if (head.length > 1 && /^ +$/.test(head)) {
+                    const width = CodeEditor.tabWidth(state);
+                    const cut = head.length % width || width;
+                    if (cut > 1) {
+                        CodeEditor.edit(state, s - cut, s, '', s - cut);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // The closing character of a pair the editor closes by itself: a bracket's partner, or the quote itself.
+        private static closerOf(state: CodeEditorState, ch: string | undefined): string | null {
+            if (!ch) return null;
+            const brackets = state.language.br;
+            const index = brackets.indexOf(ch);
+            if (index >= 0 && index % 2 === 0) return brackets[index + 1];
+            if (CodeEditor.quotesOf(state).indexOf(ch) >= 0) return ch;
+            return null;
+        }
+
+        private static quotesOf(state: CodeEditorState) {
+            const language = state.language;
+            return language.mode === 'markup' ? '"\'' : language.sd;
+        }
+
+        // A character typed (BL-50 §7): stepping over the closer the editor put there, closing a pair, wrapping the
+        // selection in it, and taking a level off a closing bracket typed first on its line. Returns whether it acted.
+        private static onType(state: CodeEditorState, ch: string): boolean {
+            const ta = state.ta;
+            const text = state.text;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            const brackets = state.language.br;
+            const index = brackets.indexOf(ch);
+            const quote = CodeEditor.quotesOf(state).indexOf(ch) >= 0;
+            const closing = (index >= 0 && index % 2 === 1) || quote;
+
+            if (state.autoClose && s === e && closing && text[s] === ch) {
+                ta.setSelectionRange(s + 1, s + 1);
+                CodeEditor.closeStep(state);
+                CodeEditor.onCaret(state);
+                return true;
+            }
+
+            const closer = state.autoClose ? CodeEditor.closerOf(state, ch) : null;
+            if (closer) {
+                if (s !== e) {
+                    CodeEditor.edit(state, s, e, ch + text.slice(s, e) + closer, s + 1, e + 1);
+                    return true;
+                }
+
+                const next = text[s] || '';
+                const prev = text[s - 1] || '';
+                const free = next === '' || /[\s)\]};,>]/.test(next);
+                const afterWord = /[\w$]/.test(prev);
+                if (free && !(quote && (afterWord || prev === ch))) {
+                    CodeEditor.edit(state, s, s, ch + closer, s + 1);
+                    return true;
+                }
+                return false;
+            }
+
+            if (index >= 0 && index % 2 === 1) {
+                const lineStart = CodeEditor.lineStartOf(text, s);
+                const head = text.slice(lineStart, s);
+                if (head.length && /^[ \t]+$/.test(head)) {
+                    const width = CodeEditor.tabWidth(state);
+                    let cut = 0;
+                    if (head.endsWith('\t')) cut = 1;
+                    else while (cut < width && head[head.length - 1 - cut] === ' ') cut++;
+                    const indent = head.slice(0, head.length - cut);
+                    CodeEditor.edit(state, lineStart, e, indent + ch, lineStart + indent.length + 1);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Alt+Up / Down: the lines the selection touches swap places with the line above or below them.
+        private static moveLines(state: CodeEditorState, up: boolean) {
+            const ta = state.ta;
+            const text = state.text;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            const [first, end] = CodeEditor.selectedLines(state);
+            const block = text.slice(first, end);
+
+            if (up) {
+                if (first === 0) return;
+                const prevStart = CodeEditor.lineStartOf(text, first - 1);
+                const prev = text.slice(prevStart, first - 1);
+                CodeEditor.edit(state, prevStart, end, block + '\n' + prev, s - prev.length - 1, e - prev.length - 1);
+            } else {
+                if (end >= text.length) return;
+                const nextEnd = CodeEditor.lineEndOf(text, end + 1);
+                const next = text.slice(end + 1, nextEnd);
+                CodeEditor.edit(state, first, nextEnd, next + '\n' + block, s + next.length + 1, e + next.length + 1);
+            }
+        }
+
+        // Shift+Alt+Up / Down: a copy of the lines the selection touches goes above or below them, and the selection
+        // follows the copy.
+        private static copyLines(state: CodeEditorState, up: boolean) {
+            const ta = state.ta;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            const [first, end] = CodeEditor.selectedLines(state);
+            const block = state.text.slice(first, end);
+
+            if (up) CodeEditor.edit(state, first, first, block + '\n', s, e);
+            else CodeEditor.edit(state, end, end, '\n' + block, s + block.length + 1, e + block.length + 1);
+        }
+
+        // Ctrl+/: the lines the selection touches are commented with the language's line comment, at the indentation of
+        // the least indented one, or uncommented when all of them already are. A language with block comments only (HTML)
+        // wraps them in one instead.
+        private static toggleComment(state: CodeEditorState) {
+            const ta = state.ta;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            const language = state.language;
+            const [first, end] = CodeEditor.selectedLines(state);
+            const block = state.text.slice(first, end);
+            const lines = block.split('\n');
+            const marker = language.lc[0];
+
+            if (marker) {
+                const filled = lines.filter(l => l.trim().length);
+                if (!filled.length) return;
+                const commented = filled.every(l => l.trimStart().startsWith(marker));
+                const deltas: number[] = [];
+                let changed: string[];
+
+                if (commented) {
+                    changed = lines.map(l => {
+                        const at = l.indexOf(marker);
+                        if (!l.trim().length || at < 0) { deltas.push(0); return l; }
+                        const cut = marker.length + (l[at + marker.length] === ' ' ? 1 : 0);
+                        deltas.push(-cut);
+                        return l.slice(0, at) + l.slice(at + cut);
+                    });
+                } else {
+                    const indent = Math.min(...filled.map(l => /^[ \t]*/.exec(l)![0].length));
+                    changed = lines.map(l => {
+                        if (!l.trim().length) { deltas.push(0); return l; }
+                        deltas.push(marker.length + 1);
+                        return l.slice(0, indent) + marker + ' ' + l.slice(indent);
+                    });
+                }
+
+                const total = deltas.reduce((a, b) => a + b, 0);
+                const newStart = Math.max(first, s + deltas[0]);
+                CodeEditor.edit(state, first, end, changed.join('\n'), newStart, s === e ? newStart : Math.max(newStart, e + total));
+                return;
+            }
+
+            const open = language.bs;
+            const close = language.be;
+            if (!open || !close) return;
+
+            const indent = /^[ \t]*/.exec(block)![0];
+            const inner = block.slice(indent.length);
+            if (inner.startsWith(open) && inner.endsWith(close)) {
+                let body = inner.slice(open.length, inner.length - close.length);
+                if (body.startsWith(' ')) body = body.slice(1);
+                if (body.endsWith(' ')) body = body.slice(0, -1);
+                const cut = inner.length - body.length;
+                CodeEditor.edit(state, first, end, indent + body, Math.max(first, s - open.length - 1), Math.max(first, e - cut));
+            } else {
+                CodeEditor.edit(state, first, end, indent + open + ' ' + inner + ' ' + close, s + open.length + 1, e + open.length + 1);
+            }
         }
 
         private static kindOf(edit: CodeEditorEdit) {
@@ -491,6 +1114,7 @@
             step.closed = true;
             state.redo.push(step);
             state.ta.setSelectionRange(step.before[0], step.before[1]);
+            CodeEditor.onCaret(state);
             CodeEditor.flush(state);
         }
 
@@ -502,6 +1126,7 @@
             for (const e of step.edits) CodeEditor.replace(state, e.start, e.removed.length, e.inserted, true);
             state.undo.push(step);
             state.ta.setSelectionRange(step.after[0], step.after[1]);
+            CodeEditor.onCaret(state);
             CodeEditor.flush(state);
         }
 

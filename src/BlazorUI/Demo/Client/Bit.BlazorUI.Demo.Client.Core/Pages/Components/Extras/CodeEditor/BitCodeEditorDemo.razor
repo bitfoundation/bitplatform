@@ -126,7 +126,30 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="Indentation and brackets" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                Tab and Shift+Tab indent and outdent the selected lines (Ctrl+] and Ctrl+[ too), Enter keeps the line's
+                indentation and adds a level after an opening bracket, a colon in YAML or an opened tag, and a closing bracket
+                typed first on its line takes a level off. Typing a bracket or a quote closes it, typing the closer steps over
+                it, and Backspace between an empty pair takes both away. The bracket at the caret and its partner are marked,
+                and Ctrl+Shift+\ goes to the partner. Alt+Up and Alt+Down move the selected lines, Shift+Alt+Up and Down copy
+                them, and Ctrl+/ comments them out or back in. Press Escape, then Tab, to move on from the editor.
+            </div>
+            <br />
+            <div>
+                <b>TabSize</b> sets the width of a level (the --bit-CodeEditor-tab-size variable when unset, 4 by default),
+                <b>InsertSpaces</b> writes it as spaces or as a tab, <b>TabIndents</b> leaves Tab to move the focus, and
+                <b>AutoClosePairs</b> turns the closing of pairs off.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@indentCode" Language="csharp" />
+                <BitCodeEditor Value="@yamlCode" Language="yaml" TabSize="2" />
+                <BitCodeEditor Value="@tabsCode" Language="javascript" InsertSpaces="false" TabIndents="false" AutoClosePairs="false" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
             <div>
                 Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -141,7 +164,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="RTL" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
                 gutter on the left, as code does in every language.
