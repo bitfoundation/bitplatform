@@ -1,0 +1,372 @@
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Nodes;
+
+namespace Bit.BlazorUI;
+
+/// <summary>
+/// BitCodeEditor edits source code in a plain text area with the code highlighted under it, line numbers beside it and an
+/// undo history of its own. The browser keeps typing, IME, spell-check (off), the caret, the selection and the clipboard,
+/// so the editor reads and works as a native multi-line text field. Its value is a string, bound like a text field's.
+/// </summary>
+/// <remarks>
+/// The highlighting runs in the browser, a line at a time (BL-50 §4), so typing never waits on .NET; the changes reach
+/// .NET as edits rather than the whole text (§5), which keeps every message of a Blazor Server circuit small whatever the
+/// size of the code.
+/// </remarks>
+public partial class BitCodeEditor : BitInputBase<string?>
+{
+    // What a built-in language and each of its aliases is called where people read it.
+    private static readonly Dictionary<string, string> BuiltInNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["csharp"] = "C#", ["cs"] = "C#", ["c#"] = "C#", ["dotnet"] = "C#",
+        ["javascript"] = "JavaScript", ["js"] = "JavaScript", ["jsx"] = "JavaScript", ["mjs"] = "JavaScript", ["cjs"] = "JavaScript",
+        ["typescript"] = "TypeScript", ["ts"] = "TypeScript", ["tsx"] = "TypeScript",
+        ["json"] = "JSON", ["jsonc"] = "JSON", ["json5"] = "JSON5",
+        ["html"] = "HTML", ["xhtml"] = "XHTML", ["xml"] = "XML", ["svg"] = "SVG", ["razor"] = "Razor", ["cshtml"] = "Razor", ["vue"] = "Vue",
+        ["css"] = "CSS", ["scss"] = "SCSS", ["sass"] = "Sass", ["less"] = "Less",
+        ["sql"] = "SQL", ["postgresql"] = "PostgreSQL", ["mysql"] = "MySQL", ["tsql"] = "T-SQL", ["sqlite"] = "SQLite", ["plsql"] = "PL/SQL",
+        ["bash"] = "Bash", ["sh"] = "Shell", ["shell"] = "Shell", ["zsh"] = "Zsh", ["console"] = "Console",
+        ["powershell"] = "PowerShell", ["ps1"] = "PowerShell", ["pwsh"] = "PowerShell", ["ps"] = "PowerShell", ["posh"] = "PowerShell",
+        ["yaml"] = "YAML", ["yml"] = "YAML",
+        ["markdown"] = "Markdown", ["md"] = "Markdown",
+        ["diff"] = "Diff", ["patch"] = "Diff",
+        ["plaintext"] = "Plain text", ["text"] = "Plain text", ["txt"] = "Plain text", ["plain"] = "Plain text",
+    };
+
+    private string _text = "";
+    // The textarea's first value: rendered once, then the script's (a value from .NET reaches it through setValue).
+    private string _seed = "";
+    // Moves with every value .NET hands the script, which sends it back with its edits: a batch built on an older value
+    // is one .NET no longer holds, and is dropped.
+    private int _epoch;
+    private bool _internalValueChange;
+    private bool _valueChanged;
+    private bool _pushValue;
+    private bool _needsUpdate;
+    private string? _optionsKey;
+    private bool _canUndo;
+    private bool _canRedo;
+    private DotNetObjectReference<BitCodeEditor>? _dotnetObj;
+
+
+
+    public BitCodeEditor()
+    {
+        // The textarea is uncontrolled (the script owns its text to keep the caret and the history), so a Value set from
+        // outside has to be written into it; the one the editor reports itself is already there.
+        OnValueChanged += (_, _) =>
+        {
+            if (_internalValueChange is false || Normalize(Value) != _text)
+            {
+                _valueChanged = true;
+            }
+        };
+    }
+
+
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+
+
+
+    /// <summary>
+    /// Custom CSS classes for different parts of the editor.
+    /// </summary>
+    [Parameter, ResetClassBuilder] public BitCodeEditorClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// The label shown above the editor, which names it for screen readers.
+    /// </summary>
+    [Parameter] public string? Label { get; set; }
+
+    /// <summary>
+    /// The language the code is highlighted as, by its name or one of its aliases (csharp or cs, javascript or js,
+    /// typescript or ts, json, html, xml or razor, css or scss, sql, bash or sh, powershell or ps1, yaml, markdown or md,
+    /// diff), or one of <see cref="Languages"/>. Without one, or with a name no language has, the code is plain text.
+    /// </summary>
+    [Parameter] public string? Language { get; set; }
+
+    /// <summary>
+    /// The app's own languages, added to the built-in ones. A language named as a built-in, or as one of its aliases,
+    /// replaces it in this editor.
+    /// </summary>
+    [Parameter] public IEnumerable<BitCodeEditorLanguage>? Languages { get; set; }
+
+    /// <summary>
+    /// Whether the line numbers are shown in a gutter beside the code.
+    /// </summary>
+    [Parameter] public bool LineNumbers { get; set; } = true;
+
+    /// <summary>
+    /// The longest code, in characters, that is highlighted: longer code is shown as plain text, which keeps a very large
+    /// file quick to edit. Zero or less highlights code of any length.
+    /// </summary>
+    [Parameter] public int MaxHighlightLength { get; set; } = 2_000_000;
+
+    /// <summary>
+    /// The text shown while the editor is empty.
+    /// </summary>
+    [Parameter] public string? Placeholder { get; set; }
+
+    /// <summary>
+    /// The words of the editor that screen readers read out, in English by default.
+    /// </summary>
+    [Parameter] public BitCodeEditorStrings? Strings { get; set; }
+
+    /// <summary>
+    /// Custom CSS styles for different parts of the editor.
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public BitCodeEditorClassStyles? Styles { get; set; }
+
+    /// <summary>
+    /// Whether long lines wrap at the edge of the editor rather than scroll sideways.
+    /// </summary>
+    [Parameter] public bool WordWrap { get; set; }
+
+
+
+    /// <summary>Whether there is a change to take back.</summary>
+    public bool CanUndo => _canUndo;
+
+    /// <summary>Whether there is a change taken back to put back.</summary>
+    public bool CanRedo => _canRedo;
+
+    /// <summary>Takes back the last change.</summary>
+    public async Task UndoAsync()
+    {
+        if (IsRendered is false || IsDisposing || Editable is false) return;
+
+        await _js.BitCodeEditorUndo(RootElement);
+    }
+
+    /// <summary>Puts back the last change taken back.</summary>
+    public async Task RedoAsync()
+    {
+        if (IsRendered is false || IsDisposing || Editable is false) return;
+
+        await _js.BitCodeEditorRedo(RootElement);
+    }
+
+
+
+    /// <summary>
+    /// Called by the script with the edits made since its last call: where each started and how much it removed, in
+    /// pairs, and what each inserted; the length of the text after them, and the state of the history.
+    /// </summary>
+    [JSInvokable("OnEdits")]
+    public async Task _OnEdits(int epoch, int[] ranges, string[] texts, int length, bool canUndo, bool canRedo)
+    {
+        if (IsDisposing || epoch != _epoch) return;
+
+        _canUndo = canUndo;
+        _canRedo = canRedo;
+
+        var text = Apply(_text, ranges, texts);
+        if (text is null || text.Length != length)
+        {
+            // The edits do not add up to what the script holds: .NET's copy has drifted, so the whole text is read again.
+            text = await _js.BitCodeEditorText(RootElement);
+            if (epoch != _epoch) return;
+        }
+
+        await PublishAsync(text);
+    }
+
+    /// <summary>
+    /// Called by the script with the whole text, as a stream, when its edits insert more than one message should carry.
+    /// </summary>
+    [JSInvokable("OnText")]
+    public async Task _OnText(int epoch, IJSStreamReference text, bool canUndo, bool canRedo)
+    {
+        if (IsDisposing || epoch != _epoch)
+        {
+            await text.DisposeAsync();
+            return;
+        }
+
+        _canUndo = canUndo;
+        _canRedo = canRedo;
+
+        var value = await BitCodeEditorJsRuntimeExtensions.ReadText(text);
+        if (epoch != _epoch) return;
+
+        await PublishAsync(value);
+    }
+
+
+
+    protected override string RootElementClass => "bit-cde";
+
+    protected override void RegisterCssClasses()
+    {
+        ClassBuilder.Register(() => Classes?.Root);
+    }
+
+    protected override void RegisterCssStyles()
+    {
+        StyleBuilder.Register(() => Styles?.Root);
+    }
+
+    protected override void OnInitialized()
+    {
+        SetDefaultValue();
+
+        _text = Normalize(Value);
+        _seed = _text;
+        _valueChanged = false;
+
+        base.OnInitialized();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = OptionsKey();
+        if (_optionsKey is not null && key != _optionsKey) _needsUpdate = true;
+        _optionsKey = key;
+
+        if (_valueChanged)
+        {
+            _valueChanged = false;
+
+            var text = Normalize(Value);
+            if (text != _text)
+            {
+                _text = text;
+                _epoch++;
+                _pushValue = true;
+            }
+        }
+
+        await base.OnParametersSetAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        try
+        {
+            if (firstRender)
+            {
+                _dotnetObj = DotNetObjectReference.Create(this);
+                _needsUpdate = false;
+                await _js.BitCodeEditorSetup(RootElement, _dotnetObj, Options());
+            }
+
+            if (_needsUpdate)
+            {
+                _needsUpdate = false;
+                await _js.BitCodeEditorUpdate(RootElement, Options());
+            }
+
+            if (_pushValue)
+            {
+                _pushValue = false;
+                await _js.BitCodeEditorSetValue(RootElement, _text, _epoch);
+            }
+        }
+        catch (JSDisconnectedException) { } // the circuit dropped; the page goes with it
+    }
+
+    protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out string? result, [NotNullWhen(false)] out string? parsingErrorMessage)
+    {
+        result = value;
+        parsingErrorMessage = null;
+        return true;
+    }
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        // The script's listeners still call back through the reference until they are removed.
+        await _dotnetObj.DisposeAfterAsync(async () =>
+        {
+            await _js.BitCodeEditorDispose(RootElement);
+        });
+
+        await base.DisposeAsync(disposing);
+    }
+
+
+
+    private BitCodeEditorStrings ActiveStrings => Strings ?? new();
+
+    private bool Editable => Disabled is false && ReadOnly is false;
+
+    private string InputId => $"{_Id}-inp";
+
+    private string DescriptionId => $"{_Id}-des";
+
+    private string? InputAriaLabel => AriaLabel ?? (Label is null ? ActiveStrings.Editor : null);
+
+    // The language as people read it: an app's own by its DisplayName or Name, a built-in by the table; none for plain text.
+    private string? LanguageName
+    {
+        get
+        {
+            var name = Language?.Trim();
+            if (string.IsNullOrEmpty(name)) return null;
+
+            var own = Languages?.LastOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)
+                                                 || (l.Aliases?.Any(a => string.Equals(a, name, StringComparison.OrdinalIgnoreCase)) ?? false));
+            if (own is not null) return own.DisplayName ?? own.Name;
+
+            return BuiltInNames.TryGetValue(name, out var builtIn) ? builtIn : null;
+        }
+    }
+
+    private string? Description => LanguageName is { } name ? string.Format(ActiveStrings.LanguageDescription, name) : null;
+
+    // A textarea holds its line breaks as \n, whatever it was given.
+    private static string Normalize(string? value) => (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
+
+    // Applies the script's edits to a text, or gives null when one falls outside it.
+    private static string? Apply(string text, int[] ranges, string[] texts)
+    {
+        if (ranges.Length != texts.Length * 2) return null;
+
+        for (var k = 0; k < texts.Length; k++)
+        {
+            var start = ranges[2 * k];
+            var removed = ranges[2 * k + 1];
+            if (start < 0 || removed < 0 || start + removed > text.Length) return null;
+
+            text = string.Concat(text.AsSpan(0, start), texts[k], text.AsSpan(start + removed));
+        }
+
+        return text;
+    }
+
+    private async Task PublishAsync(string text)
+    {
+        _text = text;
+        _internalValueChange = true;
+        try
+        {
+            await SetCurrentValueAsync(text);
+        }
+        finally
+        {
+            _internalValueChange = false;
+        }
+    }
+
+    // What the script is set up with; a change of it after the first render is sent as an update.
+    private string OptionsKey() => string.Join('\u001f',
+        Language, WordWrap, MaxHighlightLength, LineNumbers, Languages is null ? 0 : Languages.GetHashCode());
+
+    private JsonObject Options()
+    {
+        var languages = Languages is null ? null : new JsonArray([.. Languages.Select(l => (JsonNode?)l.ToScript())]);
+
+        return new()
+        {
+            ["language"] = Language,
+            ["languages"] = languages,
+            ["wordWrap"] = WordWrap,
+            ["maxHighlightLength"] = MaxHighlightLength,
+            ["epoch"] = _epoch,
+        };
+    }
+}

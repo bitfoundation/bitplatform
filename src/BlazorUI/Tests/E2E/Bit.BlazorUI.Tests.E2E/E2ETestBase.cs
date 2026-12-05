@@ -13,7 +13,8 @@ namespace Bit.BlazorUI.Tests.E2E;
 /// run (<c>chromium</c> by default, <c>edge</c>, <c>firefox</c> or <c>webkit</c>; <c>HEADED=1</c> to watch), and gives
 /// each test a fresh context and page. <see cref="OpenAsync"/> navigates to a page of the host and waits for its
 /// first interactive render. Every uncaught error the page raises and every console error it logs during the test
-/// fails it at cleanup, unless the test opted out through <see cref="AllowConsoleErrors"/> or ended inconclusive.
+/// fails it at cleanup, unless the test opted out through <see cref="AllowConsoleErrors"/> or ended inconclusive, and
+/// so does a crash of any page of its context, whatever the test opted out of.
 /// </summary>
 public abstract class E2ETestBase
 {
@@ -36,6 +37,9 @@ public abstract class E2ETestBase
     private IBrowserContext? _context;
     private readonly List<string> _pageErrors = [];
     private bool _isNamedAsFailing;
+    // When the first page of the test's context crashed (UTC ticks), 0 while none has. Set from Playwright's event
+    // dispatch, so it is written and read through Interlocked.
+    private long _pageCrashedAtTicks;
     private readonly List<string> _consoleErrors = [];
     // The stretches of _pageErrors and _consoleErrors (from, to) raised while the test was taking the page somewhere
     // else, through OpenAsync or ReloadAsync: what of them only says the connection of the page being left is gone is
@@ -136,17 +140,28 @@ public abstract class E2ETestBase
             }
         }
 
-        IBrowser browser;
+        IBrowser? browser = null;
         await _browserLock.WaitAsync();
         try
         {
-            if (_idleBrowsers.TryPop(out var idle) is false)
+            while (_idleBrowsers.TryPop(out var idle))
             {
-                idle = await LaunchBrowserAsync();
-                _browsers.Add(idle);
+                if (idle.IsConnected)
+                {
+                    browser = idle;
+                    break;
+                }
+
+                // Its process died while no test was on it: every context it is asked for fails, so it is dropped.
+                _browsers.Remove(idle);
             }
 
-            browser = idle;
+            if (browser is null)
+            {
+                browser = await LaunchBrowserAsync();
+                _browsers.Add(browser);
+            }
+
             _contextBrowser = browser;
         }
         finally
@@ -155,9 +170,14 @@ public abstract class E2ETestBase
         }
 
         _context = await browser.NewContextAsync(ContextOptions);
+        // A crash can carry over to the next page of the same Firefox instance: the retry of a test whose page had
+        // crashed crashed there again, seconds into the same test (#15624). So a crash of any page of the context - the
+        // test's own, or a popup it opened - retires the browser, and the retry starts on a fresh one.
+        _context.Page += (_, page) => WatchForCrash(page);
         await _context.AddCookiesAsync([new Cookie { Name = "e2e-render-mode", Value = RenderMode, Url = BaseUrl }]);
         await _context.AddInitScriptAsync(ConnectionErrorsRecorder);
         Page = await _context.NewPageAsync();
+        WatchForCrash(Page);
         Page.SetDefaultTimeout(DefaultTimeout);
         Page.PageError += (_, error) => _pageErrors.Add(error);
         // The pages this test has been on, for the host to tell its errors from those of the tests beside it.
@@ -215,7 +235,10 @@ public abstract class E2ETestBase
             if (_contextBrowser is { } browser)
             {
                 _contextBrowser = null;
-                await ReleaseBrowserAsync(browser, broken);
+                // Read only now: the page can crash while the cleanup still waits on it. A browser whose process died
+                // without a page reporting a crash is retired as well, rather than handed to the next test.
+                var crashed = Interlocked.Read(ref _pageCrashedAtTicks) != 0;
+                await ReleaseBrowserAsync(browser, broken || crashed || browser.IsConnected is false);
             }
         }
         finally
@@ -224,6 +247,16 @@ public abstract class E2ETestBase
             // it gave up: a library that could not be loaded from its CDN fails its request and throws on the way down.
             // Failing it here would turn "could not tell" into a failure, so its errors are written to its output instead.
             var gaveUp = TestContext?.CurrentTestOutcome == UnitTestOutcome.Inconclusive;
+
+            // A crash fails the test even when it came after its last assertion, so it is retried on a fresh browser
+            // and reported as flaky should the retry pass, rather than pass with nobody told.
+            var crashedAtTicks = Interlocked.Read(ref _pageCrashedAtTicks);
+            if (crashedAtTicks != 0)
+            {
+                var message = $"A page of the test crashed at {new DateTime(crashedAtTicks, DateTimeKind.Utc):HH:mm:ss.fff} (UTC); the browser it ran on is retired.";
+                if (gaveUp) TestContext!.WriteLine(message);
+                else FailInCleanup(message);
+            }
 
             var pageErrors = WithoutTheConnectionsLeftBehind(_pageErrors, _leavingPageErrors);
             if (AllowPageErrors is false && pageErrors.Count > 0)
@@ -252,6 +285,20 @@ public abstract class E2ETestBase
 
         _isNamedAsFailing = true;
         TestContext.WriteLine($"{E2ERetryAttribute.TestNameMarker}{TestContext.FullyQualifiedTestClassName}.{TestContext.TestName}");
+    }
+
+    // Run from Playwright's event dispatch, which can come after the test's output has been collected, so it only
+    // records when the first crash happened and the cleanup writes it. Subscribed once per page: the context's Page event
+    // and the call after NewPageAsync may both reach the test's own page.
+    private void WatchForCrash(IPage page)
+    {
+        page.Crash -= OnPageCrash;
+        page.Crash += OnPageCrash;
+    }
+
+    private void OnPageCrash(object? sender, IPage page)
+    {
+        Interlocked.CompareExchange(ref _pageCrashedAtTicks, DateTime.UtcNow.Ticks, 0);
     }
 
     private void FailInCleanup(string message)
@@ -526,6 +573,21 @@ public abstract class E2ETestBase
     protected Task NextFramesAsync()
     {
         return Page.EvaluateAsync("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+    }
+
+    /// <summary>
+    /// Keeps Playwright taking over the page's file pickers until the test ends, for a test that opens more than one
+    /// picker (the file inputs' AutoReset, the Markdown editor's image upload). Playwright takes a picker over only while
+    /// the page listens for choosers, and RunAndWaitForFileChooserAsync stops listening as soon as its chooser arrives.
+    /// Playwright's Firefox reports a chooser as Firefox starts to open the picker, but decides whether to take it over
+    /// only a moment later, when Firefox opens it: a picker opened after the listening stopped is Firefox's own, which
+    /// stays open in a headless Firefox, and while it is open Firefox opens no other picker on that input (#15625).
+    /// Call it before the test opens its first picker - best before <see cref="OpenAsync"/>: a picker that has already
+    /// escaped is not taken back.
+    /// </summary>
+    protected void KeepTakingOverFilePickers()
+    {
+        Page.FileChooser += (_, _) => { };
     }
 
     /// <summary>

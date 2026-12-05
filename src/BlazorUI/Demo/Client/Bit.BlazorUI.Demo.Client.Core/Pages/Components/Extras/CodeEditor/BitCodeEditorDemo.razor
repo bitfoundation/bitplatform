@@ -1,0 +1,155 @@
+﻿@page "/components/codeeditor"
+@page "/components/code-editor"
+
+<PageOutlet Url="components/codeeditor"
+            Title="CodeEditor"
+            Description="BitCodeEditor edits source code in a native text area with syntax highlighting, line numbers and an undo history of its own, bound to a string." />
+
+<DemoPage Name="CodeEditor"
+          SecondaryNames="@(["SourceEditor", "SyntaxEditor"])"
+          Description="BitCodeEditor edits source code in a native text area with the code highlighted under it and line numbers beside it. The browser keeps typing, IME, the caret, the selection and the clipboard, so the editor reads and works as a multi-line text field does - with no Monaco and nothing loaded from a CDN. The highlighting runs in the browser a line at a time, so typing never waits on the server, and the value is a string bound like a text field's. C#, JavaScript and TypeScript, JSON, HTML, XML and Razor, CSS and SCSS, SQL, Bash, PowerShell, YAML, Markdown and diffs are built in, and an app describes languages of its own as data."
+          Parameters="componentParameters"
+          PublicMembers="componentPublicMembers"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          GitHubExtrasUrl="CodeEditor/BitCodeEditor.razor"
+          GitHubDemoUrl="Extras/CodeEditor/BitCodeEditorDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            The highlighting is lexical: it colors keywords, types, strings, numbers, comments and the like as they are
+            typed, and copes with code that is half written, but it does not parse or check the code.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                Bind <b>Value</b> to a string and name the <b>Language</b> to highlight it as. Ctrl+Z and Ctrl+Y (Cmd on a
+                Mac) undo and redo, over an undo history of the editor's own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="basicCode" Language="csharp" />
+                <div>Characters: @(basicCode?.Length ?? 0)</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Languages" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
+            <div>
+                <b>Language</b> takes a language's name or one of its aliases: csharp (cs), javascript (js), typescript
+                (ts), json, html, xml, razor, css, scss, sql, bash (sh), powershell (ps1), yaml (yml), markdown (md) and
+                diff. A name no language has shows plain text. Changing it highlights the code again, and keeps the code
+                and its history.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    @foreach (var sample in samples)
+                    {
+                        <BitButton Variant="@(sample.Language == sampleLanguage ? BitVariant.Fill : BitVariant.Outline)"
+                                   OnClick="() => PickSample(sample)">@sample.Name</BitButton>
+                    }
+                </div>
+                <BitCodeEditor @bind-Value="sampleCode" Language="@sampleLanguage" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Label and placeholder" RazorCode="@example3RazorCode" Id="example3">
+            <div>
+                A <b>Label</b> names the editor above it; without one, screen readers hear it named "Code editor". The
+                <b>Placeholder</b> shows while it is empty.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Label="Query" Language="sql" Placeholder="SELECT * FROM ..." />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Line numbers and wrapping" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                <b>LineNumbers</b> (on by default) shows the gutter of line numbers. <b>WordWrap</b> breaks a long line at
+                the edge of the editor rather than scrolling sideways, and a wrapped line keeps one number.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@wrapCode" Language="markdown" LineNumbers="false" />
+                <BitCodeEditor Value="@wrapCode" Language="markdown" WordWrap />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Undo and redo" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                <b>UndoAsync</b> and <b>RedoAsync</b> run the editor's history from outside, and <b>CanUndo</b> and
+                <b>CanRedo</b> say whether there is a step to run.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton OnClick="() => commandsEditor.UndoAsync()" Disabled="@(commandsEditor?.CanUndo is not true)" Variant="BitVariant.Outline">Undo</BitButton>
+                    <BitButton OnClick="() => commandsEditor.RedoAsync()" Disabled="@(commandsEditor?.CanRedo is not true)" Variant="BitVariant.Outline">Redo</BitButton>
+                </div>
+                <BitCodeEditor @ref="commandsEditor" @bind-Value="commandsCode" Language="json" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="A language of your own" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                <b>Languages</b> adds languages described as data: a <b>BitCodeEditorLanguage</b> names its keywords,
+                types and constants, its comments and its strings. One named as a built-in replaces it in that editor.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@customCode" Language="log" Languages="customLanguages" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="ReadOnly and Disabled" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                <b>ReadOnly</b> lets the code be read, selected and copied but not changed; <b>Disabled</b> takes it out of
+                the tab order too.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@lockedCode" Language="yaml" ReadOnly />
+                <BitCodeEditor Value="@lockedCode" Language="yaml" Disabled />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
+                <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@styleCode" Language="javascript"
+                               Style="--bit-CodeEditor-height: 8rem; --bit-CodeEditor-keyword-color: #c026d3; --bit-CodeEditor-font-size: 0.9375rem;" />
+                <BitCodeEditor Value="@styleCode" Language="javascript"
+                               Class="custom-editor"
+                               Classes="@(new() { Gutter = "custom-gutter" })" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
+                gutter on the left, as code does in every language.
+            </div>
+            <br />
+            <div dir="rtl" class="example-content">
+                <BitCodeEditor Dir="BitDir.Rtl" Label="کد" Value="@rtlCode" Language="csharp" />
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>

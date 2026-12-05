@@ -1,0 +1,65 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitInputBase<string?>
+
+<div @ref="RootElement"
+     @attributes="DisabledAwareHtmlAttributes"
+     id="@_Id"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir?.ToString().ToLower()">
+
+    @if (Label is not null)
+    {
+        <label for="@InputId"
+               class="bit-cde-lbl @Classes?.Label"
+               style="@Styles?.Label">@Label</label>
+    }
+
+    @* Code reads left to right in every language of the page, so the box of it does too: its gutter stays on the left. *@
+    <div class="bit-cde-bdy @Classes?.Body"
+         style="@Styles?.Body"
+         dir="ltr">
+
+        @if (LineNumbers)
+        {
+            @* The line numbers are drawn by the script, one per line. A screen reader has its own reading of the lines. *@
+            <div class="bit-cde-gut @Classes?.Gutter"
+                 style="@Styles?.Gutter"
+                 aria-hidden="true">
+                <div class="bit-cde-gin"></div>
+            </div>
+        }
+
+        <div class="bit-cde-scr">
+            @* The highlighted layer: the script draws the textarea's text in it, one div per line, under the textarea. *@
+            <div class="bit-cde-lay" aria-hidden="true"></div>
+
+            @* The editor itself. Its text is transparent over the layer, and its value is the script's once it runs. *@
+            <textarea @ref="InputElement"
+                      @attributes="InputHtmlAttributes"
+                      value="@_seed"
+                      id="@InputId"
+                      name="@Name"
+                      class="bit-cde-inp @Classes?.Input"
+                      style="@Styles?.Input"
+                      placeholder="@Placeholder"
+                      aria-label="@InputAriaLabel"
+                      aria-describedby="@(Description is null ? null : DescriptionId)"
+                      readonly="@(ReadOnly || Disabled)"
+                      disabled="@Disabled"
+                      aria-disabled="@GetInputAriaDisabled(Disabled)"
+                      required="@Required"
+                      aria-required="@(Required ? "true" : null)"
+                      wrap="@(WordWrap ? "soft" : "off")"
+                      spellcheck="false"
+                      autocomplete="off"
+                      autocapitalize="off"
+                      autocorrect="off"></textarea>
+        </div>
+    </div>
+
+    @if (Description is not null)
+    {
+        <span id="@DescriptionId" class="bit-cde-des" hidden>@Description</span>
+    }
+</div>
