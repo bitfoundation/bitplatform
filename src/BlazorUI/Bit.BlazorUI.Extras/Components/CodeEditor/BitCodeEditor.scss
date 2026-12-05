@@ -527,6 +527,26 @@ $cde-private-properties: dig, tbs;
     content: "\25B8";
 }
 
+// The extra selections of several carets, under the text as the text area's own selection is, and their carets: a bar in
+// the caret's color on an empty span, which takes no room.
+.bit-cde-xsl {
+    background: var(--bit-CodeEditor-selection-background, #{translucent($clr-pri, 30%)});
+}
+
+.bit-cde-xcr {
+    position: relative;
+
+    &::before {
+        top: 0;
+        bottom: 0;
+        content: "";
+        position: absolute;
+        inset-inline-start: 0;
+        width: $shp-border-width;
+        background: var(--bit-CodeEditor-caret-color, #{$cde-color});
+    }
+}
+
 // The editor's live region: heard, not seen.
 .bit-cde-ann {
     @include visually-hidden;
@@ -834,6 +854,23 @@ $cde-private-properties: dig, tbs;
 
     .bit-cde-lay {
         visibility: hidden;
+    }
+
+    // The extra selections and carets are the layer's, shown in the system's colors all the same: the text area draws
+    // the text over them.
+    .bit-cde-xsl,
+    .bit-cde-xcr::before {
+        visibility: visible;
+        forced-color-adjust: none;
+    }
+
+    .bit-cde-xsl {
+        color: transparent;
+        background: Highlight;
+    }
+
+    .bit-cde-xcr::before {
+        background: CanvasText;
     }
 
     .bit-cde-sbt[aria-pressed="true"] {
