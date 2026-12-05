@@ -50,13 +50,16 @@ public class BitNotificationCenterE2ETests : E2ETestBase
 
     // A tall viewport has room for the whole panel, where only the list scrolls and the unread items it holds below its
     // fold must not stretch the callout; a short one is too short for the panel, the list at the full height it caps
-    // itself to, so the callout is capped to the room under the bell and the list has to give up the rest - forced
-    // colors included, where the callout draws a border inside that cap.
+    // itself to, so the panel is capped to the room under the bell and the list has to give up the rest - forced
+    // colors included, where the callout draws a border around that cap, and a callout padding wider than the margin
+    // the positioning code keeps from the edge of the screen.
     [TestMethod]
-    [DataRow(900, false)]
-    [DataRow(420, false)]
-    [DataRow(420, true)]
-    public async Task ALongList_ScrollsInTheListAlone(int viewportHeight, bool forcedColors)
+    [DataRow(900, false, 0)]
+    [DataRow(420, false, 0)]
+    [DataRow(420, true, 0)]
+    [DataRow(420, false, 12)]
+    [DataRow(420, true, 12)]
+    public async Task ALongList_ScrollsInTheListAlone(int viewportHeight, bool forcedColors, int calloutPadding)
     {
         await Page.SetViewportSizeAsync(800, viewportHeight);
         if (forcedColors)
@@ -64,6 +67,10 @@ public class BitNotificationCenterE2ETests : E2ETestBase
             await Page.EmulateMediaAsync(new() { ForcedColors = ForcedColors.Active });
         }
         await OpenAsync(Route);
+        if (calloutPadding > 0)
+        {
+            await Page.EvaluateAsync("p => document.documentElement.style.setProperty('--bit-DropMenu-callout-padding', p + 'px')", calloutPadding);
+        }
         await Page.Locator("#btn-many").ClickAsync();
         await Expect(Bell.Locator(".bit-ntc-bdg")).ToHaveTextAsync("12");
 
@@ -77,12 +84,17 @@ public class BitNotificationCenterE2ETests : E2ETestBase
         await Page.WaitForFunctionAsync("() => { const l = document.querySelector('.bit-ntc-cal .bit-ntc-lst'); return l && l.scrollHeight > l.clientHeight; }");
         Assert.IsFalse(await Panel.EvaluateAsync<bool>("e => e.scrollHeight > e.clientHeight + 1"),
                        "The callout around the list scrolls as well.");
+        Assert.IsFalse(await Panel.Locator(".bit-ntc-frm").EvaluateAsync<bool>("e => e.scrollHeight > e.clientHeight + 1"),
+                       "The frame around the list scrolls as well.");
 
         // And the whole panel, the header and the end of the list included, is still on the screen.
         var box = await Panel.BoundingBoxAsync();
         Assert.IsNotNull(box);
         Assert.IsTrue(box.Y >= 0 && box.Y + box.Height <= viewportHeight, $"The panel runs from {box.Y} to {box.Y + box.Height}.");
         await Expect(Panel.Locator(".bit-ntc-clr")).ToBeInViewportAsync();
+        // Kept on the screen by the room it was capped to, not by being slid back over the bell it hangs from.
+        await Page.WaitForFunctionAsync("() => { const c = document.querySelector('.bit-ntc-cal').getBoundingClientRect(); const b = document.querySelector('#ntc .bit-drm-btn').getBoundingClientRect(); return c.top >= b.bottom - 1 || c.bottom <= b.top + 1; }",
+                                        null, new() { Timeout = 5000 });
     }
 
     [TestMethod]

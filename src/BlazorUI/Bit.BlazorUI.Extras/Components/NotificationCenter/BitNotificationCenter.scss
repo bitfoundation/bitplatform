@@ -47,20 +47,21 @@
     background-color: var(--bit-NotificationCenter-badge-background, #{$clr-err});
 }
 
-// The drop menu caps its callout to the room the viewport leaves (an inline max-height) and scrolls it past that, so
-// a panel taller than the room would scroll there as well as in its list: two scrollbars. The panel takes the same cap
-// instead, and the list, the one part of it that shrinks, gives up what the header cannot. The cap is put on the
-// content box of the callout, which is what the panel fills, so a border (the one forced colors draw) or a padding of
-// the callout cannot leave the panel those few pixels too tall for it; the drop menu's own border-box ties with this
-// rule, and loses it the way the core stylesheet does to the Extras one: by being linked before it.
-.bit-ntc-cal {
-    box-sizing: content-box;
+// The frame is the drop menu's scroll container: the positioning code caps it (an inline max-height) to the room the
+// viewport leaves, less whatever a padding or a border of the callout still puts past the screen, and the callout
+// around it is left uncapped, so it never scrolls on its own. The panel shrinks to the cap, and the list, the one part
+// of it that shrinks, gives up what the header cannot: one scrollbar, the list's. The frame scrolls only when not
+// even the header and an empty message fit, where the list is not there to scroll.
+.bit-ntc-frm {
+    display: flex;
+    overflow: hidden auto;
+    flex-direction: column;
 }
 
 .bit-ntc-pnl {
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    max-height: inherit;
     max-width: calc(100vw - #{spacing(4)});
     width: var(--bit-NotificationCenter-width, #{rem2(360px)});
 }
@@ -103,14 +104,10 @@
     }
 }
 
-// Positioned so that it is the containing block of the visually hidden "Unread" prefixes of its items: those are
-// absolutely positioned, and with the callout as their containing block they would escape the list's own scrolling
-// and stretch the callout's, which then scrolled as well, down to where the last unread item sits in the list.
 .bit-ntc-lst {
     margin: 0;
     padding: 0;
     min-height: 0;
-    position: relative;
     list-style: none;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -159,7 +156,12 @@
     min-width: 0;
 }
 
+// Positioned so that it is the containing block of the visually hidden "Unread" prefix it holds: that prefix is
+// absolutely positioned, and with the callout as its containing block it would escape the list's own scrolling and
+// stretch the frame, which then scrolled as well, down to where the last unread item sits in the list. It is the
+// title of the built-in item rather than the item or the list, so what an ItemTemplate positions is left alone.
 .bit-ntc-itt {
+    position: relative;
     font-size: $tg-fs-sm;
     line-height: rem2(20px);
     overflow-wrap: anywhere;
