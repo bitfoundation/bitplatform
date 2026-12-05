@@ -36,6 +36,7 @@ public abstract class E2ETestBase
     private IBrowserContext? _context;
     private readonly List<string> _pageErrors = [];
     private bool _isNamedAsFailing;
+    private bool _pageCrashed;
     private readonly List<string> _consoleErrors = [];
     // The stretches of _pageErrors and _consoleErrors (from, to) raised while the test was taking the page somewhere
     // else, through OpenAsync or ReloadAsync: what of them only says the connection of the page being left is gone is
@@ -160,6 +161,14 @@ public abstract class E2ETestBase
         Page = await _context.NewPageAsync();
         Page.SetDefaultTimeout(DefaultTimeout);
         Page.PageError += (_, error) => _pageErrors.Add(error);
+        // A crash can carry over to the next page of the same Firefox instance: the retry of a test whose page had
+        // crashed crashed there again, seconds into the same test (#15624). So the browser is retired, and the retry
+        // starts on a fresh one.
+        Page.Crash += (_, _) =>
+        {
+            _pageCrashed = true;
+            TestContext.WriteLine($"The page crashed at {DateTime.UtcNow:HH:mm:ss.fff}; the browser it ran on is retired.");
+        };
         // The pages this test has been on, for the host to tell its errors from those of the tests beside it.
         Page.FrameNavigated += (_, frame) =>
         {
@@ -215,7 +224,8 @@ public abstract class E2ETestBase
             if (_contextBrowser is { } browser)
             {
                 _contextBrowser = null;
-                await ReleaseBrowserAsync(browser, broken);
+                // Read only now: the page can crash while the cleanup still waits on it.
+                await ReleaseBrowserAsync(browser, broken || _pageCrashed);
             }
         }
         finally
