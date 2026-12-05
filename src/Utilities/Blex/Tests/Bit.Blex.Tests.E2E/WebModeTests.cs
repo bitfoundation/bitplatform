@@ -97,10 +97,21 @@ public class ServerModeTests : PrerenderedWebModeTests
     [TestMethod]
     public async Task Stores_survive_the_circuit_being_paused_and_resumed()
     {
+        var jsCalls = new CircuitJSCalls(Page);
+
         await GotoAsync("/");
         await WaitForInteractiveAsync();
         var token = await Page.Locator("#token").GetAttributeAsync("data-token");
         Assert.AreEqual(32, token?.Length, "The page has no token to lose.");
+
+        // Blazor.pauseCircuit() does not wait for the JS interop calls the circuit has in flight: one the browser
+        // answers after the pause stopped the connection makes blazor.web.js reject its own send ("Cannot send data
+        // if the connection is not in the 'Connected' State.") with nobody to catch it. Right after the first
+        // interactive render those calls are <BlexProvider>'s start - reading storage, then importing the DevTools
+        // and query modules, one after the other - so the pause waits, as the framework's own auto-pause does, for
+        // the circuit to have no call in flight, and to stay so past that chain. .NET 10's blazor.web.js reports no
+        // circuit activity, so the calls are counted on the circuit's WebSocket, the same way on both runtimes.
+        await jsCalls.WaitUntilIdleAsync();
 
         // .NET 10 persists a paused circuit's component state and restores it into the circuit that resumes it.
         // <BlexProvider> hands its stores over through that same PersistentComponentState, so the token -
@@ -116,6 +127,73 @@ public class ServerModeTests : PrerenderedWebModeTests
         await Expect(Page.Locator("#token")).ToHaveAttributeAsync("data-token", token!);
         await IncrementAsync(1);
         await ExpectCountAsync(1);
+    }
+
+    /// <summary>
+    /// The JS interop calls a circuit has in flight, read off its WebSocket: each <c>JS.BeginInvokeJS</c> the server
+    /// sends is one until the page answers it with <c>EndInvokeJSFromDotNet</c> - the messages .NET 11's
+    /// blazor.web.js counts for its 'circuitactivitychanged' event. Their names are plain strings in blazorpack's
+    /// frames. Made before the page navigates, so the circuit's socket is watched from its first frame.
+    /// </summary>
+    private sealed class CircuitJSCalls
+    {
+        private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(500);
+        private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
+
+        private readonly object _lock = new();
+        private int _inFlight;
+        private DateTime _since = DateTime.UtcNow;
+
+        public CircuitJSCalls(IPage page)
+        {
+            page.WebSocket += (_, socket) =>
+            {
+                socket.FrameReceived += (_, frame) => Change(Count(frame, "JS.BeginInvokeJS"u8));
+                socket.FrameSent += (_, frame) => Change(-Count(frame, "EndInvokeJSFromDotNet"u8));
+            };
+        }
+
+        public async Task WaitUntilIdleAsync()
+        {
+            var deadline = DateTime.UtcNow + Limit;
+            while (true)
+            {
+                lock (_lock)
+                {
+                    if (_inFlight == 0 && DateTime.UtcNow - _since >= Quiet) return;
+
+                    if (DateTime.UtcNow > deadline)
+                        Assert.Fail($"The circuit still had {_inFlight} JS interop call(s) in flight after {Limit.TotalSeconds} s.");
+                }
+
+                await Task.Delay(50);
+            }
+        }
+
+        private void Change(int delta)
+        {
+            if (delta == 0) return;
+
+            lock (_lock)
+            {
+                _inFlight += delta;
+                _since = DateTime.UtcNow;
+            }
+        }
+
+        private static int Count(IWebSocketFrame frame, ReadOnlySpan<byte> name)
+        {
+            ReadOnlySpan<byte> payload = frame.Binary ?? System.Text.Encoding.UTF8.GetBytes(frame.Text ?? string.Empty);
+            var count = 0;
+            int at;
+            while ((at = payload.IndexOf(name)) >= 0)
+            {
+                count++;
+                payload = payload[(at + name.Length)..];
+            }
+
+            return count;
+        }
     }
 }
 
