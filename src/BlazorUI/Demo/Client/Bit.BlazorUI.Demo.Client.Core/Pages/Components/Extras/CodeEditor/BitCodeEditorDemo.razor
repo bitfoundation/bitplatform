@@ -251,7 +251,25 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+        <DemoExample Title="Multiple carets" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+            <div>
+                Edit in several places at once. Ctrl+D selects the word at the caret, and pressed again selects its next
+                occurrence too; Alt+Click adds a caret where it lands (and takes one away); Ctrl+Alt+Up and Ctrl+Alt+Down add
+                one on the line above or below. Cmd stands for Ctrl on a Mac.
+            </div>
+            <br />
+            <div>
+                Typing, Backspace, Delete, Enter, Tab, a paste (one line per caret when it has as many lines) and the arrow
+                keys act at every caret, as one step of undo. Escape, a click, or any other command goes back to one caret,
+                and screen readers hear how many carets there are as that changes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="caretsCode" Language="csharp" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
             <div>
                 Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -266,7 +284,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+        <DemoExample Title="RTL" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
             <div>
                 Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
                 gutter on the left, as code does in every language.

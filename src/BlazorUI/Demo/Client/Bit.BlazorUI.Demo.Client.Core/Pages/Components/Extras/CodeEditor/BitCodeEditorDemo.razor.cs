@@ -301,6 +301,8 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Suggestions", Type = "string", DefaultValue = "\"Suggestions\"", Description = "The name of the list of completions." },
                 new() { Name = "Folded", Type = "string", DefaultValue = "\"Folded lines {0} to {1}\"", Description = "What screen readers hear when lines are folded, with the first ({0}) and the last ({1}) of them." },
                 new() { Name = "Unfolded", Type = "string", DefaultValue = "\"Unfolded lines {0} to {1}\"", Description = "What screen readers hear when lines are unfolded, with the first ({0}) and the last ({1}) of them." },
+                new() { Name = "OneCaret", Type = "string", DefaultValue = "\"1 caret\"", Description = "What screen readers hear when the editor goes back to one caret." },
+                new() { Name = "CaretCount", Type = "string", DefaultValue = "\"{0} carets\"", Description = "What screen readers hear when carets are added or taken away, with how many there are ({0})." },
             ]
         },
         new()
@@ -712,7 +714,8 @@ public partial class BitCodeEditorDemo
     }
 
     private BitCodeEditor foldingEditor = default!;
-    private string? foldingCode = "public class Inventory\n{\n    private readonly List<Item> items = [];\n\n    public void Add(Item item)\n    {\n        if (item.Quantity <= 0)\n        {\n            throw new ArgumentException(\"Nothing to add.\");\n        }\n\n        items.Add(item);\n    }\n\n    public int Count() => items.Count;\n}";
+    private string? caretsCode = "var name = person.Name;\nvar email = person.Email;\nvar phone = person.Phone;\nvar city = person.City;";
+    private string? foldingCode ="public class Inventory\n{\n    private readonly List<Item> items = [];\n\n    public void Add(Item item)\n    {\n        if (item.Quantity <= 0)\n        {\n            throw new ArgumentException(\"Nothing to add.\");\n        }\n\n        items.Add(item);\n    }\n\n    public int Count() => items.Count;\n}";
 
     private readonly string styleCode ="const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";
 

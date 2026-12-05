@@ -52,6 +52,13 @@
         end: number;
     }
 
+    // A selection of the script's own beside the text area's (BL-50 §13): where it was started (its anchor) and where its
+    // caret is (its head), offsets of the text area. It is a caret when the two are one.
+    interface CodeEditorCaret {
+        anchor: number;
+        head: number;
+    }
+
     // A suggestion, as .NET's provider sends it or as the editor makes it of a keyword or a word of the code.
     interface CodeEditorCompletionItem {
         label: string;
@@ -218,6 +225,13 @@
         // fold marker.
         fph: Map<number, number[]>;
         foldMarks: number;
+        // Multiple selections: the extra ones (the text area's own is the primary one), and as drawn in the layer, by line
+        // (start and end columns in pairs, an empty pair a caret); the text area's selection as the script last set it (any
+        // other means the user moved it, which returns to one caret); and the selections before an Alt+Click under way.
+        carets: CodeEditorCaret[];
+        xsel: Map<number, number[]>;
+        expect: [number, number];
+        altClick: CodeEditorCaret[] | null;
     }
 
     export class CodeEditor {
@@ -319,7 +333,11 @@
                 renumbered: false,
                 retry: false,
                 fph: new Map(),
-                foldMarks: 0
+                foldMarks: 0,
+                carets: [],
+                xsel: new Map(),
+                expect: [0, 0],
+                altClick: null
             };
             CodeEditor.applyOptions(state, options);
             (root as any)._bitCde = state;
@@ -333,10 +351,19 @@
             on(ta, 'input', () => CodeEditor.onInput(state));
             on(ta, 'keydown', e => CodeEditor.onKeyDown(state, e as KeyboardEvent));
             on(ta, 'scroll', () => CodeEditor.onScroll(state));
-            on(ta, 'compositionstart', () => { state.composing = true; });
+            // A composition is the primary caret's alone: the extra carets go as it starts (BL-50 §13).
+            on(ta, 'compositionstart', () => { state.composing = true; CodeEditor.clearCarets(state); });
             on(ta, 'compositionend', () => { state.composing = false; CodeEditor.closeStep(state); });
             on(ta, 'blur', () => { CodeEditor.closeStep(state); CodeEditor.flush(state); CodeEditor.closeCompletions(state); });
-            on(document, 'selectionchange', () => { if (document.activeElement === ta) CodeEditor.onCaret(state); });
+            on(document, 'selectionchange', () => {
+                if (document.activeElement !== ta) return;
+                CodeEditor.checkCarets(state);
+                CodeEditor.onCaret(state);
+            });
+            // Alt+Click adds a caret, any other click returns to one; a paste goes to every caret.
+            on(ta, 'mousedown', e => CodeEditor.onCaretMouseDown(state, e as MouseEvent));
+            on(document, 'mouseup', () => CodeEditor.onCaretMouseUp(state), true);
+            on(ta, 'paste', e => CodeEditor.onPaste(state, e as ClipboardEvent));
             // The search panel's parts, read on the root: the markup may render them again (its replace row comes and goes
             // with ReadOnly), and the listeners stay.
             on(root, 'click', e => CodeEditor.onPanelClick(state, e as MouseEvent));
@@ -426,6 +453,7 @@
             if (text === doc) return;
 
             const edit = CodeEditor.diff(doc, text);
+            CodeEditor.clearCarets(state);
             const before = CodeEditor.docSelection(state);
             CodeEditor.replaceDoc(state, edit.start, edit.removed.length, edit.inserted, false);
 
@@ -493,6 +521,12 @@
                 || (state.maxHighlightLength > 0 && state.text.length > state.maxHighlightLength);
             state.root.classList.toggle('bit-cde-pln', state.plain);
             state.root.classList.toggle('bit-cde-wrp', state.wrap);
+
+            // The layer is drawn anew, with one caret.
+            const carets = state.carets.length;
+            state.carets = [];
+            state.xsel = new Map();
+            if (carets) CodeEditor.syncClaim(state);
 
             state.layer.replaceChildren(...state.lines.map(() => CodeEditor.lineElement()));
             if (state.gutter) {
@@ -577,7 +611,7 @@
                 const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
                 const out: number[] = [];
                 const end = state.plain ? '' : CodeEditor.tokenizeLine(state, k, start, out, offset);
-                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k));
+                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k), state.xsel.get(k));
                 offset += lines[k].length + 1;
 
                 const previous = state.ends[k];
@@ -638,7 +672,7 @@
 
             const out: number[] = [];
             if (!state.plain) CodeEditor.tokenize(state, k, out);
-            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k));
+            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k), state.xsel.get(k));
         }
 
         private static tokenize(state: CodeEditorState, k: number, out: number[]) {
@@ -650,12 +684,14 @@
         // own carrying bit-cde-brk, and each stretch of a search match carrying bit-cde-smt (bit-cde-scm too for the
         // selected one), and each stretch of a diagnostic carrying bit-cde-dgn and its severity's class (the most severe
         // one's where several overlap, whose index the span names in data-dgn), and the placeholder of each fold carrying
-        // bit-cde-fph, all inside the color of their token.
-        private static lineHtml(line: string, out: number[], marks: number[] | undefined, found?: number[], diags?: number[], folds?: number[]) {
+        // bit-cde-fph, all inside the color of their token; and each stretch of an extra selection carrying bit-cde-xsl, and
+        // each extra caret an empty span of its own (bit-cde-xcr), which takes no room.
+        private static lineHtml(line: string, out: number[], marks: number[] | undefined, found?: number[], diags?: number[], folds?: number[], extra?: number[]) {
             const kinds = CodeEditorTokenizer.KINDS;
             let html = '';
 
-            if ((!marks || !marks.length) && (!found || !found.length) && (!diags || !diags.length) && (!folds || !folds.length)) {
+            if ((!marks || !marks.length) && (!found || !found.length) && (!diags || !diags.length) && (!folds || !folds.length)
+                && (!extra || !extra.length)) {
                 let at = 0;
                 for (let t = 0; t < out.length; t += 3) {
                     if (out[t] > at) html += CodeEditor.escape(line.slice(at, out[t]));
@@ -670,13 +706,21 @@
             const matches = found || [];
             const problems = diags || [];
             const placeholders = folds || [];
+            const selected = extra || [];
+            const carets = new Set<number>();
             const points = new Set<number>([0, line.length]);
             for (let t = 0; t < out.length; t += 3) { points.add(out[t]); points.add(out[t + 1]); }
             for (const m of brackets) { if (m < line.length) { points.add(m); points.add(m + 1); } }
             for (let f = 0; f < matches.length; f += 3) { points.add(matches[f]); points.add(matches[f + 1]); }
             for (let d = 0; d < problems.length; d += 4) { points.add(problems[d]); points.add(problems[d + 1]); }
             for (const c of placeholders) { if (c < line.length) { points.add(c); points.add(c + 1); } }
+            for (let x = 0; x < selected.length; x += 2) {
+                points.add(selected[x]);
+                points.add(selected[x + 1]);
+                if (selected[x] === selected[x + 1]) carets.add(selected[x]);
+            }
             const sorted = Array.from(points).filter(p => p <= line.length).sort((a, b) => a - b);
+            const caret = '<span class="bit-cde-xcr"></span>';
 
             let t = 0;
             let f = 0;
@@ -700,10 +744,16 @@
                 const problem = index >= 0 ? `bit-cde-dgn bit-cde-dg${'ewih'[severity]}` : '';
                 const text = CodeEditor.escape(line.slice(a, b));
                 const placeholder = placeholders.indexOf(a) >= 0 && b === a + 1 ? 'bit-cde-fph' : '';
-                const cls = [kind, match, marked, problem, placeholder].filter(c => c).join(' ');
+                let inSelection = '';
+                for (let x = 0; x < selected.length; x += 2) {
+                    if (selected[x] <= a && selected[x + 1] >= b && selected[x + 1] > selected[x]) { inSelection = 'bit-cde-xsl'; break; }
+                }
+                const cls = [kind, match, marked, problem, placeholder, inSelection].filter(c => c).join(' ');
                 const data = index >= 0 ? ` data-dgn="${index}"` : '';
+                if (carets.has(a)) html += caret;
                 html += cls ? `<span class="${cls}"${data}>${text}</span>` : text;
             }
+            if (carets.has(line.length)) html += caret;
             return html;
         }
 
@@ -756,6 +806,8 @@
             };
             state.found = shift(state.found);
             state.dgn = shift(state.dgn);
+            // And the extra selections drawn, which their command draws again where they end up.
+            state.xsel = shift(state.xsel);
 
             // The ranges that can be folded move with their lines too, until they are found again.
             const moved = new Map<number, [number, number]>();
@@ -837,6 +889,8 @@
         // A change of the projection alone (a fold, an unfold): the document, its history and .NET's value stay as they are,
         // and so does the selection in the document.
         private static viewReplace(state: CodeEditorState, start: number, removed: number, inserted: string, selection: [number, number]) {
+            // A fold or an unfold returns to one caret.
+            CodeEditor.clearCarets(state);
             CodeEditor.closeCompletions(state);
             state.ta.setRangeText(inserted, start, start + removed, 'preserve');
             state.text = state.text.slice(0, start) + inserted + state.text.slice(start + removed);
@@ -866,6 +920,17 @@
                 return;
             }
 
+            // With several carets, what is typed goes to every one of them; any other change the browser would make (a drop,
+            // a spell-checker's replacement, a deletion by word) is the primary caret's alone, which it returns to first.
+            if (state.carets.length) {
+                if (e.inputType === 'insertText' && e.data && !Utils.isComposingKey(e) && !state.composing && CodeEditor.editable(state)) {
+                    e.preventDefault();
+                    CodeEditor.typeAtCarets(state, e.data);
+                    return;
+                }
+                CodeEditor.clearCarets(state);
+            }
+
             // A character typed (AltGr's included, an IME's not): the pairs and the closing brackets act on it first.
             if (e.inputType === 'insertText' && !Utils.isComposingKey(e) && !state.composing && CodeEditor.editable(state)
                 && e.data && e.data.length === 1 && CodeEditor.run(state, () => CodeEditor.onType(state, e.data!))) {
@@ -881,6 +946,8 @@
             const ta = state.ta;
             const text = ta.value;
             if (text === state.text) return;
+            // A change the editor did not spread over its carets leaves one.
+            CodeEditor.clearCarets(state);
 
             // The change in the text area, and the document's change it is: typing over or deleting a placeholder takes the
             // folded text with it, as cutting it does.
@@ -944,6 +1011,11 @@
                     CodeEditor.hideTip(state);
                     return;
                 }
+                if (state.carets.length && plainEscape) {
+                    e.preventDefault();
+                    CodeEditor.clearCarets(state);
+                    return;
+                }
                 state.tabEscape = true;
                 return;
             }
@@ -953,6 +1025,8 @@
             const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
             const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
             const key = e.key.toLowerCase();
+
+            if (CodeEditor.caretKey(state, e)) return;
 
             if (CodeEditor.searchKey(state, e)) return;
 
@@ -1226,6 +1300,7 @@
             const brackets = state.language.br;
             const opening = brackets.indexOf(state.text[state.partner]) % 2 === 0;
             const at = opening ? state.partner : state.partner + 1;
+            CodeEditor.clearCarets(state);
             state.ta.setSelectionRange(at, at);
             CodeEditor.onCaret(state);
         }
@@ -1238,6 +1313,8 @@
         // - unless takeFolds says the folded text goes with it (a cut). The history keeps the document's edit.
         private static edit(state: CodeEditorState, start: number, end: number, text: string, selStart: number, selEnd: number = selStart, takeFolds: boolean = false) {
             const ta = state.ta;
+            // An edit of one selection is made with one caret.
+            CodeEditor.clearCarets(state);
             if (!takeFolds && CodeEditor.unfoldForRetry(state, start, end)) return;
 
             const before = CodeEditor.docSelection(state);
@@ -1781,6 +1858,7 @@
         private static select(state: CodeEditorState, k: number) {
             const search = state.search;
             search.index = k;
+            if (k >= 0) CodeEditor.clearCarets(state);
             if (k >= 0) CodeEditor.setDocSelection(state, [search.matches[2 * k], search.matches[2 * k + 1]]);
             CodeEditor.drawFound(state);
             if (k >= 0) CodeEditor.reveal(state);
@@ -2382,6 +2460,7 @@
 
             // A diagnostic inside a fold unfolds it.
             const d = list[k];
+            CodeEditor.clearCarets(state);
             CodeEditor.setDocSelection(state, [d.start, d.start]);
             CodeEditor.onCaret(state);
             const at = CodeEditor.toProj(state, d.start);
@@ -2480,7 +2559,7 @@
         // The text area claims Escape while it closes something: the search panel, the tooltip of a diagnostic, or the
         // list of completions.
         private static syncClaim(state: CodeEditorState) {
-            if (CodeEditor.panelOpen(state) || state.tip || state.cmp.open) state.ta.setAttribute('data-bit-esc', 'claim');
+            if (CodeEditor.panelOpen(state) || state.tip || state.cmp.open || state.carets.length) state.ta.setAttribute('data-bit-esc', 'claim');
             else state.ta.removeAttribute('data-bit-esc');
         }
 
@@ -2637,6 +2716,8 @@
 
         // Ctrl+Space: the provider is asked at once, or the built-in words are offered.
         private static invokeCompletions(state: CodeEditorState) {
+            // The list completes the word at the primary caret alone.
+            CodeEditor.clearCarets(state);
             if (state.provider) CodeEditor.requestCompletions(state, 2, null);
             else CodeEditor.openBuiltIn(state, 2);
         }
@@ -3347,7 +3428,8 @@
 
         // A click on a placeholder unfolds its fold.
         private static onPlaceholderClick(state: CodeEditorState, e: MouseEvent) {
-            if (!state.folds.length) return;
+            // An Alt+Click adds a caret there instead.
+            if (!state.folds.length || e.altKey) return;
 
             const hit = Array.from(state.layer.querySelectorAll<HTMLElement>('.bit-cde-fph')).some(span =>
                 Array.from(span.getClientRects()).some(box => e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom));
@@ -3360,6 +3442,7 @@
 
         // A copy or a cut of a selection across a fold carries the document's text; a cut takes the folded text away too.
         private static onCopy(state: CodeEditorState, e: ClipboardEvent, cut: boolean) {
+            if (state.carets.length && CodeEditor.copyCarets(state, e, cut)) return;
             if (!CodeEditor.selectionFolds(state).length || !e.clipboardData) return;
 
             e.preventDefault();
@@ -3386,6 +3469,562 @@
             entries[at] = [ta.name, state.doc];
             new Set(entries.map(([name]) => name)).forEach(name => e.formData.delete(name));
             entries.forEach(([name, value]) => e.formData.append(name, value));
+        }
+
+        // ---- Multiple selections (BL-50 §13) ----
+        //
+        // A text area has one selection, the primary one; the extra ones are the script's, as offsets of the text area,
+        // drawn in the layer (a stretch of a selection under the text, a caret as a bar that takes no room). Typing,
+        // Backspace, Delete, Enter, Tab, a paste, a cut and the arrow keys act at every one of them, as one step of the
+        // history; anything else - a command, a click, a key that would move the caret some other way, a fold, the
+        // history, a composition - returns to the primary one first, and so does Escape. Ctrl+D, Alt+Click and
+        // Ctrl+Alt+Up / Down add them. Screen readers follow the primary one, and hear how many there are as that changes.
+
+        private static selStart(c: CodeEditorCaret) {
+            return Math.min(c.anchor, c.head);
+        }
+
+        private static selEnd(c: CodeEditorCaret) {
+            return Math.max(c.anchor, c.head);
+        }
+
+        // Every selection, the primary one (the text area's) first.
+        private static selections(state: CodeEditorState): CodeEditorCaret[] {
+            const ta = state.ta;
+            const back = ta.selectionDirection === 'backward';
+            const primary = { anchor: back ? ta.selectionEnd : ta.selectionStart, head: back ? ta.selectionStart : ta.selectionEnd };
+            return [primary, ...state.carets.map(c => ({ anchor: c.anchor, head: c.head }))];
+        }
+
+        // Puts selections in place, the first the primary one: the ones that overlap, or a caret at the edge of another, are
+        // one (the primary one if either was), the primary one is the text area's and the rest are drawn in the layer.
+        private static setSelections(state: CodeEditorState, list: CodeEditorCaret[]) {
+            const length = state.text.length;
+            const clamp = (p: number) => Math.max(0, Math.min(length, p));
+            const items = list.map((c, k) => ({ anchor: clamp(c.anchor), head: clamp(c.head), primary: k === 0 }));
+            items.sort((a, b) => CodeEditor.selStart(a) - CodeEditor.selStart(b) || CodeEditor.selEnd(a) - CodeEditor.selEnd(b));
+
+            const merged: typeof items = [];
+            for (const c of items) {
+                const last = merged[merged.length - 1];
+                const s = CodeEditor.selStart(c);
+                const e = CodeEditor.selEnd(c);
+                if (last) {
+                    const ls = CodeEditor.selStart(last);
+                    const le = CodeEditor.selEnd(last);
+                    if (s < le || (s === le && (s === e || ls === le))) {
+                        const end = Math.max(le, e);
+                        const keep = c.primary ? c : last;
+                        const back = keep.head < keep.anchor;
+                        last.anchor = back ? end : ls;
+                        last.head = back ? ls : end;
+                        last.primary = last.primary || c.primary;
+                        continue;
+                    }
+                }
+                merged.push(c);
+            }
+
+            const primary = merged.find(c => c.primary) ?? merged[0];
+            const count = state.carets.length;
+            const ps = CodeEditor.selStart(primary);
+            const pe = CodeEditor.selEnd(primary);
+            state.ta.setSelectionRange(ps, pe, primary.head < primary.anchor ? 'backward' : 'forward');
+            state.expect = [ps, pe];
+            state.carets = merged.filter(c => c !== primary).map(c => ({ anchor: c.anchor, head: c.head }));
+            CodeEditor.drawCarets(state);
+            CodeEditor.syncClaim(state);
+            CodeEditor.announceCarets(state, count);
+            CodeEditor.onCaret(state);
+        }
+
+        // Returns to the primary caret alone.
+        private static clearCarets(state: CodeEditorState) {
+            if (!state.carets.length) return;
+            const count = state.carets.length;
+            state.carets = [];
+            CodeEditor.drawCarets(state);
+            CodeEditor.syncClaim(state);
+            CodeEditor.announceCarets(state, count);
+        }
+
+        // The text area's selection moved, not by the script (a key it left to the browser, a script of the page): one caret.
+        private static checkCarets(state: CodeEditorState) {
+            if (!state.carets.length || state.altClick) return;
+            const ta = state.ta;
+            if (ta.selectionStart !== state.expect[0] || ta.selectionEnd !== state.expect[1]) CodeEditor.clearCarets(state);
+        }
+
+        // "3 carets", or "1 caret" back to one, in the live region as the count changes.
+        private static announceCarets(state: CodeEditorState, before: number) {
+            const count = state.carets.length;
+            if (count === before) return;
+            const live = state.root.querySelector<HTMLElement>('.bit-cde-ann');
+            const words = count ? live?.getAttribute('data-carets') : live?.getAttribute('data-caret');
+            if (words) CodeEditor.announce(state, words.replace('{0}', String(count + 1)));
+        }
+
+        // Where each line starts, and the line an offset is on (by halves).
+        private static lineStarts(state: CodeEditorState) {
+            const starts: number[] = [];
+            let at = 0;
+            for (const line of state.lines) {
+                starts.push(at);
+                at += line.length + 1;
+            }
+            return starts;
+        }
+
+        private static lineIndex(starts: number[], offset: number) {
+            let low = 0;
+            let high = starts.length - 1;
+            while (low < high) {
+                const mid = (low + high + 1) >> 1;
+                if (starts[mid] <= offset) low = mid;
+                else high = mid - 1;
+            }
+            return low;
+        }
+
+        // The extra selections, by line, drawn again on the lines whose marks changed: each stretch of a selection, and a
+        // caret where its head is.
+        private static drawCarets(state: CodeEditorState) {
+            const map = new Map<number, number[]>();
+            if (state.carets.length) {
+                const starts = CodeEditor.lineStarts(state);
+                const add = (k: number, from: number, to: number) => {
+                    const list = map.get(k) || [];
+                    list.push(from, to);
+                    map.set(k, list);
+                };
+                for (const c of state.carets) {
+                    const s = CodeEditor.selStart(c);
+                    const e = CodeEditor.selEnd(c);
+                    const first = CodeEditor.lineIndex(starts, s);
+                    const last = CodeEditor.lineIndex(starts, e);
+                    for (let k = first; k <= last && s < e; k++) {
+                        const from = k === first ? s - starts[k] : 0;
+                        const to = k === last ? e - starts[k] : state.lines[k].length;
+                        if (to > from) add(k, from, to);
+                    }
+                    const line = CodeEditor.lineIndex(starts, c.head);
+                    add(line, c.head - starts[line], c.head - starts[line]);
+                }
+            }
+
+            const old = state.xsel;
+            state.xsel = map;
+            const changed = new Set<number>([...old.keys(), ...map.keys()]);
+            for (const k of changed) {
+                if ((old.get(k) || []).join() !== (map.get(k) || []).join()) CodeEditor.repaint(state, k);
+            }
+        }
+
+        // Scrolls the text area so an offset of it is in view.
+        private static revealOffset(state: CodeEditorState, offset: number) {
+            const [line, lineStart] = CodeEditor.lineAt(state, offset);
+            const element = state.layer.children[line];
+            if (element) CodeEditor.revealBox(state, CodeEditor.boxAt(element, offset - lineStart));
+        }
+
+        private static revealPrimary(state: CodeEditorState) {
+            const ta = state.ta;
+            CodeEditor.revealOffset(state, ta.selectionDirection === 'backward' ? ta.selectionStart : ta.selectionEnd);
+        }
+
+        // Where an offset goes through edits (in the order of the text, none overlapping): on past the ones before it, to
+        // the end of one it is inside, and after what is inserted at it.
+        private static mapPoint(offset: number, edits: [number, number, string][]) {
+            let delta = 0;
+            for (const [s, e, t] of edits) {
+                if (e <= offset) delta += t.length - (e - s);
+                else if (s < offset) return s + delta + t.length;
+                else break;
+            }
+            return offset + delta;
+        }
+
+        // Makes edits of the text area at once, the last first, as one step of the history (typing at the carets goes on in
+        // the open step, as typing at one does), and puts the selections where place says, from where an offset goes.
+        private static editAt(state: CodeEditorState, edits: [number, number, string][], place: (map: (offset: number) => number) => CodeEditorCaret[], typing: boolean) {
+            const text = state.text;
+            const kept: [number, number, string][] = [];
+            let end = -1;
+            for (const edit of edits.slice().sort((a, b) => a[0] - b[0])) {
+                if (edit[0] < end || text.slice(edit[0], edit[1]) === edit[2]) continue;
+                kept.push(edit);
+                end = edit[1];
+            }
+            const after = place(offset => CodeEditor.mapPoint(offset, kept));
+            if (!kept.length) {
+                CodeEditor.setSelections(state, after);
+                return;
+            }
+
+            const before = CodeEditor.docSelection(state);
+            if (!typing) CodeEditor.closeStep(state);
+            const docEdits: CodeEditorEdit[] = [];
+            for (let k = kept.length - 1; k >= 0; k--) {
+                const [s, e, t] = kept[k];
+                docEdits.push(CodeEditor.replace(state, s, e - s, t, true));
+            }
+            CodeEditor.setSelections(state, after);
+            CodeEditor.revealPrimary(state);
+
+            // The history: the edits as they were made (undone the other way round), and the primary selection.
+            const now = Date.now();
+            const top = state.undo[state.undo.length - 1];
+            if (typing && top && !top.closed && top.kind === 'carets' && now - top.at < CodeEditor.TYPING_PAUSE_MS) {
+                top.edits.push(...docEdits);
+                top.after = CodeEditor.docSelection(state);
+                top.at = now;
+            } else {
+                state.undo.push({ edits: docEdits, before, after: CodeEditor.docSelection(state), kind: typing ? 'carets' : 'other', at: now, closed: !typing });
+                if (state.undo.length > CodeEditor.MAX_STEPS) state.undo.shift();
+            }
+            state.redo = [];
+            if (typing && CodeEditor.WORD_BOUNDARY.test(kept[0][2].slice(-1))) CodeEditor.closeStep(state);
+        }
+
+        // An edit at each selection (or none, as null), asked for in the order of the text; each becomes a caret after what
+        // its edit inserted.
+        private static editAtCarets(state: CodeEditorState, editOf: (c: CodeEditorCaret, k: number) => [number, number, string] | null, typing: boolean) {
+            const list = CodeEditor.selections(state);
+            const order = list.map((_, k) => k).sort((a, b) => CodeEditor.selStart(list[a]) - CodeEditor.selStart(list[b]));
+            const edits: [number, number, string][] = [];
+            const ends: number[] = [];
+            order.forEach((k, rank) => {
+                const edit = editOf(list[k], rank);
+                if (edit) edits.push(edit);
+                ends[k] = edit ? edit[1] : list[k].head;
+            });
+            CodeEditor.editAt(state, edits, map => list.map((_, k) => {
+                const at = map(ends[k]);
+                return { anchor: at, head: at };
+            }), typing);
+        }
+
+        // Text typed (or pasted) in place of every selection.
+        private static typeAtCarets(state: CodeEditorState, text: string) {
+            CodeEditor.editAtCarets(state, c => [CodeEditor.selStart(c), CodeEditor.selEnd(c), text], text.length === 1);
+        }
+
+        // Backspace and Delete: every selection goes, and every caret takes the character before (or after) it - but a
+        // fold's placeholder, which one caret unfolds and several leave alone.
+        private static deleteAtCarets(state: CodeEditorState, backward: boolean) {
+            const text = state.text;
+            CodeEditor.editAtCarets(state, c => {
+                const s = CodeEditor.selStart(c);
+                const e = CodeEditor.selEnd(c);
+                if (s !== e) return [s, e, ''];
+                let from = backward ? s - 1 : s;
+                let to = backward ? s : s + 1;
+                if (from < 0 || to > text.length) return null;
+                // A character outside the Basic Multilingual Plane is two code units, and goes whole.
+                if (backward && from > 0 && /[\uDC00-\uDFFF]/.test(text[from]) && /[\uD800-\uDBFF]/.test(text[from - 1])) from--;
+                if (!backward && to < text.length && /[\uD800-\uDBFF]/.test(text[from]) && /[\uDC00-\uDFFF]/.test(text[to])) to++;
+                if (state.folds.length && CodeEditor.foldsIn(state, from, to).length) return null;
+                return [from, to, ''];
+            }, false);
+        }
+
+        // Enter: a line break at every selection, keeping the indentation of its line.
+        private static enterAtCarets(state: CodeEditorState) {
+            const text = state.text;
+            CodeEditor.editAtCarets(state, c => {
+                const s = CodeEditor.selStart(c);
+                const lineStart = CodeEditor.lineStartOf(text, s);
+                const indent = /^[ \t]*/.exec(text.slice(lineStart, s))![0];
+                return [s, CodeEditor.selEnd(c), '\n' + indent];
+            }, false);
+        }
+
+        // Tab: the space to the next tab stop at every selection; Shift+Tab, or a selection over several lines, indents (or
+        // outdents) every line a selection touches by one level, each selection staying on its text.
+        private static tabAtCarets(state: CodeEditorState, outdent: boolean) {
+            const text = state.text;
+            const list = CodeEditor.selections(state);
+            const width = CodeEditor.tabWidth(state);
+            if (!outdent && !list.some(c => text.slice(CodeEditor.selStart(c), CodeEditor.selEnd(c)).indexOf('\n') >= 0)) {
+                CodeEditor.editAtCarets(state, c => {
+                    const s = CodeEditor.selStart(c);
+                    let insert = '\t';
+                    if (state.insertSpaces) {
+                        let column = 0;
+                        for (let k = CodeEditor.lineStartOf(text, s); k < s; k++) column = text[k] === '\t' ? column + width - (column % width) : column + 1;
+                        insert = ' '.repeat(width - (column % width));
+                    }
+                    return [s, CodeEditor.selEnd(c), insert];
+                }, false);
+                return;
+            }
+
+            const starts = CodeEditor.lineStarts(state);
+            const lines = new Set<number>();
+            for (const c of list) {
+                const s = CodeEditor.selStart(c);
+                let e = CodeEditor.selEnd(c);
+                if (e > s && text[e - 1] === '\n') e--;
+                for (let k = CodeEditor.lineIndex(starts, s); k <= CodeEditor.lineIndex(starts, e); k++) lines.add(k);
+            }
+            const unit = CodeEditor.unit(state);
+            const edits: [number, number, string][] = [];
+            Array.from(lines).sort((a, b) => a - b).forEach(k => {
+                const line = state.lines[k];
+                const start = starts[k];
+                if (!outdent) {
+                    if (line.length) edits.push([start, start, unit]);
+                    return;
+                }
+                let cut = 0;
+                if (line[0] === '\t') cut = 1;
+                else while (cut < width && line[cut] === ' ') cut++;
+                if (cut) edits.push([start, start + cut, '']);
+            });
+            CodeEditor.editAt(state, edits, map => list.map(c => ({ anchor: map(c.anchor), head: map(c.head) })), false);
+        }
+
+        // The arrow keys, Home and End at every selection: Shift moves its head alone, Ctrl moves by words; without Shift,
+        // Left and Right first collapse a selection to its edge.
+        private static moveCarets(state: CodeEditorState, key: string, extend: boolean, byWord: boolean) {
+            const text = state.text;
+            const lines = state.lines;
+            const starts = CodeEditor.lineStarts(state);
+            // Left and Right are the ends of the line as it is shown.
+            if ((key === 'ArrowLeft' || key === 'ArrowRight') && Utils.isRtl(state.ta)) key = key === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+
+            const moved = (head: number) => {
+                const k = CodeEditor.lineIndex(starts, head);
+                switch (key) {
+                    case 'ArrowLeft': return byWord ? CodeEditor.wordLeft(text, head) : Math.max(0, head - 1);
+                    case 'ArrowRight': return byWord ? CodeEditor.wordRight(text, head) : Math.min(text.length, head + 1);
+                    case 'ArrowUp':
+                    case 'ArrowDown': {
+                        const next = key === 'ArrowUp' ? k - 1 : k + 1;
+                        if (next < 0) return 0;
+                        if (next >= lines.length) return text.length;
+                        return starts[next] + Math.min(head - starts[k], lines[next].length);
+                    }
+                    case 'Home': {
+                        // The first character of the line that is not a space, and the start of the line from there.
+                        const indent = starts[k] + /^[ \t]*/.exec(lines[k])![0].length;
+                        return head === indent ? starts[k] : indent;
+                    }
+                    default: return starts[k] + lines[k].length;
+                }
+            };
+
+            CodeEditor.setSelections(state, CodeEditor.selections(state).map(c => {
+                const s = CodeEditor.selStart(c);
+                const e = CodeEditor.selEnd(c);
+                if (!extend && !byWord && s !== e && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+                    const at = key === 'ArrowLeft' ? s : e;
+                    return { anchor: at, head: at };
+                }
+                const head = moved(c.head);
+                return { anchor: extend ? c.anchor : head, head };
+            }));
+            CodeEditor.revealPrimary(state);
+        }
+
+        // The start of the word before an offset (past the spaces before it), or of the run of punctuation there.
+        private static wordLeft(text: string, offset: number) {
+            let at = offset;
+            while (at > 0 && /[ \t]/.test(text[at - 1])) at--;
+            if (at > 0 && text[at - 1] === '\n') return at === offset ? at - 1 : at;
+            const word = at > 0 && CodeEditor.WORD_CHAR.test(text[at - 1]);
+            while (at > 0 && !/\s/.test(text[at - 1]) && CodeEditor.WORD_CHAR.test(text[at - 1]) === word) at--;
+            return at;
+        }
+
+        // The end of the word after an offset (past the spaces after it), or of the run of punctuation there.
+        private static wordRight(text: string, offset: number) {
+            let at = offset;
+            while (at < text.length && /[ \t]/.test(text[at])) at++;
+            if (at < text.length && text[at] === '\n') return at === offset ? at + 1 : at;
+            const word = at < text.length && CodeEditor.WORD_CHAR.test(text[at]);
+            while (at < text.length && !/\s/.test(text[at]) && CodeEditor.WORD_CHAR.test(text[at]) === word) at++;
+            return at;
+        }
+
+        // Ctrl+D: with a caret, the word at it is selected; with a selection, its next occurrence (going round past the
+        // end, skipping the ones already selected) is selected too, and becomes the primary one.
+        private static addNextOccurrence(state: CodeEditorState) {
+            const ta = state.ta;
+            const text = state.text;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            if (s === e) {
+                let from = s;
+                let to = s;
+                while (from > 0 && CodeEditor.WORD_CHAR.test(text[from - 1])) from--;
+                while (to < text.length && CodeEditor.WORD_CHAR.test(text[to])) to++;
+                if (from < to) CodeEditor.setSelections(state, [{ anchor: from, head: to }, ...state.carets]);
+                return;
+            }
+
+            const needle = text.slice(s, e);
+            const list = CodeEditor.selections(state);
+            const taken = (at: number) => list.some(c => CodeEditor.selStart(c) === at && CodeEditor.selEnd(c) === at + needle.length);
+            let from = e;
+            let wrapped = false;
+            for (; ;) {
+                const at = text.indexOf(needle, from);
+                if (at < 0 || (wrapped && at >= s)) {
+                    if (wrapped || at >= 0) return;
+                    wrapped = true;
+                    from = 0;
+                    continue;
+                }
+                if (!taken(at)) {
+                    CodeEditor.setSelections(state, [{ anchor: at, head: at + needle.length }, ...list]);
+                    CodeEditor.revealPrimary(state);
+                    return;
+                }
+                from = at + 1;
+            }
+        }
+
+        // Ctrl+Alt+Up / Down: a caret on the line above the highest caret (or below the lowest), at its column.
+        private static addCaretOnLine(state: CodeEditorState, up: boolean) {
+            const list = CodeEditor.selections(state);
+            const heads = list.map(c => c.head);
+            const from = up ? Math.min(...heads) : Math.max(...heads);
+            const starts = CodeEditor.lineStarts(state);
+            const k = CodeEditor.lineIndex(starts, from);
+            const next = up ? k - 1 : k + 1;
+            if (next < 0 || next >= state.lines.length) return;
+            const at = starts[next] + Math.min(from - starts[k], state.lines[next].length);
+            CodeEditor.setSelections(state, [...list, { anchor: at, head: at }]);
+            CodeEditor.revealOffset(state, at);
+        }
+
+        // The keys of multiple selections: Ctrl+D and Ctrl+Alt+Up / Down add one (in an editor that can be edited); with
+        // several, the keys that edit or move act at every one, a character typed is beforeinput's, Ctrl+C, X and V are
+        // the clipboard's, and any other key returns to one caret before it does what it does.
+        private static caretKey(state: CodeEditorState, e: KeyboardEvent) {
+            const editable = CodeEditor.editable(state);
+            const ctrl = e.ctrlKey || e.metaKey;
+            const altGraph = !!e.getModifierState && e.getModifierState('AltGraph');
+            if (editable && ctrl && !e.altKey && !e.shiftKey && (e.code === 'KeyD' || e.key.toLowerCase() === 'd')) {
+                e.preventDefault();
+                CodeEditor.addNextOccurrence(state);
+                return true;
+            }
+            // An arrow types nothing, so Ctrl+Alt is read here even where the system reports it as AltGr (Windows).
+            if (editable && ctrl && e.altKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                e.preventDefault();
+                CodeEditor.addCaretOnLine(state, e.key === 'ArrowUp');
+                return true;
+            }
+            if (!state.carets.length) return false;
+            if (CodeEditor.MODIFIER_KEYS.indexOf(e.key) >= 0) return false;
+            if (!editable) {
+                CodeEditor.clearCarets(state);
+                return false;
+            }
+
+            const none = !ctrl && !e.altKey;
+            switch (e.key) {
+                case 'ArrowLeft':
+                case 'ArrowRight':
+                    if (e.altKey) break;
+                    e.preventDefault();
+                    CodeEditor.moveCarets(state, e.key, e.shiftKey, ctrl);
+                    return true;
+                case 'ArrowUp':
+                case 'ArrowDown':
+                case 'Home':
+                case 'End':
+                    if (!none) break;
+                    e.preventDefault();
+                    CodeEditor.moveCarets(state, e.key, e.shiftKey, false);
+                    return true;
+                case 'Backspace':
+                case 'Delete':
+                    if (!none || e.shiftKey) break;
+                    e.preventDefault();
+                    CodeEditor.deleteAtCarets(state, e.key === 'Backspace');
+                    return true;
+                case 'Enter':
+                    if (!none) break;
+                    e.preventDefault();
+                    CodeEditor.enterAtCarets(state);
+                    return true;
+                case 'Tab':
+                    if (!none || !state.tabIndents) break;
+                    e.preventDefault();
+                    CodeEditor.tabAtCarets(state, e.shiftKey);
+                    return true;
+            }
+
+            // A character typed, AltGr's among them, and the clipboard's keys keep the carets.
+            if (e.key.length === 1 && (!ctrl || altGraph || (e.ctrlKey && e.altKey))) return false;
+            if (ctrl && !e.altKey && !e.shiftKey && /^Key[CXV]$/.test(e.code)) return false;
+            CodeEditor.clearCarets(state);
+            return false;
+        }
+
+        // An Alt+Click adds a caret where it lands (and takes away one that is there); any other press in the text area
+        // returns to one caret, the browser putting it where the press is.
+        private static onCaretMouseDown(state: CodeEditorState, e: MouseEvent) {
+            // A press on a scrollbar moves no caret.
+            const ta = state.ta;
+            if (e.button !== 0 || e.offsetX >= ta.clientWidth || e.offsetY >= ta.clientHeight) return;
+            if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && CodeEditor.editable(state)) {
+                state.altClick = CodeEditor.selections(state);
+                return;
+            }
+            CodeEditor.clearCarets(state);
+        }
+
+        // The press of an Alt+Click let go: the browser put the text area's caret (or drew its selection) where it is, which
+        // becomes the primary one, beside the ones there were.
+        private static onCaretMouseUp(state: CodeEditorState) {
+            const before = state.altClick;
+            if (!before) return;
+            state.altClick = null;
+
+            const added = CodeEditor.selections(state)[0];
+            if (added.anchor === added.head && before.length > 1) {
+                const at = before.findIndex(c => c.anchor === added.head && c.head === added.head);
+                if (at >= 0) {
+                    before.splice(at, 1);
+                    CodeEditor.setSelections(state, before);
+                    return;
+                }
+            }
+            CodeEditor.setSelections(state, [added, ...before]);
+        }
+
+        // A paste at several carets: one line of it at each when it has as many lines as there are selections, else the
+        // whole of it at every one.
+        private static onPaste(state: CodeEditorState, e: ClipboardEvent) {
+            if (!state.carets.length || !e.clipboardData || !CodeEditor.editable(state)) return;
+            // A clipboard with no text (an image) leaves the selections as they are.
+            const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+            if (!text) return;
+            e.preventDefault();
+            const lines = text.split('\n');
+            const spread = lines.length === state.carets.length + 1;
+            CodeEditor.editAtCarets(state, (c, k) => [CodeEditor.selStart(c), CodeEditor.selEnd(c), spread ? lines[k] : text], false);
+        }
+
+        // A copy or a cut at several selections: their text (the document's, across a fold), one per line, in the order of
+        // the text; a cut takes them away. Carets alone copy nothing, as one does. Returns whether it acted.
+        private static copyCarets(state: CodeEditorState, e: ClipboardEvent, cut: boolean) {
+            if (!e.clipboardData) return false;
+            const doc = CodeEditor.docText(state);
+            const parts = CodeEditor.selections(state)
+                .filter(c => c.anchor !== c.head)
+                .sort((a, b) => CodeEditor.selStart(a) - CodeEditor.selStart(b))
+                .map(c => doc.slice(CodeEditor.toDoc(state, CodeEditor.selStart(c)), CodeEditor.toDoc(state, CodeEditor.selEnd(c))));
+            if (!parts.length) return false;
+
+            e.preventDefault();
+            e.clipboardData.setData('text/plain', parts.join('\n'));
+            if (cut && CodeEditor.editable(state)) CodeEditor.editAtCarets(state, c => c.anchor !== c.head ? [CodeEditor.selStart(c), CodeEditor.selEnd(c), ''] : null, false);
+            return true;
         }
 
         private static kindOf(edit: CodeEditorEdit) {
@@ -3429,6 +4068,7 @@
             if (state.ta.readOnly || state.ta.disabled) return;
             const step = state.undo.pop();
             if (!step) return;
+            CodeEditor.clearCarets(state);
 
             // The history is the document's: a step reaching into a fold unfolds it.
             for (let k = step.edits.length - 1; k >= 0; k--) {
@@ -3446,6 +4086,7 @@
             if (state.ta.readOnly || state.ta.disabled) return;
             const step = state.redo.pop();
             if (!step) return;
+            CodeEditor.clearCarets(state);
 
             for (const e of step.edits) CodeEditor.replaceDoc(state, e.start, e.removed.length, e.inserted, true);
             state.undo.push(step);
