@@ -531,6 +531,13 @@ namespace BitBlazorUI {
                         try { previouslyFocused.focus({ preventScroll: true }); } catch { /* the element is gone */ }
                     }
                     previouslyFocused = null;
+                    // What had the focus may take none (the body, an element removed since): WebKit then leaves it on the
+                    // input of the closed dialog until its next focus fixup, and a key pressed meanwhile is that input's - its
+                    // Ctrl+K a Vim "up" the dialog claims, rather than the toggle that reopens the palette.
+                    const active = document.activeElement;
+                    if ((active instanceof HTMLElement || active instanceof SVGElement) && dialog.contains(active)) {
+                        active.blur();
+                    }
                 },
 
                 focusInput(input) {
