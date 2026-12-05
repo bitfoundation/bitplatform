@@ -954,6 +954,49 @@ public class BitPdfViewerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Properties_ClosedFromCodeWhileTheReaderIsInAnotherViewersPrompt_LeavesThemThere()
+    {
+        await OpenLoadedAsync();
+
+        await Btn("pdv-main", "Document properties").ClickAsync();
+        var properties = Page.Locator("#pdv-main [role='dialog']");
+        await Page.WaitForFunctionAsync("() => document.querySelector('#pdv-main [role=dialog]')?.contains(document.activeElement)");
+
+        var load = Page.Locator("#btn-load-encrypted-late");
+        await load.FocusAsync();
+        await load.PressAsync("Enter");
+        var prompt = Page.Locator("#pdv-encrypted-late [role='dialog']");
+        await Expect(prompt).ToHaveAttributeAsync("aria-modal", "false");
+        var input = prompt.Locator("input[type='password']");
+        await input.FocusAsync();
+        await Expect(prompt).ToHaveAttributeAsync("aria-modal", "true");
+
+        // The host closes the properties from code while the reader types elsewhere: a click from script moves no focus.
+        await Page.EvaluateAsync("() => document.getElementById('btn-api-properties').click()");
+        await Expect(properties).ToHaveCountAsync(0);
+        // The viewer releases the dialog once it is gone, a round trip later on the server.
+        await Page.WaitForFunctionAsync("() => !BitBlazorUI.PdfViewer._focusReturn.some(r => r.root?.id === 'pdv-main')");
+        await Expect(input).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task Encrypted_APromptLeftUnanswered_KeepsNothingOfItsViewerOnceTheViewerIsGone()
+    {
+        await OpenAsync(Route);
+
+        var load = Page.Locator("#btn-load-encrypted-late");
+        await load.FocusAsync();
+        await load.PressAsync("Enter");
+        await Expect(Page.Locator("#pdv-encrypted-late [role='dialog']")).ToHaveAttributeAsync("aria-modal", "false");
+        Assert.IsTrue(await Page.EvaluateAsync<bool>("() => BitBlazorUI.PdfViewer._focusReturn.some(r => r.root?.id === 'pdv-encrypted-late')"));
+
+        // The viewer is taken off the page with its prompt unanswered, and is disposed.
+        await Page.ClickAsync("#btn-toggle-encrypted-late");
+        await Expect(Viewer("pdv-encrypted-late")).ToHaveCountAsync(0);
+        await Page.WaitForFunctionAsync("() => !BitBlazorUI.PdfViewer._focusReturn.some(r => r.root?.id === 'pdv-encrypted-late')");
+    }
+
+    [TestMethod]
     public async Task Encrypted_CancellingThePrompt_ReportsTheFailure()
     {
         await OpenAsync(Route);

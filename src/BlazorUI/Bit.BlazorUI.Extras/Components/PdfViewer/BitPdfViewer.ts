@@ -963,6 +963,8 @@
         }
 
         public static disposeFocusTracker(root: HTMLElement) {
+            // A disposed viewer is off the page by now, which leaves its root unreachable (null) from here.
+            PdfViewer.dropDialogs(root ?? undefined);
             if (!root) {
                 return;
             }
@@ -1133,12 +1135,7 @@
         // returns focus to the control that opened it.
         public static releaseFocus(root: HTMLElement) {
             const records = PdfViewer._focusReturn;
-            // A viewer taken off the page while one of its dialogs was open never released that dialog.
-            for (let i = records.length - 1; i >= 0; i--) {
-                if (records[i].root?.isConnected === false) {
-                    records.splice(i, 1);
-                }
-            }
+            PdfViewer.dropDialogs();
             let index = records.length - 1;
             while (index >= 0 && (records[index].root !== root || records[index].dialog.isConnected)) {
                 index--;
@@ -1152,8 +1149,20 @@
             }
             const active = document.activeElement;
             const lost = !active || active === document.body || active === document.documentElement;
-            if ((!ifLost || lost) && opener.isConnected && opener.focus) {
+            // A reader who went on to a control outside the viewer - another viewer's dialog, say - keeps it.
+            if ((lost || (!ifLost && root.contains(active))) && opener.isConnected && opener.focus) {
                 opener.focus();
+            }
+        }
+
+        // A viewer disposed or taken off the page while one of its dialogs was open never released that dialog: its
+        // record goes without handing the focus anywhere, so it holds none of the viewer's elements.
+        private static dropDialogs(root?: Element) {
+            const records = PdfViewer._focusReturn;
+            for (let i = records.length - 1; i >= 0; i--) {
+                if (records[i].root === root || records[i].root?.isConnected === false) {
+                    records.splice(i, 1);
+                }
             }
         }
 
