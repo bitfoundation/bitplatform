@@ -17,12 +17,8 @@ interface ProbeResult {
     environment: Record<string, string>;
 }
 
-// Neither is in TypeScript's DOM typings: one exists only in workers, the other is not standard yet.
+// Not in TypeScript's DOM typings: it exists only in workers.
 declare const DedicatedWorkerGlobalScope: { new(): unknown } | undefined;
-
-interface IterableDirectoryHandle extends FileSystemDirectoryHandle {
-    entries(): AsyncIterable<[string, FileSystemHandle]>;
-}
 
 export async function probe(): Promise<ProbeResult> {
     const environment = {
@@ -260,7 +256,7 @@ async function directoryFor(databaseName: string, { create }: { create: boolean 
 }
 
 async function collect(directory: FileSystemDirectoryHandle, prefix: string, names: string[]): Promise<void> {
-    for await (const [name, handle] of (directory as IterableDirectoryHandle).entries()) {
+    for await (const [name, handle] of directory.entries()) {
         if (handle.kind === 'directory') {
             if (name.startsWith(TEMP_DIR_PREFIX)) {
                 continue;

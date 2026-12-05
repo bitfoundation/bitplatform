@@ -15,18 +15,12 @@ public partial class Header : IDisposable
 
     private sealed record ProductSubMenu(string Id, string Title, string Description, ProductLink[] Items);
 
-    // The entries themselves live in ProductCatalog, shared with the products page. The utilities, the
-    // toolings and bit Fabric sit in submenus, so the root of the Products menu stays focused on the main products.
-    private static readonly ProductLink[] mainProductMenuItems = ProductCatalog.Main;
-
-    // Closes the root list, so the products page is reachable from every page, not only the home page.
-    private static readonly ProductLink allProductsMenuItem = new("All products", "Every product, utility and tooling", Urls.Products);
-
+    // The tech behind bit Fabric, for curious developers, sits in submenus under a label of its own, so the root of the
+    // Products menu stays with what a business needs.
     private static readonly ProductSubMenu[] productSubMenus =
     [
-        new("utilities", "Utilities", $"{ProductCatalog.Utilities.Length} focused Blazor libraries", ProductCatalog.Utilities),
-        new("toolings", "Toolings", $"{ProductCatalog.Toolings.Length} tools to build apps with", ProductCatalog.Toolings),
-        new("fabric", "bit Fabric", "Full apps on these libraries", ProductCatalog.Fabric),
+        new("utilities", "Utilities", $"{ProductCatalog.Utilities.Length} libraries for what users love in an app", ProductCatalog.Utilities),
+        new("toolings", "Toolings", $"{ProductCatalog.Toolings.Length} tools for faster, safer apps on more devices", ProductCatalog.Toolings),
     ];
 
 

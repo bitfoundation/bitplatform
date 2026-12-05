@@ -19,8 +19,7 @@ to rebuild it, is in `G:\My Drive\Bit Demo Assets\Infrastructure\README.md`.
 
 Three rules for working on it:
 
-- **Memory is short.** Run one heavy thing at a time and stop whatever you started once it isn't needed. Never run
-  `dotnet build-server shutdown`: other sessions build on this machine too.
+- **Memory is short.** Run one heavy thing at a time and stop whatever you started once it isn't needed.
 - **Read the configuration before changing it.** Before any fix to the machine itself (IIS, permissions, folders,
   tools), query what it really is: an app pool's identity (`appcmd list apppool /text:processModel.userName`,
   elevated), the deployed `appsettings.json` under `C:\inetpub\<site>`, a tool's version. PlatformWebsite's app pool,
@@ -126,8 +125,8 @@ variable when they run, so if it changed after the CD run started, expect a mism
    - A UI test in WebAssembly mode that fails at boot, with "Failed to find a valid digest in the 'integrity'
      attribute" in the browser console, is a stale client build, not code: delete the client's `obj` and `bin`
      for its target framework and rebuild.
-   - Dozens of Razor errors (RZ...) in files nobody touched come from the shared compiler server's state: build with
-     `UseSharedCompilation=false`.
+   - Dozens of Razor errors (RZ...) in files nobody touched come from the shared compiler server's state:
+     `dotnet build-server shutdown`, then build again.
    - The Linux-only Chromium flakes (Brouter, for one) don't reproduce on Windows; they need CI or a Linux container.
    - In a fresh worktree, a library whose build runs `npm install`, such as Bswup, breaks when its target frameworks
      build in parallel: the installs race on `node_modules` (`ENOTEMPTY`), and the half-installed folder then fails

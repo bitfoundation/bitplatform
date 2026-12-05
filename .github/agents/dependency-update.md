@@ -89,15 +89,17 @@ floor, so once a new major ships, a range that starts at its preview or release 
 prerelease bound also makes nuget.org list the package as SemVer 2.0.0, which older clients' searches leave out. An
 EF Core range is the exception, see the EF Core rule below.
 
-**`Bit.*` self-references track the in-development version**, currently `11.0.0`. Never read
+**`Bit.*` self-references track the in-development version**, currently `11.1.0-pre-01`. Never read
 these off nuget.org — the published `latest` is behind the working tree by design, and unrelated
 higher-numbered lines exist there.
 
-**TypeScript skips 7.0.2.** 7.x is the Go rewrite (`microsoft/typescript-go`), and 7.0.2 fails
-Bit.Butil's build with `TS5011: The 'rootDir' setting must be explicitly set`, then emits into a new layout
-(https://aka.ms/ts6). The fix is known, an explicit `rootDir` in each library's `tsconfig.json` that keeps
-the old output paths, so the next sweep tries the newest 7.x with that change, one library first, built and
-its JS tests run, then the rest.
+**TypeScript 7 only where the tsconfig has no `outFile`.** 7.x is the Go rewrite (`microsoft/typescript-go`).
+On it a tsconfig names its `rootDir`, or 7.0 stops with `TS5011` and emits into a new layout
+(https://aka.ms/ts6), and one that never turned strict on says `"strict": false`, since 7.0 makes strict the
+default. Bit.BlazorUI, .AI, .Extras and .Legacy, the BlazorUI demo's Client.Core and the three websites stay on
+5.9.3: their tsconfigs name `outFile`, which 7.0 removed (`TS5102`), and `Bit.BlazorUI.Build/build-assets.mjs`
+compiles through `require('typescript')`, whose compiler API the 7.0 package no longer exports. They move once
+those builds emit one file per script without that API.
 
 **A JavaScript action that vendors `node_modules` must have no symlinks in its tree.** The runner can't stage
 them, so every job using it dies before the action runs (`Could not find file '.../node_modules/.bin/...'`), on

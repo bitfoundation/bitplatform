@@ -5,6 +5,8 @@ using Bit.Belemetry.Demo.Server.Endpoints;
 using Bit.Belemetry.Demo.Server.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -68,7 +70,8 @@ builder.Services.AddMcpServer(options =>
     };
 })
     .WithHttpTransport()
-    .WithToolsFromAssembly()
+    // A member with nothing in it is left out of a tool's answer: the SDK's default options would write it as null.
+    .WithToolsFromAssembly(serializerOptions: new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly();
 

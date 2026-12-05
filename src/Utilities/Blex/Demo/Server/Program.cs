@@ -5,6 +5,8 @@ using Bit.Blex.Demo.Server.Services;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.HttpOverrides;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol;
+using System.Text.Json.Serialization;
 
 // InspectBlexStore runs every inspection in a child process of this executable, so a source that sends Roslyn
 // into an endless computation costs a killed worker rather than the server. A worker never builds the web app.
@@ -46,7 +48,8 @@ builder.Services.AddMcpServer(options =>
     options.ServerInstructions = BlexServerInstructions.Text;
 })
     .WithHttpTransport()
-    .WithToolsFromAssembly()
+    // A member with nothing in it is left out of a tool's answer: the SDK's default options would write it as null.
+    .WithToolsFromAssembly(serializerOptions: new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly()
     // Every argument this server takes is a key into a closed set that is not guessable from outside.

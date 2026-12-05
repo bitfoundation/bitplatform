@@ -123,22 +123,20 @@ internal sealed class SingleThreadContext : SynchronizationContext, IDisposable
         if (_thread.Join(DrainTimeout) is false)
         {
             _faults.Enqueue(new TimeoutException($"The context's thread did not finish the work queued on it within {DrainTimeout}."));
+            return;
         }
+
+        // Only once the thread is done: it leaves its loop as soon as the queue is complete and empty, which can be
+        // while CompleteAdding above is still reading the queue.
+        _queue.Dispose();
     }
 
     private void Run()
     {
         SetSynchronizationContext(this);
-        try
+        foreach ((SendOrPostCallback callback, object? state, ExecutionContext? flow) in _queue.GetConsumingEnumerable())
         {
-            foreach ((SendOrPostCallback callback, object? state, ExecutionContext? flow) in _queue.GetConsumingEnumerable())
-            {
-                Execute(callback, state, flow);
-            }
-        }
-        finally
-        {
-            _queue.Dispose();
+            Execute(callback, state, flow);
         }
     }
 

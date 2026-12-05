@@ -15,13 +15,13 @@
     <ItemGroup>
         <ProjectReference Include="..\Bit.Websites.Platform.Shared\Bit.Websites.Platform.Shared.csproj" />
         <ProjectReference Include="..\Bit.Websites.Platform.Client\Bit.Websites.Platform.Client.csproj" />
-		<PackageReference Include="Bit.Belemetry" Version="11.0.0" />
-        <PackageReference Include="Bit.BlazorES2019" Version="11.0.0" />
-        <PackageReference Include="Bit.CodeAnalyzers" Version="11.0.0">
+		<PackageReference Include="Bit.Belemetry" Version="11.1.0-pre-01" />
+        <PackageReference Include="Bit.BlazorES2019" Version="11.1.0-pre-01" />
+        <PackageReference Include="Bit.CodeAnalyzers" Version="11.1.0-pre-01">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="11.0.0">
+        <PackageReference Include="Bit.SourceGenerators" Version="11.1.0-pre-01">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
@@ -30,7 +30,7 @@
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
         <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.1" />
-        <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
+        <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
         <PackageReference Include="NWebsec.AspNetCore.Middleware" Version="3.0.0" />
         <PackageReference Include="Swashbuckle.AspNetCore" Version="11.0.1" />
         <PackageReference Include="AspNetCore.HealthChecks.System" Version="9.0.0" />

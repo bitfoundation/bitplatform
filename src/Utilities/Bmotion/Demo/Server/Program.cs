@@ -1,5 +1,7 @@
 ﻿using Bit.Bmotion.Demo.Server.Components;
 using Microsoft.AspNetCore.HttpOverrides;
+using ModelContextProtocol;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,7 +19,8 @@ builder.Services.AddDemoServices();
 builder.Services.AddControllers();
 builder.Services.AddMcpServer()
     .WithHttpTransport()
-    .WithToolsFromAssembly()
+    // A member with nothing in it is left out of a tool's answer: the SDK's default options would write it as null.
+    .WithToolsFromAssembly(serializerOptions: new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly();
 
