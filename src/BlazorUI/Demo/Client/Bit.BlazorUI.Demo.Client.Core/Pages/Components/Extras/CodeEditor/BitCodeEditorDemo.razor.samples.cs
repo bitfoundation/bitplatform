@@ -1,0 +1,133 @@
+﻿namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Extras.CodeEditor;
+
+public partial class BitCodeEditorDemo
+{
+    private readonly string example1RazorCode = @"
+<BitCodeEditor @bind-Value=""basicCode"" Language=""csharp"" />
+<div>Characters: @(basicCode?.Length ?? 0)</div>";
+    private readonly string example1CsharpCode = @"
+private string? basicCode = """"""
+    // A record, a list and a query.
+    public record Person(string Name, int Age);
+
+    var people = new List<Person> { new(""Ada"", 36), new(""Alan"", 41) };
+    var names = people.Where(p => p.Age > 40).Select(p => p.Name);
+
+    Console.WriteLine($""Found {names.Count()} people: {string.Join("", "", names)}"");
+    """""";";
+
+    private readonly string example2RazorCode = @"
+@foreach (var sample in samples)
+{
+    <BitButton Variant=""@(sample.Language == sampleLanguage ? BitVariant.Fill : BitVariant.Outline)""
+               OnClick=""() => PickSample(sample)"">@sample.Name</BitButton>
+}
+
+<BitCodeEditor @bind-Value=""sampleCode"" Language=""@sampleLanguage"" />";
+    private readonly string example2CsharpCode = @"
+private record CodeSample(string Name, string Language, string Code);
+
+private static readonly CodeSample[] samples =
+[
+    new(""TypeScript"", ""typescript"", ""interface User {\n    id: number;\n    name: string;\n}\n\nexport async function load(id: number): Promise<User | null> {\n    const response = await fetch(`/api/users/${id}`);\n    return response.ok ? response.json() : null; // not found\n}""),
+    new(""JSON"", ""json"", ""{\n    \""name\"": \""bit\"",\n    \""version\"": 10,\n    \""private\"": true,\n    \""tags\"": [\""blazor\"", \""ui\""],\n    \""repository\"": null\n}""),
+    new(""HTML"", ""html"", ""<!-- A card -->\n<article class=\""card\"" data-id=\""7\"">\n    <h2>Title &amp; more</h2>\n    <p>Some <b>text</b>.</p>\n</article>""),
+    new(""CSS"", ""css"", "".card {\n    padding: 1rem 1.5rem;\n    border-radius: 8px;\n    color: var(--text, #333);\n}\n\n@media (min-width: 600px) {\n    .card { display: grid; }\n}""),
+    new(""SQL"", ""sql"", ""-- Orders of the last week\nSELECT o.id, c.name, SUM(i.price) AS total\nFROM orders o\nJOIN customers c ON c.id = o.customer_id\nWHERE o.created > NOW() - INTERVAL '7 days'\nGROUP BY o.id, c.name;""),
+    new(""PowerShell"", ""powershell"", ""# The ten largest files\nGet-ChildItem -Path $HOME -Recurse -File |\n    Sort-Object Length -Descending |\n    Select-Object -First 10 Name, Length""),
+    new(""YAML"", ""yaml"", ""# A workflow\nname: build\non: [push]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: dotnet build -c Release""),
+    new(""Markdown"", ""markdown"", ""# Notes\n\nSome **bold** text and `code`.\n\n- [x] Done\n- [ ] To do\n\n```csharp\nvar x = 1;\n```\n\nSee [the docs](https://bitplatform.dev).""),
+    new(""Diff"", ""diff"", ""--- a/app.cs\n+++ b/app.cs\n@@ -1,3 +1,3 @@\n var x = 1;\n-var y = 2;\n+var y = 3;\n var z = x + y;""),
+];
+
+private string sampleLanguage = samples[0].Language;
+private string? sampleCode = samples[0].Code;
+
+private void PickSample(CodeSample sample)
+{
+    sampleLanguage = sample.Language;
+    sampleCode = sample.Code;
+}";
+
+    private readonly string example3RazorCode = @"
+<BitCodeEditor Label=""Query"" Language=""sql"" Placeholder=""SELECT * FROM ..."" />";
+
+    private readonly string example4RazorCode = @"
+<BitCodeEditor Value=""@wrapCode"" Language=""markdown"" LineNumbers=""false"" />
+<BitCodeEditor Value=""@wrapCode"" Language=""markdown"" WordWrap />";
+    private readonly string example4CsharpCode = @"
+private readonly string wrapCode = ""# Wrapping\n\nA long line of text that runs on past the edge of the editor, to show what WordWrap does with it: without it the line scrolls sideways, and with it the line breaks at the edge and keeps one line number.\n\nShort line."";";
+
+    private readonly string example5RazorCode = @"
+<BitButton OnClick=""() => commandsEditor.UndoAsync()"" Disabled=""@(commandsEditor?.CanUndo is not true)"" Variant=""BitVariant.Outline"">Undo</BitButton>
+<BitButton OnClick=""() => commandsEditor.RedoAsync()"" Disabled=""@(commandsEditor?.CanRedo is not true)"" Variant=""BitVariant.Outline"">Redo</BitButton>
+
+<BitCodeEditor @ref=""commandsEditor"" @bind-Value=""commandsCode"" Language=""json"" />";
+    private readonly string example5CsharpCode = @"
+private BitCodeEditor commandsEditor = default!;
+private string? commandsCode = ""{\n    \""theme\"": \""dark\"",\n    \""fontSize\"": 14\n}"";";
+
+    private readonly string example6RazorCode = @"
+<BitCodeEditor Value=""@customCode"" Language=""log"" Languages=""customLanguages"" />";
+    private readonly string example6CsharpCode = @"
+private readonly string customCode = ""2026-11-30 10:42:01 INFO  Server started on port 5000\n2026-11-30 10:42:07 WARN  Cache is cold\n2026-11-30 10:43:15 ERROR Request failed: \""timeout\"" after 30s\n# A comment line"";
+
+private readonly BitCodeEditorLanguage[] customLanguages =
+[
+    new()
+    {
+        Name = ""log"",
+        DisplayName = ""Log"",
+        Keywords = [""INFO"", ""WARN"", ""ERROR""],
+        LineComments = [""#""],
+        StringDelimiters = ""\"""",
+    }
+];";
+
+    private readonly string example7RazorCode = @"
+<BitCodeEditor Value=""@lockedCode"" Language=""yaml"" ReadOnly />
+<BitCodeEditor Value=""@lockedCode"" Language=""yaml"" Disabled />";
+    private readonly string example7CsharpCode = @"
+private readonly string lockedCode = ""server:\n  port: 8080\n  host: localhost\nlogging: true"";";
+
+    private readonly string example8RazorCode = @"
+<style>
+    .custom-editor {
+        --bit-CodeEditor-height: 8rem;
+        --bit-CodeEditor-border-radius: 0;
+        --bit-CodeEditor-background: #1e1e2e;
+        --bit-CodeEditor-color: #cdd6f4;
+        --bit-CodeEditor-caret-color: #f5e0dc;
+        --bit-CodeEditor-keyword-color: #cba6f7;
+        --bit-CodeEditor-string-color: #a6e3a1;
+        --bit-CodeEditor-number-color: #fab387;
+        --bit-CodeEditor-comment-color: #9399b2;
+        --bit-CodeEditor-function-color: #89b4fa;
+        --bit-CodeEditor-punctuation-color: #bac2de;
+        --bit-CodeEditor-operator-color: #89dceb;
+        --bit-CodeEditor-constant-color: #fab387;
+        --bit-CodeEditor-current-line-background: rgb(255 255 255 / 6%);
+    }
+
+    .custom-gutter {
+        --bit-CodeEditor-line-number-color: #7f849c;
+        --bit-CodeEditor-current-line-number-color: #cdd6f4;
+        background: #181825;
+    }
+</style>
+
+<BitCodeEditor Value=""@styleCode"" Language=""javascript""
+               Style=""--bit-CodeEditor-height: 8rem; --bit-CodeEditor-keyword-color: #c026d3; --bit-CodeEditor-font-size: 0.9375rem;"" />
+<BitCodeEditor Value=""@styleCode"" Language=""javascript""
+               Class=""custom-editor""
+               Classes=""@(new() { Gutter = ""custom-gutter"" })"" />";
+    private readonly string example8CsharpCode = @"
+private readonly string styleCode = ""const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum"";";
+
+    private readonly string example9RazorCode = @"
+<div dir=""rtl"">
+    <BitCodeEditor Dir=""BitDir.Rtl"" Label=""کد"" Value=""@rtlCode"" Language=""csharp"" />
+</div>";
+    private readonly string example9CsharpCode = @"
+private readonly string rtlCode = ""var greeting = \""سلام\"";\nConsole.WriteLine(greeting);"";";
+}

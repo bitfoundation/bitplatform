@@ -1,0 +1,57 @@
+﻿@page "/e2e/code-editor"
+
+<PageTitle>BitCodeEditor E2E</PageTitle>
+
+<h1>BitCodeEditor</h1>
+
+<E2ESection Id="basic" Title="Basic: C#, bound">
+    <BitCodeEditor Id="cde-basic" @ref="_basicEditor" @bind-Value="_basic" Language="csharp" Label="Code" OnChange="() => _basicChanges++" />
+    <div>Length: <span id="cde-basic-length">@(_basic?.Length ?? 0)</span></div>
+    <div>Changes: <span id="cde-basic-changes">@_basicChanges</span></div>
+    <pre id="cde-basic-value">@_basic</pre>
+    <BitButton Id="cde-basic-set" OnClick="@(() => _basic = "set\nfrom outside")">Set from outside</BitButton>
+    <BitButton Id="cde-basic-undo" OnClick="() => _basicEditor.UndoAsync()">Undo</BitButton>
+    <span id="cde-basic-canundo">@(_basicEditor?.CanUndo == true ? "yes" : "no")</span>
+</E2ESection>
+
+<E2ESection Id="language" Title="Switching the language">
+    <BitButton Id="cde-lang-json" OnClick="@(() => _language = "json")">JSON</BitButton>
+    <BitButton Id="cde-lang-none" OnClick="@(() => _language = null)">None</BitButton>
+    <BitCodeEditor Id="cde-lang" Value="@LanguageCode" Language="@_language" />
+</E2ESection>
+
+<E2ESection Id="wrap" Title="Wrapping">
+    <BitCodeEditor Id="cde-wrap" Value="@WrapCode" WordWrap Style="--bit-CodeEditor-height: 10rem; width: 20rem;" />
+</E2ESection>
+
+<E2ESection Id="custom" Title="An app's language">
+    <BitCodeEditor Id="cde-custom" Value="@CustomCode" Language="log" Languages="_languages" />
+</E2ESection>
+
+<E2ESection Id="plain" Title="Past MaxHighlightLength">
+    <BitCodeEditor Id="cde-plain" Value="var x = 1;" Language="csharp" MaxHighlightLength="5" />
+</E2ESection>
+
+<E2ESection Id="locked" Title="ReadOnly and Disabled">
+    <BitCodeEditor Id="cde-readonly" Value="@LockedCode" Language="yaml" ReadOnly />
+    <BitCodeEditor Id="cde-disabled" Value="@LockedCode" Language="yaml" Disabled />
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private const string LanguageCode = "{ \"a\": true, \"n\": 12 }";
+    private const string WrapCode = "short\na long line that runs well past the edge of the editor so that it has to wrap onto more lines\nend";
+    private const string CustomCode = "10:42 INFO started\n# note";
+    private const string LockedCode = "port: 8080";
+
+    private BitCodeEditor _basicEditor = default!;
+    private string? _basic = "";
+    private int _basicChanges;
+    private string? _language = "csharp";
+
+    private readonly BitCodeEditorLanguage[] _languages =
+    [
+        new() { Name = "log", Keywords = ["INFO", "WARN"], LineComments = ["#"] }
+    ];
+}

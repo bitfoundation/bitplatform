@@ -1,0 +1,330 @@
+﻿@import '../../../Bit.BlazorUI/Styles/functions.scss';
+
+// Public CSS variables, read with a fallback and never declared here, so a value set on :root (or on an ancestor)
+// re-tunes every editor under it, and one set on the Style of an instance that one alone:
+//   --bit-CodeEditor-color                    text of the code                             (default: $clr-fg-pri)
+//   --bit-CodeEditor-background               background of the code                      (default: $clr-bg-pri)
+//   --bit-CodeEditor-border-color             outer border                                 (default: $clr-brd-pri)
+//   --bit-CodeEditor-border-width             outer border width                           (default: $shp-border-width)
+//   --bit-CodeEditor-border-radius            outer corner radius                          (default: $shp-radius-control)
+//   --bit-CodeEditor-height                   height of the box of code                    (default: 20rem)
+//   --bit-CodeEditor-padding                  space around the code                        (default: spacing(1) spacing(1.5))
+//   --bit-CodeEditor-font-family              font of the code                             (default: $tg-font-family-mono)
+//   --bit-CodeEditor-font-size                text size of the code                        (default: $tg-fs-sm)
+//   --bit-CodeEditor-line-height              height of a line, as a length                (default: 1.5em)
+//   --bit-CodeEditor-tab-size                 width of a tab, in spaces                    (default: 4)
+//   --bit-CodeEditor-focus-color              ring around the box while it has focus       (default: $clr-pri-focus)
+//   --bit-CodeEditor-caret-color              the caret                                    (default: --bit-CodeEditor-color)
+//   --bit-CodeEditor-selection-background     selected text, over the colored code         (default: 30% of $clr-pri)
+//   --bit-CodeEditor-placeholder-color        placeholder of an empty editor               (default: $clr-fg-sec)
+//   --bit-CodeEditor-current-line-background  the line of the caret                        (default: 4% of $clr-fg-pri)
+//   --bit-CodeEditor-gutter-background        the gutter of line numbers                   (default: $clr-bg-sec)
+//   --bit-CodeEditor-line-number-color        a line number                                (default: $clr-fg-ter)
+//   --bit-CodeEditor-current-line-number-color the number of the caret's line              (default: $clr-fg-pri)
+//   --bit-CodeEditor-label-color              text of the label                            (default: --bit-CodeEditor-color)
+//
+// The syntax colors are the AI code view's: each kind of token a theme role's "-fg" color, legible on the page in the
+// light and in the dark scheme alike, or one of the neutral text colors, the quietest with a little of the text color
+// mixed in. Set any of them to restyle that kind of token alone:
+//   --bit-CodeEditor-keyword-color            keywords                                     (default: $clr-pri-fg)
+//   --bit-CodeEditor-type-color               type names                                   (default: $clr-suc-fg)
+//   --bit-CodeEditor-string-color             string and character literals                (default: $clr-swr-fg)
+//   --bit-CodeEditor-number-color             numeric literals                             (default: $clr-sec-fg)
+//   --bit-CodeEditor-comment-color            comments                                     (default: $clr-fg-ter with 15% of $clr-fg-pri)
+//   --bit-CodeEditor-function-color           function and command names                   (default: $clr-wrn-fg with 15% of $clr-fg-pri)
+//   --bit-CodeEditor-operator-color           operators                                    (default: $clr-fg-sec)
+//   --bit-CodeEditor-punctuation-color        punctuation                                  (default: $clr-fg-sec)
+//   --bit-CodeEditor-property-color           keys and properties (JSON, YAML, CSS)        (default: $clr-pri-fg)
+//   --bit-CodeEditor-tag-color                markup tags                                  (default: $clr-err-fg)
+//   --bit-CodeEditor-attribute-color          markup attributes, annotations, link targets (default: $clr-sec-fg)
+//   --bit-CodeEditor-constant-color           true, false, null and other constants        (default: $clr-sec-fg)
+//   --bit-CodeEditor-inserted-color           lines a diff adds                            (default: $clr-suc-fg)
+//   --bit-CodeEditor-deleted-color            lines a diff removes                         (default: $clr-err-fg)
+//   --bit-CodeEditor-meta-color               preprocessor lines, diff headers, fences     (default: $clr-fg-ter with 15% of $clr-fg-pri)
+//   --bit-CodeEditor-variable-color           variables written with a sigil ($name)       (default: the property color)
+//
+// The text area and the layer under it must lay every glyph out alike, so they share one font, size, line height, tab
+// size and padding, and neither ever sets a letter spacing, a ligature or a font style of its own: a token is told apart
+// by its color alone.
+
+$cde-color: var(--bit-CodeEditor-color, #{$clr-fg-pri});
+$cde-font: var(--bit-CodeEditor-font-family, #{$tg-font-family-mono});
+$cde-font-size: var(--bit-CodeEditor-font-size, #{$tg-fs-sm});
+$cde-line-height: var(--bit-CodeEditor-line-height, 1.5em);
+$cde-padding: var(--bit-CodeEditor-padding, #{spacing(1) spacing(1.5)});
+$cde-quiet: color-mix(in srgb, #{$clr-fg-ter}, #{$clr-fg-pri} 15%);
+
+// The private variables the script writes on the root: the number of digits of the last line number, which sizes the
+// gutter.
+$cde-private-properties: dig;
+
+@mixin cde-metrics {
+    margin: 0;
+    border: none;
+    tab-size: var(--bit-CodeEditor-tab-size, 4);
+    -moz-tab-size: var(--bit-CodeEditor-tab-size, 4);
+    font-family: $cde-font;
+    font-size: $cde-font-size;
+    font-weight: $tg-fw-regular;
+    font-style: normal;
+    line-height: $cde-line-height;
+    letter-spacing: normal;
+    word-spacing: normal;
+    font-kerning: none;
+    font-variant-ligatures: none;
+    font-feature-settings: normal;
+    text-transform: none;
+    text-indent: 0;
+    text-align: start;
+    white-space: pre;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+.bit-cde {
+    @each $name in $cde-private-properties {
+        --bit-cde-#{$name}: initial;
+    }
+
+    width: 100%;
+    display: flex;
+    box-sizing: border-box;
+    flex-direction: column;
+    gap: spacing(0.5);
+    color: $cde-color;
+    font-family: $tg-font-family;
+    font-weight: $tg-fw-regular;
+    font-size: $tg-fs-md;
+
+    &.bit-dis {
+        color: $clr-fg-dis;
+    }
+}
+
+.bit-cde-lbl {
+    font-size: $tg-fs-sm;
+    color: var(--bit-CodeEditor-label-color, #{$cde-color});
+    font-weight: $tg-field-label-font-weight;
+}
+
+.bit-cde-bdy {
+    display: flex;
+    overflow: hidden;
+    box-sizing: border-box;
+    height: var(--bit-CodeEditor-height, 20rem);
+    background: var(--bit-CodeEditor-background, #{$clr-bg-pri});
+    border-radius: var(--bit-CodeEditor-border-radius, #{$shp-radius-control});
+    border: var(--bit-CodeEditor-border-width, #{$shp-border-width}) $shp-border-style var(--bit-CodeEditor-border-color, #{$clr-brd-pri});
+
+    &:focus-within {
+        @include focus-ring-own(var(--bit-CodeEditor-focus-color));
+    }
+}
+
+.bit-cde-gut {
+    flex: none;
+    overflow: hidden;
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    background: var(--bit-CodeEditor-gutter-background, #{$clr-bg-sec});
+}
+
+.bit-cde-gin {
+    @include cde-metrics;
+    box-sizing: border-box;
+    padding-block: $cde-padding;
+    padding-inline: 0;
+    text-align: end;
+    color: var(--bit-CodeEditor-line-number-color, #{$clr-fg-ter});
+    min-width: calc(var(--bit-cde-dig, 2) * 1ch + #{spacing(3)});
+}
+
+.bit-cde-lno {
+    box-sizing: border-box;
+    padding-inline: spacing(1.5);
+    min-height: $cde-line-height;
+}
+
+.bit-cde-scr {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    position: relative;
+}
+
+.bit-cde-lay {
+    @include cde-metrics;
+    top: 0;
+    left: 0;
+    min-width: 100%;
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    padding: $cde-padding;
+    color: $cde-color;
+}
+
+.bit-cde-ln {
+    min-height: $cde-line-height;
+}
+
+.bit-cde-cur {
+    background: var(--bit-CodeEditor-current-line-background, #{translucent($clr-fg-pri, 4%)});
+}
+
+.bit-cde-lno.bit-cde-cur {
+    background: none;
+    color: var(--bit-CodeEditor-current-line-number-color, #{$clr-fg-pri});
+}
+
+.bit-cde-inp {
+    @include cde-metrics;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    resize: none;
+    outline: none;
+    overflow: auto;
+    position: absolute;
+    box-sizing: border-box;
+    border-radius: 0;
+    padding: $cde-padding;
+    background: transparent;
+    color: transparent;
+    caret-color: var(--bit-CodeEditor-caret-color, #{$cde-color});
+
+    &::selection {
+        color: transparent;
+        background: var(--bit-CodeEditor-selection-background, #{translucent($clr-pri, 30%)});
+    }
+
+    @include input-placeholder(var(--bit-CodeEditor-placeholder-color, #{$clr-fg-sec}));
+
+    &:disabled {
+        cursor: default;
+    }
+}
+
+// Wrapped, a line breaks at the edge of the text area, and the layer breaks it at the same place: as wide as the text
+// area's text (the script sets its width) and breaking the way a text area does.
+.bit-cde-wrp {
+    .bit-cde-lay,
+    .bit-cde-inp {
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+    }
+
+    .bit-cde-lay {
+        min-width: 0;
+    }
+}
+
+// Plain text (no language, or code past MaxHighlightLength): the text area shows its own text, and the layer only holds
+// the lines the gutter is measured from.
+.bit-cde-pln {
+    .bit-cde-inp {
+        color: inherit;
+    }
+
+    .bit-cde-lay {
+        visibility: hidden;
+    }
+}
+
+.bit-cde.bit-dis .bit-cde-inp {
+    @include input-placeholder(#{$clr-fg-dis});
+}
+
+.bit-cde.bit-dis .bit-cde-lay {
+    color: $clr-fg-dis;
+
+    span {
+        color: inherit;
+    }
+}
+
+.bit-cde-kwd {
+    color: var(--bit-CodeEditor-keyword-color, #{$clr-pri-fg});
+}
+
+.bit-cde-typ {
+    color: var(--bit-CodeEditor-type-color, #{$clr-suc-fg});
+}
+
+.bit-cde-str {
+    color: var(--bit-CodeEditor-string-color, #{$clr-swr-fg});
+}
+
+.bit-cde-num {
+    color: var(--bit-CodeEditor-number-color, #{$clr-sec-fg});
+}
+
+.bit-cde-cmt {
+    color: var(--bit-CodeEditor-comment-color, #{$cde-quiet});
+}
+
+.bit-cde-fnc {
+    color: var(--bit-CodeEditor-function-color, color-mix(in srgb, #{$clr-wrn-fg}, #{$clr-fg-pri} 15%));
+}
+
+.bit-cde-opr {
+    color: var(--bit-CodeEditor-operator-color, #{$clr-fg-sec});
+}
+
+.bit-cde-pnc {
+    color: var(--bit-CodeEditor-punctuation-color, #{$clr-fg-sec});
+}
+
+.bit-cde-prp {
+    color: var(--bit-CodeEditor-property-color, #{$clr-pri-fg});
+}
+
+.bit-cde-tag {
+    color: var(--bit-CodeEditor-tag-color, #{$clr-err-fg});
+}
+
+.bit-cde-atr {
+    color: var(--bit-CodeEditor-attribute-color, #{$clr-sec-fg});
+}
+
+.bit-cde-cst {
+    color: var(--bit-CodeEditor-constant-color, #{$clr-sec-fg});
+}
+
+.bit-cde-ins {
+    color: var(--bit-CodeEditor-inserted-color, #{$clr-suc-fg});
+}
+
+.bit-cde-del {
+    color: var(--bit-CodeEditor-deleted-color, #{$clr-err-fg});
+}
+
+.bit-cde-met {
+    color: var(--bit-CodeEditor-meta-color, #{$cde-quiet});
+}
+
+.bit-cde-lab {
+    color: var(--bit-CodeEditor-type-color, #{$clr-suc-fg});
+}
+
+.bit-cde-vrb {
+    color: var(--bit-CodeEditor-variable-color, var(--bit-CodeEditor-property-color, #{$clr-pri-fg}));
+}
+
+// The system's colors draw no layer: the text area shows its own text in them.
+@media (forced-colors: active) {
+    .bit-cde-inp {
+        color: CanvasText;
+
+        &::selection {
+            color: HighlightText;
+            background: Highlight;
+        }
+    }
+
+    .bit-cde-lay {
+        visibility: hidden;
+    }
+}
