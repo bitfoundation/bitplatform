@@ -512,6 +512,7 @@ public class BitFileInputE2ETests : E2ETestBase
     [TestMethod]
     public async Task AutoReset_ClearsTheSelectionWhenTheChooserOpensAgain()
     {
+        KeepTakingOverFilePickers();
         await OpenAsync(Route);
 
         await PickThroughChooserAsync(Browse("fin-autoreset"), Text("first.txt"));
