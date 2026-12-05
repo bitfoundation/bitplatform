@@ -102,6 +102,51 @@ private readonly string yamlCode = ""services:\n  web:\n    image: nginx\n    po
 private readonly string tabsCode = ""function sum(items) {\n\treturn items.reduce((a, b) => a + b, 0);\n}"";";
 
     private readonly string example9RazorCode = @"
+<BitCodeEditor Value=""@searchCode"" Language=""csharp"" />
+
+<BitTextField @bind-Value=""searchQuery"" Placeholder=""Find"" />
+<BitTextField @bind-Value=""searchReplacement"" Placeholder=""Replace with"" />
+<BitCheckbox @bind-Value=""searchMatchCase"" Label=""Match case"" />
+
+<BitButton Variant=""BitVariant.Outline"" OnClick=""() => FindMatch(backwards: true)"">Previous</BitButton>
+<BitButton Variant=""BitVariant.Outline"" OnClick=""() => FindMatch(backwards: false)"">Next</BitButton>
+<BitButton Variant=""BitVariant.Outline"" OnClick=""ReplaceMatch"">Replace</BitButton>
+<BitButton Variant=""BitVariant.Outline"" OnClick=""ReplaceAllMatches"">Replace all</BitButton>
+<span>@searchStatus</span>
+
+<BitCodeEditor @ref=""searchEditor"" @bind-Value=""ownSearchCode"" Language=""csharp"" ShowSearchPanel=""false"" />";
+    private readonly string example9CsharpCode = @"
+private readonly string searchCode = ""public record Person(string Name, int Age);\n\nvar people = new List<Person> { new(\""Ada\"", 36), new(\""Alan\"", 41) };\nforeach (var person in people)\n{\n    Console.WriteLine($\""{person.Name} is {person.Age}\"");\n}"";
+
+private BitCodeEditor searchEditor = default!;
+private string? ownSearchCode = ""public record Person(string Name, int Age);\n\nvar people = new List<Person> { new(\""Ada\"", 36), new(\""Alan\"", 41) };\nforeach (var person in people)\n{\n    Console.WriteLine($\""{person.Name} is {person.Age}\"");\n}"";
+private string? searchQuery = ""person"";
+private string? searchReplacement = ""member"";
+private bool searchMatchCase;
+private string? searchStatus;
+
+private async Task FindMatch(bool backwards)
+{
+    var result = await searchEditor.FindAsync(searchQuery, new() { MatchCase = searchMatchCase }, backwards);
+    searchStatus = SearchStatus(result);
+}
+
+private async Task ReplaceMatch()
+{
+    var result = await searchEditor.ReplaceAsync(searchQuery, searchReplacement, new() { MatchCase = searchMatchCase });
+    searchStatus = SearchStatus(result);
+}
+
+private async Task ReplaceAllMatches()
+{
+    var count = await searchEditor.ReplaceAllAsync(searchQuery, searchReplacement, new() { MatchCase = searchMatchCase });
+    searchStatus = $""{count} replaced"";
+}
+
+private static string SearchStatus(BitCodeEditorSearchResult result)
+    => result.InvalidPattern ? ""Invalid expression"" : result.HasMatches ? $""{result.Index} of {result.Count}"" : ""No results"";";
+
+    private readonly string example10RazorCode = @"
 <style>
     .custom-editor {
         --bit-CodeEditor-height: 8rem;
@@ -132,13 +177,13 @@ private readonly string tabsCode = ""function sum(items) {\n\treturn items.reduc
 <BitCodeEditor Value=""@styleCode"" Language=""javascript""
                Class=""custom-editor""
                Classes=""@(new() { Gutter = ""custom-gutter"" })"" />";
-    private readonly string example9CsharpCode = @"
+    private readonly string example10CsharpCode = @"
 private readonly string styleCode = ""const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum"";";
 
-    private readonly string example10RazorCode = @"
+    private readonly string example11RazorCode = @"
 <div dir=""rtl"">
     <BitCodeEditor Dir=""BitDir.Rtl"" Label=""کد"" Value=""@rtlCode"" Language=""csharp"" />
 </div>";
-    private readonly string example10CsharpCode = @"
+    private readonly string example11CsharpCode = @"
 private readonly string rtlCode = ""var greeting = \""سلام\"";\nConsole.WriteLine(greeting);"";";
 }

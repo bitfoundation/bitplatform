@@ -120,6 +120,13 @@ public partial class BitCodeEditor : BitInputBase<string?>
     [Parameter] public string? Placeholder { get; set; }
 
     /// <summary>
+    /// Whether Ctrl+F (Cmd+F on a Mac) opens the editor's own search panel, and Ctrl+H the same panel with its replace
+    /// box. Turn it off to leave those keys to the browser and build a search of your own with
+    /// <see cref="FindAsync"/>, <see cref="ReplaceAsync"/> and <see cref="ReplaceAllAsync"/>.
+    /// </summary>
+    [Parameter] public bool ShowSearchPanel { get; set; } = true;
+
+    /// <summary>
     /// The words of the editor that screen readers read out, in English by default.
     /// </summary>
     [Parameter] public BitCodeEditorStrings? Strings { get; set; }
@@ -168,6 +175,42 @@ public partial class BitCodeEditor : BitInputBase<string?>
         if (IsRendered is false || IsDisposing || Editable is false) return;
 
         await _js.BitCodeEditorRedo(RootElement);
+    }
+
+    /// <summary>
+    /// Selects the next match of <paramref name="query"/> after the caret (or, with <paramref name="backwards"/>, the
+    /// previous one before it), going round past either end, and scrolls it into view; the layer marks every match
+    /// until the query changes. The same call again goes on to the following match. An empty query clears the marks.
+    /// The focus stays where it is, so a search box of the app's own keeps it.
+    /// </summary>
+    public async Task<BitCodeEditorSearchResult> FindAsync(string? query, BitCodeEditorSearchOptions? options = null, bool backwards = false)
+    {
+        if (IsRendered is false || IsDisposing) return BitCodeEditorSearchResult.None;
+
+        return await _js.BitCodeEditorFind(RootElement, query ?? "", SearchOptions(options), backwards);
+    }
+
+    /// <summary>
+    /// Replaces the selected match of <paramref name="query"/> (or, when the selection is no match, the next one after
+    /// the caret) with <paramref name="replacement"/>, as one step of the history, and selects the match after it.
+    /// Returns where the search stands then. A read-only or disabled editor changes nothing.
+    /// </summary>
+    public async Task<BitCodeEditorSearchResult> ReplaceAsync(string? query, string? replacement, BitCodeEditorSearchOptions? options = null)
+    {
+        if (IsRendered is false || IsDisposing || Editable is false || string.IsNullOrEmpty(query)) return BitCodeEditorSearchResult.None;
+
+        return await _js.BitCodeEditorReplaceOne(RootElement, query, replacement ?? "", SearchOptions(options));
+    }
+
+    /// <summary>
+    /// Replaces every match of <paramref name="query"/> with <paramref name="replacement"/>, as one step of the
+    /// history, and returns how many there were. A read-only or disabled editor changes nothing.
+    /// </summary>
+    public async Task<int> ReplaceAllAsync(string? query, string? replacement, BitCodeEditorSearchOptions? options = null)
+    {
+        if (IsRendered is false || IsDisposing || Editable is false || string.IsNullOrEmpty(query)) return 0;
+
+        return await _js.BitCodeEditorReplaceAll(RootElement, query, replacement ?? "", SearchOptions(options));
     }
 
 
@@ -356,6 +399,20 @@ public partial class BitCodeEditor : BitInputBase<string?>
             return ids.Length == 0 ? null : ids;
         }
     }
+
+    // The search panel is there to open while the editor can take the focus.
+    private bool SearchPanelShown => ShowSearchPanel && Disabled is false;
+
+    private string SearchPanelId => $"{_Id}-srp";
+
+    private string ReplaceRowId => $"{_Id}-srr";
+
+    private static JsonObject SearchOptions(BitCodeEditorSearchOptions? options) => new()
+    {
+        ["matchCase"] = options?.MatchCase ?? false,
+        ["wholeWord"] = options?.WholeWord ?? false,
+        ["regex"] = options?.Regex ?? false,
+    };
 
     // A textarea holds its line breaks as \n, whatever it was given.
     private static string Normalize(string? value) => (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n');

@@ -73,6 +73,13 @@ public partial class BitCodeEditorDemo
         },
         new()
         {
+            Name = "ShowSearchPanel",
+            Type = "bool",
+            DefaultValue = "true",
+            Description = "Whether Ctrl+F (Cmd+F on a Mac) opens the editor's own search panel, and Ctrl+H the same panel with its replace box. Turn it off to leave those keys to the browser and build a search of your own with FindAsync, ReplaceAsync and ReplaceAllAsync.",
+        },
+        new()
+        {
             Name = "Strings",
             Type = "BitCodeEditorStrings?",
             DefaultValue = "null",
@@ -130,10 +137,37 @@ public partial class BitCodeEditorDemo
         },
         new()
         {
+            Name = "FindAsync",
+            Type = "Task<BitCodeEditorSearchResult>",
+            DefaultValue = "",
+            Description = "Selects the next match of a query after the caret (or, backwards, the previous one before it), going round past either end, and scrolls it into view; the layer marks every match until the query changes. The same call again goes on to the following match, and an empty query clears the marks. The focus stays where it is.",
+            LinkType = LinkType.Link,
+            Href = "#search-result",
+        },
+        new()
+        {
             Name = "RedoAsync",
             Type = "Task",
             DefaultValue = "",
             Description = "Puts back the last change taken back.",
+        },
+        new()
+        {
+            Name = "ReplaceAllAsync",
+            Type = "Task<int>",
+            DefaultValue = "",
+            Description = "Replaces every match of a query, as one step of the history, and returns how many there were. A read-only or disabled editor changes nothing.",
+            LinkType = LinkType.Link,
+            Href = "#search-options",
+        },
+        new()
+        {
+            Name = "ReplaceAsync",
+            Type = "Task<BitCodeEditorSearchResult>",
+            DefaultValue = "",
+            Description = "Replaces the selected match of a query (or, when the selection is no match, the next one after the caret), as one step of the history, and selects the match after it. A read-only or disabled editor changes nothing.",
+            LinkType = LinkType.Link,
+            Href = "#search-result",
         },
         new()
         {
@@ -157,6 +191,7 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Body", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the box holding the gutter and the code." },
                 new() { Name = "Gutter", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the gutter beside the code, which holds the line numbers." },
                 new() { Name = "Input", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the text area the code is typed into. Its text is drawn by the highlighted layer under it, so a change of its font, size, line height or padding goes in the editor's CSS variables instead." },
+                new() { Name = "SearchPanel", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the search panel, drawn over the top corner of the code while it is open." },
             ]
         },
         new()
@@ -168,6 +203,21 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Editor", Type = "string", DefaultValue = "\"Code editor\"", Description = "The name of the editor when it has no Label or AriaLabel." },
                 new() { Name = "LanguageDescription", Type = "string", DefaultValue = "\"{0} code\"", Description = "The description of the editor, with the name of its language ({0})." },
                 new() { Name = "TabHint", Type = "string", DefaultValue = "\"Tab indents. Press Escape, then Tab, to move on.\"", Description = "How to leave the editor while Tab indents, part of its description." },
+                new() { Name = "Search", Type = "string", DefaultValue = "\"Find and replace\"", Description = "The name of the search panel." },
+                new() { Name = "Find", Type = "string", DefaultValue = "\"Find\"", Description = "The label of the box the text to find is typed into." },
+                new() { Name = "Replace", Type = "string", DefaultValue = "\"Replace\"", Description = "The label of the box the replacement is typed into." },
+                new() { Name = "ToggleReplace", Type = "string", DefaultValue = "\"Toggle replace\"", Description = "The button that shows or hides the replace box." },
+                new() { Name = "MatchCase", Type = "string", DefaultValue = "\"Match case\"", Description = "The toggle that tells upper and lower case apart." },
+                new() { Name = "WholeWord", Type = "string", DefaultValue = "\"Match whole word\"", Description = "The toggle that matches whole words only." },
+                new() { Name = "RegularExpression", Type = "string", DefaultValue = "\"Use regular expression\"", Description = "The toggle that reads the text to find as a regular expression." },
+                new() { Name = "PreviousMatch", Type = "string", DefaultValue = "\"Previous match\"", Description = "The button that selects the previous match." },
+                new() { Name = "NextMatch", Type = "string", DefaultValue = "\"Next match\"", Description = "The button that selects the next match." },
+                new() { Name = "ReplaceOne", Type = "string", DefaultValue = "\"Replace\"", Description = "The button that replaces the selected match." },
+                new() { Name = "ReplaceAll", Type = "string", DefaultValue = "\"Replace all\"", Description = "The button that replaces every match." },
+                new() { Name = "CloseSearch", Type = "string", DefaultValue = "\"Close\"", Description = "The button that closes the search panel." },
+                new() { Name = "MatchCount", Type = "string", DefaultValue = "\"{0} of {1}\"", Description = "Where the selected match stands, with its position ({0}) and the number of matches ({1})." },
+                new() { Name = "NoMatches", Type = "string", DefaultValue = "\"No results\"", Description = "What the search panel says when nothing matches." },
+                new() { Name = "InvalidPattern", Type = "string", DefaultValue = "\"Invalid expression\"", Description = "What the search panel says when the regular expression is not valid." },
             ]
         },
         new()
@@ -199,6 +249,34 @@ public partial class BitCodeEditorDemo
                 new() { Name = "IndentOnColon", Type = "bool", DefaultValue = "false", Description = "Whether Enter after a colon adds a level of indentation, as YAML and Python are indented." },
             ]
         },
+        new()
+        {
+            Id = "search-options",
+            Title = "BitCodeEditorSearchOptions",
+            Description = "How FindAsync, ReplaceAsync and ReplaceAllAsync read the text they are given.",
+            Parameters =
+            [
+                new() { Name = "MatchCase", Type = "bool", DefaultValue = "false", Description = "Whether upper and lower case letters are told apart." },
+                new() { Name = "Regex", Type = "bool", DefaultValue = "false", Description = "Whether the text is read as a JavaScript regular expression. A replacement can then name what the expression captured: $1, $<name>, $&. An expression that is not valid finds nothing." },
+                new() { Name = "WholeWord", Type = "bool", DefaultValue = "false", Description = "Whether only whole words match: neither end of a match may be next to a letter, a digit or an underscore." },
+            ]
+        },
+        new()
+        {
+            Id = "search-result",
+            Title = "BitCodeEditorSearchResult",
+            Description = "Where a search stands: how many matches the code holds and which one is selected.",
+            Parameters =
+            [
+                new() { Name = "Count", Type = "int", DefaultValue = "0", Description = "How many matches the code holds." },
+                new() { Name = "Index", Type = "int", DefaultValue = "0", Description = "The 1-based position of the selected match among them, or 0 when none is selected." },
+                new() { Name = "Start", Type = "int", DefaultValue = "-1", Description = "Where the selected match starts in the value, in characters (a line break counting as one), or -1." },
+                new() { Name = "Length", Type = "int", DefaultValue = "0", Description = "How long the selected match is, in characters." },
+                new() { Name = "InvalidPattern", Type = "bool", DefaultValue = "false", Description = "Whether the text was read as a regular expression that is not valid, which finds nothing." },
+                new() { Name = "HasMatches", Type = "bool", DefaultValue = "false", Description = "Whether the code holds at least one match." },
+                new() { Name = "None", Type = "BitCodeEditorSearchResult", DefaultValue = "", Description = "A search that found nothing (static)." },
+            ]
+        },
     ];
 
     private readonly List<ComponentCssVariable> componentCssVariables =
@@ -225,6 +303,9 @@ public partial class BitCodeEditorDemo
         new() { Name = "--bit-CodeEditor-label-color", DefaultValue = "--bit-CodeEditor-color", Description = "Text of the label." },
         new() { Name = "--bit-CodeEditor-bracket-match-background", DefaultValue = "12% of --bit-clr-pri", Description = "A bracket and its partner at the caret." },
         new() { Name = "--bit-CodeEditor-bracket-match-border-color", DefaultValue = "60% of --bit-clr-pri", Description = "The outline around a bracket and its partner at the caret." },
+        new() { Name = "--bit-CodeEditor-search-match-background", DefaultValue = "25% of --bit-clr-wrn", Description = "A match of the search." },
+        new() { Name = "--bit-CodeEditor-search-current-match-background", DefaultValue = "45% of --bit-clr-wrn", Description = "The selected match of the search." },
+        new() { Name = "--bit-CodeEditor-search-current-match-border-color", DefaultValue = "--bit-clr-wrn", Description = "The outline around the selected match of the search." },
         new() { Name = "--bit-CodeEditor-keyword-color", DefaultValue = "--bit-clr-pri-fg", Description = "Keywords." },
         new() { Name = "--bit-CodeEditor-type-color", DefaultValue = "--bit-clr-suc-fg", Description = "Type names." },
         new() { Name = "--bit-CodeEditor-string-color", DefaultValue = "--bit-clr-swr-fg", Description = "String and character literals." },
@@ -306,7 +387,39 @@ public partial class BitCodeEditorDemo
 
     private readonly string tabsCode = "function sum(items) {\n\treturn items.reduce((a, b) => a + b, 0);\n}";
 
-    private readonly string styleCode = "const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";
+    private const string PeopleCode = "public record Person(string Name, int Age);\n\nvar people = new List<Person> { new(\"Ada\", 36), new(\"Alan\", 41) };\nforeach (var person in people)\n{\n    Console.WriteLine($\"{person.Name} is {person.Age}\");\n}";
+
+    private readonly string searchCode = PeopleCode;
+
+    private BitCodeEditor searchEditor = default!;
+    private string? ownSearchCode = PeopleCode;
+    private string? searchQuery = "person";
+    private string? searchReplacement = "member";
+    private bool searchMatchCase;
+    private string? searchStatus;
+
+    private async Task FindMatch(bool backwards)
+    {
+        var result = await searchEditor.FindAsync(searchQuery, new() { MatchCase = searchMatchCase }, backwards);
+        searchStatus = SearchStatus(result);
+    }
+
+    private async Task ReplaceMatch()
+    {
+        var result = await searchEditor.ReplaceAsync(searchQuery, searchReplacement, new() { MatchCase = searchMatchCase });
+        searchStatus = SearchStatus(result);
+    }
+
+    private async Task ReplaceAllMatches()
+    {
+        var count = await searchEditor.ReplaceAllAsync(searchQuery, searchReplacement, new() { MatchCase = searchMatchCase });
+        searchStatus = $"{count} replaced";
+    }
+
+    private static string SearchStatus(BitCodeEditorSearchResult result)
+        => result.InvalidPattern ? "Invalid expression" : result.HasMatches ? $"{result.Index} of {result.Count}" : "No results";
+
+    private readonly string styleCode ="const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";
 
     private readonly string rtlCode = "var greeting = \"سلام\";\nConsole.WriteLine(greeting);";
 }

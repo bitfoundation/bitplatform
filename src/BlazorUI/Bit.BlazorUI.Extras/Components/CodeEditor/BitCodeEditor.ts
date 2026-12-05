@@ -36,6 +36,39 @@
         autoClosePairs?: boolean;
     }
 
+    export interface CodeEditorSearchOptions {
+        matchCase?: boolean;
+        wholeWord?: boolean;
+        regex?: boolean;
+    }
+
+    // Where a search stands, as .NET reads it (BitCodeEditorSearchResult).
+    export interface CodeEditorSearchResult {
+        count: number;
+        index: number;
+        start: number;
+        length: number;
+        invalidPattern: boolean;
+    }
+
+    // The one search of an editor (BL-50 §8), which the panel and the .NET methods both drive.
+    interface CodeEditorSearch {
+        query: string;
+        matchCase: boolean;
+        wholeWord: boolean;
+        regex: boolean;
+        // The expression the query is read as (global), or null for no query or one that is not valid.
+        re: RegExp | null;
+        invalid: boolean;
+        // Where each match starts and ends, in pairs, in the order of the text; capped at MAX_MATCHES.
+        matches: number[];
+        capped: boolean;
+        // The selected match, or -1.
+        index: number;
+        // Where a search typed into the panel starts from: the caret as the panel opened.
+        origin: number;
+    }
+
     interface CodeEditorState {
         root: HTMLElement;
         ta: HTMLTextAreaElement;
@@ -75,6 +108,10 @@
         // caret (-1 for none), which Ctrl+Shift+\ goes to.
         marks: Map<number, number[]>;
         partner: number;
+        search: CodeEditorSearch;
+        // The matches of the search drawn in the layer, by line: start, end and whether it is the selected one (1 or 0),
+        // in threes.
+        found: Map<number, number[]>;
     }
 
     export class CodeEditor {
@@ -93,6 +130,10 @@
         public static readonly MODIFIER_KEYS = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'];
         // The HTML elements that have no closing tag, so Enter after one adds no level.
         public static readonly VOID_TAGS = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
+        // The most matches a search marks and counts; past it, the count reads as that many and more.
+        public static readonly MAX_MATCHES = 10000;
+        // What a whole word may not have next to it.
+        public static readonly WORD_CHAR = /[\p{L}\p{N}_]/u;
 
         public static setup(root: HTMLElement, dotnet: DotNetObject, options: CodeEditorOptions) {
             CodeEditor.dispose(root);
@@ -131,7 +172,9 @@
                 autoClose: true,
                 tabEscape: false,
                 marks: new Map(),
-                partner: -1
+                partner: -1,
+                search: { query: '', matchCase: false, wholeWord: false, regex: false, re: null, invalid: false, matches: [], capped: false, index: -1, origin: 0 },
+                found: new Map()
             };
             CodeEditor.applyOptions(state, options);
             (root as any)._bitCde = state;
@@ -149,6 +192,11 @@
             on(ta, 'compositionend', () => { state.composing = false; CodeEditor.closeStep(state); });
             on(ta, 'blur', () => { CodeEditor.closeStep(state); CodeEditor.flush(state); });
             on(document, 'selectionchange', () => { if (document.activeElement === ta) CodeEditor.onCaret(state); });
+            // The search panel's parts, read on the root: the markup may render them again (its replace row comes and goes
+            // with ReadOnly), and the listeners stay.
+            on(root, 'click', e => CodeEditor.onPanelClick(state, e as MouseEvent));
+            on(root, 'input', e => CodeEditor.onPanelInput(state, e));
+            on(root, 'keydown', e => CodeEditor.onPanelKeyDown(state, e as KeyboardEvent));
 
             if (typeof ResizeObserver !== 'undefined') {
                 state.resize = new ResizeObserver(() => CodeEditor.measure(state));
@@ -170,6 +218,9 @@
             state.wrap = !!options.wordWrap;
             state.maxHighlightLength = options.maxHighlightLength ?? 0;
             CodeEditor.applyOptions(state, options);
+            // A panel rendered again (or taken away) is a closed one: the text area no longer claims the Escape that
+            // closed it.
+            if (!CodeEditor.panelOpen(state)) state.ta.removeAttribute('data-bit-esc');
             CodeEditor.load(state, state.text);
         }
 
@@ -269,11 +320,13 @@
 
             state.marks = new Map();
             state.partner = -1;
+            state.found = new Map();
             CodeEditor.paint(state, 0, state.lines.length);
             state.current = -1;
             CodeEditor.measure(state);
             CodeEditor.onScroll(state);
             CodeEditor.onCaret(state);
+            if (state.search.re) CodeEditor.research(state, -1);
         }
 
         private static lineElement() {
@@ -312,7 +365,7 @@
                 const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
                 const out: number[] = [];
                 const end = state.plain ? '' : CodeEditorTokenizer.line(state.language, lines[k], start, out);
-                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k));
+                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k), state.found.get(k));
 
                 const previous = state.ends[k];
                 state.ends[k] = end;
@@ -320,14 +373,14 @@
             }
         }
 
-        // Draws one line again, its text unchanged: a bracket mark came or went.
+        // Draws one line again, its text unchanged: a bracket mark or a match came or went.
         private static repaint(state: CodeEditorState, k: number) {
             const child = state.layer.children[k] as HTMLElement | undefined;
             if (!child || k >= state.lines.length) return;
 
             const out: number[] = [];
             if (!state.plain) CodeEditor.tokenize(state, k, out);
-            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k));
+            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k), state.found.get(k));
         }
 
         private static tokenize(state: CodeEditorState, k: number, out: number[]) {
@@ -335,13 +388,14 @@
             CodeEditorTokenizer.line(state.language, state.lines[k], start, out);
         }
 
-        // The markup of a line: its tokens as spans, and each marked column (a bracket of the matching pair) as a span of
-        // its own carrying bit-cde-brk, inside the color of its token.
-        private static lineHtml(line: string, out: number[], marks: number[] | undefined) {
+        // The markup of a line: its tokens as spans, each marked column (a bracket of the matching pair) as a span of its
+        // own carrying bit-cde-brk, and each stretch of a search match carrying bit-cde-smt (bit-cde-scm too for the
+        // selected one), all inside the color of their token.
+        private static lineHtml(line: string, out: number[], marks: number[] | undefined, found?: number[]) {
             const kinds = CodeEditorTokenizer.KINDS;
             let html = '';
 
-            if (!marks || !marks.length) {
+            if ((!marks || !marks.length) && (!found || !found.length)) {
                 let at = 0;
                 for (let t = 0; t < out.length; t += 3) {
                     if (out[t] > at) html += CodeEditor.escape(line.slice(at, out[t]));
@@ -352,21 +406,27 @@
                 return html;
             }
 
+            const brackets = marks || [];
+            const matches = found || [];
             const points = new Set<number>([0, line.length]);
             for (let t = 0; t < out.length; t += 3) { points.add(out[t]); points.add(out[t + 1]); }
-            for (const m of marks) { if (m < line.length) { points.add(m); points.add(m + 1); } }
+            for (const m of brackets) { if (m < line.length) { points.add(m); points.add(m + 1); } }
+            for (let f = 0; f < matches.length; f += 3) { points.add(matches[f]); points.add(matches[f + 1]); }
             const sorted = Array.from(points).filter(p => p <= line.length).sort((a, b) => a - b);
 
             let t = 0;
+            let f = 0;
             for (let p = 0; p < sorted.length - 1; p++) {
                 const a = sorted[p];
                 const b = sorted[p + 1];
                 if (b <= a) continue;
                 while (t < out.length && out[t + 1] <= a) t += 3;
+                while (f < matches.length && matches[f + 1] <= a) f += 3;
                 const kind = t < out.length && out[t] <= a ? `bit-cde-${kinds[out[t + 2]]}` : '';
-                const marked = marks.indexOf(a) >= 0 && b === a + 1 ? 'bit-cde-brk' : '';
+                const marked = brackets.indexOf(a) >= 0 && b === a + 1 ? 'bit-cde-brk' : '';
+                const match = f < matches.length && matches[f] <= a ? (matches[f + 2] ? 'bit-cde-smt bit-cde-scm' : 'bit-cde-smt') : '';
                 const text = CodeEditor.escape(line.slice(a, b));
-                const cls = [kind, marked].filter(c => c).join(' ');
+                const cls = [kind, match, marked].filter(c => c).join(' ');
                 html += cls ? `<span class="${cls}">${text}</span>` : text;
             }
             return html;
@@ -400,6 +460,15 @@
             const after = state.lines[last].slice(start + removed - lastStart);
             const lines = (before + inserted + after).split('\n');
 
+            // The matches drawn on the lines the edit replaces go with them; those after it move with their lines, and
+            // the search below finds them all again.
+            const shifted = new Map<number, number[]>();
+            state.found.forEach((value, k) => {
+                if (k < first) shifted.set(k, value);
+                else if (k > last) shifted.set(k + lines.length - (last - first + 1), value);
+            });
+            state.found = shifted;
+
             state.lines.splice(first, last - first + 1, ...lines);
             state.ends.splice(first, last - first + 1, ...new Array(lines.length).fill(null));
 
@@ -425,6 +494,13 @@
             if (state.wrap) CodeEditor.measure(state);
             state.current = -1;
             CodeEditor.onCaret(state);
+
+            // The selected match stays selected where the edit leaves it, or the one after it does.
+            const search = state.search;
+            if (search.re) {
+                const at = search.index >= 0 ? search.matches[2 * search.index] : -1;
+                CodeEditor.research(state, at < 0 ? -1 : at >= start + removed ? at + inserted.length - removed : Math.min(at, start));
+            }
         }
 
         // Writes an edit into the textarea itself (undo, redo, a value from .NET) and applies it.
@@ -484,10 +560,16 @@
         private static onKeyDown(state: CodeEditorState, e: KeyboardEvent) {
             if (Utils.isComposingKey(e)) return;
 
-            // Escape arms the way out: the Tab right after it moves the focus on. Escape itself does nothing here, so it is
-            // not claimed and goes on to a dialog the editor sits in. Shift (of a Shift+Tab) and the other modifiers alone
-            // keep it armed.
+            // With the search panel open, a plain Escape closes it - one press, one thing: the text area claims it while
+            // the panel is open (data-bit-esc, see openPanel). Otherwise Escape arms the way out: the Tab right after it
+            // moves the focus on. Escape itself does nothing then, so it is not claimed and goes on to a dialog the editor
+            // sits in. Shift (of a Shift+Tab) and the other modifiers alone keep it armed.
             if (e.key === 'Escape') {
+                if (CodeEditor.panelOpen(state) && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                    e.preventDefault();
+                    CodeEditor.closePanel(state, false);
+                    return;
+                }
                 state.tabEscape = true;
                 return;
             }
@@ -497,6 +579,8 @@
             const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
             const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
             const key = e.key.toLowerCase();
+
+            if (CodeEditor.searchKey(state, e)) return;
 
             if (mod && key === 'z' && !e.shiftKey) {
                 e.preventDefault();
@@ -1063,6 +1147,547 @@
             } else {
                 CodeEditor.edit(state, first, end, indent + open + ' ' + inner + ' ' + close, s + open.length + 1, e + open.length + 1);
             }
+        }
+
+        // ---- Search and replace (BL-50 §8) ----
+        //
+        // One search per editor: a query read as text or as an expression, its matches (marked in the layer, the selected
+        // one more strongly) and the selected one. The panel drives it as it is typed into, the .NET methods drive it for
+        // an app's own search, and every edit finds the matches again. Nothing of it waits on .NET.
+
+        // Selects the next (or the previous) match of a query; the same call again goes on to the following one.
+        public static find(root: HTMLElement, query: string | null, options: CodeEditorSearchOptions | null, backwards: boolean): CodeEditorSearchResult {
+            const state = CodeEditor.state(root);
+            if (!state) return CodeEditor.noResult();
+
+            CodeEditor.setSearch(state, query || '', options);
+            CodeEditor.syncPanel(state);
+            if (state.search.re) {
+                CodeEditor.select(state, CodeEditor.stepFrom(state, backwards));
+            } else {
+                state.search.index = -1;
+                CodeEditor.drawFound(state);
+            }
+            return CodeEditor.result(state);
+        }
+
+        // Replaces the selected match (or the next one after the caret) and selects the one after it.
+        public static replaceOne(root: HTMLElement, query: string, replacement: string, options: CodeEditorSearchOptions | null): CodeEditorSearchResult {
+            const state = CodeEditor.state(root);
+            if (!state) return CodeEditor.noResult();
+
+            CodeEditor.setSearch(state, query || '', options);
+            CodeEditor.syncPanel(state);
+            CodeEditor.replaceCurrent(state, replacement ?? '');
+            return CodeEditor.result(state);
+        }
+
+        // Replaces every match, as one step of the history, and gives how many there were.
+        public static replaceAll(root: HTMLElement, query: string, replacement: string, options: CodeEditorSearchOptions | null): number {
+            const state = CodeEditor.state(root);
+            if (!state) return 0;
+
+            CodeEditor.setSearch(state, query || '', options);
+            CodeEditor.syncPanel(state);
+            return CodeEditor.replaceEvery(state, replacement ?? '');
+        }
+
+        private static noResult(): CodeEditorSearchResult {
+            return { count: 0, index: 0, start: -1, length: 0, invalidPattern: false };
+        }
+
+        private static result(state: CodeEditorState): CodeEditorSearchResult {
+            const search = state.search;
+            const k = search.index;
+            const m = search.matches;
+            return {
+                count: m.length / 2,
+                index: k + 1,
+                start: k >= 0 ? m[2 * k] : -1,
+                length: k >= 0 ? m[2 * k + 1] - m[2 * k] : 0,
+                invalidPattern: search.invalid
+            };
+        }
+
+        private static escapeRegex(text: string) {
+            return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+
+        // Takes a query and its options; a change reads it again and finds its matches, none selected. Returns whether
+        // anything changed. An expression that is not valid finds nothing, and never throws.
+        private static setSearch(state: CodeEditorState, query: string, options: CodeEditorSearchOptions | null | undefined) {
+            const search = state.search;
+            const matchCase = !!options?.matchCase;
+            const wholeWord = !!options?.wholeWord;
+            const regex = !!options?.regex;
+            if (query === search.query && matchCase === search.matchCase && wholeWord === search.wholeWord && regex === search.regex
+                && (!query || search.re || search.invalid)) return false;
+
+            search.query = query;
+            search.matchCase = matchCase;
+            search.wholeWord = wholeWord;
+            search.regex = regex;
+            search.re = null;
+            search.invalid = false;
+            if (query) {
+                const source = regex ? query : CodeEditor.escapeRegex(query);
+                try {
+                    search.re = new RegExp(source, 'g' + (regex ? 'm' : '') + (matchCase ? '' : 'i'));
+                } catch {
+                    search.invalid = true;
+                }
+            }
+            CodeEditor.collect(state);
+            search.index = -1;
+            return true;
+        }
+
+        // Runs the expression over the text, handing each match a search counts to visit until it says to stop: an empty
+        // match is none, and with WholeWord neither end may be next to a letter, a digit or an underscore.
+        private static scan(state: CodeEditorState, visit: (m: RegExpExecArray) => boolean) {
+            const search = state.search;
+            const re = search.re;
+            if (!re) return;
+
+            const text = state.text;
+            re.lastIndex = 0;
+            let m: RegExpExecArray | null;
+            while ((m = re.exec(text)) !== null) {
+                const s = m.index;
+                const e = s + m[0].length;
+                if (e === s || (search.wholeWord && !CodeEditor.isWhole(text, s, e))) {
+                    re.lastIndex = s + 1;
+                    continue;
+                }
+                if (!visit(m)) break;
+            }
+        }
+
+        private static isWhole(text: string, start: number, end: number) {
+            return !(start > 0 && CodeEditor.WORD_CHAR.test(text[start - 1]))
+                && !(end < text.length && CodeEditor.WORD_CHAR.test(text[end]));
+        }
+
+        private static collect(state: CodeEditorState) {
+            const search = state.search;
+            const matches: number[] = [];
+            search.capped = false;
+            CodeEditor.scan(state, m => {
+                matches.push(m.index, m.index + m[0].length);
+                if (matches.length < 2 * CodeEditor.MAX_MATCHES) return true;
+                search.capped = true;
+                return false;
+            });
+            search.matches = matches;
+        }
+
+        // Finds the matches again after the text changed, selecting the first at or after an offset (none for -1).
+        private static research(state: CodeEditorState, near: number) {
+            CodeEditor.collect(state);
+            state.search.index = near >= 0 ? CodeEditor.nearest(state.search, near) : -1;
+            CodeEditor.drawFound(state);
+        }
+
+        // The first match starting at or after an offset, else the first of all (the search goes round); -1 for none.
+        private static nearest(search: CodeEditorSearch, from: number) {
+            const m = search.matches;
+            for (let k = 0; k < m.length; k += 2) if (m[k] >= from) return k / 2;
+            return m.length ? 0 : -1;
+        }
+
+        private static matchAt(search: CodeEditorSearch, start: number, end: number) {
+            const m = search.matches;
+            for (let k = 0; k < m.length; k += 2) {
+                if (m[k] === start && m[k + 1] === end) return k / 2;
+                if (m[k] > start) break;
+            }
+            return -1;
+        }
+
+        // The match after the selection (or before it), going round past either end: the one after the selected match
+        // when the selection is one, else the first one after the caret.
+        private static stepFrom(state: CodeEditorState, backwards: boolean) {
+            const search = state.search;
+            const m = search.matches;
+            const n = m.length / 2;
+            if (!n) return -1;
+
+            const s = state.ta.selectionStart;
+            const e = state.ta.selectionEnd;
+            const at = CodeEditor.matchAt(search, s, e);
+            if (at >= 0) return backwards ? (at - 1 + n) % n : (at + 1) % n;
+
+            if (!backwards) {
+                for (let k = 0; k < n; k++) if (m[2 * k] >= e) return k;
+                return 0;
+            }
+            for (let k = n - 1; k >= 0; k--) if (m[2 * k + 1] <= s) return k;
+            return n - 1;
+        }
+
+        // Selects a match in the text area (where the focus may not be: the panel's box keeps it) and scrolls it into
+        // view; the layer marks it as the selected one.
+        private static select(state: CodeEditorState, k: number) {
+            const search = state.search;
+            search.index = k;
+            if (k >= 0) state.ta.setSelectionRange(search.matches[2 * k], search.matches[2 * k + 1]);
+            CodeEditor.drawFound(state);
+            if (k >= 0) CodeEditor.reveal(state);
+        }
+
+        // The marks of the matches, by line, drawn again on the lines whose marks changed; and the panel's count.
+        private static drawFound(state: CodeEditorState) {
+            const search = state.search;
+            const m = search.matches;
+            const lines = state.lines;
+            const map = new Map<number, number[]>();
+
+            let line = 0;
+            let lineStart = 0;
+            for (let k = 0; k < m.length; k += 2) {
+                const current = k / 2 === search.index ? 1 : 0;
+                let s = m[k];
+                const e = m[k + 1];
+                for (; ;) {
+                    while (line < lines.length - 1 && s > lineStart + lines[line].length) {
+                        lineStart += lines[line].length + 1;
+                        line++;
+                    }
+                    const lineEnd = lineStart + lines[line].length;
+                    const to = Math.min(e, lineEnd);
+                    if (to > s) {
+                        const list = map.get(line) || [];
+                        list.push(s - lineStart, to - lineStart, current);
+                        map.set(line, list);
+                    }
+                    // A match running on past the line break goes on at the start of the next line.
+                    if (e <= lineEnd + 1 || line >= lines.length - 1) break;
+                    s = lineEnd + 1;
+                }
+            }
+
+            const old = state.found;
+            state.found = map;
+            const changed = new Set<number>([...old.keys(), ...map.keys()]);
+            for (const k of changed) {
+                if ((old.get(k) || []).join() !== (map.get(k) || []).join()) CodeEditor.repaint(state, k);
+            }
+
+            CodeEditor.updateCount(state);
+        }
+
+        // Scrolls the text area so the selected match is in view, a line clear of the edges and of the open panel.
+        private static reveal(state: CodeEditorState) {
+            const mark = state.layer.querySelector<HTMLElement>('.bit-cde-scm');
+            if (!mark) return;
+
+            const ta = state.ta;
+            const base = state.layer.getBoundingClientRect();
+            const box = mark.getBoundingClientRect();
+            const top = box.top - base.top;
+            const left = box.left - base.left;
+            const margin = box.height;
+            const panel = CodeEditor.panelOf(state);
+            const inset = panel && !panel.hidden ? panel.offsetHeight : 0;
+
+            if (top - margin - inset < ta.scrollTop) ta.scrollTop = Math.max(0, top - margin - inset);
+            else if (top + box.height + margin > ta.scrollTop + ta.clientHeight) ta.scrollTop = top + box.height + margin - ta.clientHeight;
+
+            if (left - margin < ta.scrollLeft) ta.scrollLeft = Math.max(0, left - margin);
+            else if (left + box.width + margin > ta.scrollLeft + ta.clientWidth) ta.scrollLeft = left + box.width + margin - ta.clientWidth;
+
+            CodeEditor.onScroll(state);
+        }
+
+        // The text a match is replaced with: the replacement as it is, or, for an expression, with what it captured in
+        // place of $1, $<name>, $& and the rest.
+        private static substitute(state: CodeEditorState, start: number, replacement: string) {
+            const search = state.search;
+            if (!search.regex || !search.re) return replacement;
+
+            const sticky = new RegExp(search.re.source, search.re.flags.replace('g', '') + 'y');
+            sticky.lastIndex = start;
+            const m = sticky.exec(state.text);
+            return m ? CodeEditor.expand(replacement, m, state.text) : replacement;
+        }
+
+        // The replacement patterns of String.prototype.replace, read for one match.
+        private static expand(replacement: string, m: RegExpExecArray, text: string) {
+            return replacement.replace(/\$([$&`']|\d{1,2}|<([^>]*)>)/g, (all: string, token: string, name: string | undefined) => {
+                if (token === '$') return '$';
+                if (token === '&') return m[0];
+                if (token === '`') return text.slice(0, m.index);
+                if (token === '\'') return text.slice(m.index + m[0].length);
+                if (name !== undefined) return m.groups ? (m.groups[name] ?? '') : all;
+
+                const two = parseInt(token, 10);
+                if (token.length === 2 && two >= 1 && two < m.length) return m[two] ?? '';
+                const one = parseInt(token[0], 10);
+                if (one >= 1 && one < m.length) return (m[one] ?? '') + token.slice(1);
+                return all;
+            });
+        }
+
+        // Replaces the selected match, or the next one after the caret when the selection is none, and selects the match
+        // after it.
+        private static replaceCurrent(state: CodeEditorState, replacement: string) {
+            const search = state.search;
+            if (!search.re || !CodeEditor.editable(state) || !search.matches.length) {
+                CodeEditor.drawFound(state);
+                return;
+            }
+
+            let k = CodeEditor.matchAt(search, state.ta.selectionStart, state.ta.selectionEnd);
+            if (k < 0) k = CodeEditor.stepFrom(state, false);
+            const start = search.matches[2 * k];
+            const end = search.matches[2 * k + 1];
+            const insert = CodeEditor.substitute(state, start, replacement);
+
+            CodeEditor.edit(state, start, end, insert, start + insert.length);
+            CodeEditor.select(state, CodeEditor.nearest(search, start + insert.length));
+        }
+
+        // Replaces every match (past MAX_MATCHES too) in one edit, one step of the history; the caret goes after the last.
+        private static replaceEvery(state: CodeEditorState, replacement: string) {
+            const search = state.search;
+            if (!search.re || !CodeEditor.editable(state)) return 0;
+
+            const text = state.text;
+            let out = '';
+            let first = -1;
+            let at = 0;
+            let count = 0;
+            CodeEditor.scan(state, m => {
+                if (first < 0) first = at = m.index;
+                out += text.slice(at, m.index) + (search.regex ? CodeEditor.expand(replacement, m, text) : replacement);
+                at = m.index + m[0].length;
+                count++;
+                return true;
+            });
+            if (!count) return 0;
+
+            CodeEditor.edit(state, first, at, out, first + out.length);
+            return count;
+        }
+
+        // ---- The search panel ----
+
+        private static panelOf(state: CodeEditorState) {
+            return state.root.querySelector<HTMLElement>('.bit-cde-srp');
+        }
+
+        private static panelOpen(state: CodeEditorState) {
+            const panel = CodeEditor.panelOf(state);
+            return !!panel && !panel.hidden;
+        }
+
+        private static panelOptions(panel: HTMLElement): CodeEditorSearchOptions {
+            const pressed = (option: string) => panel.querySelector(`[data-option="${option}"]`)?.getAttribute('aria-pressed') === 'true';
+            return { matchCase: pressed('matchCase'), wholeWord: pressed('wholeWord'), regex: pressed('regex') };
+        }
+
+        // The panel shows the search a .NET method set, so the two never disagree.
+        private static syncPanel(state: CodeEditorState) {
+            const panel = CodeEditor.panelOf(state);
+            if (!panel) return;
+
+            const search = state.search;
+            const box = panel.querySelector<HTMLInputElement>('.bit-cde-sfi');
+            if (box && box.value !== search.query) box.value = search.query;
+            const set = (option: string, on: boolean) => panel.querySelector(`[data-option="${option}"]`)?.setAttribute('aria-pressed', String(on));
+            set('matchCase', search.matchCase);
+            set('wholeWord', search.wholeWord);
+            set('regex', search.regex);
+        }
+
+        private static showReplace(panel: HTMLElement, shown: boolean) {
+            const row = panel.querySelector<HTMLElement>('.bit-cde-srr');
+            if (!row) return false;
+            row.hidden = !shown;
+            panel.querySelector('[data-action="toggle"]')?.setAttribute('aria-expanded', String(shown));
+            return shown;
+        }
+
+        // Ctrl+F opens the panel (Ctrl+H with its replace box), filled with the selection when it is on one line, and
+        // finds from the caret. While it is open the text area claims the Escape that closes it.
+        private static openPanel(state: CodeEditorState, replace: boolean) {
+            const panel = CodeEditor.panelOf(state);
+            if (!panel) return false;
+
+            const ta = state.ta;
+            const box = panel.querySelector<HTMLInputElement>('.bit-cde-sfi');
+            if (!box) return false;
+
+            const selected = state.text.slice(ta.selectionStart, ta.selectionEnd);
+            if (selected && selected.indexOf('\n') < 0) box.value = CodeEditor.panelOptions(panel).regex ? CodeEditor.escapeRegex(selected) : selected;
+
+            panel.hidden = false;
+            ta.setAttribute('data-bit-esc', 'claim');
+            const replacing = CodeEditor.showReplace(panel, replace && CodeEditor.editable(state));
+
+            state.search.origin = ta.selectionStart;
+            CodeEditor.panelSearch(state, ta.selectionStart);
+
+            const into = replacing && box.value ? panel.querySelector<HTMLInputElement>('.bit-cde-sri') ?? box : box;
+            into.focus();
+            into.select();
+            return true;
+        }
+
+        // Closes the panel and takes the marks away, the selected match staying selected in the text area; the focus goes
+        // back to the text area when it was in the panel.
+        private static closePanel(state: CodeEditorState, focus: boolean) {
+            const panel = CodeEditor.panelOf(state);
+            if (panel) panel.hidden = true;
+            state.ta.removeAttribute('data-bit-esc');
+
+            CodeEditor.setSearch(state, '', null);
+            CodeEditor.drawFound(state);
+            if (focus) state.ta.focus();
+        }
+
+        // The search as the panel says it: the text in its box and its toggles, selecting the first match from an offset.
+        private static panelSearch(state: CodeEditorState, from: number) {
+            const panel = CodeEditor.panelOf(state);
+            const box = panel?.querySelector<HTMLInputElement>('.bit-cde-sfi');
+            if (!panel || !box) return;
+
+            CodeEditor.setSearch(state, box.value, CodeEditor.panelOptions(panel));
+            if (state.search.re) CodeEditor.select(state, CodeEditor.nearest(state.search, from));
+            else CodeEditor.drawFound(state);
+        }
+
+        private static step(state: CodeEditorState, backwards: boolean) {
+            if (state.search.re) CodeEditor.select(state, CodeEditor.stepFrom(state, backwards));
+        }
+
+        // The keys of the search, in the text area and in the panel alike: Ctrl+F, Ctrl+H (Cmd+Option+F on a Mac too) and
+        // F3 / Shift+F3. In the panel, Ctrl+F and Ctrl+H only move to its boxes, never filling them again.
+        private static searchKey(state: CodeEditorState, e: KeyboardEvent, inPanel: boolean = false) {
+            const panel = CodeEditor.panelOf(state);
+            const key = e.key.toLowerCase();
+            const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+            const find = mod && (key === 'f' || e.code === 'KeyF');
+            const replace = (mod && (key === 'h' || e.code === 'KeyH')) || (e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyF');
+
+            if (panel && (find || replace)) {
+                e.preventDefault();
+                if (!inPanel) {
+                    CodeEditor.openPanel(state, replace);
+                    return true;
+                }
+                const into = replace && CodeEditor.showReplace(panel, true)
+                    ? panel.querySelector<HTMLInputElement>('.bit-cde-sri')
+                    : panel.querySelector<HTMLInputElement>('.bit-cde-sfi');
+                into?.focus();
+                into?.select();
+                return true;
+            }
+
+            if (e.key === 'F3' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                if (state.search.re) {
+                    e.preventDefault();
+                    CodeEditor.step(state, e.shiftKey);
+                    return true;
+                }
+                if (panel && !inPanel) {
+                    e.preventDefault();
+                    CodeEditor.openPanel(state, false);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static inPanel(state: CodeEditorState, target: EventTarget | null) {
+            const panel = CodeEditor.panelOf(state);
+            return !!panel && target instanceof Element && panel.contains(target) ? panel : null;
+        }
+
+        private static onPanelClick(state: CodeEditorState, e: MouseEvent) {
+            const panel = CodeEditor.inPanel(state, e.target);
+            const button = panel && (e.target as Element).closest<HTMLButtonElement>('button');
+            if (!panel || !button) return;
+
+            const option = button.getAttribute('data-option');
+            if (option) {
+                button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+                CodeEditor.panelSearch(state, state.ta.selectionStart);
+                return;
+            }
+
+            switch (button.getAttribute('data-action')) {
+                case 'toggle': {
+                    const row = panel.querySelector<HTMLElement>('.bit-cde-srr');
+                    if (row) CodeEditor.showReplace(panel, row.hidden);
+                    break;
+                }
+                case 'previous': CodeEditor.step(state, true); break;
+                case 'next': CodeEditor.step(state, false); break;
+                case 'close': CodeEditor.closePanel(state, true); break;
+                case 'replace': CodeEditor.replaceCurrent(state, panel.querySelector<HTMLInputElement>('.bit-cde-sri')?.value ?? ''); break;
+                case 'replaceAll': CodeEditor.replaceEvery(state, panel.querySelector<HTMLInputElement>('.bit-cde-sri')?.value ?? ''); break;
+            }
+        }
+
+        // Typing into the find box searches as it goes, from where the caret was as the panel opened.
+        private static onPanelInput(state: CodeEditorState, e: Event) {
+            const target = e.target as Element | null;
+            if (!CodeEditor.inPanel(state, target) || !target?.classList.contains('bit-cde-sfi')) return;
+            CodeEditor.panelSearch(state, state.search.origin);
+        }
+
+        // In the panel: Escape closes it (claimed by its data-bit-esc), Enter and Shift+Enter in the find box go to the
+        // next and the previous match, and Enter in the replace box replaces the selected one.
+        private static onPanelKeyDown(state: CodeEditorState, e: KeyboardEvent) {
+            const panel = CodeEditor.inPanel(state, e.target);
+            if (!panel || Utils.isComposingKey(e)) return;
+
+            const target = e.target as Element;
+            const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+            if (e.key === 'Escape' && plain && !e.shiftKey) {
+                e.preventDefault();
+                CodeEditor.closePanel(state, true);
+                return;
+            }
+
+            if (CodeEditor.searchKey(state, e, true)) return;
+
+            if (e.key === 'Enter' && plain) {
+                if (target.classList.contains('bit-cde-sfi')) {
+                    e.preventDefault();
+                    CodeEditor.step(state, e.shiftKey);
+                } else if (target.classList.contains('bit-cde-sri') && !e.shiftKey) {
+                    e.preventDefault();
+                    CodeEditor.replaceCurrent(state, (target as HTMLInputElement).value);
+                }
+            }
+        }
+
+        // The panel's count: "3 of 17", that nothing matches, or that the expression is not valid (which marks the box
+        // invalid too).
+        private static updateCount(state: CodeEditorState) {
+            const panel = CodeEditor.panelOf(state);
+            if (!panel) return;
+
+            const search = state.search;
+            const box = panel.querySelector('.bit-cde-sfi');
+            if (search.invalid) box?.setAttribute('aria-invalid', 'true');
+            else box?.removeAttribute('aria-invalid');
+
+            const label = panel.querySelector<HTMLElement>('.bit-cde-scn');
+            if (!label) return;
+
+            let text = '';
+            const n = search.matches.length / 2;
+            if (search.invalid) text = label.getAttribute('data-invalid') || '';
+            else if (search.re && !n) text = label.getAttribute('data-none') || '';
+            else if (search.re) {
+                text = (label.getAttribute('data-format') || '{0} / {1}')
+                    .replace('{0}', search.index >= 0 ? String(search.index + 1) : '?')
+                    .replace('{1}', search.capped ? `${n}+` : String(n));
+            }
+            if (label.textContent !== text) label.textContent = text;
         }
 
         private static kindOf(edit: CodeEditorEdit) {

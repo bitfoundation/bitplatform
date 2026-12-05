@@ -24,6 +24,9 @@
 //   --bit-CodeEditor-label-color              text of the label                            (default: --bit-CodeEditor-color)
 //   --bit-CodeEditor-bracket-match-background a bracket and its partner at the caret        (default: 12% of $clr-pri)
 //   --bit-CodeEditor-bracket-match-border-color the outline around each of them            (default: 60% of $clr-pri)
+//   --bit-CodeEditor-search-match-background  a match of the search                        (default: 25% of $clr-wrn)
+//   --bit-CodeEditor-search-current-match-background the selected match                    (default: 45% of $clr-wrn)
+//   --bit-CodeEditor-search-current-match-border-color the outline around the selected match (default: $clr-wrn)
 //
 // The syntax colors are the AI code view's: each kind of token a theme role's "-fg" color, legible on the page in the
 // light and in the dark scheme alike, or one of the neutral text colors, the quietest with a little of the text color
@@ -112,6 +115,7 @@ $cde-private-properties: dig, tbs;
 .bit-cde-bdy {
     display: flex;
     overflow: hidden;
+    position: relative;
     box-sizing: border-box;
     height: var(--bit-CodeEditor-height, 20rem);
     background: var(--bit-CodeEditor-background, #{$clr-bg-pri});
@@ -182,6 +186,17 @@ $cde-private-properties: dig, tbs;
     outline: $shp-border-width solid var(--bit-CodeEditor-bracket-match-border-color, #{translucent($clr-pri, 60%)});
 }
 
+// The matches of a search, and the selected one, which an outline tells apart without its color too.
+.bit-cde-smt {
+    border-radius: $shp-radius-xs;
+    background: var(--bit-CodeEditor-search-match-background, #{translucent($clr-wrn, 25%)});
+}
+
+.bit-cde-scm {
+    background: var(--bit-CodeEditor-search-current-match-background, #{translucent($clr-wrn, 45%)});
+    outline: $shp-border-width solid var(--bit-CodeEditor-search-current-match-border-color, #{$clr-wrn});
+}
+
 .bit-cde-lno.bit-cde-cur {
     background: none;
     color: var(--bit-CodeEditor-current-line-number-color, #{$clr-fg-pri});
@@ -230,18 +245,6 @@ $cde-private-properties: dig, tbs;
     }
 }
 
-// Plain text (no language, or code past MaxHighlightLength): the text area shows its own text, and the layer only holds
-// the lines the gutter is measured from.
-.bit-cde-pln {
-    .bit-cde-inp {
-        color: inherit;
-    }
-
-    .bit-cde-lay {
-        visibility: hidden;
-    }
-}
-
 .bit-cde.bit-dis .bit-cde-inp {
     @include input-placeholder(#{$clr-fg-dis});
 }
@@ -252,6 +255,172 @@ $cde-private-properties: dig, tbs;
     span {
         color: inherit;
     }
+}
+
+// Plain text (no language, or code past MaxHighlightLength): the text area shows its own text, and the layer draws none
+// of it - only the line of the caret and the matches of a search under it, and the lines the gutter is measured from.
+.bit-cde.bit-cde-pln {
+    .bit-cde-inp {
+        color: inherit;
+    }
+
+    .bit-cde-lay {
+        color: transparent;
+    }
+}
+
+// The search panel, over the top corner of the code (clear of the text area's scroll bar). Its parts are shown and hidden
+// by the script through the hidden attribute, which the display of a row would otherwise outrank.
+.bit-cde-srp {
+    top: spacing(0.5);
+    z-index: 2;
+    display: flex;
+    position: absolute;
+    gap: spacing(0.5);
+    box-sizing: border-box;
+    flex-direction: column;
+    padding: spacing(0.5);
+    inset-inline-end: spacing(2.5);
+    max-width: calc(100% - #{spacing(3)});
+    color: $clr-fg-pri;
+    font-size: $tg-fs-sm;
+    font-family: $tg-font-family;
+    background: $clr-bg-pri;
+    box-shadow: $box-shadow-popup;
+    border-radius: $shp-radius-popup;
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.bit-cde-srw {
+    display: flex;
+    flex-wrap: wrap;
+    gap: spacing(0.5);
+    align-items: center;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+// The replace box sits under the find box, past the toggle that shows it.
+.bit-cde-srr {
+    padding-inline-start: spacing(3.5);
+}
+
+.bit-cde-sfi,
+.bit-cde-sri {
+    min-width: 0;
+    margin: 0;
+    width: spacing(22);
+    flex: 1 1 spacing(16);
+    box-sizing: border-box;
+    min-height: spacing(3);
+    padding: 0 spacing(0.75);
+    color: $clr-fg-pri;
+    font-family: $cde-font;
+    font-size: $tg-fs-sm;
+    background: $clr-bg-pri;
+    border-radius: $shp-radius-control;
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+    @include input-placeholder($clr-fg-sec);
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &[aria-invalid="true"] {
+        border-color: $clr-err;
+    }
+}
+
+// A button of the panel. WCAG 2.5.8: a pointer target is at least 24px square.
+.bit-cde-sbt {
+    --bit-cde-sbg: initial;
+    flex: none;
+    margin: 0;
+    line-height: 1;
+    cursor: pointer;
+    color: inherit;
+    font-family: inherit;
+    box-sizing: border-box;
+    font-size: $tg-fs-sm;
+    min-width: spacing(3);
+    min-height: spacing(3);
+    padding: 0 spacing(0.5);
+    letter-spacing: $tg-ctrl-letter-spacing;
+    border-radius: $shp-radius-control;
+    background: var(--bit-cde-sbg, transparent);
+    border: $shp-border-width $shp-border-style transparent;
+    transition: background-color $mot-duration-short $mot-easing, transform $mot-duration-short $mot-easing;
+
+    &:hover {
+        --bit-cde-sbg: #{$clr-bg-sec-hover};
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &[aria-pressed="true"] {
+        border-color: $clr-pri;
+        background: var(--bit-cde-sbg, #{translucent($clr-pri, 12%)});
+    }
+}
+
+// The glyph of each icon button, drawn by the stylesheet rather than written as text: the button is named by its
+// aria-label alone, and a glyph in the markup would be visible text missing from that name (WCAG 2.5.3).
+.bit-cde-sbt::before {
+    display: inline-block;
+}
+
+[data-option="matchCase"].bit-cde-sbt::before {
+    content: "Aa";
+}
+
+[data-option="wholeWord"].bit-cde-sbt::before {
+    content: "ab";
+    text-decoration: underline;
+}
+
+[data-option="regex"].bit-cde-sbt::before {
+    content: ".*";
+}
+
+[data-action="toggle"].bit-cde-sbt::before {
+    content: "\203A";
+}
+
+[data-action="previous"].bit-cde-sbt::before {
+    content: "\2191";
+}
+
+[data-action="next"].bit-cde-sbt::before {
+    content: "\2193";
+}
+
+[data-action="close"].bit-cde-sbt::before {
+    content: "\00D7";
+}
+
+.bit-cde-stx {
+    padding: 0 spacing(1);
+    border-color: $clr-brd-pri;
+}
+
+.bit-cde-stg[aria-expanded="true"] {
+    transform: rotate(90deg);
+}
+
+.bit-cde-scn {
+    flex: none;
+    white-space: nowrap;
+    color: $clr-fg-sec;
+    font-size: $tg-fs-xs;
+    min-width: spacing(8);
 }
 
 .bit-cde-kwd {
@@ -335,5 +504,9 @@ $cde-private-properties: dig, tbs;
 
     .bit-cde-lay {
         visibility: hidden;
+    }
+
+    .bit-cde-sbt[aria-pressed="true"] {
+        border-color: Highlight;
     }
 }

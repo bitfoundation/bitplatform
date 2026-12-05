@@ -149,7 +149,38 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="Search and replace" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                Ctrl+F (Cmd+F on a Mac) opens the editor's search panel over the code, filled with the selected text, and
+                Ctrl+H opens it with its replace box. The matches are marked as you type - match case, whole words or a
+                regular expression - and Enter and Shift+Enter (or F3 and Shift+F3) go from one to the next. Replace takes
+                the selected match, Replace all takes every one as a single undo step, and Escape closes the panel.
+            </div>
+            <br />
+            <div>
+                With <b>ShowSearchPanel</b> off, those keys are the browser's again, and <b>FindAsync</b>,
+                <b>ReplaceAsync</b> and <b>ReplaceAllAsync</b> drive the same search from a panel of your own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@searchCode" Language="csharp" />
+                <div class="buttons">
+                    <BitTextField @bind-Value="searchQuery" Placeholder="Find" />
+                    <BitTextField @bind-Value="searchReplacement" Placeholder="Replace with" />
+                    <BitCheckbox @bind-Value="searchMatchCase" Label="Match case" />
+                </div>
+                <div class="buttons">
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => FindMatch(backwards: true)">Previous</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => FindMatch(backwards: false)">Next</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="ReplaceMatch">Replace</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="ReplaceAllMatches">Replace all</BitButton>
+                    <span>@searchStatus</span>
+                </div>
+                <BitCodeEditor @ref="searchEditor" @bind-Value="ownSearchCode" Language="csharp" ShowSearchPanel="false" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -164,7 +195,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
                 gutter on the left, as code does in every language.
