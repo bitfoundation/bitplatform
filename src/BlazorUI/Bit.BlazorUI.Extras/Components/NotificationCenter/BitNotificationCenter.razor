@@ -6,6 +6,7 @@
     var history = History;
     var unread = history.Count(item => _read.Contains(item) is false);
     var buttonAriaLabel = GetButtonAriaLabel(unread);
+    var frameId = $"{_Id}-frm";
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
@@ -14,7 +15,13 @@
      class="@ClassBuilder.Value"
      dir="@Dir?.ToString().ToLower()">
     @* The drop menu is the popup: its button opens a dialog named by the button, kept in it by TrapFocus, which
-       Escape and a click outside close and which hands the focus back to the bell. *@
+       Escape and a click outside close and which hands the focus back to the bell.
+       The frame around the panel is named as the drop menu's scroll container, so the positioning code caps the
+       frame, rather than the callout, to the room the viewport leaves, and then takes whatever a padding or a border
+       of the callout still puts past the screen off the frame too. The panel inside it shrinks to that cap by its
+       list alone, which is the one part that scrolls: a callout capped and scrolling on its own around a list
+       scrolling inside it would be two scrollbars. A MaxHeight cascaded to every drop menu is kept off this one
+       for the same reason (its cap is the callout's, which would scroll around the list again), by setting it here. *@
     <BitDropMenu IsOpen="IsOpen"
                  IsOpenChanged="HandleIsOpenChanged"
                  AriaLabel="@buttonAriaLabel"
@@ -25,6 +32,8 @@
                  NoChevron
                  TrapFocus
                  AutoFocus
+                 MaxHeight="@null"
+                 ScrollContainerId="@frameId"
                  Classes="_dropMenuClasses"
                  Styles="_dropMenuStyles">
         <Template>
@@ -42,77 +51,79 @@
             }
         </Template>
         <Body>
-            <div style="@Styles?.Panel" class="bit-ntc-pnl @Classes?.Panel">
-                <div style="@Styles?.Header" class="bit-ntc-hdr @Classes?.Header">
-                    <span style="@Styles?.HeaderText" class="bit-ntc-htx @Classes?.HeaderText">@(HeaderText ?? DefaultHeaderText)</span>
-                    @if (history.Count > 0)
-                    {
-                        <button type="button"
-                                style="@Styles?.ClearAllButton"
-                                class="bit-ntc-clr @Classes?.ClearAllButton"
-                                @onclick="ClearAll">
-                            @(ClearAllText ?? DefaultClearAllText)
-                        </button>
-                    }
-                </div>
-
-                @if (history.Count == 0)
-                {
-                    <div style="@Styles?.Empty" class="bit-ntc-emp @Classes?.Empty">
-                        @if (EmptyTemplate is not null)
+            <div id="@frameId" class="bit-ntc-frm">
+                <div style="@Styles?.Panel" class="bit-ntc-pnl @Classes?.Panel">
+                    <div style="@Styles?.Header" class="bit-ntc-hdr @Classes?.Header">
+                        <span style="@Styles?.HeaderText" class="bit-ntc-htx @Classes?.HeaderText">@(HeaderText ?? DefaultHeaderText)</span>
+                        @if (history.Count > 0)
                         {
-                            @EmptyTemplate
-                        }
-                        else
-                        {
-                            @(EmptyText ?? BitStrings.Current.NoItemsFound)
+                            <button type="button"
+                                    style="@Styles?.ClearAllButton"
+                                    class="bit-ntc-clr @Classes?.ClearAllButton"
+                                    @onclick="ClearAll">
+                                @(ClearAllText ?? DefaultClearAllText)
+                            </button>
                         }
                     </div>
-                }
-                else
-                {
-                    <ul style="@Styles?.List" class="bit-ntc-lst @Classes?.List" aria-label="@(HeaderText ?? DefaultHeaderText)">
-                        @for (var i = history.Count - 1; i >= 0; i--)
-                        {
-                            var item = history[i];
-                            var isNew = _new.Contains(item);
 
-                            <li @key="item.Id" class="@GetItemCssClass(item, isNew)" style="@GetItemStyle(isNew)">
-                                @if (ItemTemplate is not null)
-                                {
-                                    @ItemTemplate(item)
-                                }
-                                else
-                                {
-                                    var time = GetItemTime(item);
-                                    var itemIcon = GetItemIcon(item);
+                    @if (history.Count == 0)
+                    {
+                        <div style="@Styles?.Empty" class="bit-ntc-emp @Classes?.Empty">
+                            @if (EmptyTemplate is not null)
+                            {
+                                @EmptyTemplate
+                            }
+                            else
+                            {
+                                @(EmptyText ?? BitStrings.Current.NoItemsFound)
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <ul style="@Styles?.List" class="bit-ntc-lst @Classes?.List" aria-label="@(HeaderText ?? DefaultHeaderText)">
+                            @for (var i = history.Count - 1; i >= 0; i--)
+                            {
+                                var item = history[i];
+                                var isNew = _new.Contains(item);
 
-                                    @if (itemIcon is not null)
+                                <li @key="item.Id" class="@GetItemCssClass(item, isNew)" style="@GetItemStyle(isNew)">
+                                    @if (ItemTemplate is not null)
                                     {
-                                        <i aria-hidden="true" style="@Styles?.ItemIcon" class="bit-ntc-iic @itemIcon.GetCssClasses() @Classes?.ItemIcon" />
+                                        @ItemTemplate(item)
                                     }
-                                    <div class="bit-ntc-itx">
-                                        <div style="@Styles?.ItemTitle" class="bit-ntc-itt @Classes?.ItemTitle">
-                                            @if (isNew)
-                                            {
-                                                <span class="bit-ntc-sro">@(UnreadItemText ?? DefaultUnreadItemText): </span>
-                                            }
-                                            @item.Title
-                                        </div>
-                                        @if (item.Body.HasValue())
+                                    else
+                                    {
+                                        var time = GetItemTime(item);
+                                        var itemIcon = GetItemIcon(item);
+
+                                        @if (itemIcon is not null)
                                         {
-                                            <div style="@Styles?.ItemBody" class="bit-ntc-itb @Classes?.ItemBody">@item.Body</div>
+                                            <i aria-hidden="true" style="@Styles?.ItemIcon" class="bit-ntc-iic @itemIcon.GetCssClasses() @Classes?.ItemIcon" />
                                         }
-                                    </div>
-                                    @if (time is { } t)
-                                    {
-                                        <time datetime="@t.Iso" style="@Styles?.ItemTime" class="bit-ntc-tim @Classes?.ItemTime">@t.Text</time>
+                                        <div class="bit-ntc-itx">
+                                            <div style="@Styles?.ItemTitle" class="bit-ntc-itt @Classes?.ItemTitle">
+                                                @if (isNew)
+                                                {
+                                                    <span class="bit-ntc-sro">@(UnreadItemText ?? DefaultUnreadItemText): </span>
+                                                }
+                                                @item.Title
+                                            </div>
+                                            @if (item.Body.HasValue())
+                                            {
+                                                <div style="@Styles?.ItemBody" class="bit-ntc-itb @Classes?.ItemBody">@item.Body</div>
+                                            }
+                                        </div>
+                                        @if (time is { } t)
+                                        {
+                                            <time datetime="@t.Iso" style="@Styles?.ItemTime" class="bit-ntc-tim @Classes?.ItemTime">@t.Text</time>
+                                        }
                                     }
-                                }
-                            </li>
-                        }
-                    </ul>
-                }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
             </div>
         </Body>
     </BitDropMenu>
