@@ -51,6 +51,32 @@
         invalidPattern: boolean;
     }
 
+    // A diagnostic as .NET sends it (BL-50 §10): a range of the value .NET holds, its severity (0 for an error, 1 a
+    // warning, 2 an info, 3 a hint), its message and its code.
+    export interface CodeEditorDiagnosticData {
+        start: number;
+        end: number;
+        severity: number;
+        message?: string | null;
+        code?: string | null;
+    }
+
+    // A diagnostic as the script keeps it: a range of the text the textarea holds, moved with every edit.
+    interface CodeEditorDiagnostic {
+        start: number;
+        end: number;
+        severity: number;
+        message: string;
+        code: string | null;
+    }
+
+    // A batch of edits sent to .NET and not known to be applied there yet: start, removed length and inserted length, in
+    // threes. The diagnostics .NET sends for an earlier batch are moved on through it.
+    interface CodeEditorBatch {
+        batch: number;
+        edits: number[];
+    }
+
     // The one search of an editor (BL-50 §8), which the panel and the .NET methods both drive.
     interface CodeEditorSearch {
         query: string;
@@ -112,6 +138,20 @@
         // The matches of the search drawn in the layer, by line: start, end and whether it is the selected one (1 or 0),
         // in threes.
         found: Map<number, number[]>;
+        // The batches of edits sent to .NET in the epoch (the last one's number) and the ones not known to be applied
+        // there yet.
+        batch: number;
+        log: CodeEditorBatch[];
+        // The app's diagnostics, in the order of their starts, and as drawn in the layer, by line: start, end, severity
+        // and the diagnostic's index, in fours.
+        diagnostics: CodeEditorDiagnostic[];
+        dgn: Map<number, number[]>;
+        // How many line numbers carry a diagnostic's marker.
+        gutterMarks: number;
+        // The diagnostic whose tooltip is shown, and whether F8 showed it (the caret leaving it hides it) rather than the
+        // pointer.
+        tip: CodeEditorDiagnostic | null;
+        tipKeyboard: boolean;
     }
 
     export class CodeEditor {
@@ -134,6 +174,10 @@
         public static readonly MAX_MATCHES = 10000;
         // What a whole word may not have next to it.
         public static readonly WORD_CHAR = /[\p{L}\p{N}_]/u;
+        // The batches of edits kept to move the diagnostics .NET sends on through them; .NET is never further behind.
+        public static readonly MAX_BATCHES = 100;
+        // The severities of a diagnostic, by its number, as its classes, attributes and words name them.
+        public static readonly SEVERITIES = ['error', 'warning', 'info', 'hint'];
 
         public static setup(root: HTMLElement, dotnet: DotNetObject, options: CodeEditorOptions) {
             CodeEditor.dispose(root);
@@ -174,7 +218,14 @@
                 marks: new Map(),
                 partner: -1,
                 search: { query: '', matchCase: false, wholeWord: false, regex: false, re: null, invalid: false, matches: [], capped: false, index: -1, origin: 0 },
-                found: new Map()
+                found: new Map(),
+                batch: 0,
+                log: [],
+                diagnostics: [],
+                dgn: new Map(),
+                gutterMarks: 0,
+                tip: null,
+                tipKeyboard: false
             };
             CodeEditor.applyOptions(state, options);
             (root as any)._bitCde = state;
@@ -197,6 +248,10 @@
             on(root, 'click', e => CodeEditor.onPanelClick(state, e as MouseEvent));
             on(root, 'input', e => CodeEditor.onPanelInput(state, e));
             on(root, 'keydown', e => CodeEditor.onPanelKeyDown(state, e as KeyboardEvent));
+            // The tooltip of a diagnostic follows the pointer over the text area, and Escape hides it wherever the focus is.
+            on(root, 'mousemove', e => CodeEditor.onHover(state, e as MouseEvent));
+            on(root, 'mouseleave', () => { if (state.tip && !state.tipKeyboard) CodeEditor.hideTip(state); });
+            on(document, 'keydown', e => CodeEditor.onDocumentKeyDown(state, e as KeyboardEvent));
 
             if (typeof ResizeObserver !== 'undefined') {
                 state.resize = new ResizeObserver(() => CodeEditor.measure(state));
@@ -218,9 +273,9 @@
             state.wrap = !!options.wordWrap;
             state.maxHighlightLength = options.maxHighlightLength ?? 0;
             CodeEditor.applyOptions(state, options);
-            // A panel rendered again (or taken away) is a closed one: the text area no longer claims the Escape that
-            // closed it.
-            if (!CodeEditor.panelOpen(state)) state.ta.removeAttribute('data-bit-esc');
+            // A panel rendered again (or taken away) is a closed one, and the tooltip goes: the text area no longer claims
+            // the Escape that closed either.
+            CodeEditor.hideTip(state);
             CodeEditor.load(state, state.text);
         }
 
@@ -240,6 +295,8 @@
             state.epoch = epoch;
             state.ranges = [];
             state.texts = [];
+            state.batch = 0;
+            state.log = [];
             clearTimeout(state.timer);
 
             const text = (value ?? '').replace(/\r\n?/g, '\n');
@@ -321,12 +378,14 @@
             state.marks = new Map();
             state.partner = -1;
             state.found = new Map();
+            state.dgn = new Map();
             CodeEditor.paint(state, 0, state.lines.length);
             state.current = -1;
             CodeEditor.measure(state);
             CodeEditor.onScroll(state);
             CodeEditor.onCaret(state);
             if (state.search.re) CodeEditor.research(state, -1);
+            if (state.diagnostics.length) CodeEditor.drawDiagnostics(state);
         }
 
         private static lineElement() {
@@ -365,7 +424,7 @@
                 const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
                 const out: number[] = [];
                 const end = state.plain ? '' : CodeEditorTokenizer.line(state.language, lines[k], start, out);
-                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k), state.found.get(k));
+                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k));
 
                 const previous = state.ends[k];
                 state.ends[k] = end;
@@ -373,14 +432,14 @@
             }
         }
 
-        // Draws one line again, its text unchanged: a bracket mark or a match came or went.
+        // Draws one line again, its text unchanged: a bracket mark, a match or a diagnostic came or went.
         private static repaint(state: CodeEditorState, k: number) {
             const child = state.layer.children[k] as HTMLElement | undefined;
             if (!child || k >= state.lines.length) return;
 
             const out: number[] = [];
             if (!state.plain) CodeEditor.tokenize(state, k, out);
-            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k), state.found.get(k));
+            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k));
         }
 
         private static tokenize(state: CodeEditorState, k: number, out: number[]) {
@@ -390,12 +449,13 @@
 
         // The markup of a line: its tokens as spans, each marked column (a bracket of the matching pair) as a span of its
         // own carrying bit-cde-brk, and each stretch of a search match carrying bit-cde-smt (bit-cde-scm too for the
-        // selected one), all inside the color of their token.
-        private static lineHtml(line: string, out: number[], marks: number[] | undefined, found?: number[]) {
+        // selected one), and each stretch of a diagnostic carrying bit-cde-dgn and its severity's class (the most severe
+        // one's where several overlap, whose index the span names in data-dgn), all inside the color of their token.
+        private static lineHtml(line: string, out: number[], marks: number[] | undefined, found?: number[], diags?: number[]) {
             const kinds = CodeEditorTokenizer.KINDS;
             let html = '';
 
-            if ((!marks || !marks.length) && (!found || !found.length)) {
+            if ((!marks || !marks.length) && (!found || !found.length) && (!diags || !diags.length)) {
                 let at = 0;
                 for (let t = 0; t < out.length; t += 3) {
                     if (out[t] > at) html += CodeEditor.escape(line.slice(at, out[t]));
@@ -408,10 +468,12 @@
 
             const brackets = marks || [];
             const matches = found || [];
+            const problems = diags || [];
             const points = new Set<number>([0, line.length]);
             for (let t = 0; t < out.length; t += 3) { points.add(out[t]); points.add(out[t + 1]); }
             for (const m of brackets) { if (m < line.length) { points.add(m); points.add(m + 1); } }
             for (let f = 0; f < matches.length; f += 3) { points.add(matches[f]); points.add(matches[f + 1]); }
+            for (let d = 0; d < problems.length; d += 4) { points.add(problems[d]); points.add(problems[d + 1]); }
             const sorted = Array.from(points).filter(p => p <= line.length).sort((a, b) => a - b);
 
             let t = 0;
@@ -425,9 +487,19 @@
                 const kind = t < out.length && out[t] <= a ? `bit-cde-${kinds[out[t + 2]]}` : '';
                 const marked = brackets.indexOf(a) >= 0 && b === a + 1 ? 'bit-cde-brk' : '';
                 const match = f < matches.length && matches[f] <= a ? (matches[f + 2] ? 'bit-cde-smt bit-cde-scm' : 'bit-cde-smt') : '';
+                let severity = 4;
+                let index = -1;
+                for (let d = 0; d < problems.length; d += 4) {
+                    if (problems[d] <= a && problems[d + 1] >= b && problems[d + 2] < severity) {
+                        severity = problems[d + 2];
+                        index = problems[d + 3];
+                    }
+                }
+                const problem = index >= 0 ? `bit-cde-dgn bit-cde-dg${'ewih'[severity]}` : '';
                 const text = CodeEditor.escape(line.slice(a, b));
-                const cls = [kind, match, marked].filter(c => c).join(' ');
-                html += cls ? `<span class="${cls}">${text}</span>` : text;
+                const cls = [kind, match, marked, problem].filter(c => c).join(' ');
+                const data = index >= 0 ? ` data-dgn="${index}"` : '';
+                html += cls ? `<span class="${cls}"${data}>${text}</span>` : text;
             }
             return html;
         }
@@ -453,6 +525,10 @@
             // The marks are drawn on lines the edit may move: taken off first, and found again for the caret after it.
             CodeEditor.setMarks(state, new Map(), -1);
 
+            // The diagnostics move with the edit (BL-50 §10), and the tooltip of one goes.
+            if (state.diagnostics.length) state.diagnostics = CodeEditor.shiftDiagnostics(state.diagnostics, start, removed, inserted.length);
+            if (state.tip) CodeEditor.hideTip(state);
+
             const [first, firstStart] = CodeEditor.lineAt(state, start);
             const [last, lastStart] = CodeEditor.lineAt(state, start + removed);
 
@@ -462,12 +538,17 @@
 
             // The matches drawn on the lines the edit replaces go with them; those after it move with their lines, and
             // the search below finds them all again.
-            const shifted = new Map<number, number[]>();
-            state.found.forEach((value, k) => {
-                if (k < first) shifted.set(k, value);
-                else if (k > last) shifted.set(k + lines.length - (last - first + 1), value);
-            });
-            state.found = shifted;
+            // So do the diagnostics drawn, which are drawn again below.
+            const shift = (map: Map<number, number[]>) => {
+                const shifted = new Map<number, number[]>();
+                map.forEach((value, k) => {
+                    if (k < first) shifted.set(k, value);
+                    else if (k > last) shifted.set(k + lines.length - (last - first + 1), value);
+                });
+                return shifted;
+            };
+            state.found = shift(state.found);
+            state.dgn = shift(state.dgn);
 
             state.lines.splice(first, last - first + 1, ...lines);
             state.ends.splice(first, last - first + 1, ...new Array(lines.length).fill(null));
@@ -501,6 +582,8 @@
                 const at = search.index >= 0 ? search.matches[2 * search.index] : -1;
                 CodeEditor.research(state, at < 0 ? -1 : at >= start + removed ? at + inserted.length - removed : Math.min(at, start));
             }
+
+            if (state.diagnostics.length || state.dgn.size || state.gutterMarks) CodeEditor.drawDiagnostics(state);
         }
 
         // Writes an edit into the textarea itself (undo, redo, a value from .NET) and applies it.
@@ -560,14 +643,21 @@
         private static onKeyDown(state: CodeEditorState, e: KeyboardEvent) {
             if (Utils.isComposingKey(e)) return;
 
-            // With the search panel open, a plain Escape closes it - one press, one thing: the text area claims it while
-            // the panel is open (data-bit-esc, see openPanel). Otherwise Escape arms the way out: the Tab right after it
-            // moves the focus on. Escape itself does nothing then, so it is not claimed and goes on to a dialog the editor
-            // sits in. Shift (of a Shift+Tab) and the other modifiers alone keep it armed.
+            // With the search panel open, a plain Escape closes it, and with a diagnostic's tooltip shown it hides that -
+            // one press, one thing: the text area claims it while either is shown (data-bit-esc, see syncClaim).
+            // Otherwise Escape arms the way out: the Tab right after it moves the focus on. Escape itself does nothing
+            // then, so it is not claimed and goes on to a dialog the editor sits in. Shift (of a Shift+Tab) and the other
+            // modifiers alone keep it armed.
             if (e.key === 'Escape') {
-                if (CodeEditor.panelOpen(state) && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                const plainEscape = !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+                if (CodeEditor.panelOpen(state) && plainEscape) {
                     e.preventDefault();
                     CodeEditor.closePanel(state, false);
+                    return;
+                }
+                if (state.tip && plainEscape) {
+                    e.preventDefault();
+                    CodeEditor.hideTip(state);
                     return;
                 }
                 state.tabEscape = true;
@@ -581,6 +671,14 @@
             const key = e.key.toLowerCase();
 
             if (CodeEditor.searchKey(state, e)) return;
+
+            // F8 and Shift+F8 go to the next and the previous diagnostic, which changes nothing, so a read-only editor
+            // does it too. With none, the key is left alone.
+            if (e.key === 'F8' && !e.ctrlKey && !e.metaKey && !e.altKey && state.diagnostics.length) {
+                e.preventDefault();
+                CodeEditor.goToDiagnostic(state, e.shiftKey);
+                return;
+            }
 
             if (mod && key === 'z' && !e.shiftKey) {
                 e.preventDefault();
@@ -647,6 +745,7 @@
             const ta = state.ta;
             state.layer.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
             if (state.gutter) state.gutter.style.transform = `translateY(${-ta.scrollTop}px)`;
+            if (state.tip) CodeEditor.placeTip(state);
         }
 
         // While wrapping, a line is as tall as it wraps: the layer is as wide as the textarea's text, and each number in the
@@ -677,10 +776,16 @@
             state.current = line;
         }
 
-        // The caret moved, or the text under it changed: its line and the brackets around it are marked again.
+        // The caret moved, or the text under it changed: its line and the brackets around it are marked again, the
+        // description says the diagnostic at it, and the tooltip F8 showed goes once the caret leaves its diagnostic.
         private static onCaret(state: CodeEditorState) {
             CodeEditor.markCurrent(state);
             CodeEditor.matchBrackets(state);
+            if (state.diagnostics.length || state.gutterMarks) CodeEditor.describe(state);
+
+            const tip = state.tip;
+            const caret = state.ta.selectionStart;
+            if (tip && state.tipKeyboard && (caret < tip.start || caret > tip.end)) CodeEditor.hideTip(state);
         }
 
         private static editable(state: CodeEditorState) {
@@ -927,7 +1032,8 @@
 
             let extra = '';
             let split = false;
-            const index = brackets.indexOf(last);
+            // Nothing before the caret is no bracket: indexOf('') would find the first one.
+            const index = last ? brackets.indexOf(last) : -1;
             if (index >= 0 && index % 2 === 0) {
                 extra = CodeEditor.unit(state);
                 split = next === brackets[index + 1];
@@ -1379,11 +1485,13 @@
         // Scrolls the text area so the selected match is in view, a line clear of the edges and of the open panel.
         private static reveal(state: CodeEditorState) {
             const mark = state.layer.querySelector<HTMLElement>('.bit-cde-scm');
-            if (!mark) return;
+            if (mark) CodeEditor.revealBox(state, mark.getBoundingClientRect());
+        }
 
+        // Scrolls the text area so a box of the layer (in the page's coordinates) is in view.
+        private static revealBox(state: CodeEditorState, box: DOMRect) {
             const ta = state.ta;
             const base = state.layer.getBoundingClientRect();
-            const box = mark.getBoundingClientRect();
             const top = box.top - base.top;
             const left = box.left - base.left;
             const margin = box.height;
@@ -1522,7 +1630,7 @@
             if (selected && selected.indexOf('\n') < 0) box.value = CodeEditor.panelOptions(panel).regex ? CodeEditor.escapeRegex(selected) : selected;
 
             panel.hidden = false;
-            ta.setAttribute('data-bit-esc', 'claim');
+            CodeEditor.syncClaim(state);
             const replacing = CodeEditor.showReplace(panel, replace && CodeEditor.editable(state));
 
             state.search.origin = ta.selectionStart;
@@ -1539,7 +1647,7 @@
         private static closePanel(state: CodeEditorState, focus: boolean) {
             const panel = CodeEditor.panelOf(state);
             if (panel) panel.hidden = true;
-            state.ta.removeAttribute('data-bit-esc');
+            CodeEditor.syncClaim(state);
 
             CodeEditor.setSearch(state, '', null);
             CodeEditor.drawFound(state);
@@ -1690,6 +1798,367 @@
             if (label.textContent !== text) label.textContent = text;
         }
 
+        // ---- Diagnostics (BL-50 §10) ----
+        //
+        // The app's problems with the code: underlined in the layer, marked in the gutter, read out at the caret (the
+        // description) and with F8 (the live region), and shown in a tooltip under the pointer. .NET sends them as ranges
+        // of the text it holds, which is the text after the batch of edits it names; they are moved on through the edits
+        // made since, and from then on through every edit, until .NET sends another list.
+
+        public static setDiagnostics(root: HTMLElement, list: CodeEditorDiagnosticData[] | null, epoch: number, batch: number) {
+            const state = CodeEditor.state(root);
+            if (!state || epoch !== state.epoch) return;
+
+            let diagnostics: CodeEditorDiagnostic[] = (list || []).map(d => ({
+                start: Math.max(0, d.start | 0),
+                end: Math.max(0, d.end | 0),
+                severity: Math.min(3, Math.max(0, d.severity | 0)),
+                message: d.message || '',
+                code: d.code || null
+            }));
+
+            // The edits .NET has not applied yet: the batches after the one it named, then the ones not sent.
+            state.log = state.log.filter(entry => entry.batch > batch);
+            for (const entry of state.log) {
+                for (let k = 0; k < entry.edits.length; k += 3) {
+                    diagnostics = CodeEditor.shiftDiagnostics(diagnostics, entry.edits[k], entry.edits[k + 1], entry.edits[k + 2]);
+                }
+            }
+            for (let k = 0; k < state.texts.length; k++) {
+                diagnostics = CodeEditor.shiftDiagnostics(diagnostics, state.ranges[2 * k], state.ranges[2 * k + 1], state.texts[k].length);
+            }
+
+            const length = state.text.length;
+            for (const d of diagnostics) {
+                d.start = Math.min(d.start, length);
+                d.end = Math.min(Math.max(d.end, d.start), length);
+            }
+            diagnostics.sort((a, b) => a.start - b.start || a.severity - b.severity);
+
+            state.diagnostics = diagnostics;
+            CodeEditor.hideTip(state);
+            CodeEditor.drawDiagnostics(state);
+        }
+
+        // The diagnostics after an edit: the ones after it move by what it changed in length, the ones before it stay, and
+        // one it overlaps loses what it deleted - or goes, when the whole of it is deleted.
+        private static shiftDiagnostics(list: CodeEditorDiagnostic[], start: number, removed: number, inserted: number) {
+            const end = start + removed;
+            const delta = inserted - removed;
+            const result: CodeEditorDiagnostic[] = [];
+
+            for (const d of list) {
+                if (d.start >= end) {
+                    result.push({ ...d, start: d.start + delta, end: d.end + delta });
+                } else if (d.end <= start) {
+                    result.push(d);
+                } else if (removed > 0 && d.start >= start && d.end <= end) {
+                    continue;
+                } else {
+                    const s = d.start < start ? d.start : start + inserted;
+                    const e = d.end > end ? d.end + delta : start;
+                    if (e > s) result.push({ ...d, start: s, end: e });
+                }
+            }
+
+            result.sort((a, b) => a.start - b.start || a.severity - b.severity);
+            return result;
+        }
+
+        // The marks of the diagnostics, by line, drawn again on the lines whose marks changed: an underline over each
+        // stretch of one (one character for an empty one), and a marker on the number of the line each starts on (none
+        // for a hint).
+        private static drawDiagnostics(state: CodeEditorState) {
+            const list = state.diagnostics;
+            const lines = state.lines;
+            const map = new Map<number, number[]>();
+            const markers = new Map<number, number>();
+
+            let line = 0;
+            let lineStart = 0;
+            for (let i = 0; i < list.length; i++) {
+                const d = list[i];
+                const empty = d.end === d.start;
+                while (line < lines.length - 1 && d.start > lineStart + lines[line].length) {
+                    lineStart += lines[line].length + 1;
+                    line++;
+                }
+                if (d.severity < 3) {
+                    const marked = markers.get(line);
+                    if (marked === undefined || d.severity < marked) markers.set(line, d.severity);
+                }
+
+                let k = line;
+                let ks = lineStart;
+                let s = d.start;
+                for (; ;) {
+                    const length = lines[k].length;
+                    const ke = ks + length;
+                    let from = s - ks;
+                    let to = Math.min(d.end, ke) - ks;
+                    if (empty) {
+                        if (from < length) to = from + 1;
+                        else if (from > 0) from--;
+                    }
+                    if (to > from) {
+                        const marks = map.get(k) || [];
+                        marks.push(from, to, d.severity, i);
+                        map.set(k, marks);
+                    }
+                    if (d.end <= ke + 1 || k >= lines.length - 1) break;
+                    ks = ke + 1;
+                    s = ks;
+                    k++;
+                }
+            }
+
+            const old = state.dgn;
+            state.dgn = map;
+            const changed = new Set<number>([...old.keys(), ...map.keys()]);
+            for (const k of changed) {
+                if ((old.get(k) || []).join() !== (map.get(k) || []).join()) CodeEditor.repaint(state, k);
+            }
+
+            const gutter = state.gutter;
+            if (gutter) {
+                if (state.gutterMarks) {
+                    Array.from(gutter.querySelectorAll('[data-diagnostic]')).forEach(el => el.removeAttribute('data-diagnostic'));
+                }
+                markers.forEach((severity, k) => gutter.children[k]?.setAttribute('data-diagnostic', CodeEditor.SEVERITIES[severity]));
+            }
+            state.gutterMarks = gutter ? markers.size : 0;
+
+            CodeEditor.describe(state);
+        }
+
+        // The element the words of the diagnostics are read from, which also holds their part of the description.
+        private static wordsOf(state: CodeEditorState) {
+            return state.root.querySelector<HTMLElement>('.bit-cde-dgd');
+        }
+
+        private static messageOf(d: CodeEditorDiagnostic) {
+            return d.code ? `${d.message} (${d.code})` : d.message;
+        }
+
+        private static severityName(words: HTMLElement | null, d: CodeEditorDiagnostic) {
+            const name = CodeEditor.SEVERITIES[d.severity];
+            return words?.getAttribute(`data-${name}`) || name;
+        }
+
+        // "Error on line 3: Unexpected token (JSON001)", as screen readers hear a diagnostic.
+        private static announcement(state: CodeEditorState, d: CodeEditorDiagnostic) {
+            const words = CodeEditor.wordsOf(state);
+            const line = CodeEditor.lineAt(state, d.start)[0] + 1;
+            return (words?.getAttribute('data-format') || '{0} on line {1}: {2}')
+                .replace('{0}', () => CodeEditor.severityName(words, d))
+                .replace('{1}', () => String(line))
+                .replace('{2}', () => CodeEditor.messageOf(d));
+        }
+
+        // The most severe diagnostic the caret is in (or at either end of), or null.
+        private static diagnosticAt(state: CodeEditorState, offset: number) {
+            let found: CodeEditorDiagnostic | null = null;
+            for (const d of state.diagnostics) {
+                if (d.start > offset) break;
+                if (offset <= d.end && (!found || d.severity < found.severity)) found = d;
+            }
+            return found;
+        }
+
+        // The diagnostics' part of the text area's description: the one at the caret, and how many errors and warnings
+        // there are.
+        private static describe(state: CodeEditorState) {
+            const words = CodeEditor.wordsOf(state);
+            if (!words) return;
+
+            let errors = 0;
+            let warnings = 0;
+            for (const d of state.diagnostics) {
+                if (d.severity === 0) errors++;
+                else if (d.severity === 1) warnings++;
+            }
+
+            const parts: string[] = [];
+            const at = CodeEditor.diagnosticAt(state, state.ta.selectionStart);
+            if (at) parts.push(CodeEditor.announcement(state, at));
+
+            const count = (n: number, one: string, many: string) =>
+                n === 1 ? (words.getAttribute(one) || '') : (words.getAttribute(many) || '').replace('{0}', String(n));
+            const counts: string[] = [];
+            if (errors) counts.push(count(errors, 'data-error-one', 'data-errors'));
+            if (warnings) counts.push(count(warnings, 'data-warning-one', 'data-warnings'));
+            if (counts.length) parts.push(counts.join(', '));
+
+            const text = parts.join('. ');
+            if (words.textContent !== text) words.textContent = text;
+        }
+
+        // Says something in the editor's live region; the same words again are told apart, so they are said again.
+        private static announce(state: CodeEditorState, text: string) {
+            const live = state.root.querySelector<HTMLElement>('.bit-cde-ann');
+            if (!live) return;
+            live.textContent = live.textContent === text ? `${text} ` : text;
+        }
+
+        // F8 / Shift+F8: the caret goes to the start of the next (or the previous) diagnostic, going round past either
+        // end; it is scrolled into view, its tooltip shown and its message said.
+        private static goToDiagnostic(state: CodeEditorState, backwards: boolean) {
+            const list = state.diagnostics;
+            const n = list.length;
+            if (!n) return;
+
+            const caret = state.ta.selectionStart;
+            let k = state.tip ? list.indexOf(state.tip) : -1;
+            if (k >= 0 && list[k].start === caret) {
+                k = backwards ? (k - 1 + n) % n : (k + 1) % n;
+            } else if (!backwards) {
+                k = list.findIndex(d => d.start > caret);
+                if (k < 0) k = 0;
+            } else {
+                k = n - 1;
+                for (let i = n - 1; i >= 0; i--) {
+                    if (list[i].start < caret) { k = i; break; }
+                }
+            }
+
+            const d = list[k];
+            state.ta.setSelectionRange(d.start, d.start);
+            CodeEditor.onCaret(state);
+            const [line, lineStart] = CodeEditor.lineAt(state, d.start);
+            const element = state.layer.children[line];
+            if (element) CodeEditor.revealBox(state, CodeEditor.boxAt(element, d.start - lineStart));
+            CodeEditor.showTip(state, d, true);
+            CodeEditor.announce(state, CodeEditor.announcement(state, d));
+        }
+
+        // The box of the character at a column of a line of the layer, in the page's coordinates: the end of the line
+        // past its last character, the start of the line when it is empty.
+        private static boxAt(element: Element, column: number): DOMRect {
+            const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+            let last: Text | null = null;
+            let at = column;
+            for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+                const length = node.data.length;
+                if (at < length) {
+                    const range = document.createRange();
+                    range.setStart(node, at);
+                    range.setEnd(node, at + 1);
+                    return range.getBoundingClientRect();
+                }
+                at -= length;
+                if (length) last = node;
+            }
+
+            if (last) {
+                const range = document.createRange();
+                range.setStart(last, last.data.length - 1);
+                range.setEnd(last, last.data.length);
+                const box = range.getBoundingClientRect();
+                return new DOMRect(box.right, box.top, 0, box.height);
+            }
+            const box = element.getBoundingClientRect();
+            return new DOMRect(box.left, box.top, 0, box.height);
+        }
+
+        private static tipOf(state: CodeEditorState) {
+            return state.root.querySelector<HTMLElement>('.bit-cde-dtp');
+        }
+
+        // Shows the tooltip of a diagnostic under its start (over it where there is no room below).
+        private static showTip(state: CodeEditorState, d: CodeEditorDiagnostic, keyboard: boolean) {
+            const tip = CodeEditor.tipOf(state);
+            if (!tip) return;
+
+            tip.textContent = `${CodeEditor.severityName(CodeEditor.wordsOf(state), d)}: ${CodeEditor.messageOf(d)}`;
+            tip.setAttribute('data-severity', CodeEditor.SEVERITIES[d.severity]);
+            tip.hidden = false;
+            state.tip = d;
+            state.tipKeyboard = keyboard;
+            CodeEditor.placeTip(state);
+            CodeEditor.syncClaim(state);
+        }
+
+        // Places the tooltip by its diagnostic, in the coordinates of the box of code; one scrolled out of view goes.
+        private static placeTip(state: CodeEditorState) {
+            const tip = CodeEditor.tipOf(state);
+            const d = state.tip;
+            const body = tip?.parentElement;
+            if (!tip || !d || !body) return;
+
+            const [line, lineStart] = CodeEditor.lineAt(state, d.start);
+            const element = state.layer.children[line];
+            if (!element) { CodeEditor.hideTip(state); return; }
+
+            const box = CodeEditor.boxAt(element, d.start - lineStart);
+            const area = state.ta.getBoundingClientRect();
+            if (box.bottom <= area.top || box.top >= area.bottom || box.right < area.left || box.left > area.right) {
+                CodeEditor.hideTip(state);
+                return;
+            }
+
+            const frame = body.getBoundingClientRect();
+            const gap = 2;
+            const height = tip.offsetHeight;
+            let top = box.bottom - frame.top - body.clientTop + gap;
+            const above = box.top - frame.top - body.clientTop - gap - height;
+            if (top + height > body.clientHeight && above >= 0) top = above;
+            const left = Math.max(0, Math.min(box.left - frame.left - body.clientLeft, body.clientWidth - tip.offsetWidth));
+            tip.style.top = `${top}px`;
+            tip.style.left = `${left}px`;
+        }
+
+        private static hideTip(state: CodeEditorState) {
+            const tip = CodeEditor.tipOf(state);
+            if (tip) tip.hidden = true;
+            state.tip = null;
+            state.tipKeyboard = false;
+            CodeEditor.syncClaim(state);
+        }
+
+        // The text area claims Escape while it closes something: the search panel, or the tooltip of a diagnostic.
+        private static syncClaim(state: CodeEditorState) {
+            if (CodeEditor.panelOpen(state) || state.tip) state.ta.setAttribute('data-bit-esc', 'claim');
+            else state.ta.removeAttribute('data-bit-esc');
+        }
+
+        // The diagnostic whose underline is under a point of the page, or null.
+        private static hitTest(state: CodeEditorState, x: number, y: number) {
+            const spans = Array.from(state.layer.querySelectorAll<HTMLElement>('.bit-cde-dgn'));
+            for (const span of spans) {
+                const boxes = Array.from(span.getClientRects());
+                for (const box of boxes) {
+                    if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) {
+                        return state.diagnostics[Number(span.getAttribute('data-dgn'))] ?? null;
+                    }
+                }
+            }
+            return null;
+        }
+
+        // The pointer over the text area shows the tooltip of the diagnostic under it, and hides the one it showed when it
+        // moves off; on the tooltip itself, it stays, so its text can be read and selected.
+        private static onHover(state: CodeEditorState, e: MouseEvent) {
+            if (!state.diagnostics.length && !state.tip) return;
+
+            const target = e.target as Element | null;
+            const tip = CodeEditor.tipOf(state);
+            if (tip && target && tip.contains(target)) return;
+
+            const d = target === state.ta ? CodeEditor.hitTest(state, e.clientX, e.clientY) : null;
+            if (d) {
+                if (d !== state.tip) CodeEditor.showTip(state, d, false);
+            } else if (state.tip && !state.tipKeyboard) {
+                CodeEditor.hideTip(state);
+            }
+        }
+
+        // Escape hides the tooltip wherever the focus is (WCAG 1.4.13); in the text area that is its keydown's, which
+        // claims the press.
+        private static onDocumentKeyDown(state: CodeEditorState, e: KeyboardEvent) {
+            if (e.key !== 'Escape' || !state.tip || document.activeElement === state.ta || Utils.isComposingKey(e)) return;
+            CodeEditor.hideTip(state);
+        }
+
         private static kindOf(edit: CodeEditorEdit) {
             if (edit.inserted && !edit.removed) return 'insert';
             if (edit.removed && !edit.inserted) return 'delete';
@@ -1776,11 +2245,18 @@
             const canRedo = state.redo.length > 0;
             const size = texts.reduce((sum, t) => sum + t.length, 0);
 
+            // Numbered, and kept until .NET says (with the diagnostics it sends) that it holds the text after it.
+            const batch = ++state.batch;
+            const edits: number[] = [];
+            for (let k = 0; k < texts.length; k++) edits.push(ranges[2 * k], ranges[2 * k + 1], texts[k].length);
+            state.log.push({ batch, edits });
+            if (state.log.length > CodeEditor.MAX_BATCHES) state.log.shift();
+
             if (size > CodeEditor.MAX_EDIT_CHARS) {
                 const stream = (window as any).DotNet.createJSStreamReference(new TextEncoder().encode(state.text));
-                Utils.notifyDotNet(state.dotnet, 'OnText', state.epoch, stream, canUndo, canRedo);
+                Utils.notifyDotNet(state.dotnet, 'OnText', state.epoch, batch, stream, canUndo, canRedo);
             } else {
-                Utils.notifyDotNet(state.dotnet, 'OnEdits', state.epoch, ranges, texts, state.text.length, canUndo, canRedo);
+                Utils.notifyDotNet(state.dotnet, 'OnEdits', state.epoch, batch, ranges, texts, state.text.length, canUndo, canRedo);
             }
         }
     }

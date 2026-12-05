@@ -63,6 +63,14 @@
     <span id="cde-own-status">@_ownStatus</span>
 </E2ESection>
 
+<E2ESection Id="diagnostics" Title="Diagnostics">
+    <BitCodeEditor Id="cde-dgn" @bind-Value="_diag" Language="csharp" Diagnostics="_diagnostics" />
+    <pre id="cde-dgn-value">@_diag</pre>
+    <BitButton Id="cde-dgn-set" OnClick="@(() => _diagnostics = DiagnosticsOf())">Analyze again</BitButton>
+    <BitButton Id="cde-dgn-clear" OnClick="@(() => _diagnostics = [])">Clear</BitButton>
+    <BitCodeEditor Id="cde-dgn-ro" Value="@DiagCode" Language="csharp" ReadOnly Diagnostics="_readOnlyDiagnostics" />
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -87,6 +95,20 @@
         var r = await run();
         _ownStatus = $"{r.Index}/{r.Count} at {r.Start}+{r.Length}{(r.InvalidPattern ? " invalid" : "")}";
     }
+
+    // Line 1 "var a = 1;" at 0, line 2 "var b = c;" at 11, line 3 "Console.WriteLine(a);" at 22, line 4 "// TODO" at 44.
+    private const string DiagCode = "var a = 1;\nvar b = c;\nConsole.WriteLine(a);\n// TODO";
+    private string? _diag = DiagCode;
+    private List<BitCodeEditorDiagnostic> _diagnostics = DiagnosticsOf();
+    private readonly List<BitCodeEditorDiagnostic> _readOnlyDiagnostics = DiagnosticsOf();
+
+    private static List<BitCodeEditorDiagnostic> DiagnosticsOf() =>
+    [
+        new() { Line = 2, Column = 9, Message = "The name 'c' does not exist", Code = "CS0103" },
+        new() { Line = 1, Column = 5, Severity = BitCodeEditorDiagnosticSeverity.Warning, Message = "Make it const" },
+        new() { Line = 3, Column = 1, EndColumn = 18, Severity = BitCodeEditorDiagnosticSeverity.Info, Message = "Logs to the console" },
+        new() { Line = 4, Column = 4, Severity = BitCodeEditorDiagnosticSeverity.Hint, Message = "A note to do" },
+    ];
 
     private readonly BitCodeEditorLanguage[] _languages =
     [

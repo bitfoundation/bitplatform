@@ -46,6 +46,12 @@ public partial class BitCodeEditor : BitInputBase<string?>
     private string? _optionsKey;
     private bool _canUndo;
     private bool _canRedo;
+    // The last batch of the script's edits _text holds, in the epoch: the diagnostics are sent as ranges of _text, and
+    // the script moves them on through the batches after it.
+    private int _batch;
+    private IEnumerable<BitCodeEditorDiagnostic>? _diagnosticsRef;
+    private string _diagnosticsKey = "";
+    private bool _pushDiagnostics;
     private DotNetObjectReference<BitCodeEditor>? _dotnetObj;
 
 
@@ -79,6 +85,15 @@ public partial class BitCodeEditor : BitInputBase<string?>
     /// Custom CSS classes for different parts of the editor.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitCodeEditorClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// The problems the app found in the code - from its own analyzer, a service on its server or a language server - to
+    /// underline, mark in the gutter and read out: F8 and Shift+F8 go to the next and the previous one, and the one at the
+    /// caret is part of the editor's description. Hand a new list whenever the analysis runs, typically after a change
+    /// of the value; until then the editor moves each one with the edits made after it, and drops one whose range is
+    /// deleted.
+    /// </summary>
+    [Parameter] public IEnumerable<BitCodeEditorDiagnostic>? Diagnostics { get; set; }
 
     /// <summary>
     /// Whether a level of indentation is written as spaces (TabSize of them) rather than as a tab character.
@@ -216,11 +231,12 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
 
     /// <summary>
-    /// Called by the script with the edits made since its last call: where each started and how much it removed, in
-    /// pairs, and what each inserted; the length of the text after them, and the state of the history.
+    /// Called by the script with a batch of the edits made since its last call (numbered from 1 in the epoch): where each
+    /// started and how much it removed, in pairs, and what each inserted; the length of the text after them, and the
+    /// state of the history.
     /// </summary>
     [JSInvokable("OnEdits")]
-    public async Task _OnEdits(int epoch, int[] ranges, string[] texts, int length, bool canUndo, bool canRedo)
+    public async Task _OnEdits(int epoch, int batch, int[] ranges, string[] texts, int length, bool canUndo, bool canRedo)
     {
         if (IsDisposing || epoch != _epoch) return;
 
@@ -235,14 +251,16 @@ public partial class BitCodeEditor : BitInputBase<string?>
             if (epoch != _epoch) return;
         }
 
+        _batch = batch;
         await PublishAsync(text);
     }
 
     /// <summary>
-    /// Called by the script with the whole text, as a stream, when its edits insert more than one message should carry.
+    /// Called by the script with the whole text, as a stream, when its batch of edits inserts more than one message
+    /// should carry.
     /// </summary>
     [JSInvokable("OnText")]
-    public async Task _OnText(int epoch, IJSStreamReference text, bool canUndo, bool canRedo)
+    public async Task _OnText(int epoch, int batch, IJSStreamReference text, bool canUndo, bool canRedo)
     {
         if (IsDisposing || epoch != _epoch)
         {
@@ -256,6 +274,7 @@ public partial class BitCodeEditor : BitInputBase<string?>
         var value = await BitCodeEditorJsRuntimeExtensions.ReadText(text);
         if (epoch != _epoch) return;
 
+        _batch = batch;
         await PublishAsync(value);
     }
 
@@ -301,9 +320,20 @@ public partial class BitCodeEditor : BitInputBase<string?>
             {
                 _text = text;
                 _epoch++;
+                _batch = 0;
                 _pushValue = true;
             }
         }
+
+        // A list the app hands again, or changes in place, is sent; the same one again is not, so the script keeps the
+        // diagnostics it has moved with the edits since. Nothing is sent for an editor that never had any.
+        var diagnosticsKey = DiagnosticsKey();
+        if (diagnosticsKey != _diagnosticsKey || (ReferenceEquals(Diagnostics, _diagnosticsRef) is false && diagnosticsKey.Length > 0))
+        {
+            _pushDiagnostics = true;
+        }
+        _diagnosticsKey = diagnosticsKey;
+        _diagnosticsRef = Diagnostics;
 
         await base.OnParametersSetAsync();
     }
@@ -331,6 +361,12 @@ public partial class BitCodeEditor : BitInputBase<string?>
             {
                 _pushValue = false;
                 await _js.BitCodeEditorSetValue(RootElement, _text, _epoch);
+            }
+
+            if (_pushDiagnostics)
+            {
+                _pushDiagnostics = false;
+                await _js.BitCodeEditorSetDiagnostics(RootElement, DiagnosticsPayload(), _epoch, _batch);
             }
         }
         catch (JSDisconnectedException) { } // the circuit dropped; the page goes with it
@@ -391,11 +427,22 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
     private string TabHintId => $"{_Id}-tab";
 
+    // The diagnostics' part of the description (the one at the caret and the counts), written by the script, is there
+    // once the app hands a list.
+    private bool DiagnosticsShown => Diagnostics is not null;
+
+    private string DiagnosticsId => $"{_Id}-dgn";
+
     private string? InputDescribedBy
     {
         get
         {
-            var ids = string.Join(' ', new[] { Description is null ? null : DescriptionId, TabTaken ? TabHintId : null }.Where(id => id is not null));
+            var ids = string.Join(' ', new[]
+            {
+                Description is null ? null : DescriptionId,
+                DiagnosticsShown ? DiagnosticsId : null,
+                TabTaken ? TabHintId : null
+            }.Where(id => id is not null));
             return ids.Length == 0 ? null : ids;
         }
     }
@@ -413,6 +460,68 @@ public partial class BitCodeEditor : BitInputBase<string?>
         ["wholeWord"] = options?.WholeWord ?? false,
         ["regex"] = options?.Regex ?? false,
     };
+
+    // What the diagnostics say, to tell a list changed in place from the same one again.
+    private string DiagnosticsKey()
+    {
+        if (Diagnostics is null) return "";
+
+        return string.Join('\u001e', Diagnostics.Where(d => d is not null).Select(d => FormattableString.Invariant(
+            $"{d.Line},{d.Column},{d.EndLine},{d.EndColumn},{(int)d.Severity},{d.Code}\u001f{d.Message}")));
+    }
+
+    // The diagnostics as ranges of _text, each clamped to it: start and end offsets (a line break counting as one), the
+    // severity (0 for an error to 3 for a hint), the message and the code.
+    private JsonArray DiagnosticsPayload()
+    {
+        var result = new JsonArray();
+        if (Diagnostics is null) return result;
+
+        var text = _text;
+        var starts = new List<int> { 0 };
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\n') starts.Add(i + 1);
+        }
+
+        int LineStart(int line) => starts[Math.Clamp(line, 1, starts.Count) - 1];
+        int LineEnd(int line)
+        {
+            var k = Math.Clamp(line, 1, starts.Count);
+            return k < starts.Count ? starts[k] - 1 : text.Length;
+        }
+        int Offset(int line, int column) => Math.Clamp(LineStart(line) + Math.Max(column, 1) - 1, LineStart(line), LineEnd(line));
+
+        foreach (var d in Diagnostics)
+        {
+            if (d is null) continue;
+
+            var start = Offset(d.Line, d.Column);
+            int end;
+            if (d.EndLine is null && d.EndColumn is null)
+            {
+                // No end: the word at the start.
+                end = start;
+                while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_')) end++;
+            }
+            else
+            {
+                var endLine = d.EndLine ?? d.Line;
+                end = d.EndColumn is { } endColumn ? Offset(endLine, endColumn) : LineEnd(endLine);
+            }
+
+            result.Add(new JsonObject
+            {
+                ["start"] = start,
+                ["end"] = Math.Max(start, end),
+                ["severity"] = (int)d.Severity,
+                ["message"] = d.Message ?? "",
+                ["code"] = d.Code,
+            });
+        }
+
+        return result;
+    }
 
     // A textarea holds its line breaks as \n, whatever it was given.
     private static string Normalize(string? value) => (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n');

@@ -50,6 +50,13 @@ internal static class BitCodeEditorJsRuntimeExtensions
         return jsRuntime.Invoke<int>("BitBlazorUI.CodeEditor.replaceAll", root, query, replacement, options);
     }
 
+    // The app's diagnostics as ranges of the value .NET holds, which is the epoch's after the batch of edits named: the
+    // script moves them on through the edits it has made since.
+    public static ValueTask BitCodeEditorSetDiagnostics(this IJSRuntime jsRuntime, ElementReference root, JsonArray diagnostics, int epoch, int batch)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.CodeEditor.setDiagnostics", root, diagnostics, epoch, batch);
+    }
+
     // The whole text, as the UTF-8 bytes of a stream: past the 32 KB one message of a Blazor Server circuit holds, a
     // string result would tear the circuit down.
     public static async ValueTask<string> BitCodeEditorText(this IJSRuntime jsRuntime, ElementReference root)

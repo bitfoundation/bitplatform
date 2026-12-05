@@ -35,4 +35,9 @@ public class BitCodeEditorClassStyles
     /// Custom CSS classes/styles for the search panel, drawn over the top corner of the code while it is open.
     /// </summary>
     public string? SearchPanel { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the tooltip that shows the message of a diagnostic, under the pointer or after F8.
+    /// </summary>
+    public string? Tooltip { get; set; }
 }
