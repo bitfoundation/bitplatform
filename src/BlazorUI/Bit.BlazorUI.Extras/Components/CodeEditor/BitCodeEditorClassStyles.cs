@@ -40,4 +40,9 @@ public class BitCodeEditorClassStyles
     /// Custom CSS classes/styles for the tooltip that shows the message of a diagnostic, under the pointer or after F8.
     /// </summary>
     public string? Tooltip { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the list of completions, shown at the caret while it is open.
+    /// </summary>
+    public string? Completions { get; set; }
 }

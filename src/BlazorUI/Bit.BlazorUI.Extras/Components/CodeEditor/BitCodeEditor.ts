@@ -34,6 +34,37 @@
         insertSpaces?: boolean;
         tabIndents?: boolean;
         autoClosePairs?: boolean;
+        // Completions (BL-50 §11): whether they are offered, whether .NET has a provider to ask, how long typing waits
+        // before asking it, and the characters that ask it at once.
+        completions?: boolean;
+        completionProvider?: boolean;
+        completionDelay?: number;
+        completionTriggers?: string | null;
+    }
+
+    // A suggestion, as .NET's provider sends it or as the editor makes it of a keyword or a word of the code.
+    interface CodeEditorCompletionItem {
+        label: string;
+        insert?: string | null;
+        kind?: string | null;
+        detail?: string | null;
+        doc?: string | null;
+    }
+
+    // The completions of an editor: whether the list is open, or a request for it is on its way (pending), the offset of
+    // the word it completes, what asked for it (0 typing, 1 a trigger character, 2 Ctrl+Space), the suggestions and the
+    // ones the word typed so far matches, the active one, the number of the latest request (an answer to an earlier one
+    // is dropped) and the timer of the pause typing waits before asking.
+    interface CodeEditorCompletion {
+        open: boolean;
+        pending: boolean;
+        from: number;
+        trigger: number;
+        items: CodeEditorCompletionItem[];
+        shown: CodeEditorCompletionItem[];
+        active: number;
+        request: number;
+        timer: number;
     }
 
     export interface CodeEditorSearchOptions {
@@ -122,7 +153,7 @@
         // Which value of .NET's the edits build on: a value .NET sets moves it, and .NET drops a batch built on another.
         epoch: number;
         current: number;
-        listeners: [EventTarget, string, EventListener][];
+        listeners: [EventTarget, string, EventListener, boolean][];
         resize: ResizeObserver | null;
         tabSize: number | null;
         insertSpaces: boolean;
@@ -152,6 +183,11 @@
         // pointer.
         tip: CodeEditorDiagnostic | null;
         tipKeyboard: boolean;
+        completions: boolean;
+        provider: boolean;
+        completionDelay: number;
+        triggers: string;
+        cmp: CodeEditorCompletion;
     }
 
     export class CodeEditor {
@@ -178,6 +214,12 @@
         public static readonly MAX_BATCHES = 100;
         // The severities of a diagnostic, by its number, as its classes, attributes and words name them.
         public static readonly SEVERITIES = ['error', 'warning', 'info', 'hint'];
+        // The most suggestions the list shows at once, and how far Page Up and Page Down move in it.
+        public static readonly MAX_SHOWN = 100;
+        public static readonly COMPLETION_PAGE = 8;
+        // How much of the code the built-in completions read words from, and the most words they keep.
+        public static readonly MAX_WORD_SCAN = 1000000;
+        public static readonly MAX_WORDS = 5000;
 
         public static setup(root: HTMLElement, dotnet: DotNetObject, options: CodeEditorOptions) {
             CodeEditor.dispose(root);
@@ -225,14 +267,19 @@
                 dgn: new Map(),
                 gutterMarks: 0,
                 tip: null,
-                tipKeyboard: false
+                tipKeyboard: false,
+                completions: true,
+                provider: false,
+                completionDelay: 200,
+                triggers: '',
+                cmp: { open: false, pending: false, from: 0, trigger: 0, items: [], shown: [], active: 0, request: 0, timer: 0 }
             };
             CodeEditor.applyOptions(state, options);
             (root as any)._bitCde = state;
 
-            const on = (target: EventTarget, type: string, handler: EventListener) => {
-                target.addEventListener(type, handler);
-                state.listeners.push([target, type, handler]);
+            const on = (target: EventTarget, type: string, handler: EventListener, capture: boolean = false) => {
+                target.addEventListener(type, handler, capture);
+                state.listeners.push([target, type, handler, capture]);
             };
 
             on(ta, 'beforeinput', e => CodeEditor.onBeforeInput(state, e as InputEvent));
@@ -241,7 +288,7 @@
             on(ta, 'scroll', () => CodeEditor.onScroll(state));
             on(ta, 'compositionstart', () => { state.composing = true; });
             on(ta, 'compositionend', () => { state.composing = false; CodeEditor.closeStep(state); });
-            on(ta, 'blur', () => { CodeEditor.closeStep(state); CodeEditor.flush(state); });
+            on(ta, 'blur', () => { CodeEditor.closeStep(state); CodeEditor.flush(state); CodeEditor.closeCompletions(state); });
             on(document, 'selectionchange', () => { if (document.activeElement === ta) CodeEditor.onCaret(state); });
             // The search panel's parts, read on the root: the markup may render them again (its replace row comes and goes
             // with ReadOnly), and the listeners stay.
@@ -252,6 +299,12 @@
             on(root, 'mousemove', e => CodeEditor.onHover(state, e as MouseEvent));
             on(root, 'mouseleave', () => { if (state.tip && !state.tipKeyboard) CodeEditor.hideTip(state); });
             on(document, 'keydown', e => CodeEditor.onDocumentKeyDown(state, e as KeyboardEvent));
+            // The list of completions keeps the focus in the text area when it is pressed, and follows the page's scroll,
+            // being placed in the page's coordinates.
+            on(root, 'mousedown', e => CodeEditor.onCompletionMouseDown(state, e as MouseEvent));
+            on(root, 'click', e => CodeEditor.onCompletionClick(state, e as MouseEvent));
+            on(window, 'scroll', () => { if (state.cmp.open) CodeEditor.placeCompletions(state); }, true);
+            on(window, 'resize', () => { if (state.cmp.open) CodeEditor.placeCompletions(state); });
 
             if (typeof ResizeObserver !== 'undefined') {
                 state.resize = new ResizeObserver(() => CodeEditor.measure(state));
@@ -284,6 +337,12 @@
             state.insertSpaces = options.insertSpaces ?? true;
             state.tabIndents = options.tabIndents ?? true;
             state.autoClose = options.autoClosePairs ?? true;
+            state.completions = options.completions ?? true;
+            state.provider = !!options.completionProvider;
+            state.completionDelay = Math.max(0, options.completionDelay ?? 200);
+            state.triggers = options.completionTriggers || '';
+            // A list open across a change of how completions work is one of the old ones.
+            if (state.cmp) CodeEditor.closeCompletions(state);
         }
 
         // A value .NET sets: one step of the history (none while there is no history yet, where it is where the history
@@ -347,9 +406,10 @@
             const state = CodeEditor.state(root);
             if (!state) return;
 
-            state.listeners.forEach(([target, type, handler]) => target.removeEventListener(type, handler));
+            state.listeners.forEach(([target, type, handler, capture]) => target.removeEventListener(type, handler, capture));
             state.resize?.disconnect();
             clearTimeout(state.timer);
+            clearTimeout(state.cmp.timer);
             delete (root as any)._bitCde;
         }
 
@@ -588,6 +648,8 @@
 
         // Writes an edit into the textarea itself (undo, redo, a value from .NET) and applies it.
         private static replace(state: CodeEditorState, start: number, removed: number, inserted: string, report: boolean) {
+            // An edit the editor makes itself is no typing of the word a list of completions completes.
+            CodeEditor.closeCompletions(state);
             state.ta.setRangeText(inserted, start, start + removed, 'preserve');
             state.text = state.text.slice(0, start) + inserted + state.text.slice(start + removed);
             CodeEditor.apply(state, start, removed, inserted);
@@ -638,10 +700,14 @@
             CodeEditor.apply(state, edit.start, edit.removed.length, edit.inserted);
             CodeEditor.record(state, edit, before, [ta.selectionStart, ta.selectionEnd]);
             CodeEditor.queue(state, edit.start, edit.removed.length, edit.inserted);
+            CodeEditor.afterInput(state, edit);
         }
 
         private static onKeyDown(state: CodeEditorState, e: KeyboardEvent) {
             if (Utils.isComposingKey(e)) return;
+
+            // The open list of completions takes its keys first, Escape among them; Ctrl+Space opens it.
+            if (CodeEditor.completionKey(state, e)) return;
 
             // With the search panel open, a plain Escape closes it, and with a diagnostic's tooltip shown it hides that -
             // one press, one thing: the text area claims it while either is shown (data-bit-esc, see syncClaim).
@@ -746,6 +812,7 @@
             state.layer.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
             if (state.gutter) state.gutter.style.transform = `translateY(${-ta.scrollTop}px)`;
             if (state.tip) CodeEditor.placeTip(state);
+            if (state.cmp.open) CodeEditor.placeCompletions(state);
         }
 
         // While wrapping, a line is as tall as it wraps: the layer is as wide as the textarea's text, and each number in the
@@ -786,6 +853,10 @@
             const tip = state.tip;
             const caret = state.ta.selectionStart;
             if (tip && state.tipKeyboard && (caret < tip.start || caret > tip.end)) CodeEditor.hideTip(state);
+
+            // The caret leaving the word the list completes (or a selection made) closes it.
+            const cmp = state.cmp;
+            if ((cmp.open || cmp.pending) && !CodeEditor.inCompletedWord(state)) CodeEditor.closeCompletions(state);
         }
 
         private static editable(state: CodeEditorState) {
@@ -1630,6 +1701,7 @@
             if (selected && selected.indexOf('\n') < 0) box.value = CodeEditor.panelOptions(panel).regex ? CodeEditor.escapeRegex(selected) : selected;
 
             panel.hidden = false;
+            CodeEditor.closeCompletions(state);
             CodeEditor.syncClaim(state);
             const replacing = CodeEditor.showReplace(panel, replace && CodeEditor.editable(state));
 
@@ -2115,9 +2187,10 @@
             CodeEditor.syncClaim(state);
         }
 
-        // The text area claims Escape while it closes something: the search panel, or the tooltip of a diagnostic.
+        // The text area claims Escape while it closes something: the search panel, the tooltip of a diagnostic, or the
+        // list of completions.
         private static syncClaim(state: CodeEditorState) {
-            if (CodeEditor.panelOpen(state) || state.tip) state.ta.setAttribute('data-bit-esc', 'claim');
+            if (CodeEditor.panelOpen(state) || state.tip || state.cmp.open) state.ta.setAttribute('data-bit-esc', 'claim');
             else state.ta.removeAttribute('data-bit-esc');
         }
 
@@ -2157,6 +2230,363 @@
         private static onDocumentKeyDown(state: CodeEditorState, e: KeyboardEvent) {
             if (e.key !== 'Escape' || !state.tip || document.activeElement === state.ta || Utils.isComposingKey(e)) return;
             CodeEditor.hideTip(state);
+        }
+
+        // ---- Completions (BL-50 §11) ----
+        //
+        // A list of suggestions for the word at the caret: .NET's provider's, asked for after a pause in typing, a trigger
+        // character or Ctrl+Space, or - with none - the language's keywords and the code's own words, made here with no
+        // call to .NET. Typing on in the word filters the list, and an answer the typing has moved past is dropped. The
+        // focus stays in the text area, whose aria-activedescendant names the active option.
+
+        // The start of the word that ends at an offset: letters, digits and underscores, on its line.
+        private static wordStartAt(text: string, offset: number) {
+            let start = offset;
+            while (start > 0 && text[start - 1] !== '\n' && CodeEditor.WORD_CHAR.test(text[start - 1])) start--;
+            return start;
+        }
+
+        // Whether the caret, with no selection, is still in the word the list completes: after its start, with nothing
+        // but word characters between.
+        private static inCompletedWord(state: CodeEditorState) {
+            const ta = state.ta;
+            const caret = ta.selectionStart;
+            const from = state.cmp.from;
+            if (ta.selectionEnd !== caret || caret < from) return false;
+            for (let k = from; k < caret; k++) if (!CodeEditor.WORD_CHAR.test(state.text[k])) return false;
+            return true;
+        }
+
+        private static completionsOf(state: CodeEditorState) {
+            return state.root.querySelector<HTMLElement>('.bit-cde-cmp');
+        }
+
+        // After a change typed into the text area: the open list follows the word, or closes once the change leaves it;
+        // a letter typed opens one (after the pause, for a provider), and a trigger character asks the provider at once.
+        private static afterInput(state: CodeEditorState, edit: CodeEditorEdit) {
+            if (!state.completions || state.composing || !CodeEditor.editable(state)) return;
+
+            const cmp = state.cmp;
+            if (cmp.open || cmp.pending) {
+                const typedOn = /^[\p{L}\p{N}_]*$/u.test(edit.inserted) && edit.start >= cmp.from;
+                const emptied = cmp.trigger === 0 && state.ta.selectionStart === cmp.from;
+                if (typedOn && !emptied && CodeEditor.inCompletedWord(state)) {
+                    if (cmp.open) CodeEditor.showCompletions(state);
+                    else if (cmp.timer) CodeEditor.scheduleRequest(state);
+                    return;
+                }
+                CodeEditor.closeCompletions(state);
+            }
+
+            const ch = edit.inserted;
+            if (ch.length !== 1 || edit.removed || state.ta.selectionStart !== state.ta.selectionEnd) return;
+
+            if (state.provider && state.triggers.indexOf(ch) >= 0) {
+                CodeEditor.requestCompletions(state, 1, ch);
+                return;
+            }
+            if (!CodeEditor.WORD_CHAR.test(ch)) return;
+
+            if (state.provider) {
+                cmp.from = CodeEditor.wordStartAt(state.text, state.ta.selectionStart);
+                cmp.trigger = 0;
+                cmp.pending = true;
+                CodeEditor.scheduleRequest(state);
+            } else if (CodeEditor.offersWhileTyping(state)) {
+                CodeEditor.openBuiltIn(state, 0);
+            }
+        }
+
+        // The built-in words open as a word is typed in a language with keywords, outside its strings and comments.
+        private static offersWhileTyping(state: CodeEditorState) {
+            if (state.plain || !state.language.kw.size) return false;
+            const caret = state.ta.selectionStart;
+            const [line, lineStart] = CodeEditor.lineAt(state, caret);
+            return !CodeEditor.inRanges(CodeEditor.textRanges(state, line), caret - 1 - lineStart);
+        }
+
+        // Waits the pause after the last letter typed before asking the provider.
+        private static scheduleRequest(state: CodeEditorState) {
+            const cmp = state.cmp;
+            clearTimeout(cmp.timer);
+            cmp.timer = setTimeout(() => {
+                cmp.timer = 0;
+                if (cmp.pending && CodeEditor.inCompletedWord(state)) CodeEditor.requestCompletions(state, 0, null);
+            }, state.completionDelay) as unknown as number;
+        }
+
+        // Asks .NET's provider, after sending it every edit, so its text is the script's; only the answer to the latest
+        // request is shown, and only while the caret is still in the word.
+        private static requestCompletions(state: CodeEditorState, trigger: number, ch: string | null) {
+            const cmp = state.cmp;
+            clearTimeout(cmp.timer);
+            cmp.timer = 0;
+
+            const caret = state.ta.selectionStart;
+            cmp.from = trigger === 1 ? caret : CodeEditor.wordStartAt(state.text, caret);
+            cmp.trigger = trigger;
+            cmp.pending = true;
+            const id = ++cmp.request;
+
+            CodeEditor.flush(state);
+            Utils.invokeDotNet<string | null>(state.dotnet, 'OnCompletions', state.epoch, state.batch, caret, trigger, ch).then(json => {
+                if (id !== cmp.request || !cmp.pending) return;
+                cmp.pending = false;
+                let items: CodeEditorCompletionItem[] = [];
+                try {
+                    items = json ? JSON.parse(json) : [];
+                } catch { /* an answer that is not JSON offers nothing */ }
+                cmp.items = Array.isArray(items) ? items.filter(i => i && typeof i.label === 'string' && i.label) : [];
+                if (CodeEditor.inCompletedWord(state)) CodeEditor.showCompletions(state);
+                else CodeEditor.closeCompletions(state);
+            }, () => {
+                if (id === cmp.request) CodeEditor.closeCompletions(state);
+            });
+        }
+
+        // Ctrl+Space: the provider is asked at once, or the built-in words are offered.
+        private static invokeCompletions(state: CodeEditorState) {
+            if (state.provider) CodeEditor.requestCompletions(state, 2, null);
+            else CodeEditor.openBuiltIn(state, 2);
+        }
+
+        // The language's keywords, types and constants and the code's own words (but the one being typed), with no call
+        // to .NET. A language that ignores case offers its keywords in the case of what is typed.
+        private static openBuiltIn(state: CodeEditorState, trigger: number) {
+            const cmp = state.cmp;
+            const text = state.text;
+            const caret = state.ta.selectionStart;
+            const from = CodeEditor.wordStartAt(text, caret);
+            const typed = text.slice(from, caret);
+            const language = state.language;
+            const upper = language.ic && /[A-Z]/.test(typed) && typed === typed.toUpperCase();
+
+            const items = new Map<string, CodeEditorCompletionItem>();
+            const add = (words: Set<string>, kind: string) => words.forEach(w => {
+                const label = language.ic ? (upper ? w.toUpperCase() : w.toLowerCase()) : w;
+                if (!items.has(label)) items.set(label, { label, kind });
+            });
+            add(language.kw, 'keyword');
+            add(language.ty, 'type');
+            add(language.co, 'constant');
+
+            const re = /[\p{L}_][\p{L}\p{N}_]*/gu;
+            const end = Math.min(text.length, CodeEditor.MAX_WORD_SCAN);
+            re.lastIndex = 0;
+            let m: RegExpExecArray | null;
+            while ((m = re.exec(text)) !== null && m.index < end && items.size < CodeEditor.MAX_WORDS) {
+                const word = m[0];
+                // The word the caret is in is the one being typed, not one to offer.
+                if (word.length < 2 || (m.index <= caret && m.index + word.length >= caret)) continue;
+                if (!items.has(word)) items.set(word, { label: word, kind: 'text' });
+            }
+
+            cmp.items = Array.from(items.values()).sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+            cmp.from = from;
+            cmp.trigger = trigger;
+            cmp.pending = false;
+            CodeEditor.showCompletions(state);
+        }
+
+        // The suggestions the word typed so far matches: the ones starting with it, in its case first. Typing alone does
+        // not offer the word itself.
+        private static filterCompletions(items: CodeEditorCompletionItem[], word: string, trigger: number) {
+            if (!word) return items.slice(0, CodeEditor.MAX_SHOWN);
+
+            const lower = word.toLowerCase();
+            const ranked: [number, number, CodeEditorCompletionItem][] = [];
+            items.forEach((item, k) => {
+                const label = item.label;
+                if (trigger === 0 && label === word) return;
+                const l = label.toLowerCase();
+                const rank = label.startsWith(word) ? 0 : l.startsWith(lower) ? 1 : -1;
+                if (rank >= 0) ranked.push([rank, k, item]);
+            });
+            ranked.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+            return ranked.slice(0, CodeEditor.MAX_SHOWN).map(r => r[2]);
+        }
+
+        // Shows the suggestions the word typed so far matches, or closes the list when none does.
+        private static showCompletions(state: CodeEditorState) {
+            const cmp = state.cmp;
+            const popup = CodeEditor.completionsOf(state);
+            const list = popup?.querySelector<HTMLElement>('.bit-cde-cml');
+            if (!popup || !list) { CodeEditor.closeCompletions(state); return; }
+
+            const word = state.text.slice(cmp.from, state.ta.selectionStart);
+            const shown = CodeEditor.filterCompletions(cmp.items, word, cmp.trigger);
+            if (!shown.length) { CodeEditor.closeCompletions(state); return; }
+
+            const previous = cmp.open ? cmp.shown[cmp.active] : null;
+            cmp.shown = shown;
+            cmp.active = previous ? Math.max(0, shown.indexOf(previous)) : 0;
+            cmp.open = true;
+
+            const lower = word.toLowerCase();
+            list.innerHTML = shown.map((item, k) => {
+                const kind = /^[a-z]+$/.test(item.kind || '') ? item.kind : 'text';
+                const label = item.label;
+                const name = word && label.toLowerCase().startsWith(lower)
+                    ? `<b class="bit-cde-cmh">${CodeEditor.escape(label.slice(0, word.length))}</b>${CodeEditor.escape(label.slice(word.length))}`
+                    : CodeEditor.escape(label);
+                const detail = item.detail ? `<span class="bit-cde-cdt">${CodeEditor.escape(item.detail)}</span>` : '';
+                return `<div role="option" id="${list.id}-${k}" class="bit-cde-cop" aria-selected="false" data-index="${k}">`
+                    + `<span class="bit-cde-cki" data-kind="${kind}" aria-hidden="true"></span><span class="bit-cde-clb">${name}</span>${detail}</div>`;
+            }).join('');
+
+            popup.hidden = false;
+            state.ta.setAttribute('aria-controls', list.id);
+            CodeEditor.setActiveCompletion(state, cmp.active);
+            CodeEditor.placeCompletions(state);
+            CodeEditor.syncClaim(state);
+        }
+
+        // Makes a suggestion the active one: selected, named by the text area's aria-activedescendant, scrolled into the
+        // list's view, and its documentation in the note under the list.
+        private static setActiveCompletion(state: CodeEditorState, k: number) {
+            const cmp = state.cmp;
+            const popup = CodeEditor.completionsOf(state);
+            const list = popup?.querySelector<HTMLElement>('.bit-cde-cml');
+            const note = popup?.querySelector<HTMLElement>('.bit-cde-cdc');
+            if (!list) return;
+
+            cmp.active = k;
+            const options = list.children;
+            for (let i = 0; i < options.length; i++) {
+                const option = options[i] as HTMLElement;
+                option.setAttribute('aria-selected', String(i === k));
+                option.removeAttribute('aria-describedby');
+            }
+
+            const option = options[k] as HTMLElement | undefined;
+            if (!option) return;
+            state.ta.setAttribute('aria-activedescendant', option.id);
+
+            if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop;
+            else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
+
+            const doc = cmp.shown[k]?.doc;
+            if (note) {
+                note.textContent = doc || '';
+                note.hidden = !doc;
+                if (doc) option.setAttribute('aria-describedby', note.id);
+            }
+        }
+
+        // Places the list under the start of the word (over it where the window has no room below), in the coordinates of
+        // its containing block, so no box of the editor clips it; one whose word scrolled out of view closes.
+        private static placeCompletions(state: CodeEditorState) {
+            const cmp = state.cmp;
+            const popup = CodeEditor.completionsOf(state);
+            if (!popup || !cmp.open) return;
+
+            const [line, lineStart] = CodeEditor.lineAt(state, cmp.from);
+            const element = state.layer.children[line];
+            if (!element) { CodeEditor.closeCompletions(state); return; }
+
+            const box = CodeEditor.boxAt(element, cmp.from - lineStart);
+            const area = state.ta.getBoundingClientRect();
+            if (box.bottom <= area.top || box.top >= area.bottom) { CodeEditor.closeCompletions(state); return; }
+
+            popup.style.left = '0px';
+            popup.style.top = '0px';
+            const origin = popup.getBoundingClientRect();
+            const width = popup.offsetWidth;
+            const height = popup.offsetHeight;
+            const gap = 2;
+
+            let top = box.bottom + gap;
+            if (top + height > window.innerHeight && box.top - gap - height >= 0) top = box.top - gap - height;
+            const left = Math.max(0, Math.min(box.left, document.documentElement.clientWidth - width));
+            popup.style.left = `${left - origin.left}px`;
+            popup.style.top = `${top - origin.top}px`;
+        }
+
+        // Closes the list (and drops a request on its way), the text area no longer pointing at it.
+        private static closeCompletions(state: CodeEditorState) {
+            const cmp = state.cmp;
+            clearTimeout(cmp.timer);
+            cmp.timer = 0;
+            const wasOpen = cmp.open;
+            if (cmp.pending) cmp.request++;
+            cmp.open = false;
+            cmp.pending = false;
+            cmp.items = [];
+            cmp.shown = [];
+
+            const popup = CodeEditor.completionsOf(state);
+            if (popup && !popup.hidden) popup.hidden = true;
+            state.ta.removeAttribute('aria-activedescendant');
+            state.ta.removeAttribute('aria-controls');
+            if (wasOpen) CodeEditor.syncClaim(state);
+        }
+
+        // Puts the active suggestion in place of the word typed so far, as one step of the history.
+        private static acceptCompletion(state: CodeEditorState) {
+            const cmp = state.cmp;
+            const item = cmp.shown[cmp.active];
+            if (!item) return;
+
+            const insert = item.insert || item.label;
+            const from = cmp.from;
+            const caret = state.ta.selectionStart;
+            CodeEditor.closeCompletions(state);
+            CodeEditor.edit(state, from, caret, insert, from + insert.length);
+        }
+
+        // The keys of the open list: Up and Down (Page Up and Page Down by a page) move, Enter and Tab accept, Escape
+        // closes it (claimed); and Ctrl+Space opens it.
+        private static completionKey(state: CodeEditorState, e: KeyboardEvent) {
+            const cmp = state.cmp;
+            if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Space' || e.key === ' ')) {
+                if (!state.completions || !CodeEditor.editable(state)) return false;
+                e.preventDefault();
+                CodeEditor.invokeCompletions(state);
+                return true;
+            }
+            if (!cmp.open) return false;
+
+            const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+            const n = cmp.shown.length;
+            const move = (to: number) => {
+                e.preventDefault();
+                CodeEditor.setActiveCompletion(state, to);
+                return true;
+            };
+            if (!plain) return false;
+            switch (e.key) {
+                case 'ArrowDown': return move((cmp.active + 1) % n);
+                case 'ArrowUp': return move((cmp.active - 1 + n) % n);
+                case 'PageDown': return move(Math.min(n - 1, cmp.active + CodeEditor.COMPLETION_PAGE));
+                case 'PageUp': return move(Math.max(0, cmp.active - CodeEditor.COMPLETION_PAGE));
+                case 'Enter':
+                case 'Tab':
+                    e.preventDefault();
+                    CodeEditor.acceptCompletion(state);
+                    return true;
+                case 'Escape':
+                    e.preventDefault();
+                    CodeEditor.closeCompletions(state);
+                    return true;
+            }
+            return false;
+        }
+
+        // Pressing the list keeps the focus (and the caret) in the text area.
+        private static onCompletionMouseDown(state: CodeEditorState, e: MouseEvent) {
+            const popup = CodeEditor.completionsOf(state);
+            if (popup && e.target instanceof Node && popup.contains(e.target)) e.preventDefault();
+        }
+
+        // A suggestion clicked is accepted.
+        private static onCompletionClick(state: CodeEditorState, e: MouseEvent) {
+            const popup = CodeEditor.completionsOf(state);
+            if (!popup || !state.cmp.open || !(e.target instanceof Element) || !popup.contains(e.target)) return;
+
+            const option = e.target.closest<HTMLElement>('.bit-cde-cop');
+            if (!option) return;
+            CodeEditor.setActiveCompletion(state, Number(option.getAttribute('data-index')));
+            CodeEditor.acceptCompletion(state);
         }
 
         private static kindOf(edit: CodeEditorEdit) {

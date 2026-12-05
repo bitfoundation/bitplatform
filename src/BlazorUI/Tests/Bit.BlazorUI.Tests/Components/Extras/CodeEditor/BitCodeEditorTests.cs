@@ -748,6 +748,122 @@ public class BitCodeEditorTests : BunitTestContext
         Assert.IsTrue(tip.HasAttribute("hidden"));
     }
 
+    [TestMethod]
+    public void TheCompletionListShouldBeRenderedClosedAndNamedInTheWordsOfTheStrings()
+    {
+        var component = Render("x", p =>
+        {
+            p.Add(x => x.Strings, new BitCodeEditorStrings { Suggestions = "Vorschläge" });
+            p.Add(x => x.Classes, new BitCodeEditorClassStyles { Completions = "cl" });
+            p.Add(x => x.Styles, new BitCodeEditorClassStyles { Completions = "max-width: 20rem" });
+        });
+
+        var popup = component.Find(".bit-cde-cmp");
+        Assert.IsTrue(popup.HasAttribute("hidden"));
+        Assert.IsTrue(popup.ClassList.Contains("cl"));
+        Assert.AreEqual("max-width: 20rem", popup.GetAttribute("style"));
+
+        var list = popup.QuerySelector(".bit-cde-cml")!;
+        Assert.AreEqual("listbox", list.GetAttribute("role"));
+        Assert.AreEqual("Vorschläge", list.GetAttribute("aria-label"));
+        Assert.AreEqual("", list.InnerHtml);
+        Assert.IsTrue(popup.QuerySelector(".bit-cde-cdc")!.HasAttribute("hidden"));
+
+        Assert.AreEqual("list", component.Find("textarea").GetAttribute("aria-autocomplete"));
+    }
+
+    [TestMethod]
+    [DataRow(false, false, false)]
+    [DataRow(true, true, false)]
+    [DataRow(true, false, true)]
+    public void CompletionsShouldBeLeftOutWhenTurnedOffReadOnlyOrDisabled(bool show, bool readOnly, bool disabled)
+    {
+        var component = Render("x", p =>
+        {
+            p.Add(x => x.ShowCompletions, show);
+            p.Add(x => x.ReadOnly, readOnly);
+            p.Add(x => x.Disabled, disabled);
+        });
+
+        Assert.AreEqual(0, component.FindAll(".bit-cde-cmp").Count);
+        Assert.IsNull(component.Find("textarea").GetAttribute("aria-autocomplete"));
+        Assert.IsFalse(SetupOptions()["completions"]!.GetValue<bool>());
+    }
+
+    [TestMethod]
+    public void TheCompletionOptionsShouldReachTheScript()
+    {
+        Render("x", p =>
+        {
+            p.Add(x => x.CompletionProvider, _ => Task.FromResult<IEnumerable<BitCodeEditorCompletionItem>?>(null));
+            p.Add(x => x.CompletionDelay, 350);
+            p.Add(x => x.CompletionTriggers, ".:");
+        });
+
+        var options = SetupOptions();
+        Assert.IsTrue(options["completions"]!.GetValue<bool>());
+        Assert.IsTrue(options["completionProvider"]!.GetValue<bool>());
+        Assert.AreEqual(350, options["completionDelay"]!.GetValue<int>());
+        Assert.AreEqual(".:", options["completionTriggers"]!.GetValue<string>());
+    }
+
+    [TestMethod]
+    public async Task TheProviderShouldBeAskedWithTheContextAtTheCaretAndAnsweredAsJson()
+    {
+        BitCodeEditorCompletionContext? asked = null;
+        var component = Render("first\nvar x = foo.Ba", p => p.Add(x => x.CompletionProvider, context =>
+        {
+            asked = context;
+            return Task.FromResult<IEnumerable<BitCodeEditorCompletionItem>?>(new BitCodeEditorCompletionItem[]
+            {
+                new() { Label = "Bar", Kind = BitCodeEditorCompletionKind.Property, Detail = "int", Documentation = "The bar." },
+                new() { Label = "Baz()", InsertText = "Baz", Kind = BitCodeEditorCompletionKind.Method },
+                new() { Label = "" },
+            });
+        }));
+
+        var json = await component.InvokeAsync(() => component.Instance._OnCompletions(0, 0, 20, 1, "."));
+
+        Assert.IsNotNull(asked);
+        Assert.AreEqual("first\nvar x = foo.Ba", asked.Text);
+        Assert.AreEqual(20, asked.Position);
+        Assert.AreEqual(2, asked.Line);
+        Assert.AreEqual(15, asked.Column);
+        Assert.AreEqual("Ba", asked.Word);
+        Assert.AreEqual(BitCodeEditorCompletionTrigger.Character, asked.Trigger);
+        Assert.AreEqual(".", asked.TriggerCharacter);
+
+        var items = JsonNode.Parse(json!)!.AsArray();
+        Assert.AreEqual(2, items.Count);
+        Assert.AreEqual("Bar", items[0]!["label"]!.GetValue<string>());
+        Assert.IsNull(items[0]!["insert"]);
+        Assert.AreEqual("property", items[0]!["kind"]!.GetValue<string>());
+        Assert.AreEqual("int", items[0]!["detail"]!.GetValue<string>());
+        Assert.AreEqual("The bar.", items[0]!["doc"]!.GetValue<string>());
+        Assert.AreEqual("Baz", items[1]!["insert"]!.GetValue<string>());
+        Assert.AreEqual("method", items[1]!["kind"]!.GetValue<string>());
+    }
+
+    [TestMethod]
+    public async Task NoProviderAFailingOneOrATextThatIsNotTheScriptsShouldAnswerNothing()
+    {
+        var none = Render("abc");
+        Assert.IsNull(await none.InvokeAsync(() => none.Instance._OnCompletions(0, 0, 3, 2, null)));
+
+        var asked = 0;
+        var failing = Render("abc", p => p.Add(x => x.CompletionProvider, _ =>
+        {
+            asked++;
+            throw new System.InvalidOperationException("down");
+        }));
+        Assert.IsNull(await failing.InvokeAsync(() => failing.Instance._OnCompletions(0, 0, 3, 2, null)));
+        Assert.AreEqual(1, asked);
+
+        // Batch 4 is one this side has not applied: its text is not the script's.
+        Assert.IsNull(await failing.InvokeAsync(() => failing.Instance._OnCompletions(0, 4, 3, 2, null)));
+        Assert.AreEqual(1, asked);
+    }
+
     // A stream of a text's UTF-8 bytes, as the script hands one over.
     private sealed class TextStream(string text) : IJSStreamReference
     {

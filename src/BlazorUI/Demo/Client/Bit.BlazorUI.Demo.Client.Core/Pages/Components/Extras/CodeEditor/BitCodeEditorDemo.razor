@@ -207,7 +207,27 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="Completions" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                Typing a word offers the language's keywords and the words the code already holds, filtered as you type, and
+                Ctrl+Space offers them anywhere. Up and Down move in the list, Enter or Tab puts the suggestion in, and Escape
+                closes it. <b>ShowCompletions</b> turns them off.
+            </div>
+            <br />
+            <div>
+                A <b>CompletionProvider</b> offers suggestions of your own instead: the editor asks it a moment
+                (<b>CompletionDelay</b>) after a letter is typed, at once after one of the <b>CompletionTriggers</b>, or on
+                Ctrl+Space, and drops an answer that typing has moved past. This one knows the tables of a database, and
+                their columns after a dot.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="completionCode" Language="csharp" />
+                <BitCodeEditor @bind-Value="sqlCode" Language="sql" CompletionProvider="SuggestSql" CompletionTriggers="." />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -222,7 +242,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+        <DemoExample Title="RTL" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
                 gutter on the left, as code does in every language.
