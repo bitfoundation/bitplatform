@@ -119,6 +119,22 @@
                  hidden></div>
         }
 
+        @if (CompletionsShown)
+        {
+            @* The completions (BL-50 §11), filled and placed at the caret by the script, which keeps the focus in the text
+               area and points its aria-activedescendant at the active option. The note under the list says the active
+               suggestion's documentation, which is that option's description. *@
+            <div class="bit-cde-cmp @Classes?.Completions"
+                 style="@Styles?.Completions"
+                 hidden>
+                <div id="@CompletionListId"
+                     class="bit-cde-cml"
+                     role="listbox"
+                     aria-label="@ActiveStrings.Suggestions"></div>
+                <div id="@($"{_Id}-cdc")" class="bit-cde-cdc" hidden></div>
+            </div>
+        }
+
         @if (LineNumbers)
         {
             @* The line numbers are drawn by the script, one per line. A screen reader has its own reading of the lines. *@
@@ -144,6 +160,7 @@
                       placeholder="@Placeholder"
                       aria-label="@InputAriaLabel"
                       aria-describedby="@InputDescribedBy"
+                      aria-autocomplete="@(CompletionsShown ? "list" : null)"
                       readonly="@(ReadOnly || Disabled)"
                       disabled="@Disabled"
                       aria-disabled="@GetInputAriaDisabled(Disabled)"

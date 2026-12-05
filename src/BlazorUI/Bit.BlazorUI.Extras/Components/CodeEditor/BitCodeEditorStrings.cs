@@ -88,4 +88,7 @@ public class BitCodeEditorStrings
 
     /// <summary>The number of warnings ({0}), part of the editor's description while there are several.</summary>
     public string WarningCount { get; set; } = "{0} warnings";
+
+    /// <summary>The name of the list of completions.</summary>
+    public string Suggestions { get; set; } = "Suggestions";
 }

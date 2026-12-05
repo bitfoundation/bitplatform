@@ -204,6 +204,57 @@ private static List<BitCodeEditorDiagnostic> FindJsonProblems(string? json)
 }";
 
     private readonly string example11RazorCode = @"
+<BitCodeEditor @bind-Value=""completionCode"" Language=""csharp"" />
+<BitCodeEditor @bind-Value=""sqlCode"" Language=""sql"" CompletionProvider=""SuggestSql"" CompletionTriggers=""."" />";
+    private readonly string example11CsharpCode = @"
+private string? completionCode = ""var message = \""Hello\"";\nvar messageLength = message.Length;\n"";
+private string? sqlCode = ""SELECT o.total\nFROM orders o\nWHERE "";
+
+private static readonly Dictionary<string, string[]> sqlTables = new(StringComparer.OrdinalIgnoreCase)
+{
+    [""customers""] = [""id"", ""name"", ""email"", ""created""],
+    [""orders""] = [""id"", ""customer_id"", ""total"", ""created""],
+    [""products""] = [""id"", ""name"", ""price""],
+};
+
+// The columns of a table after ""table."" (or its alias's, when it is one letter of it), else the tables and a few keywords.
+private Task<IEnumerable<BitCodeEditorCompletionItem>?> SuggestSql(BitCodeEditorCompletionContext context)
+{
+    var text = context.Text;
+    var start = context.Position - context.Word.Length;
+    var owner = """";
+    if (start > 0 && text[start - 1] == '.')
+    {
+        var s = start - 1;
+        while (s > 0 && (char.IsLetterOrDigit(text[s - 1]) || text[s - 1] == '_')) s--;
+        owner = text[s..(start - 1)];
+    }
+
+    var table = sqlTables.Keys.FirstOrDefault(t => string.Equals(t, owner, StringComparison.OrdinalIgnoreCase)
+                                                || (owner.Length == 1 && t.StartsWith(owner, StringComparison.OrdinalIgnoreCase)));
+    IEnumerable<BitCodeEditorCompletionItem> items = owner.Length > 0
+        ? table is null ? [] : sqlTables[table].Select(column => new BitCodeEditorCompletionItem
+        {
+            Label = column,
+            Kind = BitCodeEditorCompletionKind.Field,
+            Detail = table,
+        })
+        : sqlTables.Select(t => new BitCodeEditorCompletionItem
+        {
+            Label = t.Key,
+            Kind = BitCodeEditorCompletionKind.Class,
+            Detail = ""table"",
+            Documentation = $""Columns: {string.Join("", "", t.Value)}"",
+        }).Concat(new[] { ""SELECT"", ""FROM"", ""WHERE"", ""JOIN"", ""GROUP BY"", ""ORDER BY"" }.Select(keyword => new BitCodeEditorCompletionItem
+        {
+            Label = keyword,
+            Kind = BitCodeEditorCompletionKind.Keyword,
+        }));
+
+    return Task.FromResult<IEnumerable<BitCodeEditorCompletionItem>?>(items);
+}";
+
+    private readonly string example12RazorCode = @"
 <style>
     .custom-editor {
         --bit-CodeEditor-height: 8rem;
@@ -234,13 +285,13 @@ private static List<BitCodeEditorDiagnostic> FindJsonProblems(string? json)
 <BitCodeEditor Value=""@styleCode"" Language=""javascript""
                Class=""custom-editor""
                Classes=""@(new() { Gutter = ""custom-gutter"" })"" />";
-    private readonly string example11CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private readonly string styleCode = ""const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum"";";
 
-    private readonly string example12RazorCode = @"
+    private readonly string example13RazorCode = @"
 <div dir=""rtl"">
     <BitCodeEditor Dir=""BitDir.Rtl"" Label=""کد"" Value=""@rtlCode"" Language=""csharp"" />
 </div>";
-    private readonly string example12CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private readonly string rtlCode = ""var greeting = \""سلام\"";\nConsole.WriteLine(greeting);"";";
 }

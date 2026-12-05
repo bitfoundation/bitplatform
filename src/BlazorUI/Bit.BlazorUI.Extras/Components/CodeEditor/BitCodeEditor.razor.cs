@@ -33,6 +33,9 @@ public partial class BitCodeEditor : BitInputBase<string?>
         ["plaintext"] = "Plain text", ["text"] = "Plain text", ["txt"] = "Plain text", ["plain"] = "Plain text",
     };
 
+    // The most suggestions of a CompletionProvider sent to the script; the list shows the best of them for what is typed.
+    private const int MaxCompletions = 1000;
+
     private string _text = "";
     // The textarea's first value: rendered once, then the script's (a value from .NET reaches it through setValue).
     private string _seed = "";
@@ -87,6 +90,25 @@ public partial class BitCodeEditor : BitInputBase<string?>
     [Parameter, ResetClassBuilder] public BitCodeEditorClassStyles? Classes { get; set; }
 
     /// <summary>
+    /// How long, in milliseconds, the editor waits after a letter is typed before it asks the CompletionProvider, so a
+    /// word typed quickly costs one request.
+    /// </summary>
+    [Parameter] public int CompletionDelay { get; set; } = 200;
+
+    /// <summary>
+    /// The app's suggestions for the word at the caret - from its own symbols, a Roslyn service on its server or a
+    /// language server - asked for after a typed letter (and the CompletionDelay), a CompletionTriggers character or
+    /// Ctrl+Space. The list is filtered as typing goes on, and an answer the typing has moved past is dropped. Without
+    /// one, the editor offers the language's keywords and the words the code already holds, with no call to .NET.
+    /// </summary>
+    [Parameter] public Func<BitCodeEditorCompletionContext, Task<IEnumerable<BitCodeEditorCompletionItem>?>>? CompletionProvider { get; set; }
+
+    /// <summary>
+    /// The characters that ask the CompletionProvider for suggestions as soon as they are typed, such as "." for members.
+    /// </summary>
+    [Parameter] public string? CompletionTriggers { get; set; }
+
+    /// <summary>
     /// The problems the app found in the code - from its own analyzer, a service on its server or a language server - to
     /// underline, mark in the gutter and read out: F8 and Shift+F8 go to the next and the previous one, and the one at the
     /// caret is part of the editor's description. Hand a new list whenever the analysis runs, typically after a change
@@ -133,6 +155,13 @@ public partial class BitCodeEditor : BitInputBase<string?>
     /// The text shown while the editor is empty.
     /// </summary>
     [Parameter] public string? Placeholder { get; set; }
+
+    /// <summary>
+    /// Whether the editor offers completions as a word is typed and on Ctrl+Space: the CompletionProvider's, or the
+    /// language's keywords and the code's own words. A language with no keywords (plain text) offers them on Ctrl+Space
+    /// only.
+    /// </summary>
+    [Parameter] public bool ShowCompletions { get; set; } = true;
 
     /// <summary>
     /// Whether Ctrl+F (Cmd+F on a Mac) opens the editor's own search panel, and Ctrl+H the same panel with its replace
@@ -276,6 +305,73 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
         _batch = batch;
         await PublishAsync(value);
+    }
+
+
+
+    /// <summary>
+    /// Called by the script for the CompletionProvider's suggestions at a caret of the text after the batch of edits it
+    /// names (sent before it asks), with what made it ask (0 typing, 1 a trigger character, 2 Ctrl+Space). Answers them
+    /// as JSON, or null for none.
+    /// </summary>
+    [JSInvokable("OnCompletions")]
+    public async Task<string?> _OnCompletions(int epoch, int batch, int position, int trigger, string? character)
+    {
+        // A text other than the script's (a batch not applied here yet) would give suggestions for the wrong place.
+        if (IsDisposing || CompletionProvider is null || epoch != _epoch || batch != _batch) return null;
+
+        var text = _text;
+        position = Math.Clamp(position, 0, text.Length);
+        var lineStart = position == 0 ? 0 : text.LastIndexOf('\n', position - 1) + 1;
+        var wordStart = position;
+        while (wordStart > lineStart && IsWordChar(text[wordStart - 1])) wordStart--;
+
+        var line = 1;
+        for (var i = 0; i < lineStart; i++)
+        {
+            if (text[i] == '\n') line++;
+        }
+
+        var context = new BitCodeEditorCompletionContext
+        {
+            Text = text,
+            Position = position,
+            Line = line,
+            Column = position - lineStart + 1,
+            Word = text[wordStart..position],
+            Trigger = Enum.IsDefined((BitCodeEditorCompletionTrigger)trigger) ? (BitCodeEditorCompletionTrigger)trigger : BitCodeEditorCompletionTrigger.Invoked,
+            TriggerCharacter = character,
+        };
+
+        IEnumerable<BitCodeEditorCompletionItem>? items;
+        try
+        {
+            items = await CompletionProvider(context);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An app's provider that fails offers nothing, and typing goes on.
+            return null;
+        }
+        if (items is null) return null;
+
+        var result = new JsonArray();
+        foreach (var item in items)
+        {
+            if (item is null || string.IsNullOrEmpty(item.Label)) continue;
+
+            result.Add(new JsonObject
+            {
+                ["label"] = item.Label,
+                ["insert"] = item.InsertText,
+                ["kind"] = item.Kind.ToString().ToLowerInvariant(),
+                ["detail"] = item.Detail,
+                ["doc"] = item.Documentation,
+            });
+            if (result.Count >= MaxCompletions) break;
+        }
+
+        return result.ToJsonString();
     }
 
 
@@ -523,6 +619,14 @@ public partial class BitCodeEditor : BitInputBase<string?>
         return result;
     }
 
+    // The list of completions is there to open while the editor can be typed into.
+    private bool CompletionsShown => ShowCompletions && Editable;
+
+    private string CompletionListId => $"{_Id}-cml";
+
+    // What a word is made of, for completions: the script reads it the same way.
+    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+
     // A textarea holds its line breaks as \n, whatever it was given.
     private static string Normalize(string? value) => (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
 
@@ -560,7 +664,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
     // What the script is set up with; a change of it after the first render is sent as an update.
     private string OptionsKey() => string.Join('\u001f',
         Language, WordWrap, MaxHighlightLength, LineNumbers, Languages is null ? 0 : Languages.GetHashCode(),
-        TabSize, InsertSpaces, TabIndents, AutoClosePairs);
+        TabSize, InsertSpaces, TabIndents, AutoClosePairs,
+        CompletionsShown, CompletionProvider is not null, CompletionDelay, CompletionTriggers);
 
     private JsonObject Options()
     {
@@ -577,6 +682,10 @@ public partial class BitCodeEditor : BitInputBase<string?>
             ["insertSpaces"] = InsertSpaces,
             ["tabIndents"] = TabIndents,
             ["autoClosePairs"] = AutoClosePairs,
+            ["completions"] = CompletionsShown,
+            ["completionProvider"] = CompletionProvider is not null,
+            ["completionDelay"] = Math.Max(0, CompletionDelay),
+            ["completionTriggers"] = CompletionTriggers,
         };
     }
 }

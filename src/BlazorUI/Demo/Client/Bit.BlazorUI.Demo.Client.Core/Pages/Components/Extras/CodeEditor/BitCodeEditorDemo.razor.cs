@@ -22,6 +22,29 @@ public partial class BitCodeEditorDemo
         },
         new()
         {
+            Name = "CompletionDelay",
+            Type = "int",
+            DefaultValue = "200",
+            Description = "How long, in milliseconds, the editor waits after a letter is typed before it asks the CompletionProvider, so a word typed quickly costs one request.",
+        },
+        new()
+        {
+            Name = "CompletionProvider",
+            Type = "Func<BitCodeEditorCompletionContext, Task<IEnumerable<BitCodeEditorCompletionItem>?>>?",
+            DefaultValue = "null",
+            Description = "The app's suggestions for the word at the caret - from its own symbols, a Roslyn service on its server or a language server - asked for after a typed letter (and the CompletionDelay), a CompletionTriggers character or Ctrl+Space. The list is filtered as typing goes on, and an answer the typing has moved past is dropped. Without one, the editor offers the language's keywords and the words the code already holds, with no call to .NET.",
+            LinkType = LinkType.Link,
+            Href = "#completion-context",
+        },
+        new()
+        {
+            Name = "CompletionTriggers",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The characters that ask the CompletionProvider for suggestions as soon as they are typed, such as \".\" for members.",
+        },
+        new()
+        {
             Name = "Diagnostics",
             Type = "IEnumerable<BitCodeEditorDiagnostic>?",
             DefaultValue = "null",
@@ -79,6 +102,13 @@ public partial class BitCodeEditorDemo
             Type = "string?",
             DefaultValue = "null",
             Description = "The text shown while the editor is empty.",
+        },
+        new()
+        {
+            Name = "ShowCompletions",
+            Type = "bool",
+            DefaultValue = "true",
+            Description = "Whether the editor offers completions as a word is typed and on Ctrl+Space: the CompletionProvider's, or the language's keywords and the code's own words. A language with no keywords (plain text) offers them on Ctrl+Space only.",
         },
         new()
         {
@@ -202,6 +232,7 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Input", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the text area the code is typed into. Its text is drawn by the highlighted layer under it, so a change of its font, size, line height or padding goes in the editor's CSS variables instead." },
                 new() { Name = "SearchPanel", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the search panel, drawn over the top corner of the code while it is open." },
                 new() { Name = "Tooltip", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the tooltip that shows the message of a diagnostic, under the pointer or after F8." },
+                new() { Name = "Completions", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the list of completions, shown at the caret while it is open." },
             ]
         },
         new()
@@ -237,6 +268,7 @@ public partial class BitCodeEditorDemo
                 new() { Name = "ErrorCount", Type = "string", DefaultValue = "\"{0} errors\"", Description = "The number of errors ({0}), part of the editor's description while there are several." },
                 new() { Name = "OneWarning", Type = "string", DefaultValue = "\"1 warning\"", Description = "The number of warnings, part of the editor's description while there is one." },
                 new() { Name = "WarningCount", Type = "string", DefaultValue = "\"{0} warnings\"", Description = "The number of warnings ({0}), part of the editor's description while there are several." },
+                new() { Name = "Suggestions", Type = "string", DefaultValue = "\"Suggestions\"", Description = "The name of the list of completions." },
             ]
         },
         new()
@@ -312,6 +344,36 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Code", Type = "string?", DefaultValue = "null", Description = "The code that identifies the kind of problem, such as CS0103, shown after the message." },
             ]
         },
+        new()
+        {
+            Id = "completion-context",
+            Title = "BitCodeEditorCompletionContext",
+            Description = "Where the editor asks its CompletionProvider for suggestions: the code, the caret and the word before it, and what made it ask.",
+            Parameters =
+            [
+                new() { Name = "Text", Type = "string", DefaultValue = "\"\"", Description = "The code, as the editor holds it (its line breaks as \\n)." },
+                new() { Name = "Position", Type = "int", DefaultValue = "0", Description = "Where the caret is in Text, in characters." },
+                new() { Name = "Line", Type = "int", DefaultValue = "1", Description = "The line of the caret, from 1." },
+                new() { Name = "Column", Type = "int", DefaultValue = "1", Description = "The column of the caret, from 1." },
+                new() { Name = "Word", Type = "string", DefaultValue = "\"\"", Description = "The part of the word before the caret (letters, digits and underscores), which accepting a suggestion replaces; empty after a trigger character or a space." },
+                new() { Name = "Trigger", Type = "BitCodeEditorCompletionTrigger", DefaultValue = "BitCodeEditorCompletionTrigger.Typing", Description = "What made the editor ask.", LinkType = LinkType.Link, Href = "#completion-trigger-enum" },
+                new() { Name = "TriggerCharacter", Type = "string?", DefaultValue = "null", Description = "The character typed, when Trigger is Character." },
+            ]
+        },
+        new()
+        {
+            Id = "completion-item",
+            Title = "BitCodeEditorCompletionItem",
+            Description = "A suggestion the editor offers in its completion list: what it shows, what accepting it inserts, and what it is.",
+            Parameters =
+            [
+                new() { Name = "Label", Type = "string", DefaultValue = "\"\"", Description = "What the list shows, and what what is typed is matched against." },
+                new() { Name = "InsertText", Type = "string?", DefaultValue = "null", Description = "What accepting the suggestion inserts in place of the word before the caret. Defaults to Label." },
+                new() { Name = "Kind", Type = "BitCodeEditorCompletionKind", DefaultValue = "BitCodeEditorCompletionKind.Text", Description = "What the suggestion is, which picks its icon in the list.", LinkType = LinkType.Link, Href = "#completion-kind-enum" },
+                new() { Name = "Detail", Type = "string?", DefaultValue = "null", Description = "A short note shown beside the label, such as a type or a signature." },
+                new() { Name = "Documentation", Type = "string?", DefaultValue = "null", Description = "A longer description, shown under the list while the suggestion is the active one." },
+            ]
+        },
     ];
 
     private readonly List<ComponentSubEnum> componentSubEnums =
@@ -327,6 +389,42 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Warning", Value = "1", Description = "Code that works but probably not as meant: an amber wavy underline and a diamond marker in the gutter." },
                 new() { Name = "Info", Value = "2", Description = "Something worth knowing: a blue wavy underline and a ring in the gutter." },
                 new() { Name = "Hint", Value = "3", Description = "A suggestion: a faint dotted underline and no marker in the gutter." },
+            ]
+        },
+        new()
+        {
+            Id = "completion-kind-enum",
+            Name = "BitCodeEditorCompletionKind",
+            Description = "What a suggestion is, which picks its icon in the completion list.",
+            Items =
+            [
+                new() { Name = "Text", Value = "0", Description = "A word, such as one the document already holds." },
+                new() { Name = "Keyword", Value = "1", Description = "A keyword of the language." },
+                new() { Name = "Type", Value = "2", Description = "A type name." },
+                new() { Name = "Class", Value = "3", Description = "A class." },
+                new() { Name = "Interface", Value = "4", Description = "An interface." },
+                new() { Name = "Enum", Value = "5", Description = "An enumeration." },
+                new() { Name = "Function", Value = "6", Description = "A function." },
+                new() { Name = "Method", Value = "7", Description = "A method of a type." },
+                new() { Name = "Property", Value = "8", Description = "A property of a type or an object." },
+                new() { Name = "Field", Value = "9", Description = "A field of a type, or a column of a table." },
+                new() { Name = "Variable", Value = "10", Description = "A variable or a parameter." },
+                new() { Name = "Constant", Value = "11", Description = "A constant, such as true, false or null." },
+                new() { Name = "Module", Value = "12", Description = "A module, a namespace or a package." },
+                new() { Name = "Value", Value = "13", Description = "A value, such as one of a setting." },
+                new() { Name = "Snippet", Value = "14", Description = "A piece of code inserted as a whole." },
+            ]
+        },
+        new()
+        {
+            Id = "completion-trigger-enum",
+            Name = "BitCodeEditorCompletionTrigger",
+            Description = "What made the editor ask for completions.",
+            Items =
+            [
+                new() { Name = "Typing", Value = "0", Description = "A letter, a digit or an underscore was typed, and the editor waited the CompletionDelay." },
+                new() { Name = "Character", Value = "1", Description = "One of the CompletionTriggers characters was typed, such as a dot." },
+                new() { Name = "Invoked", Value = "2", Description = "Ctrl+Space asked for them." },
             ]
         },
     ];
@@ -519,6 +617,53 @@ public partial class BitCodeEditorDemo
         }
 
         return problems;
+    }
+
+    private string? completionCode = "var message = \"Hello\";\nvar messageLength = message.Length;\n";
+    private string? sqlCode = "SELECT o.total\nFROM orders o\nWHERE ";
+
+    private static readonly Dictionary<string, string[]> sqlTables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["customers"] = ["id", "name", "email", "created"],
+        ["orders"] = ["id", "customer_id", "total", "created"],
+        ["products"] = ["id", "name", "price"],
+    };
+
+    // The columns of a table after "table." (or its alias's, when it is one letter of it), else the tables and a few keywords.
+    private Task<IEnumerable<BitCodeEditorCompletionItem>?> SuggestSql(BitCodeEditorCompletionContext context)
+    {
+        var text = context.Text;
+        var start = context.Position - context.Word.Length;
+        var owner = "";
+        if (start > 0 && text[start - 1] == '.')
+        {
+            var s = start - 1;
+            while (s > 0 && (char.IsLetterOrDigit(text[s - 1]) || text[s - 1] == '_')) s--;
+            owner = text[s..(start - 1)];
+        }
+
+        var table = sqlTables.Keys.FirstOrDefault(t => string.Equals(t, owner, StringComparison.OrdinalIgnoreCase)
+                                                    || (owner.Length == 1 && t.StartsWith(owner, StringComparison.OrdinalIgnoreCase)));
+        IEnumerable<BitCodeEditorCompletionItem> items = owner.Length > 0
+            ? table is null ? [] : sqlTables[table].Select(column => new BitCodeEditorCompletionItem
+            {
+                Label = column,
+                Kind = BitCodeEditorCompletionKind.Field,
+                Detail = table,
+            })
+            : sqlTables.Select(t => new BitCodeEditorCompletionItem
+            {
+                Label = t.Key,
+                Kind = BitCodeEditorCompletionKind.Class,
+                Detail = "table",
+                Documentation = $"Columns: {string.Join(", ", t.Value)}",
+            }).Concat(new[] { "SELECT", "FROM", "WHERE", "JOIN", "GROUP BY", "ORDER BY" }.Select(keyword => new BitCodeEditorCompletionItem
+            {
+                Label = keyword,
+                Kind = BitCodeEditorCompletionKind.Keyword,
+            }));
+
+        return Task.FromResult<IEnumerable<BitCodeEditorCompletionItem>?>(items);
     }
 
     private readonly string styleCode ="const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";

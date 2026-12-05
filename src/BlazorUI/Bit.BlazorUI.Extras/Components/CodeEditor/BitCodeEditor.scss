@@ -304,6 +304,185 @@ $cde-private-properties: dig, tbs;
     border-inline-start-color: $cde-hint;
 }
 
+// The list of completions, placed at the caret by the script in the page's coordinates (fixed), so no box of the editor
+// clips it; the note under it says the active suggestion's documentation.
+.bit-cde-cmp {
+    top: 0;
+    left: 0;
+    display: flex;
+    position: fixed;
+    overflow: hidden;
+    box-sizing: border-box;
+    flex-direction: column;
+    z-index: $zindex-callout;
+    min-width: spacing(24);
+    max-width: min(calc(100vw - #{spacing(2)}), 32rem);
+    color: $clr-fg-pri;
+    font-size: $tg-fs-sm;
+    font-family: $tg-font-family;
+    font-weight: $tg-fw-regular;
+    background: $clr-bg-pri;
+    box-shadow: $box-shadow-popup;
+    border-radius: $shp-radius-popup;
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.bit-cde-cml {
+    overflow-y: auto;
+    max-height: spacing(30);
+    padding: spacing(0.25) 0;
+}
+
+.bit-cde-cop {
+    display: flex;
+    cursor: pointer;
+    gap: spacing(0.75);
+    align-items: center;
+    white-space: nowrap;
+    box-sizing: border-box;
+    min-height: spacing(3);
+    padding: 0 spacing(1);
+
+    &[aria-selected="true"] {
+        background: translucent($clr-pri, 15%);
+    }
+}
+
+.bit-cde-clb {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-family: $cde-font;
+    text-overflow: ellipsis;
+}
+
+.bit-cde-cmh {
+    color: $clr-pri-fg;
+    font-weight: $tg-fw-semibold;
+}
+
+.bit-cde-cdt {
+    flex: none;
+    overflow: hidden;
+    max-width: 50%;
+    color: $clr-fg-sec;
+    font-size: $tg-fs-xs;
+    text-overflow: ellipsis;
+}
+
+.bit-cde-cdc {
+    overflow-y: auto;
+    white-space: pre-wrap;
+    max-height: spacing(12);
+    color: $clr-fg-sec;
+    font-size: $tg-fs-xs;
+    padding: spacing(0.5) spacing(1);
+    border-top: $shp-border-width $shp-border-style $clr-brd-pri;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+// The icon of a suggestion's kind: a letter in the color of the tokens of that kind.
+.bit-cde-cki {
+    flex: none;
+    width: 1.25em;
+    text-align: center;
+    font-family: $cde-font;
+    font-size: $tg-fs-xs;
+    font-weight: $tg-fw-semibold;
+    color: $clr-fg-ter;
+
+    &::before {
+        content: "a";
+    }
+}
+
+[data-kind="keyword"].bit-cde-cki {
+    color: $clr-pri-fg;
+
+    &::before {
+        content: "K";
+    }
+}
+
+[data-kind="type"].bit-cde-cki,
+[data-kind="class"].bit-cde-cki,
+[data-kind="interface"].bit-cde-cki,
+[data-kind="enum"].bit-cde-cki {
+    color: $clr-suc-fg;
+}
+
+[data-kind="type"].bit-cde-cki::before {
+    content: "T";
+}
+
+[data-kind="class"].bit-cde-cki::before {
+    content: "C";
+}
+
+[data-kind="interface"].bit-cde-cki::before {
+    content: "I";
+}
+
+[data-kind="enum"].bit-cde-cki::before {
+    content: "E";
+}
+
+[data-kind="function"].bit-cde-cki,
+[data-kind="method"].bit-cde-cki {
+    color: color-mix(in srgb, #{$clr-wrn-fg}, #{$clr-fg-pri} 15%);
+}
+
+[data-kind="function"].bit-cde-cki::before {
+    content: "f";
+}
+
+[data-kind="method"].bit-cde-cki::before {
+    content: "M";
+}
+
+[data-kind="property"].bit-cde-cki,
+[data-kind="field"].bit-cde-cki,
+[data-kind="variable"].bit-cde-cki,
+[data-kind="constant"].bit-cde-cki,
+[data-kind="value"].bit-cde-cki {
+    color: $clr-sec-fg;
+}
+
+[data-kind="property"].bit-cde-cki::before {
+    content: "P";
+}
+
+[data-kind="field"].bit-cde-cki::before {
+    content: "F";
+}
+
+[data-kind="variable"].bit-cde-cki::before {
+    content: "V";
+}
+
+[data-kind="constant"].bit-cde-cki::before {
+    content: "c";
+}
+
+[data-kind="value"].bit-cde-cki::before {
+    content: "=";
+}
+
+[data-kind="module"].bit-cde-cki::before {
+    content: "{}";
+}
+
+[data-kind="snippet"].bit-cde-cki::before {
+    content: "\2026";
+}
+
 // The editor's live region: heard, not seen.
 .bit-cde-ann {
     @include visually-hidden;
@@ -615,6 +794,11 @@ $cde-private-properties: dig, tbs;
 
     .bit-cde-sbt[aria-pressed="true"] {
         border-color: Highlight;
+    }
+
+    .bit-cde-cop[aria-selected="true"] {
+        color: HighlightText;
+        background: Highlight;
     }
 
     // The markers keep their shapes in the system's text color.
