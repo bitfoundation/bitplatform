@@ -925,6 +925,35 @@ public class BitPdfViewerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Encrypted_TwoPromptsClosedOutOfOrder_EachHandsTheFocusBackToItsOwnOpener()
+    {
+        await OpenAsync(Route);
+
+        // The document of #pdv-encrypted asks as the page loads, while nothing has the focus, so its box takes it.
+        var first = Page.Locator("#pdv-encrypted [role='dialog']");
+        var firstInput = first.Locator("input[type='password']");
+        await Expect(firstInput).ToBeFocusedAsync();
+
+        var load = Page.Locator("#btn-load-encrypted-late");
+        await load.FocusAsync();
+        await load.PressAsync("Enter");
+        var second = Page.Locator("#pdv-encrypted-late [role='dialog']");
+        await Expect(second).ToHaveAttributeAsync("aria-modal", "false");
+
+        // The prompt asked first is answered first, while the later one is still open.
+        await firstInput.FillAsync("hunter2");
+        await firstInput.PressAsync("Enter");
+        await Expect(first).ToHaveCountAsync(0);
+
+        var input = second.Locator("input[type='password']");
+        await input.FillAsync("hunter2");
+        await input.PressAsync("Enter");
+        await Expect(second).ToHaveCountAsync(0);
+        await Expect(PageOf("pdv-encrypted-late", 1)).ToContainTextAsync("Unlocked secret content.");
+        await Expect(load).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
     public async Task Encrypted_CancellingThePrompt_ReportsTheFailure()
     {
         await OpenAsync(Route);
