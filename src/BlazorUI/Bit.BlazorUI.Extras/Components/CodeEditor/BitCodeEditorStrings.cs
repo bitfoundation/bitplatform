@@ -91,4 +91,10 @@ public class BitCodeEditorStrings
 
     /// <summary>The name of the list of completions.</summary>
     public string Suggestions { get; set; } = "Suggestions";
+
+    /// <summary>What screen readers hear when lines are folded, with the first ({0}) and the last ({1}) of them.</summary>
+    public string Folded { get; set; } = "Folded lines {0} to {1}";
+
+    /// <summary>What screen readers hear when lines are unfolded, with the first ({0}) and the last ({1}) of them.</summary>
+    public string Unfolded { get; set; } = "Unfolded lines {0} to {1}";
 }

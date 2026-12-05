@@ -227,7 +227,31 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+        <DemoExample Title="Folding" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+            <div>
+                A range of lines folds to its first line and a placeholder: click the marker after its line number (shown
+                while the pointer is over the gutter), or press Ctrl+Shift+[ at the caret and Ctrl+Shift+] to unfold. The editor
+                finds the ranges between a bracket and its partner on a later line, under an indented line in YAML and the
+                markup languages, and under a Markdown heading; <b>FoldRanges</b> adds ranges of your own, and <b>Folding</b>
+                turns it off.
+            </div>
+            <br />
+            <div>
+                The value never changes: the line numbers skip the folded lines, a copy across a fold carries the lines it
+                hides, and a search match or a diagnostic inside a fold unfolds it. <b>FoldAllAsync</b> and
+                <b>UnfoldAllAsync</b> fold and unfold everything at once.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => foldingEditor.FoldAllAsync()">Fold all</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => foldingEditor.UnfoldAllAsync()">Unfold all</BitButton>
+                </div>
+                <BitCodeEditor @ref="foldingEditor" @bind-Value="foldingCode" Language="csharp" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -242,7 +266,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+        <DemoExample Title="RTL" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
             <div>
                 Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
                 gutter on the left, as code does in every language.

@@ -40,6 +40,16 @@
         completionProvider?: boolean;
         completionDelay?: number;
         completionTriggers?: string | null;
+        // Folding (BL-50 §9): whether it is offered, and the app's own ranges, as start and end lines (from 1) in pairs.
+        folding?: boolean;
+        foldRanges?: number[] | null;
+    }
+
+    // A folded range of the document, from its start to its end (offsets of the document, not of the text area): the
+    // text area holds one placeholder character in its place.
+    interface CodeEditorFold {
+        start: number;
+        end: number;
     }
 
     // A suggestion, as .NET's provider sends it or as the editor makes it of a keyword or a word of the code.
@@ -188,6 +198,23 @@
         completionDelay: number;
         triggers: string;
         cmp: CodeEditorCompletion;
+        // Folding: whether it is on, the app's ranges, the folds (in the order of the document, none inside another) and
+        // the document itself while there is one (the text area, and text, then hold its projection); the ranges that can
+        // be folded, by the line of the projection they start on, with their start and end in the projection; the timer
+        // that finds them again after typing; whether the gutter's numbers are the document's rather than the
+        // projection's; and whether an edit found a fold in its way, unfolded it and asks for the command to run again.
+        folding: boolean;
+        foldRanges: number[];
+        folds: CodeEditorFold[];
+        doc: string;
+        candidates: Map<number, [number, number]>;
+        candidateTimer: number;
+        renumbered: boolean;
+        retry: boolean;
+        // The columns of the placeholders, by the line of the projection they are on, and how many line numbers carry a
+        // fold marker.
+        fph: Map<number, number[]>;
+        foldMarks: number;
     }
 
     export class CodeEditor {
@@ -220,6 +247,11 @@
         // How much of the code the built-in completions read words from, and the most words they keep.
         public static readonly MAX_WORD_SCAN = 1000000;
         public static readonly MAX_WORDS = 5000;
+        // The character a fold puts in place of its range, how long after typing the ranges that can be folded are found
+        // again, and the most lines they are found in (a larger file is folded through FoldAllAsync's ranges only).
+        public static readonly PLACEHOLDER = '⋯';
+        public static readonly FOLD_DELAY_MS = 250;
+        public static readonly MAX_FOLD_LINES = 20000;
 
         public static setup(root: HTMLElement, dotnet: DotNetObject, options: CodeEditorOptions) {
             CodeEditor.dispose(root);
@@ -272,7 +304,17 @@
                 provider: false,
                 completionDelay: 200,
                 triggers: '',
-                cmp: { open: false, pending: false, from: 0, trigger: 0, items: [], shown: [], active: 0, request: 0, timer: 0 }
+                cmp: { open: false, pending: false, from: 0, trigger: 0, items: [], shown: [], active: 0, request: 0, timer: 0 },
+                folding: true,
+                foldRanges: [],
+                folds: [],
+                doc: '',
+                candidates: new Map(),
+                candidateTimer: 0,
+                renumbered: false,
+                retry: false,
+                fph: new Map(),
+                foldMarks: 0
             };
             CodeEditor.applyOptions(state, options);
             (root as any)._bitCde = state;
@@ -305,6 +347,14 @@
             on(root, 'click', e => CodeEditor.onCompletionClick(state, e as MouseEvent));
             on(window, 'scroll', () => { if (state.cmp.open) CodeEditor.placeCompletions(state); }, true);
             on(window, 'resize', () => { if (state.cmp.open) CodeEditor.placeCompletions(state); });
+            // Folding: the gutter's markers and the placeholder fold and unfold under the pointer, and a copy, a cut or a
+            // drag of a selection across a fold carries the document's text.
+            on(root, 'mousedown', e => CodeEditor.onGutterMouseDown(state, e as MouseEvent));
+            on(root, 'click', e => CodeEditor.onGutterClick(state, e as MouseEvent));
+            on(ta, 'click', e => CodeEditor.onPlaceholderClick(state, e as MouseEvent));
+            on(ta, 'copy', e => CodeEditor.onCopy(state, e as ClipboardEvent, false));
+            on(ta, 'cut', e => CodeEditor.onCopy(state, e as ClipboardEvent, true));
+            on(ta, 'dragstart', e => { if (CodeEditor.selectionFolds(state).length) e.preventDefault(); });
 
             if (typeof ResizeObserver !== 'undefined') {
                 state.resize = new ResizeObserver(() => CodeEditor.measure(state));
@@ -343,6 +393,10 @@
             state.triggers = options.completionTriggers || '';
             // A list open across a change of how completions work is one of the old ones.
             if (state.cmp) CodeEditor.closeCompletions(state);
+            state.folding = options.folding ?? true;
+            state.foldRanges = Array.isArray(options.foldRanges) ? options.foldRanges : [];
+            // With folding turned off, nothing stays folded.
+            if (!state.folding && state.folds?.length) CodeEditor.unfoldEverything(state);
         }
 
         // A value .NET sets: one step of the history (none while there is no history yet, where it is where the history
@@ -358,15 +412,17 @@
             state.log = [];
             clearTimeout(state.timer);
 
+            // .NET's value is the document's; a fold the change reaches into is unfolded first.
             const text = (value ?? '').replace(/\r\n?/g, '\n');
-            if (text === state.text) return;
+            const doc = CodeEditor.docText(state);
+            if (text === doc) return;
 
-            const edit = CodeEditor.diff(state.text, text);
-            const before: [number, number] = [state.ta.selectionStart, state.ta.selectionEnd];
-            CodeEditor.replace(state, edit.start, edit.removed.length, edit.inserted, false);
+            const edit = CodeEditor.diff(doc, text);
+            const before = CodeEditor.docSelection(state);
+            CodeEditor.replaceDoc(state, edit.start, edit.removed.length, edit.inserted, false);
 
             if (state.undo.length || state.redo.length) {
-                state.undo.push({ edits: [edit], before, after: [state.ta.selectionStart, state.ta.selectionEnd], kind: 'set', at: Date.now(), closed: true });
+                state.undo.push({ edits: [edit], before, after: CodeEditor.docSelection(state), kind: 'set', at: Date.now(), closed: true });
                 state.redo = [];
             }
         }
@@ -384,7 +440,7 @@
         // The whole text as UTF-8, which .NET reads as a stream when a batch of edits did not add up to what it holds.
         public static text(root: HTMLElement): Uint8Array {
             const state = CodeEditor.state(root);
-            return new TextEncoder().encode(state ? state.text : '');
+            return new TextEncoder().encode(state ? CodeEditor.docText(state) : '');
         }
 
         // The tokens of a text, as "kind:text" (test support: what the layer draws, without a layer).
@@ -410,6 +466,7 @@
             state.resize?.disconnect();
             clearTimeout(state.timer);
             clearTimeout(state.cmp.timer);
+            clearTimeout(state.candidateTimer);
             delete (root as any)._bitCde;
         }
 
@@ -446,6 +503,7 @@
             CodeEditor.onCaret(state);
             if (state.search.re) CodeEditor.research(state, -1);
             if (state.diagnostics.length) CodeEditor.drawDiagnostics(state);
+            CodeEditor.findCandidates(state);
         }
 
         private static lineElement() {
@@ -454,7 +512,7 @@
             return div;
         }
 
-        // Keeps one number per line in the gutter.
+        // Keeps one number per line in the gutter: the document's line numbers, which skip the lines a fold hides.
         private static numberLines(state: CodeEditorState) {
             const gutter = state.gutter;
             if (!gutter) return;
@@ -471,7 +529,30 @@
                 }
                 gutter.appendChild(fragment);
             }
-            state.root.style.setProperty('--bit-cde-dig', String(String(count).length));
+
+            let last = count;
+            if (state.folds.length || state.renumbered) {
+                // Each line after a fold's placeholder is as many lines on as the fold hides.
+                const hidden = new Map<number, number>();
+                const lines = CodeEditor.foldLines(state);
+                for (let i = 0; i < state.folds.length; i++) {
+                    const f = state.folds[i];
+                    const line = lines[i][0];
+                    let n = 0;
+                    for (let k = f.start; k < f.end; k++) if (state.doc.charCodeAt(k) === 10) n++;
+                    hidden.set(line, (hidden.get(line) ?? 0) + n);
+                }
+                let skipped = 0;
+                for (let k = 0; k < count; k++) {
+                    const text = String(k + 1 + skipped);
+                    const child = gutter.children[k];
+                    if (child.textContent !== text) child.textContent = text;
+                    skipped += hidden.get(k) ?? 0;
+                }
+                last = count + skipped;
+                state.renumbered = state.folds.length > 0;
+            }
+            state.root.style.setProperty('--bit-cde-dig', String(String(last).length));
         }
 
         // Tokenizes and draws lines from first on: every line up to minEnd, and after it for as long as a line ends in
@@ -484,7 +565,7 @@
                 const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
                 const out: number[] = [];
                 const end = state.plain ? '' : CodeEditorTokenizer.line(state.language, lines[k], start, out);
-                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k));
+                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k));
 
                 const previous = state.ends[k];
                 state.ends[k] = end;
@@ -499,7 +580,7 @@
 
             const out: number[] = [];
             if (!state.plain) CodeEditor.tokenize(state, k, out);
-            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k));
+            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k));
         }
 
         private static tokenize(state: CodeEditorState, k: number, out: number[]) {
@@ -510,12 +591,13 @@
         // The markup of a line: its tokens as spans, each marked column (a bracket of the matching pair) as a span of its
         // own carrying bit-cde-brk, and each stretch of a search match carrying bit-cde-smt (bit-cde-scm too for the
         // selected one), and each stretch of a diagnostic carrying bit-cde-dgn and its severity's class (the most severe
-        // one's where several overlap, whose index the span names in data-dgn), all inside the color of their token.
-        private static lineHtml(line: string, out: number[], marks: number[] | undefined, found?: number[], diags?: number[]) {
+        // one's where several overlap, whose index the span names in data-dgn), and the placeholder of each fold carrying
+        // bit-cde-fph, all inside the color of their token.
+        private static lineHtml(line: string, out: number[], marks: number[] | undefined, found?: number[], diags?: number[], folds?: number[]) {
             const kinds = CodeEditorTokenizer.KINDS;
             let html = '';
 
-            if ((!marks || !marks.length) && (!found || !found.length) && (!diags || !diags.length)) {
+            if ((!marks || !marks.length) && (!found || !found.length) && (!diags || !diags.length) && (!folds || !folds.length)) {
                 let at = 0;
                 for (let t = 0; t < out.length; t += 3) {
                     if (out[t] > at) html += CodeEditor.escape(line.slice(at, out[t]));
@@ -529,11 +611,13 @@
             const brackets = marks || [];
             const matches = found || [];
             const problems = diags || [];
+            const placeholders = folds || [];
             const points = new Set<number>([0, line.length]);
             for (let t = 0; t < out.length; t += 3) { points.add(out[t]); points.add(out[t + 1]); }
             for (const m of brackets) { if (m < line.length) { points.add(m); points.add(m + 1); } }
             for (let f = 0; f < matches.length; f += 3) { points.add(matches[f]); points.add(matches[f + 1]); }
             for (let d = 0; d < problems.length; d += 4) { points.add(problems[d]); points.add(problems[d + 1]); }
+            for (const c of placeholders) { if (c < line.length) { points.add(c); points.add(c + 1); } }
             const sorted = Array.from(points).filter(p => p <= line.length).sort((a, b) => a - b);
 
             let t = 0;
@@ -557,7 +641,8 @@
                 }
                 const problem = index >= 0 ? `bit-cde-dgn bit-cde-dg${'ewih'[severity]}` : '';
                 const text = CodeEditor.escape(line.slice(a, b));
-                const cls = [kind, match, marked, problem].filter(c => c).join(' ');
+                const placeholder = placeholders.indexOf(a) >= 0 && b === a + 1 ? 'bit-cde-fph' : '';
+                const cls = [kind, match, marked, problem, placeholder].filter(c => c).join(' ');
                 const data = index >= 0 ? ` data-dgn="${index}"` : '';
                 html += cls ? `<span class="${cls}"${data}>${text}</span>` : text;
             }
@@ -581,12 +666,16 @@
         }
 
         // Applies an edit the textarea already holds to the lines, the layer and the gutter.
-        private static apply(state: CodeEditorState, start: number, removed: number, inserted: string) {
+        // The edit is the text area's (the projection's); docEdit is the document's edit it is, or null for a fold or an
+        // unfold, which changes the projection alone.
+        private static apply(state: CodeEditorState, start: number, removed: number, inserted: string, docEdit: CodeEditorEdit | null) {
             // The marks are drawn on lines the edit may move: taken off first, and found again for the caret after it.
             CodeEditor.setMarks(state, new Map(), -1);
 
-            // The diagnostics move with the edit (BL-50 §10), and the tooltip of one goes.
-            if (state.diagnostics.length) state.diagnostics = CodeEditor.shiftDiagnostics(state.diagnostics, start, removed, inserted.length);
+            // The diagnostics move with the document's edit (BL-50 §10), and the tooltip of one goes.
+            if (docEdit && state.diagnostics.length) {
+                state.diagnostics = CodeEditor.shiftDiagnostics(state.diagnostics, docEdit.start, docEdit.removed.length, docEdit.inserted.length);
+            }
             if (state.tip) CodeEditor.hideTip(state);
 
             const [first, firstStart] = CodeEditor.lineAt(state, start);
@@ -610,8 +699,19 @@
             state.found = shift(state.found);
             state.dgn = shift(state.dgn);
 
+            // The ranges that can be folded move with their lines too, until they are found again.
+            const moved = new Map<number, [number, number]>();
+            const delta = inserted.length - removed;
+            const lineDelta = lines.length - (last - first + 1);
+            state.candidates.forEach((range, k) => {
+                if (range[1] <= start) moved.set(k, range);
+                else if (range[0] >= start + removed && k > last) moved.set(k + lineDelta, [range[0] + delta, range[1] + delta]);
+            });
+            state.candidates = moved;
+
             state.lines.splice(first, last - first + 1, ...lines);
             state.ends.splice(first, last - first + 1, ...new Array(lines.length).fill(null));
+            if (state.folds.length || state.fph.size) state.fph = CodeEditor.placeholderColumns(state);
 
             const children = state.layer.children;
             for (let k = last; k >= first; k--) children[k].remove();
@@ -620,6 +720,7 @@
             state.layer.insertBefore(fragment, children[first] ?? null);
 
             if (state.gutter && lines.length !== last - first + 1) CodeEditor.numberLines(state);
+            CodeEditor.markFolds(state);
 
             const wasPlain = state.plain;
             state.plain = state.language.mode === 'plain'
@@ -636,24 +737,54 @@
             state.current = -1;
             CodeEditor.onCaret(state);
 
-            // The selected match stays selected where the edit leaves it, or the one after it does.
+            // The selected match stays selected where the document's edit leaves it, or the one after it does; a fold or an
+            // unfold leaves the matches as they are, drawn again where they now are.
             const search = state.search;
-            if (search.re) {
+            if (search.re && docEdit) {
                 const at = search.index >= 0 ? search.matches[2 * search.index] : -1;
-                CodeEditor.research(state, at < 0 ? -1 : at >= start + removed ? at + inserted.length - removed : Math.min(at, start));
+                const s = docEdit.start;
+                const r = docEdit.removed.length;
+                CodeEditor.research(state, at < 0 ? -1 : at >= s + r ? at + docEdit.inserted.length - r : Math.min(at, s));
+            } else if (search.re) {
+                CodeEditor.drawFound(state);
             }
 
             if (state.diagnostics.length || state.dgn.size || state.gutterMarks) CodeEditor.drawDiagnostics(state);
+            if (docEdit) CodeEditor.scheduleCandidates(state);
         }
 
-        // Writes an edit into the textarea itself (undo, redo, a value from .NET) and applies it.
-        private static replace(state: CodeEditorState, start: number, removed: number, inserted: string, report: boolean) {
+        // Writes an edit into the text area itself (an edit the editor makes, undo, redo, a value from .NET) and applies
+        // it, as the document's edit it is (a placeholder it removes takes the folded text with it); returns that edit.
+        private static replace(state: CodeEditorState, start: number, removed: number, inserted: string, report: boolean): CodeEditorEdit {
             // An edit the editor makes itself is no typing of the word a list of completions completes.
+            CodeEditor.closeCompletions(state);
+            const docEdit = CodeEditor.docEditOf(state, start, removed, inserted);
+            state.ta.setRangeText(inserted, start, start + removed, 'preserve');
+            state.text = state.text.slice(0, start) + inserted + state.text.slice(start + removed);
+            CodeEditor.applyDocEdit(state, docEdit);
+            CodeEditor.apply(state, start, removed, inserted, docEdit);
+            if (report) CodeEditor.queue(state, docEdit.start, docEdit.removed.length, docEdit.inserted);
+            return docEdit;
+        }
+
+        // An edit of the document (undo, redo, a value from .NET, a replace of the search): the folds it reaches into are
+        // unfolded first, so it is an edit of the projection too.
+        private static replaceDoc(state: CodeEditorState, start: number, removed: number, inserted: string, report: boolean) {
+            CodeEditor.unfoldRange(state, start, start + removed);
+            const from = CodeEditor.toProj(state, start);
+            const to = CodeEditor.toProj(state, start + removed);
+            return CodeEditor.replace(state, from, to - from, inserted, report);
+        }
+
+        // A change of the projection alone (a fold, an unfold): the document, its history and .NET's value stay as they are,
+        // and so does the selection in the document.
+        private static viewReplace(state: CodeEditorState, start: number, removed: number, inserted: string, selection: [number, number]) {
             CodeEditor.closeCompletions(state);
             state.ta.setRangeText(inserted, start, start + removed, 'preserve');
             state.text = state.text.slice(0, start) + inserted + state.text.slice(start + removed);
-            CodeEditor.apply(state, start, removed, inserted);
-            if (report) CodeEditor.queue(state, start, removed, inserted);
+            CodeEditor.apply(state, start, removed, inserted, null);
+            state.ta.setSelectionRange(CodeEditor.toProj(state, selection[0]), CodeEditor.toProj(state, selection[1]));
+            CodeEditor.onCaret(state);
         }
 
         // The one edit that turns a text into another: what they share at the start and at the end stays.
@@ -679,7 +810,7 @@
 
             // A character typed (AltGr's included, an IME's not): the pairs and the closing brackets act on it first.
             if (e.inputType === 'insertText' && !Utils.isComposingKey(e) && !state.composing && CodeEditor.editable(state)
-                && e.data && e.data.length === 1 && CodeEditor.onType(state, e.data)) {
+                && e.data && e.data.length === 1 && CodeEditor.run(state, () => CodeEditor.onType(state, e.data!))) {
                 e.preventDefault();
                 return;
             }
@@ -692,14 +823,19 @@
             const text = ta.value;
             if (text === state.text) return;
 
+            // The change in the text area, and the document's change it is: typing over or deleting a placeholder takes the
+            // folded text with it, as cutting it does.
             const edit = CodeEditor.diff(state.text, text);
-            const before = state.before ?? [edit.start, edit.start + edit.removed.length];
+            const selected = state.before ?? [edit.start, edit.start + edit.removed.length];
+            const before: [number, number] = [CodeEditor.toDoc(state, selected[0]), CodeEditor.toDoc(state, selected[1])];
             state.before = null;
+            const docEdit = CodeEditor.docEditOf(state, edit.start, edit.removed.length, edit.inserted);
 
             state.text = text;
-            CodeEditor.apply(state, edit.start, edit.removed.length, edit.inserted);
-            CodeEditor.record(state, edit, before, [ta.selectionStart, ta.selectionEnd]);
-            CodeEditor.queue(state, edit.start, edit.removed.length, edit.inserted);
+            CodeEditor.applyDocEdit(state, docEdit);
+            CodeEditor.apply(state, edit.start, edit.removed.length, edit.inserted, docEdit);
+            CodeEditor.record(state, docEdit, before, CodeEditor.docSelection(state));
+            CodeEditor.queue(state, docEdit.start, docEdit.removed.length, docEdit.inserted);
             CodeEditor.afterInput(state, edit);
         }
 
@@ -771,8 +907,18 @@
                 // focus on.
                 if (!CodeEditor.editable(state) || !state.tabIndents || escaped) return;
                 e.preventDefault();
-                if (e.shiftKey) CodeEditor.indentLines(state, true);
-                else CodeEditor.tab(state);
+                if (e.shiftKey) CodeEditor.run(state, () => CodeEditor.indentLines(state, true));
+                else CodeEditor.run(state, () => CodeEditor.tab(state));
+                return;
+            }
+
+            // Ctrl+Shift+[ folds the innermost range at the caret, Ctrl+Shift+] unfolds the fold on its line. Folding
+            // changes no text, so a read-only editor folds too.
+            if (mod && e.shiftKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+                if (!state.folding) return;
+                e.preventDefault();
+                if (e.code === 'BracketLeft') CodeEditor.foldAtCaret(state);
+                else CodeEditor.unfoldAtCaret(state);
                 return;
             }
 
@@ -780,31 +926,56 @@
 
             if (mod && !e.shiftKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
                 e.preventDefault();
-                CodeEditor.indentLines(state, e.code === 'BracketLeft');
+                CodeEditor.run(state, () => CodeEditor.indentLines(state, e.code === 'BracketLeft'));
                 return;
             }
 
             if (mod && !e.shiftKey && (e.code === 'Slash' || e.key === '/')) {
                 e.preventDefault();
-                CodeEditor.toggleComment(state);
+                CodeEditor.run(state, () => CodeEditor.toggleComment(state));
                 return;
             }
 
             if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
                 e.preventDefault();
-                if (e.shiftKey) CodeEditor.copyLines(state, e.key === 'ArrowUp');
-                else CodeEditor.moveLines(state, e.key === 'ArrowUp');
+                if (e.shiftKey) CodeEditor.run(state, () => CodeEditor.copyLines(state, e.key === 'ArrowUp'));
+                else CodeEditor.run(state, () => CodeEditor.moveLines(state, e.key === 'ArrowUp'));
                 return;
+            }
+
+            // Backspace just after a placeholder, or Delete just before it, unfolds its fold rather than delete it.
+            if ((e.key === 'Backspace' || e.key === 'Delete') && plain && !e.shiftKey && state.folds.length) {
+                const ta = state.ta;
+                const fold = ta.selectionStart === ta.selectionEnd
+                    ? CodeEditor.foldAtPlaceholder(state, e.key === 'Backspace' ? ta.selectionStart - 1 : ta.selectionStart)
+                    : null;
+                if (fold) {
+                    e.preventDefault();
+                    CodeEditor.unfold(state, fold, true);
+                    return;
+                }
             }
 
             if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                if (CodeEditor.enter(state)) e.preventDefault();
+                if (CodeEditor.run(state, () => CodeEditor.enter(state))) e.preventDefault();
                 return;
             }
 
-            if (e.key === 'Backspace' && plain && CodeEditor.backspace(state)) {
+            if (e.key === 'Backspace' && plain && CodeEditor.run(state, () => CodeEditor.backspace(state))) {
                 e.preventDefault();
             }
+        }
+
+        // Runs a command that edits through edit(), and once more when that edit unfolded a fold in its way (state.retry),
+        // which the command then acts on whole.
+        private static run<T>(state: CodeEditorState, command: () => T): T {
+            state.retry = false;
+            let result = command();
+            if (state.retry) {
+                state.retry = false;
+                result = command();
+            }
+            return result;
         }
 
         private static onScroll(state: CodeEditorState) {
@@ -851,7 +1022,7 @@
             if (state.diagnostics.length || state.gutterMarks) CodeEditor.describe(state);
 
             const tip = state.tip;
-            const caret = state.ta.selectionStart;
+            const caret = CodeEditor.toDoc(state, state.ta.selectionStart);
             if (tip && state.tipKeyboard && (caret < tip.start || caret > tip.end)) CodeEditor.hideTip(state);
 
             // The caret leaving the word the list completes (or a selection made) closes it.
@@ -979,9 +1150,24 @@
 
         // One edit the editor makes itself: written into the text area, one closed step of the history, sent to .NET, and
         // the selection put where it belongs after it.
-        private static edit(state: CodeEditorState, start: number, end: number, text: string, selStart: number, selEnd: number = selStart) {
+        //
+        // The offsets are the text area's. A command whose edit would take a fold's placeholder away (and with it the text
+        // it hides) unfolds that fold instead and asks to be run again (state.retry, see run), so it acts on the whole text
+        // - unless takeFolds says the folded text goes with it (a cut). The history keeps the document's edit.
+        private static edit(state: CodeEditorState, start: number, end: number, text: string, selStart: number, selEnd: number = selStart, takeFolds: boolean = false) {
             const ta = state.ta;
-            const before: [number, number] = [ta.selectionStart, ta.selectionEnd];
+            if (!takeFolds && state.folds.length) {
+                const inWay = CodeEditor.foldsIn(state, start, end);
+                if (inWay.length) {
+                    const selection = CodeEditor.docSelection(state);
+                    inWay.forEach(f => CodeEditor.unfold(state, f, false));
+                    CodeEditor.setDocSelection(state, selection);
+                    state.retry = true;
+                    return;
+                }
+            }
+
+            const before = CodeEditor.docSelection(state);
             const removed = state.text.slice(start, end);
             if (removed === text) {
                 ta.setSelectionRange(selStart, selEnd);
@@ -990,9 +1176,9 @@
             }
 
             CodeEditor.closeStep(state);
-            CodeEditor.replace(state, start, end - start, text, true);
+            const docEdit = CodeEditor.replace(state, start, end - start, text, true);
             ta.setSelectionRange(selStart, selEnd);
-            state.undo.push({ edits: [{ start, removed, inserted: text }], before, after: [selStart, selEnd], kind: 'other', at: Date.now(), closed: true });
+            state.undo.push({ edits: [docEdit], before, after: CodeEditor.docSelection(state), kind: 'other', at: Date.now(), closed: true });
             if (state.undo.length > CodeEditor.MAX_STEPS) state.undo.shift();
             state.redo = [];
             CodeEditor.onCaret(state);
@@ -1426,7 +1612,7 @@
             const re = search.re;
             if (!re) return;
 
-            const text = state.text;
+            const text = CodeEditor.docText(state);
             re.lastIndex = 0;
             let m: RegExpExecArray | null;
             while ((m = re.exec(text)) !== null) {
@@ -1489,8 +1675,7 @@
             const n = m.length / 2;
             if (!n) return -1;
 
-            const s = state.ta.selectionStart;
-            const e = state.ta.selectionEnd;
+            const [s, e] = CodeEditor.docSelection(state);
             const at = CodeEditor.matchAt(search, s, e);
             if (at >= 0) return backwards ? (at - 1 + n) % n : (at + 1) % n;
 
@@ -1502,20 +1687,21 @@
             return n - 1;
         }
 
-        // Selects a match in the text area (where the focus may not be: the panel's box keeps it) and scrolls it into
-        // view; the layer marks it as the selected one.
+        // Selects a match in the text area (where the focus may not be: the panel's box keeps it), unfolding the fold it
+        // is in, and scrolls it into view; the layer marks it as the selected one.
         private static select(state: CodeEditorState, k: number) {
             const search = state.search;
             search.index = k;
-            if (k >= 0) state.ta.setSelectionRange(search.matches[2 * k], search.matches[2 * k + 1]);
+            if (k >= 0) CodeEditor.setDocSelection(state, [search.matches[2 * k], search.matches[2 * k + 1]]);
             CodeEditor.drawFound(state);
             if (k >= 0) CodeEditor.reveal(state);
         }
 
-        // The marks of the matches, by line, drawn again on the lines whose marks changed; and the panel's count.
+        // The marks of the matches, by line, drawn again on the lines whose marks changed; and the panel's count. The
+        // matches are the document's: drawn where the projection shows them, and not at all inside a fold.
         private static drawFound(state: CodeEditorState) {
             const search = state.search;
-            const m = search.matches;
+            const m = state.folds.length ? CodeEditor.projectRanges(state, search.matches, 2) : search.matches;
             const lines = state.lines;
             const map = new Map<number, number[]>();
 
@@ -1525,6 +1711,7 @@
                 const current = k / 2 === search.index ? 1 : 0;
                 let s = m[k];
                 const e = m[k + 1];
+                if (s < 0) continue;
                 for (; ;) {
                     while (line < lines.length - 1 && s > lineStart + lines[line].length) {
                         lineStart += lines[line].length + 1;
@@ -1586,8 +1773,8 @@
 
             const sticky = new RegExp(search.re.source, search.re.flags.replace('g', '') + 'y');
             sticky.lastIndex = start;
-            const m = sticky.exec(state.text);
-            return m ? CodeEditor.expand(replacement, m, state.text) : replacement;
+            const m = sticky.exec(CodeEditor.docText(state));
+            return m ? CodeEditor.expand(replacement, m, CodeEditor.docText(state)) : replacement;
         }
 
         // The replacement patterns of String.prototype.replace, read for one match.
@@ -1616,13 +1803,13 @@
                 return;
             }
 
-            let k = CodeEditor.matchAt(search, state.ta.selectionStart, state.ta.selectionEnd);
+            let k = CodeEditor.matchAt(search, ...CodeEditor.docSelection(state));
             if (k < 0) k = CodeEditor.stepFrom(state, false);
             const start = search.matches[2 * k];
             const end = search.matches[2 * k + 1];
             const insert = CodeEditor.substitute(state, start, replacement);
 
-            CodeEditor.edit(state, start, end, insert, start + insert.length);
+            CodeEditor.editDoc(state, start, end, insert, start + insert.length);
             CodeEditor.select(state, CodeEditor.nearest(search, start + insert.length));
         }
 
@@ -1631,7 +1818,7 @@
             const search = state.search;
             if (!search.re || !CodeEditor.editable(state)) return 0;
 
-            const text = state.text;
+            const text = CodeEditor.docText(state);
             let out = '';
             let first = -1;
             let at = 0;
@@ -1645,7 +1832,7 @@
             });
             if (!count) return 0;
 
-            CodeEditor.edit(state, first, at, out, first + out.length);
+            CodeEditor.editDoc(state, first, at, out, first + out.length);
             return count;
         }
 
@@ -1697,7 +1884,8 @@
             const box = panel.querySelector<HTMLInputElement>('.bit-cde-sfi');
             if (!box) return false;
 
-            const selected = state.text.slice(ta.selectionStart, ta.selectionEnd);
+            const selection = CodeEditor.docSelection(state);
+            const selected = CodeEditor.docText(state).slice(selection[0], selection[1]);
             if (selected && selected.indexOf('\n') < 0) box.value = CodeEditor.panelOptions(panel).regex ? CodeEditor.escapeRegex(selected) : selected;
 
             panel.hidden = false;
@@ -1705,8 +1893,8 @@
             CodeEditor.syncClaim(state);
             const replacing = CodeEditor.showReplace(panel, replace && CodeEditor.editable(state));
 
-            state.search.origin = ta.selectionStart;
-            CodeEditor.panelSearch(state, ta.selectionStart);
+            state.search.origin = selection[0];
+            CodeEditor.panelSearch(state, selection[0]);
 
             const into = replacing && box.value ? panel.querySelector<HTMLInputElement>('.bit-cde-sri') ?? box : box;
             into.focus();
@@ -1792,7 +1980,7 @@
             const option = button.getAttribute('data-option');
             if (option) {
                 button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
-                CodeEditor.panelSearch(state, state.ta.selectionStart);
+                CodeEditor.panelSearch(state, CodeEditor.docSelection(state)[0]);
                 return;
             }
 
@@ -1900,7 +2088,7 @@
                 diagnostics = CodeEditor.shiftDiagnostics(diagnostics, state.ranges[2 * k], state.ranges[2 * k + 1], state.texts[k].length);
             }
 
-            const length = state.text.length;
+            const length = CodeEditor.docText(state).length;
             for (const d of diagnostics) {
                 d.start = Math.min(d.start, length);
                 d.end = Math.min(Math.max(d.end, d.start), length);
@@ -1946,12 +2134,21 @@
             const map = new Map<number, number[]>();
             const markers = new Map<number, number>();
 
+            // The diagnostics are the document's: drawn where the projection shows them; one inside a fold is marked in
+            // the gutter on the fold's line alone.
+            const ranges: number[] = [];
+            for (const d of list) ranges.push(d.start, d.end);
+            const shown = state.folds.length ? CodeEditor.projectRanges(state, ranges, 2) : ranges;
+
             let line = 0;
             let lineStart = 0;
             for (let i = 0; i < list.length; i++) {
                 const d = list[i];
                 const empty = d.end === d.start;
-                while (line < lines.length - 1 && d.start > lineStart + lines[line].length) {
+                const hidden = shown[2 * i] < 0;
+                const ds = hidden ? CodeEditor.toProj(state, d.start) : shown[2 * i];
+                const de = hidden ? ds : shown[2 * i + 1];
+                while (line < lines.length - 1 && ds > lineStart + lines[line].length) {
                     lineStart += lines[line].length + 1;
                     line++;
                 }
@@ -1959,15 +2156,16 @@
                     const marked = markers.get(line);
                     if (marked === undefined || d.severity < marked) markers.set(line, d.severity);
                 }
+                if (hidden) continue;
 
                 let k = line;
                 let ks = lineStart;
-                let s = d.start;
+                let s = ds;
                 for (; ;) {
                     const length = lines[k].length;
                     const ke = ks + length;
                     let from = s - ks;
-                    let to = Math.min(d.end, ke) - ks;
+                    let to = Math.min(de, ke) - ks;
                     if (empty) {
                         if (from < length) to = from + 1;
                         else if (from > 0) from--;
@@ -1977,7 +2175,7 @@
                         marks.push(from, to, d.severity, i);
                         map.set(k, marks);
                     }
-                    if (d.end <= ke + 1 || k >= lines.length - 1) break;
+                    if (de <= ke + 1 || k >= lines.length - 1) break;
                     ks = ke + 1;
                     s = ks;
                     k++;
@@ -2020,7 +2218,7 @@
         // "Error on line 3: Unexpected token (JSON001)", as screen readers hear a diagnostic.
         private static announcement(state: CodeEditorState, d: CodeEditorDiagnostic) {
             const words = CodeEditor.wordsOf(state);
-            const line = CodeEditor.lineAt(state, d.start)[0] + 1;
+            const line = CodeEditor.docLine(state, d.start);
             return (words?.getAttribute('data-format') || '{0} on line {1}: {2}')
                 .replace('{0}', () => CodeEditor.severityName(words, d))
                 .replace('{1}', () => String(line))
@@ -2051,7 +2249,7 @@
             }
 
             const parts: string[] = [];
-            const at = CodeEditor.diagnosticAt(state, state.ta.selectionStart);
+            const at = CodeEditor.diagnosticAt(state, CodeEditor.toDoc(state, state.ta.selectionStart));
             if (at) parts.push(CodeEditor.announcement(state, at));
 
             const count = (n: number, one: string, many: string) =>
@@ -2079,7 +2277,7 @@
             const n = list.length;
             if (!n) return;
 
-            const caret = state.ta.selectionStart;
+            const caret = CodeEditor.toDoc(state, state.ta.selectionStart);
             let k = state.tip ? list.indexOf(state.tip) : -1;
             if (k >= 0 && list[k].start === caret) {
                 k = backwards ? (k - 1 + n) % n : (k + 1) % n;
@@ -2093,12 +2291,14 @@
                 }
             }
 
+            // A diagnostic inside a fold unfolds it.
             const d = list[k];
-            state.ta.setSelectionRange(d.start, d.start);
+            CodeEditor.setDocSelection(state, [d.start, d.start]);
             CodeEditor.onCaret(state);
-            const [line, lineStart] = CodeEditor.lineAt(state, d.start);
+            const at = CodeEditor.toProj(state, d.start);
+            const [line, lineStart] = CodeEditor.lineAt(state, at);
             const element = state.layer.children[line];
-            if (element) CodeEditor.revealBox(state, CodeEditor.boxAt(element, d.start - lineStart));
+            if (element) CodeEditor.revealBox(state, CodeEditor.boxAt(element, at - lineStart));
             CodeEditor.showTip(state, d, true);
             CodeEditor.announce(state, CodeEditor.announcement(state, d));
         }
@@ -2157,11 +2357,12 @@
             const body = tip?.parentElement;
             if (!tip || !d || !body) return;
 
-            const [line, lineStart] = CodeEditor.lineAt(state, d.start);
+            const at = CodeEditor.toProj(state, d.start);
+            const [line, lineStart] = CodeEditor.lineAt(state, at);
             const element = state.layer.children[line];
             if (!element) { CodeEditor.hideTip(state); return; }
 
-            const box = CodeEditor.boxAt(element, d.start - lineStart);
+            const box = CodeEditor.boxAt(element, at - lineStart);
             const area = state.ta.getBoundingClientRect();
             if (box.bottom <= area.top || box.top >= area.bottom || box.right < area.left || box.left > area.right) {
                 CodeEditor.hideTip(state);
@@ -2329,7 +2530,8 @@
             const id = ++cmp.request;
 
             CodeEditor.flush(state);
-            Utils.invokeDotNet<string | null>(state.dotnet, 'OnCompletions', state.epoch, state.batch, caret, trigger, ch).then(json => {
+            // .NET's text is the document: the caret goes as its offset there.
+            Utils.invokeDotNet<string | null>(state.dotnet, 'OnCompletions', state.epoch, state.batch, CodeEditor.toDoc(state, caret), trigger, ch).then(json => {
                 if (id !== cmp.request || !cmp.pending) return;
                 cmp.pending = false;
                 let items: CodeEditorCompletionItem[] = [];
@@ -2589,6 +2791,468 @@
             CodeEditor.acceptCompletion(state);
         }
 
+        // ---- Folding (BL-50 §9) ----
+        //
+        // A text area cannot hide a line, so a fold changes what it holds: the script keeps the document (state.doc) and
+        // the text area a projection of it (state.text), each fold's range replaced by one placeholder character. Drawing,
+        // the brackets, the indentation and the line commands work on the projection as before; the value, the history,
+        // the edits sent to .NET, the search, the diagnostics and the completions' caret are the document's, mapped
+        // through the folds. Folds never overlap: folding a range holding folds takes them into it.
+
+        // The document: its own copy while something is folded, else the text area's text, which is the same.
+        private static docText(state: CodeEditorState) {
+            return state.folds.length ? state.doc : state.text;
+        }
+
+        // The document's offset of an offset of the projection: the end of a fold's range just after its placeholder.
+        private static toDoc(state: CodeEditorState, p: number) {
+            let delta = 0;
+            for (const f of state.folds) {
+                if (p <= f.start - delta) break;
+                delta += f.end - f.start - 1;
+            }
+            return p + delta;
+        }
+
+        // The projection's offset of an offset of the document: the placeholder's for one inside a fold.
+        private static toProj(state: CodeEditorState, d: number) {
+            let delta = 0;
+            for (const f of state.folds) {
+                if (d <= f.start) break;
+                if (d < f.end) return f.start - delta;
+                delta += f.end - f.start - 1;
+            }
+            return d - delta;
+        }
+
+        private static insideFold(state: CodeEditorState, d: number) {
+            return state.folds.some(f => f.start < d && d < f.end);
+        }
+
+        // The selection as offsets of the document.
+        private static docSelection(state: CodeEditorState): [number, number] {
+            return [CodeEditor.toDoc(state, state.ta.selectionStart), CodeEditor.toDoc(state, state.ta.selectionEnd)];
+        }
+
+        // Selects a range of the document, unfolding the folds its ends are in.
+        private static setDocSelection(state: CodeEditorState, selection: [number, number]) {
+            CodeEditor.unfoldRange(state, selection[0], selection[0]);
+            CodeEditor.unfoldRange(state, selection[1], selection[1]);
+            state.ta.setSelectionRange(CodeEditor.toProj(state, selection[0]), CodeEditor.toProj(state, selection[1]));
+        }
+
+        // The document's edit an edit of the projection is: a placeholder it removes takes its fold's range with it.
+        private static docEditOf(state: CodeEditorState, start: number, removed: number, inserted: string): CodeEditorEdit {
+            if (!state.folds.length) return { start, removed: state.text.slice(start, start + removed), inserted };
+
+            const from = CodeEditor.toDoc(state, start);
+            const to = removed ? CodeEditor.toDoc(state, start + removed) : from;
+            return { start: from, removed: state.doc.slice(from, to), inserted };
+        }
+
+        // Applies an edit of the document to its copy and to the folds: the ones after it move, the ones it removes go.
+        private static applyDocEdit(state: CodeEditorState, edit: CodeEditorEdit) {
+            if (!state.folds.length) return;
+
+            const end = edit.start + edit.removed.length;
+            const delta = edit.inserted.length - edit.removed.length;
+            const folds: CodeEditorFold[] = [];
+            for (const f of state.folds) {
+                if (f.start >= end) folds.push({ start: f.start + delta, end: f.end + delta });
+                else if (f.end <= edit.start) folds.push(f);
+            }
+            state.folds = folds;
+            state.doc = folds.length ? state.doc.slice(0, edit.start) + edit.inserted + state.doc.slice(end) : '';
+        }
+
+        // The line and column of each fold's placeholder in the projection, in the order of the folds.
+        private static foldLines(state: CodeEditorState): [number, number][] {
+            const result: [number, number][] = [];
+            const lines = state.lines;
+            let line = 0;
+            let lineStart = 0;
+            let delta = 0;
+            for (const f of state.folds) {
+                const p = f.start - delta;
+                while (line < lines.length - 1 && p > lineStart + lines[line].length) {
+                    lineStart += lines[line].length + 1;
+                    line++;
+                }
+                result.push([line, p - lineStart]);
+                delta += f.end - f.start - 1;
+            }
+            return result;
+        }
+
+        private static placeholderColumns(state: CodeEditorState) {
+            const map = new Map<number, number[]>();
+            for (const [line, column] of CodeEditor.foldLines(state)) map.set(line, [...(map.get(line) || []), column]);
+            return map;
+        }
+
+        // The folds whose placeholders are in a range of the projection.
+        private static foldsIn(state: CodeEditorState, start: number, end: number) {
+            const result: CodeEditorFold[] = [];
+            let delta = 0;
+            for (const f of state.folds) {
+                const p = f.start - delta;
+                if (p >= end) break;
+                if (p >= start) result.push(f);
+                delta += f.end - f.start - 1;
+            }
+            return result;
+        }
+
+        private static selectionFolds(state: CodeEditorState) {
+            return state.folds.length ? CodeEditor.foldsIn(state, state.ta.selectionStart, state.ta.selectionEnd) : [];
+        }
+
+        private static foldAtPlaceholder(state: CodeEditorState, p: number) {
+            return p < 0 ? null : CodeEditor.foldsIn(state, p, p + 1)[0] ?? null;
+        }
+
+        // Ranges of the document (start and end, then stride - 2 more numbers) as ranges of the projection; one an end of
+        // which is inside a fold is hidden, as -1.
+        private static projectRanges(state: CodeEditorState, ranges: number[], stride: number) {
+            const result = ranges.slice();
+            for (let k = 0; k < ranges.length; k += stride) {
+                if (CodeEditor.insideFold(state, ranges[k]) || CodeEditor.insideFold(state, ranges[k + 1])) {
+                    result[k] = result[k + 1] = -1;
+                } else {
+                    result[k] = CodeEditor.toProj(state, ranges[k]);
+                    result[k + 1] = CodeEditor.toProj(state, ranges[k + 1]);
+                }
+            }
+            return result;
+        }
+
+        // The line of the document (from 1) an offset of the document is on.
+        private static docLine(state: CodeEditorState, offset: number) {
+            if (!state.folds.length) return CodeEditor.lineAt(state, offset)[0] + 1;
+
+            const doc = state.doc;
+            const count = (from: number, to: number) => {
+                let n = 0;
+                for (let k = from; k < to; k++) if (doc.charCodeAt(k) === 10) n++;
+                return n;
+            };
+            let line = CodeEditor.lineAt(state, CodeEditor.toProj(state, offset))[0] + 1;
+            for (const f of state.folds) {
+                if (f.start >= offset) break;
+                line += count(f.start, Math.min(f.end, offset));
+            }
+            return line;
+        }
+
+        // An edit of a range of the document the editor makes (a replace of the search): the folds it reaches into are
+        // unfolded, and the caret goes to an offset of the document inside the new text.
+        private static editDoc(state: CodeEditorState, start: number, end: number, text: string, caret: number) {
+            CodeEditor.unfoldRange(state, start, end);
+            const from = CodeEditor.toProj(state, start);
+            const to = CodeEditor.toProj(state, end);
+            const at = from + (caret - start);
+            CodeEditor.edit(state, from, to, text, at, at);
+        }
+
+        // Folds a range of the projection (its start and end), taking the folds inside it into it.
+        private static fold(state: CodeEditorState, start: number, end: number, announce: boolean) {
+            if (end <= start) return;
+
+            const from = CodeEditor.toDoc(state, start);
+            const to = CodeEditor.toDoc(state, end);
+            const selection = CodeEditor.docSelection(state);
+            if (!state.folds.length) state.doc = state.text;
+
+            const folds = state.folds.filter(f => !(f.start >= from && f.end <= to));
+            let at = 0;
+            while (at < folds.length && folds[at].start < from) at++;
+            folds.splice(at, 0, { start: from, end: to });
+            state.folds = folds;
+
+            CodeEditor.viewReplace(state, start, end - start, CodeEditor.PLACEHOLDER, selection);
+            CodeEditor.findCandidates(state);
+            if (announce) CodeEditor.announceFold(state, 'data-folded', from, to);
+        }
+
+        // Unfolds a fold: its range takes the placeholder's place again.
+        private static unfold(state: CodeEditorState, fold: CodeEditorFold, announce: boolean) {
+            const index = state.folds.indexOf(fold);
+            if (index < 0) return;
+
+            const selection = CodeEditor.docSelection(state);
+            const at = CodeEditor.toProj(state, fold.start);
+            const body = state.doc.slice(fold.start, fold.end);
+            if (announce) CodeEditor.announceFold(state, 'data-unfolded', fold.start, fold.end);
+
+            state.folds.splice(index, 1);
+            if (!state.folds.length) state.doc = '';
+            CodeEditor.viewReplace(state, at, 1, body, selection);
+            CodeEditor.scheduleCandidates(state);
+        }
+
+        // Unfolds the folds a range of the document reaches into (or, empty, the fold it is inside).
+        private static unfoldRange(state: CodeEditorState, start: number, end: number) {
+            if (!state.folds.length) return;
+            const reached = state.folds.filter(f => end > start ? f.start < end && f.end > start : f.start < start && start < f.end);
+            reached.forEach(f => CodeEditor.unfold(state, f, false));
+        }
+
+        private static unfoldEverything(state: CodeEditorState) {
+            if (!state.folds.length) return;
+            const selection = CodeEditor.docSelection(state);
+            const doc = state.doc;
+            state.folds = [];
+            state.doc = '';
+            CodeEditor.viewReplace(state, 0, state.text.length, doc, selection);
+            CodeEditor.findCandidates(state);
+        }
+
+        // Says which lines of the document a fold or an unfold took in the editor's live region.
+        private static announceFold(state: CodeEditorState, words: string, start: number, end: number) {
+            const live = state.root.querySelector<HTMLElement>('.bit-cde-ann');
+            const format = live?.getAttribute(words);
+            if (!format) return;
+            const first = CodeEditor.docLine(state, start);
+            const last = CodeEditor.docLine(state, end);
+            CodeEditor.announce(state, format.replace('{0}', String(first)).replace('{1}', String(last)));
+        }
+
+        // Ctrl+Shift+[: folds the innermost range the caret's line is in.
+        private static foldAtCaret(state: CodeEditorState) {
+            CodeEditor.findCandidates(state);
+            const [line, lineStart] = CodeEditor.lineAt(state, state.ta.selectionStart);
+            let best = -1;
+            state.candidates.forEach((range, k) => {
+                if (k <= line && range[1] >= lineStart && k > best) best = k;
+            });
+            const range = state.candidates.get(best);
+            if (range) CodeEditor.fold(state, range[0], range[1], true);
+        }
+
+        // Ctrl+Shift+]: unfolds the folds on the caret's line.
+        private static unfoldAtCaret(state: CodeEditorState) {
+            const line = CodeEditor.lineAt(state, state.ta.selectionStart)[0];
+            const lines = CodeEditor.foldLines(state);
+            const folds = state.folds.filter((_, k) => lines[k][0] === line);
+            folds.forEach(f => CodeEditor.unfold(state, f, true));
+        }
+
+        // Folds every outermost range (FoldAllAsync), the last first, so the ranges before it stay where they are.
+        public static foldAll(root: HTMLElement) {
+            const state = CodeEditor.state(root);
+            if (!state || !state.folding) return;
+
+            CodeEditor.findCandidates(state);
+            const ranges = Array.from(state.candidates.values()).sort((a, b) => a[0] - b[0]);
+            const outer: [number, number][] = [];
+            for (const range of ranges) {
+                if (!outer.length || range[0] >= outer[outer.length - 1][1]) outer.push(range);
+            }
+            for (let k = outer.length - 1; k >= 0; k--) CodeEditor.fold(state, outer[k][0], outer[k][1], false);
+        }
+
+        public static unfoldAll(root: HTMLElement) {
+            const state = CodeEditor.state(root);
+            if (state) CodeEditor.unfoldEverything(state);
+        }
+
+        // Finds the ranges that can be folded again a moment after typing stops.
+        private static scheduleCandidates(state: CodeEditorState) {
+            if (!state.folding) return;
+            clearTimeout(state.candidateTimer);
+            state.candidateTimer = setTimeout(() => CodeEditor.findCandidates(state), CodeEditor.FOLD_DELAY_MS) as unknown as number;
+        }
+
+        // The ranges of the projection that can be folded, by the line each starts on: between a bracket and its partner on
+        // a later line; the lines indented under one (YAML, the markup languages, a language with no brackets); the
+        // sections under a Markdown heading; and the app's own ranges.
+        private static findCandidates(state: CodeEditorState) {
+            clearTimeout(state.candidateTimer);
+            state.candidateTimer = 0;
+
+            const map = new Map<number, [number, number]>();
+            const lines = state.lines;
+            if (state.folding && lines.length <= CodeEditor.MAX_FOLD_LINES) {
+                const starts: number[] = [];
+                let offset = 0;
+                for (const l of lines) { starts.push(offset); offset += l.length + 1; }
+                const lineEnd = (k: number) => starts[k] + lines[k].length;
+                const add = (k: number, start: number, end: number) => {
+                    if (end > start && !map.has(k)) map.set(k, [start, end]);
+                };
+
+                const language = state.language;
+                if (language.name === 'markdown') CodeEditor.headingRanges(lines, lineEnd, add);
+                else if (language.colonIndent || language.mode === 'markup' || !language.br) CodeEditor.indentRanges(state, lines, lineEnd, add);
+                else CodeEditor.bracketRanges(state, lines, starts, add);
+
+                // The app's ranges are lines of the document.
+                if (state.foldRanges.length) {
+                    const doc = CodeEditor.docText(state);
+                    const docStarts = [0];
+                    for (let k = 0; k < doc.length; k++) if (doc.charCodeAt(k) === 10) docStarts.push(k + 1);
+                    const docLineEnd = (n: number) => {
+                        const k = Math.min(Math.max(n, 1), docStarts.length) - 1;
+                        return k + 1 < docStarts.length ? docStarts[k + 1] - 1 : doc.length;
+                    };
+                    for (let k = 0; k + 1 < state.foldRanges.length; k += 2) {
+                        const from = docLineEnd(state.foldRanges[k]);
+                        const to = docLineEnd(state.foldRanges[k + 1]);
+                        if (to <= from || CodeEditor.insideFold(state, from) || CodeEditor.insideFold(state, to)) continue;
+                        const start = CodeEditor.toProj(state, from);
+                        add(CodeEditor.lineAt(state, start)[0], start, CodeEditor.toProj(state, to));
+                    }
+                }
+            }
+
+            state.candidates = map;
+            CodeEditor.markFolds(state);
+        }
+
+        // From after a bracket to before its partner on a later line, skipping strings and comments; the first to close
+        // of the ones a line opens.
+        private static bracketRanges(state: CodeEditorState, lines: string[], starts: number[], add: (k: number, s: number, e: number) => void) {
+            const brackets = state.language.br;
+            const stack: [number, number, string][] = [];
+            for (let k = 0; k < lines.length; k++) {
+                const text = lines[k];
+                const ranges = CodeEditor.textRanges(state, k);
+                for (let c = 0; c < text.length; c++) {
+                    const index = brackets.indexOf(text[c]);
+                    if (index < 0 || CodeEditor.inRanges(ranges, c)) continue;
+                    if (index % 2 === 0) {
+                        stack.push([k, c, text[c]]);
+                    } else if (stack.length && stack[stack.length - 1][2] === brackets[index - 1]) {
+                        const [line, column] = stack.pop()!;
+                        if (line < k) add(line, starts[line] + column + 1, starts[k] + c);
+                    }
+                }
+            }
+        }
+
+        // From the end of a line to the end of the last line indented deeper under it.
+        private static indentRanges(state: CodeEditorState, lines: string[], lineEnd: (k: number) => number, add: (k: number, s: number, e: number) => void) {
+            const width = CodeEditor.tabWidth(state);
+            const indentOf = (text: string) => {
+                let n = 0;
+                for (const ch of text) {
+                    if (ch === ' ') n++;
+                    else if (ch === '\t') n += width - (n % width);
+                    else break;
+                }
+                return n;
+            };
+
+            const stack: [number, number][] = [];
+            let last = -1;
+            const close = (indent: number) => {
+                while (stack.length && indent <= stack[stack.length - 1][1]) {
+                    const [line] = stack.pop()!;
+                    if (last > line) add(line, lineEnd(line), lineEnd(last));
+                }
+            };
+            for (let k = 0; k < lines.length; k++) {
+                if (!lines[k].trim()) continue;
+                const indent = indentOf(lines[k]);
+                close(indent);
+                stack.push([k, indent]);
+                last = k;
+            }
+            close(-1);
+        }
+
+        // From the end of a Markdown heading to the end of the last line before the next heading of its level or above,
+        // outside fenced code.
+        private static headingRanges(lines: string[], lineEnd: (k: number) => number, add: (k: number, s: number, e: number) => void) {
+            const stack: [number, number][] = [];
+            let last = -1;
+            let fenced = false;
+            const close = (level: number) => {
+                while (stack.length && level <= stack[stack.length - 1][1]) {
+                    const [line] = stack.pop()!;
+                    if (last > line) add(line, lineEnd(line), lineEnd(last));
+                }
+            };
+            for (let k = 0; k < lines.length; k++) {
+                const text = lines[k];
+                if (/^\s*(```|~~~)/.test(text)) fenced = !fenced;
+                const heading = fenced ? null : /^(#{1,6})\s/.exec(text);
+                if (heading) {
+                    close(heading[1].length);
+                    stack.push([k, heading[1].length]);
+                }
+                if (text.trim()) last = k;
+            }
+            close(0);
+        }
+
+        // Marks the line numbers of the ranges that can be folded (shown under the pointer) and of the folds.
+        private static markFolds(state: CodeEditorState) {
+            const gutter = state.gutter;
+            if (!gutter) return;
+            if (!state.foldMarks && !state.candidates.size && !state.folds.length) return;
+
+            Array.from(gutter.querySelectorAll('[data-fold]')).forEach(el => el.removeAttribute('data-fold'));
+            let marks = 0;
+            if (state.folding) {
+                state.candidates.forEach((_, k) => { gutter.children[k]?.setAttribute('data-fold', 'open'); marks++; });
+                for (const [line] of CodeEditor.foldLines(state)) { gutter.children[line]?.setAttribute('data-fold', 'closed'); marks++; }
+            }
+            state.foldMarks = marks;
+        }
+
+        private static gutterMarkOf(state: CodeEditorState, target: EventTarget | null) {
+            const gutter = state.gutter;
+            if (!gutter || !(target instanceof Element) || !gutter.contains(target)) return null;
+            return target.closest<HTMLElement>('.bit-cde-lno[data-fold]');
+        }
+
+        // Pressing a marker keeps the focus where it is.
+        private static onGutterMouseDown(state: CodeEditorState, e: MouseEvent) {
+            if (CodeEditor.gutterMarkOf(state, e.target)) e.preventDefault();
+        }
+
+        // A marker clicked folds its line's range, or unfolds its line's folds.
+        private static onGutterClick(state: CodeEditorState, e: MouseEvent) {
+            const mark = CodeEditor.gutterMarkOf(state, e.target);
+            if (!mark || !state.gutter) return;
+
+            const line = Array.prototype.indexOf.call(state.gutter.children, mark) as number;
+            if (mark.getAttribute('data-fold') === 'closed') {
+                const lines = CodeEditor.foldLines(state);
+                state.folds.filter((_, k) => lines[k][0] === line).forEach(f => CodeEditor.unfold(state, f, true));
+            } else {
+                const range = state.candidates.get(line);
+                if (range) CodeEditor.fold(state, range[0], range[1], true);
+            }
+        }
+
+        // A click on a placeholder unfolds its fold.
+        private static onPlaceholderClick(state: CodeEditorState, e: MouseEvent) {
+            if (!state.folds.length) return;
+
+            const hit = Array.from(state.layer.querySelectorAll<HTMLElement>('.bit-cde-fph')).some(span =>
+                Array.from(span.getClientRects()).some(box => e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom));
+            if (!hit) return;
+
+            const caret = state.ta.selectionStart;
+            const fold = CodeEditor.foldAtPlaceholder(state, caret) ?? CodeEditor.foldAtPlaceholder(state, caret - 1);
+            if (fold) CodeEditor.unfold(state, fold, true);
+        }
+
+        // A copy or a cut of a selection across a fold carries the document's text; a cut takes the folded text away too.
+        private static onCopy(state: CodeEditorState, e: ClipboardEvent, cut: boolean) {
+            if (!CodeEditor.selectionFolds(state).length || !e.clipboardData) return;
+
+            e.preventDefault();
+            const [from, to] = CodeEditor.docSelection(state);
+            e.clipboardData.setData('text/plain', state.doc.slice(from, to));
+            if (cut && CodeEditor.editable(state)) {
+                const start = state.ta.selectionStart;
+                CodeEditor.edit(state, start, state.ta.selectionEnd, '', start, start, true);
+            }
+        }
+
         private static kindOf(edit: CodeEditorEdit) {
             if (edit.inserted && !edit.removed) return 'insert';
             if (edit.removed && !edit.inserted) return 'delete';
@@ -2631,13 +3295,14 @@
             const step = state.undo.pop();
             if (!step) return;
 
+            // The history is the document's: a step reaching into a fold unfolds it.
             for (let k = step.edits.length - 1; k >= 0; k--) {
                 const e = step.edits[k];
-                CodeEditor.replace(state, e.start, e.inserted.length, e.removed, true);
+                CodeEditor.replaceDoc(state, e.start, e.inserted.length, e.removed, true);
             }
             step.closed = true;
             state.redo.push(step);
-            state.ta.setSelectionRange(step.before[0], step.before[1]);
+            CodeEditor.setDocSelection(state, step.before);
             CodeEditor.onCaret(state);
             CodeEditor.flush(state);
         }
@@ -2647,9 +3312,9 @@
             const step = state.redo.pop();
             if (!step) return;
 
-            for (const e of step.edits) CodeEditor.replace(state, e.start, e.removed.length, e.inserted, true);
+            for (const e of step.edits) CodeEditor.replaceDoc(state, e.start, e.removed.length, e.inserted, true);
             state.undo.push(step);
-            state.ta.setSelectionRange(step.after[0], step.after[1]);
+            CodeEditor.setDocSelection(state, step.after);
             CodeEditor.onCaret(state);
             CodeEditor.flush(state);
         }
@@ -2682,11 +3347,13 @@
             state.log.push({ batch, edits });
             if (state.log.length > CodeEditor.MAX_BATCHES) state.log.shift();
 
+            // .NET holds the document, never the projection.
+            const doc = CodeEditor.docText(state);
             if (size > CodeEditor.MAX_EDIT_CHARS) {
-                const stream = (window as any).DotNet.createJSStreamReference(new TextEncoder().encode(state.text));
+                const stream = (window as any).DotNet.createJSStreamReference(new TextEncoder().encode(doc));
                 Utils.notifyDotNet(state.dotnet, 'OnText', state.epoch, batch, stream, canUndo, canRedo);
             } else {
-                Utils.notifyDotNet(state.dotnet, 'OnEdits', state.epoch, batch, ranges, texts, state.text.length, canUndo, canRedo);
+                Utils.notifyDotNet(state.dotnet, 'OnEdits', state.epoch, batch, ranges, texts, doc.length, canUndo, canRedo);
             }
         }
     }
