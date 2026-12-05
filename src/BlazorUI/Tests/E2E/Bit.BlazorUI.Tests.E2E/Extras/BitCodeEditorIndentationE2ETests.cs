@@ -156,6 +156,14 @@ public class BitCodeEditorIndentationE2ETests : E2ETestBase
         await Page.Keyboard.PressAsync("Enter");
         await ExpectTextAsync("cde-ind", "  void F() {\n      |\n  }");
         await Expect(Output("cde-ind-value")).ToHaveTextAsync("void F() {\n      \n  }");
+
+        // At the start of a line there is nothing to keep or add: the line moves down as it is.
+        await SetAsync("cde-ind", "a\n|b");
+        await Page.Keyboard.PressAsync("Enter");
+        await ExpectTextAsync("cde-ind", "a\n\n|b");
+        await SetAsync("cde-ind", "|x");
+        await Page.Keyboard.PressAsync("Enter");
+        await ExpectTextAsync("cde-ind", "\n|x");
     }
 
     [TestMethod]

@@ -109,6 +109,16 @@
             </div>
         }
 
+        @if (DiagnosticsShown)
+        {
+            @* The message of a diagnostic, under the pointer or after F8 (BL-50 §10), filled and placed by the script. Screen
+               readers hear the same message through the description and the live region, so it is hidden from them. *@
+            <div class="bit-cde-dtp @Classes?.Tooltip"
+                 style="@Styles?.Tooltip"
+                 aria-hidden="true"
+                 hidden></div>
+        }
+
         @if (LineNumbers)
         {
             @* The line numbers are drawn by the script, one per line. A screen reader has its own reading of the lines. *@
@@ -152,8 +162,28 @@
         <span id="@DescriptionId" class="bit-cde-des" hidden>@Description</span>
     }
 
+    @if (DiagnosticsShown)
+    {
+        @* The diagnostic at the caret and the counts, written by the script from these words. *@
+        <span id="@DiagnosticsId"
+              class="bit-cde-des bit-cde-dgd"
+              data-error="@ActiveStrings.Error"
+              data-warning="@ActiveStrings.Warning"
+              data-info="@ActiveStrings.Info"
+              data-hint="@ActiveStrings.Hint"
+              data-format="@ActiveStrings.DiagnosticAnnouncement"
+              data-error-one="@ActiveStrings.OneError"
+              data-errors="@ActiveStrings.ErrorCount"
+              data-warning-one="@ActiveStrings.OneWarning"
+              data-warnings="@ActiveStrings.WarningCount"
+              hidden></span>
+    }
+
     @if (TabTaken)
     {
         <span id="@TabHintId" class="bit-cde-des" hidden>@ActiveStrings.TabHint</span>
     }
+
+    @* The editor's live region: what the text does not show, such as the diagnostic F8 went to, said by the script. *@
+    <span class="bit-cde-ann" role="status"></span>
 </div>

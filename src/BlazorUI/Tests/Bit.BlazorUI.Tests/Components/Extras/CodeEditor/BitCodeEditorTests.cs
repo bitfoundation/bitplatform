@@ -23,6 +23,7 @@ public class BitCodeEditorTests : BunitTestContext
     private const string Update = "BitBlazorUI.CodeEditor.update";
     private const string SetValue = "BitBlazorUI.CodeEditor.setValue";
     private const string Text = "BitBlazorUI.CodeEditor.text";
+    private const string SetDiagnostics = "BitBlazorUI.CodeEditor.setDiagnostics";
 
     private JSRuntimeInvocationHandler<IJSStreamReference?> _text = default!;
 
@@ -35,6 +36,7 @@ public class BitCodeEditorTests : BunitTestContext
         Context.JSInterop.SetupVoid("BitBlazorUI.CodeEditor.undo");
         Context.JSInterop.SetupVoid("BitBlazorUI.CodeEditor.redo");
         Context.JSInterop.SetupVoid("BitBlazorUI.CodeEditor.dispose");
+        Context.JSInterop.SetupVoid(SetDiagnostics);
         _text = Context.JSInterop.Setup<IJSStreamReference?>(Text, _ => true);
     }
 
@@ -351,7 +353,7 @@ public class BitCodeEditorTests : BunitTestContext
         var changes = new List<string?>();
         var component = Render("hello", changes: changes);
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, [5, 0, 0, 1], [" world", "H"], 11, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [5, 0, 0, 1], [" world", "H"], 11, true, false));
 
         Assert.AreEqual("Hello world", changes.Last());
         Assert.IsTrue(component.Instance.CanUndo);
@@ -364,7 +366,7 @@ public class BitCodeEditorTests : BunitTestContext
         var changes = new List<string?>();
         var component = Render("a\r\nb", changes: changes);
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, [3, 0], ["c"], 4, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [3, 0], ["c"], 4, true, false));
 
         Assert.AreEqual("a\nbc", changes.Last());
     }
@@ -381,10 +383,10 @@ public class BitCodeEditorTests : BunitTestContext
         Assert.AreEqual("two", push.Arguments[1]);
         Assert.AreEqual(1, push.Arguments[2]);
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, [3, 0], ["!"], 4, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [3, 0], ["!"], 4, true, false));
         Assert.AreEqual(0, changes.Count);
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(1, [3, 0], ["!"], 4, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(1, 1, [3, 0], ["!"], 4, true, false));
         Assert.AreEqual("two!", changes.Last());
     }
 
@@ -398,7 +400,7 @@ public class BitCodeEditorTests : BunitTestContext
             parameters.Add(p => p.ValueChanged, (string? v) => value = v);
         });
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, [1, 0], ["b"], 2, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [1, 0], ["b"], 2, true, false));
         component.Render(p => p.Add(x => x.Value, value));
 
         Assert.AreEqual("ab", value);
@@ -412,7 +414,7 @@ public class BitCodeEditorTests : BunitTestContext
         var component = Render("abc", changes: changes);
         _text.SetResult(new TextStream("the whole text"));
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, [10, 2], ["x"], 99, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [10, 2], ["x"], 99, true, false));
 
         Assert.AreEqual(1, Context.JSInterop.Invocations[Text].Count);
         Assert.AreEqual("the whole text", changes.Last());
@@ -424,7 +426,7 @@ public class BitCodeEditorTests : BunitTestContext
         var changes = new List<string?>();
         var component = Render("", changes: changes);
 
-        await component.InvokeAsync(() => component.Instance._OnText(0, new TextStream("پیست شده\nlarge"), true, true));
+        await component.InvokeAsync(() => component.Instance._OnText(0, 1, new TextStream("پیست شده\nlarge"), true, true));
 
         Assert.AreEqual("پیست شده\nlarge", changes.Last());
         Assert.IsTrue(component.Instance.CanRedo);
@@ -604,6 +606,146 @@ public class BitCodeEditorTests : BunitTestContext
         Assert.AreEqual(0, all);
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.CodeEditor.replaceOne"].Count);
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.CodeEditor.replaceAll"].Count);
+    }
+
+    [TestMethod]
+    public void WithoutDiagnosticsNothingShouldBeSentOrDescribed()
+    {
+        var component = Render("x");
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations[SetDiagnostics].Count);
+        Assert.AreEqual(0, component.FindAll(".bit-cde-dgd").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-cde-dtp").Count);
+        Assert.IsFalse((component.Find("textarea").GetAttribute("aria-describedby") ?? "").Contains("-dgn"));
+
+        // The editor's live region is there either way, empty until the script says something.
+        var live = component.Find(".bit-cde-ann");
+        Assert.AreEqual("status", live.GetAttribute("role"));
+        Assert.AreEqual("", live.TextContent);
+    }
+
+    [TestMethod]
+    public void TheDiagnosticsShouldBeSentAsRangesOfTheValue()
+    {
+        Render("var x = y;\nfoo(bar);", p => p.Add(x => x.Diagnostics, new BitCodeEditorDiagnostic[]
+        {
+            // No end: the word at the start, "y".
+            new() { Line = 1, Column = 9, Message = "Unknown name" },
+            // An end column on the same line: "bar", columns 5 to 7.
+            new() { Line = 2, Column = 5, EndColumn = 8, Severity = BitCodeEditorDiagnosticSeverity.Warning, Message = "Unused", Code = "W1" },
+            // A column past the end of its line is the end of the line.
+            new() { Line = 2, Column = 99, Severity = BitCodeEditorDiagnosticSeverity.Hint, Message = "End" },
+            // An end line without an end column runs to the end of that line; a line past the last is the last.
+            new() { Line = 1, Column = 1, EndLine = 9, Severity = BitCodeEditorDiagnosticSeverity.Info, Message = "All" },
+        }));
+
+        var arguments = Context.JSInterop.Invocations[SetDiagnostics].Single().Arguments;
+        var sent = (JsonArray)arguments[1]!;
+        Assert.AreEqual(4, sent.Count);
+        AssertDiagnostic(sent[0]!, 8, 9, 0, "Unknown name", null);
+        AssertDiagnostic(sent[1]!, 15, 18, 1, "Unused", "W1");
+        AssertDiagnostic(sent[2]!, 20, 20, 3, "End", null);
+        AssertDiagnostic(sent[3]!, 0, 20, 2, "All", null);
+        Assert.AreEqual(0, arguments[2]);
+        Assert.AreEqual(0, arguments[3]);
+    }
+
+    private static void AssertDiagnostic(JsonNode node, int start, int end, int severity, string message, string? code)
+    {
+        Assert.AreEqual(start, node["start"]!.GetValue<int>());
+        Assert.AreEqual(end, node["end"]!.GetValue<int>());
+        Assert.AreEqual(severity, node["severity"]!.GetValue<int>());
+        Assert.AreEqual(message, node["message"]!.GetValue<string>());
+        Assert.AreEqual(code, node["code"]?.GetValue<string>());
+    }
+
+    [TestMethod]
+    public void TheSameListShouldNotBeSentAgainButAChangedOrANewOneShould()
+    {
+        var list = new List<BitCodeEditorDiagnostic> { new() { Line = 1, Column = 1, Message = "a" } };
+        var component = Render("abc", p => p.Add(x => x.Diagnostics, list));
+        Assert.AreEqual(1, Context.JSInterop.Invocations[SetDiagnostics].Count);
+
+        // The same list again: the script keeps what it has moved with the edits.
+        component.Render(p => p.Add(x => x.Diagnostics, list));
+        Assert.AreEqual(1, Context.JSInterop.Invocations[SetDiagnostics].Count);
+
+        // The list changed in place.
+        list.Add(new() { Line = 1, Column = 2, Message = "b" });
+        component.Render(p => p.Add(x => x.Diagnostics, list));
+        Assert.AreEqual(2, Context.JSInterop.Invocations[SetDiagnostics].Count);
+
+        // A new list of the same diagnostics: the app read the value again.
+        component.Render(p => p.Add(x => x.Diagnostics, list.ToList()));
+        Assert.AreEqual(3, Context.JSInterop.Invocations[SetDiagnostics].Count);
+
+        // None: an empty list clears them.
+        component.Render(p => p.Add(x => x.Diagnostics, null));
+        Assert.AreEqual(4, Context.JSInterop.Invocations[SetDiagnostics].Count);
+        Assert.AreEqual(0, ((JsonArray)Context.JSInterop.Invocations[SetDiagnostics].Last().Arguments[1]!).Count);
+        Assert.AreEqual(0, component.FindAll(".bit-cde-dgd").Count);
+    }
+
+    [TestMethod]
+    public async Task TheDiagnosticsShouldNameTheBatchOfEditsTheValueHolds()
+    {
+        var component = Render("ab", p => p.Add(x => x.Diagnostics, new BitCodeEditorDiagnostic[] { new() { Message = "a" } }));
+
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 3, [2, 0], ["c"], 3, true, false));
+        component.Render(p => p.Add(x => x.Diagnostics, new BitCodeEditorDiagnostic[] { new() { Column = 3, Message = "b" } }));
+
+        var arguments = Context.JSInterop.Invocations[SetDiagnostics].Last().Arguments;
+        Assert.AreEqual(2, ((JsonArray)arguments[1]!)[0]!["start"]!.GetValue<int>());
+        Assert.AreEqual(0, arguments[2]);
+        Assert.AreEqual(3, arguments[3]);
+
+        // A value set from outside starts a new epoch, with no batch of edits yet.
+        component.Render(p =>
+        {
+            p.Add(x => x.Value, "xyz");
+            p.Add(x => x.Diagnostics, new BitCodeEditorDiagnostic[] { new() { Message = "c" } });
+        });
+
+        arguments = Context.JSInterop.Invocations[SetDiagnostics].Last().Arguments;
+        Assert.AreEqual(1, arguments[2]);
+        Assert.AreEqual(0, arguments[3]);
+    }
+
+    [TestMethod]
+    public void TheDiagnosticsShouldDescribeTheTextAreaInTheWordsOfTheStrings()
+    {
+        var component = Render("x", p =>
+        {
+            p.Add(x => x.Language, "csharp");
+            p.Add(x => x.Diagnostics, []);
+            p.Add(x => x.Strings, new BitCodeEditorStrings { Error = "Fehler", DiagnosticAnnouncement = "{0} in Zeile {1}: {2}", ErrorCount = "{0} Fehler" });
+            p.Add(x => x.Classes, new BitCodeEditorClassStyles { Tooltip = "tt" });
+            p.Add(x => x.Styles, new BitCodeEditorClassStyles { Tooltip = "max-width: 10rem" });
+        });
+
+        // An empty list sends nothing: there was nothing before it.
+        Assert.AreEqual(0, Context.JSInterop.Invocations[SetDiagnostics].Count);
+
+        var words = component.Find(".bit-cde-dgd");
+        Assert.IsTrue(words.HasAttribute("hidden"));
+        Assert.AreEqual("Fehler", words.GetAttribute("data-error"));
+        Assert.AreEqual("Warning", words.GetAttribute("data-warning"));
+        Assert.AreEqual("Info", words.GetAttribute("data-info"));
+        Assert.AreEqual("Hint", words.GetAttribute("data-hint"));
+        Assert.AreEqual("{0} in Zeile {1}: {2}", words.GetAttribute("data-format"));
+        Assert.AreEqual("1 error", words.GetAttribute("data-error-one"));
+        Assert.AreEqual("{0} Fehler", words.GetAttribute("data-errors"));
+        Assert.AreEqual("1 warning", words.GetAttribute("data-warning-one"));
+        Assert.AreEqual("{0} warnings", words.GetAttribute("data-warnings"));
+
+        var describedBy = component.Find("textarea").GetAttribute("aria-describedby")!.Split(' ');
+        CollectionAssert.AreEqual(new[] { $"{component.Instance.UniqueId}-des", words.Id, $"{component.Instance.UniqueId}-tab" }, describedBy);
+
+        var tip = component.Find(".bit-cde-bdy > .bit-cde-dtp");
+        Assert.IsTrue(tip.ClassList.Contains("tt"));
+        Assert.AreEqual("max-width: 10rem", tip.GetAttribute("style"));
+        Assert.AreEqual("true", tip.GetAttribute("aria-hidden"));
+        Assert.IsTrue(tip.HasAttribute("hidden"));
     }
 
     // A stream of a text's UTF-8 bytes, as the script hands one over.

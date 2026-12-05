@@ -147,6 +147,63 @@ private static string SearchStatus(BitCodeEditorSearchResult result)
     => result.InvalidPattern ? ""Invalid expression"" : result.HasMatches ? $""{result.Index} of {result.Count}"" : ""No results"";";
 
     private readonly string example10RazorCode = @"
+<BitCodeEditor @bind-Value=""jsonCode"" @bind-Value:after=""CheckJson"" Language=""json"" Diagnostics=""jsonDiagnostics"" />
+@if (jsonDiagnostics.Count == 0)
+{
+    <div>No problems.</div>
+}
+@foreach (var problem in jsonDiagnostics)
+{
+    <div>Line @problem.Line, column @problem.Column: @problem.Message</div>
+}";
+    private readonly string example10CsharpCode = @"
+private const string JsonCode = ""{\n    \""name\"": \""bit\"",\n    \""homepage\"": \""http://bitplatform.dev\"",\n    \""version\"": 10,\n    \""tags\"": [\""blazor\"", \""ui\"",]\n}"";
+
+private string? jsonCode = JsonCode;
+private List<BitCodeEditorDiagnostic> jsonDiagnostics = FindJsonProblems(JsonCode);
+
+private void CheckJson() => jsonDiagnostics = FindJsonProblems(jsonCode);
+
+// A link that is not https is a warning, and JSON that does not parse an error where the parser stopped.
+private static List<BitCodeEditorDiagnostic> FindJsonProblems(string? json)
+{
+    var problems = new List<BitCodeEditorDiagnostic>();
+
+    var lines = (json ?? """").Split('\n');
+    for (var k = 0; k < lines.Length; k++)
+    {
+        var at = lines[k].IndexOf(""\""http://"", StringComparison.Ordinal);
+        if (at < 0) continue;
+
+        problems.Add(new()
+        {
+            Line = k + 1,
+            Column = at + 2,
+            EndColumn = at + 9,
+            Severity = BitCodeEditorDiagnosticSeverity.Warning,
+            Message = ""Prefer https:// for links."",
+        });
+    }
+
+    try
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(json ?? """");
+    }
+    catch (System.Text.Json.JsonException exception) when (exception.LineNumber is not null)
+    {
+        problems.Add(new()
+        {
+            Line = (int)exception.LineNumber.Value + 1,
+            Column = (int)(exception.BytePositionInLine ?? 0) + 1,
+            Message = exception.Message.Split("" LineNumber:"")[0],
+            Code = ""JSON"",
+        });
+    }
+
+    return problems;
+}";
+
+    private readonly string example11RazorCode = @"
 <style>
     .custom-editor {
         --bit-CodeEditor-height: 8rem;
@@ -177,13 +234,13 @@ private static string SearchStatus(BitCodeEditorSearchResult result)
 <BitCodeEditor Value=""@styleCode"" Language=""javascript""
                Class=""custom-editor""
                Classes=""@(new() { Gutter = ""custom-gutter"" })"" />";
-    private readonly string example10CsharpCode = @"
+    private readonly string example11CsharpCode = @"
 private readonly string styleCode = ""const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum"";";
 
-    private readonly string example11RazorCode = @"
+    private readonly string example12RazorCode = @"
 <div dir=""rtl"">
     <BitCodeEditor Dir=""BitDir.Rtl"" Label=""کد"" Value=""@rtlCode"" Language=""csharp"" />
 </div>";
-    private readonly string example11CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private readonly string rtlCode = ""var greeting = \""سلام\"";\nConsole.WriteLine(greeting);"";";
 }

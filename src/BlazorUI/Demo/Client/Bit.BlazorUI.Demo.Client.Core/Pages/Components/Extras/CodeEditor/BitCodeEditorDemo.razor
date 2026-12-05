@@ -12,6 +12,7 @@
           PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
           SubClasses="componentSubClasses"
+          SubEnums="componentSubEnums"
           GitHubExtrasUrl="CodeEditor/BitCodeEditor.razor"
           GitHubDemoUrl="Extras/CodeEditor/BitCodeEditorDemo.razor">
     <NotesTemplate>
@@ -180,7 +181,33 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Diagnostics" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                <b>Diagnostics</b> takes the problems your own analysis finds - an error, a warning, an info or a hint, by
+                line and column from 1 - and the editor underlines each one, marks its line in the gutter and shows its
+                message under the pointer. F8 and Shift+F8 go to the next and the previous one and read it out, and the one
+                at the caret is part of what screen readers hear of the editor, with the number of errors and warnings.
+            </div>
+            <br />
+            <div>
+                Hand a new list whenever the analysis runs, as this JSON check does after every change. Until then the
+                editor moves each diagnostic with the edits made after it, and drops one whose text is deleted.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="jsonCode" @bind-Value:after="CheckJson" Language="json" Diagnostics="jsonDiagnostics" />
+                @if (jsonDiagnostics.Count == 0)
+                {
+                    <div>No problems.</div>
+                }
+                @foreach (var problem in jsonDiagnostics)
+                {
+                    <div>Line @problem.Line, column @problem.Column: @problem.Message</div>
+                }
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -195,7 +222,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="RTL" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
                 gutter on the left, as code does in every language.

@@ -27,6 +27,10 @@
 //   --bit-CodeEditor-search-match-background  a match of the search                        (default: 25% of $clr-wrn)
 //   --bit-CodeEditor-search-current-match-background the selected match                    (default: 45% of $clr-wrn)
 //   --bit-CodeEditor-search-current-match-border-color the outline around the selected match (default: $clr-wrn)
+//   --bit-CodeEditor-error-color              underline and marker of an error             (default: $clr-err)
+//   --bit-CodeEditor-warning-color            underline and marker of a warning            (default: $clr-wrn)
+//   --bit-CodeEditor-info-color               underline and marker of an info              (default: $clr-inf)
+//   --bit-CodeEditor-hint-color               dotted underline of a hint                   (default: $clr-fg-ter)
 //
 // The syntax colors are the AI code view's: each kind of token a theme role's "-fg" color, legible on the page in the
 // light and in the dark scheme alike, or one of the neutral text colors, the quietest with a little of the text color
@@ -58,6 +62,10 @@ $cde-font-size: var(--bit-CodeEditor-font-size, #{$tg-fs-sm});
 $cde-line-height: var(--bit-CodeEditor-line-height, 1.5em);
 $cde-padding: var(--bit-CodeEditor-padding, #{spacing(1) spacing(1.5)});
 $cde-quiet: color-mix(in srgb, #{$clr-fg-ter}, #{$clr-fg-pri} 15%);
+$cde-error: var(--bit-CodeEditor-error-color, #{$clr-err});
+$cde-warning: var(--bit-CodeEditor-warning-color, #{$clr-wrn});
+$cde-info: var(--bit-CodeEditor-info-color, #{$clr-inf});
+$cde-hint: var(--bit-CodeEditor-hint-color, #{$clr-fg-ter});
 
 // The private variables written on the root: the number of digits of the last line number, which sizes the gutter (by the
 // script), and the TabSize parameter (by the component).
@@ -197,9 +205,108 @@ $cde-private-properties: dig, tbs;
     outline: $shp-border-width solid var(--bit-CodeEditor-search-current-match-border-color, #{$clr-wrn});
 }
 
+// The stretches of a diagnostic: a wavy underline in its severity's color, a hint's dotted. A decoration takes no room,
+// and its color is its own, so it shows under plain text too, whose layer draws its text transparent.
+.bit-cde-dgn {
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-skip-ink: none;
+    text-decoration-thickness: from-font;
+}
+
+.bit-cde-dge {
+    text-decoration-color: $cde-error;
+}
+
+.bit-cde-dgw {
+    text-decoration-color: $cde-warning;
+}
+
+.bit-cde-dgi {
+    text-decoration-color: $cde-info;
+}
+
+.bit-cde-dgh {
+    text-decoration-style: dotted;
+    text-decoration-color: $cde-hint;
+}
+
 .bit-cde-lno.bit-cde-cur {
     background: none;
     color: var(--bit-CodeEditor-current-line-number-color, #{$clr-fg-pri});
+}
+
+// The marker of the most severe diagnostic starting on a line, before its number: a dot for an error, a diamond for a
+// warning and a ring for an info, so the shape tells them apart without the color.
+.bit-cde-lno[data-diagnostic] {
+    position: relative;
+
+    &::before {
+        content: "";
+        position: absolute;
+        box-sizing: border-box;
+        width: 0.5em;
+        height: 0.5em;
+        inset-inline-start: spacing(0.375);
+        top: calc((#{$cde-line-height} - 0.5em) / 2);
+        border-radius: 50%;
+        background: $cde-error;
+    }
+}
+
+.bit-cde-lno[data-diagnostic="warning"]::before {
+    border-radius: $shp-radius-xs;
+    transform: rotate(45deg) scale(0.9);
+    background: $cde-warning;
+}
+
+.bit-cde-lno[data-diagnostic="info"]::before {
+    background: none;
+    border: $shp-border-width-thick solid $cde-info;
+}
+
+// The message of a diagnostic, under its start. The pointer can rest on it (WCAG 1.4.13), so it takes the pointer.
+.bit-cde-dtp {
+    top: 0;
+    left: 0;
+    z-index: 3;
+    position: absolute;
+    box-sizing: border-box;
+    max-width: min(calc(100% - #{spacing(1)}), 40rem);
+    padding: spacing(0.5) spacing(1);
+    color: $clr-fg-pri;
+    font-size: $tg-fs-sm;
+    font-family: $tg-font-family;
+    font-weight: $tg-fw-regular;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: $clr-bg-pri;
+    box-shadow: $box-shadow-tooltip;
+    border-radius: $shp-radius-popup;
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+    border-inline-start: spacing(0.375) solid $cde-error;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.bit-cde-dtp[data-severity="warning"] {
+    border-inline-start-color: $cde-warning;
+}
+
+.bit-cde-dtp[data-severity="info"] {
+    border-inline-start-color: $cde-info;
+}
+
+.bit-cde-dtp[data-severity="hint"] {
+    border-inline-start-color: $cde-hint;
+}
+
+// The editor's live region: heard, not seen.
+.bit-cde-ann {
+    @include visually-hidden;
 }
 
 .bit-cde-inp {
@@ -508,5 +615,15 @@ $cde-private-properties: dig, tbs;
 
     .bit-cde-sbt[aria-pressed="true"] {
         border-color: Highlight;
+    }
+
+    // The markers keep their shapes in the system's text color.
+    .bit-cde-lno[data-diagnostic]::before {
+        background: CanvasText;
+    }
+
+    .bit-cde-lno[data-diagnostic="info"]::before {
+        background: none;
+        border-color: CanvasText;
     }
 }

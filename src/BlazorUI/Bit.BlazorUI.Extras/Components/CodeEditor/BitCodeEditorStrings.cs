@@ -58,4 +58,34 @@ public class BitCodeEditorStrings
 
     /// <summary>What the search panel says when the regular expression is not valid.</summary>
     public string InvalidPattern { get; set; } = "Invalid expression";
+
+    /// <summary>What a diagnostic of the Error severity is called.</summary>
+    public string Error { get; set; } = "Error";
+
+    /// <summary>What a diagnostic of the Warning severity is called.</summary>
+    public string Warning { get; set; } = "Warning";
+
+    /// <summary>What a diagnostic of the Info severity is called.</summary>
+    public string Info { get; set; } = "Info";
+
+    /// <summary>What a diagnostic of the Hint severity is called.</summary>
+    public string Hint { get; set; } = "Hint";
+
+    /// <summary>
+    /// A diagnostic as screen readers hear it at the caret and with F8, with its severity ({0}), its line ({1}) and its
+    /// message ({2}).
+    /// </summary>
+    public string DiagnosticAnnouncement { get; set; } = "{0} on line {1}: {2}";
+
+    /// <summary>The number of errors, part of the editor's description while there is one.</summary>
+    public string OneError { get; set; } = "1 error";
+
+    /// <summary>The number of errors ({0}), part of the editor's description while there are several.</summary>
+    public string ErrorCount { get; set; } = "{0} errors";
+
+    /// <summary>The number of warnings, part of the editor's description while there is one.</summary>
+    public string OneWarning { get; set; } = "1 warning";
+
+    /// <summary>The number of warnings ({0}), part of the editor's description while there are several.</summary>
+    public string WarningCount { get; set; } = "{0} warnings";
 }

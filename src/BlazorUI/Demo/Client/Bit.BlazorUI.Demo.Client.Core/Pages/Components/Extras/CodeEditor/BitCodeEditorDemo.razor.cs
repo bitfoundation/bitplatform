@@ -22,6 +22,15 @@ public partial class BitCodeEditorDemo
         },
         new()
         {
+            Name = "Diagnostics",
+            Type = "IEnumerable<BitCodeEditorDiagnostic>?",
+            DefaultValue = "null",
+            Description = "The problems the app found in the code - from its own analyzer, a service on its server or a language server - to underline, mark in the gutter and read out: F8 and Shift+F8 go to the next and the previous one, and the one at the caret is part of the editor's description. Hand a new list whenever the analysis runs, typically after a change of the value; until then the editor moves each one with the edits made after it, and drops one whose range is deleted.",
+            LinkType = LinkType.Link,
+            Href = "#diagnostic",
+        },
+        new()
+        {
             Name = "InsertSpaces",
             Type = "bool",
             DefaultValue = "true",
@@ -192,6 +201,7 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Gutter", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the gutter beside the code, which holds the line numbers." },
                 new() { Name = "Input", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the text area the code is typed into. Its text is drawn by the highlighted layer under it, so a change of its font, size, line height or padding goes in the editor's CSS variables instead." },
                 new() { Name = "SearchPanel", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the search panel, drawn over the top corner of the code while it is open." },
+                new() { Name = "Tooltip", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the tooltip that shows the message of a diagnostic, under the pointer or after F8." },
             ]
         },
         new()
@@ -218,6 +228,15 @@ public partial class BitCodeEditorDemo
                 new() { Name = "MatchCount", Type = "string", DefaultValue = "\"{0} of {1}\"", Description = "Where the selected match stands, with its position ({0}) and the number of matches ({1})." },
                 new() { Name = "NoMatches", Type = "string", DefaultValue = "\"No results\"", Description = "What the search panel says when nothing matches." },
                 new() { Name = "InvalidPattern", Type = "string", DefaultValue = "\"Invalid expression\"", Description = "What the search panel says when the regular expression is not valid." },
+                new() { Name = "Error", Type = "string", DefaultValue = "\"Error\"", Description = "What a diagnostic of the Error severity is called." },
+                new() { Name = "Warning", Type = "string", DefaultValue = "\"Warning\"", Description = "What a diagnostic of the Warning severity is called." },
+                new() { Name = "Info", Type = "string", DefaultValue = "\"Info\"", Description = "What a diagnostic of the Info severity is called." },
+                new() { Name = "Hint", Type = "string", DefaultValue = "\"Hint\"", Description = "What a diagnostic of the Hint severity is called." },
+                new() { Name = "DiagnosticAnnouncement", Type = "string", DefaultValue = "\"{0} on line {1}: {2}\"", Description = "A diagnostic as screen readers hear it at the caret and with F8, with its severity ({0}), its line ({1}) and its message ({2})." },
+                new() { Name = "OneError", Type = "string", DefaultValue = "\"1 error\"", Description = "The number of errors, part of the editor's description while there is one." },
+                new() { Name = "ErrorCount", Type = "string", DefaultValue = "\"{0} errors\"", Description = "The number of errors ({0}), part of the editor's description while there are several." },
+                new() { Name = "OneWarning", Type = "string", DefaultValue = "\"1 warning\"", Description = "The number of warnings, part of the editor's description while there is one." },
+                new() { Name = "WarningCount", Type = "string", DefaultValue = "\"{0} warnings\"", Description = "The number of warnings ({0}), part of the editor's description while there are several." },
             ]
         },
         new()
@@ -277,6 +296,39 @@ public partial class BitCodeEditorDemo
                 new() { Name = "None", Type = "BitCodeEditorSearchResult", DefaultValue = "", Description = "A search that found nothing (static)." },
             ]
         },
+        new()
+        {
+            Id = "diagnostic",
+            Title = "BitCodeEditorDiagnostic",
+            Description = "A problem an app found in the code - an error, a warning, a note or a hint. Lines and columns count from 1, a column being a character of the line (a tab counting as one), and are those of the value the app read.",
+            Parameters =
+            [
+                new() { Name = "Line", Type = "int", DefaultValue = "1", Description = "The line the problem starts on, from 1." },
+                new() { Name = "Column", Type = "int", DefaultValue = "1", Description = "The column the problem starts at, from 1." },
+                new() { Name = "EndLine", Type = "int?", DefaultValue = "null", Description = "The line the problem ends on, from 1. Defaults to Line." },
+                new() { Name = "EndColumn", Type = "int?", DefaultValue = "null", Description = "The column the problem ends before, from 1: a range from column 5 to column 8 marks columns 5, 6 and 7. Unset, the range runs to the end of its last line, or, when EndLine is unset too, over the word at its start." },
+                new() { Name = "Severity", Type = "BitCodeEditorDiagnosticSeverity", DefaultValue = "BitCodeEditorDiagnosticSeverity.Error", Description = "How serious the problem is, which colors its marks.", LinkType = LinkType.Link, Href = "#diagnostic-severity-enum" },
+                new() { Name = "Message", Type = "string", DefaultValue = "\"\"", Description = "What the problem is, as people read it." },
+                new() { Name = "Code", Type = "string?", DefaultValue = "null", Description = "The code that identifies the kind of problem, such as CS0103, shown after the message." },
+            ]
+        },
+    ];
+
+    private readonly List<ComponentSubEnum> componentSubEnums =
+    [
+        new()
+        {
+            Id = "diagnostic-severity-enum",
+            Name = "BitCodeEditorDiagnosticSeverity",
+            Description = "How serious a diagnostic is.",
+            Items =
+            [
+                new() { Name = "Error", Value = "0", Description = "Code that does not work: a red wavy underline and a round marker in the gutter." },
+                new() { Name = "Warning", Value = "1", Description = "Code that works but probably not as meant: an amber wavy underline and a diamond marker in the gutter." },
+                new() { Name = "Info", Value = "2", Description = "Something worth knowing: a blue wavy underline and a ring in the gutter." },
+                new() { Name = "Hint", Value = "3", Description = "A suggestion: a faint dotted underline and no marker in the gutter." },
+            ]
+        },
     ];
 
     private readonly List<ComponentCssVariable> componentCssVariables =
@@ -306,6 +358,10 @@ public partial class BitCodeEditorDemo
         new() { Name = "--bit-CodeEditor-search-match-background", DefaultValue = "25% of --bit-clr-wrn", Description = "A match of the search." },
         new() { Name = "--bit-CodeEditor-search-current-match-background", DefaultValue = "45% of --bit-clr-wrn", Description = "The selected match of the search." },
         new() { Name = "--bit-CodeEditor-search-current-match-border-color", DefaultValue = "--bit-clr-wrn", Description = "The outline around the selected match of the search." },
+        new() { Name = "--bit-CodeEditor-error-color", DefaultValue = "--bit-clr-err", Description = "The wavy underline, the gutter marker and the tooltip edge of an error." },
+        new() { Name = "--bit-CodeEditor-warning-color", DefaultValue = "--bit-clr-wrn", Description = "The wavy underline, the gutter marker and the tooltip edge of a warning." },
+        new() { Name = "--bit-CodeEditor-info-color", DefaultValue = "--bit-clr-inf", Description = "The wavy underline, the gutter marker and the tooltip edge of an info." },
+        new() { Name = "--bit-CodeEditor-hint-color", DefaultValue = "--bit-clr-fg-ter", Description = "The dotted underline and the tooltip edge of a hint." },
         new() { Name = "--bit-CodeEditor-keyword-color", DefaultValue = "--bit-clr-pri-fg", Description = "Keywords." },
         new() { Name = "--bit-CodeEditor-type-color", DefaultValue = "--bit-clr-suc-fg", Description = "Type names." },
         new() { Name = "--bit-CodeEditor-string-color", DefaultValue = "--bit-clr-swr-fg", Description = "String and character literals." },
@@ -418,6 +474,52 @@ public partial class BitCodeEditorDemo
 
     private static string SearchStatus(BitCodeEditorSearchResult result)
         => result.InvalidPattern ? "Invalid expression" : result.HasMatches ? $"{result.Index} of {result.Count}" : "No results";
+
+    private const string JsonCode = "{\n    \"name\": \"bit\",\n    \"homepage\": \"http://bitplatform.dev\",\n    \"version\": 10,\n    \"tags\": [\"blazor\", \"ui\",]\n}";
+
+    private string? jsonCode = JsonCode;
+    private List<BitCodeEditorDiagnostic> jsonDiagnostics = FindJsonProblems(JsonCode);
+
+    private void CheckJson() => jsonDiagnostics = FindJsonProblems(jsonCode);
+
+    // A link that is not https is a warning, and JSON that does not parse an error where the parser stopped.
+    private static List<BitCodeEditorDiagnostic> FindJsonProblems(string? json)
+    {
+        var problems = new List<BitCodeEditorDiagnostic>();
+
+        var lines = (json ?? "").Split('\n');
+        for (var k = 0; k < lines.Length; k++)
+        {
+            var at = lines[k].IndexOf("\"http://", StringComparison.Ordinal);
+            if (at < 0) continue;
+
+            problems.Add(new()
+            {
+                Line = k + 1,
+                Column = at + 2,
+                EndColumn = at + 9,
+                Severity = BitCodeEditorDiagnosticSeverity.Warning,
+                Message = "Prefer https:// for links.",
+            });
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json ?? "");
+        }
+        catch (System.Text.Json.JsonException exception) when (exception.LineNumber is not null)
+        {
+            problems.Add(new()
+            {
+                Line = (int)exception.LineNumber.Value + 1,
+                Column = (int)(exception.BytePositionInLine ?? 0) + 1,
+                Message = exception.Message.Split(" LineNumber:")[0],
+                Code = "JSON",
+            });
+        }
+
+        return problems;
+    }
 
     private readonly string styleCode ="const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";
 
