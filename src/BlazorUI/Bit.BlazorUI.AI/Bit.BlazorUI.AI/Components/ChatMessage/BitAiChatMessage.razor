@@ -57,6 +57,7 @@
                               Rows="3"
                               Immediate="true"
                               AutoFocus="true"
+                              InputHtmlAttributes="_editorInputAttributes"
                               AriaLabel="@Strings.Edit"
                               Disabled="Disabled" />
 
@@ -80,10 +81,12 @@
         }
         else
         {
-            @* Attachments sent on their own have no words to put in a bubble, or to copy. *@
+            @* Attachments sent on their own have no words to put in a bubble, or to copy. The words read in their own
+               direction (dir="auto"), which is the language they were typed in rather than the Dir of the chat; the
+               bubble itself keeps the chat's, so it still speaks from the corner on the chat's side. *@
             @if (text.Length > 0)
             {
-                <div style="@Styles?.Bubble" class="bit-aicms-bbl @Classes?.Bubble">@text</div>
+                <div style="@Styles?.Bubble" class="bit-aicms-bbl @Classes?.Bubble"><div dir="auto">@text</div></div>
             }
 
             @if (Options.ShowMessageActions && Session is not null)

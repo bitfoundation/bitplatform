@@ -20,6 +20,8 @@ public partial class BitAiChatMessage : BitAiComponentBase
     private BitAiMessage? _subscribed;
     private BitAiChatSession? _subscribedSession;
     private BitAiIconClassesCache<BitButtonClassStyles> _editButtonClasses;
+    // The text being edited reads in the direction it is typed in, as it does in the bubble.
+    private readonly Dictionary<string, object> _editorInputAttributes = new() { ["dir"] = "auto" };
     // The status each tool call of the message was last seen in (OnPartChanged). Concurrent, since the calls the session
     // runs at once change on threads of their own.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<BitAiToolCallPart, BitAiToolCallStatus> _toolCallStatuses = new(ReferenceEqualityComparer.Instance);

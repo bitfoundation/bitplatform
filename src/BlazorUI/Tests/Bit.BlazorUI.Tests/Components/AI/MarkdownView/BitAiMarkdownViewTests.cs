@@ -70,6 +70,46 @@ public class BitAiMarkdownViewTests : BitAiTestBase
         Assert.AreEqual(dir == BitDir.Rtl, root.ClassList.Contains("bit-rtl"));
     }
 
+    // #15595: an answer reads in the direction of its own text, whatever the Dir of the view (the chat's).
+    [TestMethod]
+    public void BitAiMarkdownViewShouldLetEachBlockReadInTheDirectionOfItsOwnText()
+    {
+        var component = RenderComponent<BitAiMarkdownView>(parameters => parameters
+            .Add(p => p.Document, BitAiMarkdownParser.Parse("# عنوان\n\nمتن\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- یک\n- two\n\n> نقل\n\nnote[^1]\n\n[^1]: پانویس"))
+            .Add(p => p.Dir, BitDir.Ltr));
+
+        Assert.AreEqual("ltr", component.Find(".bit-aimdv").GetAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-aimdv-hdg").GetAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-aimdv > .bit-aimdv-par").GetAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-aimdv-tbw").GetAttribute("dir"));
+        Assert.IsTrue(component.FindAll(".bit-aimdv-itm").All(i => i.GetAttribute("dir") == "auto"));
+        Assert.AreEqual("auto", component.Find(".bit-aimdv-quo").GetAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-aimdv-fni").GetAttribute("dir"));
+    }
+
+    // dir="auto" passes over an element with a dir of its own, so the blocks inside an item, a quote or a footnote leave
+    // theirs to it, and so does the table's text to the table.
+    [TestMethod]
+    public void BitAiMarkdownViewShouldLeaveTheDirectionOfNestedBlocksToTheirContainer()
+    {
+        var component = RenderMarkdown("- یک\n\n- two\n\n> نقل\n>\n> # عنوان\n\nnote[^1]\n\n[^1]: پانویس\n\n| a | b |\n|---|---|\n| 1 | 2 |");
+
+        Assert.IsTrue(component.FindAll(".bit-aimdv-itm .bit-aimdv-par").All(p => p.HasAttribute("dir") is false));
+        Assert.IsFalse(component.Find(".bit-aimdv-quo .bit-aimdv-par").HasAttribute("dir"));
+        Assert.IsFalse(component.Find(".bit-aimdv-quo .bit-aimdv-hdg").HasAttribute("dir"));
+        Assert.IsFalse(component.Find(".bit-aimdv-fni .bit-aimdv-par").HasAttribute("dir"));
+        Assert.IsTrue(component.FindAll(".bit-aimdv-thc, .bit-aimdv-tdc").All(c => c.HasAttribute("dir") is false));
+        Assert.IsTrue(component.FindAll(".bit-aimdv-lst").All(l => l.HasAttribute("dir") is false));
+    }
+
+    [TestMethod]
+    public void BitAiMarkdownViewShouldKeepInlineCodeLeftToRight()
+    {
+        var code = RenderMarkdown("`npm install` را اجرا کنید").Find(".bit-aimdv-cod");
+
+        Assert.AreEqual("ltr", code.GetAttribute("dir"));
+    }
+
     [TestMethod,
         DataRow(BitVisibility.Visible, null),
         DataRow(BitVisibility.Hidden, "visibility:hidden"),
