@@ -406,8 +406,16 @@
     }
 }
 
+// On a short screen, such as a laptop's, the list scrolls instead of running past the bottom. The flyouts are positioned
+// against the popup, not this list, so its scrolling never clips them.
 .col {
+    overflow-x: hidden;
+    overflow-y: auto;
     padding: rem2(8px) 0;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+    max-height: calc(100dvh - #{rem2(100px)});
+    scrollbar-color: $bit-color-border-primary transparent;
 }
 
 ::deep .menu-item {
@@ -470,7 +478,7 @@
     }
 }
 
-// The Workbench's three parts sit under their own label, and the Toolings entry closes the list, each behind a hairline.
+// The Workbench's three parts and the tech behind bit Fabric each sit under a label of their own, behind a hairline.
 .menu-group,
 .menu-tech-label {
     margin-top: rem2(4px);
@@ -479,10 +487,6 @@
 }
 
 .menu-group {
-    margin-bottom: rem2(4px);
-    padding-bottom: rem2(4px);
-    border-bottom: 1px solid $bit-color-border-secondary;
-
     ::deep .menu-item {
         padding-left: rem2(28px);
     }

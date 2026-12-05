@@ -40,7 +40,7 @@
                         @MainMenuItemsTemplate(HandleProductMenuItemClick)
                         @* The flyout is positioned against the popup (not this wrapper), so it opens flush
                            with the popup's top-right corner whatever the trigger's row. *@
-                        @TechLabelTemplate
+                        @TechMenuItemsTemplate(HandleProductMenuItemClick)
                         @foreach (var subMenu in productSubMenus)
                         {
                             <div class="menu-sub @(openSubMenu == subMenu ? "open" : null)">
@@ -127,7 +127,7 @@
             {
                 <div class="header-nav-products" id="header-nav-products">
                     @MainMenuItemsTemplate(ToggleHeaderMenu)
-                    @TechLabelTemplate
+                    @TechMenuItemsTemplate(ToggleHeaderMenu)
                     @foreach (var subMenu in productSubMenus)
                     {
                         <div class="header-nav-sub">
@@ -166,8 +166,8 @@
 }
 
 @code {
-    // bit Fabric, its Workbench's three parts under a label of their own, then BlazorUI: the root of the menu, shared
-    // between the desktop popup and the mobile list.
+    // bit Fabric and its Workbench's three parts under a label of their own: the top of the menu, shared between the
+    // desktop popup and the mobile list.
     private RenderFragment MainMenuItemsTemplate(Func<Task> onClick) =>
         @<text>
             @ProductMenuItemTemplate(ProductCatalog.BitFabric, onClick)
@@ -178,14 +178,21 @@
                     @ProductMenuItemTemplate(item, onClick)
                 }
             </div>
-            @ProductMenuItemTemplate(ProductCatalog.BlazorUI, onClick)
         </text>;
 
-    private static readonly RenderFragment TechLabelTemplate =
-        @<div class="menu-tech-label">
-            <BitText Typography="BitTypography.Inherit" Element="div" Class="menu-group-title">The tech behind bit Fabric</BitText>
-            <BitText Typography="BitTypography.Inherit" Element="div" Class="menu-tech-desc">For curious developers</BitText>
-        </div>;
+    // The tech behind bit Fabric under its label, starting with BlazorUI, Butil, Brouter and Bswup; the Utilities and
+    // Toolings submenus follow it.
+    private RenderFragment TechMenuItemsTemplate(Func<Task> onClick) =>
+        @<text>
+            <div class="menu-tech-label">
+                <BitText Typography="BitTypography.Inherit" Element="div" Class="menu-group-title">The tech behind bit Fabric</BitText>
+                <BitText Typography="BitTypography.Inherit" Element="div" Class="menu-tech-desc">For curious developers</BitText>
+            </div>
+            @foreach (var item in ProductCatalog.Core)
+            {
+                @ProductMenuItemTemplate(item, onClick)
+            }
+        </text>;
 
     // Shared between the desktop popup (and its Utilities and Toolings flyouts) and the mobile list; only the
     // click behavior differs.

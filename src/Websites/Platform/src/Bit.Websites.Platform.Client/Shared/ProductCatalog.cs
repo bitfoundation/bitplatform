@@ -4,7 +4,8 @@ public sealed record ProductLink(string Title, string Description, string Url, b
 
 /// <summary>
 /// What the header's Products menu lists, in its order: bit Fabric and its Workbench first, written for the people who
-/// come from bitfabric.co, then BlazorUI, then the tech behind bit Fabric for curious developers: the utilities and the toolings, each in a submenu.
+/// come from bitfabric.co, then the tech behind bit Fabric for curious developers: BlazorUI, Butil, Brouter and Bswup, then the
+/// utilities and the toolings, each in a submenu.
 /// </summary>
 public static class ProductCatalog
 {
@@ -18,7 +19,14 @@ public static class ProductCatalog
         new("Boards (Artifacts)", "Interactive product docs for your decisions", Urls.WorkbenchBoards, External: true),
     ];
 
-    public static readonly ProductLink BlazorUI = new("BlazorUI", "Polished, ready-made screens on every device", Urls.BlazorUI, External: true);
+    /// <summary>The libraries the tech behind bit Fabric starts with, ahead of the utilities and the toolings.</summary>
+    public static readonly ProductLink[] Core =
+    [
+        new("BlazorUI", "Polished, ready-made screens on every device", Urls.BlazorUI, External: true),
+        new("Butil", "130+ device and browser features, from the camera to the clipboard", Urls.Butil, External: true),
+        new("Brouter", "Makes even the most advanced navigation between pages possible", Urls.Brouter, External: true),
+        new("Bswup", "An app users install from the browser, that updates itself", Urls.Bswup, External: true),
+    ];
 
     /// <summary>
     /// The libraries under src/Utilities, each with what it gives an app's business.
@@ -45,11 +53,8 @@ public static class ProductCatalog
     /// <summary>The tools a bit Fabric app is built and shipped with, in the same order of appeal.</summary>
     public static readonly ProductLink[] Toolings =
     [
-        new("Bswup", "An app users install from the browser, that updates itself", Urls.Bswup, External: true),
-        new("Butil", "130+ device and browser features, from the camera to the clipboard", Urls.Butil, External: true),
         new("BlazorES2019", "Runs on Windows 7+, Android 8+ and iOS 15+, not just the newest devices", Urls.BlazorES2019),
         new("Minifier", "About 400 KB less to download, so your web app opens faster", Urls.Minifier),
-        new("Brouter", "Makes even the most advanced navigation between pages possible", Urls.Brouter, External: true),
         new("Code Analyzers", "Mistakes caught while the code is written, not after you ship", Urls.CodeAnalyzers),
         new("Source Generators", "Less code to write and review, so your AI costs less", Urls.SourceGenerators),
     ];
