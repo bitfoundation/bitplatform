@@ -2582,7 +2582,7 @@ public partial class BitPdfViewer : BitComponentBase
             _propertiesTrapped = false;
             try
             {
-                await _js.BitPdfViewerReleaseFocus();
+                await _js.BitPdfViewerReleaseFocus(RootElement);
             }
             catch (JSDisconnectedException) { }
         }
@@ -2613,7 +2613,7 @@ public partial class BitPdfViewer : BitComponentBase
             _passwordTrapped = false;
             try
             {
-                await _js.BitPdfViewerReleaseFocus();
+                await _js.BitPdfViewerReleaseFocus(RootElement);
             }
             catch (JSDisconnectedException) { }
         }
