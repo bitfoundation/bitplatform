@@ -69,4 +69,14 @@ public class NotificationOptions
     /// A vibration pattern for the device's vibration hardware to emit with the notification.
     /// </summary>
     public int[]? Vibrate { get; set; }
+
+    /// <summary>
+    /// Whether clicking the notification brings the page's tab to the front. Defaults to <c>true</c>.
+    /// Set it to <c>false</c> for a notification whose click should not pull the user away from what they are doing.
+    /// This is a Butil option, not part of the browser's <c>NotificationOptions</c>: it applies only to a notification
+    /// the page creates, not to one the browser falls back to showing through the service worker.
+    /// <br/>
+    /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Notification/click_event">https://developer.mozilla.org/en-US/docs/Web/API/Notification/click_event</see>
+    /// </summary>
+    public bool FocusOnClick { get; set; } = true;
 }
