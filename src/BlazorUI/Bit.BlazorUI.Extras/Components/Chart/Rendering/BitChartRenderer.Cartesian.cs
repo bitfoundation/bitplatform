@@ -139,12 +139,17 @@ public sealed partial class BitChartRenderer
         }
         else
         {
-            leftReserve = ReserveAxisWidth(indexScale);
-            rightReserve = 0;
             // "left"/"right" name the near/far edge, which here is the bottom and the top, so each
             // stack reserves height on its own side.
             bottomReserve = leftAxes.Sum(ReserveAxisHeight);
             topReserve = rightAxes.Sum(ReserveAxisHeight);
+            rightReserve = 0;
+
+            // The category labels are thinned over the plot's final height before their width is reserved, so the
+            // width is measured on the very labels drawn: thinned over the full height instead, a stride the shorter
+            // plot changes could draw a label the reservation never measured.
+            indexScale.SetPixelRange(area.Top + topReserve, area.Bottom - bottomReserve);
+            leftReserve = ReserveAxisWidth(indexScale);
         }
 
         var plot = new BitChartArea(area.Left + leftReserve, area.Top + topReserve, area.Right - rightReserve, area.Bottom - bottomReserve);

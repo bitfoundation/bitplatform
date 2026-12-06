@@ -1159,6 +1159,30 @@ public class BitChartRendererTests
         }
     }
 
+    [TestMethod]
+    public void HorizontalBarCategoryLabelsShouldFitTheWidthReservedForThem()
+    {
+        // The width left of the plot is reserved for the labels drawn: thinned over the plot's final height, which the
+        // value axis under it shortens, a stride can change and draw a long label the reservation never measured.
+        foreach (var labels in OneLongLabel())
+            for (double height = 150; height <= 700; height += 5)
+            {
+                var data = new BitChartData
+                {
+                    Labels = labels,
+                    Datasets = { new BitChartDataset { Label = "S", Data = labels.Select((_, i) => (double?)i).ToList() } }
+                };
+                var options = new BitChartOptions { IndexAxis = BitChartIndexAxis.Y, MaintainAspectRatio = false };
+                var scene = Render(new BitChartConfig(BitChartType.Bar, data, options), w: 600, h: height);
+
+                foreach (var t in scene.Background.OfType<BitChartSvgText>().Where(t => labels.Contains(t.Text)))
+                {
+                    double left = t.X - BitChartTextMeasure.Width(t.Text, t.FontSize);
+                    Assert.IsTrue(left >= -0.5, $"{labels.Count} labels, height {height}: '{t.Text}' starts at {left:0.#}, outside the chart");
+                }
+            }
+    }
+
     // ---- stack grouping ----
 
     [TestMethod]
