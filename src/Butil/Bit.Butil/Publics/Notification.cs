@@ -134,6 +134,10 @@ public class Notification(IJSRuntime js) : IAsyncDisposable
     /// click / show / close / error callbacks and close the toast programmatically. The notification
     /// stays open until the user dismisses it (or you call <see cref="NotificationHandle.Close"/>).
     /// </summary>
+    /// <remarks>
+    /// A click brings the page's tab to the front before <paramref name="onClick"/> runs, so a callback
+    /// that navigates does so in the visible tab.
+    /// </remarks>
     [DynamicDependency(nameof(InvokeNotificationClick), typeof(Notification))]
     [DynamicDependency(nameof(InvokeNotificationShow), typeof(Notification))]
     [DynamicDependency(nameof(InvokeNotificationClose), typeof(Notification))]

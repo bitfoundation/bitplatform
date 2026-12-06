@@ -55,7 +55,13 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
         try {
             const n = new Notification(title, options);
             _tracked[id] = n;
-            n.onclick = () => butil.utils.dispatch(dotNetRef, 'InvokeNotificationClick', id);
+            n.onclick = () => {
+                // Desktop Chrome raises the window on a click but switches to the page's tab only when
+                // the page calls window.focus() inside this handler; the .NET callback runs after the
+                // handler returns, too late for that. Firefox focuses the tab on its own.
+                try { window.focus(); } catch { /* focus is best-effort */ }
+                butil.utils.dispatch(dotNetRef, 'InvokeNotificationClick', id);
+            };
             n.onshow = () => butil.utils.dispatch(dotNetRef, 'InvokeNotificationShow', id);
             n.onclose = () => {
                 // `close` fires for both natural dismiss and programmatic close(id), so this is the

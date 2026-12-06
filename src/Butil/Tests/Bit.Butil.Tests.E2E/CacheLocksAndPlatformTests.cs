@@ -1,4 +1,5 @@
 ﻿using Bit.Butil.Tests.E2E.Infrastructure;
+using Microsoft.Playwright;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.Butil.Tests.E2E;
@@ -76,6 +77,42 @@ public class CacheLocksAndPlatformTests : ButilObserversPageTest
         await Page.EvaluateAsync("delete window.Notification");
 
         await ClickAndExpectAsync("notification-missing", "notification:missing:False/Denied/Denied");
+    }
+
+    /// <summary>
+    /// Desktop Chrome brings a page's tab to the front on a notification click only when the page calls
+    /// <c>window.focus()</c> inside the click handler; the .NET callback runs too late for that. A fake
+    /// <c>Notification</c> stands in for the toast so the test can click it and check the focus call
+    /// happened synchronously in the handler, before the click reached C#.
+    /// </summary>
+    [TestMethod]
+    public async Task Notification_ShowTracked_Click_Focuses_The_Tab_Before_Calling_DotNet()
+    {
+        await Page.EvaluateAsync("""
+            () => {
+                window.__butilNotifications = [];
+                window.__butilFocusCalls = 0;
+                window.focus = () => { window.__butilFocusCalls++; };
+                window.Notification = class {
+                    static permission = 'granted';
+                    constructor(title, options) { this.title = title; window.__butilNotifications.push(this); }
+                    close() { this.onclose?.(); }
+                };
+            }
+            """);
+
+        await ClickAndExpectAsync("notification-tracked-click", "notification:tracked-shown");
+
+        var focusCallsInsideHandler = await Page.EvaluateAsync<int>("""
+            () => {
+                const n = window.__butilNotifications[0];
+                n.onclick();
+                return window.__butilFocusCalls;
+            }
+            """);
+
+        Assert.AreEqual(1, focusCallsInsideHandler);
+        await Assertions.Expect(Page.Locator("#status")).ToContainTextAsync("notification:tracked-click:clicked");
     }
 
     /// <summary>
