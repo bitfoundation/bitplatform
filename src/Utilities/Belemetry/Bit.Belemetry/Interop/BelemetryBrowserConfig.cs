@@ -145,6 +145,8 @@ internal sealed class BelemetryBrowserConfig
     internal sealed class SamplingConfig
     {
         public double SessionRatio { get; set; }
+        public double RecordRatio { get; set; }
+        public double SlowSpanMs { get; set; }
     }
 
     internal sealed class BatchConfig

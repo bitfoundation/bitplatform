@@ -159,6 +159,73 @@ public class BelemetryPipelineTests
                                   "A page is untrusted on a server: a smaller ratio than the configured one is not taken, a larger one is.");
     }
 
+    // As the page sends a record it sampled (the wire contract): a page view and a fetch span with their own ratio.
+    private static BelemetryRelayBatch RecordSampledBatch(double sessionRatio, double? viewRatio, double? spanRatio)
+    {
+        static string Ratio(double? ratio) => ratio is { } r ? $$""", "samplingRatio": {{r.ToString(System.Globalization.CultureInfo.InvariantCulture)}}""" : "";
+        var json = $$"""
+            { "resource": {},
+              "logs": [ { "time": 1700000000000, "severityNumber": 9, "body": "view", "eventName": "browser.page_view", "attributes": { "session.id": "{{KeptSession}}" },
+                          "scope": "s", "feature": 2{{Ratio(viewRatio)}} } ],
+              "spans": [ { "traceId": "{{Records.TraceId}}", "spanId": "{{Records.SpanId}}", "name": "GET", "kind": 3, "startTime": 1700000000000, "endTime": 1700000000100,
+                           "attributes": { "session.id": "{{KeptSession}}" }, "status": { "code": 0 }, "events": [], "scope": "s", "feature": 16{{Ratio(spanRatio)}} } ],
+              "sessionRatio": {{sessionRatio.ToString(System.Globalization.CultureInfo.InvariantCulture)}} }
+            """;
+        return JsonSerializer.Deserialize(json, BelemetryJsonContext.Default.BelemetryRelayBatch)!;
+    }
+
+    [TestMethod]
+    public async Task RelayedRecords_CarryTheRatioThePageKeptEachAt_OutsideAServer()
+    {
+        await using var host = TestHost.Create(o => o.Browser.Transport = BelemetryBrowserTransport.Relay);
+
+        // Record sampling: a page view kept at 0.1 of a session kept at 0.5, a call kept by a keep rule (its session's).
+        host.Pipeline.Relay(RecordSampledBatch(0.5, viewRatio: 0.05, spanRatio: null));
+        // Out of range: the session's.
+        host.Pipeline.Relay(RecordSampledBatch(0.5, viewRatio: 0, spanRatio: 1.5));
+        await host.FlushAsync();
+
+        CollectionAssert.AreEqual(new[] { 0.05, 0.5 }, host.Memory.Logs.Select(l => l.SamplingRatio).ToArray());
+        CollectionAssert.AreEqual(new[] { 0.5, 0.5 }, host.Memory.Spans.Select(s => s.SamplingRatio).ToArray());
+    }
+
+    [TestMethod]
+    public async Task OnAServer_ARelayedRecord_NeverCountsForMoreThanTheConfiguredSessionAndRecordRatiosAllow()
+    {
+        await using var host = TestHost.Create(o =>
+        {
+            o.Host = BelemetryHostKind.Server;
+            o.Browser.Transport = BelemetryBrowserTransport.Relay;
+            o.Browser.SessionSampleRatio = 0.5;
+            o.Browser.RecordSampleRatio = 0.2;
+        });
+
+        host.Pipeline.Relay(RecordSampledBatch(0.5, viewRatio: 0.001, spanRatio: 0.2));
+        host.Pipeline.Relay(RecordSampledBatch(0.5, viewRatio: null, spanRatio: 1));
+        await host.FlushAsync();
+
+        CollectionAssert.AreEqual(new[] { 0.1, 0.5 }, host.Memory.Logs.Select(l => l.SamplingRatio).ToArray(),
+                                  "A page is untrusted on a server: never below 0.5 * 0.2; without a ratio of its own, the session's.");
+        CollectionAssert.AreEqual(new[] { 0.2, 1.0 }, host.Memory.Spans.Select(s => s.SamplingRatio).ToArray(), "A larger ratio is taken.");
+    }
+
+    [TestMethod]
+    public async Task OnAServer_WithoutRecordSampling_ARelayedRecordCountsAtMostForItsSession()
+    {
+        await using var host = TestHost.Create(o =>
+        {
+            o.Host = BelemetryHostKind.Server;
+            o.Browser.Transport = BelemetryBrowserTransport.Relay;
+            o.Browser.SessionSampleRatio = 0.25;
+        });
+
+        host.Pipeline.Relay(RecordSampledBatch(0.25, viewRatio: 0.01, spanRatio: null));
+        await host.FlushAsync();
+
+        Assert.AreEqual(0.25, host.Memory.Logs.Single().SamplingRatio);
+        Assert.AreEqual(0.25, host.Memory.Spans.Single().SamplingRatio);
+    }
+
     [TestMethod]
     public async Task RelayedRecords_OfASessionTheRatioDoesNotKeep_AreDropped()
     {

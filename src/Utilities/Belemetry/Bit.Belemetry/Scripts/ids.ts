@@ -28,7 +28,13 @@ export function newSpanId(): string {
     return nonZero(8);
 }
 
-/** A W3C `traceparent` header value with the sampled flag. */
+/**
+ * A W3C `traceparent` header value with the sampled flag: always, whatever the page's sampling (`sampling.ts`) does with
+ * the span at its end, so a server keeps the side of a failed or slow call the keep rules keep. A server that should
+ * keep only the requests whose client span the page exports samples on the trace id at `RecordSampleRatio` (a
+ * `BelemetrySampler` tail processor); one that records every request exports server spans whose client parent the page
+ * dropped.
+ */
 export function traceparent(traceId: string, spanId: string): string {
     return '00-' + traceId + '-' + spanId + '-01';
 }

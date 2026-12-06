@@ -4,7 +4,7 @@
 import type { AzureMonitorExporterConfig } from '../config';
 import { debug } from '../log';
 import { newSpanId } from '../ids';
-import { hasException, Severity, SpanKind, StatusCode, type AttributeValue, type Attributes, type LogRecord, type RecordBatch, type SpanRecord } from '../model';
+import { hasException, Severity, SpanKind, StatusCode, type AttributeValue, type Attributes, type LogRecord, type RecordBatch, type SpanRecord, type TelemetryRecord } from '../model';
 import { gzip, type OutgoingRequest, type Transport } from '../transport';
 import { Signals, signalsOf, type Exporter } from './exporter';
 import { encodeUtf8 } from './protobuf';
@@ -64,7 +64,10 @@ export interface AzureContext {
     iKey: string;
     maskIp: boolean;
     sdkVersion: string;
-    /** Every envelope's `sampleRate` (`sampleRate(sampling.sessionRatio)`): each record belongs to a session kept at that ratio. Absent means 100. */
+    /**
+     * The envelope's `sampleRate` (`sampleRate(sampling.sessionRatio)`): each record belongs to a session kept at that
+     * ratio. A record's own `samplingRatio` takes its place (`ctxOf`). Absent means 100.
+     */
     sampleRate?: number;
 }
 
@@ -285,13 +288,20 @@ export function logToEnvelope(log: LogRecord, resource: Attributes, ctx: AzureCo
     return envelope('Message', log.time, ctx, tags, { ver: 2, message: (log.body || '').slice(0, 32768), severityLevel: severityLevel(log.severityNumber) }, properties(a, []));
 }
 
+/** The context of a record's envelopes: with its own ratio (`samplingRatio`, its session's and its record sampling) when it has one. */
+function ctxOf(record: TelemetryRecord, ctx: AzureContext): AzureContext {
+    return record.samplingRatio == null ? ctx : { ...ctx, sampleRate: sampleRate(record.samplingRatio) };
+}
+
 export function toEnvelopes(batch: RecordBatch, ctx: AzureContext): Json[] {
     const envelopes: Json[] = [];
     for (const span of batch.spans) {
-        envelopes.push(spanToEnvelope(span, batch.resource, ctx));
-        addEventEnvelopes(envelopes, span, batch.resource, ctx);
+        // A span's event items take its rate, as in C#.
+        const spanCtx = ctxOf(span, ctx);
+        envelopes.push(spanToEnvelope(span, batch.resource, spanCtx));
+        addEventEnvelopes(envelopes, span, batch.resource, spanCtx);
     }
-    for (const log of batch.logs) envelopes.push(logToEnvelope(log, batch.resource, ctx));
+    for (const log of batch.logs) envelopes.push(logToEnvelope(log, batch.resource, ctxOf(log, ctx)));
     return envelopes;
 }
 

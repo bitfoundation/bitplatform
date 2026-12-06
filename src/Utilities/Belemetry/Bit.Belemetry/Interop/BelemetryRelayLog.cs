@@ -15,4 +15,7 @@ internal sealed class BelemetryRelayLog
     public string? SpanId { get; set; }
     public string? Scope { get; set; }
     public int Feature { get; set; }
+
+    /// <summary>The ratio the page kept the record at (<c>samplingRatio</c>): its session's and its own sampling. Null at 1.</summary>
+    public double? SamplingRatio { get; set; }
 }

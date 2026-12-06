@@ -31,6 +31,11 @@ export interface SpanRecord {
     events: SpanEvent[];
     scope: string;
     feature: number;
+    /**
+     * The ratio the page kept the record at (its session's and its own sampling decision): it counts for `1 / ratio`
+     * records. Set by the pipeline only below 1 (C# `SamplingRatio`).
+     */
+    samplingRatio?: number;
 }
 
 export interface LogRecord {
@@ -44,6 +49,11 @@ export interface LogRecord {
     spanId: string | null;
     scope: string;
     feature: number;
+    /**
+     * The ratio the page kept the record at (its session's and its own sampling decision): it counts for `1 / ratio`
+     * records. Set by the pipeline only below 1 (C# `SamplingRatio`).
+     */
+    samplingRatio?: number;
 }
 
 export type TelemetryRecord = SpanRecord | LogRecord;

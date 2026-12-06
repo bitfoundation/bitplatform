@@ -168,8 +168,10 @@ public class BelemetryBrowserConfigFactoryTests
         Assert.AreEqual(1440, session.GetProperty("maxDurationMinutes").GetDouble());
 
         var sampling = config.GetProperty("sampling");
-        AssertKeys(sampling, "sessionRatio");
+        AssertKeys(sampling, "sessionRatio", "recordRatio", "slowSpanMs");
         Assert.AreEqual(1.0, sampling.GetProperty("sessionRatio").GetDouble());
+        Assert.AreEqual(1.0, sampling.GetProperty("recordRatio").GetDouble());
+        Assert.AreEqual(3000, sampling.GetProperty("slowSpanMs").GetDouble());
 
         var batch = config.GetProperty("batch");
         AssertKeys(batch, "maxQueueSize", "maxBatchSize", "flushIntervalMs");
@@ -201,6 +203,8 @@ public class BelemetryBrowserConfigFactoryTests
             o.Browser.FlushInterval = TimeSpan.FromMilliseconds(10);
             o.Browser.SessionInactivityTimeout = TimeSpan.FromMinutes(5);
             o.Browser.SessionSampleRatio = 0.25;
+            o.Browser.RecordSampleRatio = 0.1;
+            o.Browser.SlowSpanThreshold = TimeSpan.FromMilliseconds(1500);
             o.Browser.CaptureInteractionText = true;
             o.Privacy.StripQueryString = true;
             o.Privacy.BlockedAttributes.Add("tenant.secret");
@@ -221,6 +225,8 @@ public class BelemetryBrowserConfigFactoryTests
         Assert.AreEqual(250, config.GetProperty("batch").GetProperty("flushIntervalMs").GetInt32(), "The browser flush interval has a floor.");
         Assert.AreEqual(5, config.GetProperty("session").GetProperty("inactivityTimeoutMinutes").GetDouble());
         Assert.AreEqual(0.25, config.GetProperty("sampling").GetProperty("sessionRatio").GetDouble());
+        Assert.AreEqual(0.1, config.GetProperty("sampling").GetProperty("recordRatio").GetDouble());
+        Assert.AreEqual(1500, config.GetProperty("sampling").GetProperty("slowSpanMs").GetDouble());
         Assert.IsTrue(config.GetProperty("interactions").GetProperty("captureText").GetBoolean());
         Assert.IsTrue(config.GetProperty("privacy").GetProperty("stripQueryString").GetBoolean());
         CollectionAssert.AreEqual(new[] { "tenant.secret" }, Strings(config.GetProperty("privacy").GetProperty("blockedAttributes")));

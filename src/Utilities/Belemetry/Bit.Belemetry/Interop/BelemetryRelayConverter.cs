@@ -7,7 +7,11 @@ internal static class BelemetryRelayConverter
 {
     internal const int MaxRecordsPerBatch = 5000;
 
-    public static IEnumerable<BelemetrySpan> ToSpans(BelemetryRelayBatch batch)
+    /// <summary>
+    /// The relayed spans, each with the ratio the page kept it at (<see cref="BelemetryRelaySpan.SamplingRatio"/>), else
+    /// <paramref name="ratio"/>, its session's.
+    /// </summary>
+    public static IEnumerable<BelemetrySpan> ToSpans(BelemetryRelayBatch batch, double ratio = 1)
     {
         if (batch.Spans is null) yield break;
 
@@ -30,6 +34,7 @@ internal static class BelemetryRelayConverter
                 StatusMessage = s.Status?.Message,
                 Scope = new BelemetryScope(string.IsNullOrEmpty(s.Scope) ? "bit.belemetry.browser" : s.Scope, null),
                 Feature = ToFeature(s.Feature, BelemetryFeatures.Dependencies),
+                SamplingRatio = RatioOf(s.SamplingRatio, ratio),
             };
 
             Fill(span.Attributes, s.Attributes);
@@ -49,7 +54,11 @@ internal static class BelemetryRelayConverter
         }
     }
 
-    public static IEnumerable<BelemetryLogRecord> ToLogs(BelemetryRelayBatch batch)
+    /// <summary>
+    /// The relayed log records, each with the ratio the page kept it at (<see cref="BelemetryRelayLog.SamplingRatio"/>),
+    /// else <paramref name="ratio"/>, its session's.
+    /// </summary>
+    public static IEnumerable<BelemetryLogRecord> ToLogs(BelemetryRelayBatch batch, double ratio = 1)
     {
         if (batch.Logs is null) yield break;
 
@@ -68,6 +77,7 @@ internal static class BelemetryRelayConverter
                 SpanId = BelemetryHex.IsValidId(l.SpanId, 8) ? l.SpanId!.ToLowerInvariant() : null,
                 Scope = new BelemetryScope(string.IsNullOrEmpty(l.Scope) ? "bit.belemetry.browser" : l.Scope, null),
                 Feature = ToFeature(l.Feature, BelemetryFeatures.Logs),
+                SamplingRatio = RatioOf(l.SamplingRatio, ratio),
             };
 
             Fill(log.Attributes, l.Attributes);
@@ -81,6 +91,8 @@ internal static class BelemetryRelayConverter
         Fill(attributes, values);
         return attributes;
     }
+
+    private static double RatioOf(double? recordRatio, double ratio) => recordRatio is > 0 and <= 1 ? recordRatio.Value : ratio;
 
     private static BelemetryFeatures ToFeature(int value, BelemetryFeatures fallback)
     {
