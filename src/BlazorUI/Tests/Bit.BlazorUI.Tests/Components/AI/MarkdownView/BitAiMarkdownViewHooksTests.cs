@@ -83,6 +83,26 @@ public class BitAiMarkdownViewHooksTests : BitAiTestBase
         Assert.IsEmpty(component.FindAll(".bit-aimdv-mth"));
     }
 
+    // What a math renderer draws inline has no dir of its own, so the view gives it one: a sentence that opens with a
+    // formula still reads in the direction of its words. A block of it does too inside a list item, whose direction is
+    // read off its text.
+    [TestMethod]
+    public void WhatAMathRendererDrawsReadsLeftToRight()
+    {
+        Renderers.MathRenderer = context => builder =>
+        {
+            builder.OpenElement(0, context.IsBlock ? "div" : "span");
+            builder.AddAttribute(1, "class", "katex");
+            builder.AddContent(2, context.Expression);
+            builder.CloseElement();
+        };
+
+        var component = RenderMarkdown("$x^2$ برابر با چهار است\n\n- $$\n  E\n  $$\n  انرژی");
+
+        Assert.AreEqual("ltr", component.Find("span.katex").ParentElement!.GetAttribute("dir"));
+        Assert.AreEqual("ltr", component.Find("div.katex").ParentElement!.GetAttribute("dir"));
+    }
+
     [TestMethod]
     public void ACodeLanguageRendererThatThrowsCostsItsBlockAlone()
     {
@@ -120,11 +140,14 @@ public class BitAiMarkdownViewHooksTests : BitAiTestBase
         Assert.HasCount(2, notices);
         Assert.IsTrue(notices.All(n => n.TextContent.Contains("The renderer for 'math' failed")));
 
-        // The notice of an inline expression stays in its line, inside the paragraph, between the words around it.
-        var inline = component.Find(".bit-aimdv-par > .bit-airbd");
+        // The notice of an inline expression stays in its line, inside the paragraph, between the words around it - in
+        // the left-to-right span the expression is kept in, reading in the direction of its own words.
+        var inline = component.Find(".bit-aimdv-par > span[dir='ltr'] > .bit-airbd");
         Assert.IsTrue(inline.ClassList.Contains("bit-aimdv-rbi"));
-        StringAssert.StartsWith(inline.ParentElement!.TextContent, "Inline");
-        StringAssert.EndsWith(inline.ParentElement!.TextContent, "here");
+        Assert.AreEqual("auto", inline.GetAttribute("dir"));
+        var paragraph = component.Find(".bit-aimdv > p.bit-aimdv-par");
+        StringAssert.StartsWith(paragraph.TextContent, "Inline");
+        StringAssert.EndsWith(paragraph.TextContent, "here");
 
         // The block expression's notice stands in a block of its own.
         var block = component.Find(".bit-aimdv > .bit-airbd");

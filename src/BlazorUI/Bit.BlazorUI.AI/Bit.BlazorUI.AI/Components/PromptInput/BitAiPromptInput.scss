@@ -215,11 +215,9 @@
     @include input-placeholder(var(--bit-AiPromptInput-placeholder-color, #{$clr-fg-sec}));
 }
 
-// The text reads in the direction it is typed in (dir="auto"), but an empty field has no text to read one from, and an
-// engine before the fallback to the parent's direction would take it for left to right: the placeholder follows the
-// composer's direction in every engine.
-.bit-aipri-inp:placeholder-shown {
-    direction: inherit;
+// Each line of the text reads in the direction it is typed in, rather than all of them in the direction of the first.
+.bit-aipri-inp[dir="auto"] {
+    unicode-bidi: plaintext;
 }
 
 .bit-aipri.bit-dis .bit-aipri-inp {

@@ -70,21 +70,38 @@ public class BitAiMarkdownViewTests : BitAiTestBase
         Assert.AreEqual(dir == BitDir.Rtl, root.ClassList.Contains("bit-rtl"));
     }
 
-    // #15595: an answer reads in the direction of its own text, whatever the Dir of the view (the chat's).
-    [TestMethod]
-    public void BitAiMarkdownViewShouldLetEachBlockReadInTheDirectionOfItsOwnText()
+    private const string MixedDirectionMarkdown = "# عنوان\n\nمتن\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- یک\n- two\n\n> نقل\n\nnote[^1]\n\n[^1]: پانویس";
+
+    // #15595: an answer reads in the direction of its own text while the Dir of the view leaves the direction open.
+    [TestMethod,
+        DataRow(null),
+        DataRow(BitDir.Auto)]
+    public void BitAiMarkdownViewShouldLetEachBlockReadInTheDirectionOfItsOwnText(BitDir? dir)
     {
         var component = RenderComponent<BitAiMarkdownView>(parameters => parameters
-            .Add(p => p.Document, BitAiMarkdownParser.Parse("# عنوان\n\nمتن\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- یک\n- two\n\n> نقل\n\nnote[^1]\n\n[^1]: پانویس"))
-            .Add(p => p.Dir, BitDir.Ltr));
+            .Add(p => p.Document, BitAiMarkdownParser.Parse(MixedDirectionMarkdown))
+            .Add(p => p.Dir, dir));
 
-        Assert.AreEqual("ltr", component.Find(".bit-aimdv").GetAttribute("dir"));
         Assert.AreEqual("auto", component.Find(".bit-aimdv-hdg").GetAttribute("dir"));
         Assert.AreEqual("auto", component.Find(".bit-aimdv > .bit-aimdv-par").GetAttribute("dir"));
         Assert.AreEqual("auto", component.Find(".bit-aimdv-tbw").GetAttribute("dir"));
         Assert.IsTrue(component.FindAll(".bit-aimdv-itm").All(i => i.GetAttribute("dir") == "auto"));
         Assert.AreEqual("auto", component.Find(".bit-aimdv-quo").GetAttribute("dir"));
         Assert.AreEqual("auto", component.Find(".bit-aimdv-fni").GetAttribute("dir"));
+    }
+
+    // An explicit Dir wins over the direction of the text: every block inherits it from the root.
+    [TestMethod,
+        DataRow(BitDir.Ltr),
+        DataRow(BitDir.Rtl)]
+    public void BitAiMarkdownViewShouldLetAnExplicitDirWinOverTheDirectionOfTheText(BitDir dir)
+    {
+        var component = RenderComponent<BitAiMarkdownView>(parameters => parameters
+            .Add(p => p.Document, BitAiMarkdownParser.Parse(MixedDirectionMarkdown))
+            .Add(p => p.Dir, dir));
+
+        Assert.AreEqual(dir.ToString().ToLowerInvariant(), component.Find(".bit-aimdv").GetAttribute("dir"));
+        Assert.IsEmpty(component.FindAll(".bit-aimdv [dir]:not(.bit-aimdv-cod)"));
     }
 
     // dir="auto" passes over an element with a dir of its own, so the blocks inside an item, a quote or a footnote leave
@@ -108,6 +125,40 @@ public class BitAiMarkdownViewTests : BitAiTestBase
         var code = RenderMarkdown("`npm install` را اجرا کنید").Find(".bit-aimdv-cod");
 
         Assert.AreEqual("ltr", code.GetAttribute("dir"));
+    }
+
+    // A sentence that opens with a formula still reads in the direction of its words.
+    [TestMethod]
+    public void BitAiMarkdownViewShouldKeepMathLeftToRight()
+    {
+        var component = RenderMarkdown("$x^2$ برابر با چهار است\n\n$$\nE = mc^2\n$$");
+
+        Assert.IsTrue(component.FindAll(".bit-aimdv-mth").All(m => m.GetAttribute("dir") == "ltr"));
+    }
+
+    // A code block opening a list item, a quote or a footnote would otherwise be where their dir="auto" reads the
+    // direction of the prose after it from; one of the view's own, outside them, inherits the view's.
+    [TestMethod]
+    public void BitAiMarkdownViewShouldKeepACodeBlockInsideAContainerOutOfItsDirection()
+    {
+        var component = RenderMarkdown("```bash\nnpm i\n```\n\n- ```bash\n  npm i\n  ```\n  این دستور را اجرا کنید\n\n> ```bash\n> npm i\n> ```\n> این دستور را اجرا کنید");
+
+        var blocks = component.FindAll(".bit-aicbv");
+
+        Assert.HasCount(3, blocks);
+        Assert.IsFalse(blocks[0].HasAttribute("dir"));
+        Assert.AreEqual("ltr", component.Find(".bit-aimdv-itm .bit-aicbv").GetAttribute("dir"));
+        Assert.AreEqual("ltr", component.Find(".bit-aimdv-quo .bit-aicbv").GetAttribute("dir"));
+    }
+
+    [TestMethod]
+    public void BitAiMarkdownViewShouldLeaveACodeBlockInsideAContainerToAnExplicitDir()
+    {
+        var component = RenderComponent<BitAiMarkdownView>(parameters => parameters
+            .Add(p => p.Document, BitAiMarkdownParser.Parse("- ```bash\n  npm i\n  ```\n  این دستور را اجرا کنید"))
+            .Add(p => p.Dir, BitDir.Rtl));
+
+        Assert.IsFalse(component.Find(".bit-aimdv-itm .bit-aicbv").HasAttribute("dir"));
     }
 
     [TestMethod,

@@ -109,7 +109,7 @@
            binding rather than a value and an oninput handler: a binding is what has Blazor take what the textarea held
            when each keystroke was sent as what it last rendered, so a render that arrives while later keystrokes are on
            their way (a Blazor Server circuit, a slow ValueChanged) never writes an older text back over them. The text
-           reads in the direction it is typed in (dir="auto"), and the placeholder of an empty one in the Dir of the input. *@
+           reads in the direction it is typed in, and an empty one in the Dir of the input (InputDir). *@
         <textarea @ref="_textarea"
                   @bind:get="Value"
                   @bind:set="HandleOnInput"
@@ -117,7 +117,7 @@
                   @onkeydown="HandleOnKeyDown"
                   @onkeyup="HandleOnKeyUp"
                   @onblur="HandleOnBlur"
-                  dir="auto"
+                  dir="@InputDir"
                   rows="1"
                   tabindex="@TabIndex"
                   maxlength="@MaxLength"
@@ -195,8 +195,9 @@
 
     @if (_interim is { Length: > 0 } interim)
     {
-        @* Provisional dictation, shown but not announced: it changes with every syllable. *@
-        <div aria-hidden="true" style="@Styles?.Interim" class="bit-aipri-itr @Classes?.Interim">@interim</div>
+        @* Provisional dictation, shown but not announced: it changes with every syllable. It reads in the direction of its
+           own words, as the text it becomes does. *@
+        <div aria-hidden="true" dir="@TextDir" style="@Styles?.Interim" class="bit-aipri-itr @Classes?.Interim">@interim</div>
     }
 
     @if (HintTemplate is not null || MaxLength is not null)

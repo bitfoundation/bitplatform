@@ -651,6 +651,11 @@ public partial class BitAiPromptInput : BitAiComponentBase
 
     private string? EscapeClaim => ActsOnEscape ? "claim" : null;
 
+    // The text reads in the direction it is typed in (TextDir), but an empty field has no text to read one from, and an
+    // engine before the fallback of dir="auto" to the parent's direction would take it for left to right: so it says
+    // nothing while it is empty, and the placeholder and the caret follow the composer's direction in every engine.
+    private string? InputDir => string.IsNullOrWhiteSpace(Value) ? null : TextDir;
+
     private string OptionId(int index) => $"{_Id}-opt-{index}";
 
     // The glyphs of the buttons come from the icon font of this package, since the one of the core carries only the few

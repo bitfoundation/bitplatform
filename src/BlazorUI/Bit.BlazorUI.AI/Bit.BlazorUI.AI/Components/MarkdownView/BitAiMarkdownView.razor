@@ -29,7 +29,7 @@
                 <ol class="bit-aimdv-fnl">
                     @foreach (var footnote in document.Footnotes)
                     {
-                        <li id="@FootnoteId(footnote.Number)" class="bit-aimdv-fni" dir="auto">
+                        <li id="@FootnoteId(footnote.Number)" class="bit-aimdv-fni" dir="@TextDir">
                             @foreach (var child in footnote.Blocks)
                             {
                                 @RenderBlock(child, directed: true)
@@ -60,13 +60,22 @@
 @code {
     private static readonly string[] HeadingTags = ["h2", "h3", "h4", "h5", "h6"];
 
-    // A block of text reads in the direction of its own text (dir="auto"), not in the Dir of the view, since an answer
-    // follows the language of the question rather than the page's. A list item, a quote and a footnote take theirs from
-    // their own text too, and the blocks inside them read it from them (directed): the browser's dir="auto" passes over
-    // every element that has a dir of its own, so blocks of their own direction inside would leave nothing to read.
+    // The direction of the notice a failed renderer leaves inside an element the view keeps left to right (a formula, a
+    // code block inside a list item): the notice is in the app's words, so it reads in the view's explicit Dir, or else
+    // in the direction of its own words.
+    private BitDir NoticeDir => Dir is BitDir.Ltr or BitDir.Rtl ? Dir.Value : BitDir.Auto;
+
+    // A block of text reads in the direction of its own text (dir="auto", TextDir), since an answer follows the language
+    // of the question rather than the page's - unless the view is given a Dir of Ltr or Rtl, which every block then
+    // inherits. A list item, a quote and a footnote take theirs from their own text too, and the blocks inside them read
+    // it from them (directed): the browser's dir="auto" passes over every element that has a dir of its own, so blocks of
+    // their own direction inside would leave nothing to read. What is left to right whatever the text around it - a code
+    // block, mathematics - says so when it is inside such a container (isolated), so the container's direction is read
+    // off the prose around it rather than off the code.
     private RenderFragment RenderBlock(BitAiMarkdownBlock block, bool directed = false) => __builder =>
     {
-        var dir = directed ? null : "auto";
+        var dir = directed ? null : TextDir;
+        var isolated = directed && TextDir is not null;
 
         switch (block)
         {
@@ -89,13 +98,24 @@
                 {
                     @* A renderer of the app's own is handed what the model wrote, so a shape it did not expect costs that
                        block alone. *@
-                    <BitAiRendererBoundary Label="@Strings.RendererFailed(fenced.Language!.Trim())">
-                        @codeRenderer(new BitAiCodeBlockContext(fenced.Code, fenced.Language, fenced.Meta, fenced.IsOpen))
-                    </BitAiRendererBoundary>
+                    @if (isolated)
+                    {
+                        <div dir="ltr">
+                            <BitAiRendererBoundary Label="@Strings.RendererFailed(fenced.Language!.Trim())" Dir="NoticeDir">
+                                @codeRenderer(new BitAiCodeBlockContext(fenced.Code, fenced.Language, fenced.Meta, fenced.IsOpen))
+                            </BitAiRendererBoundary>
+                        </div>
+                    }
+                    else
+                    {
+                        <BitAiRendererBoundary Label="@Strings.RendererFailed(fenced.Language!.Trim())">
+                            @codeRenderer(new BitAiCodeBlockContext(fenced.Code, fenced.Language, fenced.Meta, fenced.IsOpen))
+                        </BitAiRendererBoundary>
+                    }
                 }
                 else
                 {
-                    <BitAiCodeBlockView Code="@fenced.Code" Language="@fenced.Language" Streaming="@fenced.IsOpen" />
+                    <BitAiCodeBlockView Code="@fenced.Code" Language="@fenced.Language" Streaming="@fenced.IsOpen" Dir="@(isolated ? BitDir.Ltr : null)" />
                 }
                 break;
 
@@ -104,7 +124,7 @@
                 break;
 
             case BitAiQuoteBlock quote:
-                <blockquote dir="auto" style="@Styles?.Quote" class="bit-aimdv-quo @Classes?.Quote">
+                <blockquote dir="@TextDir" style="@Styles?.Quote" class="bit-aimdv-quo @Classes?.Quote">
                     @foreach (var child in quote.Blocks)
                     {
                         @RenderBlock(child, directed: true)
@@ -123,13 +143,24 @@
             case BitAiMathBlock math:
                 @if (Renderers.MathRenderer is { } mathRenderer)
                 {
-                    <BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)">
-                        @mathRenderer(new BitAiMathContext(math.Expression, IsBlock: true))
-                    </BitAiRendererBoundary>
+                    @if (isolated)
+                    {
+                        <div dir="ltr">
+                            <BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)" Dir="NoticeDir">
+                                @mathRenderer(new BitAiMathContext(math.Expression, IsBlock: true))
+                            </BitAiRendererBoundary>
+                        </div>
+                    }
+                    else
+                    {
+                        <BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)">
+                            @mathRenderer(new BitAiMathContext(math.Expression, IsBlock: true))
+                        </BitAiRendererBoundary>
+                    }
                 }
                 else
                 {
-                    <span data-math="@math.Expression" style="@Styles?.Math" class="bit-aimdv-mth bit-aimdv-mtb @Classes?.Math">@math.Expression</span>
+                    <span dir="ltr" data-math="@math.Expression" style="@Styles?.Math" class="bit-aimdv-mth bit-aimdv-mtb @Classes?.Math">@math.Expression</span>
                 }
                 break;
 
@@ -189,7 +220,7 @@
         {
             __builder.OpenElement(4, "li");
             __builder.SetKey(key++);
-            __builder.AddAttribute(22, "dir", "auto");
+            __builder.AddAttribute(22, "dir", TextDir);
             __builder.AddAttribute(5, "style", Styles?.ListItem);
 
             if (item.IsChecked is { } isChecked)
@@ -339,15 +370,21 @@
                 break;
 
             case BitAiMathInline math:
+                @* Mathematics reads left to right, as code does (above), and for the same two reasons: its own order, and a
+                   sentence that opens with a formula still reading in the direction of its words. A renderer of the app's
+                   own draws no element the view could give the dir to, so the view wraps what it draws in one - all but
+                   the notice of one that failed, which is in the app's words rather than the formula's (NoticeDir). *@
                 @if (Renderers.MathRenderer is { } mathRenderer)
                 {
-                    <BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)" Class="bit-aimdv-rbi">
-                        @mathRenderer(new BitAiMathContext(math.Expression, IsBlock: false))
-                    </BitAiRendererBoundary>
+                    <span dir="ltr">
+                        <BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)" Class="bit-aimdv-rbi" Dir="NoticeDir">
+                            @mathRenderer(new BitAiMathContext(math.Expression, IsBlock: false))
+                        </BitAiRendererBoundary>
+                    </span>
                 }
                 else
                 {
-                    <span data-math="@math.Expression" style="@Styles?.Math" class="bit-aimdv-mth @Classes?.Math">@math.Expression</span>
+                    <span dir="ltr" data-math="@math.Expression" style="@Styles?.Math" class="bit-aimdv-mth @Classes?.Math">@math.Expression</span>
                 }
                 break;
 
@@ -386,7 +423,11 @@
                 break;
 
             case BitAiImageDecision.AskFirst:
-                <BitActionButton IconName="Photo2"
+                @* The words of the button are the app's, not the answer's, so while the blocks read the direction of their
+                   own text (TextDir) the button reads its own, and a sentence that opens with an image held back still
+                   reads in the direction of its words; under an explicit Dir it inherits the view's, as the text does. *@
+                <BitActionButton Dir="@(TextDir is null ? null : BitDir.Auto)"
+                                 IconName="Photo2"
                                  Title="@source"
                                  OnClick="() => LoadImage(source)"
                                  Classes="@ImagePlaceholderClasses"

@@ -100,13 +100,17 @@
     color: var(--bit-AiMarkdownView-marker-color, #{$clr-fg-ter});
 }
 
-// A task list draws its own box in place of the marker.
+// A task list draws its own box in place of the marker, so none of its items - a plain one among the tasks included - is
+// indented for one. The qualifier is in :where(), so the rule weighs as much as the one above it.
 .bit-aimdv-tsk {
     list-style: none;
 }
 
-.bit-aimdv-tki {
+:where(.bit-aimdv-tsk) > .bit-aimdv-itm {
     margin-inline-start: 0;
+}
+
+.bit-aimdv-tki {
     display: flex;
     gap: spacing(1);
     align-items: flex-start;

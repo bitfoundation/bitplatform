@@ -119,6 +119,15 @@ public abstract class BitAiComponentBase : BitComponentBase
     private protected BitAiRendererRegistry Renderers => CascadedRenderers ?? CascadedServices?.Renderers ?? RegisteredRenderers;
 
     /// <summary>
+    /// The dir of the text a model or a user wrote: "auto" while <see cref="BitComponentBase.Dir"/> leaves the direction
+    /// open (unset, or <see cref="BitDir.Auto"/>), so each piece reads in the direction of its own words, which follow the
+    /// language they were written in rather than the page's; <see langword="null"/> under an explicit
+    /// <see cref="BitDir.Ltr"/> or <see cref="BitDir.Rtl"/>, which the text then inherits - a direction the app names
+    /// wins over the one the text would take.
+    /// </summary>
+    private protected string? TextDir => Dir is BitDir.Ltr or BitDir.Rtl ? null : "auto";
+
+    /// <summary>
     /// A service of the package this component uses: the one the cascaded <see cref="BitAiServices"/> sets, else the
     /// registered one, else <see langword="null"/>. Every AI service a component reads is looked up through this, never
     /// injected: nothing of the package has to be registered for a component to render.
