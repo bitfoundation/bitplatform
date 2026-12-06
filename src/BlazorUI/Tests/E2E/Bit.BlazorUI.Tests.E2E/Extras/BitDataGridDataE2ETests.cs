@@ -9,7 +9,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// Loading state and aria-busy, a superseded request cancelled), OnRead with virtualization (windows fetched as the
 /// viewport scrolls, the result's aggregates in the footer), OnLoadMore infinite scrolling (batches appended near the
 /// end, the skeleton row while one loads, the end message after a short batch, none asked for while the grid is
-/// hidden), and an IQueryable source.
+/// hidden or on a report of the end in reach that is out of date by the time it is handled), and an IQueryable source.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -47,10 +47,12 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
         """);
 
     // Wraps the script's initInfiniteScroll as the bundle defines it, marking each grid whose infinite-scroll watcher is
-    // attached (data-e2e-watched): what a grid does not ask for is only worth asserting once it has a watcher to ask.
+    // attached (data-e2e-watched): what a grid does not ask for is only worth asserting once it has a watcher to ask. The
+    // reference each watcher reports to .NET through is kept by the grid's id (window.__e2eWatcherRefs).
     private const string InfiniteWatcherSpy = """
         (() => {
             const ns = window.BitBlazorUI || (window.BitBlazorUI = {});
+            const refs = window.__e2eWatcherRefs = {};
             let dataGrid;
             Object.defineProperty(ns, 'DataGrid', {
                 configurable: true,
@@ -58,9 +60,11 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
                 get: () => dataGrid,
                 set: value => {
                     const init = value.initInfiniteScroll;
-                    value.initInfiniteScroll = (viewport, ...args) => {
-                        const watcher = init(viewport, ...args);
-                        viewport.closest('.bit-dtg')?.setAttribute('data-e2e-watched', '');
+                    value.initInfiniteScroll = (viewport, sentinel, dotNetRef, ...args) => {
+                        const watcher = init(viewport, sentinel, dotNetRef, ...args);
+                        const grid = viewport.closest('.bit-dtg');
+                        if (grid) refs[grid.id] = dotNetRef;
+                        grid?.setAttribute('data-e2e-watched', '');
                         return watcher;
                     };
                     dataGrid = value;
@@ -329,6 +333,30 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
         await NextFramesAsync();
         await Expect(Text("infinite-batches")).ToHaveTextAsync("3");
         await Expect(Cell(id, 54, 2)).ToHaveTextAsync("Item 0055");
+    }
+
+    [TestMethod]
+    public async Task Infinite_AReportOfTheEndInReachOutOfDateWhenHandled_LoadsNothing()
+    {
+        await Page.AddInitScriptAsync(InfiniteWatcherSpy);
+        await OpenAsync(Url);
+
+        const string id = "grid-infinite";
+        await Expect(DataRows(id)).ToHaveCountAsync(20);
+        await Expect(Grid(id)).ToHaveAttributeAsync("data-e2e-watched", "");
+        await Expect(Text("infinite-batches")).ToHaveTextAsync("1");
+
+        // On Blazor Server the watcher's first look can find the end in reach on a body still waiting for the first batch,
+        // and its report then reaches .NET once that batch has landed and filled the viewport (#15657). That report, sent
+        // now that it is out of date, loads no batch nobody scrolled to.
+        await Page.EvaluateAsync("id => window.__e2eWatcherRefs[id].invokeMethodAsync('OnInfiniteScrollNearEndAsync')", id);
+        await Expect(Text("infinite-batches")).ToHaveTextAsync("1");
+        await Expect(DataRows(id)).ToHaveCountAsync(20);
+
+        // Scrolled to the end, it loads the next batch.
+        await Viewport(id).EvaluateAsync("el => el.scrollTop = el.scrollHeight");
+        await Expect(DataRows(id)).ToHaveCountAsync(40);
+        await Expect(Text("infinite-batches")).ToHaveTextAsync("2");
     }
 
     [TestMethod]

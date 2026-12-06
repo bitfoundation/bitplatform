@@ -29,10 +29,12 @@
                     );
             };
 
+            const inReach: IntersectionObserverInit = { root: viewport, rootMargin: `0px 0px ${distance}px 0px` };
+
             const observer = new IntersectionObserver(entries => {
                 // Only the latest state counts: a batch may carry both the leave and the re-enter of the sentinel.
                 if (entries[entries.length - 1].isIntersecting) load();
-            }, { root: viewport, rootMargin: `0px 0px ${distance}px 0px` });
+            }, inReach);
 
             // An observer reports only a change, so a sentinel still in reach after a batch landed (one too short to
             // fill the viewport) would go unreported. Observing it afresh delivers where it is now, measured once the
@@ -51,6 +53,16 @@
 
             return {
                 check: () => check(),
+                // Whether the end is in reach now, measured the way the watcher measures it, at the next frame. .NET asks
+                // before it loads a batch, behind the render of every row it holds, so the answer counts them all - which
+                // a report measured before the last batch reached the page does not (see OnInfiniteScrollNearEndAsync).
+                endInReach: () => new Promise<boolean>(resolve => {
+                    const once = new IntersectionObserver(entries => {
+                        once.disconnect();
+                        resolve(entries[entries.length - 1].isIntersecting);
+                    }, inReach);
+                    once.observe(sentinel);
+                }),
                 scrollToTop: () => { if (viewport) viewport.scrollTop = 0; },
                 dispose: () => { disposed = true; observer.disconnect(); }
             };
