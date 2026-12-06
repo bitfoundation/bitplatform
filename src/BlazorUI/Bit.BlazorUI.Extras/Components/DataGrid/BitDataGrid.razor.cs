@@ -2301,8 +2301,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // batch is on its way to the page, and its report then arrives once that batch has landed and filled the viewport.
         // Loading on it would load a batch nobody scrolled to, so the page is asked again first, behind the render of every
         // row the grid holds. When the end is out of reach there, the watcher looks again rather than waits for a change:
-        // one it reported while this call was in flight went unheard.
-        if (await InfiniteEndInReachAsync() is false) return true;
+        // one it reported while this call was in flight went unheard. A sort, filter or reset during that answer makes it
+        // stale too: the rows it measured are gone.
+        var version = _loadVersion;
+        if (await InfiniteEndInReachAsync() is false || version != _loadVersion) return true;
 
         // Returns whether the JS watcher should re-check the viewport: only when this load actually
         // appended a batch and more data may remain. At end-of-data (or a no-op load) this returns
