@@ -71,12 +71,13 @@ internal static class BelemetryOtlpJsonSerializer
             w.WriteStartObject();
             WriteResource(w, batch.Resource);
             w.WriteStartArray("scopeMetrics");
-            foreach (var group in batch.Metrics.GroupBy(m => m.Scope))
+            // Only metrics with points to export, so a scope with nothing new is left out.
+            foreach (var group in BelemetryOtlpMetricPoints.SelectAll(batch.Metrics, temporality).GroupBy(m => m.Metric.Scope))
             {
                 w.WriteStartObject();
                 WriteScope(w, group.Key);
                 w.WriteStartArray("metrics");
-                foreach (var metric in group) WriteMetric(w, metric, temporality);
+                foreach (var (metric, points) in group) WriteMetric(w, metric, points, temporality);
                 w.WriteEndArray();
                 w.WriteEndObject();
             }
@@ -192,11 +193,8 @@ internal static class BelemetryOtlpJsonSerializer
         w.WriteEndObject();
     }
 
-    private static void WriteMetric(Utf8JsonWriter w, BelemetryMetric metric, BelemetryMetricTemporality temporality)
+    private static void WriteMetric(Utf8JsonWriter w, BelemetryMetric metric, List<BelemetryMetricPoint> points, BelemetryMetricTemporality temporality)
     {
-        var points = BelemetryOtlpMetricPoints.Select(metric, temporality);
-        if (points.Count == 0) return;
-
         w.WriteStartObject();
         w.WriteString("name", metric.Name);
         if (string.IsNullOrEmpty(metric.Description) is false) w.WriteString("description", metric.Description);

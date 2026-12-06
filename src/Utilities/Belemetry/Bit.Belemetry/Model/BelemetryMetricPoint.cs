@@ -22,7 +22,11 @@ public sealed class BelemetryMetricPoint
     /// <summary>Whether the instrument records integers (so <see cref="LongValue"/> is authoritative over <see cref="Value"/>).</summary>
     public bool IsInteger { get; set; }
 
-    /// <summary>Whether the point received a measurement during the delta interval.</summary>
+    /// <summary>
+    /// Whether the point received a measurement during the delta interval. A delta export leaves out a sum or histogram
+    /// point without one, unless its delta values show a change (a non-zero <see cref="DeltaValue"/>,
+    /// <see cref="DeltaLongValue"/> or <see cref="DeltaCount"/>).
+    /// </summary>
     public bool HasDeltaUpdate { get; set; }
 
     /// <summary>Gauge: the last value. Sum: the cumulative sum.</summary>
