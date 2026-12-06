@@ -19,7 +19,11 @@ public sealed class BitChartAxisScale
     public (double Min, double Max)? Forced { get; set; }
 
     /// <summary>Computed label rotation in degrees (auto-fit for category axes).</summary>
-    public double LabelRotation { get; set; }
+    public double LabelRotation
+    {
+        get => _labelRotation ?? 0;
+        set => _labelRotation = value;
+    }
 
     /// <summary>Culture used to format tick labels. Defaults to the invariant culture.</summary>
     public CultureInfo Culture { get; set; } = CultureInfo.InvariantCulture;
@@ -31,6 +35,8 @@ public sealed class BitChartAxisScale
 
     private double _pixelStart;
     private double _pixelEnd;
+    // Null until the renderer has decided the rotation the labels are drawn with.
+    private double? _labelRotation;
     private readonly List<string>? _categories;
 
     public BitChartAxisScale(BitChartScaleOptions options, bool horizontal, List<string>? categories = null)
@@ -124,6 +130,56 @@ public sealed class BitChartAxisScale
         return Math.Clamp(fits, 2, requested);
     }
 
+    /// <summary>
+    /// The fewest categories between two labels of a category axis for neither to run into the other, from the
+    /// distance between neighbouring categories and the room a label takes along the axis. Like the tick limit it is
+    /// floored at keeping the first and the last label.
+    /// </summary>
+    private int FitCategorySkip(int start, int end)
+    {
+        if (!Options.AutoSkipTicks || end <= start) return 1;
+        double length = Math.Abs(_pixelEnd - _pixelStart);
+        double span = Max - Min;
+        // The same spacing PixelForIndex places the categories at.
+        double step = Options.Offset ? length / (span + 1) : span > 0 ? length / span : 0;
+        if (step <= 0) return 1;
+        double room = Horizontal ? CategoryLabelRoom(start, end) : Options.Ticks.Font.LineHeightPx * 1.6;
+        int skip = (int)Math.Ceiling(room / step - 1e-9);
+        return Math.Clamp(skip, 1, end - start);
+    }
+
+    /// <summary>
+    /// The distance two labels of a horizontal category axis need between their ticks: the widest label as
+    /// <see cref="BitChartTextMeasure"/> measures it - what the rotation step measures too - at the rotation the
+    /// labels are drawn with, plus a small gap. Never less than the room a short numeric label is given.
+    /// </summary>
+    private double CategoryLabelRoom(int start, int end)
+    {
+        var tk = Options.Ticks;
+        double room = Math.Max(24, tk.Font.Size * 3.2);   // room for a short numeric label
+        // Labels a callback writes cannot be measured without calling it out of turn; nor do hidden labels collide.
+        if (!tk.Display || tk.Callback is not null || _categories is null) return room;
+
+        double widest = 0;
+        for (int i = start; i <= end; i++)
+            widest = Math.Max(widest, BitChartTextMeasure.Width(_categories[i], tk.Font.Size, tk.Font.Weight));
+        if (widest <= 0) return room;
+
+        // An explicit rotation is the one drawn. Without one, the renderer slants the labels by up to MaxRotation once
+        // it has seen them, and until it has, they are given the room of the steepest slant they may still take.
+        double rotation = Math.Abs(tk.Rotation) > 1e-3 ? tk.Rotation
+            : tk.MaxRotation <= 0 ? 0
+            : _labelRotation ?? tk.MaxRotation;
+        double rad = Math.Abs(rotation) * Math.PI / 180;
+        double cos = Math.Abs(Math.Cos(rad)), sin = Math.Abs(Math.Sin(rad));
+        // Two labels slanted alike clear each other once they are a label's width apart along the text, or a line's
+        // height apart across it.
+        double along = cos > 1e-6 ? widest / cos : double.PositiveInfinity;
+        double across = sin > 1e-6 ? tk.Font.Size / sin : double.PositiveInfinity;
+        double gap = tk.Font.Size * 0.5;
+        return Math.Max(room, Math.Min(along, across) + gap);
+    }
+
     public double PixelFor(double value)
     {
         double t = NormalizedPosition(value);
@@ -205,20 +261,22 @@ public sealed class BitChartAxisScale
         int end = Math.Min(n - 1, (int)Math.Floor(Max + 1e-9));
         if (end < start) return;
         int visible = end - start + 1;
-        int maxLabels = FitTickLimit(Options.Ticks.MaxTicksLimit ?? visible);
-        if (Options.Ticks.AutoSkip is false || visible <= maxLabels)
+        // Labels need at least `skip` categories between them: as many as the tick limit asks for, and as many as it
+        // takes for neighbouring labels not to collide.
+        int maxLabels = Options.Ticks.MaxTicksLimit ?? visible;
+        int skip = Math.Max((int)Math.Ceiling((double)visible / Math.Max(1, maxLabels)), FitCategorySkip(start, end));
+        if (Options.Ticks.AutoSkip is false || skip <= 1)
         {
             for (int i = start; i <= end; i++)
                 AddCategoryTick(i);
             return;
         }
 
-        // Labels need at least `skip` categories between them. Every skip-th label is kept from the first one, so the
-        // labels fall on a regular cadence and stay where they are while the end of the range moves (a zoom from the
-        // left edge, say). The last label is kept too, and when it would land closer than `skip` to the stride label
-        // before it - whenever the span is not a multiple of skip - that stride label gives way rather than being drawn
-        // over. A limit of one label keeps the first label only: there is no room for the last one `skip` away from it.
-        int skip = (int)Math.Ceiling((double)visible / Math.Max(1, maxLabels));
+        // Every skip-th label is kept from the first one, so the labels fall on a regular cadence and stay where they
+        // are while the end of the range moves (a zoom from the left edge, say). The last label is kept too, and when it
+        // would land closer than `skip` to the stride label before it - whenever the span is not a multiple of skip -
+        // that stride label gives way rather than being drawn over. A limit of one label keeps the first label only:
+        // there is no room for the last one `skip` away from it.
         int lastStride = start + (end - start) / skip * skip;
         for (int i = start; i <= lastStride; i += skip)
         {

@@ -657,6 +657,36 @@ public class BitChartRendererTests
     }
 
     [TestMethod]
+    [DataRow(390.0)]
+    [DataRow(320.0)]
+    [DataRow(500.0)]
+    public void LongHorizontalCategoryLabelsShouldNotOverlapAtPhoneWidth(double width)
+    {
+        var data = new BitChartData
+        {
+            Labels = Enumerable.Range(0, 60).Select(i => new DateTime(2025, 10, 6).AddDays(7 * i).ToString("MMM yyyy", CultureInfo.InvariantCulture)).ToList(),
+            Datasets = { new BitChartDataset { Label = "Total", Data = Enumerable.Range(0, 60).Select(i => (double?)i).ToList() } }
+        };
+        var options = new BitChartOptions
+        {
+            MaintainAspectRatio = false,
+            Scales = { ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = { MaxRotation = 0 } } }
+        };
+        var scene = Render(new BitChartConfig(BitChartType.Line, data, options), w: width, h: 240);
+
+        // The x labels are the month names, laid out left to right along the bottom.
+        var labels = scene.Background.OfType<BitChartSvgText>().Where(t => data.Labels.Contains(t.Text)).OrderBy(t => t.X).ToList();
+        string got = string.Join(", ", labels.Select(t => $"{t.Text}@{t.X:0.#}"));
+        Assert.IsTrue(labels.Count >= 2, got);
+        for (int i = 1; i < labels.Count; i++)
+        {
+            double halfBefore = BitChartTextMeasure.Width(labels[i - 1].Text, labels[i - 1].FontSize) / 2;
+            double halfAfter = BitChartTextMeasure.Width(labels[i].Text, labels[i].FontSize) / 2;
+            Assert.IsTrue(labels[i].X - halfAfter > labels[i - 1].X + halfBefore, $"neighbouring labels overlap: {got}");
+        }
+    }
+
+    [TestMethod]
     public void MirroredTicksShouldNotReserveSpaceOutsideThePlot()
     {
         BitChartArea Plot(bool mirror)
