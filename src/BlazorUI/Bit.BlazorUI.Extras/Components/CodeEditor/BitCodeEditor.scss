@@ -857,7 +857,8 @@ $cde-private-properties: dig, tbs;
     }
 
     // The extra selections and carets are the layer's, shown in the system's colors all the same: the text area draws
-    // the text over them.
+    // the text over them, in CanvasText, so an extra selection keeps the Canvas under it and is outlined in Highlight -
+    // a Highlight fill is only legible under HighlightText, which the text area's glyphs are not.
     .bit-cde-xsl,
     .bit-cde-xcr::before {
         visibility: visible;
@@ -866,7 +867,8 @@ $cde-private-properties: dig, tbs;
 
     .bit-cde-xsl {
         color: transparent;
-        background: Highlight;
+        background: Canvas;
+        outline: $shp-border-width-thick solid Highlight;
     }
 
     .bit-cde-xcr::before {

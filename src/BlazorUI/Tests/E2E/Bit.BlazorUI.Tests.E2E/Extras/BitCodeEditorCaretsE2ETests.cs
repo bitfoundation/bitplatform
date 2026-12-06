@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI.Tests.E2E.Extras;
+﻿using System.Text.RegularExpressions;
+
+namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
 /// End-to-end tests of BitCodeEditor's multiple selections (BL-50 §13) on <c>/e2e/code-editor</c>: Ctrl+D selecting the
@@ -92,7 +94,8 @@ public class BitCodeEditorCaretsE2ETests : E2ETestBase
 
         await Page.Keyboard.PressAsync("Backspace");
         await Page.Keyboard.PressAsync("Enter");
-        await Expect(Value).ToHaveTextAsync("let name = person.Name;\n\nlet email = person.Email;\n\nlet phone = person.Phone;\n");
+        // A string is compared with its white space collapsed; the pattern holds every line break.
+        await Expect(Value).ToHaveTextAsync(new Regex("^" + Regex.Escape("let name = person.Name;\n\nlet email = person.Email;\n\nlet phone = person.Phone;\n") + "$"));
         await Expect(Carets()).ToHaveCountAsync(2);
     }
 
@@ -160,6 +163,26 @@ public class BitCodeEditorCaretsE2ETests : E2ETestBase
             t.dispatchEvent(e);
         }");
         await Expect(Value).ToHaveTextAsync("var name = a.Name;\nvar email = b.Email;\nvar phone = c.Phone;");
+        await Expect(Carets()).ToHaveCountAsync(2);
+    }
+
+    [TestMethod]
+    public async Task CtrlShiftV_KeepsTheCarets_AndPastesAtEach()
+    {
+        await OpenAsync(Route);
+
+        await CaretsAtLineStartsAsync();
+        // The key is dispatched rather than pressed, so the machine's own clipboard pastes nothing of its own.
+        await Input().EvaluateAsync(@"t => t.dispatchEvent(new KeyboardEvent('keydown',
+            { key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))");
+        await Expect(Carets()).ToHaveCountAsync(2);
+
+        await Input().EvaluateAsync(@"t => {
+            const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+            Object.defineProperty(e, 'clipboardData', { value: { getData: () => 'x' } });
+            t.dispatchEvent(e);
+        }");
+        await Expect(Value).ToHaveTextAsync("xvar name = person.Name;\nxvar email = person.Email;\nxvar phone = person.Phone;");
         await Expect(Carets()).ToHaveCountAsync(2);
     }
 

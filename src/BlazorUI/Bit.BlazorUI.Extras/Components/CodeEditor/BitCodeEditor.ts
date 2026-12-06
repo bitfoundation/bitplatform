@@ -232,6 +232,8 @@
         xsel: Map<number, number[]>;
         expect: [number, number];
         altClick: CodeEditorCaret[] | null;
+        // Edits at several carets under way: each leaves the measuring of wrapped lines to the end of the batch.
+        batching: boolean;
     }
 
     export class CodeEditor {
@@ -241,7 +243,8 @@
         public static readonly TYPING_PAUSE_MS = 600;
         // Characters that end an undo "word": the step closes after them.
         public static readonly WORD_BOUNDARY = /[\s.,;:!?()\[\]{}'"<>=+\-*/]/;
-        // The most inserted text a batch of edits carries; past it, the whole text goes as a stream.
+        // The most a batch of edits carries, in bytes of its ranges and texts as sent (well inside Blazor Server's receive
+        // limit); past it, the whole text goes as a stream.
         public static readonly MAX_EDIT_CHARS = 8000;
         public static readonly MAX_STEPS = 500;
         // How far the partner of a bracket is looked for, in lines, before the search gives up.
@@ -337,7 +340,8 @@
                 carets: [],
                 xsel: new Map(),
                 expect: [0, 0],
-                altClick: null
+                altClick: null,
+                batching: false
             };
             CodeEditor.applyOptions(state, options);
             (root as any)._bitCde = state;
@@ -843,7 +847,7 @@
                 CodeEditor.paint(state, first, first + lines.length);
             }
 
-            if (state.wrap) CodeEditor.measure(state);
+            if (state.wrap && !state.batching) CodeEditor.measure(state);
             state.current = -1;
             CodeEditor.onCaret(state);
 
@@ -3532,6 +3536,11 @@
             state.ta.setSelectionRange(ps, pe, primary.head < primary.anchor ? 'backward' : 'forward');
             state.expect = [ps, pe];
             state.carets = merged.filter(c => c !== primary).map(c => ({ anchor: c.anchor, head: c.head }));
+            // Selections put in place by a command outdate an Alt+Click still held down: its release adds nothing then.
+            state.altClick = null;
+            // A list of completions is the one caret's (Ctrl+Space returns to it): several close it, and drop a request on
+            // its way.
+            if (state.carets.length) CodeEditor.closeCompletions(state);
             CodeEditor.drawCarets(state);
             CodeEditor.syncClaim(state);
             CodeEditor.announceCarets(state, count);
@@ -3540,6 +3549,8 @@
 
         // Returns to the primary caret alone.
         private static clearCarets(state: CodeEditorState) {
+            // An Alt+Click still held down when a command (Escape, an undo) returns to one caret adds nothing on its release.
+            state.altClick = null;
             if (!state.carets.length) return;
             const count = state.carets.length;
             state.carets = [];
@@ -3645,7 +3656,8 @@
         }
 
         // Makes edits of the text area at once, the last first, as one step of the history (typing at the carets goes on in
-        // the open step, as typing at one does), and puts the selections where place says, from where an offset goes.
+        // the open step, as typing at one does, until a command moves the selections, which closes it), and puts the
+        // selections where place says, from where an offset goes.
         private static editAt(state: CodeEditorState, edits: [number, number, string][], place: (map: (offset: number) => number) => CodeEditorCaret[], typing: boolean) {
             const text = state.text;
             const kept: [number, number, string][] = [];
@@ -3664,10 +3676,17 @@
             const before = CodeEditor.docSelection(state);
             if (!typing) CodeEditor.closeStep(state);
             const docEdits: CodeEditorEdit[] = [];
-            for (let k = kept.length - 1; k >= 0; k--) {
-                const [s, e, t] = kept[k];
-                docEdits.push(CodeEditor.replace(state, s, e - s, t, true));
+            // Wrapped lines are measured once, after the whole batch, rather than after each of its edits.
+            state.batching = true;
+            try {
+                for (let k = kept.length - 1; k >= 0; k--) {
+                    const [s, e, t] = kept[k];
+                    docEdits.push(CodeEditor.replace(state, s, e - s, t, true));
+                }
+            } finally {
+                state.batching = false;
             }
+            if (state.wrap) CodeEditor.measure(state);
             CodeEditor.setSelections(state, after);
             CodeEditor.revealPrimary(state);
 
@@ -3746,6 +3765,18 @@
             const list = CodeEditor.selections(state);
             const width = CodeEditor.tabWidth(state);
             if (!outdent && !list.some(c => text.slice(CodeEditor.selStart(c), CodeEditor.selEnd(c)).indexOf('\n') >= 0)) {
+                // A selection over a fold's placeholder would take the folded text with it: those folds are unfolded first,
+                // every selection staying where it is in the document, and Tab acts on the whole text.
+                const inWay = new Set<CodeEditorFold>();
+                if (state.folds.length) list.forEach(c => CodeEditor.foldsIn(state, CodeEditor.selStart(c), CodeEditor.selEnd(c)).forEach(f => inWay.add(f)));
+                if (inWay.size) {
+                    const folds = state.folds.length;
+                    const doc = list.map(c => ({ anchor: CodeEditor.toDoc(state, c.anchor), head: CodeEditor.toDoc(state, c.head) }));
+                    inWay.forEach(f => CodeEditor.unfold(state, f, false));
+                    CodeEditor.setSelections(state, doc.map(c => ({ anchor: CodeEditor.toProj(state, c.anchor), head: CodeEditor.toProj(state, c.head) })));
+                    if (state.folds.length < folds) CodeEditor.tabAtCarets(state, outdent);
+                    return;
+                }
                 CodeEditor.editAtCarets(state, c => {
                     const s = CodeEditor.selStart(c);
                     let insert = '\t';
@@ -3796,14 +3827,25 @@
             const moved = (head: number) => {
                 const k = CodeEditor.lineIndex(starts, head);
                 switch (key) {
-                    case 'ArrowLeft': return byWord ? CodeEditor.wordLeft(text, head) : Math.max(0, head - 1);
-                    case 'ArrowRight': return byWord ? CodeEditor.wordRight(text, head) : Math.min(text.length, head + 1);
+                    // A character outside the Basic Multilingual Plane is two code units, and is passed whole.
+                    case 'ArrowLeft': {
+                        if (byWord) return CodeEditor.wordLeft(text, head);
+                        const at = Math.max(0, head - 1);
+                        return CodeEditor.splitsPair(text, at) ? at - 1 : at;
+                    }
+                    case 'ArrowRight': {
+                        if (byWord) return CodeEditor.wordRight(text, head);
+                        const at = Math.min(text.length, head + 1);
+                        return CodeEditor.splitsPair(text, at) ? at + 1 : at;
+                    }
                     case 'ArrowUp':
                     case 'ArrowDown': {
+                        // Wrapped, a line is as many rows as it is shown on, and each of them is visited.
+                        if (state.wrap) return CodeEditor.rowMove(state, starts, k, head, key === 'ArrowUp');
                         const next = key === 'ArrowUp' ? k - 1 : k + 1;
                         if (next < 0) return 0;
                         if (next >= lines.length) return text.length;
-                        return starts[next] + Math.min(head - starts[k], lines[next].length);
+                        return CodeEditor.wholeChar(text, starts[next] + Math.min(head - starts[k], lines[next].length));
                     }
                     case 'Home': {
                         // The first character of the line that is not a space, and the start of the line from there.
@@ -3814,6 +3856,8 @@
                 }
             };
 
+            // Moved, the carets type a step of the history of their own.
+            CodeEditor.closeStep(state);
             CodeEditor.setSelections(state, CodeEditor.selections(state).map(c => {
                 const s = CodeEditor.selStart(c);
                 const e = CodeEditor.selEnd(c);
@@ -3825,6 +3869,68 @@
                 return { anchor: extend ? c.anchor : head, head };
             }));
             CodeEditor.revealPrimary(state);
+        }
+
+        // Whether an offset falls between the two code units of a character outside the Basic Multilingual Plane.
+        private static splitsPair(text: string, at: number) {
+            return at > 0 && at < text.length && /[\uD800-\uDBFF]/.test(text[at - 1]) && /[\uDC00-\uDFFF]/.test(text[at]);
+        }
+
+        // An offset, before the character it would split instead.
+        private static wholeChar(text: string, at: number) {
+            return CodeEditor.splitsPair(text, at) ? at - 1 : at;
+        }
+
+        // Up or Down a row of wrapped code: the offset on the row above (or below) the head's nearest to where the head is
+        // shown - on the head's own line while it has a row there, else on the line before (or after) it.
+        private static rowMove(state: CodeEditorState, starts: number[], k: number, head: number, up: boolean) {
+            const lines = state.lines;
+            const children = state.layer.children;
+            const element = children[k];
+            if (!element) return head;
+
+            const rtl = Utils.isRtl(state.ta);
+            const box = CodeEditor.boxAt(element, head - starts[k]);
+            const height = parseFloat(getComputedStyle(state.layer).lineHeight) || box.height || 1;
+            const x = rtl ? box.right : box.left;
+            const y = box.top + box.height / 2 + (up ? -height : height);
+
+            const rect = element.getBoundingClientRect();
+            const line = (up ? y < rect.top : y >= rect.bottom) ? (up ? k - 1 : k + 1) : k;
+            if (line < 0) return 0;
+            if (line >= lines.length) return state.text.length;
+
+            const target = children[line];
+            const length = lines[line].length;
+            const top = target.getBoundingClientRect().top;
+            const rowOf = (col: number) => {
+                const b = CodeEditor.boxAt(target, col);
+                return Math.floor((b.top + b.height / 2 - top) / height);
+            };
+            // The first column of a row (the rows of a line only go down as its columns go on).
+            const firstOf = (r: number) => {
+                let lo = 0;
+                let hi = length;
+                while (lo < hi) {
+                    const mid = (lo + hi) >> 1;
+                    if (rowOf(mid) < r) lo = mid + 1;
+                    else hi = mid;
+                }
+                return lo;
+            };
+            const rows = rowOf(length);
+            const row = Math.max(0, Math.min(rows, Math.floor((y - top) / height)));
+            let lo = firstOf(row);
+            // The last offset of a row that wraps is before the character the next row starts with.
+            let hi = row < rows ? Math.max(lo, firstOf(row + 1) - 1) : length;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                const b = CodeEditor.boxAt(target, mid);
+                const center = b.left + b.width / 2;
+                if (rtl ? center > x : center < x) lo = mid + 1;
+                else hi = mid;
+            }
+            return CodeEditor.wholeChar(state.text, starts[line] + lo);
         }
 
         // The start of the word before an offset (past the spaces before it), or of the run of punctuation there.
@@ -3854,6 +3960,7 @@
             const text = state.text;
             const s = ta.selectionStart;
             const e = ta.selectionEnd;
+            CodeEditor.closeStep(state);
             if (s === e) {
                 let from = s;
                 let to = s;
@@ -3865,7 +3972,8 @@
 
             const needle = text.slice(s, e);
             const list = CodeEditor.selections(state);
-            const taken = (at: number) => list.some(c => CodeEditor.selStart(c) === at && CodeEditor.selEnd(c) === at + needle.length);
+            // An occurrence overlapping a selection is skipped (one right beside it is not), so none is merged into another.
+            const taken = (at: number) => list.some(c => CodeEditor.selStart(c) < at + needle.length && CodeEditor.selEnd(c) > at);
             let from = e;
             let wrapped = false;
             for (; ;) {
@@ -3894,7 +4002,8 @@
             const k = CodeEditor.lineIndex(starts, from);
             const next = up ? k - 1 : k + 1;
             if (next < 0 || next >= state.lines.length) return;
-            const at = starts[next] + Math.min(from - starts[k], state.lines[next].length);
+            const at = CodeEditor.wholeChar(state.text, starts[next] + Math.min(from - starts[k], state.lines[next].length));
+            CodeEditor.closeStep(state);
             CodeEditor.setSelections(state, [...list, { anchor: at, head: at }]);
             CodeEditor.revealOffset(state, at);
         }
@@ -3958,9 +4067,9 @@
                     return true;
             }
 
-            // A character typed, AltGr's among them, and the clipboard's keys keep the carets.
+            // A character typed, AltGr's among them, and the clipboard's keys keep the carets (Ctrl+Shift+V pastes too).
             if (e.key.length === 1 && (!ctrl || altGraph || (e.ctrlKey && e.altKey))) return false;
-            if (ctrl && !e.altKey && !e.shiftKey && /^Key[CXV]$/.test(e.code)) return false;
+            if (ctrl && !e.altKey && (e.code === 'KeyV' || (!e.shiftKey && /^Key[CX]$/.test(e.code)))) return false;
             CodeEditor.clearCarets(state);
             return false;
         }
@@ -3984,6 +4093,7 @@
             const before = state.altClick;
             if (!before) return;
             state.altClick = null;
+            CodeEditor.closeStep(state);
 
             const added = CodeEditor.selections(state)[0];
             if (added.anchor === added.head && before.length > 1) {
@@ -4114,7 +4224,9 @@
 
             const canUndo = state.undo.length > 0;
             const canRedo = state.redo.length > 0;
-            const size = texts.reduce((sum, t) => sum + t.length, 0);
+            // The message's size, as it is sent: every range and every text, escaped and encoded - many small edits (one at
+            // each of many carets) weigh as much as one large one.
+            const size = new TextEncoder().encode(JSON.stringify(texts)).length + JSON.stringify(ranges).length;
 
             // Numbered, and kept until .NET says (with the diagnostics it sends) that it holds the text after it.
             const batch = ++state.batch;
