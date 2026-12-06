@@ -451,7 +451,8 @@ public class BitAiMarkdownViewE2ETests : E2ETestBase
     {
         await OpenAsync(Route);
 
-        foreach (var id in new[] { "mdv-rtl", "mdv-rtl-explicit" })
+        // A right-to-left page, an explicit Rtl, and a left-to-right page whose answer reads right to left by its text.
+        foreach (var id in new[] { "mdv-rtl", "mdv-rtl-explicit", "mdv-rtl-content" })
         {
             var paragraph = Page.Locator($"#{id} > p.bit-aimdv-par");
             await Expect(paragraph).ToHaveCSSAsync("direction", "rtl");
@@ -471,14 +472,21 @@ public class BitAiMarkdownViewE2ETests : E2ETestBase
             await Expect(quote).ToHaveCSSAsync("border-left-width", "0px");
             Assert.IsTrue(AiE2EHelpers.ParsePx(await quote.EvaluateAsync<string>("e => getComputedStyle(e).borderRightWidth")) > 0, $"{id}: the bar of the quote is at the right.");
 
-            var list = Page.Locator($"#{id} ul.bit-aimdv-lst");
-            await Expect(list).ToHaveCSSAsync("padding-left", "0px");
-            Assert.IsTrue(AiE2EHelpers.ParsePx(await list.EvaluateAsync<string>("e => getComputedStyle(e).paddingRight")) > 0, $"{id}: the list is indented from the right.");
+            var item = Page.Locator($"#{id} li.bit-aimdv-itm").First;
+            await Expect(item).ToHaveCSSAsync("margin-left", "0px");
+            Assert.IsTrue(AiE2EHelpers.ParsePx(await item.EvaluateAsync<string>("e => getComputedStyle(e).marginRight")) > 0, $"{id}: the list is indented from the right.");
         }
+
+        // An explicit Ltr wins over the direction of the text, and over the page's.
+        await Expect(Page.Locator("#mdv-ltr > p.bit-aimdv-par")).ToHaveCSSAsync("direction", "ltr");
 
         var ltrQuote = Page.Locator("#mdv-ltr blockquote.bit-aimdv-quo");
         await Expect(ltrQuote).ToHaveCSSAsync("border-right-width", "0px");
         Assert.IsTrue(AiE2EHelpers.ParsePx(await ltrQuote.EvaluateAsync<string>("e => getComputedStyle(e).borderLeftWidth")) > 0);
+
+        var ltrItem = Page.Locator("#mdv-ltr li.bit-aimdv-itm").First;
+        await Expect(ltrItem).ToHaveCSSAsync("margin-right", "0px");
+        Assert.IsTrue(AiE2EHelpers.ParsePx(await ltrItem.EvaluateAsync<string>("e => getComputedStyle(e).marginLeft")) > 0);
     }
 
     // ---------- public variables, Classes and Styles ----------

@@ -20,6 +20,7 @@ public partial class BitAiChatMessage : BitAiComponentBase
     private BitAiMessage? _subscribed;
     private BitAiChatSession? _subscribedSession;
     private BitAiIconClassesCache<BitButtonClassStyles> _editButtonClasses;
+    private static readonly Dictionary<string, object> AutoDirAttributes = new() { ["dir"] = "auto" };
     // The status each tool call of the message was last seen in (OnPartChanged). Concurrent, since the calls the session
     // runs at once change on threads of their own.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<BitAiToolCallPart, BitAiToolCallStatus> _toolCallStatuses = new(ReferenceEqualityComparer.Instance);
@@ -201,6 +202,12 @@ public partial class BitAiChatMessage : BitAiComponentBase
     // The editor acts on a plain Escape - it cancels the edit - unless the message is disabled; written onto the editor for
     // Utils.claimEscape, so the key is claimed exactly when the press cancels (see HandleOnEditorKeyDown).
     private string? _EditorEscapeClaim => Disabled ? null : "claim";
+
+    // The text being edited reads in the direction it is typed in (TextDir), as it does in the bubble - but for an empty
+    // field, which has no text to read one from and would be taken for left to right by an engine before the fallback of
+    // dir="auto" to the parent's direction, so its caret follows the chat's direction in every engine.
+    private Dictionary<string, object>? _EditorInputAttributes =>
+        TextDir is null || string.IsNullOrWhiteSpace(_draft) ? null : AutoDirAttributes;
 
     private void OnMessageChanged(BitAiMessage message) => RequestRender();
 

@@ -85,19 +85,29 @@
     font-size: $tg-fs-md;
 }
 
+// The indent is the item's, not the list's: an item reads in the direction of its own text, which may not be the list's,
+// and its marker sits on the start side of the item, so the room for it is kept on that side too.
 .bit-aimdv-lst {
     margin: 0;
-    padding-inline-start: spacing(3);
+    padding-inline-start: 0;
+}
+
+.bit-aimdv-itm {
+    margin-inline-start: spacing(3);
 }
 
 .bit-aimdv-itm::marker {
     color: var(--bit-AiMarkdownView-marker-color, #{$clr-fg-ter});
 }
 
-// A task list draws its own box in place of the marker.
+// A task list draws its own box in place of the marker, so none of its items - a plain one among the tasks included - is
+// indented for one. The qualifier is in :where(), so the rule weighs as much as the one above it.
 .bit-aimdv-tsk {
     list-style: none;
-    padding-inline-start: 0;
+}
+
+:where(.bit-aimdv-tsk) > .bit-aimdv-itm {
+    margin-inline-start: 0;
 }
 
 .bit-aimdv-tki {
@@ -303,9 +313,14 @@
     border-block-start: $shp-border-width $shp-border-style var(--bit-AiMarkdownView-rule-color, #{$clr-brd-sec});
 }
 
+// Indented on the side its note starts on, as a list item is (above).
 .bit-aimdv-fnl {
     margin: 0;
-    padding-inline-start: 1.5em;
+    padding-inline-start: 0;
+}
+
+.bit-aimdv-fni {
+    margin-inline-start: 1.5em;
 }
 
 // The last paragraph of a note runs on into its back-links rather than leaving them on a line of their own.

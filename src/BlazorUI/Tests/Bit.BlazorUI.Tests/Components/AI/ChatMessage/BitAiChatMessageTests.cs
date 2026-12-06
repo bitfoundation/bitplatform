@@ -376,6 +376,57 @@ public class BitAiChatMessageTests : BitAiTestBase
         Assert.AreEqual("Edit", with.Find(".bit-aicms-act button[title='Edit']").GetAttribute("aria-label"));
     }
 
+    // #15595: the words of a user message read in the direction they were typed in, the bubble in the chat's.
+    [TestMethod,
+        DataRow(null),
+        DataRow(BitDir.Auto)]
+    public void TheTextOfAUserMessageReadsInItsOwnDirection(BitDir? dir)
+    {
+        var session = new BitAiChatSession(new SilentTransport(), options: new BitAiChatSessionOptions { Pacing = null });
+        var message = session.Conversation.AddMessage(BitAiRole.User, "سلام");
+
+        var component = RenderComponent<BitAiChatMessage>(p => p
+            .Add(c => c.Message, message)
+            .Add(c => c.Session, session)
+            .Add(c => c.Dir, dir));
+
+        var bubble = component.Find(".bit-aicms-bbl");
+        Assert.IsFalse(bubble.HasAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-aicms-bbl > .bit-aicms-btx").GetAttribute("dir"));
+        Assert.AreEqual("سلام", bubble.TextContent);
+
+        component.Find("button[title='Edit']").Click();
+
+        var editor = component.Find(".bit-aicms-edt textarea");
+        Assert.AreEqual("auto", editor.GetAttribute("dir"));
+
+        // An emptied field has no text to read a direction from, so it follows the chat's.
+        editor.Input(string.Empty);
+
+        Assert.IsFalse(component.Find(".bit-aicms-edt textarea").HasAttribute("dir"));
+    }
+
+    // An explicit Dir wins over the direction the words were typed in.
+    [TestMethod,
+        DataRow(BitDir.Ltr),
+        DataRow(BitDir.Rtl)]
+    public void AnExplicitDirWinsOverTheDirectionOfTheTextOfAUserMessage(BitDir dir)
+    {
+        var session = new BitAiChatSession(new SilentTransport(), options: new BitAiChatSessionOptions { Pacing = null });
+        var message = session.Conversation.AddMessage(BitAiRole.User, "سلام hello");
+
+        var component = RenderComponent<BitAiChatMessage>(p => p
+            .Add(c => c.Message, message)
+            .Add(c => c.Session, session)
+            .Add(c => c.Dir, dir));
+
+        Assert.IsFalse(component.Find(".bit-aicms-btx").HasAttribute("dir"));
+
+        component.Find("button[title='Edit']").Click();
+
+        Assert.IsFalse(component.Find(".bit-aicms-edt textarea").HasAttribute("dir"));
+    }
+
     [TestMethod]
     public async Task AUserMessageIsEditedInPlaceAndResent()
     {

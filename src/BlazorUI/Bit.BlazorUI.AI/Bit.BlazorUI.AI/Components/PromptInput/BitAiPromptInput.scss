@@ -215,6 +215,11 @@
     @include input-placeholder(var(--bit-AiPromptInput-placeholder-color, #{$clr-fg-sec}));
 }
 
+// Each line of the text reads in the direction it is typed in, rather than all of them in the direction of the first.
+.bit-aipri-inp[dir="auto"] {
+    unicode-bidi: plaintext;
+}
+
 .bit-aipri.bit-dis .bit-aipri-inp {
     color: var(--bit-AiPromptInput-disabled-color, #{$clr-fg-dis});
     @include input-placeholder(var(--bit-AiPromptInput-disabled-color, #{$clr-fg-dis}));
