@@ -874,7 +874,7 @@ services.AddHangfire(configuration => configuration
 | `IgnoreErrorMessages` | `ResizeObserver loop`, `^Script error\.?$` | regexes of errors never recorded (the second is a cross-origin script's error without CORS: no message, no stack, nothing to act on) |
 | `CaptureConsole` / `ConsoleLevels` | `false` / `error`, `warn` | console capture |
 | `SessionInactivityTimeout` / `SessionMaxDuration` | 30 min / 24 h | session rotation |
-| `SessionSampleRatio` | `1.0` | fraction of sessions recorded, whole - errors included; Azure Monitor sends it as every browser item's `sampleRate` (`1 / N` keeps the counts exact), OTLP as its `belemetry.sampling.ratio` attribute |
+| `SessionSampleRatio` | `1.0` | fraction of sessions recorded, whole - errors included. Each browser item carries the ratio it was kept at: this one alone at `RecordSampleRatio` 1 and for a record its keep rules keep whole, else combined with `RecordSampleRatio` (see [how the ratios combine](#sampling-browser-telemetry)). Azure Monitor sends it as the item's `sampleRate` (`1 / N` keeps the counts exact), OTLP as its `belemetry.sampling.ratio` attribute |
 | `RecordSampleRatio` | `1.0` | fraction of a kept session's records recorded, besides errors, failed and slow spans and poor web vitals, which are always kept (see [Sampling browser telemetry](#sampling-browser-telemetry)) |
 | `SlowSpanThreshold` | 3 s | with `RecordSampleRatio` below 1, a span lasting this long or longer is always kept; `TimeSpan.Zero` turns the rule off |
 | `FlushInterval`, `MaxBatchSize`, `MaxQueueSize` | 5 s, 100, 1024 | batching |

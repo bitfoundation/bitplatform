@@ -88,13 +88,15 @@ export class Pipeline {
             for (const key of Object.keys(this.attributes)) {
                 if (!(key in record.attributes)) record.attributes[key] = this.attributes[key];
             }
-            // Before privacy: a blocked `web_vital.rating` or exception attribute must not turn off a keep rule.
+            // Before privacy and the length limit: a blocked or cut `web_vital.rating` or exception attribute must not
+            // turn off a keep rule (the exported record still goes without what they removed or cut).
             const alwaysKept = sampled && isAlwaysKept(record, this.config.sampling.slowSpanMs);
             applyPrivacy(record, this.config.privacy);
             // After privacy, so a cut never hides an e-mail address from the scrubber.
             limitRecord(record, this.config.maxValueLength);
             this.setId(record, 'session.id', sessionId);
-            // After privacy, as the app's sampler sees the record; the keep rules were read before it.
+            // After privacy and the length limit, as the app's sampler sees the record; the keep rules, which may read
+            // values those changed, were read from the record as emitted.
             const ratio = sampled ? this.sample(record, sessionId, alwaysKept) : 0;
             if (!ratio) {
                 // Never exported, so never processed at export: the app's processors run now, as the timeline's records

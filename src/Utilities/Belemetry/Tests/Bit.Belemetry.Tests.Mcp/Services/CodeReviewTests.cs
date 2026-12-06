@@ -84,6 +84,8 @@ public class CodeReviewTests
         CollectionAssert.DoesNotContain(Rules("o.Browser.SessionSampleRatio = 0.25;"), "BLM013");
         CollectionAssert.Contains(Rules("o.Browser.RecordSampleRatio = 10;"), "BLM013");
         CollectionAssert.DoesNotContain(Rules("o.Browser.RecordSampleRatio = 0.1;"), "BLM013");
+        CollectionAssert.Contains(Rules("o.Traces.SamplingRatio = 1e5;"), "BLM013");
+        CollectionAssert.DoesNotContain(Rules("o.Traces.SamplingRatio = 5e-1;"), "BLM013");
         CollectionAssert.Contains(Rules("Belemetry.FlushAsync().GetAwaiter().GetResult();"), "BLM014");
         CollectionAssert.Contains(Rules("azure.AccessTokenProvider = GetTokenAsync;"), "BLM015");
         CollectionAssert.Contains(Rules("o.Persistence.Directory = \"wwwroot/telemetry\";"), "BLM016");
