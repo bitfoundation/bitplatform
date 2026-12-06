@@ -8,6 +8,18 @@ internal static class BelemetryOtlpMetricPoints
         return IsFiltered(metric, temporality) ? metric.Points.Where(p => HasDeltaValue(metric, p)).ToList() : metric.Points;
     }
 
+    /// <summary>The metrics of <paramref name="metrics"/> with any point to export, each with the points <see cref="Select"/> picks.</summary>
+    public static List<(BelemetryMetric Metric, List<BelemetryMetricPoint> Points)> SelectAll(IEnumerable<BelemetryMetric> metrics, BelemetryMetricTemporality temporality)
+    {
+        var selected = new List<(BelemetryMetric, List<BelemetryMetricPoint>)>();
+        foreach (var metric in metrics)
+        {
+            var points = Select(metric, temporality);
+            if (points.Count > 0) selected.Add((metric, points));
+        }
+        return selected;
+    }
+
     /// <summary>How many points <see cref="Select"/> picks, without picking them.</summary>
     public static int Count(BelemetryMetric metric, BelemetryMetricTemporality temporality)
     {
@@ -26,6 +38,12 @@ internal static class BelemetryOtlpMetricPoints
     private static bool IsFiltered(BelemetryMetric metric, BelemetryMetricTemporality temporality) =>
         temporality == BelemetryMetricTemporality.Delta && metric.Type != BelemetryMetricType.Gauge;
 
-    private static bool HasDeltaValue(BelemetryMetric metric, BelemetryMetricPoint p) =>
-        p.HasDeltaUpdate || (metric.Type == BelemetryMetricType.Sum && (p.DeltaValue != 0 || p.DeltaLongValue != 0));
+    // The same rule as Azure Monitor's items, so both exporters agree on what is new. The values cover a point built
+    // without HasDeltaUpdate, such as one a metric processor makes.
+    private static bool HasDeltaValue(BelemetryMetric metric, BelemetryMetricPoint p) => p.HasDeltaUpdate || metric.Type switch
+    {
+        BelemetryMetricType.Sum => p.DeltaValue != 0 || p.DeltaLongValue != 0,
+        BelemetryMetricType.Histogram => p.DeltaCount != 0,
+        _ => false,
+    };
 }

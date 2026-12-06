@@ -365,6 +365,26 @@ public class OtlpProtobufConformanceTests
     }
 
     [TestMethod]
+    public void Metrics_ADeltaPointWithoutHasDeltaUpdate_IsKeptWhenItsDeltaValuesChanged()
+    {
+        // A point built by hand, as a metric processor may, without HasDeltaUpdate: its delta values show the change.
+        var options = new BelemetryOtlpExporterOptions { Endpoint = new Uri("http://collector.test:4318") };
+        var delta = new BelemetryOtlpExporter(options, BelemetryMetricTemporality.Delta, "otlp");
+        var scope = new BelemetryScope("MyApp.Meter", "1.0");
+        BelemetryMetric[] metrics =
+        [
+            new() { Name = "latency", Type = BelemetryMetricType.Histogram, Scope = scope, Points = { new BelemetryMetricPoint { DeltaCount = 5, DeltaSum = 10, DeltaBucketCounts = [5] } } },
+            new() { Name = "requests", Type = BelemetryMetricType.Sum, IsMonotonic = true, Scope = scope, Points = { new BelemetryMetricPoint { IsInteger = true, DeltaLongValue = 2 } } },
+        ];
+        var batch = new BelemetryBatch(Records.Resource(), metrics: metrics);
+
+        Assert.AreEqual(2, delta.CreateRequests(batch).Single().Count);
+        Assert.AreEqual(2, delta.CountItems(batch));
+        var request = ExportMetricsServiceRequest.Parser.ParseFrom(BelemetryOtlpProtobufSerializer.SerializeMetrics(batch, BelemetryMetricTemporality.Delta));
+        CollectionAssert.AreEquivalent(new[] { "latency", "requests" }, request.ResourceMetrics[0].ScopeMetrics[0].Metrics.Select(m => m.Name).ToArray());
+    }
+
+    [TestMethod]
     public void Metrics_AScopeWithNothingNew_IsLeftOutOfADeltaExport()
     {
         var idle = new BelemetryMetric { Name = "idle", Type = BelemetryMetricType.Sum, IsMonotonic = true, Scope = new BelemetryScope("Idle.Meter"), Points = { new BelemetryMetricPoint { IsInteger = true, LongValue = 3 } } };

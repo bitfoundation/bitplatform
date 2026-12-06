@@ -50,11 +50,12 @@ internal static class BelemetryOtlpProtobufSerializer
         var resourceMetrics = w.BeginMessage(1);
         WriteResource(w, 1, batch.Resource);
 
-        foreach (var group in batch.Metrics.GroupBy(m => m.Scope).Where(g => BelemetryOtlpMetricPoints.Count(g, temporality) > 0))
+        // Only metrics with points to export, so a scope with nothing new is left out.
+        foreach (var group in BelemetryOtlpMetricPoints.SelectAll(batch.Metrics, temporality).GroupBy(m => m.Metric.Scope))
         {
             var scopeMetrics = w.BeginMessage(2);
             WriteScope(w, 1, group.Key);
-            foreach (var metric in group) WriteMetric(w, metric, temporality);
+            foreach (var (metric, points) in group) WriteMetric(w, metric, points, temporality);
             w.EndMessage(scopeMetrics);
         }
 
@@ -151,11 +152,8 @@ internal static class BelemetryOtlpProtobufSerializer
         w.EndMessage(token);
     }
 
-    private static void WriteMetric(BelemetryProtobufWriter w, BelemetryMetric metric, BelemetryMetricTemporality temporality)
+    private static void WriteMetric(BelemetryProtobufWriter w, BelemetryMetric metric, List<BelemetryMetricPoint> points, BelemetryMetricTemporality temporality)
     {
-        var points = BelemetryOtlpMetricPoints.Select(metric, temporality);
-        if (points.Count == 0) return;
-
         var token = w.BeginMessage(2);
         w.WriteString(1, metric.Name);
         w.WriteStringIfNotEmpty(2, metric.Description);
