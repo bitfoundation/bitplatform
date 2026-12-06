@@ -143,8 +143,9 @@ public class Notification(IJSRuntime js) : IAsyncDisposable
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Notification/click_event">https://developer.mozilla.org/en-US/docs/Web/API/Notification/click_event</see>
     /// </summary>
     /// <remarks>
-    /// A click brings the page's tab to the front before <paramref name="onClick"/> runs, so a callback
-    /// that navigates does so in the visible tab. Set <see cref="NotificationOptions.FocusOnClick"/> to
+    /// On a click, Butil asks the browser to bring the page's tab to the front before <paramref name="onClick"/>
+    /// runs. That is a best-effort request the browser may ignore, so a callback that navigates is not
+    /// guaranteed to do so in a visible tab. Set <see cref="NotificationOptions.FocusOnClick"/> to
     /// <c>false</c> to leave the tab where it is.
     /// <br/>
     /// Where the browser refuses to create a notification from a page (Android Chrome, for one), it is
