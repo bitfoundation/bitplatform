@@ -30,13 +30,16 @@ import { Pipeline, type Processor } from './pipeline';
 import { isBlocked } from './privacy';
 import { createException, createLog, sanitizeAttributes } from './records';
 import { buildResource } from './resource';
+import { shouldSample, type Sampler } from './sampling';
 import { SessionManager } from './session';
 import { countRequest, resetStats, statsSnapshot, type StatsSnapshot } from './stats';
 import { StorageKeys } from './storage';
 import { fromBase64, Transport } from './transport';
 
 export { Features };
-export type { BelemetryConfig, Processor, TelemetryRecord };
+// The trace-id-ratio decision of C# BelemetrySampler.ShouldSample, for an app sampler (setSampler).
+export { shouldSample };
+export type { BelemetryConfig, Processor, Sampler, TelemetryRecord };
 
 /** `getContext()` result (C# BelemetryJsContext). */
 export interface BelemetryContext {
@@ -112,6 +115,7 @@ let lastContext = '';
 // Module-level, so a page can register them before the script starts (or before .NET starts it).
 const processors: Processor[] = [];
 const globalAttributes: Attributes = {};
+let sampler: Sampler | null = null;
 
 // Consent governs these: they are set through setUser and the session, never as plain attributes.
 const RESERVED_ATTRIBUTES = ['session.id', 'enduser.pseudo.id', 'user.id'];
@@ -268,6 +272,7 @@ function init(input: BelemetryConfig | null | undefined): State {
     const exporters = createExporters(config, transport);
     const pipeline = new Pipeline(config, consent, session, buildResource(config));
     pipeline.processors = processors;
+    pipeline.sampler = () => sampler;
     pipeline.attributes = globalAttributes;
     const diagnostics = config.diagnostics && config.diagnostics.enabled ? new DiagnosticRecorder(config.diagnostics) : null;
     if (diagnostics) {
@@ -483,6 +488,17 @@ export function addProcessor(processor: Processor): () => void {
         const index = processors.indexOf(processor);
         if (index >= 0) processors.splice(index, 1);
     };
+}
+
+/**
+ * Sets the app's sampler (null removes it): a function run on every record of a session `sampling.sessionRatio` keeps,
+ * after privacy, with the ratio the built-in decision (`sampling.recordRatio` and its keep rules) keeps it at, 0 when it
+ * drops it. It returns `true` to keep the record whole, `false` (or 0) to drop it, a ratio up to 1 to keep it counted
+ * at that ratio - it sampled the record itself, ideally with `shouldSample` on its trace id - or nothing to leave the
+ * built-in decision. One that throws leaves it too. It must be fast and synchronous. May be called before `start`.
+ */
+export function setSampler(fn: Sampler | null): void {
+    sampler = typeof fn === 'function' ? fn : null;
 }
 
 /**
@@ -715,6 +731,7 @@ export function _reset(): void {
     bridge = null;
     lastContext = '';
     processors.length = 0;
+    sampler = null;
     for (const key of Object.keys(globalAttributes)) delete globalAttributes[key];
     resetStats();
     resetPageViewState();
@@ -729,8 +746,8 @@ export function _getState(): State | null {
 }
 
 const api = {
-    start, isStarted, setConsent, getConsent, isConsentDecided, setUser, trackEvent, trackPageView, trackException, addProcessor, setAttributes, flush, getContext,
-    getStats, attachDotNet, detachDotNet, sendRequests, getDiagnostics, getDiagnosticsStream, clearDiagnostics, downloadFile, Features,
+    start, isStarted, setConsent, getConsent, isConsentDecided, setUser, trackEvent, trackPageView, trackException, addProcessor, setSampler, shouldSample, setAttributes, flush,
+    getContext, getStats, attachDotNet, detachDotNet, sendRequests, getDiagnostics, getDiagnosticsStream, clearDiagnostics, downloadFile, Features,
 };
 
 if (typeof window !== 'undefined') {

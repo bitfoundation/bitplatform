@@ -82,7 +82,8 @@ public sealed class BelemetryLogRecord
     /// <summary>
     /// The fraction of records like this one that sampling kept, above 0 and up to 1: each one exported stands for
     /// <c>1 / SamplingRatio</c> of them. .NET log records are not sampled (1). For a record relayed from the browser it is
-    /// the page's session ratio (<see cref="BelemetryBrowserOptions.SessionSampleRatio"/>). A processor that samples
+    /// the ratio the page kept it at: its session's (<see cref="BelemetryBrowserOptions.SessionSampleRatio"/>) with its own
+    /// record sampling (<see cref="BelemetryBrowserOptions.RecordSampleRatio"/>). A processor that samples
     /// records itself lowers it: with <see cref="BelemetrySampler"/> on the record's trace id to the smaller of it and its
     /// own ratio (the decisions nest), with an independent (random) decision by multiplying it by its ratio. The Azure
     /// Monitor exporter sends it as the envelope's <c>sampleRate</c> (a percentage of <c>100 / N</c>), so Application

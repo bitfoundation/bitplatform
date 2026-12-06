@@ -47,7 +47,7 @@ public class BelemetryOptionsBindingTests
               "WebVitals": false, "DocumentLoad": false, "ResourceTiming": true, "LongTasks": true, "Fetch": false, "Xhr": false,
               "PropagateTraceContextTo": [ "same-origin", "^https://api\\.shop\\.test/" ], "IgnoreUrls": [ "/cdn/" ], "IgnoreErrorMessages": [ "Script error" ],
               "CaptureConsole": true, "ConsoleLevels": [ "error" ],
-              "SessionInactivityTimeout": "00:10:00", "SessionMaxDuration": "08:00:00", "SessionSampleRatio": 0.5,
+              "SessionInactivityTimeout": "00:10:00", "SessionMaxDuration": "08:00:00", "SessionSampleRatio": 0.5, "RecordSampleRatio": 0.1, "SlowSpanThreshold": "00:00:02",
               "MaxQueueSize": 256, "MaxBatchSize": 25, "FlushInterval": "00:00:02", "MaxRelayedPerMinute": 600, "MaxRelayMessageBytes": 8192, "Debug": true
             },
             "Logs": { "MinimumLevel": "Warning", "IncludeScopes": false, "IncludeMessageTemplate": true, "ExcludedCategories": [ "Microsoft.AspNetCore" ] },
@@ -144,6 +144,8 @@ public class BelemetryOptionsBindingTests
         Assert.AreEqual(TimeSpan.FromMinutes(10), b.SessionInactivityTimeout);
         Assert.AreEqual(TimeSpan.FromHours(8), b.SessionMaxDuration);
         Assert.AreEqual(0.5, b.SessionSampleRatio);
+        Assert.AreEqual(0.1, b.RecordSampleRatio);
+        Assert.AreEqual(TimeSpan.FromSeconds(2), b.SlowSpanThreshold);
         Assert.AreEqual(256, b.MaxQueueSize);
         Assert.AreEqual(25, b.MaxBatchSize);
         Assert.AreEqual(TimeSpan.FromSeconds(2), b.FlushInterval);

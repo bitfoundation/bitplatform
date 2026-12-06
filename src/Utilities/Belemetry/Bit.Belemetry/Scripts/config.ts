@@ -122,7 +122,15 @@ export interface SessionConfig {
 }
 
 export interface SamplingConfig {
+    /** The fraction of sessions kept, whole (C# `SessionSampleRatio`). */
     sessionRatio: number;
+    /**
+     * The fraction of the records of a kept session kept, by trace (else by session id), besides those a keep rule
+     * keeps: errors, failed spans, slow spans and poor web vitals (C# `RecordSampleRatio`).
+     */
+    recordRatio: number;
+    /** A span lasting this long or longer is kept whatever `recordRatio` says; 0 turns the rule off (C# `SlowSpanThreshold`). */
+    slowSpanMs: number;
 }
 
 export interface BatchConfig {
@@ -212,7 +220,7 @@ export function createDefaults(): ResolvedConfig {
                 'apikey', 'api_key', 'x-api-key', 'authorization', 'proxy-authorization', 'cookie', 'set-cookie'],
         },
         session: { inactivityTimeoutMinutes: 30, maxDurationMinutes: 1440 },
-        sampling: { sessionRatio: 1 },
+        sampling: { sessionRatio: 1, recordRatio: 1, slowSpanMs: 3000 },
         batch: { maxQueueSize: 1024, maxBatchSize: 100, flushIntervalMs: 5000 },
         persistence: { enabled: true, maxBytes: 1048576, maxAgeHours: 48, retryIntervalMs: 60000 },
         maxValueLength: 32768,
@@ -241,8 +249,13 @@ export function resolveConfig(input?: BelemetryConfig | null): ResolvedConfig {
         }
     }
     const config = target as unknown as ResolvedConfig;
-    // A number, as isSessionSampled compares it and the Azure Monitor sampleRate reads it ('0.25' samples a quarter).
-    if (isPlainObject(config.sampling)) config.sampling.sessionRatio = Number(config.sampling.sessionRatio);
+    // Numbers, as isSessionSampled and shouldSample compare them and the Azure Monitor sampleRate reads them ('0.25'
+    // samples a quarter).
+    if (isPlainObject(config.sampling)) {
+        config.sampling.sessionRatio = Number(config.sampling.sessionRatio);
+        config.sampling.recordRatio = Number(config.sampling.recordRatio);
+        config.sampling.slowSpanMs = Number(config.sampling.slowSpanMs);
+    }
     return config;
 }
 

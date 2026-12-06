@@ -244,7 +244,8 @@
         activity, or after <code>Browser.SessionMaxDuration</code> (24 hours) at most.
         <code>Browser.SessionSampleRatio</code> (1.0) records only a fraction of sessions, decided on the session id -
         so a session is recorded whole or not at all, never a scattered sample of its clicks; the rest are counted
-        as <code>sampled_out</code> by <code>BitBelemetry.getStats()</code>.
+        as <code>sampled_out</code> by <code>BitBelemetry.getStats()</code>. A session it drops sends no errors
+        either: to keep every error and sample the rest, use <code>Browser.RecordSampleRatio</code> instead.
     </p>
     <p>
         <code>UserTracking</code> adds two ids. <code>enduser.pseudo.id</code> is a random id kept in

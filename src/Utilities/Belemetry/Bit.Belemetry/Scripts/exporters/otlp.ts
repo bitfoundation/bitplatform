@@ -16,8 +16,9 @@ export function otlpUrls(config: OtlpExporterConfig): { base: string; traces: st
 }
 
 /**
- * `sessionRatio` (`sampling.sessionRatio`) is the ratio the page keeps its sessions at; below 1, every record carries it
- * as `belemetry.sampling.ratio`, so a backend can count each one for the sessions dropped.
+ * `sessionRatio` (`sampling.sessionRatio`) is the ratio the page keeps its sessions at; a record's own `samplingRatio`
+ * (its session's and its record sampling) takes its place. Below 1, a record carries the ratio as
+ * `belemetry.sampling.ratio`, so a backend can count each one for those dropped. Undefined writes none.
  */
 export function createOtlpExporter(config: OtlpExporterConfig, transport: Transport, sdkVersion: string, sessionRatio?: number): Exporter {
     const urls = otlpUrls(config);

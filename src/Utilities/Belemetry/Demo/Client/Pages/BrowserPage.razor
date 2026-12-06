@@ -400,6 +400,8 @@
                 <tr><td><code>trackPageView(name?, url?, attributes?)</code></td><td>A manual page view, of type <code>manual</code></td></tr>
                 <tr><td><code>trackException(type, message, stack?, attributes?)</code></td><td>A handled error (feature <code>Errors</code>)</td></tr>
                 <tr><td><code>addProcessor(fn)</code></td><td>Runs <code>fn(record)</code> on every record as it is exported; change it in place, or return <code>false</code> to drop it. Returns the function that removes it - see <a href="/processors">Processors</a></td></tr>
+                <tr><td><code>setSampler(fn)</code></td><td>Runs <code>fn(record, ratio)</code> on every record of a kept session, with the ratio <code>Browser.RecordSampleRatio</code> keeps it at (0: dropped); return <code>true</code> to keep it whole, <code>false</code> to drop it, a ratio to keep it at that ratio, or nothing to leave the decision. <code>null</code> removes it</td></tr>
+                <tr><td><code>shouldSample(traceId, ratio)</code></td><td>Whether a trace is kept at <code>ratio</code>, as <code>BelemetrySampler.ShouldSample</code> decides it in .NET</td></tr>
                 <tr><td><code>setAttributes(attributes)</code></td><td>Attributes added to every record from now on; a <code>null</code> value removes one key, <code>setAttributes(null)</code> all of them</td></tr>
                 <tr><td><code>flush()</code></td><td>A promise that resolves when everything queued has been handed to the transport</td></tr>
                 <tr><td><code>getContext()</code></td><td><code>{ consent, decided, sessionId, pseudoId, userId }</code></td></tr>

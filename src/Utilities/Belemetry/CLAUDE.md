@@ -190,7 +190,7 @@ idempotent: a second call only updates the consent defaults and the bridge, and 
                "stripQueryString": false, "stripFragment": true, "scrubPatterns": true, "collectUserAgent": true, "blockedAttributes": [],
                "redactedAttributes": ["password","passwd","pwd","secret","client_secret","token","access_token","refresh_token","id_token","apikey","api_key","x-api-key","authorization","proxy-authorization","cookie","set-cookie"] },
   "session": { "inactivityTimeoutMinutes": 30, "maxDurationMinutes": 1440 },
-  "sampling": { "sessionRatio": 1.0 },
+  "sampling": { "sessionRatio": 1.0, "recordRatio": 1.0, "slowSpanMs": 3000 },   // recordRatio: Browser.RecordSampleRatio; slowSpanMs: SlowSpanThreshold (0: off)
   "batch": { "maxQueueSize": 1024, "maxBatchSize": 100, "flushIntervalMs": 5000 },
   "persistence": { "enabled": true, "maxBytes": 1048576, "maxAgeHours": 48, "retryIntervalMs": 60000 },
   "maxValueLength": 32768,                               // BelemetryOptions.MaxValueLength; 0 keeps strings whole
@@ -200,6 +200,15 @@ idempotent: a second call only updates the consent defaults and the bridge, and 
                    "persist": false, "triggerBrowserErrors": false, "allowedQueryParameters": [] }
 }
 ```
+
+Browser record sampling (`Scripts/sampling.ts`, applied in `Pipeline.emit` after privacy) keeps a record of a kept
+session whole when `isAlwaysKept`: an `Errors` record, a log at ERROR or above, a span with error status or an
+exception event, a span lasting `slowSpanMs` or more (above 0), a `browser.web_vital` rated `poor`. Otherwise it decides
+on the trace id (`shouldSample` at `recordRatio`), else on the session id (`isSessionSampled` at `recordRatio`). The
+ratio exported is `sessionRatio * recordRatio` for a trace-id decision (independent ids), `min(sessionRatio,
+recordRatio)` for a session-id one (the same bits: nested), `sessionRatio` for a record kept whole. The app's
+`setSampler` may override it (`exportRatio`); a dropped record counts as `sampled_out` and still reaches the diagnostic
+timeline, as a session sampled out does.
 
 Two rule sets are implemented on both sides and must stay in step (`Pipeline/BelemetryErrorLimiter.cs` +
 `BelemetryRateLimiter.cs` + `BelemetryValueLimit.cs`, and `Scripts/limits.ts`): the error limits (a signature of scope,
@@ -301,7 +310,8 @@ Attributes are a flat JSON object: string, number, boolean, or an array of one o
   "resource": { "browser.language": "en-US", "user_agent.original": "...", "telemetry.sdk.language": "webjs", ... },
   "spans": [ { "traceId": "<32 hex>", "spanId": "<16 hex>", "parentSpanId": "<16 hex>|null", "name": "GET",
                "kind": 3, "startTime": 1.0, "endTime": 2.0, "attributes": {}, "status": { "code": 2, "message": "..." },
-               "events": [ { "name": "...", "time": 1.5, "attributes": {}, "limited": true } ], "scope": "bit.belemetry.http", "feature": 16 } ],
+               "events": [ { "name": "...", "time": 1.5, "attributes": {}, "limited": true } ], "scope": "bit.belemetry.http", "feature": 16,
+               "samplingRatio": 0.05 } ],
   "logs":  [ { "time": 1.0, "severityNumber": 17, "severityText": "ERROR", "body": "message", "eventName": "browser.page_view|null",
                "attributes": {}, "traceId": null, "spanId": null, "scope": "bit.belemetry.errors", "feature": 1 } ],
   "sessionRatio": 0.25   // relay payload only: the ratio the page sampled its sessions at (relayBatch)
@@ -311,6 +321,10 @@ Attributes are a flat JSON object: string, number, boolean, or an array of one o
 - `kind` uses the OTLP `SpanKind` numbers (1 internal, 2 server, 3 client, 4 producer, 5 consumer).
 - `status.code` uses the OTLP numbers (0 unset, 1 ok, 2 error).
 - `severityNumber` uses the OTLP `SeverityNumber`.
+- `samplingRatio` (absent at 1) is the ratio the page kept the record at, its session's and its record sampling's
+  (`Pipeline.sample`, `sampling.ts`; C# `BelemetryRelaySpan.SamplingRatio`, `BelemetryRelayLog.SamplingRatio`, read by
+  `BelemetryRelayConverter` into `SamplingRatio`, the batch's `sessionRatio` when absent or outside (0, 1]). The exporters
+  of the page and of .NET send it as each record's `sampleRate` / `belemetry.sampling.ratio`.
 - An event may carry `"limited": true`: an exception the page's error limits dropped as a record of its own (it stays
   on the span; .NET reads it into `BelemetrySpanEvent.Limited`).
 - The exceptions on a span (an `exception` event with `exception.type`, `exception.message` or `exception.stacktrace`)
@@ -329,6 +343,8 @@ Attributes are a flat JSON object: string, number, boolean, or an array of one o
 | `trackEvent(name, attributes?)` | Custom event. A log record with `eventName = name` and feature `Events` |
 | `trackPageView(name?, url?, attributes?)` | Manual page view |
 | `trackException(type, message, stack?, attributes?)` | Manual exception, feature `Errors`, scope `bit.belemetry.exceptions` (a caught exception; the errors instrumentation's are `bit.belemetry.errors`). A Blazor Server circuit's `IBelemetry.TrackException` comes through it, with a .NET stack |
+| `setSampler(fn or null)` | `fn(record, ratio)` decides the records of a kept session at `emit`, after privacy, with the built-in decision's ratio (0: dropped): `true` keeps it whole, `false` or a number of 0 or less drops it, a number up to 1 keeps it at that ratio (independent of the session: multiplied), anything else or a throw leaves the built-in decision. Module-level: may be called before `start` |
+| `shouldSample(traceId, ratio)` | C# `BelemetrySampler.ShouldSample`, in 32-bit halves (no BigInt literals in ES2019): the same cases in `sampling.test.js` and `BelemetrySamplerTests.ShouldSample_MatchesTheScript` |
 | `addProcessor(fn)` | `fn(record)` runs on every record at export (in `Pipeline.flush`, so one added after start still sees the first page view), after consent and privacy; `false` drops it, a throw skips it for that record. Returns the remover. Module-level: may be called before `start` |
 | `setAttributes(attributes or null)` | Global attributes merged into every record at `emit`, before privacy; a record's own win; a null value removes a key, `null` clears all; `session.id`, `enduser.pseudo.id`, `user.id` are refused (consent governs them) |
 | `flush()` | Returns a promise that resolves when the queued records have been handed to the transport |
@@ -347,8 +363,9 @@ Attributes are a flat JSON object: string, number, boolean, or an array of one o
 - `"Belemetry.Relay"` (async). Receives a `BelemetryRelayBatch`. Ignored unless the transport is Relay. On a server
   the payload is untrusted: a per-bridge (per-circuit) token bucket caps it (`BelemetryRelaySource`), features off in
   the configuration are dropped, its `sessionRatio` is never taken below `Browser.SessionSampleRatio` (records of a
-  session that ratio drops are dropped), and the resource keeps the server's service identity without the server's
-  host and process attributes.
+  session that ratio drops are dropped), a record's `samplingRatio` never below `SessionSampleRatio * RecordSampleRatio`
+  (`RelayedRecordRatio`), and the resource keeps the server's service identity without the server's host and process
+  attributes.
 - `"Belemetry.ContextChanged"`. Receives a `BelemetryJsContext` whenever consent, session or user changes.
 - `"Belemetry.DiagnosticTrigger"`. Receives `{type, message}` of a JS error the page recorded, when
   `diagnostics.triggerBrowserErrors` (at most every 10 s per page), on the next task and only once the app's processors
@@ -387,10 +404,12 @@ Attributes are a flat JSON object: string, number, boolean, or an array of one o
   away from zero and capped at `int.MaxValue` (C# `ItemCount`, `SampleRate`; TS `sampleRate`), else 100. Application
   Insights counts an item only in whole numbers (`itemCount`). The TS exporter computes it once per exporter
   (`AzureContext.sampleRate`) from `sampling.sessionRatio`, which `resolveConfig` turns into a number (so a string
-  ratio samples and reports the same). A relayed record takes the `sessionRatio` the page sends with the batch (an
-  Auto app's page keeps the first side's configuration). On a server (untrusted page) the ratio is never below
-  `Browser.SessionSampleRatio`, and a record whose `session.id` fails `BelemetrySampler.IsSessionSampled` (the C# port
-  of `isSessionSampled`) at it is dropped as `sampled_out`; one without `session.id` is taken. A .NET span's ratio is
+  ratio samples and reports the same), and per record from its `samplingRatio` when it has one (`ctxOf`; a span's
+  event items take the span's). A relayed record takes its `samplingRatio`, else the `sessionRatio` the page sends with
+  the batch (an Auto app's page keeps the first side's configuration). On a server (untrusted page) the session ratio
+  is never below `Browser.SessionSampleRatio`, a record's never below `SessionSampleRatio * RecordSampleRatio`, and a
+  record whose `session.id` fails `BelemetrySampler.IsSessionSampled` (the C# port of `isSessionSampled`) at the
+  session ratio is dropped as `sampled_out`; one without `session.id` is taken. A .NET span's ratio is
   `BelemetrySpan.SamplingRatio`: the collector's `Sample` writes `belemetry=sr:<ratio>` first in the root's
   `tracestate` when `Traces.SamplingRatio` (below 1) keeps a new trace (`BelemetryTraceState`; `options = options with
   { TraceState = ... }`, the property is init-only). The entry then flows to children, explicit contexts, Hangfire
@@ -466,8 +485,8 @@ a request is unchanged), without touching the records (every exporter shares the
   threshold as above. Not added when the record has it already (a processor's value wins), nor when `blockedAttributes`
   holds it (the serializers write it after privacy ran: `BelemetryOtlpExporter`'s `ratioAttribute`, and the script passes
   no `sessionRatio` to `createOtlpExporter`); a span's threshold is written either way.
-- **The script** (`createOtlpExporter(..., sessionRatio)` from `sampling.sessionRatio`) writes the attribute on every span
-  and log record, never a trace state: the page keeps whole sessions.
+- **The script** (`createOtlpExporter(..., sessionRatio)` from `sampling.sessionRatio`, a record's `samplingRatio` over
+  it: `ratioOf`) writes the attribute on every span and log record, never a trace state: the session id decides too.
 
 ### Sentry mapping (C# `Exporters/Sentry/`, TS `exporters/sentry.ts`; identical for a browser record)
 

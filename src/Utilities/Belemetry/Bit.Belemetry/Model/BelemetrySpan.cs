@@ -64,8 +64,9 @@ public sealed class BelemetrySpan
     /// its <c>tracestate</c> (the <c>belemetry</c> entry). That is <see cref="BelemetryTracingOptions.SamplingRatio"/> for
     /// a trace this process started, and the caller's for one that came from a Belemetry service, WebAssembly client or
     /// Hangfire job, but never below this process's own ratio (1 when it does not sample): anyone can send a tracestate.
-    /// It is 1 for a trace whose ratio is not known. For a span relayed from the browser it is the page's session ratio
-    /// (<see cref="BelemetryBrowserOptions.SessionSampleRatio"/>). A processor that samples spans itself lowers it: with
+    /// It is 1 for a trace whose ratio is not known. For a span relayed from the browser it is the ratio the page kept it
+    /// at: its session's (<see cref="BelemetryBrowserOptions.SessionSampleRatio"/>) with its own record sampling
+    /// (<see cref="BelemetryBrowserOptions.RecordSampleRatio"/>). A processor that samples spans itself lowers it: with
     /// <see cref="BelemetrySampler"/> to the smaller of it and its own ratio (the decisions nest: a trace one ratio keeps,
     /// every larger one keeps too), with an independent (random) decision by multiplying it by its ratio. The Azure Monitor
     /// exporter sends it as the envelope's <c>sampleRate</c> (a percentage of <c>100 / N</c>), so Application Insights

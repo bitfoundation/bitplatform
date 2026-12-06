@@ -206,7 +206,7 @@
         ["pending_full"] = new("More than Consent.PendingLimit records waited for a decision; the oldest went first", "A banner the user never answers"),
         ["queue_full"] = new("More than Browser.MaxQueueSize records waited for an export; the oldest went first", "An endpoint that does not answer, or a flood of records"),
         ["error_limit"] = new("An identical error within Errors.DuplicateWindow, or over Errors.MaxPerMinute", "The error loop it held back"),
-        ["sampled_out"] = new("This session is outside Browser.SessionSampleRatio", "Expected with a ratio below 1"),
+        ["sampled_out"] = new("This session is outside Browser.SessionSampleRatio, or the record outside Browser.RecordSampleRatio (or BitBelemetry.setSampler dropped it)", "Expected with a ratio below 1"),
         ["filtered"] = new("A processor (BitBelemetry.addProcessor) returned false", "Your processors"),
     };
 

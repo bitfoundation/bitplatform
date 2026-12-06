@@ -2,7 +2,7 @@
 // collector service requests).
 
 import type { AttributeValue, Attributes, LogRecord, SpanRecord } from '../model';
-import { groupByScope, isInt, SAMPLING_RATIO_ATTRIBUTE, samplingRatioOf } from './otlp-common';
+import { groupByScope, isInt, ratioOf, SAMPLING_RATIO_ATTRIBUTE, samplingRatioOf } from './otlp-common';
 import { hexToBytes, msToNanos, ProtobufWriter } from './protobuf';
 
 function writeAnyValue(w: ProtobufWriter, value: AttributeValue): void {
@@ -58,7 +58,7 @@ function writeSpan(w: ProtobufWriter, span: SpanRecord, samplingRatio?: number):
     w.uint32Field(6, span.kind);
     writeTime(w, 7, span.startTime);
     writeTime(w, 8, span.endTime);
-    writeAttributes(w, 9, span.attributes, samplingRatio);
+    writeAttributes(w, 9, span.attributes, ratioOf(span, samplingRatio));
     for (const event of span.events || []) {
         // Span.Event: time_unix_nano = 1, name = 2, attributes = 3
         w.messageField(11, e => {
@@ -84,7 +84,7 @@ function writeLog(w: ProtobufWriter, log: LogRecord, samplingRatio?: number): vo
     if (log.severityNumber) w.uint32Field(2, log.severityNumber);
     if (log.severityText) w.stringField(3, log.severityText);
     if (log.body != null) w.messageField(5, v => writeAnyValue(v, log.body));
-    writeAttributes(w, 6, log.attributes, samplingRatio);
+    writeAttributes(w, 6, log.attributes, ratioOf(log, samplingRatio));
     if (log.traceId) w.fixed32Field(8, 1);
     if (log.traceId) w.bytesField(9, hexToBytes(log.traceId));
     if (log.spanId) w.bytesField(10, hexToBytes(log.spanId));
@@ -92,7 +92,7 @@ function writeLog(w: ProtobufWriter, log: LogRecord, samplingRatio?: number): vo
     if (log.eventName) w.stringField(12, log.eventName);
 }
 
-/** Encodes an ExportTraceServiceRequest; `samplingRatio` is the ratio the page keeps its sessions at. */
+/** Encodes an ExportTraceServiceRequest; `samplingRatio` is the ratio the page keeps its sessions at, under a record's own. */
 export function encodeTraces(resource: Attributes, spans: SpanRecord[], scopeVersion?: string, samplingRatio?: number): Uint8Array {
     const w = new ProtobufWriter();
     // ExportTraceServiceRequest.resource_spans = 1
@@ -110,7 +110,7 @@ export function encodeTraces(resource: Attributes, spans: SpanRecord[], scopeVer
     return w.finish();
 }
 
-/** Encodes an ExportLogsServiceRequest; `samplingRatio` is the ratio the page keeps its sessions at. */
+/** Encodes an ExportLogsServiceRequest; `samplingRatio` is the ratio the page keeps its sessions at, under a record's own. */
 export function encodeLogs(resource: Attributes, logs: LogRecord[], scopeVersion?: string, samplingRatio?: number): Uint8Array {
     const w = new ProtobufWriter();
     // ExportLogsServiceRequest.resource_logs = 1

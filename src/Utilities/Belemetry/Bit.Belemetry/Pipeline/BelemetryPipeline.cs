@@ -397,21 +397,41 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
         // Logs first: errors, page views and events are worth more than dependency spans when the budget runs out. A
         // feature the configuration switched off is dropped even though the page says it consented: a page can be
         // anything that speaks the interop protocol.
-        foreach (var log in BelemetryRelayConverter.ToLogs(batch))
+        foreach (var log in BelemetryRelayConverter.ToLogs(batch, ratio))
         {
             if (budget-- <= 0) return;
             if ((Settings.ConfiguredFeatures & log.Feature) == 0 || IsSampledOut(log.Attributes, ratio, span: false)) continue;
-            log.SamplingRatio = ratio;
+            log.SamplingRatio = RelayedRecordRatio(log.SamplingRatio);
             Enqueue(log, resource, relayed: true);
         }
 
-        foreach (var span in BelemetryRelayConverter.ToSpans(batch))
+        foreach (var span in BelemetryRelayConverter.ToSpans(batch, ratio))
         {
             if (budget-- <= 0) return;
             if ((Settings.ConfiguredFeatures & span.Feature) == 0 || IsSampledOut(span.Attributes, ratio, span: true)) continue;
-            span.SamplingRatio = ratio;
+            span.SamplingRatio = RelayedRecordRatio(span.SamplingRatio);
             Enqueue(span, resource, relayed: true);
         }
+    }
+
+    /// <summary>
+    /// The ratio a relayed record counts at: the one the page kept it at (its session's and its record sampling, from
+    /// <see cref="BelemetryBrowserOptions.RecordSampleRatio"/>, its keep rules or the page's own sampler). On a server a
+    /// page is untrusted, so it is never below <see cref="BelemetryBrowserOptions.SessionSampleRatio"/> times
+    /// <see cref="BelemetryBrowserOptions.RecordSampleRatio"/>, the smallest this configuration keeps a record at: a
+    /// record may then count for less than it stands for, never for more.
+    /// </summary>
+    private double RelayedRecordRatio(double pageRatio)
+    {
+        if (Settings.IsServer is false) return pageRatio;
+
+        var browser = Settings.Options.Browser;
+        var floor = Normalized(browser.SessionSampleRatio) * Normalized(browser.RecordSampleRatio);
+        return Math.Max(pageRatio, floor);
+
+        // A ratio that samples nothing out (1 or more, not a number) counts as 1, as the script reads it. One of 0 or
+        // less keeps nothing, so whatever a page relays at all must count at least as itself.
+        static double Normalized(double ratio) => ratio is > 0 and < 1 ? ratio : 1;
     }
 
     /// <summary>

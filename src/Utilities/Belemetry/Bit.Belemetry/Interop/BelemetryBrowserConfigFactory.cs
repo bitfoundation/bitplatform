@@ -96,7 +96,12 @@ internal static class BelemetryBrowserConfigFactory
                 InactivityTimeoutMinutes = browser.SessionInactivityTimeout.TotalMinutes,
                 MaxDurationMinutes = browser.SessionMaxDuration.TotalMinutes,
             },
-            Sampling = new() { SessionRatio = browser.SessionSampleRatio },
+            Sampling = new()
+            {
+                SessionRatio = browser.SessionSampleRatio,
+                RecordRatio = browser.RecordSampleRatio,
+                SlowSpanMs = Math.Max(0, browser.SlowSpanThreshold.TotalMilliseconds),
+            },
             Batch = new()
             {
                 MaxQueueSize = browser.MaxQueueSize,

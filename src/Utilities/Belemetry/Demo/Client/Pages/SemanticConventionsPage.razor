@@ -355,7 +355,7 @@
                        "stripQueryString": false, "stripFragment": true, "scrubPatterns": true, "collectUserAgent": true, "blockedAttributes": [],
                        "redactedAttributes": ["password","passwd","pwd","secret","client_secret","token","access_token","refresh_token","id_token","apikey","api_key","x-api-key","authorization","proxy-authorization","cookie","set-cookie"] },
           "session": { "inactivityTimeoutMinutes": 30, "maxDurationMinutes": 1440 },
-          "sampling": { "sessionRatio": 1.0 },
+          "sampling": { "sessionRatio": 1.0, "recordRatio": 1.0, "slowSpanMs": 3000 },
           "batch": { "maxQueueSize": 1024, "maxBatchSize": 100, "flushIntervalMs": 5000 },
           "persistence": { "enabled": true, "maxBytes": 1048576, "maxAgeHours": 48, "retryIntervalMs": 60000 },
           "maxValueLength": 32768,                               // BelemetryOptions.MaxValueLength; 0 keeps strings whole
