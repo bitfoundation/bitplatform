@@ -102,8 +102,10 @@ public partial class BitCarouselItem : BitComponentBase
     // Whether the slide is one of the ones currently on screen. It drives the inert/aria-hidden
     // state, so the slides that are scrolled out of the view are not reachable with the keyboard
     // and are not read out by screen readers, and it is also what the current item class and style
-    // of the carousel hang on.
+    // of the carousel hang on. A change is rendered with the carousel's next render (RenderCurrentState),
+    // never on its own: see BitCarousel.RenderItemsCurrentState.
     private bool internalIsCurrent = true;
+    private bool _currentStateChanged;
     internal bool InternalIsCurrent
     {
         get => internalIsCurrent;
@@ -114,8 +116,17 @@ public partial class BitCarouselItem : BitComponentBase
             internalIsCurrent = value;
             ClassBuilder.Reset();
             StyleBuilder.Reset();
-            StateHasChanged();
+            _currentStateChanged = true;
         }
+    }
+
+    internal void RenderCurrentState()
+    {
+        if (_currentStateChanged is false) return;
+
+        _currentStateChanged = false;
+
+        StateHasChanged();
     }
 
     // The accessible name a slide falls back to counts the slides around it, so the carousel asks its
