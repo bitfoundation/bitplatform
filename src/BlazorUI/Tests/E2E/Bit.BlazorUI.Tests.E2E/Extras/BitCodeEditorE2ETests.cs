@@ -219,7 +219,9 @@ public class BitCodeEditorE2ETests : E2ETestBase
         await Page.Keyboard.PressAsync($"{Mod}+v");
 
         await Expect(Output("cde-basic-length")).ToHaveTextAsync(text.Length.ToString(CultureInfo.InvariantCulture));
-        await Expect(Lines("cde-basic")).ToHaveCountAsync(400);
+        // The caret, and the view, go to the end of it: its last line is drawn, numbered 400.
+        await Expect(Numbers("cde-basic").Last).ToHaveTextAsync("400");
+        await Expect(Lines("cde-basic").Last).ToHaveTextAsync(line);
 
         // And a small edit after it still goes as an edit.
         await Page.Keyboard.TypeAsync("!");

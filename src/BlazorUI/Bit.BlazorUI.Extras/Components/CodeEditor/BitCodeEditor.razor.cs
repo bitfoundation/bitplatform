@@ -136,6 +136,13 @@ public partial class BitCodeEditor : BitInputBase<string?>
     [Parameter] public bool InsertSpaces { get; set; } = true;
 
     /// <summary>
+    /// Other keys for the editor's commands: each command named here is run by the keys given in place of its own, and by
+    /// no key when they are empty. A command bound more than once is run by each of its keys. The keys that edit or move
+    /// the caret, Tab and Escape are not commands.
+    /// </summary>
+    [Parameter] public IEnumerable<BitCodeEditorKeyBinding>? KeyBindings { get; set; }
+
+    /// <summary>
     /// The label shown above the editor, which names it for screen readers.
     /// </summary>
     [Parameter] public string? Label { get; set; }
@@ -701,7 +708,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
         Language, WordWrap, MaxHighlightLength, LineNumbers, Languages is null ? 0 : Languages.GetHashCode(),
         TabSize, InsertSpaces, TabIndents, AutoClosePairs,
         CompletionsShown, CompletionProvider is not null, CompletionDelay, CompletionTriggers,
-        Folding, FoldRanges is null ? "" : string.Join(',', FoldRanges.Where(r => r is not null).Select(r => FormattableString.Invariant($"{r.StartLine}-{r.EndLine}"))));
+        Folding, FoldRanges is null ? "" : string.Join(',', FoldRanges.Where(r => r is not null).Select(r => FormattableString.Invariant($"{r.StartLine}-{r.EndLine}"))),
+        KeyBindings is null ? "" : string.Join('\u001e', KeyBindings.Where(b => b is not null).Select(b => $"{b.Command}={b.Keys}")));
 
     private JsonObject Options()
     {
@@ -726,6 +734,9 @@ public partial class BitCodeEditor : BitInputBase<string?>
             ["foldRanges"] = FoldRanges is null ? null : new JsonArray([.. FoldRanges
                 .Where(r => r is not null && r.EndLine > r.StartLine)
                 .SelectMany(r => new JsonNode?[] { r.StartLine, r.EndLine })]),
+            ["keyBindings"] = KeyBindings is null ? null : new JsonArray([.. KeyBindings
+                .Where(b => b is not null)
+                .Select(b => (JsonNode?)new JsonObject { ["command"] = b.Command.ToString(), ["keys"] = b.Keys })]),
         };
     }
 }

@@ -886,6 +886,27 @@ public class BitCodeEditorTests : BunitTestContext
     }
 
     [TestMethod]
+    public void TheKeyBindingsShouldReachTheScript()
+    {
+        var component = Render("x");
+        Assert.IsNull(SetupOptions()["keyBindings"]);
+
+        // Each command by its name, with its keys; none taken away as null.
+        component.Render(p => p.Add(x => x.KeyBindings, new BitCodeEditorKeyBinding[]
+        {
+            new() { Command = BitCodeEditorCommand.ToggleComment, Keys = "Ctrl+K" },
+            new() { Command = BitCodeEditorCommand.Undo },
+        }));
+
+        var bindings = ((JsonObject)Context.JSInterop.Invocations[Update].Last().Arguments[1]!)["keyBindings"]!.AsArray();
+        Assert.AreEqual(2, bindings.Count);
+        Assert.AreEqual("ToggleComment", bindings[0]!["command"]!.GetValue<string>());
+        Assert.AreEqual("Ctrl+K", bindings[0]!["keys"]!.GetValue<string>());
+        Assert.AreEqual("Undo", bindings[1]!["command"]!.GetValue<string>());
+        Assert.IsNull(bindings[1]!["keys"]);
+    }
+
+    [TestMethod]
     public async Task FoldAllAsyncAndUnfoldAllAsyncShouldRunTheScriptsFolding()
     {
         var component = Render("x");

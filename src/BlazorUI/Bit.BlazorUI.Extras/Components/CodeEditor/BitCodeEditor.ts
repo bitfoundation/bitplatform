@@ -43,6 +43,19 @@
         // Folding (BL-50 §9): whether it is offered, and the app's own ranges, as start and end lines (from 1) in pairs.
         folding?: boolean;
         foldRanges?: number[] | null;
+        // The app's keys for the editor's commands (BL-50 §12): each command named takes these keys in place of its own,
+        // and none for empty ones.
+        keyBindings?: { command: string; keys?: string | null }[] | null;
+    }
+
+    // Keys a command is bound to: Ctrl (Ctrl or Cmd), Meta (Cmd alone), Alt, Shift, and the key, in lower case.
+    interface CodeEditorBinding {
+        command: string;
+        ctrl: boolean;
+        meta: boolean;
+        alt: boolean;
+        shift: boolean;
+        key: string;
     }
 
     // A folded range of the document, from its start to its end (offsets of the document, not of the text area): the
@@ -219,7 +232,6 @@
         candidates: Map<number, [number, number]>;
         candidateTimer: number;
         foldingAll: boolean;
-        renumbered: boolean;
         retry: boolean;
         // The columns of the placeholders, by the line of the projection they are on, and how many line numbers carry a
         // fold marker.
@@ -234,6 +246,27 @@
         altClick: CodeEditorCaret[] | null;
         // Edits at several carets under way: each leaves the measuring of wrapped lines to the end of the batch.
         batching: boolean;
+        // Large files (BL-50 §13). While not wrapping, the layer and the gutter hold the lines from vFrom to vTo alone - the
+        // ones in view and a screen above and below them - each lh pixels tall. The state each line ends in is known up to
+        // frontier, found in time slices (sliceTimer) past it; after an edit, the lines from tailFrom to tail were found
+        // from the state they started in before it, so once a line from tailFrom on ends as it did, they are known again.
+        vFrom: number;
+        vTo: number;
+        lh: number;
+        // The text area's scroll and the height of its box, as its last scroll and resize left them: an edit reads these
+        // rather than make the browser lay a large text out there and then.
+        scrollTop: number;
+        scrollLeft: number;
+        viewHeight: number;
+        frontier: number;
+        tailFrom: number;
+        tail: number;
+        sliceTimer: number;
+        // The markers the line numbers carry, by line: a diagnostic's severity, and "open" or "closed" for a fold.
+        gutterDgn: Map<number, number>;
+        gutterFold: Map<number, string>;
+        // The keys of the commands, the app's first.
+        bindings: CodeEditorBinding[];
     }
 
     export class CodeEditor {
@@ -272,6 +305,43 @@
         public static readonly PLACEHOLDER = '⋯';
         public static readonly FOLD_DELAY_MS = 250;
         public static readonly MAX_FOLD_LINES = 20000;
+        // Large files: the fewest lines a screen is taken to hold (so a short file, or one not laid out yet, is drawn whole),
+        // how long tokenizing may run at once (a slice, and what an edit or a load does before it lets go), and how many
+        // lines an edit may put in the window before the window is drawn anew instead.
+        public static readonly MIN_SCREEN_LINES = 50;
+        // The commands keys run (BL-50 §12), each with its keys; Cmd stands for Ctrl on Apple platforms (Meta is Cmd alone).
+        // KeyBindings put others in their place, or none.
+        public static readonly DEFAULT_KEYS: { [command: string]: string[] } = {
+            Undo: ['Ctrl+Z'],
+            Redo: ['Ctrl+Y', 'Ctrl+Shift+Z'],
+            Find: ['Ctrl+F'],
+            Replace: ['Ctrl+H', 'Meta+Alt+F'],
+            FindNext: ['F3'],
+            FindPrevious: ['Shift+F3'],
+            ToggleComment: ['Ctrl+/'],
+            GoToBracket: ['Ctrl+Shift+\\'],
+            Fold: ['Ctrl+Shift+['],
+            Unfold: ['Ctrl+Shift+]'],
+            Indent: ['Ctrl+]'],
+            Outdent: ['Ctrl+['],
+            MoveLinesUp: ['Alt+ArrowUp'],
+            MoveLinesDown: ['Alt+ArrowDown'],
+            CopyLinesUp: ['Shift+Alt+ArrowUp'],
+            CopyLinesDown: ['Shift+Alt+ArrowDown'],
+            TriggerCompletions: ['Ctrl+Space'],
+            NextDiagnostic: ['F8'],
+            PreviousDiagnostic: ['Shift+F8'],
+            AddNextOccurrence: ['Ctrl+D'],
+            AddCaretAbove: ['Ctrl+Alt+ArrowUp'],
+            AddCaretBelow: ['Ctrl+Alt+ArrowDown']
+        };
+        // Physical keys whose character a layout moves, read by their place on the keyboard.
+        public static readonly KEY_CODES: { [code: string]: string } = {
+            BracketLeft: '[', BracketRight: ']', Slash: '/', Backslash: '\\', Space: 'space', Comma: ',', Period: '.',
+            Semicolon: ';', Quote: '\'', Minus: '-', Equal: '=', Backquote: '`'
+        };
+        public static readonly SLICE_MS = 8;
+        public static readonly MAX_INSERTED_LINES = 400;
 
         public static setup(root: HTMLElement, dotnet: DotNetObject, options: CodeEditorOptions) {
             CodeEditor.dispose(root);
@@ -333,7 +403,6 @@
                 candidates: new Map(),
                 candidateTimer: 0,
                 foldingAll: false,
-                renumbered: false,
                 retry: false,
                 fph: new Map(),
                 foldMarks: 0,
@@ -341,7 +410,20 @@
                 xsel: new Map(),
                 expect: [0, 0],
                 altClick: null,
-                batching: false
+                batching: false,
+                vFrom: 0,
+                vTo: 0,
+                lh: 0,
+                scrollTop: 0,
+                scrollLeft: 0,
+                viewHeight: 0,
+                frontier: 0,
+                tailFrom: 0,
+                tail: 0,
+                sliceTimer: 0,
+                gutterDgn: new Map(),
+                gutterFold: new Map(),
+                bindings: []
             };
             CodeEditor.applyOptions(state, options);
             (root as any)._bitCde = state;
@@ -436,6 +518,7 @@
             state.foldRanges = Array.isArray(options.foldRanges) ? options.foldRanges : [];
             // With folding turned off, nothing stays folded.
             if (!state.folding && state.folds?.length) CodeEditor.unfoldEverything(state);
+            state.bindings = CodeEditor.bindingsOf(options.keyBindings);
         }
 
         // A value .NET sets: one step of the history (none while there is no history yet, where it is where the history
@@ -507,6 +590,7 @@
             clearTimeout(state.timer);
             clearTimeout(state.cmp.timer);
             clearTimeout(state.candidateTimer);
+            clearTimeout(state.sliceTimer);
             delete (root as any)._bitCde;
         }
 
@@ -532,18 +616,26 @@
             state.xsel = new Map();
             if (carets) CodeEditor.syncClaim(state);
 
-            state.layer.replaceChildren(...state.lines.map(() => CodeEditor.lineElement()));
-            if (state.gutter) {
-                state.gutter.replaceChildren();
-                CodeEditor.numberLines(state);
-            }
-
             state.marks = new Map();
             state.partner = -1;
             state.found = new Map();
             state.dgn = new Map();
-            CodeEditor.paint(state, 0, state.lines.length);
+            state.gutterDgn = new Map();
+            state.gutterFold = new Map();
             state.current = -1;
+
+            // The window of lines is drawn anew (each from the state the line before it is guessed to end in), and the
+            // lines are tokenized from the first on, for a slice now and the rest in slices after.
+            state.layer.replaceChildren();
+            state.gutter?.replaceChildren();
+            state.vFrom = state.vTo = 0;
+            state.frontier = state.tailFrom = state.tail = 0;
+            CodeEditor.lineHeight(state);
+            state.viewHeight = state.ta.clientHeight;
+            state.scrollTop = state.ta.scrollTop;
+            state.scrollLeft = state.ta.scrollLeft;
+            CodeEditor.updateWindow(state, true);
+            CodeEditor.advance(state);
             CodeEditor.measure(state);
             CodeEditor.onScroll(state);
             CodeEditor.onCaret(state);
@@ -552,76 +644,211 @@
             CodeEditor.findCandidates(state);
         }
 
-        private static lineElement() {
+        // ---- The window of lines drawn, and tokenizing in slices (BL-50 §13) ----
+        //
+        // The layer and the gutter hold one element per line of the window, from vFrom to vTo: every line while wrapping
+        // (a wrapped line's height is its own), else the lines in view and a screen above and below them, each lh pixels
+        // tall, moved into place with the scroll's transform. Every map of what a line carries (its marks, matches,
+        // diagnostics, placeholders, selections, markers) is kept for all the lines, and drawn when a line comes into the
+        // window. A line is drawn from the state the line before it ends in, or the last one known for it.
+
+        // The element of a line in the layer, and of its number in the gutter, while the line is in the window.
+        private static lineEl(state: CodeEditorState, k: number) {
+            return k >= state.vFrom && k < state.vTo ? state.layer.children[k - state.vFrom] as HTMLElement | undefined : undefined;
+        }
+
+        private static numberEl(state: CodeEditorState, k: number) {
+            return state.gutter && k >= state.vFrom && k < state.vTo ? state.gutter.children[k - state.vFrom] as HTMLElement | undefined : undefined;
+        }
+
+        // The height of a line, from the text area's line height (the layer's is the same); a box not laid out has none.
+        private static lineHeight(state: CodeEditorState) {
+            const height = parseFloat(getComputedStyle(state.ta).lineHeight);
+            if (height > 0) state.lh = height;
+        }
+
+        // The window the scroll asks for, and the lines in view.
+        private static wanted(state: CodeEditorState): [number, number, number, number] {
+            const n = state.lines.length;
+            if (state.wrap) return [0, n, 0, n];
+            // A box not laid out yet (a hidden tab) is taken to hold the fewest lines; it is drawn again once it is.
+            const lh = state.lh || 20;
+            const screen = Math.max(CodeEditor.MIN_SCREEN_LINES, Math.ceil(state.viewHeight / lh) + 1);
+            const first = Math.min(n, Math.floor(state.scrollTop / lh));
+            return [Math.max(0, first - screen), Math.min(n, first + 2 * screen), first, Math.min(n, first + screen)];
+        }
+
+        // Draws the window the scroll asks for when the lines in view are not all in the one drawn (or always, forced).
+        private static updateWindow(state: CodeEditorState, force: boolean = false) {
+            const [from, to, first, last] = CodeEditor.wanted(state);
+            const inside = first >= state.vFrom && last <= state.vTo && state.vTo <= state.lines.length;
+            // A window an edit made much larger than the scroll asks for (a paste) is drawn again at its size.
+            const oversized = !state.wrap && state.vTo - state.vFrom > to - from + CodeEditor.MAX_INSERTED_LINES;
+            if (!force && inside && !oversized && !(state.wrap && (state.vFrom !== 0 || state.vTo !== state.lines.length))) return;
+            if (from === state.vFrom && to === state.vTo) return;
+            CodeEditor.setWindow(state, from, to);
+        }
+
+        // Puts a window in place: the lines it shares with the one drawn stay, the others go, and the new ones are drawn.
+        private static setWindow(state: CodeEditorState, from: number, to: number) {
+            const layer = state.layer;
+            const gutter = state.gutter;
+            const keepFrom = Math.max(from, state.vFrom);
+            const keepTo = Math.min(to, state.vTo);
+            if (keepFrom >= keepTo) {
+                layer.replaceChildren();
+                gutter?.replaceChildren();
+            } else {
+                for (let k = state.vFrom; k < keepFrom; k++) {
+                    layer.firstElementChild?.remove();
+                    gutter?.firstElementChild?.remove();
+                }
+                for (let k = keepTo; k < state.vTo; k++) {
+                    layer.lastElementChild?.remove();
+                    gutter?.lastElementChild?.remove();
+                }
+            }
+
+            const kept = keepFrom < keepTo;
+            const before = kept ? [from, keepFrom] : [from, to];
+            const after = kept ? [keepTo, to] : [to, to];
+            state.vFrom = from;
+            state.vTo = to;
+            const add = (a: number, b: number, prepend: boolean) => {
+                if (b <= a) return;
+                const lines = document.createDocumentFragment();
+                const numbers = document.createDocumentFragment();
+                for (let k = a; k < b; k++) {
+                    lines.appendChild(CodeEditor.lineElement(state, k));
+                    if (gutter) numbers.appendChild(CodeEditor.numberElement(state, k));
+                }
+                if (prepend) {
+                    layer.insertBefore(lines, layer.firstChild);
+                    gutter?.insertBefore(numbers, gutter.firstChild);
+                } else {
+                    layer.appendChild(lines);
+                    gutter?.appendChild(numbers);
+                }
+                for (let k = a; k < b; k++) CodeEditor.repaint(state, k);
+            };
+            add(before[0], before[1], true);
+            add(after[0], after[1], false);
+            CodeEditor.refreshNumbers(state);
+            CodeEditor.place(state);
+        }
+
+        private static lineElement(state: CodeEditorState, k: number) {
             const div = document.createElement('div');
-            div.className = 'bit-cde-ln';
+            div.className = k === state.current ? 'bit-cde-ln bit-cde-cur' : 'bit-cde-ln';
             return div;
         }
 
-        // Keeps one number per line in the gutter: the document's line numbers, which skip the lines a fold hides.
-        private static numberLines(state: CodeEditorState) {
+        private static numberElement(state: CodeEditorState, k: number) {
+            const div = document.createElement('div');
+            div.className = 'bit-cde-lno';
+            CodeEditor.syncNumber(state, k, div);
+            return div;
+        }
+
+        // The markers of a line number: the line of the caret, a diagnostic's severity, a fold's marker.
+        private static syncNumber(state: CodeEditorState, k: number, el: Element) {
+            el.classList.toggle('bit-cde-cur', k === state.current);
+            const severity = state.gutterDgn.get(k);
+            if (severity === undefined) el.removeAttribute('data-diagnostic');
+            else el.setAttribute('data-diagnostic', CodeEditor.SEVERITIES[severity]);
+            const fold = state.folding ? state.gutterFold.get(k) : undefined;
+            if (fold) el.setAttribute('data-fold', fold);
+            else el.removeAttribute('data-fold');
+        }
+
+        private static syncNumbers(state: CodeEditorState) {
+            if (!state.gutter) return;
+            for (let k = state.vFrom; k < state.vTo; k++) {
+                const el = CodeEditor.numberEl(state, k);
+                if (el) CodeEditor.syncNumber(state, k, el);
+            }
+        }
+
+        // The numbers of the window's lines: the document's line numbers, which skip the lines a fold hides; and the width
+        // of the gutter, from the digits of the last one.
+        private static refreshNumbers(state: CodeEditorState) {
             const gutter = state.gutter;
             if (!gutter) return;
 
-            const count = state.lines.length;
-            while (gutter.childElementCount > count) gutter.lastElementChild!.remove();
-            if (gutter.childElementCount < count) {
-                const fragment = document.createDocumentFragment();
-                for (let k = gutter.childElementCount; k < count; k++) {
-                    const div = document.createElement('div');
-                    div.className = 'bit-cde-lno';
-                    div.textContent = String(k + 1);
-                    fragment.appendChild(div);
-                }
-                gutter.appendChild(fragment);
-            }
-
-            let last = count;
-            if (state.folds.length || state.renumbered) {
-                // Each line after a fold's placeholder is as many lines on as the fold hides.
-                const hidden = new Map<number, number>();
+            // How many lines each fold hides, by the line of its placeholder.
+            const hidden: [number, number][] = [];
+            let total = 0;
+            if (state.folds.length) {
                 const lines = CodeEditor.foldLines(state);
                 for (let i = 0; i < state.folds.length; i++) {
                     const f = state.folds[i];
-                    const line = lines[i][0];
                     let n = 0;
                     for (let k = f.start; k < f.end; k++) if (state.doc.charCodeAt(k) === 10) n++;
-                    hidden.set(line, (hidden.get(line) ?? 0) + n);
+                    hidden.push([lines[i][0], n]);
+                    total += n;
                 }
-                let skipped = 0;
-                for (let k = 0; k < count; k++) {
-                    const text = String(k + 1 + skipped);
-                    const child = gutter.children[k];
-                    if (child.textContent !== text) child.textContent = text;
-                    skipped += hidden.get(k) ?? 0;
-                }
-                last = count + skipped;
-                state.renumbered = state.folds.length > 0;
             }
-            state.root.style.setProperty('--bit-cde-dig', String(String(last).length));
+
+            let h = 0;
+            let skipped = 0;
+            for (let k = state.vFrom; k < state.vTo; k++) {
+                while (h < hidden.length && hidden[h][0] < k) skipped += hidden[h++][1];
+                const el = gutter.children[k - state.vFrom];
+                const text = String(k + 1 + skipped);
+                if (el && el.textContent !== text) el.textContent = text;
+            }
+            state.root.style.setProperty('--bit-cde-dig', String(String(state.lines.length + total).length));
         }
 
-        // Tokenizes and draws lines from first on: every line up to minEnd, and after it for as long as a line ends in
-        // another state than it did before, since the lines after it start from that state.
-        private static paint(state: CodeEditorState, first: number, minEnd: number) {
+        // The layer and the gutter follow the text area's scroll, the window put at the height of its first line.
+        private static place(state: CodeEditorState) {
+            const top = (state.wrap ? 0 : state.vFrom * state.lh) - state.scrollTop;
+            state.layer.style.transform = `translate(${-state.scrollLeft}px, ${top}px)`;
+            if (state.gutter) state.gutter.style.transform = `translateY(${top}px)`;
+        }
+
+        // Tokenizes lines from the frontier on, for a slice of time, each ending in the state the next starts from; a line
+        // of the window drawn from another state than the one found is drawn again. What is left goes on in the next slice.
+        private static advance(state: CodeEditorState) {
+            clearTimeout(state.sliceTimer);
+            state.sliceTimer = 0;
             const lines = state.lines;
-            const children = state.layer.children;
+            const n = lines.length;
+            if (state.plain) {
+                state.frontier = n;
+                return;
+            }
 
-            // The offset of each line in the projection, which a line holding a placeholder is tokenized from.
-            let offset = 0;
-            if (state.folds.length) for (let k = 0; k < first; k++) offset += lines[k].length + 1;
-
-            for (let k = first; k < lines.length; k++) {
+            const deadline = performance.now() + CodeEditor.SLICE_MS;
+            const scratch: number[] = [];
+            let k = state.frontier;
+            let count = 0;
+            while (k < n) {
                 const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
-                const out: number[] = [];
-                const end = state.plain ? '' : CodeEditor.tokenizeLine(state, k, start, out, offset);
-                (children[k] as HTMLElement).innerHTML = CodeEditor.lineHtml(lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k), state.xsel.get(k));
-                offset += lines[k].length + 1;
-
+                const el = CodeEditor.lineEl(state, k);
+                const redraw = !!el && (el as any)._bitSt !== start;
+                const out = redraw ? [] : scratch;
+                scratch.length = 0;
+                const end = CodeEditor.tokenizeLine(state, k, start, out);
                 const previous = state.ends[k];
                 state.ends[k] = end;
-                if (k >= minEnd - 1 && previous === end) break;
+                if (redraw) CodeEditor.drawLine(state, k, el!, start, out);
+
+                // The lines after a known one that ends as it did are known again.
+                k++;
+                if (k - 1 >= state.tailFrom && k < state.tail && end === previous) k = state.tail;
+                if ((++count & 31) === 0 && performance.now() > deadline) break;
             }
+
+            state.frontier = k;
+            if (k >= state.tail) state.tailFrom = state.tail = 0;
+            if (k < n) state.sliceTimer = setTimeout(() => CodeEditor.advance(state), 0) as unknown as number;
+        }
+
+        // Writes a line's markup from its tokens, and the state it was drawn from.
+        private static drawLine(state: CodeEditorState, k: number, el: HTMLElement, start: string, out: number[]) {
+            el.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k), state.xsel.get(k));
+            (el as any)._bitSt = start;
         }
 
         // Tokenizes a line of the projection from the state the line before it ends in, and returns the state it ends in.
@@ -669,14 +896,16 @@
             return st;
         }
 
-        // Draws one line again, its text unchanged: a bracket mark, a match or a diagnostic came or went.
+        // Draws a line of the window (again): its text changed, it came into the window, or a bracket mark, a match or a
+        // diagnostic came or went. A line out of the window is drawn as it comes in.
         private static repaint(state: CodeEditorState, k: number) {
-            const child = state.layer.children[k] as HTMLElement | undefined;
-            if (!child || k >= state.lines.length) return;
+            const el = CodeEditor.lineEl(state, k);
+            if (!el || k >= state.lines.length) return;
 
+            const start = k === 0 ? '' : (state.ends[k - 1] ?? '');
             const out: number[] = [];
-            if (!state.plain) CodeEditor.tokenize(state, k, out);
-            child.innerHTML = CodeEditor.lineHtml(state.lines[k], out, state.marks.get(k), state.found.get(k), state.dgn.get(k), state.fph.get(k), state.xsel.get(k));
+            if (!state.plain) CodeEditor.tokenizeLine(state, k, start, out);
+            CodeEditor.drawLine(state, k, el, start, out);
         }
 
         private static tokenize(state: CodeEditorState, k: number, out: number[]) {
@@ -823,17 +1052,68 @@
             });
             state.candidates = moved;
 
+            const count = lines.length;
             state.lines.splice(first, last - first + 1, ...lines);
-            state.ends.splice(first, last - first + 1, ...new Array(lines.length).fill(null));
+            state.ends.splice(first, last - first + 1, ...new Array(count).fill(null));
             if (state.folds.length || state.fph.size) state.fph = CodeEditor.placeholderColumns(state);
+            // The markers of the line numbers move with their lines, until they are found again.
+            const shiftMarks = <T,>(map: Map<number, T>) => {
+                const shifted = new Map<number, T>();
+                map.forEach((value, k) => {
+                    if (k < first) shifted.set(k, value);
+                    else if (k > last) shifted.set(k + lineDelta, value);
+                });
+                return shifted;
+            };
+            state.gutterDgn = shiftMarks(state.gutterDgn);
+            state.gutterFold = shiftMarks(state.gutterFold);
 
-            const children = state.layer.children;
-            for (let k = last; k >= first; k--) children[k].remove();
-            const fragment = document.createDocumentFragment();
-            for (let k = 0; k < lines.length; k++) fragment.appendChild(CodeEditor.lineElement());
-            state.layer.insertBefore(fragment, children[first] ?? null);
+            // Tokenizing: the edited lines are tokenized again from the first, and the lines after them, known up to the
+            // frontier before, are known again once one of them ends as it did.
+            if (state.frontier > first) {
+                state.tail = state.frontier > last ? state.frontier + lineDelta : first + count;
+                state.tailFrom = first + count;
+                state.frontier = first;
+            } else if (state.tail > last) {
+                state.tail += lineDelta;
+                state.tailFrom = state.tailFrom > last ? state.tailFrom + lineDelta : first + count;
+            } else if (state.tail > first) {
+                state.tailFrom = state.tail = 0;
+            }
 
-            if (state.gutter && lines.length !== last - first + 1) CodeEditor.numberLines(state);
+            // The window: the elements of the lines the edit replaces go, and the new lines in it are drawn. An edit putting
+            // many lines into a window that holds only some (a paste) draws the window anew.
+            const vFrom = state.vFrom;
+            const vTo = state.vTo;
+            const layer = state.layer;
+            const gutter = state.gutter;
+            const from = vFrom <= first ? vFrom : vFrom > last ? vFrom + lineDelta : first;
+            const to = vTo <= first ? vTo : vTo > last + 1 ? vTo + lineDelta : first + count;
+            if (!state.wrap && to - from > 4 * CodeEditor.MAX_INSERTED_LINES) {
+                layer.replaceChildren();
+                gutter?.replaceChildren();
+                state.vFrom = state.vTo = 0;
+            } else {
+                for (let k = Math.min(vTo, last + 1) - 1; k >= Math.max(vFrom, first); k--) {
+                    layer.children[k - vFrom].remove();
+                    gutter?.children[k - vFrom]?.remove();
+                }
+                const insFrom = Math.max(from, first);
+                const insTo = Math.min(to, first + count);
+                const at = insFrom - from;
+                const newLines = document.createDocumentFragment();
+                const newNumbers = document.createDocumentFragment();
+                for (let k = insFrom; k < insTo; k++) {
+                    newLines.appendChild(CodeEditor.lineElement(state, k));
+                    if (gutter) newNumbers.appendChild(CodeEditor.numberElement(state, k));
+                }
+                layer.insertBefore(newLines, layer.children[at] ?? null);
+                gutter?.insertBefore(newNumbers, gutter.children[at] ?? null);
+                state.vFrom = from;
+                state.vTo = to;
+            }
+            // The numbers of the new lines are written, and those after them move on.
+            CodeEditor.refreshNumbers(state);
             if (!state.foldingAll) CodeEditor.markFolds(state);
 
             const wasPlain = state.plain;
@@ -842,10 +1122,15 @@
             if (wasPlain !== state.plain) {
                 state.root.classList.toggle('bit-cde-pln', state.plain);
                 state.ends.fill(null);
-                CodeEditor.paint(state, 0, state.lines.length);
+                state.frontier = state.tailFrom = state.tail = 0;
+                for (let k = state.vFrom; k < state.vTo; k++) CodeEditor.repaint(state, k);
             } else {
-                CodeEditor.paint(state, first, first + lines.length);
+                // The new lines in the window; the others are drawn as they come into it.
+                for (let k = Math.max(first, state.vFrom); k < Math.min(first + count, state.vTo); k++) CodeEditor.repaint(state, k);
             }
+            // The window follows the scroll again (an edit of many lines draws it here), and tokenizing goes on.
+            CodeEditor.updateWindow(state, state.vTo === 0);
+            CodeEditor.advance(state);
 
             if (state.wrap && !state.batching) CodeEditor.measure(state);
             state.current = -1;
@@ -995,7 +1280,7 @@
         private static onKeyDown(state: CodeEditorState, e: KeyboardEvent) {
             if (Utils.isComposingKey(e)) return;
 
-            // The open list of completions takes its keys first, Escape among them; Ctrl+Space opens it.
+            // The open list of completions takes its keys first, Escape among them (Trigger Completions is a command).
             if (CodeEditor.completionKey(state, e)) return;
 
             // With the search panel open, a plain Escape closes it, and with a diagnostic's tooltip shown it hides that -
@@ -1025,40 +1310,22 @@
             }
             if (e.key !== 'Tab' && CodeEditor.MODIFIER_KEYS.indexOf(e.key) < 0) state.tabEscape = false;
 
-            // AltGr reaches the page as Ctrl+Alt: never read as a shortcut.
-            const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
             const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
-            const key = e.key.toLowerCase();
+
+            // The commands, by the keys they are bound to (KeyBindings); one that does nothing here leaves its key alone.
+            const command = CodeEditor.commandOf(state, e);
+            if (command) {
+                if (CodeEditor.runCommand(state, command)) e.preventDefault();
+                return;
+            }
+            // The keys of the history the app took away from it do nothing: the browser's own history would undo none of
+            // the editor's edits.
+            if (CodeEditor.matchesAny(e, ['Ctrl+Z', 'Ctrl+Y', 'Ctrl+Shift+Z'])) {
+                e.preventDefault();
+                return;
+            }
 
             if (CodeEditor.caretKey(state, e)) return;
-
-            if (CodeEditor.searchKey(state, e)) return;
-
-            // F8 and Shift+F8 go to the next and the previous diagnostic, which changes nothing, so a read-only editor
-            // does it too. With none, the key is left alone.
-            if (e.key === 'F8' && !e.ctrlKey && !e.metaKey && !e.altKey && state.diagnostics.length) {
-                e.preventDefault();
-                CodeEditor.goToDiagnostic(state, e.shiftKey);
-                return;
-            }
-
-            if (mod && key === 'z' && !e.shiftKey) {
-                e.preventDefault();
-                CodeEditor.undoStep(state);
-                return;
-            }
-            if (mod && (key === 'y' || (key === 'z' && e.shiftKey))) {
-                e.preventDefault();
-                CodeEditor.redoStep(state);
-                return;
-            }
-
-            // Going to the matching bracket changes nothing, so a read-only editor does it too.
-            if (mod && e.shiftKey && (e.code === 'Backslash' || e.key === '|' || e.key === '\\')) {
-                e.preventDefault();
-                CodeEditor.goToBracket(state);
-                return;
-            }
 
             if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 const escaped = state.tabEscape;
@@ -1072,36 +1339,7 @@
                 return;
             }
 
-            // Ctrl+Shift+[ folds the innermost range at the caret, Ctrl+Shift+] unfolds the fold on its line. Folding
-            // changes no text, so a read-only editor folds too.
-            if (mod && e.shiftKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
-                if (!state.folding) return;
-                e.preventDefault();
-                if (e.code === 'BracketLeft') CodeEditor.foldAtCaret(state);
-                else CodeEditor.unfoldAtCaret(state);
-                return;
-            }
-
             if (!CodeEditor.editable(state)) return;
-
-            if (mod && !e.shiftKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
-                e.preventDefault();
-                CodeEditor.run(state, () => CodeEditor.indentLines(state, e.code === 'BracketLeft'));
-                return;
-            }
-
-            if (mod && !e.shiftKey && (e.code === 'Slash' || e.key === '/')) {
-                e.preventDefault();
-                CodeEditor.run(state, () => CodeEditor.toggleComment(state));
-                return;
-            }
-
-            if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-                e.preventDefault();
-                if (e.shiftKey) CodeEditor.run(state, () => CodeEditor.copyLines(state, e.key === 'ArrowUp'));
-                else CodeEditor.run(state, () => CodeEditor.moveLines(state, e.key === 'ArrowUp'));
-                return;
-            }
 
             // Backspace just after a placeholder, or Delete just before it, unfolds its fold rather than delete it.
             if ((e.key === 'Backspace' || e.key === 'Delete') && plain && !e.shiftKey && state.folds.length) {
@@ -1126,6 +1364,179 @@
             }
         }
 
+        // ---- Commands and their keys (BL-50 §12) ----
+
+        // The bindings of the commands: the app's (KeyBindings) first, in place of the command's own keys - none for empty
+        // ones - then the rest of the commands' own. A command or keys the editor cannot read are left out.
+        private static bindingsOf(list: { command: string; keys?: string | null }[] | null | undefined) {
+            const own = new Map<string, string[]>();
+            for (const b of list || []) {
+                if (!b || !Object.prototype.hasOwnProperty.call(CodeEditor.DEFAULT_KEYS, b.command)) continue;
+                const keys = own.get(b.command) || [];
+                if (b.keys && b.keys.trim()) keys.push(b.keys);
+                own.set(b.command, keys);
+            }
+
+            const result: CodeEditorBinding[] = [];
+            const add = (command: string, keys: string) => {
+                const binding = CodeEditor.parseKeys(command, keys);
+                if (binding) result.push(binding);
+            };
+            own.forEach((keys, command) => keys.forEach(k => add(command, k)));
+            for (const command of Object.keys(CodeEditor.DEFAULT_KEYS)) {
+                if (!own.has(command)) CodeEditor.DEFAULT_KEYS[command].forEach(k => add(command, k));
+            }
+            return result;
+        }
+
+        // Keys as written ("Ctrl+Shift+K", "Alt+ArrowUp", "F8", "Ctrl++"): modifiers named in any case, then the key - a
+        // character, or a key's name (Space, ArrowUp, F8, ...). Null for keys it cannot read.
+        private static parseKeys(command: string, keys: string): CodeEditorBinding | null {
+            const parts = keys.trim().split('+');
+            let key = parts.pop()!.trim();
+            if (!key && parts.length && !parts[parts.length - 1].trim()) {
+                parts.pop();
+                key = '+';
+            }
+            if (!key) return null;
+
+            const binding: CodeEditorBinding = { command, ctrl: false, meta: false, alt: false, shift: false, key: key.toLowerCase() };
+            for (const part of parts) {
+                switch (part.trim().toLowerCase()) {
+                    case 'ctrl':
+                    case 'control':
+                        binding.ctrl = true;
+                        break;
+                    case 'cmd':
+                    case 'command':
+                    case 'meta':
+                        binding.meta = true;
+                        break;
+                    case 'alt':
+                    case 'option':
+                        binding.alt = true;
+                        break;
+                    case 'shift':
+                        binding.shift = true;
+                        break;
+                    default:
+                        return null;
+                }
+            }
+            return binding;
+        }
+
+        // The key of an event, in lower case: a Latin letter as typed, the keys of punctuation a layout moves (and every
+        // key of a layout of another script) by their place, and the rest by their names.
+        private static keyOf(e: KeyboardEvent) {
+            if (/^[a-z]$/i.test(e.key)) return e.key.toLowerCase();
+            const code = e.code || '';
+            if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+            if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+            const named = CodeEditor.KEY_CODES[code];
+            if (named) return named;
+            if (e.key === ' ') return 'space';
+            return e.key.toLowerCase();
+        }
+
+        // Whether an event is pressed with a binding's keys. Ctrl is Ctrl or Cmd, Meta is Cmd alone; a character pressed with
+        // Ctrl+Alt is AltGr's typing where the system says so, never a binding's.
+        private static matches(e: KeyboardEvent, b: CodeEditorBinding, key: string) {
+            if (b.key !== key || b.alt !== e.altKey || b.shift !== e.shiftKey) return false;
+            if (b.meta) {
+                if (!e.metaKey || e.ctrlKey) return false;
+            } else if (b.ctrl !== (e.ctrlKey || e.metaKey)) {
+                return false;
+            }
+            if (b.ctrl && b.alt && key.length === 1 && e.getModifierState && e.getModifierState('AltGraph')) return false;
+            return true;
+        }
+
+        private static matchesAny(e: KeyboardEvent, keys: string[]) {
+            const key = CodeEditor.keyOf(e);
+            return keys.some(k => {
+                const b = CodeEditor.parseKeys('', k);
+                return !!b && CodeEditor.matches(e, b, key);
+            });
+        }
+
+        // The command an event's keys are bound to, or null.
+        private static commandOf(state: CodeEditorState, e: KeyboardEvent) {
+            if (CodeEditor.MODIFIER_KEYS.indexOf(e.key) >= 0) return null;
+            const key = CodeEditor.keyOf(e);
+            for (const b of state.bindings) if (CodeEditor.matches(e, b, key)) return b.command;
+            return null;
+        }
+
+        // Runs a command, and says whether it did anything: one that changes nothing (going to a bracket or a diagnostic,
+        // the search, folding) works in a read-only editor too; one that edits only in an editor that can be edited.
+        private static runCommand(state: CodeEditorState, command: string): boolean {
+            const editable = CodeEditor.editable(state);
+            switch (command) {
+                case 'Undo':
+                    CodeEditor.undoStep(state);
+                    return true;
+                case 'Redo':
+                    CodeEditor.redoStep(state);
+                    return true;
+                case 'Find':
+                case 'Replace':
+                    return CodeEditor.openPanel(state, command === 'Replace');
+                case 'FindNext':
+                case 'FindPrevious':
+                    if (state.search.re) {
+                        CodeEditor.step(state, command === 'FindPrevious');
+                        return true;
+                    }
+                    return CodeEditor.openPanel(state, false);
+                case 'NextDiagnostic':
+                case 'PreviousDiagnostic':
+                    if (!state.diagnostics.length) return false;
+                    CodeEditor.goToDiagnostic(state, command === 'PreviousDiagnostic');
+                    return true;
+                case 'GoToBracket':
+                    CodeEditor.goToBracket(state);
+                    return true;
+                case 'Fold':
+                case 'Unfold':
+                    if (!state.folding) return false;
+                    if (command === 'Fold') CodeEditor.foldAtCaret(state);
+                    else CodeEditor.unfoldAtCaret(state);
+                    return true;
+            }
+
+            if (!editable) return false;
+            switch (command) {
+                case 'TriggerCompletions':
+                    if (!state.completions) return false;
+                    CodeEditor.invokeCompletions(state);
+                    return true;
+                case 'AddNextOccurrence':
+                    CodeEditor.addNextOccurrence(state);
+                    return true;
+                case 'AddCaretAbove':
+                case 'AddCaretBelow':
+                    CodeEditor.addCaretOnLine(state, command === 'AddCaretAbove');
+                    return true;
+                case 'Indent':
+                case 'Outdent':
+                    CodeEditor.run(state, () => CodeEditor.indentLines(state, command === 'Outdent'));
+                    return true;
+                case 'ToggleComment':
+                    CodeEditor.run(state, () => CodeEditor.toggleComment(state));
+                    return true;
+                case 'MoveLinesUp':
+                case 'MoveLinesDown':
+                    CodeEditor.run(state, () => CodeEditor.moveLines(state, command === 'MoveLinesUp'));
+                    return true;
+                case 'CopyLinesUp':
+                case 'CopyLinesDown':
+                    CodeEditor.run(state, () => CodeEditor.copyLines(state, command === 'CopyLinesUp'));
+                    return true;
+            }
+            return false;
+        }
+
         // Runs a command that edits through edit(), and once more when that edit unfolded a fold in its way (state.retry),
         // which the command then acts on whole.
         private static run<T>(state: CodeEditorState, command: () => T): T {
@@ -1139,9 +1550,10 @@
         }
 
         private static onScroll(state: CodeEditorState) {
-            const ta = state.ta;
-            state.layer.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
-            if (state.gutter) state.gutter.style.transform = `translateY(${-ta.scrollTop}px)`;
+            state.scrollTop = state.ta.scrollTop;
+            state.scrollLeft = state.ta.scrollLeft;
+            CodeEditor.updateWindow(state);
+            CodeEditor.place(state);
             if (state.tip) CodeEditor.placeTip(state);
             if (state.cmp.open) CodeEditor.placeCompletions(state);
         }
@@ -1151,6 +1563,13 @@
         private static measure(state: CodeEditorState) {
             const ta = state.ta;
             state.layer.style.width = state.wrap ? `${ta.clientWidth}px` : '';
+            // Not wrapping, the window follows the height of a line and of the box.
+            state.viewHeight = ta.clientHeight;
+            if (!state.wrap) {
+                CodeEditor.lineHeight(state);
+                CodeEditor.updateWindow(state);
+                CodeEditor.place(state);
+            }
 
             const gutter = state.gutter;
             if (!gutter) return;
@@ -1169,8 +1588,8 @@
 
             state.layer.querySelector('.bit-cde-cur')?.classList.remove('bit-cde-cur');
             state.gutter?.querySelector('.bit-cde-cur')?.classList.remove('bit-cde-cur');
-            state.layer.children[line]?.classList.add('bit-cde-cur');
-            state.gutter?.children[line]?.classList.add('bit-cde-cur');
+            CodeEditor.lineEl(state, line)?.classList.add('bit-cde-cur');
+            CodeEditor.numberEl(state, line)?.classList.add('bit-cde-cur');
             state.current = line;
         }
 
@@ -1913,15 +2332,16 @@
 
         // Scrolls the text area so the selected match is in view, a line clear of the edges and of the open panel.
         private static reveal(state: CodeEditorState) {
-            const mark = state.layer.querySelector<HTMLElement>('.bit-cde-scm');
-            if (mark) CodeEditor.revealBox(state, mark.getBoundingClientRect());
+            const k = state.search.index;
+            if (k >= 0) CodeEditor.revealOffset(state, CodeEditor.toProj(state, state.search.matches[2 * k]));
         }
 
         // Scrolls the text area so a box of the layer (in the page's coordinates) is in view.
         private static revealBox(state: CodeEditorState, box: DOMRect) {
             const ta = state.ta;
             const base = state.layer.getBoundingClientRect();
-            const top = box.top - base.top;
+            // The layer starts at the window's first line, which is that many lines down the text.
+            const top = box.top - base.top + (state.wrap ? 0 : state.vFrom * state.lh);
             const left = box.left - base.left;
             const margin = box.height;
             const panel = CodeEditor.panelOf(state);
@@ -2100,22 +2520,16 @@
             if (state.search.re) CodeEditor.select(state, CodeEditor.stepFrom(state, backwards));
         }
 
-        // The keys of the search, in the text area and in the panel alike: Ctrl+F, Ctrl+H (Cmd+Option+F on a Mac too) and
-        // F3 / Shift+F3. In the panel, Ctrl+F and Ctrl+H only move to its boxes, never filling them again.
-        private static searchKey(state: CodeEditorState, e: KeyboardEvent, inPanel: boolean = false) {
+        // The keys of the search in the panel (the text area's are its commands): Find and Replace move to its boxes, never
+        // filling them again, and Find Next and Find Previous step through the matches.
+        private static searchKey(state: CodeEditorState, e: KeyboardEvent) {
             const panel = CodeEditor.panelOf(state);
-            const key = e.key.toLowerCase();
-            const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
-            const find = mod && (key === 'f' || e.code === 'KeyF');
-            const replace = (mod && (key === 'h' || e.code === 'KeyH')) || (e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyF');
+            const command = CodeEditor.commandOf(state, e);
+            if (!panel || !command) return false;
 
-            if (panel && (find || replace)) {
+            if (command === 'Find' || command === 'Replace') {
                 e.preventDefault();
-                if (!inPanel) {
-                    CodeEditor.openPanel(state, replace);
-                    return true;
-                }
-                const into = replace && CodeEditor.showReplace(panel, true)
+                const into = command === 'Replace' && CodeEditor.showReplace(panel, true)
                     ? panel.querySelector<HTMLInputElement>('.bit-cde-sri')
                     : panel.querySelector<HTMLInputElement>('.bit-cde-sfi');
                 into?.focus();
@@ -2123,17 +2537,10 @@
                 return true;
             }
 
-            if (e.key === 'F3' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                if (state.search.re) {
-                    e.preventDefault();
-                    CodeEditor.step(state, e.shiftKey);
-                    return true;
-                }
-                if (panel && !inPanel) {
-                    e.preventDefault();
-                    CodeEditor.openPanel(state, false);
-                    return true;
-                }
+            if ((command === 'FindNext' || command === 'FindPrevious') && state.search.re) {
+                e.preventDefault();
+                CodeEditor.step(state, command === 'FindPrevious');
+                return true;
             }
             return false;
         }
@@ -2190,7 +2597,7 @@
                 return;
             }
 
-            if (CodeEditor.searchKey(state, e, true)) return;
+            if (CodeEditor.searchKey(state, e)) return;
 
             if (e.key === 'Enter' && plain) {
                 if (target.classList.contains('bit-cde-sfi')) {
@@ -2360,14 +2767,10 @@
                 if ((old.get(k) || []).join() !== (map.get(k) || []).join()) CodeEditor.repaint(state, k);
             }
 
-            const gutter = state.gutter;
-            if (gutter) {
-                if (state.gutterMarks) {
-                    Array.from(gutter.querySelectorAll('[data-diagnostic]')).forEach(el => el.removeAttribute('data-diagnostic'));
-                }
-                markers.forEach((severity, k) => gutter.children[k]?.setAttribute('data-diagnostic', CodeEditor.SEVERITIES[severity]));
-            }
-            state.gutterMarks = gutter ? markers.size : 0;
+            // The markers are kept for every line, and the numbers of the window carry them.
+            state.gutterDgn = markers;
+            CodeEditor.syncNumbers(state);
+            state.gutterMarks = state.gutter ? markers.size : 0;
 
             CodeEditor.describe(state);
         }
@@ -2467,10 +2870,7 @@
             CodeEditor.clearCarets(state);
             CodeEditor.setDocSelection(state, [d.start, d.start]);
             CodeEditor.onCaret(state);
-            const at = CodeEditor.toProj(state, d.start);
-            const [line, lineStart] = CodeEditor.lineAt(state, at);
-            const element = state.layer.children[line];
-            if (element) CodeEditor.revealBox(state, CodeEditor.boxAt(element, at - lineStart));
+            CodeEditor.revealOffset(state, CodeEditor.toProj(state, d.start));
             CodeEditor.showTip(state, d, true);
             CodeEditor.announce(state, CodeEditor.announcement(state, d));
         }
@@ -2531,7 +2931,7 @@
 
             const at = CodeEditor.toProj(state, d.start);
             const [line, lineStart] = CodeEditor.lineAt(state, at);
-            const element = state.layer.children[line];
+            const element = CodeEditor.lineEl(state, line);
             if (!element) { CodeEditor.hideTip(state); return; }
 
             const box = CodeEditor.boxAt(element, at - lineStart);
@@ -2857,7 +3257,7 @@
             if (!popup || !cmp.open) return;
 
             const [line, lineStart] = CodeEditor.lineAt(state, cmp.from);
-            const element = state.layer.children[line];
+            const element = CodeEditor.lineEl(state, line);
             if (!element) { CodeEditor.closeCompletions(state); return; }
 
             const box = CodeEditor.boxAt(element, cmp.from - lineStart);
@@ -2911,15 +3311,9 @@
         }
 
         // The keys of the open list: Up and Down (Page Up and Page Down by a page) move, Enter and Tab accept, Escape
-        // closes it (claimed); and Ctrl+Space opens it.
+        // closes it (claimed).
         private static completionKey(state: CodeEditorState, e: KeyboardEvent) {
             const cmp = state.cmp;
-            if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Space' || e.key === ' ')) {
-                if (!state.completions || !CodeEditor.editable(state)) return false;
-                e.preventDefault();
-                CodeEditor.invokeCompletions(state);
-                return true;
-            }
             if (!cmp.open) return false;
 
             const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
@@ -3394,13 +3788,15 @@
             if (!gutter) return;
             if (!state.foldMarks && !state.candidates.size && !state.folds.length) return;
 
-            Array.from(gutter.querySelectorAll('[data-fold]')).forEach(el => el.removeAttribute('data-fold'));
-            let marks = 0;
+            // The markers are kept for every line, and the numbers of the window carry them.
+            const marks = new Map<number, string>();
             if (state.folding) {
-                state.candidates.forEach((_, k) => { gutter.children[k]?.setAttribute('data-fold', 'open'); marks++; });
-                for (const [line] of CodeEditor.foldLines(state)) { gutter.children[line]?.setAttribute('data-fold', 'closed'); marks++; }
+                state.candidates.forEach((_, k) => marks.set(k, 'open'));
+                for (const [line] of CodeEditor.foldLines(state)) marks.set(line, 'closed');
             }
-            state.foldMarks = marks;
+            state.gutterFold = marks;
+            state.foldMarks = marks.size;
+            CodeEditor.syncNumbers(state);
         }
 
         private static gutterMarkOf(state: CodeEditorState, target: EventTarget | null) {
@@ -3420,7 +3816,7 @@
             const mark = CodeEditor.gutterMarkOf(state, e.target);
             if (!mark || !state.gutter || state.ta.disabled) return;
 
-            const line = Array.prototype.indexOf.call(state.gutter.children, mark) as number;
+            const line = state.vFrom + (Array.prototype.indexOf.call(state.gutter.children, mark) as number);
             if (mark.getAttribute('data-fold') === 'closed') {
                 const lines = CodeEditor.foldLines(state);
                 state.folds.filter((_, k) => lines[k][0] === line).forEach(f => CodeEditor.unfold(state, f, true));
@@ -3634,7 +4030,13 @@
         // Scrolls the text area so an offset of it is in view.
         private static revealOffset(state: CodeEditorState, offset: number) {
             const [line, lineStart] = CodeEditor.lineAt(state, offset);
-            const element = state.layer.children[line];
+            let element = CodeEditor.lineEl(state, line);
+            // A line out of the window is scrolled to first (to the middle of the box), which draws it.
+            if (!element && state.lh) {
+                state.ta.scrollTop = Math.max(0, line * state.lh - state.ta.clientHeight / 2);
+                CodeEditor.onScroll(state);
+                element = CodeEditor.lineEl(state, line);
+            }
             if (element) CodeEditor.revealBox(state, CodeEditor.boxAt(element, offset - lineStart));
         }
 
@@ -3884,9 +4286,9 @@
         // Up or Down a row of wrapped code: the offset on the row above (or below) the head's nearest to where the head is
         // shown - on the head's own line while it has a row there, else on the line before (or after) it.
         private static rowMove(state: CodeEditorState, starts: number[], k: number, head: number, up: boolean) {
+            // Wrapped, every line is in the window.
             const lines = state.lines;
-            const children = state.layer.children;
-            const element = children[k];
+            const element = CodeEditor.lineEl(state, k);
             if (!element) return head;
 
             const rtl = Utils.isRtl(state.ta);
@@ -3900,7 +4302,7 @@
             if (line < 0) return 0;
             if (line >= lines.length) return state.text.length;
 
-            const target = children[line];
+            const target = CodeEditor.lineEl(state, line)!;
             const length = lines[line].length;
             const top = target.getBoundingClientRect().top;
             const rowOf = (col: number) => {
@@ -4008,24 +4410,13 @@
             CodeEditor.revealOffset(state, at);
         }
 
-        // The keys of multiple selections: Ctrl+D and Ctrl+Alt+Up / Down add one (in an editor that can be edited); with
-        // several, the keys that edit or move act at every one, a character typed is beforeinput's, Ctrl+C, X and V are
-        // the clipboard's, and any other key returns to one caret before it does what it does.
+        // The keys of multiple selections (the commands that add one are bound like every other): with several, the keys
+        // that edit or move act at every one, a character typed is beforeinput's, Ctrl+C, X and V are the clipboard's, and
+        // any other key returns to one caret before it does what it does.
         private static caretKey(state: CodeEditorState, e: KeyboardEvent) {
             const editable = CodeEditor.editable(state);
             const ctrl = e.ctrlKey || e.metaKey;
             const altGraph = !!e.getModifierState && e.getModifierState('AltGraph');
-            if (editable && ctrl && !e.altKey && !e.shiftKey && (e.code === 'KeyD' || e.key.toLowerCase() === 'd')) {
-                e.preventDefault();
-                CodeEditor.addNextOccurrence(state);
-                return true;
-            }
-            // An arrow types nothing, so Ctrl+Alt is read here even where the system reports it as AltGr (Windows).
-            if (editable && ctrl && e.altKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-                e.preventDefault();
-                CodeEditor.addCaretOnLine(state, e.key === 'ArrowUp');
-                return true;
-            }
             if (!state.carets.length) return false;
             if (CodeEditor.MODIFIER_KEYS.indexOf(e.key) >= 0) return false;
             if (!editable) {

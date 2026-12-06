@@ -269,7 +269,34 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+        <DemoExample Title="Key bindings" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+            <div>
+                Every shortcut of the editor is a command (<b>BitCodeEditorCommand</b>) that <b>KeyBindings</b> binds to other
+                keys, or to none. Here Ctrl+K comments in place of Ctrl+/, Ctrl+Shift+K moves the lines up in place of Alt+Up,
+                and F8 does nothing - the other commands keep their keys.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="keysCode" Language="csharp" KeyBindings="keyBindings" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Large files" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+            <div>
+                A large file stays quick to edit and to scroll: only the lines in view, and a screen around them, are drawn,
+                and the code is highlighted a slice at a time after the first screen. Past <b>MaxHighlightLength</b>
+                characters (2 MB by default) it is shown as plain text.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton Variant="BitVariant.Outline" OnClick="LoadLargeFile">Load 100,000 lines</BitButton>
+                </div>
+                <BitCodeEditor @bind-Value="largeCode" Language="csharp" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
             <div>
                 Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -284,7 +311,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+        <DemoExample Title="RTL" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
             <div>
                 Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
                 gutter on the left, as code does in every language.

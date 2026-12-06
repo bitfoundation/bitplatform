@@ -97,6 +97,11 @@
     <BitCodeEditor Id="cde-crt-ro" Value="@CaretsCode" Language="csharp" ReadOnly />
 </E2ESection>
 
+<E2ESection Id="keys" Title="Key bindings">
+    <BitCodeEditor Id="cde-keys" @bind-Value="_keys" Language="csharp" KeyBindings="_keyBindings" />
+    <pre id="cde-keys-value">@_keys</pre>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -170,6 +175,16 @@
     // "person" starts at 11 on line 1 (at 0), at 36 on line 2 (at 24) and at 62 on line 3 (at 50).
     private const string CaretsCode = "var name = person.Name;\nvar email = person.Email;\nvar phone = person.Phone;";
     private string? _carets = CaretsCode;
+
+    // Ctrl+K comments in place of Ctrl+/, no key undoes, and Alt+J and F9 both add the next occurrence in place of Ctrl+D.
+    private string? _keys = "var name = person.Name;\nvar email = person.Email;";
+    private readonly BitCodeEditorKeyBinding[] _keyBindings =
+    [
+        new() { Command = BitCodeEditorCommand.ToggleComment, Keys = "Ctrl+K" },
+        new() { Command = BitCodeEditorCommand.Undo, Keys = null },
+        new() { Command = BitCodeEditorCommand.AddNextOccurrence, Keys = "Alt+J" },
+        new() { Command = BitCodeEditorCommand.AddNextOccurrence, Keys = "F9" },
+    ];
 
     private readonly BitCodeEditorLanguage[] _languages =
     [
