@@ -332,6 +332,56 @@ public class OtlpProtobufConformanceTests
     }
 
     [TestMethod]
+    [DataRow(BelemetryOtlpProtocol.HttpProtobuf)]
+    [DataRow(BelemetryOtlpProtocol.HttpJson)]
+    [DataRow(BelemetryOtlpProtocol.Grpc)]
+    public void Metrics_ADeltaExportWithNothingNew_SendsNoRequest(BelemetryOtlpProtocol protocol)
+    {
+        var options = new BelemetryOtlpExporterOptions { Endpoint = new Uri("http://collector.test:4318"), Protocol = protocol };
+        var delta = new BelemetryOtlpExporter(options, BelemetryMetricTemporality.Delta, "otlp");
+        var cumulative = new BelemetryOtlpExporter(options, BelemetryMetricTemporality.Cumulative, "otlp");
+        // Every kind with no measurement since the last delta export: a sum, a histogram, an up-down sum.
+        var scope = new BelemetryScope("MyApp.Meter", "1.0");
+        BelemetryMetric[] idle =
+        [
+            new() { Name = "requests", Type = BelemetryMetricType.Sum, IsMonotonic = true, Scope = scope, Points = { new BelemetryMetricPoint { IsInteger = true, LongValue = 3 } } },
+            new() { Name = "latency", Type = BelemetryMetricType.Histogram, Scope = scope, Points = { new BelemetryMetricPoint { Count = 2, Sum = 5, BucketCounts = [2] } } },
+            new() { Name = "balance", Type = BelemetryMetricType.Sum, Scope = scope, Points = { new BelemetryMetricPoint { Value = 1.5 } } },
+        ];
+        var batch = new BelemetryBatch(Records.Resource(), metrics: idle);
+
+        Assert.IsEmpty(delta.CreateRequests(batch));
+        Assert.AreEqual(0, delta.CountItems(batch));
+
+        // A cumulative stream reports every point's current state.
+        Assert.AreEqual(3, cumulative.CreateRequests(batch).Single().Count);
+        Assert.AreEqual(3, cumulative.CountItems(batch));
+
+        // A gauge always reports its last value, so a delta export with one is sent, counting only the points it carries.
+        var gauge = new BelemetryMetric { Name = "queue.length", Type = BelemetryMetricType.Gauge, Scope = scope, Points = { new BelemetryMetricPoint { Value = 7 } } };
+        var withGauge = new BelemetryBatch(Records.Resource(), metrics: [.. idle, gauge]);
+        Assert.AreEqual(1, delta.CreateRequests(withGauge).Single().Count);
+        Assert.AreEqual(1, delta.CountItems(withGauge));
+    }
+
+    [TestMethod]
+    public void Metrics_AScopeWithNothingNew_IsLeftOutOfADeltaExport()
+    {
+        var idle = new BelemetryMetric { Name = "idle", Type = BelemetryMetricType.Sum, IsMonotonic = true, Scope = new BelemetryScope("Idle.Meter"), Points = { new BelemetryMetricPoint { IsInteger = true, LongValue = 3 } } };
+        var batch = new BelemetryBatch(Records.Resource(), metrics: [idle, .. MetricsSample()]);
+
+        var delta = ExportMetricsServiceRequest.Parser.ParseFrom(BelemetryOtlpProtobufSerializer.SerializeMetrics(batch, BelemetryMetricTemporality.Delta));
+        CollectionAssert.AreEqual(new[] { "MyApp.Meter" }, delta.ResourceMetrics[0].ScopeMetrics.Select(s => s.Scope.Name).ToArray());
+
+        using var json = JsonDocument.Parse(BelemetryOtlpJsonSerializer.SerializeMetrics(batch, BelemetryMetricTemporality.Delta));
+        var scopes = json.RootElement.GetProperty("resourceMetrics")[0].GetProperty("scopeMetrics").EnumerateArray();
+        CollectionAssert.AreEqual(new[] { "MyApp.Meter" }, scopes.Select(s => s.GetProperty("scope").GetProperty("name").GetString()).ToArray());
+
+        var cumulative = ExportMetricsServiceRequest.Parser.ParseFrom(BelemetryOtlpProtobufSerializer.SerializeMetrics(batch, BelemetryMetricTemporality.Cumulative));
+        CollectionAssert.AreEquivalent(new[] { "Idle.Meter", "MyApp.Meter" }, cumulative.ResourceMetrics[0].ScopeMetrics.Select(s => s.Scope.Name).ToArray());
+    }
+
+    [TestMethod]
     public void Metrics_FromRealInstruments_Decode()
     {
         using var meter = new System.Diagnostics.Metrics.Meter("Conformance." + Guid.NewGuid().ToString("N"), "3.0");

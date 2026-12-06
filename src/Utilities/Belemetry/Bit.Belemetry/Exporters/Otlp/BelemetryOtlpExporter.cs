@@ -45,18 +45,19 @@ internal sealed class BelemetryOtlpExporter(BelemetryOtlpExporterOptions options
                 json ? BelemetryOtlpJsonSerializer.SerializeLogs(batch, ratioAttribute) : BelemetryOtlpProtobufSerializer.SerializeLogs(batch, ratioAttribute), batch.Logs.Count);
         }
 
-        if (batch.Metrics.Count > 0 && options.Signals.HasFlag(BelemetrySignals.Metrics))
+        // A delta export leaves out the points with nothing new in the interval: with none left, there is nothing to send.
+        if (options.Signals.HasFlag(BelemetrySignals.Metrics) && BelemetryOtlpMetricPoints.Count(batch.Metrics, temporality) is var points and > 0)
         {
             yield return Create(Resolve(options.MetricsEndpoint, options.Endpoint, protocol, BelemetrySignals.Metrics), contentType,
                 json ? BelemetryOtlpJsonSerializer.SerializeMetrics(batch, temporality) : BelemetryOtlpProtobufSerializer.SerializeMetrics(batch, temporality),
-                batch.Metrics.Sum(m => m.Points.Count));
+                points);
         }
     }
 
     public int CountItems(BelemetryBatch batch) =>
         (options.Signals.HasFlag(BelemetrySignals.Traces) ? batch.Spans.Count : 0)
         + (options.Signals.HasFlag(BelemetrySignals.Logs) ? batch.Logs.Count : 0)
-        + (options.Signals.HasFlag(BelemetrySignals.Metrics) ? batch.Metrics.Sum(m => m.Points.Count) : 0);
+        + (options.Signals.HasFlag(BelemetrySignals.Metrics) ? BelemetryOtlpMetricPoints.Count(batch.Metrics, temporality) : 0);
 
     public bool PostsTo(string url) =>
         (options.Signals.HasFlag(BelemetrySignals.Traces) && url == Resolve(options.TracesEndpoint, options.Endpoint, options.Protocol, BelemetrySignals.Traces))

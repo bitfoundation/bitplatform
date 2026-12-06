@@ -71,7 +71,7 @@ internal static class BelemetryOtlpJsonSerializer
             w.WriteStartObject();
             WriteResource(w, batch.Resource);
             w.WriteStartArray("scopeMetrics");
-            foreach (var group in batch.Metrics.GroupBy(m => m.Scope))
+            foreach (var group in batch.Metrics.GroupBy(m => m.Scope).Where(g => BelemetryOtlpMetricPoints.Count(g, temporality) > 0))
             {
                 w.WriteStartObject();
                 WriteScope(w, group.Key);

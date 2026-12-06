@@ -50,7 +50,7 @@ internal static class BelemetryOtlpProtobufSerializer
         var resourceMetrics = w.BeginMessage(1);
         WriteResource(w, 1, batch.Resource);
 
-        foreach (var group in batch.Metrics.GroupBy(m => m.Scope))
+        foreach (var group in batch.Metrics.GroupBy(m => m.Scope).Where(g => BelemetryOtlpMetricPoints.Count(g, temporality) > 0))
         {
             var scopeMetrics = w.BeginMessage(2);
             WriteScope(w, 1, group.Key);
