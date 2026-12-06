@@ -730,13 +730,20 @@ Sampling at the end of a span (keep every failure and every slow span, a fractio
 [processor](#processors). `BelemetrySampler` makes the same deterministic, trace-wide decision the ratio sampler
 makes, so the kept fraction is whole traces, not scattered spans. The decisions nest: a trace kept at 0.05 is kept at
 every larger ratio, `Traces.SamplingRatio` included. So the trace was kept at the smaller of the two ratios, not at
-their product, and the processor sets `SamplingRatio` to it:
+their product, and the processor sets `SamplingRatio` to it.
+
+That holds for a .NET span only. A span relayed from the browser (it carries `session.id`) was kept by its session
+too, decided on the session id, independently of the trace id: the smaller ratio would make it count for too little.
+Leave relayed records to the page, which samples them on the same trace id with `Browser.RecordSampleRatio` (see
+[Sampling browser telemetry](#sampling-browser-telemetry)):
 
 ```csharp
 public sealed class TailSampler : IBelemetryProcessor
 {
     public bool OnSpan(BelemetrySpan span)
     {
+        // Relayed from the browser: the page sampled it (Browser.RecordSampleRatio = 0.05).
+        if (span.Attributes.Contains(BelemetrySemanticConventions.SessionId)) return true;
         if (span.Status == BelemetryStatusCode.Error || span.Duration > TimeSpan.FromSeconds(1)) return true;
         if (BelemetrySampler.ShouldSample(span.TraceId, 0.05) is false) return false;
 
@@ -894,6 +901,12 @@ Two ratios sample what the page sends, and they combine:
   requests. Records without one (page views, clicks, web vitals, custom events) are decided on the session id, so a
   session keeps all of them or none, and a page view keeps its clicks.
 
+  The page decides when a call ends, so it still sends every `traceparent` as sampled: a server records its side of
+  every call, and of a failed or slow one the page keeps whatever the ratio. A server that records all its requests
+  then exports server spans whose browser parent the page dropped (a missing parent in the trace view). To keep only
+  the requests whose browser span the page keeps, sample the server on the trace id at the same ratio, with a
+  `BelemetrySampler` tail processor (as in [Traces](#traces)).
+
 ```csharp
 // Every error, failed call and slow call, and a tenth of everything else - as the server's tail sampler keeps it.
 options.Browser.RecordSampleRatio = 0.1;
@@ -919,8 +932,8 @@ BitBelemetry.setSampler((record, ratio) => {
 ```
 
 It returns `true` to keep the record whole, `false` (or 0) to drop it, a ratio up to 1 to keep it counted at that ratio
-(the app sampled it, independently of the session), or nothing to leave the built-in decision; one that throws leaves
-it too. It must be fast and synchronous; `setSampler(null)` removes it, and it may be set before the script starts.
+(the app sampled it, independently of the session), or nothing - or the ratio it was given - to leave the built-in
+decision; one that throws leaves it too. It must be fast and synchronous; `setSampler(null)` removes it, and it may be set before the script starts.
 With the Relay transport on a server the page is untrusted: a relayed record never counts for more than
 `1 / (SessionSampleRatio * RecordSampleRatio)` of the server's configuration, so a page sampler's smaller ratios
 count less than they stand for unless the server samples too.

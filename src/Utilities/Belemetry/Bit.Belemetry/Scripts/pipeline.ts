@@ -5,7 +5,7 @@ import { ErrorLimiter, limitRecord } from './limits';
 import { debug } from './log';
 import { hasException, isExceptionEvent, isSpan, type Attributes, type RecordBatch, type SpanRecord, type TelemetryRecord } from './model';
 import { applyPrivacy, isBlocked } from './privacy';
-import { exportRatio, recordRatio, type Sampler } from './sampling';
+import { exportRatio, isAlwaysKept, recordRatio, type Sampler } from './sampling';
 import { isSessionSampled, type SessionManager } from './session';
 import { countDropped } from './stats';
 
@@ -88,12 +88,14 @@ export class Pipeline {
             for (const key of Object.keys(this.attributes)) {
                 if (!(key in record.attributes)) record.attributes[key] = this.attributes[key];
             }
+            // Before privacy: a blocked `web_vital.rating` or exception attribute must not turn off a keep rule.
+            const alwaysKept = sampled && isAlwaysKept(record, this.config.sampling.slowSpanMs);
             applyPrivacy(record, this.config.privacy);
             // After privacy, so a cut never hides an e-mail address from the scrubber.
             limitRecord(record, this.config.maxValueLength);
             this.setId(record, 'session.id', sessionId);
-            // After privacy, as the app's sampler sees the record; the keep rules read nothing privacy changes.
-            const ratio = sampled ? this.sample(record, sessionId) : 0;
+            // After privacy, as the app's sampler sees the record; the keep rules were read before it.
+            const ratio = sampled ? this.sample(record, sessionId, alwaysKept) : 0;
             if (!ratio) {
                 // Never exported, so never processed at export: the app's processors run now, as the timeline's records
                 // must have been through them (one that drops the record keeps it off the timeline too).
@@ -114,20 +116,21 @@ export class Pipeline {
      * The ratio a record of a kept session is exported at, or 0 to drop it: the built-in record decision
      * (`sampling.recordRatio` and the keep rules), which the app's sampler may override.
      */
-    private sample(record: TelemetryRecord, sessionId: string): number {
+    private sample(record: TelemetryRecord, sessionId: string, alwaysKept: boolean): number {
         const sampling = this.config.sampling;
-        let decided = recordRatio(record, sessionId, sampling);
+        let decided = recordRatio(record, sessionId, sampling, alwaysKept);
         let byApp = false;
         const sampler = this.sampler();
         if (sampler) {
             try {
                 const answer = sampler(record, decided);
+                // An answer equal to the built-in decision (the ratio handed back) leaves it: it is not the app's own.
                 if (answer === true) {
+                    byApp = decided !== 1;
                     decided = 1;
-                    byApp = true;
                 } else if (answer === false) {
                     decided = 0;
-                } else if (typeof answer === 'number' && !isNaN(answer)) {
+                } else if (typeof answer === 'number' && !isNaN(answer) && answer !== decided) {
                     decided = answer;
                     byApp = true;
                 }

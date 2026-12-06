@@ -7,7 +7,8 @@ import { isSessionSampled } from './session';
  * The app's sampler (`setSampler`): run on every record of a kept session after privacy, with the ratio the built-in
  * decision keeps it at (0: dropped). It returns `true` to keep the record whole, `false` (or a number of 0 or less) to
  * drop it, a number up to 1 to keep it counted at that ratio (it sampled the record itself, ideally with
- * `shouldSample` on its trace id), and anything else - `undefined` - to leave the built-in decision.
+ * `shouldSample` on its trace id), and anything else - `undefined`, or the ratio it was given - to leave the built-in
+ * decision.
  */
 export type Sampler = (record: TelemetryRecord, ratio: number) => boolean | number | null | undefined | void;
 
@@ -17,7 +18,7 @@ const TWO_POW_32 = 4294967296;
  * Whether a trace is sampled at `ratio`, as C# `BelemetrySampler.ShouldSample` (and OpenTelemetry .NET's
  * `TraceIdRatioBased` sampler) decides: the absolute value of the first 8 bytes, big-endian and signed, below
  * `ratio * long.MaxValue`. So the page and every .NET service of a trace that sample at the same ratio keep the same
- * traces. An id that is not 32 hex digits is kept. In 32-bit halves: the ES2019 target has no BigInt literals.
+ * traces. An id that is not 32 hex digits is kept, and so is any id at a NaN ratio (as in C#). In 32-bit halves: the ES2019 target has no BigInt literals.
  */
 export function shouldSample(traceId: string, ratio: number): boolean {
     if (!(ratio < 1)) return true;
@@ -70,10 +71,11 @@ export function isAlwaysKept(record: TelemetryRecord, slowSpanMs: number): boole
  * session's, or 0 to drop it. A record a keep rule keeps (`isAlwaysKept`) takes 1. One with a trace id is decided on
  * it (`shouldSample`), so the page keeps the whole trace and a .NET service sampling at the same ratio keeps its part;
  * one without (page views, clicks, vitals, events) is decided on its session id, so a session keeps all of them or none.
+ * `alwaysKept` is `isAlwaysKept` read before privacy (`Pipeline.emit`), which may block the attributes it reads.
  */
-export function recordRatio(record: TelemetryRecord, sessionId: string, sampling: SamplingConfig): number {
+export function recordRatio(record: TelemetryRecord, sessionId: string, sampling: SamplingConfig, alwaysKept = isAlwaysKept(record, sampling.slowSpanMs)): number {
     const ratio = sampling.recordRatio;
-    if (!(ratio < 1) || isAlwaysKept(record, sampling.slowSpanMs)) return 1;
+    if (!(ratio < 1) || alwaysKept) return 1;
     const kept = record.traceId ? shouldSample(record.traceId, ratio) : isSessionSampled(sessionId, ratio);
     return kept ? ratio : 0;
 }

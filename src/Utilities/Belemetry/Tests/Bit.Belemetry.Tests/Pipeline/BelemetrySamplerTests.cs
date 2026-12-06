@@ -81,6 +81,7 @@ public class BelemetrySamplerTests
     [DataRow("0123456789abcdef0123456789abcdef", 0.0089, true)]
     [DataRow("0123456789abcdef0123456789abcdef", 0.0088, false)]
     [DataRow("not-a-trace-id", 0.01, true)]
+    [DataRow("7fffffffffffffff0000000000000000", double.NaN, true)]
     public void ShouldSample_MatchesTheScript(string traceId, double ratio, bool expected)
     {
         Assert.AreEqual(expected, BelemetrySampler.ShouldSample(traceId, ratio));

@@ -16,10 +16,10 @@ public static class BelemetrySampler
     /// trace that samples at the same ratio makes the same decision.
     /// </summary>
     /// <param name="traceId">The trace id.</param>
-    /// <param name="ratio">The fraction of traces kept, 0 to 1.</param>
+    /// <param name="ratio">The fraction of traces kept, 0 to 1. Not a number keeps every trace, as the script's <c>shouldSample</c> does.</param>
     public static bool ShouldSample(ActivityTraceId traceId, double ratio)
     {
-        if (ratio >= 1) return true;
+        if (ratio >= 1 || double.IsNaN(ratio)) return true;
         if (ratio <= 0) return false;
 
         Span<byte> bytes = stackalloc byte[16];
@@ -29,10 +29,10 @@ public static class BelemetrySampler
 
     /// <summary>Same as <see cref="ShouldSample(ActivityTraceId, double)"/> for a hex trace id, such as <see cref="BelemetrySpan.TraceId"/>.</summary>
     /// <param name="traceIdHex">The 32-character hex trace id; anything else is kept.</param>
-    /// <param name="ratio">The fraction of traces kept, 0 to 1.</param>
+    /// <param name="ratio">The fraction of traces kept, 0 to 1. Not a number keeps every trace, as the script's <c>shouldSample</c> does.</param>
     public static bool ShouldSample(string traceIdHex, double ratio)
     {
-        if (ratio >= 1) return true;
+        if (ratio >= 1 || double.IsNaN(ratio)) return true;
         if (ratio <= 0) return false;
         if (traceIdHex is null || traceIdHex.Length != 32) return true;
 

@@ -132,7 +132,9 @@
         <a href="/processors">processor</a>. <code>BelemetrySampler</code> is public so the processor makes the same
         deterministic, trace-wide decision the ratio sampler makes, and the kept fraction is whole traces rather than
         scattered spans. The decisions nest - a trace kept at 0.05 is kept at any larger ratio - so it sets
-        <code>SamplingRatio</code> to the smaller of the two ratios, not their product.
+        <code>SamplingRatio</code> to the smaller of the two ratios, not their product. That holds for .NET spans only: a
+        span relayed from the browser (it carries <code>session.id</code>) was kept by its session too, independently,
+        so the processor leaves it to the page's <code>Browser.RecordSampleRatio</code>.
     </p>
     <CodeSnippet Code="@TailSamplingCode" Language="C#" />
     <div class="bb-demo">
@@ -508,6 +510,8 @@
         {
             public bool OnSpan(BelemetrySpan span)
             {
+                // Relayed from the browser: the page sampled it (Browser.RecordSampleRatio = 0.05).
+                if (span.Attributes.Contains(BelemetrySemanticConventions.SessionId)) return true;
                 if (span.Status == BelemetryStatusCode.Error || span.Duration > TimeSpan.FromSeconds(1)) return true;
                 if (BelemetrySampler.ShouldSample(span.TraceId, 0.05) is false) return false;
 

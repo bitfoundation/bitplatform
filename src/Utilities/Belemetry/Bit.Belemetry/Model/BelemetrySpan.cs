@@ -67,8 +67,10 @@ public sealed class BelemetrySpan
     /// It is 1 for a trace whose ratio is not known. For a span relayed from the browser it is the ratio the page kept it
     /// at: its session's (<see cref="BelemetryBrowserOptions.SessionSampleRatio"/>) with its own record sampling
     /// (<see cref="BelemetryBrowserOptions.RecordSampleRatio"/>). A processor that samples spans itself lowers it: with
-    /// <see cref="BelemetrySampler"/> to the smaller of it and its own ratio (the decisions nest: a trace one ratio keeps,
-    /// every larger one keeps too), with an independent (random) decision by multiplying it by its ratio. The Azure Monitor
+    /// <see cref="BelemetrySampler"/> to the smaller of it and its own ratio for a .NET span (the decisions nest: a trace
+    /// one ratio keeps, every larger one keeps too), with an independent (random) decision by multiplying it by its ratio.
+    /// A relayed browser span (it carries <c>session.id</c>) was also kept by its session, independently of its trace id,
+    /// so the smaller ratio does not hold for it: leave it to <see cref="BelemetryBrowserOptions.RecordSampleRatio"/>. The Azure Monitor
     /// exporter sends it as the envelope's <c>sampleRate</c> (a percentage of <c>100 / N</c>), so Application Insights
     /// counts each item <c>1 / SamplingRatio</c> times, rounded. The OTLP exporter sends it as OpenTelemetry's
     /// probability-sampling threshold in the span's exported tracestate (<c>ot=rv:...;th:...</c>), or as the

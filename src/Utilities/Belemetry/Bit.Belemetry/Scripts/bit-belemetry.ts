@@ -494,8 +494,8 @@ export function addProcessor(processor: Processor): () => void {
  * Sets the app's sampler (null removes it): a function run on every record of a session `sampling.sessionRatio` keeps,
  * after privacy, with the ratio the built-in decision (`sampling.recordRatio` and its keep rules) keeps it at, 0 when it
  * drops it. It returns `true` to keep the record whole, `false` (or 0) to drop it, a ratio up to 1 to keep it counted
- * at that ratio - it sampled the record itself, ideally with `shouldSample` on its trace id - or nothing to leave the
- * built-in decision. One that throws leaves it too. It must be fast and synchronous. May be called before `start`.
+ * at that ratio - it sampled the record itself, ideally with `shouldSample` on its trace id - or nothing (or the ratio
+ * it was given) to leave the built-in decision. One that throws leaves it too. It must be fast and synchronous. May be called before `start`.
  */
 export function setSampler(fn: Sampler | null): void {
     sampler = typeof fn === 'function' ? fn : null;

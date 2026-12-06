@@ -1,5 +1,5 @@
 ﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockFetch, span } from './helpers.js';
+import { log, mockFetch, span } from './helpers.js';
 
 
 let api;
@@ -458,6 +458,43 @@ describe('public API', () => {
             api.setSampler(null);
             api.trackEvent('checkout');
             expect(await sent(fetch), 'Removed: the built-in decision drops it.').toEqual([]);
+        });
+
+        it('leaves the built-in decision to an app sampler that hands back the ratio it was given', async () => {
+            const fetch = mockFetch(200);
+            vi.stubGlobal('fetch', fetch);
+            session('10000000');
+            await load();
+            api.setSampler((record, ratio) => (record.eventName === 'x' ? true : ratio));
+            api.start({ ...relayConfig({ transport: 'direct' }), consent: { default: 4095 }, sampling: { sessionRatio: 0.5, recordRatio: 0.25 }, exporters: [azure] });
+            api.trackEvent('checkout');
+            const items = await sent(fetch);
+            // Decided on the session id at both ratios, which nest: min(0.5, 0.25), not 0.5 * 0.25.
+            expect(items.map(e => [e.name, e.sampleRate])).toEqual([
+                ['Microsoft.ApplicationInsights.PageView', 25],
+                ['Microsoft.ApplicationInsights.Event', 25],
+            ]);
+            api.setSampler(null);
+        });
+
+        it('keeps a poor web vital whose rating privacy blocks', async () => {
+            const fetch = mockFetch(200);
+            vi.stubGlobal('fetch', fetch);
+            // 0.375: outside the record ratio.
+            session('60000000');
+            await load();
+            api.start({
+                ...relayConfig({ transport: 'direct' }), consent: { default: 4095 }, sampling: { recordRatio: 0.25 },
+                privacy: { blockedAttributes: ['web_vital.rating'] }, exporters: [azure],
+            });
+            api._getState().pipeline.emit(log({
+                eventName: 'browser.web_vital', feature: 8, scope: 'bit.belemetry.web_vitals',
+                attributes: { 'web_vital.name': 'LCP', 'web_vital.value': 9000, 'web_vital.rating': 'poor' },
+            }));
+            const metrics = (await sent(fetch)).filter(e => e.name === 'Microsoft.ApplicationInsights.Metric');
+            expect(metrics).toHaveLength(1);
+            expect(metrics[0].sampleRate).toBe(100);
+            expect(JSON.stringify(metrics[0]), 'Blocked all the same.').not.toContain('poor');
         });
 
         it('writes each OTLP record\'s own ratio as belemetry.sampling.ratio', async () => {

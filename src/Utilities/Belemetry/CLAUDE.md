@@ -201,14 +201,16 @@ idempotent: a second call only updates the consent defaults and the bridge, and 
 }
 ```
 
-Browser record sampling (`Scripts/sampling.ts`, applied in `Pipeline.emit` after privacy) keeps a record of a kept
-session whole when `isAlwaysKept`: an `Errors` record, a log at ERROR or above, a span with error status or an
+Browser record sampling (`Scripts/sampling.ts`, applied in `Pipeline.emit` after privacy; `isAlwaysKept` is read
+before privacy, which may block the attributes it reads) keeps a record of a kept session whole when `isAlwaysKept`: an `Errors` record, a log at ERROR or above, a span with error status or an
 exception event, a span lasting `slowSpanMs` or more (above 0), a `browser.web_vital` rated `poor`. Otherwise it decides
 on the trace id (`shouldSample` at `recordRatio`), else on the session id (`isSessionSampled` at `recordRatio`). The
 ratio exported is `sessionRatio * recordRatio` for a trace-id decision (independent ids), `min(sessionRatio,
 recordRatio)` for a session-id one (the same bits: nested), `sessionRatio` for a record kept whole. The app's
-`setSampler` may override it (`exportRatio`); a dropped record counts as `sampled_out` and still reaches the diagnostic
-timeline, as a session sampled out does.
+`setSampler` may override it (`exportRatio`; an answer equal to the built-in ratio is no override); a dropped record
+counts as `sampled_out` and still reaches the diagnostic timeline, as a session sampled out does. The decision is made
+at `emit`, after the call, so `traceparent` is always sent sampled (`ids.ts`): a server keeps its side of what the keep
+rules keep, and samples on the trace id at `RecordSampleRatio` to keep only what the page keeps.
 
 Two rule sets are implemented on both sides and must stay in step (`Pipeline/BelemetryErrorLimiter.cs` +
 `BelemetryRateLimiter.cs` + `BelemetryValueLimit.cs`, and `Scripts/limits.ts`): the error limits (a signature of scope,
@@ -343,8 +345,8 @@ Attributes are a flat JSON object: string, number, boolean, or an array of one o
 | `trackEvent(name, attributes?)` | Custom event. A log record with `eventName = name` and feature `Events` |
 | `trackPageView(name?, url?, attributes?)` | Manual page view |
 | `trackException(type, message, stack?, attributes?)` | Manual exception, feature `Errors`, scope `bit.belemetry.exceptions` (a caught exception; the errors instrumentation's are `bit.belemetry.errors`). A Blazor Server circuit's `IBelemetry.TrackException` comes through it, with a .NET stack |
-| `setSampler(fn or null)` | `fn(record, ratio)` decides the records of a kept session at `emit`, after privacy, with the built-in decision's ratio (0: dropped): `true` keeps it whole, `false` or a number of 0 or less drops it, a number up to 1 keeps it at that ratio (independent of the session: multiplied), anything else or a throw leaves the built-in decision. Module-level: may be called before `start` |
-| `shouldSample(traceId, ratio)` | C# `BelemetrySampler.ShouldSample`, in 32-bit halves (no BigInt literals in ES2019): the same cases in `sampling.test.js` and `BelemetrySamplerTests.ShouldSample_MatchesTheScript` |
+| `setSampler(fn or null)` | `fn(record, ratio)` decides the records of a kept session at `emit`, after privacy, with the built-in decision's ratio (0: dropped): `true` keeps it whole, `false` or a number of 0 or less drops it, a number up to 1 keeps it at that ratio (independent of the session: multiplied), anything else, the ratio it was given or a throw leaves the built-in decision. Module-level: may be called before `start` |
+| `shouldSample(traceId, ratio)` | C# `BelemetrySampler.ShouldSample`, in 32-bit halves (no BigInt literals in ES2019): the same cases in `sampling.test.js` and `BelemetrySamplerTests.ShouldSample_MatchesTheScript`; a NaN ratio keeps everything on both sides |
 | `addProcessor(fn)` | `fn(record)` runs on every record at export (in `Pipeline.flush`, so one added after start still sees the first page view), after consent and privacy; `false` drops it, a throw skips it for that record. Returns the remover. Module-level: may be called before `start` |
 | `setAttributes(attributes or null)` | Global attributes merged into every record at `emit`, before privacy; a record's own win; a null value removes a key, `null` clears all; `session.id`, `enduser.pseudo.id`, `user.id` are refused (consent governs them) |
 | `flush()` | Returns a promise that resolves when the queued records have been handed to the transport |
@@ -419,7 +421,9 @@ Attributes are a flat JSON object: string, number, boolean, or an array of one o
   consistent probability sampler's threshold, on other trace id bits); only the OTLP exporters write one, with its `rv`,
   on the copy they export (see "OTLP sampling ratio" below). A span's event items take the span's rate. .NET logs
   (`BelemetryLogRecord.SamplingRatio`, 1 unless a processor sets it) and metrics are not sampled. A tail sampler using
-  `BelemetrySampler` sets `Math.Min(SamplingRatio, its ratio)`: the decisions nest. Live Metrics (.NET only) counts a
+  `BelemetrySampler` sets `Math.Min(SamplingRatio, its ratio)` on a .NET record: the decisions nest. Not on a relayed
+  browser record (it carries `session.id`): its session decided too, independently, so the README's `TailSampler`
+  leaves those to `RecordSampleRatio`. Live Metrics (.NET only) counts a
   record as `ItemCount` in its rates, its average durations and its custom charts' sums and averages; min, max and
   the samples it streams are not weighted.
 - **Tags:**

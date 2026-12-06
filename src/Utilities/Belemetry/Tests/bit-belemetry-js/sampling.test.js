@@ -36,6 +36,7 @@ describe('shouldSample', () => {
         ['0123456789abcdef0123456789abcdef', 0.0089, true],
         ['0123456789abcdef0123456789abcdef', 0.0088, false],
         ['not-a-trace-id', 0.01, true],
+        ['7fffffffffffffff0000000000000000', NaN, true],
     ])('decides %s at %s as C# does', (traceId, ratio, expected) => {
         expect(shouldSample(traceId, ratio)).toBe(expected);
     });
@@ -106,6 +107,12 @@ describe('recordRatio', () => {
         expect(recordRatio(span({ traceId: dropped, status: { code: 2 } }), '0'.repeat(32), sampling(0))).toBe(1);
         expect(recordRatio(span({ traceId: dropped }), '0'.repeat(32), sampling(0))).toBe(0);
         expect(recordRatio(log({ feature: 1, severityNumber: 17 }), 'f'.repeat(32), sampling(0))).toBe(1);
+    });
+
+    it('takes the keep rules as read before privacy when given', () => {
+        const vital = log({ eventName: 'browser.web_vital', attributes: {} });
+        expect(recordRatio(vital, '4'.repeat(32), sampling(0.25)), 'The rating blocked: no rule keeps it.').toBe(0);
+        expect(recordRatio(vital, '4'.repeat(32), sampling(0.25), true)).toBe(1);
     });
 });
 
