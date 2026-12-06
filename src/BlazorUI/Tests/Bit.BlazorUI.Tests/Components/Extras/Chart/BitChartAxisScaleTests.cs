@@ -381,6 +381,97 @@ public class BitChartAxisScaleTests
     }
 
     [TestMethod]
+    public void ACategoryScaleBesideBarsShouldSpaceItsLabelsForTheMiddleOfTheirBands()
+    {
+        // Beside bars the labels are drawn in the middle of five bands, closer together than on the four spans
+        // between five category edges. The plot is wide enough for the spans to hold the labels but not the bands.
+        var options = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category };
+        options.Ticks.MaxRotation = 0;
+        var categories = Enumerable.Range(1, 5).Select(i => $"Category number {i}").ToList();
+        double widest = categories.Max(c => BitChartTextMeasure.Width(c, options.Ticks.Font.Size));
+        double width = 4.5 * (widest + options.Ticks.Font.Size * 0.5);
+        var scale = new BitChartAxisScale(options, horizontal: true, categories) { IndexCentered = true };
+        scale.SetDataRange(0, 4);
+        scale.SetPixelRange(0, width);
+
+        var pixels = scale.Ticks.Select(t => scale.PixelForIndex((int)t.Value, centered: true)).ToList();
+        string got = string.Join(",", pixels.Select(p => $"{p:0.#}"));
+        Assert.IsTrue(pixels.Count >= 2, got);
+        for (int i = 1; i < pixels.Count; i++)
+            Assert.IsTrue(pixels[i] - pixels[i - 1] > widest, $"labels {widest:0.#}px wide overlap: {got}");
+    }
+
+    [TestMethod]
+    [DataRow(390.0)]
+    [DataRow(600.0)]
+    [DataRow(1000.0)]
+    public void ACategoryScaleShouldSkipLongLabelsACallbackWritesUntilTheyNoLongerTouch(double width)
+    {
+        // Short categories a callback writes out as long month names: the labels drawn are the callback's.
+        var months = MonthLabels(60);
+        var options = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category };
+        options.Ticks.MaxRotation = 0;
+        var indexes = new List<int>();
+        options.Ticks.Callback = (value, index) => { indexes.Add(index); return months[(int)value]; };
+        var scale = new BitChartAxisScale(options, horizontal: true, Enumerable.Range(0, 60).Select(i => $"{i}").ToList());
+        scale.SetDataRange(0, 59);
+        scale.SetPixelRange(0, width);
+
+        double widest = scale.Ticks.Max(t => BitChartTextMeasure.Width(t.Label, options.Ticks.Font.Size));
+        var pixels = scale.Ticks.Select(t => t.Pixel).ToList();
+        string got = string.Join(",", scale.Ticks.Select(t => $"{t.Label}@{t.Pixel:0.#}"));
+        Assert.IsTrue(pixels.Count >= 2, got);
+        for (int i = 1; i < pixels.Count; i++)
+            Assert.IsTrue(pixels[i] - pixels[i - 1] > widest, $"labels {widest:0.#}px wide overlap: {got}");
+        // Each pass hands the callback the labelled ticks' positions in turn, from 0.
+        CollectionAssert.AreEqual(Enumerable.Range(0, scale.Ticks.Count).ToList(), indexes.TakeLast(scale.Ticks.Count).ToList());
+    }
+
+    [TestMethod]
+    public void APannedCategoryScaleShouldKeepItsLabelCadence()
+    {
+        // One long label far into the list: panning it into view and out again does not change how far apart the
+        // labels are.
+        var categories = Enumerable.Range(0, 200).Select(i => $"Item {i}").ToList();
+        categories[120] = "A category with a very much longer name";
+        var options = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category };
+        options.Ticks.MaxRotation = 0;
+
+        var strides = new List<double>();
+        foreach (int from in new[] { 0, 60, 110, 115, 150 })
+        {
+            var scale = new BitChartAxisScale(options, horizontal: true, categories) { Forced = (from, from + 19) };
+            scale.SetDataRange(0, 199);
+            scale.SetPixelRange(0, 600);
+            Assert.IsTrue(scale.Ticks.Count >= 2, $"from {from}");
+            strides.Add(scale.Ticks[1].Value - scale.Ticks[0].Value);
+        }
+        Assert.AreEqual(1, strides.Distinct().Count(), $"strides: {string.Join(",", strides)}");
+    }
+
+    [TestMethod]
+    public void ACategoryScaleShouldMeasureALabelChangedInPlace()
+    {
+        // The widest label is remembered per list, but a label replaced in the same list is measured again.
+        var options = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category };
+        options.Ticks.MaxRotation = 0;
+        var categories = Enumerable.Range(0, 40).Select(i => $"{i}").ToList();
+        int Count()
+        {
+            var scale = new BitChartAxisScale(options, horizontal: true, categories);
+            scale.SetDataRange(0, 39);
+            scale.SetPixelRange(0, 800);
+            return scale.Ticks.Count;
+        }
+
+        int before = Count();
+        Assert.AreEqual(before, Count());
+        categories[7] = "A category with a very much longer name";
+        int after = Count();
+        Assert.IsTrue(after < before, $"before: {before}, after: {after}");
+    }
+
+    [TestMethod]
     public void ACategoryScaleLimitedToOneLabelShouldKeepTheFirstOnly()
     {
         var options = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category };

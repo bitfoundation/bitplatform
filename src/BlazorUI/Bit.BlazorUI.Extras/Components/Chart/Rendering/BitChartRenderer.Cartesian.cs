@@ -69,7 +69,7 @@ public sealed partial class BitChartRenderer
             BitChartAxisScale xs;
             if (id == "x" && indexIsCategory)
             {
-                xs = new BitChartAxisScale(so, horizontal: IsVertical, categories: _data.Labels) { Culture = Culture };
+                xs = new BitChartAxisScale(so, horizontal: IsVertical, categories: _data.Labels) { Culture = Culture, IndexCentered = centered };
                 dataExtents[id] = (0, Math.Max(0, _data.Labels.Count - 1));
                 xs.SetDataRange(0, Math.Max(0, _data.Labels.Count - 1));
                 if (_state.AxisRanges.TryGetValue("x", out var cov))
@@ -116,7 +116,23 @@ public sealed partial class BitChartRenderer
 
             // Auto-rotate category labels on the bottom (x) axis when they don't fit.
             if (indexIsCategory && ScaleVisible(indexScaleOpts) && indexScaleOpts.Ticks.Display)
-                indexScale.LabelRotation = ComputeIndexLabelRotation(indexScale, area.Width - leftReserve - rightReserve);
+            {
+                // The labels were thinned for the steepest slant they might take. Once the rotation is decided they
+                // are thinned again for it, over the plot's final width, so the height reserved below is measured on
+                // the very labels drawn. Thinned harder, the ones left may lie flatter, or flat: the rotation is
+                // decided again on them until it stops dropping.
+                double avail = area.Width - leftReserve - rightReserve;
+                double rotation = ComputeIndexLabelRotation(indexScale, avail);
+                for (int pass = 0; ; pass++)
+                {
+                    indexScale.LabelRotation = rotation;
+                    indexScale.SetPixelRange(area.Left + leftReserve, area.Right - rightReserve);
+                    if (pass == 3) break;
+                    double flatter = ComputeIndexLabelRotation(indexScale, avail);
+                    if (flatter >= rotation - 1e-3) break;
+                    rotation = flatter;
+                }
+            }
 
             bottomReserve = bottomXAxes.Sum(ReserveAxisHeight);
             topReserve = topXAxes.Sum(ReserveAxisHeight);
