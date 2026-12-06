@@ -29,10 +29,10 @@
                 <ol class="bit-aimdv-fnl">
                     @foreach (var footnote in document.Footnotes)
                     {
-                        <li id="@FootnoteId(footnote.Number)" class="bit-aimdv-fni" dir="@TextDir">
+                        <li id="@FootnoteId(footnote.Number)" class="bit-aimdv-fni" dir="@ContentDir(footnote.Blocks)">
                             @foreach (var child in footnote.Blocks)
                             {
-                                @RenderBlock(child, directed: true)
+                                @RenderBlock(child, nested: true)
                             }
                             @for (var i = 1; i <= footnote.ReferenceCount; i++)
                             {
@@ -67,20 +67,20 @@
 
     // A block of text reads in the direction of its own text (dir="auto", TextDir), since an answer follows the language
     // of the question rather than the page's - unless the view is given a Dir of Ltr or Rtl, which every block then
-    // inherits. A list item, a quote and a footnote take theirs from their own text too, and the blocks inside them read
-    // it from them (directed): the browser's dir="auto" passes over every element that has a dir of its own, so blocks of
-    // their own direction inside would leave nothing to read. What is left to right whatever the text around it - a code
-    // block, mathematics - says so when it is inside such a container (isolated), so the container's direction is read
-    // off the prose around it rather than off the code.
-    private RenderFragment RenderBlock(BitAiMarkdownBlock block, bool directed = false) => __builder =>
+    // inherits. It does so inside a list item, a quote or a footnote (nested) too, so a paragraph in another language than
+    // the one before it reads its own way. The container's marker, bar and indent follow the container's direction, which
+    // is read off its content (ContentDir) rather than left to the browser's dir="auto", which passes over every element
+    // with a dir of its own and so would find nothing to read in it. What is left to right whatever the text around it -
+    // a code block, mathematics - says so when it is inside such a container (isolated), rather than inherit the
+    // direction of the container's prose.
+    private RenderFragment RenderBlock(BitAiMarkdownBlock block, bool nested = false) => __builder =>
     {
-        var dir = directed ? null : TextDir;
-        var isolated = directed && TextDir is not null;
+        var isolated = nested && TextDir is not null;
 
         switch (block)
         {
             case BitAiParagraphBlock paragraph:
-                <p dir="@dir" style="@Styles?.Paragraph" class="bit-aimdv-par @Classes?.Paragraph">
+                <p dir="@TextDir" style="@Styles?.Paragraph" class="bit-aimdv-par @Classes?.Paragraph">
                     @RenderInlines(paragraph.Inlines)
                     @if (ReferenceEquals(_caretHost, paragraph))
                     {
@@ -90,7 +90,7 @@
                 break;
 
             case BitAiHeadingBlock heading:
-                @RenderHeading(heading, dir)
+                @RenderHeading(heading)
                 break;
 
             case BitAiCodeBlock fenced:
@@ -124,16 +124,16 @@
                 break;
 
             case BitAiQuoteBlock quote:
-                <blockquote dir="@TextDir" style="@Styles?.Quote" class="bit-aimdv-quo @Classes?.Quote">
+                <blockquote dir="@ContentDir(quote.Blocks)" style="@Styles?.Quote" class="bit-aimdv-quo @Classes?.Quote">
                     @foreach (var child in quote.Blocks)
                     {
-                        @RenderBlock(child, directed: true)
+                        @RenderBlock(child, nested: true)
                     }
                 </blockquote>
                 break;
 
             case BitAiTableBlock table:
-                @RenderTable(table, dir)
+                @RenderTable(table)
                 break;
 
             case BitAiThematicBreakBlock:
@@ -171,21 +171,27 @@
                 }
                 else
                 {
-                    <p dir="@dir" style="@Styles?.Paragraph" class="bit-aimdv-par @Classes?.Paragraph">@html.Html</p>
+                    <p dir="@TextDir" style="@Styles?.Paragraph" class="bit-aimdv-par @Classes?.Paragraph">@html.Html</p>
                 }
                 break;
         }
     };
 
+    // The direction of a container (a list item, a quote, a footnote) whose blocks each read their own (RenderBlock): that
+    // of the first strongly directional character of its content, as the browser's dir="auto" would read it were its blocks
+    // not directed themselves. With none, it inherits the direction around it; under an explicit Dir, the view's.
+    private string? ContentDir(IEnumerable<BitAiMarkdownBlock> blocks) =>
+        TextDir is null ? null : BitAiTextDirection.Of(blocks, Options.Markdown.AllowRawHtml);
+
     // One level below the Markdown's own, so a "# Title" in an answer does not compete with the page's h1.
-    private RenderFragment RenderHeading(BitAiHeadingBlock heading, string? dir) => __builder =>
+    private RenderFragment RenderHeading(BitAiHeadingBlock heading) => __builder =>
     {
         __builder.OpenElement(0, HeadingTags[Math.Clamp(heading.Level + 1, 2, 6) - 2]);
         if (heading.Id is not null)
         {
             __builder.AddAttribute(1, "id", HeadingId(heading.Id));
         }
-        __builder.AddAttribute(6, "dir", dir);
+        __builder.AddAttribute(6, "dir", TextDir);
         __builder.AddAttribute(2, "style", Styles?.Heading);
         __builder.AddAttribute(3, "class", Join("bit-aimdv-hdg", Classes?.Heading));
         __builder.AddContent(4, RenderInlines(heading.Inlines));
@@ -220,7 +226,7 @@
         {
             __builder.OpenElement(4, "li");
             __builder.SetKey(key++);
-            __builder.AddAttribute(22, "dir", TextDir);
+            __builder.AddAttribute(22, "dir", ContentDir(item.Blocks));
             __builder.AddAttribute(5, "style", Styles?.ListItem);
 
             if (item.IsChecked is { } isChecked)
@@ -243,7 +249,7 @@
                 __builder.AddAttribute(14, "class", "bit-aimdv-tkb");
                 foreach (var child in item.Blocks)
                 {
-                    __builder.AddContent(15, RenderBlock(child, directed: true));
+                    __builder.AddContent(15, RenderBlock(child, nested: true));
                 }
                 if (ReferenceEquals(_caretHost, item))
                 {
@@ -256,7 +262,7 @@
                 __builder.AddAttribute(16, "class", Join("bit-aimdv-itm", Classes?.ListItem));
                 foreach (var child in item.Blocks)
                 {
-                    __builder.AddContent(17, RenderBlock(child, directed: true));
+                    __builder.AddContent(17, RenderBlock(child, nested: true));
                 }
                 if (ReferenceEquals(_caretHost, item))
                 {
@@ -274,10 +280,13 @@
     // semantics assistive technologies read it with. The container takes the focus itself while the table is too wide for
     // it (data-bit-ai-scroll, see BitAiScrollStops.ts), so a keyboard can scroll it in an engine that does not make a
     // scrolling box focusable on its own (WebKit), and a tab stop is announced by its name, so it is a named group (never a
-    // region, a landmark every table would repeat). The table reads as a whole in the direction of its first text (dir),
-    // so its columns run the way its cells read.
-    private RenderFragment RenderTable(BitAiTableBlock table, string? dir) => __builder =>
+    // region, a landmark every table would repeat). The table reads as a whole in the direction of its first text, so its
+    // columns run the way its cells read - read off its cells (BitAiTextDirection) rather than left to the browser's
+    // dir="auto", which passes over the cells, as each of them reads in the direction of its own text (TextDir).
+    private RenderFragment RenderTable(BitAiTableBlock table) => __builder =>
     {
+        var dir = TextDir is null ? null : BitAiTextDirection.Of(table, Options.Markdown.AllowRawHtml);
+
         <div data-bit-ai-scroll
              dir="@dir"
              role="group"
@@ -289,7 +298,7 @@
                     <tr class="bit-aimdv-hrw">
                         @for (var i = 0; i < table.Header.Count; i++)
                         {
-                            <th scope="col" class="bit-aimdv-thc @AlignmentClass(table, i)">@RenderInlines(table.Header[i])</th>
+                            <th scope="col" dir="@TextDir" class="bit-aimdv-thc @AlignmentClass(table, i)">@RenderInlines(table.Header[i])</th>
                         }
                     </tr>
                 </thead>
@@ -299,7 +308,7 @@
                         <tr class="bit-aimdv-row">
                             @for (var i = 0; i < row.Count; i++)
                             {
-                                <td class="bit-aimdv-tdc @AlignmentClass(table, i)">@RenderInlines(row[i])</td>
+                                <td dir="@TextDir" class="bit-aimdv-tdc @AlignmentClass(table, i)">@RenderInlines(row[i])</td>
                             }
                         </tr>
                     }

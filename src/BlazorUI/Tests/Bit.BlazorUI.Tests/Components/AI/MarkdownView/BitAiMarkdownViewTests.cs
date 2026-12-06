@@ -84,10 +84,14 @@ public class BitAiMarkdownViewTests : BitAiTestBase
 
         Assert.AreEqual("auto", component.Find(".bit-aimdv-hdg").GetAttribute("dir"));
         Assert.AreEqual("auto", component.Find(".bit-aimdv > .bit-aimdv-par").GetAttribute("dir"));
-        Assert.AreEqual("auto", component.Find(".bit-aimdv-tbw").GetAttribute("dir"));
-        Assert.IsTrue(component.FindAll(".bit-aimdv-itm").All(i => i.GetAttribute("dir") == "auto"));
-        Assert.AreEqual("auto", component.Find(".bit-aimdv-quo").GetAttribute("dir"));
-        Assert.AreEqual("auto", component.Find(".bit-aimdv-fni").GetAttribute("dir"));
+        Assert.IsTrue(component.FindAll(".bit-aimdv-thc, .bit-aimdv-tdc").All(c => c.GetAttribute("dir") == "auto"));
+
+        // A container's own direction - the side of its marker, its bar, its indent, the order of its columns - is that
+        // of its first text, since the browser's dir="auto" would pass over its blocks, which each have a dir of their own.
+        Assert.AreEqual("ltr", component.Find(".bit-aimdv-tbw").GetAttribute("dir"));
+        CollectionAssert.AreEqual(new[] { "rtl", "ltr" }, component.FindAll(".bit-aimdv-itm").Select(i => i.GetAttribute("dir")).ToArray());
+        Assert.AreEqual("rtl", component.Find(".bit-aimdv-quo").GetAttribute("dir"));
+        Assert.AreEqual("rtl", component.Find(".bit-aimdv-fni").GetAttribute("dir"));
     }
 
     // An explicit Dir wins over the direction of the text: every block inherits it from the root.
@@ -104,19 +108,63 @@ public class BitAiMarkdownViewTests : BitAiTestBase
         Assert.IsEmpty(component.FindAll(".bit-aimdv [dir]:not(.bit-aimdv-cod)"));
     }
 
-    // dir="auto" passes over an element with a dir of its own, so the blocks inside an item, a quote or a footnote leave
-    // theirs to it, and so does the table's text to the table.
+    // The blocks inside an item, a quote or a footnote read in the direction of their own text, so a paragraph in
+    // another language than the one before it reads its own way, while the container keeps the direction of its first.
     [TestMethod]
-    public void BitAiMarkdownViewShouldLeaveTheDirectionOfNestedBlocksToTheirContainer()
+    public void BitAiMarkdownViewShouldLetNestedBlocksReadInTheDirectionOfTheirOwnText()
     {
-        var component = RenderMarkdown("- یک\n\n- two\n\n> نقل\n>\n> # عنوان\n\nnote[^1]\n\n[^1]: پانویس\n\n| a | b |\n|---|---|\n| 1 | 2 |");
+        var component = RenderMarkdown("- یک\n\n  two\n\n> نقل\n>\n> # Title\n\nnote[^1]\n\n[^1]: پانویس\n\n    note");
 
-        Assert.IsTrue(component.FindAll(".bit-aimdv-itm .bit-aimdv-par").All(p => p.HasAttribute("dir") is false));
-        Assert.IsFalse(component.Find(".bit-aimdv-quo .bit-aimdv-par").HasAttribute("dir"));
-        Assert.IsFalse(component.Find(".bit-aimdv-quo .bit-aimdv-hdg").HasAttribute("dir"));
-        Assert.IsFalse(component.Find(".bit-aimdv-fni .bit-aimdv-par").HasAttribute("dir"));
-        Assert.IsTrue(component.FindAll(".bit-aimdv-thc, .bit-aimdv-tdc").All(c => c.HasAttribute("dir") is false));
+        Assert.AreEqual("rtl", component.Find(".bit-aimdv-itm").GetAttribute("dir"));
+        Assert.HasCount(2, component.FindAll(".bit-aimdv-itm .bit-aimdv-par"));
+        Assert.IsTrue(component.FindAll(".bit-aimdv-itm .bit-aimdv-par").All(p => p.GetAttribute("dir") == "auto"));
+
+        Assert.AreEqual("rtl", component.Find(".bit-aimdv-quo").GetAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-aimdv-quo .bit-aimdv-par").GetAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-aimdv-quo .bit-aimdv-hdg").GetAttribute("dir"));
+
+        Assert.AreEqual("rtl", component.Find(".bit-aimdv-fni").GetAttribute("dir"));
+        Assert.IsTrue(component.FindAll(".bit-aimdv-fni .bit-aimdv-par").All(p => p.GetAttribute("dir") == "auto"));
+
         Assert.IsTrue(component.FindAll(".bit-aimdv-lst").All(l => l.HasAttribute("dir") is false));
+    }
+
+    // An item whose text is all inside a block of its own - a quote, a nested list - still reads in the direction of that
+    // text, rather than the left to right the browser's dir="auto" would find in an item with no text of its own.
+    [TestMethod,
+        DataRow("- > نقل قول", "rtl"),
+        DataRow("- > a quote", "ltr"),
+        DataRow("- - یک\n  - two", "rtl"),
+        DataRow("- `code` متن", "rtl"),
+        DataRow("> - یک", "rtl")]
+    public void BitAiMarkdownViewShouldReadTheDirectionOfAContainerOffTheTextInsideItsBlocks(string markdown, string expected)
+    {
+        var component = RenderMarkdown(markdown);
+
+        var container = component.Find(".bit-aimdv > .bit-aimdv-lst > .bit-aimdv-itm, .bit-aimdv > .bit-aimdv-quo");
+
+        Assert.AreEqual(expected, container.GetAttribute("dir"));
+    }
+
+    // A container with no text to read a direction from - code alone - inherits the direction around it.
+    [TestMethod]
+    public void BitAiMarkdownViewShouldLeaveAContainerWithNoTextToTheDirectionAroundIt()
+    {
+        var component = RenderMarkdown("- ```bash\n  npm i\n  ```");
+
+        Assert.IsFalse(component.Find(".bit-aimdv-itm").HasAttribute("dir"));
+    }
+
+    // Each cell reads in the direction of its own text; the table as a whole, and so the order of its columns, in that of
+    // its first text.
+    [TestMethod]
+    public void BitAiMarkdownViewShouldLetEachTableCellReadInTheDirectionOfItsOwnText()
+    {
+        var component = RenderMarkdown("| نام | name |\n|---|---|\n| یک | one |");
+
+        Assert.AreEqual("rtl", component.Find(".bit-aimdv-tbw").GetAttribute("dir"));
+        Assert.HasCount(4, component.FindAll(".bit-aimdv-thc, .bit-aimdv-tdc"));
+        Assert.IsTrue(component.FindAll(".bit-aimdv-thc, .bit-aimdv-tdc").All(c => c.GetAttribute("dir") == "auto"));
     }
 
     [TestMethod]

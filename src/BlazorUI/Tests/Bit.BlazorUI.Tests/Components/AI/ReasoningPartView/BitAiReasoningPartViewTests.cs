@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Bunit;
@@ -117,6 +118,18 @@ public class BitAiReasoningPartViewTests : BitAiTestBase
         component.Find("[aria-expanded]").Click();
 
         StringAssert.Contains(component.Find(".bit-airpv-bdy .bit-aimdv-par").InnerHtml, "<strong>one</strong>");
+    }
+
+    // #15595: the reasoning reads in the direction of its own text, as the answer does.
+    [TestMethod]
+    public void ReasoningReadsInTheDirectionOfItsOwnText()
+    {
+        var part = new BitAiReasoningPart("ابتدا مسئله را بررسی می‌کنم\n\n- گام یک\n- step two");
+        var component = RenderComponent<BitAiReasoningPartView>(p => p.Add(x => x.Part, part));
+        component.Find("[aria-expanded]").Click();
+
+        Assert.AreEqual("auto", component.Find(".bit-airpv-bdy .bit-aimdv > .bit-aimdv-par").GetAttribute("dir"));
+        CollectionAssert.AreEqual(new[] { "rtl", "ltr" }, component.FindAll(".bit-airpv-bdy .bit-aimdv-itm").Select(i => i.GetAttribute("dir")).ToArray());
     }
 
     // Long reasoning scrolls inside the panel, and a scrolling box of text holds nothing that takes the focus: the body
