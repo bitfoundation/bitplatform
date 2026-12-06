@@ -116,6 +116,12 @@ public class Notification(IJSRuntime js) : IAsyncDisposable
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Notification/Notification">https://developer.mozilla.org/en-US/docs/Web/API/Notification/Notification</see>
     /// </summary>
+    /// <remarks>
+    /// Clicking the notification brings the page's tab to the front unless
+    /// <see cref="NotificationOptions.FocusOnClick"/> is <c>false</c>. A notification the browser shows
+    /// through the service worker instead (Android Chrome, for one) sends its click to the service worker,
+    /// not to the page, so it does not focus the tab.
+    /// </remarks>
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NotificationOptions))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(InternalNotificationOptions))]
     public async ValueTask Show(string title, NotificationOptions? options = null)
@@ -133,10 +139,18 @@ public class Notification(IJSRuntime js) : IAsyncDisposable
     /// Shows a notification and returns a <see cref="NotificationHandle"/> that lets you wire up
     /// click / show / close / error callbacks and close the toast programmatically. The notification
     /// stays open until the user dismisses it (or you call <see cref="NotificationHandle.Close"/>).
+    /// <br/>
+    /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Notification/click_event">https://developer.mozilla.org/en-US/docs/Web/API/Notification/click_event</see>
     /// </summary>
     /// <remarks>
     /// A click brings the page's tab to the front before <paramref name="onClick"/> runs, so a callback
-    /// that navigates does so in the visible tab.
+    /// that navigates does so in the visible tab. Set <see cref="NotificationOptions.FocusOnClick"/> to
+    /// <c>false</c> to leave the tab where it is.
+    /// <br/>
+    /// Where the browser refuses to create a notification from a page (Android Chrome, for one), it is
+    /// shown through the service worker instead. <paramref name="onShow"/> still runs, but the page receives
+    /// no click from that notification: the tab is not focused and <paramref name="onClick"/> is never called.
+    /// Handle the click in the service worker's <c>notificationclick</c> event instead.
     /// </remarks>
     [DynamicDependency(nameof(InvokeNotificationClick), typeof(Notification))]
     [DynamicDependency(nameof(InvokeNotificationShow), typeof(Notification))]
