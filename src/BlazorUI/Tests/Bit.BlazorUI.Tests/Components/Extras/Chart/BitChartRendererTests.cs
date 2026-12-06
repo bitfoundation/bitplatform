@@ -657,6 +657,134 @@ public class BitChartRendererTests
     }
 
     [TestMethod]
+    [DataRow(390.0)]
+    [DataRow(320.0)]
+    [DataRow(500.0)]
+    public void LongHorizontalCategoryLabelsShouldNotOverlapAtPhoneWidth(double width)
+    {
+        var data = new BitChartData
+        {
+            Labels = Enumerable.Range(0, 60).Select(i => new DateTime(2025, 10, 6).AddDays(7 * i).ToString("MMM yyyy", CultureInfo.InvariantCulture)).ToList(),
+            Datasets = { new BitChartDataset { Label = "Total", Data = Enumerable.Range(0, 60).Select(i => (double?)i).ToList() } }
+        };
+        var options = new BitChartOptions
+        {
+            MaintainAspectRatio = false,
+            Scales = { ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = { MaxRotation = 0 } } }
+        };
+        var scene = Render(new BitChartConfig(BitChartType.Line, data, options), w: width, h: 240);
+
+        // The x labels are the month names, laid out left to right along the bottom.
+        var labels = scene.Background.OfType<BitChartSvgText>().Where(t => data.Labels.Contains(t.Text)).OrderBy(t => t.X).ToList();
+        string got = string.Join(", ", labels.Select(t => $"{t.Text}@{t.X:0.#}"));
+        Assert.IsTrue(labels.Count >= 2, got);
+        for (int i = 1; i < labels.Count; i++)
+        {
+            double halfBefore = BitChartTextMeasure.Width(labels[i - 1].Text, labels[i - 1].FontSize) / 2;
+            double halfAfter = BitChartTextMeasure.Width(labels[i].Text, labels[i].FontSize) / 2;
+            Assert.IsTrue(labels[i].X - halfAfter > labels[i - 1].X + halfBefore, $"neighbouring labels overlap: {got}");
+        }
+    }
+
+    [TestMethod]
+    public void LongCategoryLabelsBesideBarsShouldNotOverlap()
+    {
+        // Beside bars the labels sit in the middle of their bands, closer together than the category edges.
+        var labels = Enumerable.Range(1, 5).Select(i => $"Category number {i}").ToList();
+        for (double width = 250; width <= 900; width += 10)
+        {
+            var data = new BitChartData
+            {
+                Labels = labels,
+                Datasets = { new BitChartDataset { Label = "S", Data = { 1, 2, 3, 4, 5 } } }
+            };
+            var options = new BitChartOptions
+            {
+                MaintainAspectRatio = false,
+                Scales = { ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = { MaxRotation = 0 } } }
+            };
+            var scene = Render(new BitChartConfig(BitChartType.Bar, data, options), w: width, h: 240);
+
+            var drawn = scene.Background.OfType<BitChartSvgText>().Where(t => labels.Contains(t.Text)).OrderBy(t => t.X).ToList();
+            string got = $"width {width}: " + string.Join(", ", drawn.Select(t => $"{t.Text}@{t.X:0.#}"));
+            Assert.IsTrue(drawn.Count >= 2, got);
+            for (int i = 1; i < drawn.Count; i++)
+            {
+                double halfBefore = BitChartTextMeasure.Width(drawn[i - 1].Text, drawn[i - 1].FontSize) / 2;
+                double halfAfter = BitChartTextMeasure.Width(drawn[i].Text, drawn[i].FontSize) / 2;
+                Assert.IsTrue(drawn[i].X - halfAfter > drawn[i - 1].X + halfBefore, $"neighbouring labels overlap: {got}");
+            }
+        }
+    }
+
+    // Short week labels with one far longer than the rest, at each of a few places: which of them are drawn depends on
+    // how hard the labels are thinned, so the long one is drawn under some thinnings and left out under others.
+    private static IEnumerable<List<string>> OneLongLabel()
+    {
+        foreach (int count in new[] { 20, 60 })
+            foreach (int at in new[] { 1, 2, 3, 17, 34 })
+            {
+                if (at >= count) continue;
+                var labels = Enumerable.Range(0, count).Select(i => $"Wk {i}").ToList();
+                labels[at] = "A much longer week label";
+                yield return labels;
+            }
+    }
+
+    private static (BitChartScene Scene, List<BitChartSvgText> Labels) RenderSlantedLabels(List<string> labels, double width, double height)
+    {
+        var data = new BitChartData
+        {
+            Labels = labels,
+            Datasets = { new BitChartDataset { Label = "S", Data = labels.Select((_, i) => (double?)i).ToList() } }
+        };
+        var options = new BitChartOptions
+        {
+            MaintainAspectRatio = false,
+            Scales = { ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category } }
+        };
+        var scene = Render(new BitChartConfig(BitChartType.Line, data, options), w: width, h: height);
+        return (scene, scene.Background.OfType<BitChartSvgText>().Where(t => labels.Contains(t.Text)).OrderBy(t => t.X).ToList());
+    }
+
+    [TestMethod]
+    public void SlantedCategoryLabelsShouldFitTheHeightReservedForThem()
+    {
+        // The height under the plot is reserved for the labels drawn, not for the ones the rotation was decided on:
+        // a slanted label ending at its tick reaches down by its width times the sine of the slant.
+        const double height = 400;
+        foreach (var labels in OneLongLabel())
+            for (double width = 250; width <= 1000; width += 25)
+            {
+                var (_, drawn) = RenderSlantedLabels(labels, width, height);
+                foreach (var t in drawn)
+                {
+                    double sin = Math.Sin(Math.Abs(t.Rotation) * Math.PI / 180);
+                    double bottom = t.Y + BitChartTextMeasure.Width(t.Text, t.FontSize) * sin;
+                    Assert.IsTrue(bottom <= height + 0.5,
+                        $"{labels.Count} labels, width {width}: '{t.Text}' at {t.Rotation:0.#} degrees ends at {bottom:0.#}");
+                }
+            }
+    }
+
+    [TestMethod]
+    public void CategoryLabelsShouldNotBeSlantedWhenTheOnesDrawnFitFlat()
+    {
+        // Once the labels are thinned for their slant, the ones left can have room to lie flat; then they do.
+        // A label fits flat once it takes no more than 95% of its share of the plot's width, as the rotation step has it.
+        foreach (var labels in OneLongLabel())
+            for (double width = 250; width <= 1000; width += 25)
+            {
+                var (scene, drawn) = RenderSlantedLabels(labels, width, 400);
+                if (drawn.Count == 0 || Math.Abs(drawn[0].Rotation) < 1e-3) continue;
+                double widest = drawn.Max(t => BitChartTextMeasure.Width(t.Text, t.FontSize));
+                double band = scene.PlotArea!.Value.Width / drawn.Count;
+                Assert.IsTrue(widest > band * 0.95 - 1e-6,
+                    $"{labels.Count} labels, width {width}: {drawn.Count} at most {widest:0.#}px wide fit flat in {band:0.#}px but are slanted {drawn[0].Rotation:0.#} degrees");
+            }
+    }
+
+    [TestMethod]
     public void MirroredTicksShouldNotReserveSpaceOutsideThePlot()
     {
         BitChartArea Plot(bool mirror)
@@ -1029,6 +1157,30 @@ public class BitChartRendererTests
             double left = text.X - BitChartTextMeasure.Width(text.Text, text.FontSize);
             Assert.IsTrue(left >= -0.5, $"'{text.Text}' starts at {left}, outside the chart");
         }
+    }
+
+    [TestMethod]
+    public void HorizontalBarCategoryLabelsShouldFitTheWidthReservedForThem()
+    {
+        // The width left of the plot is reserved for the labels drawn: thinned over the plot's final height, which the
+        // value axis under it shortens, a stride can change and draw a long label the reservation never measured.
+        foreach (var labels in OneLongLabel())
+            for (double height = 150; height <= 700; height += 5)
+            {
+                var data = new BitChartData
+                {
+                    Labels = labels,
+                    Datasets = { new BitChartDataset { Label = "S", Data = labels.Select((_, i) => (double?)i).ToList() } }
+                };
+                var options = new BitChartOptions { IndexAxis = BitChartIndexAxis.Y, MaintainAspectRatio = false };
+                var scene = Render(new BitChartConfig(BitChartType.Bar, data, options), w: 600, h: height);
+
+                foreach (var t in scene.Background.OfType<BitChartSvgText>().Where(t => labels.Contains(t.Text)))
+                {
+                    double left = t.X - BitChartTextMeasure.Width(t.Text, t.FontSize);
+                    Assert.IsTrue(left >= -0.5, $"{labels.Count} labels, height {height}: '{t.Text}' starts at {left:0.#}, outside the chart");
+                }
+            }
     }
 
     // ---- stack grouping ----
