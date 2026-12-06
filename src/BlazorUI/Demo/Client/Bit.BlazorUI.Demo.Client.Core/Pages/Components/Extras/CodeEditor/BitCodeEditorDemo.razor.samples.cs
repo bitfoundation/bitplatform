@@ -264,6 +264,11 @@ private BitCodeEditor foldingEditor = default!;
 private string? foldingCode = ""public class Inventory\n{\n    private readonly List<Item> items = [];\n\n    public void Add(Item item)\n    {\n        if (item.Quantity <= 0)\n        {\n            throw new ArgumentException(\""Nothing to add.\"");\n        }\n\n        items.Add(item);\n    }\n\n    public int Count() => items.Count;\n}"";";
 
     private readonly string example13RazorCode = @"
+<BitCodeEditor @bind-Value=""caretsCode"" Language=""csharp"" />";
+    private readonly string example13CsharpCode = @"
+private string? caretsCode = ""var name = person.Name;\nvar email = person.Email;\nvar phone = person.Phone;\nvar city = person.City;"";";
+
+    private readonly string example14RazorCode = @"
 <style>
     .custom-editor {
         --bit-CodeEditor-height: 8rem;
@@ -294,13 +299,13 @@ private string? foldingCode = ""public class Inventory\n{\n    private readonly 
 <BitCodeEditor Value=""@styleCode"" Language=""javascript""
                Class=""custom-editor""
                Classes=""@(new() { Gutter = ""custom-gutter"" })"" />";
-    private readonly string example13CsharpCode = @"
+    private readonly string example14CsharpCode = @"
 private readonly string styleCode = ""const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum"";";
 
-    private readonly string example14RazorCode = @"
+    private readonly string example15RazorCode = @"
 <div dir=""rtl"">
     <BitCodeEditor Dir=""BitDir.Rtl"" Label=""کد"" Value=""@rtlCode"" Language=""csharp"" />
 </div>";
-    private readonly string example14CsharpCode = @"
+    private readonly string example15CsharpCode = @"
 private readonly string rtlCode = ""var greeting = \""سلام\"";\nConsole.WriteLine(greeting);"";";
 }

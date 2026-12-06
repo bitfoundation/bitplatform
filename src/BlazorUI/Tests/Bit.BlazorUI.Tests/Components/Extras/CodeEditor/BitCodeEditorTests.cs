@@ -912,6 +912,16 @@ public class BitCodeEditorTests : BunitTestContext
         Assert.AreEqual("Unfolded lines {0} to {1}", live.GetAttribute("data-unfolded"));
     }
 
+    [TestMethod]
+    public void TheLiveRegionShouldCarryTheWordsOfTheCarets()
+    {
+        var component = Render("x", p => p.Add(x => x.Strings, new BitCodeEditorStrings { CaretCount = "{0} Einfügemarken" }));
+
+        var live = component.Find(".bit-cde-ann");
+        Assert.AreEqual("{0} Einfügemarken", live.GetAttribute("data-carets"));
+        Assert.AreEqual("1 caret", live.GetAttribute("data-caret"));
+    }
+
     // A stream of a text's UTF-8 bytes, as the script hands one over.
     private sealed class TextStream(string text) : IJSStreamReference
     {

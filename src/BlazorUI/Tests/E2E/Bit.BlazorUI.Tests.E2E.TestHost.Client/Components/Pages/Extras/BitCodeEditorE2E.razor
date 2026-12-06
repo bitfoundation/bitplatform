@@ -91,6 +91,12 @@
     <BitCodeEditor Id="cde-fold-off" Value="@FoldCode" Language="csharp" Folding="false" />
 </E2ESection>
 
+<E2ESection Id="carets" Title="Multiple carets">
+    <BitCodeEditor Id="cde-crt" @bind-Value="_carets" Language="csharp" />
+    <pre id="cde-crt-value">@_carets</pre>
+    <BitCodeEditor Id="cde-crt-ro" Value="@CaretsCode" Language="csharp" ReadOnly />
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -160,6 +166,10 @@
     private BitCodeEditor _foldMarkdown = default!;
     private string? _fold = FoldCode;
     private readonly BitCodeEditorFoldRange[] _foldRanges = [new() { StartLine = 2, EndLine = 4 }];
+
+    // "person" starts at 11 on line 1 (at 0), at 36 on line 2 (at 24) and at 62 on line 3 (at 50).
+    private const string CaretsCode = "var name = person.Name;\nvar email = person.Email;\nvar phone = person.Phone;";
+    private string? _carets = CaretsCode;
 
     private readonly BitCodeEditorLanguage[] _languages =
     [

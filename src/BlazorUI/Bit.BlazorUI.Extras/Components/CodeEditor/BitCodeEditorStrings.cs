@@ -97,4 +97,10 @@ public class BitCodeEditorStrings
 
     /// <summary>What screen readers hear when lines are unfolded, with the first ({0}) and the last ({1}) of them.</summary>
     public string Unfolded { get; set; } = "Unfolded lines {0} to {1}";
+
+    /// <summary>What screen readers hear when the editor goes back to one caret.</summary>
+    public string OneCaret { get; set; } = "1 caret";
+
+    /// <summary>What screen readers hear when carets are added or taken away, with how many there are ({0}).</summary>
+    public string CaretCount { get; set; } = "{0} carets";
 }
