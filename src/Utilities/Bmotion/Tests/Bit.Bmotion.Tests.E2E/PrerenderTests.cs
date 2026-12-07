@@ -210,8 +210,7 @@ public sealed class StrictOptionsTests : BmotionPageTest
     [TestMethod]
     public async Task GlobalReducedMotionUser_FollowsTheOsOutsideAnyConfig()
     {
-        await ClickAsync("go");
-        var samples = await SampleFromChangeAsync("#unconfigured", 400);
+        var samples = await SampleFromChangeAsync("#unconfigured", 400, () => ClickAsync("go"));
 
         Assert.IsTrue(Snapped(samples, 100), $"ReducedMotion=User ignored the OS preference. x per frame: {string.Join(", ", samples.Select(s => Math.Round(s.X)))}");
     }

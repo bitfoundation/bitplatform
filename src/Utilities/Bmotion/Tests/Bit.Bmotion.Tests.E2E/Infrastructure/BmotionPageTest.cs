@@ -209,18 +209,22 @@ public abstract class BmotionPageTest
     }
 
     /// <summary>
-    /// Samples the element once per animation frame until its x first moves, however long the change takes to land, and
-    /// for <paramref name="milliseconds"/> after that. A click's round trip to a Blazor Server circuit has taken more than
-    /// 1.5 s on a busy CI runner, so a window that starts at the click can end before anything moved.
+    /// Runs <paramref name="change"/>, then samples the element once per animation frame until its x first differs from
+    /// where it was before the change, however long the change takes to land, and for <paramref name="milliseconds"/>
+    /// after that. A click's round trip to a Blazor Server circuit has taken more than 1.5 s on a busy CI runner, so a
+    /// window that starts at the click can end before anything moved; and on WebAssembly a snap can land before the
+    /// first sample, so x is read before the change rather than at it.
     /// </summary>
-    protected async Task<IReadOnlyList<MotionState>> SampleFromChangeAsync(string selector, int milliseconds, int timeout = DefaultTimeout)
+    protected async Task<IReadOnlyList<MotionState>> SampleFromChangeAsync(string selector, int milliseconds, Func<Task> change, int timeout = DefaultTimeout)
     {
+        var from = MotionState.From(await Page.EvaluateAsync<JsonElement>($"sel => ({MotionState.ProbeFunction})(sel)", selector))?.X ?? 0;
+        await change();
+
         var samples = await Page.EvaluateAsync<JsonElement>($$"""
-            async ([sel, ms, timeout]) => {
+            async ([sel, ms, timeout, from]) => {
                 const probe = {{MotionState.ProbeFunction}};
                 const out = [];
                 const start = performance.now();
-                const from = probe(sel)?.x ?? 0;
                 let landed = null;
                 while (true) {
                     const now = performance.now();
@@ -235,7 +239,7 @@ public abstract class BmotionPageTest
                 }
                 return out;
             }
-            """, new object[] { selector, milliseconds, timeout });
+            """, new object[] { selector, milliseconds, timeout, from });
 
         return [.. samples.EnumerateArray().Select(MotionState.From).OfType<MotionState>()];
     }
