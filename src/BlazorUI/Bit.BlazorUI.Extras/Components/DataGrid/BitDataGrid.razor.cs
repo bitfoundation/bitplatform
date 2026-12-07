@@ -2294,12 +2294,39 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     [JSInvokable]
     public async Task<bool> OnInfiniteScrollNearEndAsync()
     {
-        if (!IsInfiniteMode) return false;
+        if (!IsInfiniteMode || _infiniteLoading || !_infiniteHasMore) return false;
+
+        // The watcher measured the end in reach on the rows the page showed then, which can be fewer than the grid holds by
+        // the time this call is handled: on Blazor Server its first look can find the body still empty while the first
+        // batch is on its way to the page, and its report then arrives once that batch has landed and filled the viewport.
+        // Loading on it would load a batch nobody scrolled to, so the page is asked again first, behind the render of every
+        // row the grid holds. When the end is out of reach there, the watcher looks again rather than waits for a change:
+        // one it reported while this call was in flight went unheard. A sort, filter or reset during that answer makes it
+        // stale too: the rows it measured are gone.
+        var version = _loadVersion;
+        if (await InfiniteEndInReachAsync() is false || version != _loadVersion) return true;
+
         // Returns whether the JS watcher should re-check the viewport: only when this load actually
         // appended a batch and more data may remain. At end-of-data (or a no-op load) this returns
         // false so the watcher stops re-invoking, instead of spinning a tight JS<->.NET loop.
         var appended = await LoadNextBatchAsync();
         return appended && _infiniteHasMore;
+    }
+
+    // Whether the end of the rows is in reach on the page as it is now (see OnInfiniteScrollNearEndAsync). Where the page
+    // cannot be asked, the watcher's report stands.
+    private async Task<bool> InfiniteEndInReachAsync()
+    {
+        if (_infiniteHandle is null) return true;
+
+        try
+        {
+            return await _infiniteHandle.InvokeAsync<bool>("endInReach");
+        }
+        catch (Exception ex) when (IsInteropFailure(ex))
+        {
+            return true;
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
