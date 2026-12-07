@@ -1,0 +1,22 @@
+﻿// The cards and headers the templates render are plain elements of the page, which carry its scope attribute; the
+// classes handed to the board through Classes are reached from the example's own frame.
+.card {
+    gap: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.header {
+    gap: 0.5rem;
+    display: flex;
+    align-items: center;
+}
+
+.example-content ::deep .custom-column {
+    border: 1px dashed var(--bit-clr-brd-pri);
+}
+
+.example-content ::deep .custom-card {
+    border-inline-start: 4px solid var(--bit-clr-pri);
+}

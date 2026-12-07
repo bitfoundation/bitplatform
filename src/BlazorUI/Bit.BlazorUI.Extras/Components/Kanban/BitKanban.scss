@@ -1,0 +1,86 @@
+﻿@import "../../../Bit.BlazorUI/Styles/functions.scss";
+
+// Public CSS variables (read here with a fallback and never declared, so they inherit: set one on :root, on any
+// ancestor, or on the Style of a board):
+//   --bit-Kanban-gap                     space between the columns, and between the cards    (default: spacing(1))
+//   --bit-Kanban-column-width            width of a column                                    (default: 18rem)
+//   --bit-Kanban-column-background       background of a column                               (default: $clr-bg-sec)
+//   --bit-Kanban-column-border-radius    corner radius of a column                            (default: $shp-radius-surface)
+//   --bit-Kanban-column-padding          space inside a column                                (default: spacing(1))
+//   --bit-Kanban-title-color             a column's title                                     (default: $clr-fg-pri)
+//   --bit-Kanban-count-color             the number of cards beside it                        (default: $clr-fg-sec)
+//   --bit-Kanban-item-background         background of a card                                 (default: $clr-bg-pri)
+//   --bit-Kanban-item-border-color       border of a card                                     (default: $clr-brd-sec)
+//   --bit-Kanban-item-border-radius      corner radius of a card                              (default: $shp-radius-control)
+//   --bit-Kanban-item-padding            space inside a card                                  (default: spacing(1))
+//
+// The columns are side by side and the board scrolls sideways when they do not fit; a column is as tall as its cards.
+
+.bit-kbn {
+    display: flex;
+    overflow-x: auto;
+    align-items: flex-start;
+    gap: var(--bit-Kanban-gap, #{spacing(1)});
+}
+
+.bit-kbn-col {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    box-sizing: border-box;
+    flex: 0 0 var(--bit-Kanban-column-width, 18rem);
+    gap: var(--bit-Kanban-gap, #{spacing(1)});
+    padding: var(--bit-Kanban-column-padding, #{spacing(1)});
+    border-radius: var(--bit-Kanban-column-border-radius, #{$shp-radius-surface});
+    background-color: var(--bit-Kanban-column-background, #{$clr-bg-sec});
+}
+
+.bit-kbn-hdr {
+    display: flex;
+    align-items: center;
+    gap: spacing(1);
+    padding: spacing(0.5);
+}
+
+.bit-kbn-ttl {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: $tg-fs-sm;
+    font-weight: $tg-fw-semibold;
+    overflow-wrap: anywhere;
+    color: var(--bit-Kanban-title-color, #{$clr-fg-pri});
+}
+
+.bit-kbn-cnt {
+    font-size: $tg-fs-xs;
+    color: var(--bit-Kanban-count-color, #{$clr-fg-sec});
+}
+
+// The list of a column's cards (the column's sortable): a stack with room to drop into when it is empty.
+.bit-kbn-lst {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bit-Kanban-gap, #{spacing(1)});
+    min-height: spacing(6);
+}
+
+.bit-kbn-itm {
+    box-sizing: border-box;
+    border-style: solid;
+    border-width: $shp-border-width;
+    overflow-wrap: anywhere;
+    color: $clr-fg-pri;
+    padding: var(--bit-Kanban-item-padding, #{spacing(1)});
+    border-radius: var(--bit-Kanban-item-border-radius, #{$shp-radius-control});
+    border-color: var(--bit-Kanban-item-border-color, #{$clr-brd-sec});
+    background-color: var(--bit-Kanban-item-background, #{$clr-bg-pri});
+}
+
+.bit-kbn-emp {
+    text-align: center;
+}
+
+.bit-kbn-ftr {
+    display: flex;
+    flex-direction: column;
+}

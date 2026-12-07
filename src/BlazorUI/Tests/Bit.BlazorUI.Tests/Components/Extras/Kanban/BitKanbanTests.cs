@@ -1,0 +1,222 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Bit.BlazorUI.Tests.Components.Extras.Sortable;
+using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Bit.BlazorUI.Tests.Components.Extras.Kanban;
+
+/// <summary>
+/// BitKanban (BL-52): the app's flat list of cards shown in the columns their key names, each column a BitSortable of
+/// one group; a drag - driven as the browser layer reports one, through the columns' sortables - moving the card in the
+/// app's list among the cards of its new column, changing its column through SetColumnKey and OnMove, and raising
+/// ItemsChanged after them; and the board's markup.
+/// </summary>
+[TestClass]
+public class BitKanbanTests : BitSortableTestContext
+{
+    private sealed class Card(string title, string status)
+    {
+        public string Title { get; } = title;
+        public string Status { get; set; } = status;
+        public override string ToString() => Title;
+    }
+
+    private static readonly BitKanbanColumn[] Columns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "Doing" },
+        new() { Key = "done" },
+    ];
+
+    // A (todo), B (doing), C (todo), D (doing), E (an unknown column).
+    private static List<Card> Cards() => [new("A", "todo"), new("B", "doing"), new("C", "todo"), new("D", "doing"), new("E", "lost")];
+
+    private IRenderedComponent<BitKanban<Card>> RenderBoard(List<Card> cards, Action<ComponentParameterCollectionBuilder<BitKanban<Card>>>? extra = null)
+        => Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Items, cards);
+            p.Add(c => c.Columns, Columns);
+            p.Add(c => c.ColumnKey, c => c.Status);
+            extra?.Invoke(p);
+        });
+
+    private static IRenderedComponent<BitSortable<Card>> Column(IRenderedComponent<BitKanban<Card>> board, int index)
+        => board.FindComponents<BitSortable<Card>>()[index];
+
+    [TestMethod]
+    public void TheCardsAreShownInTheColumnsTheirKeysName_InTheListsOrder()
+    {
+        var board = RenderBoard(Cards());
+
+        var root = board.Find(".bit-kbn");
+        Assert.AreEqual("group", root.GetAttribute("role"));
+
+        var columns = board.FindAll(".bit-kbn-col");
+        Assert.AreSequenceEqual(["To do", "Doing", "done"], columns.Select(c => c.GetAttribute("aria-label")).ToList());
+        Assert.AreSequenceEqual(["To do", "Doing", "done"], board.FindAll(".bit-kbn-ttl").Select(t => t.TextContent).ToList());
+        Assert.AreSequenceEqual(["2", "2", "0"], board.FindAll(".bit-kbn-cnt").Select(t => t.TextContent).ToList());
+
+        Assert.AreEqual("A,C", Labels(Column(board, 0)));
+        Assert.AreEqual("B,D", Labels(Column(board, 1)));
+        Assert.AreEqual("", Labels(Column(board, 2)));
+        // A card whose key names no column is in none.
+        Assert.IsFalse(board.Markup.Contains(">E<", StringComparison.Ordinal));
+
+        // Every column's list is of one group, named by the column for screen readers.
+        var lists = board.FindComponents<BitSortable<Card>>();
+        Assert.IsNotNull(lists[0].Instance.Group);
+        Assert.IsTrue(lists.All(l => l.Instance.Group == lists[0].Instance.Group), "One group for the board.");
+        Assert.AreSequenceEqual(["To do", "Doing", "done"], lists.Select(l => l.Instance.AriaLabel).ToList());
+    }
+
+    [TestMethod]
+    public async Task AMoveIntoAnotherColumn_PutsTheCardAmongItsCards_AndChangesItsColumn()
+    {
+        var cards = Cards();
+        var raised = new List<string>();
+        BitKanbanMoveEventArgs<Card>? moved = null;
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.SetColumnKey, (card, key) => { raised.Add("SetColumnKey"); card.Status = key; });
+            p.Add(c => c.OnMove, e => { raised.Add("OnMove"); moved = e; });
+            p.Add(c => c.ItemsChanged, _ => raised.Add("ItemsChanged"));
+        });
+
+        // A, from the top of To do, to between B and D in Doing.
+        await DragStartAsync(Column(board, 0), "A");
+        await DragOverAsync(Column(board, 1), 1);
+        await DropAsync(Column(board, 1));
+
+        Assert.AreEqual("doing", cards.Single(c => c.Title == "A").Status);
+        // Before D, the card it now precedes in its column.
+        Assert.AreSequenceEqual(["B", "C", "A", "D", "E"], cards.Select(c => c.Title).ToList());
+        Assert.AreSequenceEqual(["SetColumnKey", "OnMove", "ItemsChanged"], raised);
+
+        Assert.IsNotNull(moved);
+        Assert.AreEqual("A", moved.Item.Title);
+        Assert.AreEqual("todo", moved.FromColumn);
+        Assert.AreEqual("doing", moved.ToColumn);
+        Assert.AreEqual(0, moved.OldIndex);
+        Assert.AreEqual(1, moved.NewIndex);
+
+        Assert.AreEqual("C", Labels(Column(board, 0)));
+        Assert.AreEqual("B,A,D", Labels(Column(board, 1)));
+        Assert.AreSequenceEqual(["1", "3", "0"], board.FindAll(".bit-kbn-cnt").Select(t => t.TextContent).ToList());
+    }
+
+    [TestMethod]
+    public async Task AMoveToTheEndOrIntoAnEmptyColumn_KeepsTheOtherCardsInOrder()
+    {
+        var cards = Cards();
+        var board = RenderBoard(cards, p => p.Add(c => c.SetColumnKey, (card, key) => card.Status = key));
+
+        // C into the empty Done column.
+        await DragStartAsync(Column(board, 0), "C");
+        await DragOverAsync(Column(board, 2), 0);
+        await DropAsync(Column(board, 2));
+        Assert.AreEqual("done", cards.Single(c => c.Title == "C").Status);
+        Assert.AreSequenceEqual(["A", "B", "C", "D", "E"], cards.Select(c => c.Title).ToList());
+
+        // A to the end of Doing: after D, the card it now follows.
+        await DragStartAsync(Column(board, 0), "A");
+        await DragOverAsync(Column(board, 1), 2);
+        await DropAsync(Column(board, 1));
+        Assert.AreSequenceEqual(["B", "C", "D", "A", "E"], cards.Select(c => c.Title).ToList());
+        Assert.AreEqual("B,D,A", Labels(Column(board, 1)));
+    }
+
+    [TestMethod]
+    public async Task AMoveWithinAColumn_ReordersTheList_AndTheColumnIsTheApps()
+    {
+        var cards = Cards();
+        BitKanbanMoveEventArgs<Card>? moved = null;
+        // No SetColumnKey: OnMove is where the app changes the column.
+        var board = RenderBoard(cards, p => p.Add(c => c.OnMove, e => { e.Item.Status = e.ToColumn; moved = e; }));
+
+        await DragStartAsync(Column(board, 1), "D");
+        await DragOverAsync(Column(board, 1), 0);
+        await DropAsync(Column(board, 1));
+
+        Assert.AreEqual(5, cards.Count);
+        Assert.AreEqual("D,B", Labels(Column(board, 1)));
+        Assert.IsTrue(cards.IndexOf(cards.Single(c => c.Title == "D")) < cards.IndexOf(cards.Single(c => c.Title == "B")));
+        Assert.AreEqual("doing", moved!.FromColumn);
+        Assert.AreEqual("doing", moved.ToColumn);
+        Assert.AreEqual(1, moved.OldIndex);
+        Assert.AreEqual(0, moved.NewIndex);
+    }
+
+    [TestMethod]
+    public async Task ACanceledDrag_ChangesNothing()
+    {
+        var cards = Cards();
+        var raised = 0;
+        var board = RenderBoard(cards, p => p.Add(c => c.OnMove, _ => raised++));
+
+        await DragStartAsync(Column(board, 0), "A");
+        await DragOverAsync(Column(board, 1), 0);
+        await EndAsync(Column(board, 1), "cancel");
+
+        Assert.AreEqual(0, raised);
+        Assert.AreSequenceEqual(["A", "B", "C", "D", "E"], cards.Select(c => c.Title).ToList());
+        Assert.AreEqual("A,C", Labels(Column(board, 0)));
+    }
+
+    [TestMethod]
+    public void ADisabledBoard_OrAReadOnlyList_MovesNoCard()
+    {
+        var disabled = RenderBoard(Cards(), p => p.Add(c => c.Disabled, true));
+        Assert.IsTrue(disabled.FindComponents<BitSortable<Card>>().All(l => l.Instance.Disabled));
+
+        var readOnly = Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Items, Cards().ToArray());
+            p.Add(c => c.Columns, Columns);
+            p.Add(c => c.ColumnKey, c => c.Status);
+        });
+        Assert.IsTrue(readOnly.FindComponents<BitSortable<Card>>().All(l => l.Instance.Disabled));
+        Assert.AreEqual("A,C", Labels(readOnly.FindComponents<BitSortable<Card>>()[0]));
+    }
+
+    [TestMethod]
+    public void TheTemplates_DrawTheCardsHeadersFootersAndEmptyColumns()
+    {
+        var board = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.ItemTemplate, card => $"<b class=\"card\">{card.Title}!</b>");
+            p.Add(c => c.ColumnHeaderTemplate, column => $"<i class=\"head\">{column.Key}</i>");
+            p.Add(c => c.ColumnFooterTemplate, column => $"<u class=\"foot\">add to {column.Key}</u>");
+            p.Add(c => c.EmptyText, "Nothing here");
+        });
+
+        Assert.AreSequenceEqual(["A!", "C!", "B!", "D!"], board.FindAll(".card").Select(c => c.TextContent).ToList());
+        Assert.AreSequenceEqual(["todo", "doing", "done"], board.FindAll(".head").Select(c => c.TextContent).ToList());
+        Assert.IsEmpty(board.FindAll(".bit-kbn-ttl"));
+        Assert.AreSequenceEqual(["add to todo", "add to doing", "add to done"], board.FindAll(".bit-kbn-ftr .foot").Select(c => c.TextContent).ToList());
+        Assert.AreEqual("Nothing here", board.Find(".bit-kbn-col:last-child .bit-kbn-emp").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void TheClassesAndStyles_ReachTheirParts()
+    {
+        var board = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.Classes, new BitKanbanClassStyles { Root = "r", Column = "c", Header = "h", Title = "t", Count = "n", List = "l", Item = "i" });
+            p.Add(c => c.Styles, new BitKanbanClassStyles { Item = "color: red;" });
+        });
+
+        Assert.IsTrue(board.Find(".bit-kbn").ClassList.Contains("r"));
+        Assert.AreEqual(3, board.FindAll(".bit-kbn-col.c").Count);
+        Assert.AreEqual(3, board.FindAll(".bit-kbn-hdr.h").Count);
+        Assert.AreEqual(3, board.FindAll(".bit-kbn-ttl.t").Count);
+        Assert.AreEqual(3, board.FindAll(".bit-kbn-cnt.n").Count);
+        Assert.AreEqual(3, board.FindAll(".bit-kbn-lst.l").Count);
+        var cards = board.FindAll(".bit-kbn-itm");
+        Assert.AreEqual(4, cards.Count);
+        Assert.IsTrue(cards.All(c => c.ClassList.Contains("i") && (c.GetAttribute("style") ?? "").Contains("color: red;")));
+    }
+}
