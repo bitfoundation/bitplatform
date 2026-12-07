@@ -109,7 +109,7 @@ public class SourceCatalogTests
         StringAssert.Contains(BmageSourceCatalog.GetSourceFile("Demo/Server/Program.cs"), "AddDemoServices");
         StringAssert.Contains(BmageSourceCatalog.GetSourceFile("Demo/Server/Components/App.razor"), "bit-bmage-editor.css");
         StringAssert.Contains(BmageSourceCatalog.GetSourceFile("Demo/Client/Extensions/IServiceCollectionExtensions.cs"), "AddBitBmageServices");
-        StringAssert.Contains(BmageSourceCatalog.GetSourceFile("Demo/Client/Bit.Bmage.Demo.Client.csproj"), "Bit.Bmage.Blazor.csproj");
+        StringAssert.Contains(BmageSourceCatalog.GetSourceFile("Demo/Client/Bit.Bmage.Demo.Client.csproj"), "RunAOTCompilation");
 
         Assert.AreEqual("Host", BmageSourceCatalog.SourceFiles.Single(file => file.Path == "Demo/Server/Program.cs").Kind);
     }

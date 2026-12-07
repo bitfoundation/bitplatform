@@ -46,11 +46,23 @@ jobs:
     - name: Install wasm-tools
       run: cd src && dotnet workload install wasm-tools
 
+    # bit CLI lives in bitfoundation/bitfabric; aot-profile comes from its newest package on nuget.org.
+    - name: Install bit CLI
+      run: |
+        dotnet tool install Bit.Cli --prerelease --tool-path "$RUNNER_TEMP/bit-cli"
+        echo "$RUNNER_TEMP/bit-cli" >> "$GITHUB_PATH"
+
+    # With the pages and steps cd.bmage.demo.yml collects the deployed demo's profile with, from the same aot-profile.rsp,
+    # so the tests run the code the deployed demo compiles ahead of time. The -p properties are those of the publish below:
+    # cd.bmage.demo.yml's also set the version and the IIS hosting model, which the tests don't need.
+    - name: Collect the AOT profile
+      run: bit aot-profile @src/Utilities/Bmage/Demo/aot-profile.rsp -o bmage.aotprofile -p:InvariantGlobalization=true
+
     # The tests drive the demo published the way cd.bmage.demo.yml publishes it, not a build output: only a publish
     # trims the WebAssembly client, and an interop payload the trimmer breaks - an anonymous type whose constructor
     # lost its parameter names, a getter nothing but System.Text.Json reads - works in every build and fails only there.
     - name: Publish the demo
-      run: dotnet publish src/Utilities/Bmage/Demo/Server/Bit.Bmage.Demo.Server.csproj -c Release -o demo -p:InvariantGlobalization=true
+      run: dotnet publish src/Utilities/Bmage/Demo/Server/Bit.Bmage.Demo.Server.csproj -c Release -o demo -p:InvariantGlobalization=true -p:WasmAotProfilePath="${{ github.workspace }}/bmage.aotprofile"
 
     # Published rather than built for the same reason: LazyLoadingTests drives what an app that lazy loads Bmage ships,
     # trimmed, with the lazy marks a publish writes into its boot configuration. Not AOT-compiled here; lazy-loading-aot

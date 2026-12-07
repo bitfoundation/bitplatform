@@ -49,7 +49,8 @@ jobs:
       run: cd src && dotnet workload install wasm-tools
 
     # The tests drive the demo published the way cd.bbscanner.demo.yml publishes it, not a build output: only a publish
-    # trims the WebAssembly client, and an interop payload the trimmer breaks works in every build and fails only there.
+    # trims the WebAssembly client and compiles it ahead of time, and an interop payload the trimmer breaks works in
+    # every build and fails only there.
     - name: Publish the demo
       run: dotnet publish src/Utilities/BbScanner/Demo/Server/Bit.BbScanner.Demo.Server.csproj -c Release -o demo -p:InvariantGlobalization=true
 

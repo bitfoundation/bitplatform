@@ -59,7 +59,7 @@ dotnet test --filter "FullyQualifiedName~DecodesEverySymbologyInTheClip"
 CI runs the suite in `.github/workflows/ci.bbscanner.e2e.yml`, which only runs when started by hand (Actions >
 "CI BbScanner E2E" > Run workflow). The pull-request pipeline, `ci.bbscanner.yml`, runs the build,
 decoder, component and MCP tests only. The E2E workflow drives the demo published the way `cd.bbscanner.demo.yml`
-publishes it - trimmed, which a build output is not - and points the suite at it with
+publishes it - trimmed and compiled ahead of time, which a build output is neither - and points the suite at it with
 `BBSCANNER_E2E_BASE_URL`:
 
 ```bash

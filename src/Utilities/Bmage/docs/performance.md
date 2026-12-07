@@ -229,8 +229,8 @@ dragged, as every edit does.
 To measure again, publish the demo twice and point the opt-in browser test at each:
 
 ```bash
-dotnet publish src/Utilities/Bmage/Demo/Server -c Release -o pub-interpreter
-dotnet publish src/Utilities/Bmage/Demo/Server -c Release -p:RunAOTCompilation=true -o pub-aot
+dotnet publish src/Utilities/Bmage/Demo/Server -c Release -p:RunAOTCompilation=false -o pub-interpreter
+dotnet publish src/Utilities/Bmage/Demo/Server -c Release -o pub-aot       # AOT is on for a Release publish
 dotnet pub-aot/Bit.Bmage.Demo.Server.dll --urls http://127.0.0.1:5311 &
 BMAGE_E2E_MEASURE=1 BMAGE_E2E_HOST_URL=http://127.0.0.1:5311 BMAGE_E2E_MEASURE_OUT=aot.tsv \
     dotnet test --project src/Utilities/Bmage/Tests/Bit.Bmage.Tests.E2E --filter "FullyQualifiedName~MeasureTheEditingTools"

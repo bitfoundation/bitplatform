@@ -196,13 +196,13 @@
         <li>The download grows (the runtime's <code>dotnet.native.wasm</code> went from 2.9 MB to 13 MB uncompressed) and publishing takes minutes rather than seconds.</li>
     </ul>
     <p>
-        To switch it on for a Release publish only - so the deployment is compiled ahead of time while
-        a plain <code>dotnet build -c Release</code> still works on a machine without the workload -
-        condition it in the client project. In a Web App you publish the server project and the client
-        is compiled as part of it; either pass <code>-p:RunAOTCompilation=true</code> to that publish,
-        or condition it this way. This site itself runs on the interpreter.
+        This site switches it on for a Release publish only - so its deployment is compiled ahead of
+        time while a plain <code>dotnet build -c Release</code> still works on a machine without the
+        workload. In a Web App you publish the server project and the client is compiled as part of it;
+        either pass <code>-p:RunAOTCompilation=true</code> to that publish, or condition it in the
+        client project the way this site does.
     </p>
-    <CodeSnippet Code="@ReleasePublishAotSnippet" Language="XML" />
+    <CodeSnippet Code="@ThisSiteAotSnippet" Language="XML" />
 </div>
 
 <div class="bb-card">
@@ -399,8 +399,8 @@
         </PropertyGroup>
         """;
 
-    private const string ReleasePublishAotSnippet = """
-        <!-- The client project. Publishing the server compiles the client's
+    private const string ThisSiteAotSnippet = """
+        <!-- Client/Bit.Bmage.Demo.Client.csproj. Publishing the server compiles the client's
              WebAssembly in a nested publish of the client, which the SDK marks with
              WasmBuildingForNestedPublish rather than _IsPublishing. -->
         <PropertyGroup Condition="'$(RunAOTCompilation)' == '' and '$(Configuration)' == 'Release' and ('$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true')">

@@ -20,9 +20,9 @@
     <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Measure this browser</h3>
     <p>
         The operations from the table below, on a generated 1920 &times; 1080 image, best of three
-        after a warm-up. Around five times the AOT column means the interpreter. This site runs on
-        the interpreter, Blazor's default, so expect your numbers near that column; a client published
-        with AOT lands near the AOT one - which is the point.
+        after a warm-up. Around five times the AOT column means the interpreter. This site is
+        published with AOT; under <code>dotnet run</code> it is interpreted, and every row takes
+        several times longer - which is the point.
     </p>
     <div class="bb-toolbar">
         <button type="button" class="btn btn-primary" disabled="@(_busy || IsHydrating)" @onclick="RunAsync">
@@ -139,7 +139,7 @@
     <p>
         The interpreter is 5 to 9&times; slower than desktop .NET; AOT is within 1 to 2.3&times; of it. A Debug
         build measured the same as Release on the interpreter, so the build configuration is not the
-        issue. <a href="/hosting">Hosting models</a> shows how to switch it on.
+        issue. <a href="/hosting">Hosting models</a> shows how to switch it on, and how this site does.
     </p>
     <CodeSnippet Code="@AotSnippet" Language="XML" Expanded="true" />
 </div>

@@ -379,18 +379,12 @@ public class CodeReviewTests
     }
 
     [TestMethod]
-    public void Aot_OnForAPublishOnly_IsFine()
+    public void Aot_TheDemosOwnClientProject_IsFine()
     {
-        None(Review("""
-            <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
-              <PropertyGroup Condition="'$(RunAOTCompilation)' == '' and '$(Configuration)' == 'Release' and ('$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true')">
-                <RunAOTCompilation>true</RunAOTCompilation>
-              </PropertyGroup>
-              <ItemGroup>
-                <PackageReference Include="Bit.Bmage.Blazor" Version="10.0.0" />
-              </ItemGroup>
-            </Project>
-            """), "aot-not-enabled");
+        var csproj = BmageSourceCatalog.GetSourceFile("Demo/Client/Bit.Bmage.Demo.Client.csproj");
+
+        Assert.IsNotNull(csproj, "The client project file is not embedded.");
+        None(BmageCodeReview.Review(csproj), "aot-not-enabled");
 
         // A server project is not compiled to WebAssembly at all.
         None(Review("<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n<PackageReference Include=\"Bit.Bmage\" />"), "aot-not-enabled");

@@ -60,8 +60,8 @@ dotnet test --project Utilities\Bmage\Tests\Bit.Bmage.Tests.E2E\Bit.Bmage.Tests.
 
 The tests run one at a time: a Debug build runs Bmage's pixel loops on the WebAssembly interpreter, and several
 tests measure after a fixed settling delay or drag to exact pixel positions, so running them side by side would trade
-speed for flakiness. A run against a publish compiled ahead of time (`dotnet publish -c Release
--p:RunAOTCompilation=true` of the server) is several times faster.
+speed for flakiness. A run against a Release publish (`dotnet publish -c Release` of the server compiles the client
+ahead of time) is several times faster.
 
 ### Environment variables
 
@@ -78,7 +78,7 @@ speed for flakiness. A run against a publish compiled ahead of time (`dotnet pub
 | `BMAGE_E2E_HEADED` | `1`: watch the run in a visible window. |
 | `BMAGE_E2E_MAUI_DEBUGGING_PORT` | The WebView2 debugging port the MAUI sample was given from outside. Otherwise the suite opens a free one through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, which WebView2 ignores in an elevated process; elevated, set the `HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` policy to `--remote-debugging-port=<port>` and name the port here, as CI does. (In code it cannot be done: MAUI builds a WebView2 environment from `BlazorWebViewInitializing`'s options on Windows but initializes the control without it.) |
 | `BMAGE_E2E_BROWSER` | `chromium` (the default), `firefox` or `webkit`: run the suite in Playwright's build of that engine. Install it first with `playwright.ps1 install firefox` or `install webkit`. A channel or an executable applies to Chromium only. |
-| `BMAGE_E2E_MEASURE` | `1`: run `PerformanceMeasurements`. Point `BMAGE_E2E_HOST_URL` at a Release publish of the demo: the interpreter by default, AOT with `-p:RunAOTCompilation=true`. |
+| `BMAGE_E2E_MEASURE` | `1`: run `PerformanceMeasurements`. Point `BMAGE_E2E_HOST_URL` at a Release publish of the demo: AOT by default, the interpreter with `-p:RunAOTCompilation=false`. |
 | `BMAGE_E2E_MEASURE_OUT` | Where the measurements are written, tab separated; `bmage-measurements.tsv` in the temporary folder by default. |
 
 When no browser can be launched at all, every test reports **Inconclusive** with the reason rather than failing, so a
@@ -108,7 +108,7 @@ sample published trimmed; its `lazy-loading-aot` job runs `LazyLoadingTests` alo
 pull-request pipeline, `ci.bmage.yml`, runs the build, engine, MCP server and hosting tests only;
 `Bit.Bmage.Tests.Hosting` boots the same samples in-process and checks what their prerendered responses contain.
 
-The workflow drives the demo published the way `cd.bmage.demo.yml` publishes it (trimmed) rather
+The workflow drives the demo published the way `cd.bmage.demo.yml` publishes it (ahead of time, and trimmed) rather
 than a build output: only a publish trims the WebAssembly client, so an interop payload the trimmer breaks (an anonymous type whose
 constructor lost its parameter names, a getter nothing but System.Text.Json reads) fails there and nowhere else:
 
