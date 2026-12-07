@@ -438,6 +438,9 @@ public class BitCarouselE2ETests : E2ETestBase
     [TestMethod]
     public async Task AutoPlay_HandsTheCurrentSlideOverInOneStep_AroundTheEndsToo()
     {
+        // WebAssembly applies every render batch to the page synchronously, so the in-between state only shows on Server.
+        if (IsWasm) Assert.Inconclusive("Only Blazor Server can hand the page the render batches of one move apart.");
+
         await OpenAsync("/e2e/carousel");
 
         // Every set of slides marked current that the page is left with, as it is left with it, forwards and backwards. A

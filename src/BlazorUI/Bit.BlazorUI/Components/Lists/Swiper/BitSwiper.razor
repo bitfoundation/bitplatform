@@ -2,6 +2,8 @@
 @inherits BitComponentBase
 
 @{
+    RenderItemsCurrentState();
+
     // The region role and its "carousel" description are the pattern's own and stay after the splatted attributes.
     var ariaLabel = ResolveAriaLabel();
     // A tabindex splatted in through HtmlAttributes (however the app cased it) belongs to the box the items scroll
