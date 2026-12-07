@@ -1455,11 +1455,27 @@ public partial class BitCarousel : BitComponentBase
         }
     }
 
+    // Every caller renders the carousel after it (or runs in its render), which is where the slides whose state
+    // changed are rendered (RenderItemsCurrentState).
     private void UpdateItemsCurrentState()
     {
         for (int i = 0; i < _allItems.Count; i++)
         {
             _allItems[i].InternalIsCurrent = Array.IndexOf(_currentIndices, i) >= 0;
+        }
+    }
+
+    // The slides whose current state (or accessible name, BitCarouselItem.Refresh) changed are rendered from the
+    // carousel's own render, which puts them all in one render batch with it. Rendered one by one, outside of an event
+    // handler (an auto play tick, or the end of an animated move), each slide would be a batch of its own, and on Blazor
+    // Server each batch reaches the browser as a message of its own: between two of them a move showed two current
+    // slides (the one coming in marked before the one going out was unmarked) or none, inert and hidden from assistive
+    // technology alike.
+    private void RenderItemsCurrentState()
+    {
+        foreach (var item in _allItems)
+        {
+            item.RenderPendingState();
         }
     }
 
