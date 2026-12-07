@@ -32,7 +32,7 @@
 </p>
 <CodeBlock Language="bash" Code="@ClaudeCommand" />
 <p>
-    Or, for any client that reads an <code>mcp.json</code> (VS Code, Claude Desktop, Cursor, ...):
+    Or, for any client that reads an <code>.mcp.json</code> (VS Code and GitHub Copilot, Claude Desktop, Cursor, ...):
 </p>
 <CodeBlock Language="json" Code="@McpJson" />
 <p>
@@ -456,7 +456,7 @@ else
 
     private string McpJson => $$"""
         {
-          "servers": {
+          "mcpServers": {
             "bit-bswup": {
               "type": "http",
               "url": "{{McpEndpoint}}"
