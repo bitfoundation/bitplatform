@@ -16,7 +16,7 @@
 
     <!-- The sites that already reference Bit.Belemetry keep their own reference. -->
     <ItemGroup Condition=" '@(PackageReference->AnyHaveMetadataValue('Identity', 'Bit.Belemetry'))' != 'true' ">
-        <PackageReference Include="Bit.Belemetry" Version="11.1.0-pre-01" />
+        <PackageReference Include="Bit.Belemetry" Version="11.1.0-pre-02" />
     </ItemGroup>
 
 </Project>
