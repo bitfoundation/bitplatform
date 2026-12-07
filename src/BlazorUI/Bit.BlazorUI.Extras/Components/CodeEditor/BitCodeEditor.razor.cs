@@ -55,6 +55,9 @@ public partial class BitCodeEditor : BitInputBase<string?>
     private IEnumerable<BitCodeEditorDiagnostic>? _diagnosticsRef;
     private string _diagnosticsKey = "";
     private bool _pushDiagnostics;
+    // The KeyBindings as read once per parameter change, in their order: what the options key compares is what the script
+    // is sent, even for a list that can be enumerated only once.
+    private (string Command, string? Keys)[]? _keyBindings;
     private DotNetObjectReference<BitCodeEditor>? _dotnetObj;
 
 
@@ -134,6 +137,13 @@ public partial class BitCodeEditor : BitInputBase<string?>
     /// Whether a level of indentation is written as spaces (TabSize of them) rather than as a tab character.
     /// </summary>
     [Parameter] public bool InsertSpaces { get; set; } = true;
+
+    /// <summary>
+    /// Other keys for the editor's commands: each command named here is run by the keys given in place of its own, and by
+    /// no key when they are empty. A command bound more than once is run by each of its keys. The keys that edit or move
+    /// the caret, Tab and Escape are not commands.
+    /// </summary>
+    [Parameter] public IEnumerable<BitCodeEditorKeyBinding>? KeyBindings { get; set; }
 
     /// <summary>
     /// The label shown above the editor, which names it for screen readers.
@@ -437,6 +447,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
     protected override async Task OnParametersSetAsync()
     {
+        _keyBindings = KeyBindings is null ? null : [.. KeyBindings.Where(b => b is not null).Select(b => (b.Command.ToString(), b.Keys))];
+
         var key = OptionsKey();
         if (_optionsKey is not null && key != _optionsKey) _needsUpdate = true;
         _optionsKey = key;
@@ -701,7 +713,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
         Language, WordWrap, MaxHighlightLength, LineNumbers, Languages is null ? 0 : Languages.GetHashCode(),
         TabSize, InsertSpaces, TabIndents, AutoClosePairs,
         CompletionsShown, CompletionProvider is not null, CompletionDelay, CompletionTriggers,
-        Folding, FoldRanges is null ? "" : string.Join(',', FoldRanges.Where(r => r is not null).Select(r => FormattableString.Invariant($"{r.StartLine}-{r.EndLine}"))));
+        Folding, FoldRanges is null ? "" : string.Join(',', FoldRanges.Where(r => r is not null).Select(r => FormattableString.Invariant($"{r.StartLine}-{r.EndLine}"))),
+        _keyBindings is null ? "" : string.Join('\u001e', _keyBindings.Select(b => $"{b.Command}={b.Keys}")));
 
     private JsonObject Options()
     {
@@ -726,6 +739,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
             ["foldRanges"] = FoldRanges is null ? null : new JsonArray([.. FoldRanges
                 .Where(r => r is not null && r.EndLine > r.StartLine)
                 .SelectMany(r => new JsonNode?[] { r.StartLine, r.EndLine })]),
+            ["keyBindings"] = _keyBindings is null ? null : new JsonArray([.. _keyBindings
+                .Select(b => (JsonNode?)new JsonObject { ["command"] = b.Command, ["keys"] = b.Keys })]),
         };
     }
 }

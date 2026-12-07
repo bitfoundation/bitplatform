@@ -77,6 +77,15 @@ public partial class BitCodeEditorDemo
         },
         new()
         {
+            Name = "KeyBindings",
+            Type = "IEnumerable<BitCodeEditorKeyBinding>?",
+            DefaultValue = "null",
+            Description = "Other keys for the editor's commands: each command named here is run by the keys given in place of its own, and by no key when they are empty. A command bound more than once is run by each of its keys. The keys that edit or move the caret, Tab and Escape are not commands.",
+            LinkType = LinkType.Link,
+            Href = "#key-binding",
+        },
+        new()
+        {
             Name = "Label",
             Type = "string?",
             DefaultValue = "null",
@@ -419,6 +428,17 @@ public partial class BitCodeEditorDemo
                 new() { Name = "EndLine", Type = "int", DefaultValue = "1", Description = "The last line the range hides, from 1; it must be after StartLine." },
             ]
         },
+        new()
+        {
+            Id = "key-binding",
+            Title = "BitCodeEditorKeyBinding",
+            Description = "The keys of a command of the editor, in place of its own.",
+            Parameters =
+            [
+                new() { Name = "Command", Type = "BitCodeEditorCommand", DefaultValue = "BitCodeEditorCommand.Undo", Description = "The command the keys run.", LinkType = LinkType.Link, Href = "#command-enum" },
+                new() { Name = "Keys", Type = "string?", DefaultValue = "null", Description = "The keys, as modifiers and a key joined by plus signs: \"Ctrl+Shift+K\", \"Alt+ArrowUp\", \"F9\", \"Ctrl+Space\". The modifiers are Ctrl (Ctrl, or Cmd on Apple platforms), Meta (Cmd alone), Alt and Shift; the key is a character or a key's name. Null or empty takes the command's keys away, so no key runs it." },
+            ]
+        },
     ];
 
     private readonly List<ComponentSubEnum> componentSubEnums =
@@ -470,6 +490,37 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Typing", Value = "0", Description = "A letter, a digit or an underscore was typed, and the editor waited the CompletionDelay." },
                 new() { Name = "Character", Value = "1", Description = "One of the CompletionTriggers characters was typed, such as a dot." },
                 new() { Name = "Invoked", Value = "2", Description = "Ctrl+Space asked for them." },
+            ]
+        },
+        new()
+        {
+            Id = "command-enum",
+            Name = "BitCodeEditorCommand",
+            Description = "A command of the editor that keys run, which KeyBindings binds to other keys or to none. Cmd stands for Ctrl on Apple platforms.",
+            Items =
+            [
+                new() { Name = "Undo", Value = "0", Description = "Undoes the last step of the history (Ctrl+Z)." },
+                new() { Name = "Redo", Value = "1", Description = "Redoes the step undone last (Ctrl+Y and Ctrl+Shift+Z)." },
+                new() { Name = "Find", Value = "2", Description = "Opens the search panel (Ctrl+F)." },
+                new() { Name = "Replace", Value = "3", Description = "Opens the search panel with its replace box (Ctrl+H, and Cmd+Option+F on a Mac)." },
+                new() { Name = "FindNext", Value = "4", Description = "Selects the next match of the search, or opens the panel (F3)." },
+                new() { Name = "FindPrevious", Value = "5", Description = "Selects the previous match of the search, or opens the panel (Shift+F3)." },
+                new() { Name = "ToggleComment", Value = "6", Description = "Comments or uncomments the selected lines (Ctrl+/)." },
+                new() { Name = "GoToBracket", Value = "7", Description = "Puts the caret at the bracket matching the one beside it (Ctrl+Shift+\\)." },
+                new() { Name = "Fold", Value = "8", Description = "Folds the innermost range the caret's line is in (Ctrl+Shift+[)." },
+                new() { Name = "Unfold", Value = "9", Description = "Unfolds the folds on the caret's line (Ctrl+Shift+])." },
+                new() { Name = "Indent", Value = "10", Description = "Indents the selected lines by one level (Ctrl+])." },
+                new() { Name = "Outdent", Value = "11", Description = "Outdents the selected lines by one level (Ctrl+[)." },
+                new() { Name = "MoveLinesUp", Value = "12", Description = "Moves the selected lines up a line (Alt+Up)." },
+                new() { Name = "MoveLinesDown", Value = "13", Description = "Moves the selected lines down a line (Alt+Down)." },
+                new() { Name = "CopyLinesUp", Value = "14", Description = "Puts a copy of the selected lines above them (Shift+Alt+Up)." },
+                new() { Name = "CopyLinesDown", Value = "15", Description = "Puts a copy of the selected lines below them (Shift+Alt+Down)." },
+                new() { Name = "TriggerCompletions", Value = "16", Description = "Opens the completions at the caret (Ctrl+Space)." },
+                new() { Name = "NextDiagnostic", Value = "17", Description = "Puts the caret at the next diagnostic (F8)." },
+                new() { Name = "PreviousDiagnostic", Value = "18", Description = "Puts the caret at the previous diagnostic (Shift+F8)." },
+                new() { Name = "AddNextOccurrence", Value = "19", Description = "Selects the word at the caret, then the next occurrence of the selection too (Ctrl+D)." },
+                new() { Name = "AddCaretAbove", Value = "20", Description = "Adds a caret on the line above the highest one (Ctrl+Alt+Up)." },
+                new() { Name = "AddCaretBelow", Value = "21", Description = "Adds a caret on the line below the lowest one (Ctrl+Alt+Down)." },
             ]
         },
     ];
@@ -715,6 +766,23 @@ public partial class BitCodeEditorDemo
 
     private BitCodeEditor foldingEditor = default!;
     private string? caretsCode = "var name = person.Name;\nvar email = person.Email;\nvar phone = person.Phone;\nvar city = person.City;";
+    private string? keysCode = "var first = 1;\nvar second = 2;\nvar third = first + second;";
+    private readonly BitCodeEditorKeyBinding[] keyBindings =
+    [
+        new() { Command = BitCodeEditorCommand.ToggleComment, Keys = "Ctrl+K" },
+        new() { Command = BitCodeEditorCommand.MoveLinesUp, Keys = "Ctrl+Shift+K" },
+        new() { Command = BitCodeEditorCommand.NextDiagnostic, Keys = null },
+    ];
+    private readonly BitCodeEditorDiagnostic[] keysDiagnostics =
+    [
+        new() { Line = 2, Column = 5, EndColumn = 11, Severity = BitCodeEditorDiagnosticSeverity.Warning, Message = "'second' could be a constant." },
+    ];
+    private string? largeCode = "// Load a large file with the button above.";
+
+    private void LoadLargeFile()
+    {
+        largeCode = string.Join('\n', Enumerable.Range(1, 100_000).Select(i => $"var v{i} = {i};"));
+    }
     private string? foldingCode ="public class Inventory\n{\n    private readonly List<Item> items = [];\n\n    public void Add(Item item)\n    {\n        if (item.Quantity <= 0)\n        {\n            throw new ArgumentException(\"Nothing to add.\");\n        }\n\n        items.Add(item);\n    }\n\n    public int Count() => items.Count;\n}";
 
     private readonly string styleCode ="const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";

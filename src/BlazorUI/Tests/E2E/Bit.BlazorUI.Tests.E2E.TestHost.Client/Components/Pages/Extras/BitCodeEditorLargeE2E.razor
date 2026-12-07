@@ -1,0 +1,47 @@
+﻿@page "/e2e/code-editor-large"
+
+<PageTitle>BitCodeEditor large files E2E</PageTitle>
+
+<h1>BitCodeEditor: large files</h1>
+
+<E2ESection Id="ten-thousand" Title="10,000 lines of C#">
+    <BitCodeEditor Id="cde-big" Value="@_big" Language="csharp" />
+</E2ESection>
+
+<E2ESection Id="hundred-thousand" Title="100,000 lines">
+    <BitCodeEditor Id="cde-huge" Value="@_huge" Language="csharp" />
+</E2ESection>
+
+<E2ESection Id="megabyte" Title="1 MB loaded on demand">
+    <BitButton Id="cde-mb-load" OnClick="@(() => _mb = Megabyte())">Load 1 MB</BitButton>
+    <BitCodeEditor Id="cde-mb" Value="@_mb" Language="csharp" />
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    // A class of methods, 10 lines each: line 10k + 4 (from 1) is "        var total = k;", inside the k-th method.
+    private readonly string _big = Methods(1000);
+
+    // 100,000 short statements, about 1 MB (under MaxHighlightLength, so the whole file is highlighted).
+    private readonly string _huge = string.Join('\n', Enumerable.Range(0, 100_000).Select(i => FormattableString.Invariant($"n{i % 100} = {i % 10};")));
+
+    private string? _mb = "";
+
+    private static string Megabyte()
+    {
+        var code = Methods(1);
+        var count = 1_000_000 / code.Length + 1;
+        return Methods(count);
+    }
+
+    private static string Methods(int count)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var k = 0; k < count; k++)
+        {
+            sb.Append(FormattableString.Invariant($"public int Method{k}(int k)\n{{\n    // Adds the numbers up to k.\n    var total = k;\n    for (var i = 0; i < k; i++)\n    {{\n        total += i * {k};\n    }}\n    return total;\n}}\n"));
+        }
+        return sb.ToString();
+    }
+}
