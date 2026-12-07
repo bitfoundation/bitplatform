@@ -1596,7 +1596,9 @@ namespace BitBlazorUI {
         function liveRegionOf(): HTMLElement {
             if (liveRegion?.isConnected) return liveRegion;
             liveRegion = document.createElement('div');
-            liveRegion.setAttribute('aria-live', 'assertive');
+            // Polite: a drag's running commentary waits for what the screen reader is saying, rather than cut it off at
+            // every step of a keyboard drag.
+            liveRegion.setAttribute('aria-live', 'polite');
             liveRegion.setAttribute('aria-atomic', 'true');
             liveRegion.setAttribute('data-bit-srt-live', '');
             const style = liveRegion.style;

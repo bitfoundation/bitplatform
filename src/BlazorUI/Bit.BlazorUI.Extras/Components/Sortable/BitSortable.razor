@@ -42,7 +42,7 @@
                  class="@ItemCssClass(current, selected)"
                  tabindex="@(keyboard ? (key == activeKey ? "0" : "-1") : null)"
                  aria-roledescription="@(keyboard ? strings.RoleDescription : null)"
-                 aria-describedby="@(keyboard ? InstructionsId : null)"
+                 aria-describedby="@ItemDescribedBy(keyboard, selected, current)"
                  data-bit-srt-item="true"
                  data-bit-srt-key="@key"
                  data-bit-srt-disabled="@(canDrag ? null : "true")"
@@ -90,6 +90,17 @@
     @if (keyboard)
     {
         <div id="@InstructionsId" class="bit-srt-ins" hidden>@(MultiDrag ? $"{strings.Instructions} {strings.SelectionInstructions}" : strings.Instructions)</div>
+
+        @* The states an item's look shows and its role cannot say (a listitem takes no aria-selected), read before the
+           instructions of an item in them. *@
+        @if (MultiDrag)
+        {
+            <div id="@SelectedStateId" class="bit-srt-ins" hidden>@strings.SelectedState</div>
+        }
+        @if (Filter is not null)
+        {
+            <div id="@LockedStateId" class="bit-srt-ins" hidden>@strings.LockedState</div>
+        }
     }
 </div>
 

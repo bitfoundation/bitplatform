@@ -627,6 +627,26 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IH
     /// <summary>The id of the hidden element holding the keyboard instructions every item refers to.</summary>
     private string InstructionsId => $"{_Id}-ins";
 
+    /// <summary>The ids of the hidden elements saying an item is selected, and that it is locked.</summary>
+    private string SelectedStateId => $"{_Id}-sel";
+
+    private string LockedStateId => $"{_Id}-lck";
+
+    // What an item is described by while the keyboard drags: its state (selected in a MultiDrag list, locked by Filter),
+    // then the instructions.
+    private string? ItemDescribedBy(bool keyboard, bool selected, TItem item)
+    {
+        if (!keyboard) return null;
+        var locked = Filter is not null && IsFiltered(item);
+        return (selected, locked) switch
+        {
+            (true, true) => $"{SelectedStateId} {LockedStateId} {InstructionsId}",
+            (true, false) => $"{SelectedStateId} {InstructionsId}",
+            (false, true) => $"{LockedStateId} {InstructionsId}",
+            _ => InstructionsId,
+        };
+    }
+
     /// <summary>
     /// The key of the item that is the list's tab stop: the one last focused, or the first. The other items take
     /// the focus from the arrow keys or a click, so a list is a single stop in the page's tab order.

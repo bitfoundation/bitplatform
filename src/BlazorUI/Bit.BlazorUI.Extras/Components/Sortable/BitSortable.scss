@@ -2,7 +2,8 @@
 
 // Public CSS variables (read here with a fallback and never declared, so they inherit: set one on :root, on any
 // ancestor, or on the Style of a single list - a list nested in an item of another one inherits it too):
-//   --bit-Sortable-ghost-opacity          the item being dragged, and the drop preview     (default: 0.4)
+//   --bit-Sortable-ghost-opacity          the item being dragged, and the drop preview     (default: 1)
+//   --bit-Sortable-ghost-outline-color    the dashed outline that marks them               (default: $clr-pri)
 //   --bit-Sortable-chosen-background      the item picked up                               (default: $clr-bg-pri-hover)
 //   --bit-Sortable-selected-background    an item of a MultiDrag selection                 (default: $clr-pri-light)
 //   --bit-Sortable-selected-ring-color    the ring around an item of the selection         (default: $clr-pri)
@@ -60,9 +61,13 @@
     cursor: default;
 }
 
-// The item being dragged, and the drop preview shown in another list.
-.bit-srt-gst {
-    opacity: var(--bit-Sortable-ghost-opacity, 0.4);
+// The item being dragged, and the drop preview shown in another list: marked by a dashed outline inside its edge, which
+// takes no room, at full opacity, so its text keeps its contrast (faded to 0.4 it read at about 2.5:1). A preview copied
+// off a ghost carries its class too, and is left out: the outline marks the ghost in its list, not the preview.
+.bit-srt-gst:not(:where(.bit-srt-drg)) {
+    opacity: var(--bit-Sortable-ghost-opacity, 1);
+    outline: $shp-border-width-thick dashed var(--bit-Sortable-ghost-outline-color, #{$clr-pri});
+    outline-offset: calc(-1 * #{$shp-border-width-thick});
 }
 
 // The item picked up.
@@ -168,7 +173,7 @@
         outline-offset: -2px;
     }
 
-    .bit-srt-gst {
+    .bit-srt-gst:not(:where(.bit-srt-drg)) {
         outline: 2px dashed GrayText;
         outline-offset: -2px;
     }
