@@ -1054,14 +1054,14 @@ public class BitOtpInputTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitOtpInputShouldTakeWhatIsTypedFromTheBrowser()
+    public void BitOtpInputBoxesShouldBeBoundToTheBrowsersText()
     {
         var com = RenderComponent<BitOtpInput>(parameters =>
         {
             parameters.Add(p => p.Length, 4);
         });
 
-        com.AssertTypedTextIsTheBrowsers(Renderer, "bit-otp-inp");
+        com.AssertBoundToTheBrowsersText(Renderer, "bit-otp-inp");
     }
 
     [TestMethod]
@@ -1088,6 +1088,26 @@ public class BitOtpInputTests : BunitTestContext
         Assert.AreEqual("123", com.Instance.Value);
         Assert.AreEqual("1", com.FindAll(".bit-otp-inp")[0].GetAttribute("value"));
         Assert.AreEqual("3", com.FindAll(".bit-otp-inp")[2].GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldReportARefusedKeyTypedAheadWithTheInputThatReceivedIt()
+    {
+        (string Value, int Index)? invalid = null;
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 4);
+            parameters.Add(p => p.Pattern, "^[0-9]$");
+            parameters.Add(p => p.OnInvalid, a => invalid = a);
+        });
+
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "1" });
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "1x" });
+
+        Assert.AreEqual(("x", 0), invalid);
+        Assert.AreEqual("1", com.Instance.Value);
+        Assert.AreEqual("1", com.FindAll(".bit-otp-inp")[0].GetAttribute("value"));
     }
 
     [TestMethod]

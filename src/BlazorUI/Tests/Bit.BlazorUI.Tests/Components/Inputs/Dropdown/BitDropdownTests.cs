@@ -6322,7 +6322,7 @@ public class BitDropdownTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitDropdownShouldTakeWhatIsTypedIntoItsBoxesFromTheBrowser()
+    public void BitDropdownBoxesShouldBeBoundToTheBrowsersText()
     {
         // The responsive panel, and with it its own combo input, is shown when the script says the screen is small.
         Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.toggle", _ => true).SetResult(true);
@@ -6336,8 +6336,8 @@ public class BitDropdownTests : BunitTestContext
 
         combo.Find(".bit-drp-wrp").Click();
 
-        combo.AssertTypedTextIsTheBrowsers(Renderer, "bit-drp-inp");
-        combo.AssertTypedTextIsTheBrowsers(Renderer, "bit-drp-icb");
+        combo.AssertBoundToTheBrowsersText(Renderer, "bit-drp-inp");
+        combo.AssertBoundToTheBrowsersText(Renderer, "bit-drp-icb");
 
         var search = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
@@ -6347,7 +6347,7 @@ public class BitDropdownTests : BunitTestContext
 
         search.Find(".bit-drp-wrp").Click();
 
-        search.AssertTypedTextIsTheBrowsers(Renderer, "bit-drp-sin");
+        search.AssertBoundToTheBrowsersText(Renderer, "bit-drp-sin");
     }
 
     private static List<BitDropdownItem<string>> GetDropdownItemsWithDisabled() => new()

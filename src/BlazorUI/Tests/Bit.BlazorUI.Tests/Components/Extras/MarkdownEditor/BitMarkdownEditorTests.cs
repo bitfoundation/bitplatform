@@ -809,7 +809,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task BitMarkdownEditorFindPanelShouldTakeWhatIsTypedFromTheBrowser()
+    public async Task BitMarkdownEditorFindPanelShouldBeBoundToTheBrowsersText()
     {
         var component = RenderComponent<BitMarkdownEditor>();
 
@@ -817,7 +817,7 @@ public class BitMarkdownEditorTests : BunitTestContext
 
         // Both the find and the replace box.
         Assert.AreEqual(2, component.FindAll(".bit-mde-fni").Count);
-        component.AssertTypedTextIsTheBrowsers(Renderer, "bit-mde-fni");
+        component.AssertBoundToTheBrowsersText(Renderer, "bit-mde-fni");
     }
 
     [TestMethod]

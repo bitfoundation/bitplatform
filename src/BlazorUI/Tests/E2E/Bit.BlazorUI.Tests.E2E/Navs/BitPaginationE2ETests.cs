@@ -495,6 +495,21 @@ public class BitPaginationE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task GoToPage_TypingFastOverASlowConnection_KeepsEveryDigit()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Url);
+
+        // Past the last page, so there are keys enough to type: the page it goes to is clamped to the last one.
+        var input = Root("pg-go").Locator("input.bit-pgn-gti");
+        await TypeFastAsync(input, "123456789");
+
+        await Expect(input).ToHaveValueAsync("123456789");
+        await input.PressAsync("Enter");
+        await Expect(Page.Locator("#go-page")).ToHaveTextAsync("1250");
+    }
+
+    [TestMethod]
     public async Task GoToPage_WithoutText_IsNamedByItsAriaLabel_AndEnterDoesNotSubmitAForm()
     {
         await OpenAsync(Url);

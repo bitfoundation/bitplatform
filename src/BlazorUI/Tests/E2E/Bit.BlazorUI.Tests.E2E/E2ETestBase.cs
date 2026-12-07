@@ -591,6 +591,49 @@ public abstract class E2ETestBase
     }
 
     /// <summary>
+    /// How long <see cref="SlowDownTheConnectionAsync"/> holds back each message a page sends: twice the time between two
+    /// keys of <see cref="TypeFastAsync"/>, so the answer to a key arrives while the keys after it are still being typed.
+    /// A delay longer than the typing would let every answer arrive once it is over, which loses nothing.
+    /// </summary>
+    protected const int SlowConnectionDelay = 30;
+
+    /// <summary>
+    /// Holds back every message the pages of the test send over a WebSocket by <see cref="SlowConnectionDelay"/>, in
+    /// order, the way a distant server is reached. On Blazor Server the render that answers a key then reaches the
+    /// browser after the keys typed since, and a box that writes its own text into itself writes them away (#15660).
+    /// Called before <see cref="OpenAsync"/>. A WebAssembly page has no circuit to hold back.
+    /// </summary>
+    protected Task SlowDownTheConnectionAsync()
+    {
+        return Page.Context.AddInitScriptAsync($$"""
+            (() => {
+                const send = WebSocket.prototype.send;
+                WebSocket.prototype.send = function (data) {
+                    setTimeout(() => send.call(this, data), {{SlowConnectionDelay}});
+                };
+            })();
+            """);
+    }
+
+    /// <summary>
+    /// The time between two keys of <see cref="TypeFastAsync"/>.
+    /// </summary>
+    protected const int FastTypingDelay = 15;
+
+    /// <summary>
+    /// Types the text into the locator the way a fast typist does, a key every 15 ms - faster than a connection slowed
+    /// down by <see cref="SlowDownTheConnectionAsync"/> answers - and then lets every key's answer arrive. What goes wrong
+    /// is a late write, so there is no state to wait for: the wait is long enough for the last answer, and what the test
+    /// reads afterwards is what the box is left with.
+    /// </summary>
+    protected async Task TypeFastAsync(ILocator locator, string text)
+    {
+        await locator.PressSequentiallyAsync(text, new() { Delay = FastTypingDelay });
+
+        await Page.WaitForTimeoutAsync(SlowConnectionDelay * 4 + 1000);
+    }
+
+    /// <summary>
     /// Wheels a scroller - the element the selector finds, or the page itself for "window" - with the mouse where it
     /// already is, to where one wheel of that delta takes it in Chromium: as far as asked, or to the end it has when the
     /// wheel starts. Firefox moves a scroller by no more than a page for one wheel event however large its delta is, so

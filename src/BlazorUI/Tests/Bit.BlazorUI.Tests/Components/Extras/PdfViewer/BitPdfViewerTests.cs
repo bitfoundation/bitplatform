@@ -1637,7 +1637,7 @@ public class BitPdfViewerTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitPdfViewerPasswordShouldTakeWhatIsTypedFromTheBrowser()
+    public void BitPdfViewerPasswordShouldBeBoundToTheBrowsersText()
     {
         var component = RenderComponent<BitPdfViewer>(parameters =>
         {
@@ -1646,7 +1646,7 @@ public class BitPdfViewerTests : BunitTestContext
 
         component.WaitForAssertion(() => Assert.AreEqual(1, component.FindAll(".bit-pdv-password").Count));
 
-        component.AssertTypedTextIsTheBrowsers(Renderer, "bit-pdv-password-input");
+        component.AssertBoundToTheBrowsersText(Renderer, "bit-pdv-password-input");
     }
 
     [TestMethod]

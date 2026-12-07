@@ -1706,9 +1706,10 @@ public class BitDatePickerTests : BunitTestContext
             parameters.Add(p => p.NoValidate, true);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.Value, new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            parameters.Add(p => p.ValueChanged, _ => { });
         });
 
-        component.AssertTypedTextIsTheBrowsers(Renderer, "bit-dtp-inp");
+        component.AssertBoundToTheBrowsersText(Renderer, "bit-dtp-inp");
 
         var firstText = component.Find(".bit-dtp-inp").GetAttribute("value");
 
@@ -1718,6 +1719,11 @@ public class BitDatePickerTests : BunitTestContext
 
         Assert.AreEqual(new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero), component.Instance.Value);
         Assert.AreEqual("not a date", component.Find(".bit-dtp-inp").GetAttribute("value"));
+
+        // A text that parses moves the value.
+        component.Find(".bit-dtp-inp").Input("3/4/2024");
+
+        Assert.AreEqual(new DateTime(2024, 3, 4), component.Instance.Value?.Date);
 
         // A value set from outside takes the field back.
         component.Render(parameters => parameters.Add(p => p.Value, new DateTimeOffset(2025, 2, 3, 0, 0, 0, TimeSpan.Zero)));

@@ -15,8 +15,9 @@ namespace Bit.BlazorUI.Tests;
 /// whose value the component writes itself (<c>value="@text" @oninput</c>) gets the text of each render written back
 /// over the keys typed since: typed fast over a slow link, characters vanish. A binding marks the value as the
 /// browser's: its <c>oninput</c> handler carries the attribute it updates, and the renderer takes the browser's value
-/// from each event rather than writing its own over it. bUnit sends no browser value with its events, so that flag on
-/// the render tree is what a test can check.
+/// from each event rather than writing its own over it. bUnit has no browser and sends no browser value with its events,
+/// so nothing is typed here: the flag on the render tree is what a test can check. The typing itself is tested in the
+/// E2E suite, fast and over a slowed down connection (E2ETestBase.TypeFastAsync).
 /// </summary>
 internal static class TestTypedText
 {
@@ -28,7 +29,7 @@ internal static class TestTypedText
     /// Asserts that every element with the class <paramref name="cssClass"/> the component renders, through the
     /// components inside it as well, is bound to its value on oninput.
     /// </summary>
-    public static void AssertTypedTextIsTheBrowsers(this IRenderedComponent<IComponent> component, BunitRenderer renderer, string cssClass)
+    public static void AssertBoundToTheBrowsersText(this IRenderedComponent<IComponent> component, BunitRenderer renderer, string cssClass)
     {
         var handlers = new List<RenderTreeFrame>();
 

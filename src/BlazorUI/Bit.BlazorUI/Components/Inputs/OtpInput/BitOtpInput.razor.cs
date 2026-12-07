@@ -1077,7 +1077,9 @@ public partial class BitOtpInput : BitInputBase<string?>
                 {
                     _inputValues[index] = oldValue;
 
-                    await OnInvalid.InvokeAsync((rawDiff, targetIndex));
+                    await FocusAfterRefusedInput(targetIndex, index);
+
+                    await OnInvalid.InvokeAsync((rawDiff, index));
                 }
                 else
                 {
@@ -1111,11 +1113,9 @@ public partial class BitOtpInput : BitInputBase<string?>
                 {
                     _inputValues[index] = oldValue;
 
-                    // The script has moved the focus on as the key was typed (BitOtpInput.ts), and the refused key's
-                    // place is where the next one has to be typed.
-                    await ElementReferenceExtensions.FocusSafelyAsync(() => _js.BitOtpInputFocusAfterInput(_inputRefs[targetIndex], _inputRefs[index]));
+                    await FocusAfterRefusedInput(targetIndex, index);
 
-                    await OnInvalid.InvokeAsync((diff, targetIndex));
+                    await OnInvalid.InvokeAsync((diff, index));
                 }
                 else
                 {
@@ -1395,6 +1395,21 @@ public partial class BitOtpInput : BitInputBase<string?>
                 _inputValues[i] = null;
             }
         }
+    }
+
+    /// <summary>
+    /// Takes the focus back to where a refused key has to be typed again: the script has moved it on as the key was
+    /// typed (BitOtpInput.ts). The render that takes the key back out of the input goes first, as writing into the
+    /// focused input leaves the caret behind its character and the next key would land behind it rather than over it,
+    /// and the script selects the character as the focus gets there.
+    /// </summary>
+    private async Task FocusAfterRefusedInput(int targetIndex, int index)
+    {
+        await Task.Yield();
+
+        if (IsDisposed || IsStaleIndex(targetIndex) || IsStaleIndex(index)) return;
+
+        await ElementReferenceExtensions.FocusSafelyAsync(() => _js.BitOtpInputFocusAfterInput(_inputRefs[targetIndex], _inputRefs[index]));
     }
 
     /// <summary>

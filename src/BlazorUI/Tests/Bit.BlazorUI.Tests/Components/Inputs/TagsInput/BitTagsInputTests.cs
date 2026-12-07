@@ -2780,7 +2780,7 @@ public class BitTagsInputTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task BitTagsInputInlineEditShouldTakeWhatIsTypedFromTheBrowser()
+    public async Task BitTagsInputInlineEditShouldBeBoundToTheBrowsersText()
     {
         var com = RenderComponent<BitTagsInput>(parameters =>
         {
@@ -2790,7 +2790,7 @@ public class BitTagsInputTests : BunitTestContext
 
         await com.Find(".bit-tgi-tag").KeyDownAsync(Key.F2);
 
-        com.AssertTypedTextIsTheBrowsers(Renderer, "bit-tgi-eip");
+        com.AssertBoundToTheBrowsersText(Renderer, "bit-tgi-eip");
     }
 
     [TestMethod]

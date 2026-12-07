@@ -2963,9 +2963,10 @@ public class BitTimePickerTests : BunitTestContext
             parameters.Add(p => p.NoValidate, true);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.Value, new TimeSpan(9, 30, 0));
+            parameters.Add(p => p.ValueChanged, _ => { });
         });
 
-        component.AssertTypedTextIsTheBrowsers(Renderer, "bit-tpc-inp");
+        component.AssertBoundToTheBrowsersText(Renderer, "bit-tpc-inp");
 
         var firstText = component.Find(".bit-tpc-inp").GetAttribute("value");
 
@@ -2975,6 +2976,11 @@ public class BitTimePickerTests : BunitTestContext
 
         Assert.AreEqual(new TimeSpan(9, 30, 0), component.Instance.Value);
         Assert.AreEqual("not a time", component.Find(".bit-tpc-inp").GetAttribute("value"));
+
+        // A text that parses moves the value.
+        component.Find(".bit-tpc-inp").Input("2:15 PM");
+
+        Assert.AreEqual(new TimeSpan(14, 15, 0), component.Instance.Value);
 
         // A value set from outside takes the field back.
         component.Render(parameters => parameters.Add(p => p.Value, new TimeSpan(14, 45, 0)));

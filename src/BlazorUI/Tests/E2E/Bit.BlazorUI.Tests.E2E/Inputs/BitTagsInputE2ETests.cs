@@ -639,6 +639,24 @@ public class BitTagsInputE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task EditableTags_TypingFastOverASlowConnection_KeepsEveryKeyOfTheEdit()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Route);
+
+        await Tag("tgi-edit", "dotnet").DblClickAsync();
+        var editor = Root("tgi-edit").Locator("input.bit-tgi-eip");
+        await Expect(editor).ToHaveJSPropertyAsync("selectionStart", 0);
+        await Expect(editor).ToHaveJSPropertyAsync("selectionEnd", 6);
+
+        await TypeFastAsync(editor, "abcdefghij");
+
+        await Expect(editor).ToHaveValueAsync("abcdefghij");
+        await editor.PressAsync("Enter");
+        await ExpectTextAsync("edit-value", "blazor|abcdefghij|web");
+    }
+
+    [TestMethod]
     public async Task EditableTags_F2OpensEscapeCancelsAndARefusedEditIsHandedBack()
     {
         await OpenAsync(Route);

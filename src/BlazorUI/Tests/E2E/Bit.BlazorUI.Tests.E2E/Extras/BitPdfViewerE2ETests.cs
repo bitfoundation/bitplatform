@@ -897,6 +897,23 @@ public class BitPdfViewerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Encrypted_APasswordTypedFastOverASlowConnection_OpensTheDocument()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Route);
+
+        var dialog = Page.Locator("#pdv-encrypted [role='dialog']");
+        var input = dialog.Locator("input[type='password']");
+        await Expect(input).ToBeFocusedAsync();
+
+        await TypeFastAsync(input, "hunter2");
+
+        await dialog.Locator("button", new() { HasTextString = "Open" }).ClickAsync();
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(PageOf("pdv-encrypted", 1)).ToContainTextAsync("Unlocked secret content.");
+    }
+
+    [TestMethod]
     public async Task Encrypted_APromptTheReaderDidNotOpen_LeavesTheFocusOfAnotherControlAlone()
     {
         await OpenAsync(Route);

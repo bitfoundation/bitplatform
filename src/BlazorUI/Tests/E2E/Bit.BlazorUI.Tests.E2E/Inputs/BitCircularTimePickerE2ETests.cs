@@ -1003,6 +1003,20 @@ public class BitCircularTimePickerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AllowTextInput_TypingFastOverASlowConnection_KeepsEveryKey()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Url);
+
+        var field = Field("text-input");
+        await field.FocusAsync();
+        await TypeFastAsync(field, "13:45");
+
+        await Expect(field).ToHaveValueAsync("13:45");
+        await Expect(Out("text-input-value")).ToHaveTextAsync("13:45:00");
+    }
+
+    [TestMethod]
     public async Task AllowTextInput_ReadsATypedTime_AndRefusesText()
     {
         await OpenAsync(Url);

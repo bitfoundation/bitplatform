@@ -1158,6 +1158,28 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Find_TypingFastOverASlowConnection_KeepsEveryKeyOfBothBoxes()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Route);
+
+        await Button("mde-find", "find").ClickAsync();
+        var panel = Page.Locator("#mde-find .bit-mde-fnd");
+        var find = panel.Locator("input[type='search']");
+        var replace = panel.Locator("input[aria-label='Replace with']");
+        await Expect(find).ToBeFocusedAsync();
+        await find.FillAsync("");
+
+        await TypeFastAsync(find, "markdown");
+        await TypeFastAsync(replace, "commonmark");
+
+        await Expect(find).ToHaveValueAsync("markdown");
+        await Expect(replace).ToHaveValueAsync("commonmark");
+        await panel.Locator("button[aria-label='Replace all']").ClickAsync();
+        await Expect(TextArea("mde-find")).ToHaveValueAsync("The commonmark editor finds every commonmark word in this commonmark document.");
+    }
+
+    [TestMethod]
     public async Task Find_ToolbarButtonTogglesThePanel_AndAllReplacesEveryMatch()
     {
         await OpenAsync(Route);

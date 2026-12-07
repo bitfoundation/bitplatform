@@ -50,6 +50,21 @@ public class BitDropdownSearchE2ETests : BitDropdownE2ETestBase
     }
 
     [TestMethod]
+    public async Task SearchBox_TypingFastOverASlowConnection_KeepsEveryKey()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Url);
+
+        var callout = await OpenDropdownAsync("dd-search");
+        var input = SearchInput(callout);
+        await TypeFastAsync(input, "abcdefghij");
+
+        await Expect(input).ToHaveValueAsync("abcdefghij");
+        await input.PressAsync("Enter");
+        await Expect(Page.Locator("#search-last")).ToHaveTextAsync("abcdefghij");
+    }
+
+    [TestMethod]
     public async Task SearchBox_TheClearButton_EmptiesTheTermAndHandsTheFocusBackToTheInput()
     {
         await OpenAsync(Url);
