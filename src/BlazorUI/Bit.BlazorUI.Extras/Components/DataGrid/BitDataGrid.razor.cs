@@ -2292,9 +2292,16 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>Invoked from JavaScript when the end of the rows comes near the bottom of the viewport.</summary>
     [JSInvokable]
-    public async Task<bool> OnInfiniteScrollNearEndAsync()
+    public Task<bool> OnInfiniteScrollNearEndAsync() => OnInfiniteScrollNearEndAsync(measuredAfterLoad: false);
+
+    /// <summary>
+    /// Invoked from JavaScript when the end of the rows comes near the bottom of the viewport, saying whether the watcher
+    /// measured it once the last batch had reached the page.
+    /// </summary>
+    [JSInvokable("OnInfiniteScrollNearEndMeasuredAsync")]
+    public async Task<bool> OnInfiniteScrollNearEndAsync(bool measuredAfterLoad)
     {
-        if (!IsInfiniteMode || _infiniteLoading || !_infiniteHasMore) return false;
+        if (IsDisposing || !IsInfiniteMode || _infiniteLoading || !_infiniteHasMore) return false;
 
         // The watcher measured the end in reach on the rows the page showed then, which can be fewer than the grid holds by
         // the time this call is handled: on Blazor Server its first look can find the body still empty while the first
@@ -2302,9 +2309,17 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // Loading on it would load a batch nobody scrolled to, so the page is asked again first, behind the render of every
         // row the grid holds. When the end is out of reach there, the watcher looks again rather than waits for a change:
         // one it reported while this call was in flight went unheard. A sort, filter or reset during that answer makes it
-        // stale too: the rows it measured are gone.
-        var version = _loadVersion;
-        if (await InfiniteEndInReachAsync() is false || version != _loadVersion) return true;
+        // stale too: the rows it measured are gone. A report the watcher measured after a check - which only ever follows a
+        // batch reaching the page - already counts every row, so it is not asked again: a viewport filled batch by batch
+        // costs no extra round trip per batch.
+        if (measuredAfterLoad is false)
+        {
+            var version = _loadVersion;
+            var inReach = await InfiniteEndInReachAsync();
+            // The grid may have gone while the page answered; its OnLoadMore is then no one's to call.
+            if (IsDisposing) return false;
+            if (inReach is false || version != _loadVersion) return true;
+        }
 
         // Returns whether the JS watcher should re-check the viewport: only when this load actually
         // appended a batch and more data may remain. At end-of-data (or a no-op load) this returns
@@ -2313,8 +2328,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         return appended && _infiniteHasMore;
     }
 
-    // Whether the end of the rows is in reach on the page as it is now (see OnInfiniteScrollNearEndAsync). Where the page
-    // cannot be asked, the watcher's report stands.
+    // Whether the end of the rows is in reach on the page as it is now (see OnInfiniteScrollNearEndAsync). With no watcher
+    // to ask, the report stands. A question that fails - a script error, the interop timing out on a page that ran no
+    // frame - answers "out of reach" instead, so the watcher looks again rather than a batch loads on a stale report: the
+    // look that follows is measured after a check, so it is not asked again and cannot loop.
     private async Task<bool> InfiniteEndInReachAsync()
     {
         if (_infiniteHandle is null) return true;
@@ -2325,7 +2342,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
         catch (Exception ex) when (IsInteropFailure(ex))
         {
-            return true;
+            return false;
         }
     }
 
