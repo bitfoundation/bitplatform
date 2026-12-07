@@ -1051,6 +1051,62 @@ describe('networkFirstDefaultDocument navigations get a fresh default document',
         expect(response.body).toBe('a fresh shell');
     });
 
+    // A fresh shell from another deploy references assets (fingerprinted scripts, an import map) this
+    // worker's cache does not hold: it must not land in this worker's cache, and when its bytes prove it
+    // (a hashed static index.html), the cached shell answers instead.
+    describe('a fresh default document of another version', () => {
+        const SHELL = '<html>this version</html>';
+        const hash = `sha256-${createHash('sha256').update(SHELL).digest('base64')}`;
+        const HASHED_KEY = `${ORIGIN}/index.html.${hash}`;
+
+        const bootHashed = (body, config = {}) => boot({
+            config: { networkFirstDefaultDocument: true, defaultUrl: 'index.html', crypto: webcrypto, ...config },
+            assets: [{ url: 'index.html', hash }],
+            fetchHandler: async () => new FakeResponse(body, { status: 200 }),
+        });
+
+        it('serves and caches a hashed default document whose bytes match its hash', async () => {
+            const sw = bootHashed(SHELL);
+            const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+            expect(decodeBody(response)).toBe(SHELL);
+            const cached = await (await openAssetCache(sw)).match(HASHED_KEY);
+            expect(cached && decodeBody(cached)).toBe(SHELL);
+        });
+
+        it('serves the cached default document instead of a hashed one whose bytes do not match', async () => {
+            const sw = bootHashed('<html>the next deploy</html>');
+            await (await openAssetCache(sw)).put(HASHED_KEY, new FakeResponse(SHELL, { status: 200 }));
+            const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+            expect(decodeBody(response)).toBe(SHELL);
+            const cached = await (await openAssetCache(sw)).match(HASHED_KEY);
+            expect(decodeBody(cached)).toBe(SHELL);
+        });
+
+        it('serves a mismatching fresh default document without caching it when nothing is cached', async () => {
+            const sw = bootHashed('<html>the next deploy</html>');
+            const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+            expect(decodeBody(response)).toBe('<html>the next deploy</html>');
+            expect(await (await openAssetCache(sw)).match(HASHED_KEY)).toBeFalsy();
+        });
+
+        // A server-rendered shell differs on every request, so only a staged newer worker says the server
+        // already runs another version. Its fresh shell still answers: a cached one older than 5 minutes
+        // cannot start a Blazor Server circuit.
+        for (const [slot, registration] of [['installing', { installing: {} }], ['waiting', { waiting: {} }]]) {
+            it(`serves but does not cache a hashless fresh default document while a newer worker is ${slot}`, async () => {
+                const sw = bootNetworkFirst({
+                    fetchHandler: answering(200),
+                    configure: c => { c.self.registration = { scope: `${ORIGIN}/`, ...registration }; },
+                });
+                await cacheShell(sw);
+                const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+                expect(response.body).toBe('a fresh shell');
+                const cached = await (await openAssetCache(sw)).match(SHELL_KEY);
+                expect(cached.body).toBe('the cached shell');
+            });
+        }
+    });
+
     it('lets forcePrerender win when both are set', async () => {
         const sw = bootNetworkFirst({ fetchHandler: answering(200), config: { forcePrerender: true } });
         const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });

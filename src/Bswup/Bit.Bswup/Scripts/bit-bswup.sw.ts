@@ -785,8 +785,10 @@ async function serveServerDocument(e: any, req: Request, start: string) {
 // keeps waiting. A shell request redirected somewhere else (a sign-in page once the session cookie
 // expired, a captive portal) did not return the shell: that answer is never cached, and the request goes
 // to the server as the page sent it, as under forcePrerender, so the server answers (or redirects) for
-// the route itself. The fetch starts before the cache opens: the cache is needed only once the server
-// has answered, or has not. Never rejects (it is handed to respondWith).
+// the route itself. A fresh shell from another deploy than the assets this worker serves (see
+// isDefaultDocumentOfThisVersion) is never cached, and when it is provably another deploy's, the cached
+// shell answers in its place. The fetch starts before the cache opens: the cache is needed only once the
+// server has answered, or has not. Never rejects (it is handed to respondWith).
 async function serveNetworkFirstDefaultDocument(e: any, req: Request, start: string) {
     const cacheUrl = createCacheUrl(DEFAULT_ASSET);
 
@@ -797,13 +799,26 @@ async function serveNetworkFirstDefaultDocument(e: any, req: Request, start: str
 
     const fetching = request ? tryFetch(request) : Promise.resolve(undefined);
     const opening = tryCacheOpen();
+    // Subscribed before anything reads the body, so its clone is taken while the body is unread. Shared by
+    // the cache write and the answer below.
+    const versionCheck = fetching.then(response => (response && response.ok && !isOffShellRedirect(response, request!))
+        ? isDefaultDocumentOfThisVersion(response, request!)
+        : undefined);
 
     // Registered now, while the event is still active, so a copy that arrives after the timeout already
-    // answered with the cached one still replaces it. This callback subscribed to the fetch first, so it
-    // runs before the code below hands the response to the page: the copy is taken while the body is unread.
+    // answered with the cached one still replaces it. This callback subscribed to the fetch before the code
+    // below hands the response to the page: the copy is taken while the body is unread.
     e.waitUntil(fetching.then(async response => {
         if (!response || !response.ok || isOffShellRedirect(response, request!)) return;
         const copy = response.clone();
+        const ofThisVersion = await versionCheck;
+        // A shell whose bytes cannot be checked (a hashless, server-rendered one) is taken as this version's
+        // unless a newer worker is already staged: then the server runs that newer version, and its shell
+        // references assets this worker's cache does not hold.
+        if (ofThisVersion === false || (ofThisVersion === undefined && updateStagedOrStaging())) {
+            diagFetch('*** serveNetworkFirstDefaultDocument - the fresh default document belongs to another version, not caching it:', cacheUrl);
+            return;
+        }
         lazyFill(e, await opening, cacheUrl, copy, DEFAULT_ASSET, request!);
     }).catch(err => {
         diagFetch('*** serveNetworkFirstDefaultDocument - caching the fresh default document failed:', err);
@@ -824,6 +839,15 @@ async function serveNetworkFirstDefaultDocument(e: any, req: Request, start: str
         return await serveServerDocument(e, req, start);
     }
 
+    if (response && response.ok && (await versionCheck) === false) {
+        const cached = await matchCachedDefaultDocument(await opening, req);
+        if (cached) {
+            diagFetch('*** serveNetworkFirstDefaultDocument ended - the fresh default document belongs to another version, serving the cached one:', start, req.url);
+            return await cleanRedirect(cached);
+        }
+        // With nothing cached, the fresh shell still beats an error page.
+    }
+
     if (response && response.ok) {
         diagFetch('+++ serveNetworkFirstDefaultDocument ended - the server answered:', start, req.url);
         // Followed redirects (/ -> /index.html) carry the redirected flag, which a navigation refuses and
@@ -839,6 +863,28 @@ async function serveNetworkFirstDefaultDocument(e: any, req: Request, start: str
 
     diagFetch('*** serveNetworkFirstDefaultDocument ended - the server did not answer and no default document is cached:', start, req.url);
     return response ? await cleanRedirect(response) : Response.error();
+}
+
+// Whether a fresh default document is the one this worker's assets were published with: true when it
+// provably is, false when it provably is not, undefined when that cannot be told. A default document
+// with an SRI hash (a static index.html in service-worker-assets.js) is byte-identical to that hash when
+// it is; other bytes come from another deploy, whose shell references assets (fingerprinted scripts, an
+// import map) this worker's cache does not hold, so offline it would not start. The bytes are compared
+// even without enableIntegrityCheck; a host that rewrites them (the reason that setting is opt-in) only
+// ends up with the cached shell, as without networkFirstDefaultDocument. A request that carried the
+// integrity attribute was already verified by the browser. A hashless default document (a
+// server-rendered '/') differs on every request by design, so its bytes tell nothing. Never rejects.
+async function isDefaultDocumentOfThisVersion(response: Response, request: Request) {
+    try {
+        const hash = DEFAULT_ASSET && DEFAULT_ASSET.hash;
+        if (!SRI_HASH.test(String(hash || ''))) return undefined;
+        if ((request as any).integrity === hash) return true;
+        if (!((self as any).crypto && (self as any).crypto.subtle)) return undefined;
+        return await matchesIntegrity(DEFAULT_ASSET, await response.clone().arrayBuffer());
+    } catch (err) {
+        diagFetch('*** isDefaultDocumentOfThisVersion failed:', err);
+        return undefined;
+    }
 }
 
 // The cached default document, else a copy left under a previous hash of it (lastResort), else undefined.

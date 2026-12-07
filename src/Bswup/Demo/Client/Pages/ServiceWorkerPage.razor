@@ -199,9 +199,14 @@
     <a href="service-worker#forceprerender"><code>forcePrerender</code></a>, the navigated route never reaches
     the server, so with the <code>NoPrerender</code> and <code>InitialPrerender</code> presets (which set
     <code>noPrerenderQuery</code>, as long as the host honors it) a later visit still gets the cheap
-    non-prerendered shell instead of a page prerendered with its data. With no <code>noPrerenderQuery</code> (the
-    <code>FullOffline</code> preset sets none) the server prerenders the home page for every navigation, so set one
-    there.
+    non-prerendered shell instead of a page prerendered with its data. Only those two presets supply the query: the
+    <code>FullOffline</code> preset sets none, and with no <code>noPrerenderQuery</code> the server prerenders the
+    home page for every navigation, so with <code>FullOffline</code> set <code>noPrerenderQuery</code> explicitly
+    (e.g. <code>no-prerender=true</code>) and have the host honor it.
+    A fresh copy from another deploy than the assets the active service worker serves is never cached: a hashed
+    default document (a static <code>index.html</code>) whose bytes do not match its hash is answered with the
+    cached copy instead, and a hashless one (a server-rendered <code>/</code>) is still served, but not cached,
+    while a newer service worker is installing or waiting.
     This needs <code>defaultUrl</code> to match an asset (e.g. <code>self.externalAssets = [{ url: '/' }]</code>),
     and <code>forcePrerender</code> wins when both are set. Defaults to <code>false</code>.
 </p>
