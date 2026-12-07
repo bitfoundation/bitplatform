@@ -9,7 +9,7 @@ public partial class _BitNavOptionDemo
         <BitNavOption Text=""Products & Services"">
             <BitNavOption Text=""Project Templates"">
                 <BitNavOption Text=""Todo sample"" IconName=""@BitIconName.ToDoLogoOutline"" Url=""https://todo.bitfabric.co"" Target=""_blank"" />
-                <BitNavOption Text=""AdminPanel sample"" IconName=""@BitIconName.LocalAdmin"" Url=""https://adminpanel.bitfabric.co"" Target=""_blank"" />
+                <BitNavOption Text=""AdminPanel sample"" IconName=""@BitIconName.LocalAdmin"" Url=""https://adminpanel.bitfabric.co/dashboard"" Target=""_blank"" />
             </BitNavOption>
             <BitNavOption Text=""BlazorUI"" IconName=""@BitIconName.F12DevTools"" Url=""https://bitplatform.dev/components"" Target=""_blank"" />
             <BitNavOption Text=""Cloud hosting solutions"" IconName=""@BitIconName.Cloud"" Url=""https://bitplatform.dev/#"" IsDisabled />
@@ -34,7 +34,7 @@ public partial class _BitNavOptionDemo
         <BitNavOption Text=""Products & Services"">
             <BitNavOption Text=""Project Templates"">
                 <BitNavOption Text=""Todo sample"" IconName=""@BitIconName.ToDoLogoOutline"" Url=""https://todo.bitfabric.co"" Target=""_blank"" />
-                <BitNavOption Text=""AdminPanel sample"" IconName=""@BitIconName.LocalAdmin"" Url=""https://adminpanel.bitfabric.co"" Target=""_blank"" />
+                <BitNavOption Text=""AdminPanel sample"" IconName=""@BitIconName.LocalAdmin"" Url=""https://adminpanel.bitfabric.co/dashboard"" Target=""_blank"" />
             </BitNavOption>
             <BitNavOption Text=""BlazorUI"" IconName=""@BitIconName.F12DevTools"" Url=""https://bitplatform.dev/components"" Target=""_blank"" />
             <BitNavOption Text=""Cloud hosting solutions"" IconName=""@BitIconName.Cloud"" Url=""https://bitplatform.dev/#"" IsDisabled />
@@ -205,7 +205,7 @@ private bool iconOnly;";
         <BitNavOption Text=""Products & Services"">
             <BitNavOption Text=""Project Templates"">
                 <BitNavOption Text=""Todo sample"" IconName=""@BitIconName.ToDoLogoOutline"" Url=""https://todo.bitfabric.co"" Target=""_blank"" />
-                <BitNavOption Text=""AdminPanel sample"" IconName=""@BitIconName.LocalAdmin"" Url=""https://adminpanel.bitfabric.co"" Target=""_blank"" />
+                <BitNavOption Text=""AdminPanel sample"" IconName=""@BitIconName.LocalAdmin"" Url=""https://adminpanel.bitfabric.co/dashboard"" Target=""_blank"" />
             </BitNavOption>
             <BitNavOption Text=""BlazorUI"" IconName=""@BitIconName.F12DevTools"" Url=""https://bitplatform.dev/components"" Target=""_blank"" />
             <BitNavOption Text=""Cloud hosting solutions"" IconName=""@BitIconName.Cloud"" Url=""https://bitplatform.dev/#"" IsDisabled />
@@ -667,7 +667,7 @@ private static readonly BitIconInfo bootstrapSmileIcon = BitIconInfo.Bi(""emoji-
             <BitNavOption Text=""محصولات و خدمات"">
                 <BitNavOption Text=""قالب های پروژه"">
                     <BitNavOption Text=""نمونه ی Todo"" IconName=""@BitIconName.ToDoLogoOutline"" Url=""https://todo.bitfabric.co"" Target=""_blank"" />
-                    <BitNavOption Text=""نمونه ی AdminPanel"" IconName=""@BitIconName.LocalAdmin"" Url=""https://adminpanel.bitfabric.co"" Target=""_blank"" />
+                    <BitNavOption Text=""نمونه ی AdminPanel"" IconName=""@BitIconName.LocalAdmin"" Url=""https://adminpanel.bitfabric.co/dashboard"" Target=""_blank"" />
                 </BitNavOption>
                 <BitNavOption Text=""رابط کاربری Blazor"" IconName=""@BitIconName.F12DevTools"" Url=""https://blazorui.bitplatform.dev/"" Target=""_blank"" />
                 <BitNavOption Text=""راه های هاست ابری"" IconName=""@BitIconName.Cloud"" Url=""https://bitplatform.dev/#"" IsDisabled />

@@ -78,7 +78,7 @@ public partial class _BitNavCustomDemo
                             Links =
                             [
                                 new() { Text = "Todo sample", ImageName = BitIconName.ToDoLogoOutline, Url = "https://todo.bitfabric.co" },
-                                new() { Text = "AdminPanel sample", ImageName = BitIconName.LocalAdmin, Url = "https://adminpanel.bitfabric.co" },
+                                new() { Text = "AdminPanel sample", ImageName = BitIconName.LocalAdmin, Url = "https://adminpanel.bitfabric.co/dashboard" },
                             ]
                         },
                         new() { Text = "BlazorUI", ImageName = BitIconName.F12DevTools, Url = "https://bitplatform.dev/components" },
@@ -480,7 +480,7 @@ public partial class _BitNavCustomDemo
                             Links =
                             [
                                 new() { Text = "Todo sample", ImageName = BitIconName.ToDoLogoOutline, Url = "https://todo.bitfabric.co" },
-                                new() { Text = "AdminPanel sample", ImageName = BitIconName.LocalAdmin, Url = "https://adminpanel.bitfabric.co" },
+                                new() { Text = "AdminPanel sample", ImageName = BitIconName.LocalAdmin, Url = "https://adminpanel.bitfabric.co/dashboard" },
                             ]
                         },
                         new() { Text = "BlazorUI", ImageName = BitIconName.F12DevTools, Url = "https://bitplatform.dev/components" },
@@ -607,7 +607,7 @@ public partial class _BitNavCustomDemo
                             Links =
                             [
                                 new() { Text = "نمونه ی Todo", ImageName = BitIconName.ToDoLogoOutline, Url = "https://todo.bitfabric.co" },
-                                new() { Text = "نمونه ی AdminPanel", ImageName = BitIconName.LocalAdmin, Url = "https://adminpanel.bitfabric.co" },
+                                new() { Text = "نمونه ی AdminPanel", ImageName = BitIconName.LocalAdmin, Url = "https://adminpanel.bitfabric.co/dashboard" },
                             ]
                         },
                         new() { Text = "رابط کاربری Blazor", ImageName = BitIconName.F12DevTools, Url = "https://blazorui.bitplatform.dev/" },
