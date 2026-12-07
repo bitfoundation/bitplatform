@@ -436,6 +436,39 @@ public class BitCarouselE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AutoPlay_HandsTheCurrentSlideOverInOneStep_AroundTheEndsToo()
+    {
+        // WebAssembly applies every render batch to the page synchronously, so the in-between state only shows on Server.
+        if (IsWasm) Assert.Inconclusive("Only Blazor Server can hand the page the render batches of one move apart.");
+
+        await OpenAsync("/e2e/carousel");
+
+        // Every set of slides marked current that the page is left with, as it is left with it, forwards and backwards. A
+        // move outside of an event handler (an auto play tick, the end of an animated move) rendered each slide on its own,
+        // which Blazor Server can hand the page as messages of their own: between two of them the page showed two current
+        // slides, or none (#15658).
+        await Page.EvaluateAsync(@"() => {
+            const seen = window.__e2eCurrentSlides = {};
+            for (const id of ['no-pause', 'reverse']) {
+                const root = document.getElementById(id);
+                const read = () => [...root.querySelectorAll('.bit-crsi-cur')].map(s => s.textContent.trim()).join('+');
+                const log = seen[id] = [read()];
+                new MutationObserver(() => { const cur = read(); if (log[log.length - 1] !== cur) log.push(cur); })
+                    .observe(root, { subtree: true, attributes: true, attributeFilter: ['class'] });
+            }
+        }");
+
+        // Six slides in a row each, which takes both of them around the end: from S4 to S1, and from S1 to S4.
+        await Page.WaitForFunctionAsync("() => Object.values(window.__e2eCurrentSlides).every(log => log.filter(s => /^S\\d$/.test(s)).length >= 6)");
+
+        var seen = await Page.EvaluateAsync<Dictionary<string, string[]>>("() => window.__e2eCurrentSlides");
+        foreach (var (id, log) in seen)
+        {
+            Assert.IsTrue(log.All(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"^S\d$")), $"{id}: {string.Join(" > ", log)}");
+        }
+    }
+
+    [TestMethod]
     public async Task AutoPlay_StartsPausedUnderReducedMotion_UnlessForceAnimation()
     {
         await Page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });

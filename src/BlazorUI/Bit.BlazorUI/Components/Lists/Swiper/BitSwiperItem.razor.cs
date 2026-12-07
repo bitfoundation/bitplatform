@@ -48,7 +48,10 @@ public partial class BitSwiperItem : BitComponentBase
     // Whether the swiper is currently standing on this item. It is what the current item class and style
     // of the swiper hang on. Unlike a carousel, a swiper never hides the items it is not standing on:
     // they are all on screen (or one scroll away from it), so they stay readable and reachable.
+    // A change is rendered with the swiper's next render (RenderPendingState), never on its own: see
+    // BitSwiper.RenderItemsCurrentState.
     private bool internalIsCurrent;
+    private bool _renderPending;
     internal bool InternalIsCurrent
     {
         get => internalIsCurrent;
@@ -59,15 +62,24 @@ public partial class BitSwiperItem : BitComponentBase
             internalIsCurrent = value;
             ClassBuilder.Reset();
             StyleBuilder.Reset();
-            StateHasChanged();
+            _renderPending = true;
         }
     }
 
+    internal void RenderPendingState()
+    {
+        if (_renderPending is false) return;
+
+        _renderPending = false;
+
+        StateHasChanged();
+    }
+
     // The accessible name an item falls back to counts the items around it, so the swiper asks its items
-    // to render again when it gains or loses one of them.
+    // to render again when it gains or loses one of them, with its next render like the current state.
     internal void Refresh()
     {
-        StateHasChanged();
+        _renderPending = true;
     }
 
     // The item and current item parts of the swiper's Classes and Styles are part of this item's own strings.
