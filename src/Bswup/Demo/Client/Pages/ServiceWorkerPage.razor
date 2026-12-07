@@ -170,6 +170,57 @@
     and have the host honor it to cache a clean shell instead.
 </p>
 
+<h3 id="networkfirstdefaultdocument">networkFirstDefaultDocument</h3>
+<p>
+    Answers every navigation with a fresh default document from the server instead of the cached one. The
+    default document is still requested with its own URL (<a href="service-worker#defaulturl"><code>defaultUrl</code></a>,
+    with <a href="service-worker#noprerenderquery"><code>noPrerenderQuery</code></a> when set), never with the
+    navigated route, so the page gets the same app shell the cache holds, only rendered for this request; each
+    fresh copy replaces the cached one. A fetch of the default document that asks for HTML (<code>Accept: text/html</code>,
+    as Blazor's enhanced navigation sends) gets a fresh copy too; other fetches of it stay cache first. That request
+    always bypasses the browser's HTTP cache (<code>cache: 'no-store'</code>), whatever
+    <a href="service-worker#enablecachecontrol"><code>enableCacheControl</code></a> says, since its URL is the same
+    on every navigation; a CDN or proxy in front of the host must not cache it either. The cached copy answers only
+    when the server does not return one: the connection fails, the server answers anything but a <code>2xx</code>,
+    or it has not answered within
+    <a href="service-worker#networkfirstdefaultdocumenttimeout"><code>networkFirstDefaultDocumentTimeout</code></a>.
+</p>
+<p>
+    When the default document's request is redirected somewhere else (a sign-in page once the session cookie
+    expired, a captive portal), that answer is never cached, and the navigation goes to the server as the page sent
+    it, as with <code>forcePrerender</code>, so the server answers (or redirects) for the route itself. The host's
+    own rewrites of the shell's path (<code>/</code> to <code>/index.html</code> and back) still count as the
+    default document.
+</p>
+<p>
+    Set it in Blazor Server and Auto apps: their app shell carries, in its component marker, the descriptor the
+    circuit starts with, and ASP.NET Core rejects that descriptor 5 minutes after the document was rendered (not
+    configurable), so a cached shell any older cannot start a circuit. Unlike
+    <a href="service-worker#forceprerender"><code>forcePrerender</code></a>, the navigated route never reaches
+    the server, so with the <code>NoPrerender</code> and <code>InitialPrerender</code> presets (which set
+    <code>noPrerenderQuery</code>, as long as the host honors it) a later visit still gets the cheap
+    non-prerendered shell instead of a page prerendered with its data. Only those two presets supply the query: the
+    <code>FullOffline</code> preset sets none, and with no <code>noPrerenderQuery</code> the server prerenders the
+    home page for every navigation, so with <code>FullOffline</code> set <code>noPrerenderQuery</code> explicitly
+    (e.g. <code>no-prerender=true</code>) and have the host honor it.
+    A fresh copy from another deploy than the assets the active service worker serves is never cached: a hashed
+    default document (a static <code>index.html</code>) whose bytes do not match its hash is answered with the
+    cached copy instead, and a hashless one (a server-rendered <code>/</code>) is still served, but not cached,
+    while a newer service worker is installing or waiting.
+    This needs <code>defaultUrl</code> to match an asset (e.g. <code>self.externalAssets = [{ url: '/' }]</code>),
+    and <code>forcePrerender</code> wins when both are set. Defaults to <code>false</code>.
+</p>
+
+<h3 id="networkfirstdefaultdocumenttimeout">networkFirstDefaultDocumentTimeout</h3>
+<p>
+    How long (in milliseconds) a <code>networkFirstDefaultDocument</code> request waits for the server before the
+    cached default document answers it instead, so a stalled network or a captive portal does not hold every
+    navigation of an installed app. A fresh copy that arrives later still replaces the cached one, and with nothing
+    cached the request keeps waiting. A slow but healthy server that misses it gets a cached shell that may be too
+    old to start a Blazor Server circuit, so raise it for hosts with slow cold starts. <code>0</code> waits as long
+    as the browser does. Defaults to <code>5000</code>.
+</p>
+
 <h2>Install behavior &amp; resiliency</h2>
 
 <h3 id="ispassive">isPassive</h3>
