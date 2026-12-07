@@ -39,7 +39,7 @@ Work the surfaces in this order. Each is independent; batch the network lookups.
 2. npm (`package.json`, then `npm install` to refresh `package-lock.json`)
 3. GitHub Actions (`.github/workflows/`, `.github/actions/`)
 4. devcontainers (`.devcontainer/`)
-5. Tool versions in workflows and docs (`dnx <package>@<version>`, `vpk`), `global.json` (4 files)
+5. Tool versions in workflows and docs (`dnx <package>@<version>`, `vpk`), `global.json` (2 files)
 6. Downloads checked against a hash: the Jsign jar the NuGet publish workflows download with `curl`, whose SHA-256 moves
    with it, from the release
 
@@ -275,7 +275,7 @@ same project — Velopack requires the CLI and the library to match, and this ha
 `src/global.json` is `rollForward: disable` and tracks the newest SDK. The BlazorEmpty template's `global.json` pins
 `11.0.100` + `latestFeature`, so it accepts any 11.0.x on a consumer's machine. While the next major is a preview or
 release candidate, it pins the same SDK as `src/global.json`, also `rollForward: disable`, and goes back to
-`<major>.0.100` + `latestFeature` once it ships. The Platform and Sales websites pin their own .NET SDK.
+`<major>.0.100` + `latestFeature` once it ships.
 
 ## The report
 
