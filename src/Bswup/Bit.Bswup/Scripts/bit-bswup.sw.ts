@@ -36,6 +36,7 @@ interface BitBswupGlobals {
     enableFetchDiagnostics: any   // verbose console logging on every fetch (noisy)
     disableHashlessAssetsUpdate: any // don't re-download cached assets that have no hash
     forcePrerender: any           // always hit the network for the default doc (server prerender)
+    networkFirstDefaultDocument: any // answer navigations with a fresh default doc from the network, the cached one only when the server can't answer
     enableCacheControl: any       // add no-store/no-cache to asset requests (bypass HTTP cache)
     cacheVersion: any             // override the version used in the cache bucket name
     mode: any                     // preset bundle of the above (see the switch below)
@@ -547,6 +548,8 @@ diagGroupEnd();
 //   2. For navigations, serve the default document unless the URL is server-rendered or
 //      forcePrerender is on. Under forcePrerender the server owns the HTML: the navigation goes
 //      to the network, and the cached default document only answers when the server cannot.
+//      Under networkFirstDefaultDocument the default document is fetched fresh from the network
+//      for every navigation, and the cached copy only answers when the server does not return one.
 //   3. Resolve the request to an asset by testing each asset's (RegExp) url against it.
 //   4. Serve the asset from cache. On a cache miss the response is fetched from the network and
 //      lazily written back to the cache in every mode: passive mode and pattern assets (e.g.
@@ -640,6 +643,15 @@ function handleFetch(e: BswupExtendableEvent) {
     if (self.forcePrerender && isAppNavigation && asset && asset.isDefault) {
         diagFetch('+++ handleFetch - forcePrerender navigation, network first:', start, req.url, e, req);
         e.respondWith(serveServerDocument(e, req, start));
+        return;
+    }
+
+    // networkFirstDefaultDocument: the navigation still gets the default document, but a copy the
+    // server renders for it rather than the cached one - see serveNetworkFirstDefaultDocument.
+    // forcePrerender, checked above, wins when both are set.
+    if (self.networkFirstDefaultDocument && isAppNavigation && asset && asset.isDefault) {
+        diagFetch('+++ handleFetch - networkFirstDefaultDocument navigation:', start, req.url, e, req);
+        e.respondWith(serveNetworkFirstDefaultDocument(e, req, start));
         return;
     }
 
@@ -740,6 +752,48 @@ async function serveServerDocument(e: any, req: Request, start: string) {
     diagFetch('*** serveServerDocument ended - the server did not answer and no default document is cached:', start, req.url);
     // The gateway's own error page beats a bare network error.
     return response || Response.error();
+}
+
+// A navigation under networkFirstDefaultDocument: the default document is downloaded on every
+// navigation, with its own versioned request (noPrerenderQuery included) - never the route's - so the
+// page gets the same app shell the cache holds, only rendered for this request. A Blazor Server or Auto
+// shell needs that: its component marker carries the descriptor the circuit starts with, which ASP.NET
+// Core rejects 5 minutes after the document was rendered (ServerComponentSerializationSettings.
+// DataExpiration, not configurable), so a cached copy any older cannot start a circuit (issue #15656).
+// Unlike forcePrerender, the route itself never reaches the server, so a later visit still gets the cheap
+// non-prerendered shell instead of a page prerendered with its data. Each fresh copy replaces the cached
+// one. The cached copy answers only when the server does not return one: the connection fails, or it
+// answers anything but a 2xx - this request targets the shell, not the route, so its error is never the
+// route's own page. Never rejects (it is handed to respondWith).
+async function serveNetworkFirstDefaultDocument(e: any, req: Request, start: string) {
+    const cache = await tryCacheOpen();
+    const cacheUrl = createCacheUrl(DEFAULT_ASSET);
+
+    let request: Request | undefined;
+    try { request = createNewAssetRequest(DEFAULT_ASSET); } catch (err) {
+        diagFetch('*** serveNetworkFirstDefaultDocument - createNewAssetRequest threw:', err);
+    }
+
+    const response = request ? await tryFetch(request) : undefined;
+
+    if (response && response.ok) {
+        lazyFill(e, cache, cacheUrl, response, DEFAULT_ASSET, request!);
+        diagFetch('+++ serveNetworkFirstDefaultDocument ended - the server answered:', start, req.url);
+        // Followed redirects (/ -> /index.html) carry the redirected flag, which a navigation refuses.
+        return await cleanRedirect(response);
+    }
+
+    const cached = cache ? await tryCacheMatch(cache, cacheUrl) : undefined;
+    // lastResort also finds a copy left under a previous hash of the default document.
+    const fallback = cached || (cache ? await lastResort(cache, req, DEFAULT_ASSET) : undefined);
+
+    if (fallback && (fallback as any).type !== 'error') {
+        diagFetch('*** serveNetworkFirstDefaultDocument ended - the server did not answer, serving the cached default document:', start, req.url, response && (response as any).status);
+        return await cleanRedirect(fallback);
+    }
+
+    diagFetch('*** serveNetworkFirstDefaultDocument ended - the server did not answer and no default document is cached:', start, req.url);
+    return response ? await cleanRedirect(response) : Response.error();
 }
 
 // Statuses that mean the server behind a gateway could not answer, as opposed to an answer of the

@@ -261,6 +261,11 @@
                 <td>Sent to the server first. When the connection fails or a gateway answers 502, 503, 504, 520-527 or 530, the cached app shell is served instead.</td>
             </tr>
             <tr>
+                <td>3c</td>
+                <td>The navigation of row 3 with <a href="service-worker#networkfirstdefaultdocument"><code>networkFirstDefaultDocument</code></a> on (and <code>forcePrerender</code> off)</td>
+                <td>Served a fresh app shell downloaded from the server (its own URL, with <code>noPrerenderQuery</code>), which also replaces the cached one. When the connection fails or the server answers anything but a 2xx, the cached app shell is served instead.</td>
+            </tr>
+            <tr>
                 <td>4</td>
                 <td>The URL resolves to a managed asset</td>
                 <td>Served from cache. A miss goes to the network and is written back, so an asset skipped by a lax install (or evicted) becomes offline-capable after its first successful fetch.</td>

@@ -170,6 +170,26 @@
     and have the host honor it to cache a clean shell instead.
 </p>
 
+<h3 id="networkfirstdefaultdocument">networkFirstDefaultDocument</h3>
+<p>
+    Answers every navigation with a fresh default document from the server instead of the cached one. The
+    default document is still requested with its own URL (<a href="service-worker#defaulturl"><code>defaultUrl</code></a>,
+    with <a href="service-worker#noprerenderquery"><code>noPrerenderQuery</code></a> when set), never with the
+    navigated route, so the page gets the same app shell the cache holds, only rendered for this request; each
+    fresh copy replaces the cached one. The cached copy answers only when the server does not return one: the
+    connection fails, or the server answers anything but a <code>2xx</code>.
+</p>
+<p>
+    Set it in Blazor Server and Auto apps: their app shell carries, in its component marker, the descriptor the
+    circuit starts with, and ASP.NET Core rejects that descriptor 5 minutes after the document was rendered (not
+    configurable), so a cached shell any older cannot start a circuit. Unlike
+    <a href="service-worker#forceprerender"><code>forcePrerender</code></a>, the navigated route never reaches
+    the server, so with the <code>NoPrerender</code>, <code>InitialPrerender</code> and <code>FullOffline</code>
+    presets a later visit still gets the cheap non-prerendered shell instead of a page prerendered with its data.
+    This needs <code>defaultUrl</code> to match an asset (e.g. <code>self.externalAssets = [{ url: '/' }]</code>),
+    and <code>forcePrerender</code> wins when both are set. Defaults to <code>false</code>.
+</p>
+
 <h2>Install behavior &amp; resiliency</h2>
 
 <h3 id="ispassive">isPassive</h3>
