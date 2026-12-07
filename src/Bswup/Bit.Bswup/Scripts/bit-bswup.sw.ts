@@ -37,6 +37,7 @@ interface BitBswupGlobals {
     disableHashlessAssetsUpdate: any // don't re-download cached assets that have no hash
     forcePrerender: any           // always hit the network for the default doc (server prerender)
     networkFirstDefaultDocument: any // answer navigations with a fresh default doc from the network, the cached one only when the server can't answer
+    networkFirstDefaultDocumentTimeout: any // ms a networkFirstDefaultDocument request waits before a cached copy answers (0 = no timeout)
     enableCacheControl: any       // add no-store/no-cache to asset requests (bypass HTTP cache)
     cacheVersion: any             // override the version used in the cache bucket name
     mode: any                     // preset bundle of the above (see the switch below)
@@ -234,6 +235,11 @@ const MAX_RETRIES = normalizeNonNegativeInt(self.maxRetries, 2);
 const RETRY_DELAY = normalizeNonNegativeInt(self.retryDelay, 300);
 
 diag('MAX_RETRIES:', MAX_RETRIES, 'RETRY_DELAY:', RETRY_DELAY);
+
+// How long (ms) a networkFirstDefaultDocument request waits for the server before a cached copy of the
+// default document answers it instead (see serveNetworkFirstDefaultDocument). 0 waits for as long as the
+// browser does.
+const NETWORK_FIRST_TIMEOUT = normalizeNonNegativeInt(self.networkFirstDefaultDocumentTimeout, 5000);
 
 // Wire up the four service-worker lifecycle/runtime events. install/activate extend the
 // event with waitUntil() so the browser keeps the worker alive until our async work
@@ -549,7 +555,8 @@ diagGroupEnd();
 //      forcePrerender is on. Under forcePrerender the server owns the HTML: the navigation goes
 //      to the network, and the cached default document only answers when the server cannot.
 //      Under networkFirstDefaultDocument the default document is fetched fresh from the network
-//      for every navigation, and the cached copy only answers when the server does not return one.
+//      for every navigation (and every fetch of it that asks for HTML, such as Blazor's enhanced
+//      navigation), and the cached copy only answers when the server does not return one in time.
 //   3. Resolve the request to an asset by testing each asset's (RegExp) url against it.
 //   4. Serve the asset from cache. On a cache miss the response is fetched from the network and
 //      lazily written back to the cache in every mode: passive mode and pattern assets (e.g.
@@ -647,9 +654,14 @@ function handleFetch(e: BswupExtendableEvent) {
     }
 
     // networkFirstDefaultDocument: the navigation still gets the default document, but a copy the
-    // server renders for it rather than the cached one - see serveNetworkFirstDefaultDocument.
+    // server renders for it rather than the cached one - see serveNetworkFirstDefaultDocument. So does
+    // a fetch of the default document that asks for HTML: Blazor's enhanced navigation to it is a
+    // fetch() with Accept: text/html, and the circuit uses the descriptors it carries just as it does
+    // a navigation's. Other fetches of it (a plain fetch() sends Accept: */*) stay cache first.
     // forcePrerender, checked above, wins when both are set.
-    if (self.networkFirstDefaultDocument && isAppNavigation && asset && asset.isDefault) {
+    const isDocumentRequest = isAppNavigation
+        || (req.mode !== 'navigate' && !isServerRendered && acceptsHtml(req));
+    if (self.networkFirstDefaultDocument && isDocumentRequest && asset && asset.isDefault) {
         diagFetch('+++ handleFetch - networkFirstDefaultDocument navigation:', start, req.url, e, req);
         e.respondWith(serveNetworkFirstDefaultDocument(e, req, start));
         return;
@@ -760,40 +772,129 @@ async function serveServerDocument(e: any, req: Request, start: string) {
 // shell needs that: its component marker carries the descriptor the circuit starts with, which ASP.NET
 // Core rejects 5 minutes after the document was rendered (ServerComponentSerializationSettings.
 // DataExpiration, not configurable), so a cached copy any older cannot start a circuit (issue #15656).
-// Unlike forcePrerender, the route itself never reaches the server, so a later visit still gets the cheap
-// non-prerendered shell instead of a page prerendered with its data. Each fresh copy replaces the cached
-// one. The cached copy answers only when the server does not return one: the connection fails, or it
-// answers anything but a 2xx - this request targets the shell, not the route, so its error is never the
-// route's own page. Never rejects (it is handed to respondWith).
+// The request always bypasses the browser's HTTP cache (cache: 'no-store', plus cache-control: no-cache
+// for proxies on a same-origin URL), whatever enableCacheControl says: its URL is the same on every
+// navigation, so an HTTP-cached answer would be exactly the stale shell this avoids. Unlike
+// forcePrerender, the route itself never reaches the server, so a later visit still gets the cheap
+// non-prerendered shell (when noPrerenderQuery is set and the host honors it) instead of a page
+// prerendered with its data. Each fresh copy replaces the cached one, also one that arrives after the
+// timeout. The cached copy answers when the server does not return one: the connection fails, it
+// answers anything but a 2xx (this request targets the shell, not the route, so its error is never the
+// route's own page), or it has not answered within NETWORK_FIRST_TIMEOUT - a stalled network or a
+// captive portal must not hold every navigation of an installed app; with nothing cached the request
+// keeps waiting. A shell request redirected somewhere else (a sign-in page once the session cookie
+// expired, a captive portal) did not return the shell: that answer is never cached, and the request goes
+// to the server as the page sent it, as under forcePrerender, so the server answers (or redirects) for
+// the route itself. The fetch starts before the cache opens: the cache is needed only once the server
+// has answered, or has not. Never rejects (it is handed to respondWith).
 async function serveNetworkFirstDefaultDocument(e: any, req: Request, start: string) {
-    const cache = await tryCacheOpen();
     const cacheUrl = createCacheUrl(DEFAULT_ASSET);
 
     let request: Request | undefined;
-    try { request = createNewAssetRequest(DEFAULT_ASSET); } catch (err) {
+    try { request = createNewAssetRequest(DEFAULT_ASSET, false, false, true); } catch (err) {
         diagFetch('*** serveNetworkFirstDefaultDocument - createNewAssetRequest threw:', err);
     }
 
-    const response = request ? await tryFetch(request) : undefined;
+    const fetching = request ? tryFetch(request) : Promise.resolve(undefined);
+    const opening = tryCacheOpen();
+
+    // Registered now, while the event is still active, so a copy that arrives after the timeout already
+    // answered with the cached one still replaces it. This callback subscribed to the fetch first, so it
+    // runs before the code below hands the response to the page: the copy is taken while the body is unread.
+    e.waitUntil(fetching.then(async response => {
+        if (!response || !response.ok || isOffShellRedirect(response, request!)) return;
+        const copy = response.clone();
+        lazyFill(e, await opening, cacheUrl, copy, DEFAULT_ASSET, request!);
+    }).catch(err => {
+        diagFetch('*** serveNetworkFirstDefaultDocument - caching the fresh default document failed:', err);
+    }));
+
+    let response = await settleWithin(fetching, NETWORK_FIRST_TIMEOUT);
+    if (response === TIMED_OUT) {
+        const cached = await matchCachedDefaultDocument(await opening, req);
+        if (cached) {
+            diagFetch('*** serveNetworkFirstDefaultDocument ended - the server did not answer in time, serving the cached default document:', start, req.url, NETWORK_FIRST_TIMEOUT);
+            return await cleanRedirect(cached);
+        }
+        response = await fetching;
+    }
+
+    if (response && isOffShellRedirect(response, request!)) {
+        diagFetch('*** serveNetworkFirstDefaultDocument - the default document was redirected elsewhere, sending the request to the server:', start, req.url, (response as any).url);
+        return await serveServerDocument(e, req, start);
+    }
 
     if (response && response.ok) {
-        lazyFill(e, cache, cacheUrl, response, DEFAULT_ASSET, request!);
         diagFetch('+++ serveNetworkFirstDefaultDocument ended - the server answered:', start, req.url);
-        // Followed redirects (/ -> /index.html) carry the redirected flag, which a navigation refuses.
+        // Followed redirects (/ -> /index.html) carry the redirected flag, which a navigation refuses and
+        // which would make Blazor's enhanced navigation move the address bar to the shell's URL.
         return await cleanRedirect(response);
     }
 
-    const cached = cache ? await tryCacheMatch(cache, cacheUrl) : undefined;
-    // lastResort also finds a copy left under a previous hash of the default document.
-    const fallback = cached || (cache ? await lastResort(cache, req, DEFAULT_ASSET) : undefined);
-
-    if (fallback && (fallback as any).type !== 'error') {
+    const fallback = await matchCachedDefaultDocument(await opening, req);
+    if (fallback) {
         diagFetch('*** serveNetworkFirstDefaultDocument ended - the server did not answer, serving the cached default document:', start, req.url, response && (response as any).status);
         return await cleanRedirect(fallback);
     }
 
     diagFetch('*** serveNetworkFirstDefaultDocument ended - the server did not answer and no default document is cached:', start, req.url);
     return response ? await cleanRedirect(response) : Response.error();
+}
+
+// The cached default document, else a copy left under a previous hash of it (lastResort), else undefined.
+async function matchCachedDefaultDocument(cache: any, req: Request) {
+    if (!cache) return undefined;
+    const cached = (await tryCacheMatch(cache, createCacheUrl(DEFAULT_ASSET))) || (await lastResort(cache, req, DEFAULT_ASSET));
+    return (cached && (cached as any).type !== 'error') ? cached : undefined;
+}
+
+const TIMED_OUT = { timedOut: true };
+
+// Resolves with what `promise` resolves with, or with TIMED_OUT once `ms` pass first. 0 never times
+// out. The timer is cleared when the promise settles first.
+function settleWithin<T>(promise: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+    if (!(ms > 0)) return promise;
+    let timer: any;
+    const timeout = new Promise<typeof TIMED_OUT>(resolve => { timer = setTimeout(() => resolve(TIMED_OUT), ms); });
+    return Promise.race([promise, timeout]).then(result => {
+        clearTimeout(timer);
+        return result;
+    });
+}
+
+// Whether a request asks for an HTML document (Accept: text/html), as Blazor's enhanced navigation
+// fetches do. A plain fetch() sends Accept: */* and does not.
+function acceptsHtml(req: Request) {
+    try {
+        const headers: any = req && (req as any).headers;
+        const accept = (headers && typeof headers.get === 'function') ? headers.get('accept') : '';
+        return /\btext\/html\b/i.test(String(accept || ''));
+    } catch {
+        return false;
+    }
+}
+
+// Whether a followed redirect took the default document's request somewhere that is not the default
+// document: another origin (a captive portal) or another path (a sign-in page). The host's own rewrites
+// of the shell's path are not: / <-> /index.html and /page <-> /page.html. The query is ignored, so a
+// redirect that only drops the v= or noPrerenderQuery parameters still answers with the shell. A
+// response that names no URL cannot be told apart and is taken as the shell.
+function isOffShellRedirect(response: Response, request: Request) {
+    if (!response || !(response as any).redirected || !(response as any).url || !request) return false;
+    try {
+        const from = new URL(request.url);
+        const to = new URL((response as any).url);
+        return from.origin !== to.origin || shellPath(from.pathname) !== shellPath(to.pathname);
+    } catch {
+        return true;
+    }
+}
+
+function shellPath(pathname: string) {
+    return pathname.toLowerCase()
+        .replace(/(^|\/)index\.html?$/, '$1')
+        .replace(/\.html?$/, '')
+        .replace(/\/+$/, '');
 }
 
 // Statuses that mean the server behind a gateway could not answer, as opposed to an answer of the
@@ -842,6 +943,11 @@ async function cacheDefaultDocument(e: any) {
 
         const response = await tryFetch(request);
         if (!response) return;
+        // A sign-in page or a captive portal answering for the shell is not the shell.
+        if (isOffShellRedirect(response, request)) {
+            diagFetch('*** cacheDefaultDocument - the default document was redirected elsewhere, not caching it:', (response as any).url);
+            return;
+        }
 
         diagFetch('+++ cacheDefaultDocument - caching the default document:', cacheUrl);
         lazyFill(e, cache, cacheUrl, response, DEFAULT_ASSET, request);
@@ -1822,8 +1928,10 @@ function normalizeNonNegativeInt(value: any, fallback: number) {
 // `integrity` attribute so the browser rejects tampered/mismatched bytes; enableCacheControl
 // adds no-store/no-cache headers to bypass the HTTP cache and force a fresh fetch.
 // `skipIntegrity` builds the same request without the integrity attribute; only isIntegrityMismatch
-// uses it, and it never caches what that request returns.
-function createNewAssetRequest(asset: any, noCors = false, skipIntegrity = false) {
+// uses it, and it never caches what that request returns. `bypassHttpCache` gives the request the
+// enableCacheControl treatment even when that setting is off - for a request whose whole point is a
+// fresh copy (serveNetworkFirstDefaultDocument).
+function createNewAssetRequest(asset: any, noCors = false, skipIntegrity = false, bypassHttpCache = false) {
     // Global .replace() rather than .replaceAll(): identical result for these single-character
     // literals, but replaceAll is ES2021 and this bundle targets ES2019. (This call predates
     // the ES2019 target and silently raised the real runtime floor to Chrome 85 / Safari 13.4
@@ -1847,7 +1955,7 @@ function createNewAssetRequest(asset: any, noCors = false, skipIntegrity = false
         // constructor rejects the combination), and the no-cors header guard silently drops
         // non-safelisted headers like cache-control - only the `cache` *option* survives.
         requestInit.mode = 'no-cors';
-        if (self.enableCacheControl) {
+        if (self.enableCacheControl || bypassHttpCache) {
             requestInit.cache = 'no-store';
         }
         return new Request(assetUrl, requestInit);
@@ -1864,7 +1972,7 @@ function createNewAssetRequest(asset: any, noCors = false, skipIntegrity = false
     if (!skipIntegrity && asset.hash?.startsWith('sha') && self.enableIntegrityCheck) {
         requestInit.integrity = asset.hash;
     }
-    if (self.enableCacheControl) {
+    if (self.enableCacheControl || bypassHttpCache) {
         requestInit.cache = 'no-store';
         // The cache-control request header is NOT a CORS-safelisted header, so attaching it to
         // a cross-origin request upgrades the fetch to a preflighted one - an OPTIONS round

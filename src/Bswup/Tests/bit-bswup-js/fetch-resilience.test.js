@@ -735,6 +735,19 @@ describe('forcePrerender navigations fall back to the cached default document', 
         expect(cached && cached.body).toBe('the app shell');
     });
 
+    // A sign-in page (an expired session cookie) or a captive portal answering for the shell is not
+    // the shell, and must never be what an offline navigation gets.
+    it('does not cache a default document that was redirected elsewhere', async () => {
+        const sw = bootPrerendered({
+            fetchHandler: async url => isShellFetch(url)
+                ? new FakeResponse('a sign-in page', { status: 200, redirected: true, url: `${ORIGIN}/Account/Login` })
+                : new FakeResponse('server 200', { status: 200 }),
+        });
+        await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+        expect(sw.fetchLog.filter(isShellFetch)).toHaveLength(1);
+        expect(await (await openAssetCache(sw)).match(SHELL_KEY)).toBeFalsy();
+    });
+
     // A broad RegExp externalAssets entry must not hijack a route away from the server: the
     // route still goes network first, and falls back to the default document, never cache-first.
     it('does not let a pattern asset capture a route navigation', async () => {
@@ -926,6 +939,116 @@ describe('networkFirstDefaultDocument navigations get a fresh default document',
         const { response } = await sw.fetchEvent({ url: `${ORIGIN}/` });
         expect(response.body).toBe('the cached shell');
         expect(sw.fetchLog).toHaveLength(0);
+    });
+
+    // Blazor's enhanced navigation to the default document is a fetch() asking for HTML, and the circuit
+    // starts from the descriptors it carries just as it does from a navigation's.
+    it('serves a fresh default document to a fetch of it that asks for HTML', async () => {
+        const sw = bootNetworkFirst({ fetchHandler: answering(200) });
+        await cacheShell(sw);
+        const { handled, response } = await sw.fetchEvent({ url: `${ORIGIN}/`, headers: { accept: 'text/html; blazor-enhanced-nav=on' } });
+        expect(handled).toBe(true);
+        expect(response.body).toBe('a fresh shell');
+        expect(sw.fetchLog.filter(isShellFetch)).toHaveLength(1);
+    });
+
+    it('rebuilds a redirected fresh default document for a fetch that asks for HTML', async () => {
+        const sw = bootNetworkFirst({
+            fetchHandler: async () => new FakeResponse('a fresh shell', { status: 200, redirected: true, url: `${ORIGIN}/index.html?v=x` }),
+        });
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/`, headers: { accept: 'text/html' } });
+        // A redirected flag would make enhanced navigation move the address bar to the shell's URL.
+        expect(response.redirected).toBe(false);
+        expect(decodeBody(response)).toBe('a fresh shell');
+    });
+
+    // The request URL is the same on every navigation, so the HTTP cache (or a proxy) could answer it
+    // with a shell rendered long ago - the stale shell this setting is there to avoid.
+    it('bypasses the HTTP cache for the default document even without enableCacheControl', async () => {
+        const requests = [];
+        const sw = bootNetworkFirst({ fetchHandler: async (url, req) => { requests.push(req); return answering(200)(url); } });
+        await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+        expect(requests).toHaveLength(1);
+        expect(requests[0].cache).toBe('no-store');
+        expect(requests[0].headers).toEqual([['cache-control', 'no-cache']]);
+    });
+
+    // A sign-in page (an expired session cookie) or a captive portal answering for the shell is not the
+    // shell: it must not replace the cached one, and the route goes to the server, which answers or
+    // redirects for it.
+    for (const [name, target] of [['a sign-in page', `${ORIGIN}/Account/Login?ReturnUrl=%2F`], ['a captive portal', 'https://portal.example/login']]) {
+        it(`does not cache ${name} the default document was redirected to, and sends the route to the server`, async () => {
+            const sw = bootNetworkFirst({
+                fetchHandler: async url => isShellFetch(url)
+                    ? new FakeResponse(name, { status: 200, redirected: true, url: target })
+                    : new FakeResponse('the server answer for the route', { status: 200 }),
+            });
+            await cacheShell(sw);
+            const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+            expect(response.body).toBe('the server answer for the route');
+            expect(sw.fetchLog).toContain(`${ORIGIN}/counter`);
+            const cached = await (await openAssetCache(sw)).match(SHELL_KEY);
+            expect(cached.body).toBe('the cached shell');
+        });
+    }
+
+    it('serves the cached default document when the default document was redirected elsewhere and the server is unreachable for the route', async () => {
+        const sw = bootNetworkFirst({
+            fetchHandler: async url => {
+                if (!isShellFetch(url)) throw new TypeError('Failed to fetch');
+                return new FakeResponse('a portal', { status: 200, redirected: true, url: 'https://portal.example/' });
+            },
+        });
+        await cacheShell(sw);
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+        expect(response.body).toBe('the cached shell');
+    });
+
+    // The host's own rewrites of the shell's path still answer with the shell.
+    for (const [from, to] of [['/', '/index.html'], ['/index.html', '/']]) {
+        it(`caches a default document redirected from ${from} to ${to}`, async () => {
+            const sw = boot({
+                config: { mode: 'InitialPrerender', networkFirstDefaultDocument: true, defaultUrl: from },
+                assets: [{ url: 'app.js', hash: 'h1' }],
+                fetchHandler: async () => new FakeResponse('a fresh shell', { status: 200, redirected: true, url: `${ORIGIN}${to}` }),
+                configure: c => { c.self.externalAssets = c.array([{ url: from }]); },
+            });
+            const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+            expect(decodeBody(response)).toBe('a fresh shell');
+            expect(sw.fetchLog).toHaveLength(1);
+            const cached = await (await openAssetCache(sw)).match(`${ORIGIN}${from}`);
+            expect(cached && cached.body).toBe('a fresh shell');
+        });
+    }
+
+    // A stalled network (or a captive portal that never answers) must not hold every navigation of an
+    // installed app while a cached shell sits in the cache. The harness clamps the timeout to 5ms.
+    const answeringLate = (ms = 60) => async url => {
+        await new Promise(r => setTimeout(r, ms));
+        return answering(200)(url);
+    };
+
+    it('serves the cached default document when the server does not answer in time', async () => {
+        const sw = bootNetworkFirst({ fetchHandler: answeringLate() });
+        await cacheShell(sw);
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+        expect(response.body).toBe('the cached shell');
+        // The late fresh copy still replaces the cached one (fetchEvent awaits every waitUntil).
+        const cached = await (await openAssetCache(sw)).match(SHELL_KEY);
+        expect(cached && cached.body).toBe('a fresh shell');
+    });
+
+    it('keeps waiting for the server past the timeout when nothing is cached', async () => {
+        const sw = bootNetworkFirst({ fetchHandler: answeringLate() });
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+        expect(response.body).toBe('a fresh shell');
+    });
+
+    it('waits for the server as long as the browser does with networkFirstDefaultDocumentTimeout 0', async () => {
+        const sw = bootNetworkFirst({ fetchHandler: answeringLate(), config: { networkFirstDefaultDocumentTimeout: 0 } });
+        await cacheShell(sw);
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/counter`, mode: 'navigate' });
+        expect(response.body).toBe('a fresh shell');
     });
 
     it('lets forcePrerender win when both are set', async () => {

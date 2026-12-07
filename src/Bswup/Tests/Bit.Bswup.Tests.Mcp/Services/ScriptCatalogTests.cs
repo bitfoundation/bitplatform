@@ -94,7 +94,7 @@ public class ScriptCatalogTests
             "caseInsensitiveUrl", "serverHandledUrls", "serverRenderedUrls", "noPrerenderQuery",
             "ignoreDefaultInclude", "ignoreDefaultExclude", "isPassive", "enableIntegrityCheck",
             "errorTolerance", "maxRetries", "retryDelay", "enableDiagnostics", "enableFetchDiagnostics",
-            "disableHashlessAssetsUpdate", "forcePrerender", "networkFirstDefaultDocument", "enableCacheControl", "cacheVersion", "mode",
+            "disableHashlessAssetsUpdate", "forcePrerender", "networkFirstDefaultDocument", "networkFirstDefaultDocumentTimeout", "enableCacheControl", "cacheVersion", "mode",
         })
         {
             CollectionAssert.Contains(names, expected);

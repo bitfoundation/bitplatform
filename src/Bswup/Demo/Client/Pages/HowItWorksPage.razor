@@ -263,7 +263,7 @@
             <tr>
                 <td>3c</td>
                 <td>The navigation of row 3 with <a href="service-worker#networkfirstdefaultdocument"><code>networkFirstDefaultDocument</code></a> on (and <code>forcePrerender</code> off)</td>
-                <td>Served a fresh app shell downloaded from the server (its own URL, with <code>noPrerenderQuery</code>), which also replaces the cached one. When the connection fails or the server answers anything but a 2xx, the cached app shell is served instead.</td>
+                <td>Served a fresh app shell downloaded from the server (its own URL, with <code>noPrerenderQuery</code>, bypassing the HTTP cache), which also replaces the cached one; so is a fetch of the app shell that asks for HTML (enhanced navigation). When the connection fails, the server answers anything but a 2xx, or it has not answered within <a href="service-worker#networkfirstdefaultdocumenttimeout"><code>networkFirstDefaultDocumentTimeout</code></a>, the cached app shell is served instead. When the app shell's request is redirected elsewhere (a sign-in page, a captive portal), nothing is cached and the navigation is sent to the server as in row 3b.</td>
             </tr>
             <tr>
                 <td>4</td>
