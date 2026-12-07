@@ -1698,6 +1698,36 @@ public class BitDatePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDatePickerShouldKeepWhatIsTypedUntilTheValueMoves()
+    {
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.AllowTextInput, true);
+            parameters.Add(p => p.NoValidate, true);
+            parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
+            parameters.Add(p => p.Value, new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        });
+
+        component.AssertTypedTextIsTheBrowsers(Renderer, "bit-dtp-inp");
+
+        var firstText = component.Find(".bit-dtp-inp").GetAttribute("value");
+
+        // NoValidate leaves the value alone on a text that does not parse, and the field goes on showing that text
+        // rather than the value's: the input is bound, so the text of the value would be written over the keys typed.
+        component.Find(".bit-dtp-inp").Input("not a date");
+
+        Assert.AreEqual(new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero), component.Instance.Value);
+        Assert.AreEqual("not a date", component.Find(".bit-dtp-inp").GetAttribute("value"));
+
+        // A value set from outside takes the field back.
+        component.Render(parameters => parameters.Add(p => p.Value, new DateTimeOffset(2025, 2, 3, 0, 0, 0, TimeSpan.Zero)));
+
+        var secondText = component.Find(".bit-dtp-inp").GetAttribute("value");
+        Assert.AreNotEqual("not a date", secondText);
+        Assert.AreNotEqual(firstText, secondText);
+    }
+
+    [TestMethod]
     public void BitDatePickerYearPickerModeShouldParseATypedYear()
     {
         var component = RenderComponent<BitDatePicker>(parameters =>

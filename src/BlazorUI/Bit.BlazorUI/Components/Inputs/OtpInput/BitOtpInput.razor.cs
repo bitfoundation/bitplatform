@@ -1010,17 +1010,14 @@ public partial class BitOtpInput : BitInputBase<string?>
         var inputEvent = ++_inputEventSequence;
         _latestInputEvents[index] = inputEvent;
 
-        // Emptying the input before the wait is what lets the browser apply its own default behavior
-        // before a new value is written over it. The one case it must not be done in is the clear that the
-        // keydown handler owns: that handler writes the resulting values itself, and it may have written
-        // them already (the browser does not promise to raise the input event within the millisecond that
-        // the handler waits), in which case this would take a character of the shifted code back out.
-        if (handledClear is false)
+        // The values are worked out at once, before anything is awaited, since the render the event is followed
+        // by runs at the first await: the input is bound, so whatever this render holds for it is written into it
+        // unless it is what the event carried. The one event that waits is the one of the clear the keydown handler
+        // owns, which writes the resulting values itself once its own wait is over.
+        if (handledClear)
         {
-            _inputValues[index] = string.Empty;
+            await Task.Delay(1);
         }
-
-        await Task.Delay(1); // waiting for input default behavior before setting a new value.
 
         // The component may have been resized (or taken down altogether) while the delay above was
         // pending, in which case everything below would run past the end of the arrays that the resize
@@ -1056,6 +1053,18 @@ public partial class BitOtpInput : BitInputBase<string?>
         {
             var rawDiff = DiffValues(oldRendered, newValue, Mask);
 
+            // The focus a key moves on to the next input gets there a round trip later on Blazor Server, so a key
+            // typed in between lands behind the character this input already holds. What it extends this input
+            // with belongs to the inputs after it, where it would have landed had the focus already been there.
+            var typedAhead = index < _length - 1 && oldRendered.HasValue() && newValue.Length > oldRendered.Length &&
+                             newValue.StartsWith(oldRendered, StringComparison.Ordinal);
+            var targetIndex = typedAhead ? index + 1 : index;
+
+            if (typedAhead)
+            {
+                _inputValues[index] = oldValue;
+            }
+
             if (rawDiff.Length > 1)
             {
                 // A chunk of characters arrives here when the browser fills the inputs itself or when
@@ -1068,11 +1077,11 @@ public partial class BitOtpInput : BitInputBase<string?>
                 {
                     _inputValues[index] = oldValue;
 
-                    await OnInvalid.InvokeAsync((rawDiff, index));
+                    await OnInvalid.InvokeAsync((rawDiff, targetIndex));
                 }
                 else
                 {
-                    var startIndex = GetChunkStartIndex(sanitized.Length, index);
+                    var startIndex = GetChunkStartIndex(sanitized.Length, targetIndex);
 
                     SetInputsValue(sanitized, startIndex, clearRest: false);
 
@@ -1102,11 +1111,15 @@ public partial class BitOtpInput : BitInputBase<string?>
                 {
                     _inputValues[index] = oldValue;
 
-                    await OnInvalid.InvokeAsync((diff, index));
+                    // The script has moved the focus on as the key was typed (BitOtpInput.ts), and the refused key's
+                    // place is where the next one has to be typed.
+                    await ElementReferenceExtensions.FocusSafelyAsync(() => _js.BitOtpInputFocusAfterInput(_inputRefs[targetIndex], _inputRefs[index]));
+
+                    await OnInvalid.InvokeAsync((diff, targetIndex));
                 }
                 else
                 {
-                    _inputValues[index] = diff;
+                    _inputValues[targetIndex] = diff;
 
                     // Commit the current value before moving the focus to the next input.
                     // Auto-advancing the focus raises the focusout/focusin DOM events (and the
@@ -1115,8 +1128,12 @@ public partial class BitOtpInput : BitInputBase<string?>
                     // callbacks observe a stale, incomplete value. So we set it here first.
                     CurrentValueAsString = string.Join(string.Empty, _inputValues);
 
-                    int nextIndex = index + 1;
-                    if (nextIndex < _length) await _inputRefs[nextIndex].FocusSafelyAsync();
+                    // Moved only while the focus is still where this key left it: keys typed since have moved it on.
+                    int nextIndex = targetIndex + 1;
+                    if (nextIndex < _length)
+                    {
+                        await ElementReferenceExtensions.FocusSafelyAsync(() => _js.BitOtpInputFocusAfterInput(_inputRefs[nextIndex], _inputRefs[index]));
+                    }
 
                     await OnInput.InvokeAsync((e, index));
                     await CallOnFill();

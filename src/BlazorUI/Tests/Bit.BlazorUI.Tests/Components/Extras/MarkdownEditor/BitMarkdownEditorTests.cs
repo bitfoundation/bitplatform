@@ -809,6 +809,18 @@ public class BitMarkdownEditorTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitMarkdownEditorFindPanelShouldTakeWhatIsTypedFromTheBrowser()
+    {
+        var component = RenderComponent<BitMarkdownEditor>();
+
+        await component.Instance._OnShortcut("find");
+
+        // Both the find and the replace box.
+        Assert.AreEqual(2, component.FindAll(".bit-mde-fni").Count);
+        component.AssertTypedTextIsTheBrowsers(Renderer, "bit-mde-fni");
+    }
+
+    [TestMethod]
     public async Task BitMarkdownEditorFindPanelShouldClaimTheEscapeThatClosesIt()
     {
         // The find boxes, and the panes whose Escape the script hands to .NET, carry data-bit-esc (Utils.claimEscape)

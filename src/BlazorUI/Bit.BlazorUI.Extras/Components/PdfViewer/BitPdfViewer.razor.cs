@@ -1916,7 +1916,7 @@ public partial class BitPdfViewer : BitComponentBase
         }
     }
 
-    private void OnPasswordInput(ChangeEventArgs e) => _passwordInput = e.Value?.ToString() ?? "";
+    private void OnPasswordInput(string? text) => _passwordInput = text ?? "";
 
     private void OnPasswordKeyDown(KeyboardEventArgs e)
     {

@@ -391,6 +391,8 @@
 
     @if (_inSourceView)
     {
+        @* A binding rather than value + @oninput: only a binding has the renderer take the text each key's event carries,
+           so on Blazor Server a render answering an earlier key never writes its older text over the keys typed since. *@
         <textarea class="bit-rte-src @Classes?.Source" style="@Styles?.Source"
                   @ref="_sourceRef"
                   aria-label="@Loc("source-view", "HTML source")"
@@ -400,7 +402,7 @@
                   readonly="@EffectiveReadOnly"
                   disabled="@(Disabled)"
                   aria-disabled="@(Disabled ? "true" : null)"
-                  value="@_sourceText" @oninput="OnSourceTextChanged"></textarea>
+                  @bind-value:get="_sourceText" @bind-value:set="OnSourceTextChanged" @bind-value:event="oninput"></textarea>
     }
 
     @if (HasErrorLine)

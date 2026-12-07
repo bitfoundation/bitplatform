@@ -18,7 +18,7 @@ public class BitOtpInputTests : BunitTestContext
     // own script, which drops a focus the user has since moved on from (see BitOtpInput.ts focusAfterArrow), and every
     // other move asks through Blazor's.
     private ElementReference[] FocusedInputs() => Context.JSInterop.Invocations
-        .Where(i => i.Identifier is "Blazor._internal.domWrapper.focus" or "BitBlazorUI.OtpInput.focusAfterArrow")
+        .Where(i => i.Identifier is "Blazor._internal.domWrapper.focus" or "BitBlazorUI.OtpInput.focusAfterArrow" or "BitBlazorUI.OtpInput.focusAfterInput")
         .Select(i => (ElementReference)i.Arguments[0]!)
         .ToArray();
 
@@ -1038,7 +1038,9 @@ public class BitOtpInputTests : BunitTestContext
     public async Task BitOtpInputShouldNotMistakeTheMaskForAPastedChunk()
     {
         // Typing with the caret behind the masking character sends both of them in the input event; the
-        // masking character has to be subtracted instead of being treated as a pasted code.
+        // masking character has to be subtracted instead of being treated as a pasted code. A box selects its
+        // character as it takes the focus, so a caret behind it is the one of a key typed before the focus
+        // moved on, and what was typed lands in the next box.
         var com = RenderComponent<BitOtpInput>(parameters =>
         {
             parameters.Add(p => p.Length, 2);
@@ -1048,7 +1050,44 @@ public class BitOtpInputTests : BunitTestContext
 
         await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "•2" });
 
-        Assert.AreEqual("2", com.Instance.Value);
+        Assert.AreEqual("12", com.Instance.Value);
+    }
+
+    [TestMethod]
+    public void BitOtpInputShouldTakeWhatIsTypedFromTheBrowser()
+    {
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 4);
+        });
+
+        com.AssertTypedTextIsTheBrowsers(Renderer, "bit-otp-inp");
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldMoveTheKeysTypedBeforeTheFocusMovedOnToTheNextInputs()
+    {
+        // On Blazor Server the focus a key moves on gets to the next input a round trip later, and the keys typed in
+        // the meantime land in the input that already holds a character, behind it.
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 4);
+        });
+
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "1" });
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "12" });
+
+        Assert.AreEqual("12", com.Instance.Value);
+        Assert.AreEqual("1", com.FindAll(".bit-otp-inp")[0].GetAttribute("value"));
+        Assert.AreEqual("2", com.FindAll(".bit-otp-inp")[1].GetAttribute("value"));
+        Assert.AreEqual(com.Instance.InputElements[2].Id, FocusedInputs()[^1].Id);
+
+        // A third key typed before the focus got anywhere: the input holds the two keys behind its character.
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "123" });
+
+        Assert.AreEqual("123", com.Instance.Value);
+        Assert.AreEqual("1", com.FindAll(".bit-otp-inp")[0].GetAttribute("value"));
+        Assert.AreEqual("3", com.FindAll(".bit-otp-inp")[2].GetAttribute("value"));
     }
 
     [TestMethod]
@@ -1120,12 +1159,12 @@ public class BitOtpInputTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, "19");
         });
 
-        var focusCount = Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count;
+        var focusCount = FocusedInputs().Length;
 
         await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "1" });
 
         Assert.AreEqual("19", com.Instance.Value);
-        Assert.AreEqual(focusCount + 1, Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count);
+        Assert.AreEqual(focusCount + 1, FocusedInputs().Length);
     }
 
     [TestMethod]
@@ -1141,7 +1180,7 @@ public class BitOtpInputTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, "1234");
         });
 
-        var focusCount = Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count;
+        var focusCount = FocusedInputs().Length;
 
         var code = "1234";
         for (var index = 0; index < code.Length; index++)
@@ -1150,7 +1189,7 @@ public class BitOtpInputTests : BunitTestContext
         }
 
         Assert.AreEqual("1234", com.Instance.Value);
-        Assert.AreEqual(focusCount + 3, Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count);
+        Assert.AreEqual(focusCount + 3, FocusedInputs().Length);
     }
 
     [TestMethod]
@@ -1831,10 +1870,9 @@ public class BitOtpInputTests : BunitTestContext
     [TestMethod]
     public async Task BitOtpInputShouldLetALaterInputEventOfTheSameInputDecide()
     {
-        // An input event waits a moment before it reads what the browser did, and nothing promises the two resume in
-        // the order they were raised (a WebAssembly timer does not). The earlier one, overtaken by a later event of the
-        // same input while it waited, steps aside: it would otherwise put back the value it saw before it - the
-        // rejected character's - over the one the later event wrote.
+        // An input event is decided as it arrives, before anything is awaited, so a later event of the same input
+        // never overtakes an earlier one: the earlier one refuses its character and reports it, and the character
+        // of the later one is what the input keeps, rather than the value the earlier one saw before it.
         var invalids = new List<string?>();
 
         var com = RenderComponent<BitOtpInput>(parameters =>
@@ -1858,7 +1896,8 @@ public class BitOtpInputTests : BunitTestContext
         await Task.WhenAll(rejected, accepted);
 
         Assert.AreEqual("A", com.Instance.Value);
-        Assert.AreEqual(0, invalids.Count);
+        Assert.AreEqual("A", com.FindAll(".bit-otp-inp")[0].GetAttribute("value"));
+        CollectionAssert.AreEqual(new[] { "a" }, invalids);
     }
 
     [TestMethod]

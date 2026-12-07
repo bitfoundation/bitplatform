@@ -22,6 +22,25 @@
                 input?.select();
             }, { signal });
 
+            // A key typed into a box moves the focus on to the next box at once rather than a round trip later, once .NET
+            // has taken the key: on Blazor Server the keys typed in the meantime would otherwise land behind the key in
+            // the same box, or in the next box over the key .NET writes there as the focus gets to it. .NET still
+            // decides what the key writes and where the focus ends up (focusAfterInput). The move waits for the event
+            // to reach .NET first, so the box the focus leaves reports its key before its focusout.
+            root.addEventListener('input', (e: Event) => {
+                const input = OtpInput.getInput(e);
+                if (!input || (e as InputEvent).inputType !== 'insertText' || !input.value.trim()) return;
+
+                setTimeout(() => {
+                    if (document.activeElement !== input) return;
+
+                    const next = OtpInput.getNext(root, input);
+                    if (!next || next.disabled || next.readOnly) return;
+
+                    next.focus();
+                });
+            }, { signal });
+
             // The mouseup that ends a click puts the caret where it landed and drops the selection the
             // handler above just made - in WebKit even when the click is the one that brought the focus in.
             // That would leave the caret before the single character the box holds rather than over it, and
@@ -120,6 +139,21 @@
         }
 
         /**
+         * Moves the focus to the input .NET has decided a key typed into another one leads to: the next one, or the
+         * same one again when the key was refused. The focus is moved only while it is still where that key left it,
+         * on the input it was typed into or on the empty one after it the script moved it on to (see setup): keys
+         * typed since have moved it further, and it stays with them.
+         */
+        public static focusAfterInput(to: HTMLInputElement, from: HTMLInputElement) {
+            if (!to || !from) return;
+
+            const active = document.activeElement as HTMLInputElement;
+            if (active !== from && (!active || active !== OtpInput.getNext(from.closest('.bit-otp-iwr'), from) || active.value)) return;
+
+            to.focus();
+        }
+
+        /**
          * Submits the form the component sits in the way pressing Enter would. requestSubmit rather than
          * submit, since only the former runs the constraint validation and raises the submit event, which
          * is the one an EditForm listens to.
@@ -171,6 +205,15 @@
             e.preventDefault();
 
             return true;
+        }
+
+        private static getNext(root: Element | null, input: HTMLInputElement): HTMLInputElement | undefined {
+            if (!root) return undefined;
+
+            const inputs = Array.from(root.querySelectorAll<HTMLInputElement>('input.bit-otp-inp'));
+            const index = inputs.indexOf(input);
+
+            return index < 0 ? undefined : inputs[index + 1];
         }
 
         private static getIndex(root: HTMLElement, input: HTMLInputElement): number {

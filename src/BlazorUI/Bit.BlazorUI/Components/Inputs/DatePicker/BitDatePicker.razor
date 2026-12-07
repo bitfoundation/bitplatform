@@ -49,9 +49,14 @@
 
         <div style="@Styles?.InputWrapper" class="bit-dtp-wrp @Classes?.InputWrapper" id="@_datePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
             <div style="@Styles?.InputContainer" class="bit-dtp-icn @Classes?.InputContainer">
+                @* A binding rather than value + @oninput: only a binding has the renderer take the text each key's event
+                   carries, so on Blazor Server a render answering an earlier key never writes its older text over the
+                   keys typed since. *@
                 <input @ref="InputElement" @attributes="InputHtmlAttributes"
                        @onfocus="@HandleOnFocus"
-                       @oninput="@HandleOnChange"
+                       @bind-value:get="InputText"
+                       @bind-value:set="HandleOnInputText"
+                       @bind-value:event="oninput"
                        @onkeydown="@HandleOnInputKeyDown"
                        @onfocusin="@HandleOnFocusIn"
                        @onfocusout="@HandleOnFocusOut"
@@ -64,7 +69,6 @@
                        aria-haspopup="dialog"
                        aria-label="@AriaLabel"
                        placeholder="@Placeholder"
-                       value="@CurrentValueAsString"
                        disabled=@(Disabled)
                        aria-disabled="@GetInputAriaDisabled(Disabled)"
                        readonly=@(AllowTextInput is false || ReadOnly)

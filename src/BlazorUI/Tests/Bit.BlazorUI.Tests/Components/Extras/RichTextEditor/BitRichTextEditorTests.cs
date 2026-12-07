@@ -3088,6 +3088,21 @@ public class BitRichTextEditorTests : BunitTestContext
 
 
     [TestMethod]
+    public async Task BitRichTextEditorSourceViewShouldTakeWhatIsTypedFromTheBrowser()
+    {
+        SetupJsInterop();
+
+        var component = RenderComponent<BitRichTextEditor>(parameters =>
+        {
+            parameters.Add(p => p.Toolbar, BitRichTextEditorToolbar.Source);
+        });
+
+        await ButtonByLabel(component, "HTML source view").ClickAsync(new());
+
+        component.AssertTypedTextIsTheBrowsers(Renderer, "bit-rte-src");
+    }
+
+    [TestMethod]
     public async Task BitRichTextEditorShouldCloseTheOpenPanelsWhenSourceViewOpens()
     {
         SetupJsInterop();

@@ -1478,13 +1478,15 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         }
     }
 
-    private void OnFindTextChanged(string value)
+    private void OnFindTextChanged(string? value)
     {
-        _findText = value;
+        _findText = value ?? string.Empty;
 
         // The old count describes the old term; keep it out of the way until the next search.
         _findResult = null;
     }
+
+    private void OnReplaceTextChanged(string? value) => _replaceText = value ?? string.Empty;
 
     private Task FindNextMatch() => FindFromPanel(backwards: false);
 
