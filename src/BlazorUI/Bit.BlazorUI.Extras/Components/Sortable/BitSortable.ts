@@ -187,6 +187,11 @@ namespace BitBlazorUI {
             started: Promise<void>;
             /** When the last dragover was seen: a mouse move long after it means the browser lost the dragend. */
             lastOver: number;
+            /**
+             * Native: the pointer left the document, so `x` / `y` are where it last was inside it, not where it is; the
+             * auto-scroll rests until a dragover inside the document says where it is again.
+             */
+            outside: boolean;
             /** Native: whether the browser keeps the drag's mark from the events of the drag (null until the first of them). */
             unmarked: boolean | null;
             /** Keyboard and pointer: gives the page its Escape back (see takeEscape); run as soon as the drag ends. */
@@ -593,17 +598,24 @@ namespace BitBlazorUI {
         // A pointer drag near an edge scrolls what is there, once per frame while the pointer stays: the innermost element
         // under the pointer that can still scroll that way, then the ones around it, then the page - so a long list in a
         // panel scrolls first, and the page once the panel is at its end. Each step measures the pointer again, as the
-        // items under it moved. A native drag is left to the browser, which scrolls for it.
+        // items under it moved. A native drag (the mouse) scrolls the same way, from where its last dragover put the
+        // pointer: a browser scrolls the page for it, and an inner scroller in some engines only (BL-51 §6.5).
 
         let scrollFrame = 0;
 
         function autoScroll(): void {
             scrollFrame = 0;
             const s = session;
-            if (!s || s.mode !== 'pointer' || (s.state !== 'active' && s.state !== 'starting')) return;
+            if (!s || (s.mode !== 'pointer' && s.mode !== 'native') || (s.state !== 'active' && s.state !== 'starting')) return;
+            // The app turned Scroll off while a frame was pending, or a native drag's pointer is outside the document,
+            // where its last known position would keep scrolling and routing what it no longer is over.
+            if (!s.home.opts.scroll || s.outside) return;
             const { scrollSensitivity, scrollSpeed } = s.home.opts;
             if (!scrollEdge(s.x, s.y, scrollSensitivity, scrollSpeed)) return;
-            routePointer(s, s.x, s.y);
+            if (s.mode === 'pointer') routePointer(s, s.x, s.y);
+            // A native drag routes where the pointer now is over, as its next dragover would; the time of the last one is
+            // left as it is, which is how a drag whose end was lost is told (see the mousemove listener below).
+            else route(s, targetAt(s, document.elementFromPoint(s.x, s.y)));
             scrollFrame ||= requestAnimationFrame(autoScroll);
         }
 
@@ -774,11 +786,22 @@ namespace BitBlazorUI {
                 // list of a clone drag, that a copy goes there.
                 if (e.dataTransfer) e.dataTransfer.dropEffect = target === s.refused ? 'none' : s.clone && target !== s.home ? 'copy' : 'move';
             }
-            if (e.type === 'dragover') route(s, target);
+            if (e.type === 'dragover') {
+                s.outside = false;
+                route(s, target);
+                if (s.home.opts.scroll && !scrollFrame) scrollFrame = requestAnimationFrame(autoScroll);
+            }
         }
 
         document.addEventListener('dragenter', onDragOver, true);
         document.addEventListener('dragover', onDragOver, true);
+
+        // A dragleave with no element to enter is the pointer leaving the document (an engine that leaves relatedTarget
+        // null between elements too is put right by the dragover that follows within 50 ms).
+        document.addEventListener('dragleave', (e: DragEvent) => {
+            const s = isSessionDrag(e);
+            if (s && !e.relatedTarget) s.outside = true;
+        }, true);
 
         document.addEventListener('drop', (e: DragEvent) => {
             const s = isSessionDrag(e);
@@ -848,6 +871,7 @@ namespace BitBlazorUI {
                 sent: null,
                 started: Promise.resolve(),
                 lastOver: performance.now(),
+                outside: false,
                 unmarked: null,
                 releaseEscape: null,
             };

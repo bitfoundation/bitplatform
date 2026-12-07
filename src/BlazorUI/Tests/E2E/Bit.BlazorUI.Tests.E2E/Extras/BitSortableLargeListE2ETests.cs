@@ -3,8 +3,8 @@
 namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
-/// Three hundred BitSortable rows in a scrolling panel, on /e2e/sortable/large-list: a pointer drag held near the
-/// panel's edge scrolls it and carries the row along, and the script's own counters
+/// Three hundred BitSortable rows in a scrolling panel, on /e2e/sortable/large-list: a drag held near the panel's edge -
+/// a pointer drag, and the mouse's native one - scrolls it and carries the row along, and the script's own counters
 /// (<c>BitBlazorUI.Sortable.diagnostics</c>) show what a drag costs - how many positions reached .NET for how many
 /// pointer moves, and how long each took - with and without IsolateItems. The numbers are written to the test output;
 /// the assertions only hold them to what the design promises.
@@ -48,6 +48,35 @@ public class BitSortableLargeListE2ETests : BitSortableE2ETestBase
 
         // Row 1 went down with the scroll, past the rows that were in view when it was picked up. How far past depends on
         // how long the panel scrolled before the poll above saw it, so only that bound is held.
+        var index = await Page.EvaluateAsync<int>(
+            "() => [...document.querySelectorAll('#large-list > [data-bit-srt-item]')].findIndex(e => e.querySelector('.large-name').textContent === 'Row 1')");
+        Assert.IsGreaterThan(inView, index, $"Row 1 is at {index}, and {inView} rows were in view when it was picked up.");
+        await Expect(Page.Locator("#large-order")).Not.ToContainTextAsync("Row 1,");
+    }
+
+    [TestMethod]
+    public async Task Scroll_ANativeMouseDragHeldAtTheEdgeOfThePanel_ScrollsItAndCarriesTheRowAlong()
+    {
+        await OpenAsync(Url);
+
+        // The mouse's own drag (no ForceFallback). Held still, it fires no dragover under Playwright: the panel goes on
+        // scrolling only as the script scrolls it, from where the last dragover put the pointer - no engine's own
+        // scrolling of an inner panel is counted.
+        var panel = await BoxAsync(Page.Locator("#large-panel"));
+        var x = (float)(await ListBoxAsync("large-list")).Centre.X;
+        var inView = await Page.EvaluateAsync<int>(
+            "() => { const p = document.getElementById('large-panel').getBoundingClientRect(); return [...document.querySelectorAll('#large-list > [data-bit-srt-item]')].filter(e => e.getBoundingClientRect().top < p.bottom).length; }");
+        var from = (await BoxAsync(Row("Row 1"))).Centre;
+        await Page.Mouse.MoveAsync((float)from.X, (float)from.Y);
+        await Page.Mouse.DownAsync();
+        await Page.Mouse.MoveAsync((float)from.X, (float)from.Y + 10, new() { Steps = 5 });
+        await Page.Mouse.MoveAsync(x, (float)(panel.Bottom - 8), new() { Steps = 20 });
+        await EventuallyAsync(async () => await PanelScrollTopAsync() > 400, "the panel scrolls while the row is held at its edge");
+        await Page.Mouse.MoveAsync(x, (float)(panel.Bottom - 120), new() { Steps = 4 });
+        await WaitForQuietAsync();
+        await Page.Mouse.UpAsync();
+        await WaitForQuietAsync();
+
         var index = await Page.EvaluateAsync<int>(
             "() => [...document.querySelectorAll('#large-list > [data-bit-srt-item]')].findIndex(e => e.querySelector('.large-name').textContent === 'Row 1')");
         Assert.IsGreaterThan(inView, index, $"Row 1 is at {index}, and {inView} rows were in view when it was picked up.");
