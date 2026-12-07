@@ -53,8 +53,7 @@
       <LogicalName>BmageSource/Demo/Client/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
 
-    <!-- The client project file: it is where RunAOTCompilation is switched on for a publish, which
-         the setup guides have to be able to show as a real file rather than as a paraphrase. -->
+    <!-- The client project file: what a browser project that uses Bmage references, as a real file. -->
     <EmbeddedResource Include="..\Client\Bit.Bmage.Demo.Client.csproj" LogicalName="BmageSource/Demo/Client/Bit.Bmage.Demo.Client.csproj" />
 
     <!-- The host: how a Blazor Web App is wired up around Bmage. -->

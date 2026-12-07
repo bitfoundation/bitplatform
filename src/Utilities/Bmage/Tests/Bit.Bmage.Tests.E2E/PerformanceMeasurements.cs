@@ -8,8 +8,8 @@ namespace Bit.Bmage.Tests.E2E;
 /// <summary>
 /// Measures the editing tools in a real browser, through the demo's /performance page, for the WebAssembly columns of
 /// docs/performance.md and of that page. It measures rather than checks, so it is opt-in: set
-/// <c>BMAGE_E2E_MEASURE=1</c> and point <c>BMAGE_E2E_HOST_URL</c> at a Release publish of the demo, compiled ahead of
-/// time (the default) or with <c>-p:RunAOTCompilation=false</c> for the interpreter.
+/// <c>BMAGE_E2E_MEASURE=1</c> and point <c>BMAGE_E2E_HOST_URL</c> at a Release publish of the demo, on the interpreter
+/// (the default) or with <c>-p:RunAOTCompilation=true</c> for AOT.
 /// </summary>
 [TestClass]
 public class PerformanceMeasurements : DemoTest

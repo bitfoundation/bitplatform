@@ -593,7 +593,8 @@ public static partial class BmageCodeReview
                       "505 ms interpreted, 56 ms with AOT).",
             Fix = "<RunAOTCompilation>true</RunAOTCompilation> in this project (needs `dotnet workload install wasm-tools`; only " +
                   "applies to dotnet publish). To keep `dotnet build -c Release` working without the workload, condition it on " +
-                  "publishing as the Bmage demo's client project does."
+                  "publishing: '$(_IsPublishing)' == 'true', or '$(WasmBuildingForNestedPublish)' == 'true' for the client of a " +
+                  "published Web App."
         });
     }
 

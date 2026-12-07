@@ -166,7 +166,14 @@ public static class BmageSetupGuide
           slow in development may be fine once published - judge performance on a published build.
         - The download grows (`dotnet.native.wasm` went from 2.9 MB to 13 MB uncompressed) and publishing takes
           minutes. To keep `dotnet build -c Release` working on a machine without the workload, condition it on
-          publishing, as this demo's client project does (`GetBmageSourceFile(path: "Demo/Client/Bit.Bmage.Demo.Client.csproj")`).
+          publishing. Publishing a Web App's server project compiles the client in a nested publish, which the SDK
+          marks with `WasmBuildingForNestedPublish` rather than `_IsPublishing`:
+
+        ```xml
+        <PropertyGroup Condition="'$(RunAOTCompilation)' == '' and '$(Configuration)' == 'Release' and ('$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true')">
+          <RunAOTCompilation>true</RunAOTCompilation>
+        </PropertyGroup>
+        ```
         """;
 
     private const string PrerenderRule = """

@@ -46,11 +46,6 @@ jobs:
       with:
         global-json-file: src/global.json
 
-    - name: Setup .NET 10.0
-      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-      with:
-        global-json-file: src/Websites/Platform/global.json
-
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
@@ -62,17 +57,13 @@ jobs:
         project-folder: .
 
     - name: Install wasm
-      run: |
-        cd src && dotnet workload install wasm-tools
-        cd Websites/Platform && dotnet workload install wasm-tools
+      run: cd src && dotnet workload install wasm-tools
 
     - name: Build Careers
       run: dotnet build src/Websites/Careers/Bit.Websites.Careers.slnx
 
     - name: Build Platform
-      working-directory: src/Websites/Platform
-      run: dotnet build Bit.Websites.Platform.slnx
+      run: dotnet build src/Websites/Platform/Bit.Websites.Platform.slnx
 
     - name: Build Sales
-      working-directory: src/Websites/Sales
-      run: dotnet build Bit.Websites.Sales.slnx
+      run: dotnet build src/Websites/Sales/Bit.Websites.Sales.slnx
