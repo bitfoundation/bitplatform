@@ -1428,10 +1428,10 @@ public partial class BitPagination : BitComponentBase
         await OnPageSizeChange.InvokeAsync(size);
     }
 
-    private void HandleGoToPageInput(ChangeEventArgs e)
+    private void HandleGoToPageInput(string? text)
     {
         _goToPageTyped = true;
-        _goToPageText = e.Value?.ToString();
+        _goToPageText = text;
     }
 
     // Enter is the gesture the jump is committed with, and it is handled here rather than left to the change

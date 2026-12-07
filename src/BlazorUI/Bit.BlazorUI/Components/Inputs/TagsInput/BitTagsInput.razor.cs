@@ -2785,12 +2785,12 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
         _pendingFocusInput = false;
     }
 
-    private void HandleOnEditInput(ChangeEventArgs e)
+    private void HandleOnEditInput(string? text)
     {
         // Typing is the answer to whatever the edit was refused for, exactly as it is in the main input.
         ClearInvalid();
 
-        _editText = e.Value?.ToString() ?? string.Empty;
+        _editText = text ?? string.Empty;
     }
 
     private async Task HandleOnEditKeyDown(KeyboardEventArgs e)

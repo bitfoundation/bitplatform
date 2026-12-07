@@ -57,9 +57,14 @@
                     </span>
                 }
 
+                @* A binding rather than value + @oninput: only a binding has the renderer take the text each key's event
+                   carries, so on Blazor Server a render answering an earlier key never writes its older text over the
+                   keys typed since. *@
                 <input @ref="InputElement" @attributes="InputHtmlAttributes"
                        @onfocus="@HandleOnFocus"
-                       @oninput="@HandleOnChange"
+                       @bind-value:get="InputText"
+                       @bind-value:set="HandleOnInputText"
+                       @bind-value:event="oninput"
                        @onfocusin="@HandleOnFocusIn"
                        @onfocusout="@HandleOnFocusOut"
                        @onkeydown="@HandleOnInputKeyDown"
@@ -72,7 +77,6 @@
                        aria-haspopup="dialog"
                        aria-label="@AriaLabel"
                        placeholder="@Placeholder"
-                       value="@CurrentValueAsString"
                        disabled="@(Disabled)"
                        aria-disabled="@GetInputAriaDisabled(Disabled)"
                        readonly="@(AllowTextInput is false || ReadOnly)"

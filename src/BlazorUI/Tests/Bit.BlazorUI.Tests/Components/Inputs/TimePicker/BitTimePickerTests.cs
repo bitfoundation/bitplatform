@@ -2955,6 +2955,42 @@ public class BitTimePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitTimePickerShouldKeepWhatIsTypedUntilTheValueMoves()
+    {
+        var component = RenderComponent<BitTimePicker>(parameters =>
+        {
+            parameters.Add(p => p.AllowTextInput, true);
+            parameters.Add(p => p.NoValidate, true);
+            parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
+            parameters.Add(p => p.Value, new TimeSpan(9, 30, 0));
+            parameters.Add(p => p.ValueChanged, _ => { });
+        });
+
+        component.AssertBoundToTheBrowsersText(Renderer, "bit-tpc-inp");
+
+        var firstText = component.Find(".bit-tpc-inp").GetAttribute("value");
+
+        // NoValidate leaves the value alone on a text that does not parse, and the field goes on showing that text
+        // rather than the value's: the input is bound, so the text of the value would be written over the keys typed.
+        component.Find(".bit-tpc-inp").Input("not a time");
+
+        Assert.AreEqual(new TimeSpan(9, 30, 0), component.Instance.Value);
+        Assert.AreEqual("not a time", component.Find(".bit-tpc-inp").GetAttribute("value"));
+
+        // A text that parses moves the value.
+        component.Find(".bit-tpc-inp").Input("2:15 PM");
+
+        Assert.AreEqual(new TimeSpan(14, 15, 0), component.Instance.Value);
+
+        // A value set from outside takes the field back.
+        component.Render(parameters => parameters.Add(p => p.Value, new TimeSpan(14, 45, 0)));
+
+        var secondText = component.Find(".bit-tpc-inp").GetAttribute("value");
+        Assert.AreNotEqual("not a time", secondText);
+        Assert.AreNotEqual(firstText, secondText);
+    }
+
+    [TestMethod]
     public void BitTimePickerShouldClearTheTextItRefusedFromTheInputClearButton()
     {
         var component = RenderComponent<BitTimePickerValidationTest>(parameters =>

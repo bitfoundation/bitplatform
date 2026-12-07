@@ -1637,6 +1637,19 @@ public class BitPdfViewerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitPdfViewerPasswordShouldBeBoundToTheBrowsersText()
+    {
+        var component = RenderComponent<BitPdfViewer>(parameters =>
+        {
+            parameters.Add(p => p.Source, BitPdfSource.FromBytes(TestPdf.Encrypted("hunter2")));
+        });
+
+        component.WaitForAssertion(() => Assert.AreEqual(1, component.FindAll(".bit-pdv-password").Count));
+
+        component.AssertBoundToTheBrowsersText(Renderer, "bit-pdv-password-input");
+    }
+
+    [TestMethod]
     public void BitPdfViewerShouldAskAgainAfterAWrongPassword()
     {
         var component = RenderComponent<BitPdfViewer>(parameters =>

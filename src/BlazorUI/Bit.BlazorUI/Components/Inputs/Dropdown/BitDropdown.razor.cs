@@ -2845,6 +2845,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         await _searchInputRef.FocusSafelyAsync();
     }
 
+    private Task HandleOnSearchBoxElementInput(string? text) => HandleOnSearchBoxInput(new ChangeEventArgs { Value = text });
+
     private async Task HandleOnSearchBoxInput(ChangeEventArgs e)
     {
         if (Disabled) return;
@@ -3852,6 +3854,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             await RestoreFocusToTrigger();
         }
     }
+
+    private Task HandleOnComboElementInput(string? text) => HandleOnComboInput(new ChangeEventArgs { Value = text });
 
     private async Task HandleOnComboInput(ChangeEventArgs e)
     {

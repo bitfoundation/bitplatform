@@ -527,6 +527,20 @@ public class BitTimePickerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AllowTextInput_TypingFastOverASlowConnection_KeepsEveryKey()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Url);
+
+        var field = Field("text-input");
+        await field.FocusAsync();
+        await TypeFastAsync(field, "11:45");
+
+        await Expect(field).ToHaveValueAsync("11:45");
+        await Expect(Out("text-input-value")).ToHaveTextAsync("11:45:00");
+    }
+
+    [TestMethod]
     public async Task AllowTextInput_TextThatIsNoTime_IsKeptButSetsNoValue()
     {
         await OpenAsync(Url);

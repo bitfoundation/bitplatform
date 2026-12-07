@@ -112,6 +112,9 @@ E2E_HOST_URL=http://localhost:5290 dotnet exec bin/Debug/net11.0/Bit.BlazorUI.Te
   picker Firefox opens after `RunAndWaitForFileChooserAsync` has stopped listening is still Playwright's, not a native
   one that blocks the next (#15625). It is in the base because the Inputs and Extras categories both need it.
 - An engine-specific gap is skipped with `Assert.Inconclusive` behind `IsFirefox` / `IsWebKit`, with the reason.
+- A box that takes text gets a test of typing fast over a slow connection: it calls `SlowDownTheConnectionAsync()`
+  before `OpenAsync` and types with `TypeFastAsync`, a key every 15 ms while every message the page sends waits
+  30 ms, so the answers to the first keys arrive while the rest are typed. On Blazor Server a box that writes its own text into itself loses keys that way (#15660).
 
 ## Accessibility scan
 

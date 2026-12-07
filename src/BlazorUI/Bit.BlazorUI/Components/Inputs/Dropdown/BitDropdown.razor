@@ -280,11 +280,16 @@
                    hand. Its readonly and disabled states are the native attributes, which is what the
                    aria- pair would only be restating.
                    data-bit-esc claims the Escape HandleOnKeyDown acts on (see Utils.claimEscape): the one that
-                   drops the typed term as well as the ones the field around it would claim. *@
+                   drops the typed term as well as the ones the field around it would claim.
+                   A binding rather than value + @oninput: only a binding has the renderer take the text each key's event
+                   carries, so on Blazor Server a render answering an earlier key never writes its older text over the keys
+                   typed since. *@
                 <input @ref="_comboBoxInputRef"
                        @onkeydown="@HandleOnKeyDown"
                        data-bit-esc="@ComboEscapeClaim"
-                       @oninput="@HandleOnComboInput"
+                       @bind-value:get="_comboInputText"
+                       @bind-value:set="HandleOnComboElementInput"
+                       @bind-value:event="oninput"
                        @onchange="@HandleOnComboChange"
                        @onfocusin="HandleComboInputFocusIn"
                        @onfocusout="HandleComboInputFocusOut"
@@ -292,7 +297,6 @@
                        class="bit-drp-inp @Classes?.ComboBoxInput"
                        type="text"
                        role="@(comboboxOnFieldInput ? "combobox" : null)"
-                       value="@_comboInputText"
                        readonly="@ReadOnly"
                        autofocus="@AutoFocus"
                        tabindex="@(comboboxOnFieldInput ? TabIndex : "-1")"
@@ -543,10 +547,13 @@
             </div>
             @* aria-controls names the list this box filters: the box sits outside the listbox and would
                otherwise be a field that narrows nothing a screen reader can tie it to. *@
-            <input @ref="_searchInputRef" @onfocusin="HandleSearchBoxFocusIn" @onfocusout="HandleSearchBoxFocusOut" @oninput="@HandleOnSearchBoxInput" @onchange="@HandleOnSearchBoxChange"
+            @* Bound rather than value + @oninput, for the reason the combo input of the field is (above). *@
+            <input @ref="_searchInputRef" @onfocusin="HandleSearchBoxFocusIn" @onfocusout="HandleSearchBoxFocusOut" @onchange="@HandleOnSearchBoxChange"
+                   @bind-value:get="_searchInputText"
+                   @bind-value:set="HandleOnSearchBoxElementInput"
+                   @bind-value:event="oninput"
                    type="text"
                    role="searchbox"
-                   value="@_searchInputText"
                    aria-label="@(SearchBoxAriaLabel ?? BitStrings.Current.SearchText)"
                    aria-controls="@_scrollContainerId"
                    placeholder="@SearchBoxPlaceholder"
@@ -582,12 +589,15 @@
              class="bit-drp-cbi @Classes?.ResponsiveComboInputContainer">
             @* The input of the responsive panel, which takes the focus - and with it the combobox role
                and its state - from the one in the field for as long as the panel is on the screen. *@
-            <input @ref="_comboBoxInputResponsiveRef" @onkeydown="@((k) => HandleOnKeyDown(k))" @oninput="@HandleOnComboInput" @onchange="@HandleOnComboChange" @onfocusin="HandleComboInputFocusIn" @onfocusout="HandleComboInputFocusOut"
+            @* Bound rather than value + @oninput, for the reason the combo input of the field is (above). *@
+            <input @ref="_comboBoxInputResponsiveRef" @onkeydown="@((k) => HandleOnKeyDown(k))" @onchange="@HandleOnComboChange" @onfocusin="HandleComboInputFocusIn" @onfocusout="HandleComboInputFocusOut"
+                   @bind-value:get="_comboInputText"
+                   @bind-value:set="HandleOnComboElementInput"
+                   @bind-value:event="oninput"
                    style="@Styles?.ComboBoxInput"
                    class="bit-drp-icb @Classes?.ComboBoxInput"
                    type="text"
                    role="combobox"
-                   value="@_comboInputText"
                    readonly="@ReadOnly"
                    aria-label="@AriaLabel"
                    aria-labelledby="@(AriaLabel.HasNoValue() && HasLabel ? _labelId : null)"

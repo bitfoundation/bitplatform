@@ -88,9 +88,15 @@
                validation puts into those attributes. *@
             @* the input holding the first character of the code stays in the tab order whichever
                way the row is laid out, since Tab addresses the code rather than the layout. *@
+            @* A binding rather than value + @oninput: only a binding has the renderer take what each key's event
+               carries, so on Blazor Server a render answering an earlier key never writes its older value over the
+               keys typed since, and a value the component puts back (a refused character) is written even when it is
+               the one it rendered last. *@
             <input @ref="_inputRefs[index]" @attributes="InputHtmlAttributes"
                    @onpaste="e => HandleOnPaste(e, index)"
-                   @oninput="e => HandleOnInput(e, index)"
+                   @bind-value:get="GetInputValue(index)"
+                   @bind-value:set="(string? text) => HandleOnInput(new ChangeEventArgs { Value = text }, index)"
+                   @bind-value:event="oninput"
                    @onfocusin="e => HandleOnFocusIn(e, index)"
                    @onkeydown="e => HandleOnKeyDown(e, index)"
                    @onfocusout="e => HandleOnFocusOut(e, index)"
@@ -107,7 +113,6 @@
                    data-bwignore="@noAutoFill"
                    data-lpignore="@noAutoFill"
                    data-form-type="@(NoSmsAutoFill ? "other" : null)"
-                   value="@GetInputValue(index)"
                    style="@GetInputStyles(index)"
                    class="@GetInputClasses(index)"
                    placeholder="@GetPlaceholder(index)"

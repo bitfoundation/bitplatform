@@ -1910,6 +1910,22 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         await OnFocus.InvokeAsync();
     }
 
+    // What was typed into the field while it left the value alone: a date that does not parse yet, or one NoValidate
+    // does not reject. The field shows it over the text of the value until the value moves, as CurrentValueAsString
+    // alone does not under NoValidate, so the render that follows a key never takes back what was typed.
+    private string? _typedText;
+
+    private string? InputText => _typedText ?? CurrentValueAsString;
+
+    private void HandleOnInputText(string? text)
+    {
+        var value = CurrentValue;
+
+        HandleOnChange(new ChangeEventArgs { Value = text });
+
+        _typedText = value == CurrentValue ? text : null;
+    }
+
     private void HandleOnChange(ChangeEventArgs e)
     {
         if (Disabled || InvalidValueBinding()) return;
@@ -1942,6 +1958,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         if (ReadOnly) return;
         if (Disabled) return;
 
+        _typedText = null;
         CurrentValue = null;
 
         _hour = 0;
@@ -1956,6 +1973,8 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     private void HandleOnValueChanged(object? sender, EventArgs args)
     {
+        _typedText = null;
+
         OnSetParameters();
     }
 

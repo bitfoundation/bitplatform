@@ -64,6 +64,20 @@ public class BitDropdownComboE2ETests : BitDropdownE2ETestBase
     }
 
     [TestMethod]
+    public async Task Combo_TypingFastOverASlowConnection_KeepsEveryKey()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Url);
+
+        var input = ComboInput("dd-combo");
+        await input.FocusAsync();
+        await TypeFastAsync(input, "abcdefghij");
+
+        await Expect(input).ToHaveValueAsync("abcdefghij");
+        await Expect(Page.Locator("#combo-search-last")).ToHaveTextAsync("abcdefghij");
+    }
+
+    [TestMethod]
     public async Task Combo_EnterOnAnExactName_SelectsTheItemTheCueMarked()
     {
         await OpenAsync(Url);
