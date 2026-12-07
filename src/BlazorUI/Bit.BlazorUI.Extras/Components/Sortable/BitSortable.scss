@@ -62,8 +62,9 @@
 }
 
 // The item being dragged, and the drop preview shown in another list: marked by a dashed outline inside its edge, which
-// takes no room, at full opacity, so its text keeps its contrast (faded to 0.4 it read at about 2.5:1).
-.bit-srt-gst {
+// takes no room, at full opacity, so its text keeps its contrast (faded to 0.4 it read at about 2.5:1). A preview copied
+// off a ghost carries its class too, and is left out: the outline marks the ghost in its list, not the preview.
+.bit-srt-gst:not(:where(.bit-srt-drg)) {
     opacity: var(--bit-Sortable-ghost-opacity, 1);
     outline: $shp-border-width-thick dashed var(--bit-Sortable-ghost-outline-color, #{$clr-pri});
     outline-offset: calc(-1 * #{$shp-border-width-thick});
@@ -111,8 +112,6 @@
 // above the page, which keeps the item's own look.
 .bit-srt-drg {
     cursor: grabbing;
-    // A copy of a ghost carries its class: the outline that marks the ghost in its list is not the preview's.
-    outline: none;
     opacity: var(--bit-Sortable-drag-opacity, 0.92);
     box-shadow: var(--bit-Sortable-drag-shadow, #{$box-shadow-popup});
 }
@@ -174,7 +173,7 @@
         outline-offset: -2px;
     }
 
-    .bit-srt-gst {
+    .bit-srt-gst:not(:where(.bit-srt-drg)) {
         outline: 2px dashed GrayText;
         outline-offset: -2px;
     }
