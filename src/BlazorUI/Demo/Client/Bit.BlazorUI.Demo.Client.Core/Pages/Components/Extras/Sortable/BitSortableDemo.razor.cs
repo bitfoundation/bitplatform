@@ -447,6 +447,8 @@ public partial class BitSortableDemo
                 new() { Name = "Instructions", Type = "string", DefaultValue = "\"To pick up the item, press Space or Enter. ...\"", Description = "How to drag an item with the keyboard; every item refers to it (aria-describedby), so a screen reader reads it when an item is focused." },
                 new() { Name = "SelectionInstructions", Type = "string", DefaultValue = "\"Shift and Space select or deselect the item; ...\"", Description = "Added to Instructions in a MultiDrag list: how to select several items from the keyboard." },
                 new() { Name = "RoleDescription", Type = "string", DefaultValue = "\"sortable item\"", Description = "What an item is called in place of \"list item\" (aria-roledescription)." },
+                new() { Name = "SelectedState", Type = "string", DefaultValue = "\"Selected.\"", Description = "What an item of a MultiDrag selection is described by, before the instructions: its look shows the selection, and a list item has no selected state of its own." },
+                new() { Name = "LockedState", Type = "string", DefaultValue = "\"Locked: it cannot be moved.\"", Description = "What an item Filter locks is described by, before the instructions." },
                 new() { Name = "PickedUp", Type = "Func<BitSortableAnnouncement, string>", Description = "An item was picked up.", LinkType = LinkType.Link, Href = "#announcement" },
                 new() { Name = "Moved", Type = "Func<BitSortableAnnouncement, string>", Description = "A picked-up item moved to a new position, or a move made by code moved an item.", LinkType = LinkType.Link, Href = "#announcement" },
                 new() { Name = "SwapTarget", Type = "Func<BitSortableAnnouncement, string>", Description = "In swap mode, a picked-up item will trade places with Target when it is dropped.", LinkType = LinkType.Link, Href = "#announcement" },
@@ -542,8 +544,14 @@ public partial class BitSortableDemo
         new()
         {
             Name = "--bit-Sortable-ghost-opacity",
-            DefaultValue = "0.4",
-            Description = "Opacity of the item being dragged, and of the drop preview shown in another list.",
+            DefaultValue = "1",
+            Description = "Opacity of the item being dragged, and of the drop preview shown in another list. A dashed outline marks them at full opacity, which keeps their text's contrast; fading them lowers it.",
+        },
+        new()
+        {
+            Name = "--bit-Sortable-ghost-outline-color",
+            DefaultValue = "--bit-clr-pri",
+            Description = "The dashed outline that marks the item being dragged, and the drop preview shown in another list.",
         },
         new()
         {
@@ -829,6 +837,8 @@ public partial class BitSortableDemo
                        "Anfang oder das Ende der Liste, Leertaste oder Eingabetaste legt es ab, und Escape bringt es zurück.",
         SelectionInstructions = "Umschalt und Leertaste wählen das Element aus oder ab; ein ausgewähltes Element nimmt die ganze Auswahl mit.",
         RoleDescription = "sortierbares Element",
+        SelectedState = "Ausgewählt.",
+        LockedState = "Gesperrt: es kann nicht verschoben werden.",
         PickedUp = a => $"{a.Item} aufgenommen. Position {a.Position} von {a.Count}{In(a.List)}.",
         Moved = a => $"{a.Item} auf Position {a.Position} von {a.Count}{In(a.List)} verschoben.",
         SwapTarget = a => a.Target is null ? $"{a.Item} bleibt, wo es ist." : $"{a.Item} tauscht den Platz mit {a.Target}.",

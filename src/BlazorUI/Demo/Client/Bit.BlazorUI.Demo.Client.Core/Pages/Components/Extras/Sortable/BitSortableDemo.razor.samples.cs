@@ -730,6 +730,8 @@ private readonly BitSortableStrings germanStrings = new()
                    ""Anfang oder das Ende der Liste, Leertaste oder Eingabetaste legt es ab, und Escape bringt es zurück."",
     SelectionInstructions = ""Umschalt und Leertaste wählen das Element aus oder ab; ein ausgewähltes Element nimmt die ganze Auswahl mit."",
     RoleDescription = ""sortierbares Element"",
+    SelectedState = ""Ausgewählt."",
+    LockedState = ""Gesperrt: es kann nicht verschoben werden."",
     PickedUp = a => $""{a.Item} aufgenommen. Position {a.Position} von {a.Count}{In(a.List)}."",
     Moved = a => $""{a.Item} auf Position {a.Position} von {a.Count}{In(a.List)} verschoben."",
     SwapTarget = a => a.Target is null ? $""{a.Item} bleibt, wo es ist."" : $""{a.Item} tauscht den Platz mit {a.Target}."",
