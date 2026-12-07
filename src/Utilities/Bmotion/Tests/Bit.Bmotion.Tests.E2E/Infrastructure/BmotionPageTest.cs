@@ -209,6 +209,42 @@ public abstract class BmotionPageTest
     }
 
     /// <summary>
+    /// Runs <paramref name="change"/>, then samples the element once per animation frame until its x first differs from
+    /// where it was before the change, however long the change takes to land, and for <paramref name="milliseconds"/>
+    /// after that. A click's round trip to a Blazor Server circuit has taken more than 1.5 s on a busy CI runner, so a
+    /// window that starts at the click can end before anything moved; and on WebAssembly a snap can land before the
+    /// first sample, so x is read before the change rather than at it.
+    /// </summary>
+    protected async Task<IReadOnlyList<MotionState>> SampleFromChangeAsync(string selector, int milliseconds, Func<Task> change, int timeout = DefaultTimeout)
+    {
+        var from = MotionState.From(await Page.EvaluateAsync<JsonElement>($"sel => ({MotionState.ProbeFunction})(sel)", selector))?.X ?? 0;
+        await change();
+
+        var samples = await Page.EvaluateAsync<JsonElement>($$"""
+            async ([sel, ms, timeout, from]) => {
+                const probe = {{MotionState.ProbeFunction}};
+                const out = [];
+                const start = performance.now();
+                let landed = null;
+                while (true) {
+                    const now = performance.now();
+                    if (landed === null ? now - start > timeout : now - landed > ms) break;
+                    const s = probe(sel);
+                    if (s) {
+                        s.t = now - start;
+                        if (landed === null && Math.abs(s.x - from) >= 0.5) landed = now;
+                    }
+                    out.push(s);
+                    await new Promise(r => requestAnimationFrame(r));
+                }
+                return out;
+            }
+            """, new object[] { selector, milliseconds, timeout, from });
+
+        return [.. samples.EnumerateArray().Select(MotionState.From).OfType<MotionState>()];
+    }
+
+    /// <summary>
     /// Samples x, the left edge and the height once per frame, in the page, stamped with the document timeline's time - the instant the
     /// browser computed that frame's animated values at - rather than with when the sampler happened to run, which
     /// can be most of a frame later (or two callbacks a millisecond apart after a long task). A velocity is only
