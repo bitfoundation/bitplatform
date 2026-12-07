@@ -318,7 +318,7 @@ public partial class BitSortableDemo
             Name = "Scroll",
             Type = "bool",
             DefaultValue = "true",
-            Description = "Scrolls whatever the pointer is near the edge of - the list, a scrolling panel around it, the page - while a finger, a pen or a ForceFallback mouse drags an item, the innermost one that can still scroll that way first. A native mouse drag is scrolled by the browser itself. The SortableJS scroll option.",
+            Description = "Scrolls whatever the pointer is near the edge of - the list, a scrolling panel around it, the page - while an item is dragged, by the mouse, a finger or a pen, the innermost one that can still scroll that way first. The SortableJS scroll option.",
         },
         new()
         {

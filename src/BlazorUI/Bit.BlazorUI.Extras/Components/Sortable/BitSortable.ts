@@ -593,17 +593,21 @@ namespace BitBlazorUI {
         // A pointer drag near an edge scrolls what is there, once per frame while the pointer stays: the innermost element
         // under the pointer that can still scroll that way, then the ones around it, then the page - so a long list in a
         // panel scrolls first, and the page once the panel is at its end. Each step measures the pointer again, as the
-        // items under it moved. A native drag is left to the browser, which scrolls for it.
+        // items under it moved. A native drag (the mouse) scrolls the same way, from where its last dragover put the
+        // pointer: a browser scrolls the page for it, and an inner scroller in some engines only (BL-51 §6.5).
 
         let scrollFrame = 0;
 
         function autoScroll(): void {
             scrollFrame = 0;
             const s = session;
-            if (!s || s.mode !== 'pointer' || (s.state !== 'active' && s.state !== 'starting')) return;
+            if (!s || (s.mode !== 'pointer' && s.mode !== 'native') || (s.state !== 'active' && s.state !== 'starting')) return;
             const { scrollSensitivity, scrollSpeed } = s.home.opts;
             if (!scrollEdge(s.x, s.y, scrollSensitivity, scrollSpeed)) return;
-            routePointer(s, s.x, s.y);
+            if (s.mode === 'pointer') routePointer(s, s.x, s.y);
+            // A native drag routes where the pointer now is over, as its next dragover would; the time of the last one is
+            // left as it is, which is how a drag whose end was lost is told (see the mousemove listener below).
+            else route(s, targetAt(s, document.elementFromPoint(s.x, s.y)));
             scrollFrame ||= requestAnimationFrame(autoScroll);
         }
 
@@ -774,7 +778,10 @@ namespace BitBlazorUI {
                 // list of a clone drag, that a copy goes there.
                 if (e.dataTransfer) e.dataTransfer.dropEffect = target === s.refused ? 'none' : s.clone && target !== s.home ? 'copy' : 'move';
             }
-            if (e.type === 'dragover') route(s, target);
+            if (e.type === 'dragover') {
+                route(s, target);
+                if (s.home.opts.scroll && !scrollFrame) scrollFrame = requestAnimationFrame(autoScroll);
+            }
         }
 
         document.addEventListener('dragenter', onDragOver, true);

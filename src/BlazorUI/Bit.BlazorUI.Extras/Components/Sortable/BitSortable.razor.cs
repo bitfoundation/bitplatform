@@ -359,9 +359,9 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IH
     [Parameter] public bool RevertOnSpill { get; set; }
 
     /// <summary>
-    /// Scrolls whatever the pointer is near the edge of - the list, a scrolling panel around it, the page - while a
-    /// finger, a pen or a <see cref="ForceFallback"/> mouse drags an item, the innermost one that can still scroll
-    /// that way first. A native mouse drag is scrolled by the browser itself. The SortableJS <c>scroll</c> option.
+    /// Scrolls whatever the pointer is near the edge of - the list, a scrolling panel around it, the page - while an item
+    /// is dragged, by the mouse, a finger or a pen, the innermost one that can still scroll that way first. The SortableJS
+    /// <c>scroll</c> option.
     /// <br />
     /// The default value is <strong>true</strong>.
     /// </summary>
