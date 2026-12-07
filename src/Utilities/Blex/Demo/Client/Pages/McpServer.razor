@@ -13,7 +13,7 @@
         </p>
 
         <CodeBlock Code="@ClaudeCode" Language="bash" Title="Claude Code" />
-        <CodeBlock Code="@VsCode" Language="json" FileName=".vscode/mcp.json" />
+        <CodeBlock Code="@McpJson" Language="json" FileName=".mcp.json" />
     </div>
 
     <div class="bb-card">
@@ -87,9 +87,9 @@
         claude mcp add --transport http bit-blex https://blex.bitplatform.dev/mcp
         """;
 
-    private const string VsCode = """
+    private const string McpJson = """
         {
-          "servers": {
+          "mcpServers": {
             "bit-blex": {
               "type": "http",
               "url": "https://blex.bitplatform.dev/mcp"
