@@ -63,6 +63,8 @@
     interface CodeEditorFold {
         start: number;
         end: number;
+        // How many line breaks the fold hides, counted once: what it hides does not change while it is folded.
+        breaks?: number;
     }
 
     // A selection of the script's own beside the text area's (BL-50 §13): where it was started (its anchor) and where its
@@ -267,6 +269,11 @@
         gutterFold: Map<number, string>;
         // The keys of the commands, the app's first.
         bindings: CodeEditorBinding[];
+        // What the last setup or update was given, but the key bindings: an update changing the bindings alone keeps
+        // the document drawn as it is, and its carets.
+        optionsKey: string;
+        // The bracket at the caret waits for the tokenizer to reach the lines its match is read from.
+        bracketsPending: boolean;
     }
 
     export class CodeEditor {
@@ -340,6 +347,8 @@
             BracketLeft: '[', BracketRight: ']', Slash: '/', Backslash: '\\', Space: 'space', Comma: ',', Period: '.',
             Semicolon: ';', Quote: '\'', Minus: '-', Equal: '=', Backquote: '`'
         };
+        // The commands that add a selection, which keep the carets there are.
+        public static readonly CARET_COMMANDS = ['AddNextOccurrence', 'AddCaretAbove', 'AddCaretBelow'];
         public static readonly SLICE_MS = 8;
         public static readonly MAX_INSERTED_LINES = 400;
 
@@ -423,7 +432,9 @@
                 sliceTimer: 0,
                 gutterDgn: new Map(),
                 gutterFold: new Map(),
-                bindings: []
+                bindings: [],
+                optionsKey: CodeEditor.optionsKey(options),
+                bracketsPending: false
             };
             CodeEditor.applyOptions(state, options);
             (root as any)._bitCde = state;
@@ -490,8 +501,17 @@
             const state = CodeEditor.state(root);
             if (!state) return;
 
+            // The key bindings alone changed: the table is replaced, and the document stays drawn as it is, its carets kept.
+            const key = CodeEditor.optionsKey(options);
+            const gutter = root.querySelector<HTMLElement>('.bit-cde-gin');
+            if (key === state.optionsKey && gutter === state.gutter) {
+                state.bindings = CodeEditor.bindingsOf(options.keyBindings);
+                return;
+            }
+            state.optionsKey = key;
+
             // The gutter is rendered again, or gone, when LineNumbers changes.
-            state.gutter = root.querySelector<HTMLElement>('.bit-cde-gin');
+            state.gutter = gutter;
             state.own = CodeEditorTokenizer.register(options.languages);
             state.language = CodeEditorTokenizer.find(options.language, state.own);
             state.wrap = !!options.wordWrap;
@@ -501,6 +521,11 @@
             // the Escape that closed either.
             CodeEditor.hideTip(state);
             CodeEditor.load(state, state.text);
+        }
+
+        // The options as text, less the key bindings and the epoch (which an update does not read).
+        private static optionsKey(options: CodeEditorOptions) {
+            return JSON.stringify({ ...options, keyBindings: null, epoch: null });
         }
 
         private static applyOptions(state: CodeEditorState, options: CodeEditorOptions) {
@@ -782,8 +807,12 @@
                 const lines = CodeEditor.foldLines(state);
                 for (let i = 0; i < state.folds.length; i++) {
                     const f = state.folds[i];
-                    let n = 0;
-                    for (let k = f.start; k < f.end; k++) if (state.doc.charCodeAt(k) === 10) n++;
+                    if (f.breaks === undefined) {
+                        let n = 0;
+                        for (let k = f.start; k < f.end; k++) if (state.doc.charCodeAt(k) === 10) n++;
+                        f.breaks = n;
+                    }
+                    const n = f.breaks;
                     hidden.push([lines[i][0], n]);
                     total += n;
                 }
@@ -842,6 +871,8 @@
 
             state.frontier = k;
             if (k >= state.tail) state.tailFrom = state.tail = 0;
+            // The bracket at the caret waiting on these lines is matched now its lines' states are known.
+            if (state.bracketsPending) CodeEditor.matchBrackets(state);
             if (k < n) state.sliceTimer = setTimeout(() => CodeEditor.advance(state), 0) as unknown as number;
         }
 
@@ -1006,6 +1037,19 @@
             return [0, 0];
         }
 
+        // An array with the items from one index up to another replaced: in place for a few items, else built anew from
+        // slices, never spreading the items into the arguments of a call.
+        private static spliced<T>(array: T[], from: number, to: number, items: T[]): T[] {
+            if (items.length <= 1000) {
+                array.splice(from, to - from, ...items);
+                return array;
+            }
+            const result = array.slice(0, from);
+            for (let k = 0; k < items.length; k++) result.push(items[k]);
+            for (let k = to; k < array.length; k++) result.push(array[k]);
+            return result;
+        }
+
         // Applies an edit the textarea already holds to the lines, the layer and the gutter.
         // The edit is the text area's (the projection's); docEdit is the document's edit it is, or null for a fold or an
         // unfold, which changes the projection alone.
@@ -1053,8 +1097,12 @@
             state.candidates = moved;
 
             const count = lines.length;
-            state.lines.splice(first, last - first + 1, ...lines);
-            state.ends.splice(first, last - first + 1, ...new Array(count).fill(null));
+            // Both arrays are built before either is replaced, and without spreading the new lines into arguments, which
+            // a paste of many lines would run past the engine's limit on.
+            const nextLines = CodeEditor.spliced(state.lines, first, last + 1, lines);
+            const nextEnds = CodeEditor.spliced(state.ends, first, last + 1, new Array<string | null>(count).fill(null));
+            state.lines = nextLines;
+            state.ends = nextEnds;
             if (state.folds.length || state.fph.size) state.fph = CodeEditor.placeholderColumns(state);
             // The markers of the line numbers move with their lines, until they are found again.
             const shiftMarks = <T,>(map: Map<number, T>) => {
@@ -1128,8 +1176,10 @@
                 // The new lines in the window; the others are drawn as they come into it.
                 for (let k = Math.max(first, state.vFrom); k < Math.min(first + count, state.vTo); k++) CodeEditor.repaint(state, k);
             }
-            // The window follows the scroll again (an edit of many lines draws it here), and tokenizing goes on.
+            // The window follows the scroll again (an edit of many lines draws it here), put at the height of its first line
+            // (which the edit may have moved with no scroll to follow), and tokenizing goes on.
             CodeEditor.updateWindow(state, state.vTo === 0);
+            CodeEditor.place(state);
             CodeEditor.advance(state);
 
             if (state.wrap && !state.batching) CodeEditor.measure(state);
@@ -1312,18 +1362,21 @@
 
             const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
 
-            // The commands, by the keys they are bound to (KeyBindings); one that does nothing here leaves its key alone.
+            // The commands, by the keys they are bound to (KeyBindings); one that does nothing here leaves its key alone. Every
+            // command but the ones adding a selection returns to one caret first, as any other key does.
             const command = CodeEditor.commandOf(state, e);
-            if (command) {
-                if (CodeEditor.runCommand(state, command)) e.preventDefault();
+            if (command && CodeEditor.CARET_COMMANDS.indexOf(command) < 0) CodeEditor.clearCarets(state);
+            if (command && CodeEditor.runCommand(state, command)) {
+                e.preventDefault();
                 return;
             }
-            // The keys of the history the app took away from it do nothing: the browser's own history would undo none of
-            // the editor's edits.
+            // The keys of the history that run no command do nothing: the browser's own history would undo none of the
+            // editor's edits.
             if (CodeEditor.matchesAny(e, ['Ctrl+Z', 'Ctrl+Y', 'Ctrl+Shift+Z'])) {
                 e.preventDefault();
                 return;
             }
+            if (command) return;
 
             if (CodeEditor.caretKey(state, e)) return;
 
@@ -1439,12 +1492,24 @@
             return e.key.toLowerCase();
         }
 
-        // Whether an event is pressed with a binding's keys. Ctrl is Ctrl or Cmd, Meta is Cmd alone; a character pressed with
-        // Ctrl+Alt is AltGr's typing where the system says so, never a binding's.
-        private static matches(e: KeyboardEvent, b: CodeEditorBinding, key: string) {
-            if (b.key !== key || b.alt !== e.altKey || b.shift !== e.shiftKey) return false;
+        // The character an event types, when it is punctuation keyOf reads by its place ("?" on Shift+/): a binding written
+        // with that character matches it too. Null for any other key.
+        private static charOf(e: KeyboardEvent) {
+            const key = e.key || '';
+            if (key.length !== 1 || key === ' ' || /^[a-z0-9]$/i.test(key)) return null;
+            const char = key.toLowerCase();
+            return char === CodeEditor.keyOf(e) ? null : char;
+        }
+
+        // Whether an event is pressed with a binding's keys. Ctrl is Ctrl or Cmd, Meta is Cmd alone (with Ctrl as well when
+        // the binding names both); a character pressed with Ctrl+Alt is AltGr's typing where the system says so, never a
+        // binding's. Matched by the character typed (byChar), the Shift that typed it is part of the character: only a
+        // binding naming Shift asks for it.
+        private static matches(e: KeyboardEvent, b: CodeEditorBinding, key: string, byChar: boolean = false) {
+            if (b.key !== key || b.alt !== e.altKey) return false;
+            if (byChar ? (b.shift && !e.shiftKey) : b.shift !== e.shiftKey) return false;
             if (b.meta) {
-                if (!e.metaKey || e.ctrlKey) return false;
+                if (!e.metaKey || e.ctrlKey !== b.ctrl) return false;
             } else if (b.ctrl !== (e.ctrlKey || e.metaKey)) {
                 return false;
             }
@@ -1452,19 +1517,26 @@
             return true;
         }
 
+        private static matchesBinding(e: KeyboardEvent, b: CodeEditorBinding, key: string, char: string | null) {
+            return CodeEditor.matches(e, b, key) || (char !== null && CodeEditor.matches(e, b, char, true));
+        }
+
         private static matchesAny(e: KeyboardEvent, keys: string[]) {
             const key = CodeEditor.keyOf(e);
+            const char = CodeEditor.charOf(e);
             return keys.some(k => {
                 const b = CodeEditor.parseKeys('', k);
-                return !!b && CodeEditor.matches(e, b, key);
+                return !!b && CodeEditor.matchesBinding(e, b, key, char);
             });
         }
 
-        // The command an event's keys are bound to, or null.
+        // The command an event's keys are bound to, or null. Tab and Escape are never a command's: they move the focus
+        // on and close what is open, so the editor never traps the keyboard.
         private static commandOf(state: CodeEditorState, e: KeyboardEvent) {
-            if (CodeEditor.MODIFIER_KEYS.indexOf(e.key) >= 0) return null;
+            if (CodeEditor.MODIFIER_KEYS.indexOf(e.key) >= 0 || e.key === 'Tab' || e.key === 'Escape') return null;
             const key = CodeEditor.keyOf(e);
-            for (const b of state.bindings) if (CodeEditor.matches(e, b, key)) return b.command;
+            const char = CodeEditor.charOf(e);
+            for (const b of state.bindings) if (CodeEditor.matchesBinding(e, b, key, char)) return b.command;
             return null;
         }
 
@@ -1631,6 +1703,11 @@
         private static textRanges(state: CodeEditorState, k: number): number[] {
             const out: number[] = [];
             if (!state.plain) CodeEditor.tokenize(state, k, out);
+            return CodeEditor.textRangesOf(out);
+        }
+
+        // The spans of a line's tokens that are strings or comments.
+        private static textRangesOf(out: number[]): number[] {
             const ranges: number[] = [];
             const str = CodeEditorTokenizer.KINDS.indexOf('str');
             const cmt = CodeEditorTokenizer.KINDS.indexOf('cmt');
@@ -1651,6 +1728,7 @@
             const ta = state.ta;
             const brackets = state.language.br;
             const none = new Map<number, number[]>();
+            state.bracketsPending = false;
 
             if (state.plain || !brackets || ta.selectionStart !== ta.selectionEnd || document.activeElement !== ta) {
                 if (state.marks.size || state.partner >= 0) CodeEditor.setMarks(state, none, -1);
@@ -1659,6 +1737,16 @@
 
             const text = state.text;
             const caret = ta.selectionStart;
+
+            // Strings and comments are told from code by the states the lines start in, known up to the frontier: until it
+            // has passed every line the partner is looked for on, nothing is marked (and Go to Bracket has no partner), and
+            // the tokenizer matches the bracket once it has.
+            const caretLine = CodeEditor.lineAt(state, caret)[0];
+            if (state.frontier < Math.min(state.lines.length, caretLine + CodeEditor.MAX_MATCH_LINES + 1)) {
+                if (state.marks.size || state.partner >= 0) CodeEditor.setMarks(state, none, -1);
+                state.bracketsPending = true;
+                return;
+            }
 
             for (const at of [caret - 1, caret]) {
                 if (at < 0 || at >= text.length) continue;
@@ -2332,8 +2420,14 @@
 
         // Scrolls the text area so the selected match is in view, a line clear of the edges and of the open panel.
         private static reveal(state: CodeEditorState) {
+            // Its end first, then its start: a match wider than the box keeps its start in view. revealOffset draws a line
+            // out of the window before measuring it.
             const k = state.search.index;
-            if (k >= 0) CodeEditor.revealOffset(state, CodeEditor.toProj(state, state.search.matches[2 * k]));
+            if (k < 0) return;
+            const start = CodeEditor.toProj(state, state.search.matches[2 * k]);
+            const end = CodeEditor.toProj(state, state.search.matches[2 * k + 1]);
+            if (end > start) CodeEditor.revealOffset(state, end);
+            CodeEditor.revealOffset(state, start);
         }
 
         // Scrolls the text area so a box of the layer (in the page's coordinates) is in view.
@@ -2524,7 +2618,10 @@
         // filling them again, and Find Next and Find Previous step through the matches.
         private static searchKey(state: CodeEditorState, e: KeyboardEvent) {
             const panel = CodeEditor.panelOf(state);
-            const command = CodeEditor.commandOf(state, e);
+            // A key that types a character into one of the panel's boxes is the box's, whatever command it is bound to.
+            const typing = e.target instanceof HTMLInputElement && e.key.length === 1
+                && (!(e.ctrlKey || e.metaKey) || (!!e.getModifierState && e.getModifierState('AltGraph')));
+            const command = typing ? null : CodeEditor.commandOf(state, e);
             if (!panel || !command) return false;
 
             if (command === 'Find' || command === 'Replace') {
@@ -3426,7 +3523,7 @@
             const delta = edit.inserted.length - edit.removed.length;
             const folds: CodeEditorFold[] = [];
             for (const f of state.folds) {
-                if (f.start >= end) folds.push({ start: f.start + delta, end: f.end + delta });
+                if (f.start >= end) folds.push({ start: f.start + delta, end: f.end + delta, breaks: f.breaks });
                 else if (f.end <= edit.start) folds.push(f);
             }
             state.folds = folds;
@@ -3700,9 +3797,14 @@
         private static bracketRanges(state: CodeEditorState, lines: string[], starts: number[], add: (k: number, s: number, e: number) => void) {
             const brackets = state.language.br;
             const stack: [number, number, string][] = [];
+            // Each line is tokenized from the state the one before it ends in, found here as the lines are read rather than
+            // read off the tokenizer's, which are guesses past its frontier.
+            let st = '';
             for (let k = 0; k < lines.length; k++) {
                 const text = lines[k];
-                const ranges = CodeEditor.textRanges(state, k);
+                const out: number[] = [];
+                if (!state.plain) st = CodeEditor.tokenizeLine(state, k, st, out, starts[k]);
+                const ranges = CodeEditor.textRangesOf(out);
                 for (let c = 0; c < text.length; c++) {
                     const index = brackets.indexOf(text[c]);
                     if (index < 0 || CodeEditor.inRanges(ranges, c)) continue;

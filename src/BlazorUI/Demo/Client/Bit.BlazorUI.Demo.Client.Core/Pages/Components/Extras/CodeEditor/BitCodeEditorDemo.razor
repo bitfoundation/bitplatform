@@ -273,11 +273,12 @@
             <div>
                 Every shortcut of the editor is a command (<b>BitCodeEditorCommand</b>) that <b>KeyBindings</b> binds to other
                 keys, or to none. Here Ctrl+K comments in place of Ctrl+/, Ctrl+Shift+K moves the lines up in place of Alt+Up,
-                and F8 does nothing - the other commands keep their keys.
+                and F8 does nothing - the other commands keep their keys. Press F8, then Shift+F8: only the second goes to
+                the warning on line 2.
             </div>
             <br />
             <div class="example-content">
-                <BitCodeEditor @bind-Value="keysCode" Language="csharp" KeyBindings="keyBindings" />
+                <BitCodeEditor @bind-Value="keysCode" Language="csharp" KeyBindings="keyBindings" Diagnostics="keysDiagnostics" />
             </div>
         </DemoExample>
 

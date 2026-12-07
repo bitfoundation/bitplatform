@@ -773,6 +773,10 @@ public partial class BitCodeEditorDemo
         new() { Command = BitCodeEditorCommand.MoveLinesUp, Keys = "Ctrl+Shift+K" },
         new() { Command = BitCodeEditorCommand.NextDiagnostic, Keys = null },
     ];
+    private readonly BitCodeEditorDiagnostic[] keysDiagnostics =
+    [
+        new() { Line = 2, Column = 5, EndColumn = 11, Severity = BitCodeEditorDiagnosticSeverity.Warning, Message = "'second' could be a constant." },
+    ];
     private string? largeCode = "// Load a large file with the button above.";
 
     private void LoadLargeFile()

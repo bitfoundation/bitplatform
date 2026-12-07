@@ -269,7 +269,7 @@ private string? foldingCode = ""public class Inventory\n{\n    private readonly 
 private string? caretsCode = ""var name = person.Name;\nvar email = person.Email;\nvar phone = person.Phone;\nvar city = person.City;"";";
 
     private readonly string example14RazorCode = @"
-<BitCodeEditor @bind-Value=""keysCode"" Language=""csharp"" KeyBindings=""keyBindings"" />";
+<BitCodeEditor @bind-Value=""keysCode"" Language=""csharp"" KeyBindings=""keyBindings"" Diagnostics=""keysDiagnostics"" />";
     private readonly string example14CsharpCode = @"
 private string? keysCode = ""var first = 1;\nvar second = 2;\nvar third = first + second;"";
 
@@ -278,6 +278,11 @@ private readonly BitCodeEditorKeyBinding[] keyBindings =
     new() { Command = BitCodeEditorCommand.ToggleComment, Keys = ""Ctrl+K"" },
     new() { Command = BitCodeEditorCommand.MoveLinesUp, Keys = ""Ctrl+Shift+K"" },
     new() { Command = BitCodeEditorCommand.NextDiagnostic, Keys = null },
+];
+
+private readonly BitCodeEditorDiagnostic[] keysDiagnostics =
+[
+    new() { Line = 2, Column = 5, EndColumn = 11, Severity = BitCodeEditorDiagnosticSeverity.Warning, Message = ""'second' could be a constant."" },
 ];";
 
     private readonly string example15RazorCode = @"

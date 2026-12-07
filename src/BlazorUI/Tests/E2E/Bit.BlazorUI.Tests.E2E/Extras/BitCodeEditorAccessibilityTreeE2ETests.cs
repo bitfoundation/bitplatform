@@ -193,8 +193,9 @@ public class BitCodeEditorAccessibilityTreeE2ETests : E2ETestBase
         await Page.Keyboard.TypeAsync("mess");
         await Expect(Page.Locator("#cde-cmp .bit-cde-cmp")).ToBeVisibleAsync();
 
-        var (tree, textbox) = await NodeAsync("#cde-cmp .bit-cde-inp");
-        var (_, list) = await NodeAsync("#cde-cmp .bit-cde-cml");
+        var (_, textbox) = await NodeAsync("#cde-cmp .bit-cde-inp");
+        // The list and its options are read from the one tree: node ids are not stable from one read to the next.
+        var (tree, list) = await NodeAsync("#cde-cmp .bit-cde-cml");
         Assert.AreEqual("listbox", list.Role);
         Assert.AreEqual("Suggestions", list.Name);
         var options = Under(tree, list, "option");
