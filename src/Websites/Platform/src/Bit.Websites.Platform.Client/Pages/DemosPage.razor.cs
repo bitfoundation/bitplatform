@@ -5,7 +5,7 @@ public partial class DemosPage
     /// <summary>What a visitor can try, each a part of bitfabric.co's features page or a BlazorUI component at work.</summary>
     private static readonly (string Text, string Url)[] features =
     [
-        ("Web, Android, iOS, Windows and macOS", $"{Urls.BitFabricFeatures}#platforms"),
+        ("Web, Android, iOS, Windows, macOS and Linux", $"{Urls.BitFabricFeatures}#platforms"),
         ("A complete identity solution", $"{Urls.BitFabricFeatures}#identity"),
         ("An AI assistant", $"{Urls.BitFabricFeatures}#assistant"),
         ("Every language", $"{Urls.BitFabricFeatures}#languages"),
@@ -29,7 +29,7 @@ public partial class DemosPage
         new("bitfabric", "bit Fabric", "bitfabric", "bit Fabric itself is built with bit Fabric, on the same foundation as every product on this page.",
             [new("Web", "https://bitfabric.co", null)]),
         new("adminpanel", "Admin panel", "admin", "A back office built on the same template: a live dashboard, products, users and their roles.",
-            [new("Web", Urls.AdminPanelDemo, null), new("Android", Urls.AdminPanelGooglePlay, "google-play"), new("iOS - macOS", Urls.AdminPanelAppleStore, "apple-store"), new("Windows", Urls.AdminPanelWindows, "windows")]),
+            [new("Web", Urls.AdminPanelDemo, null), new("Android", Urls.AdminPanelGooglePlay, "google-play"), new("iOS - macOS", Urls.AdminPanelAppleStore, "apple-store"), new("Windows", Urls.AdminPanelWindows, "windows"), new("Linux", Urls.AdminPanelLinux, "linux")]),
         new("sales", "Sales", "sales", "A shop built on the same template: product pages that open at once, and that Google reads.",
             [new("Web", Urls.SalesDemo, null)]),
         new("blazorui", "BlazorUI", "blazorui", "100+ ready-made building blocks, from a data grid, a scheduler and charts to a rich text editor, so an app looks finished on every device.",
