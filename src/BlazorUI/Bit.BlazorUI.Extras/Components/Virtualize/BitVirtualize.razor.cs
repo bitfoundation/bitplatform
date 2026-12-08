@@ -615,7 +615,9 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     }
 
     [JSInvokable("KeyNavigate")]
-    public async Task _KeyNavigate(string key, int focusedIndex = -1)
+    public Task _KeyNavigate(string key, int focusedIndex = -1) => KeyNavigateAsync(key, focusedIndex, followCount: true);
+
+    private async Task KeyNavigateAsync(string key, int focusedIndex, bool followCount)
     {
         if (IsDisposing || _initialized is false || _itemCount == 0) return;
 
@@ -674,7 +676,14 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
         if (rangeChanged && ItemsProvider is not null)
         {
+            var count = _itemCount;
             await LoadProviderWindowAsync(forceCount: false);
+
+            // End goes to the last item of the count the provider answered with, unless another key has moved on.
+            if (followCount && key == "End" && _itemCount != count && _activeIndex == Math.Min(target, _itemCount - 1))
+            {
+                await KeyNavigateAsync(key, -1, followCount: false);
+            }
         }
     }
 
@@ -1354,7 +1363,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         await LoadProviderWindowAsync(forceCount: false);
     }
 
-    private async Task LoadProviderWindowAsync(bool forceCount)
+    private async Task LoadProviderWindowAsync(bool forceCount, bool followCount = true)
     {
         if (ItemsProvider is null) return;
 
@@ -1393,7 +1402,8 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             if (token.IsCancellationRequested || IsDisposed) return;
 
             var totalCount = Math.Max(0, result.TotalItemCount);
-            if (totalCount != _itemCount)
+            var countChanged = totalCount != _itemCount;
+            if (countChanged)
             {
                 SetItemCount(totalCount);
             }
@@ -1408,6 +1418,12 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             ComputeStickyIndices();
             RecomputeRange();
             StateHasChanged();
+
+            // Another count moves the window onto rows the request did not ask for.
+            if (countChanged && followCount && IsRangeAvailable(_renderStart, _renderEnd) is false)
+            {
+                await LoadProviderWindowAsync(forceCount: false, followCount: false);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
