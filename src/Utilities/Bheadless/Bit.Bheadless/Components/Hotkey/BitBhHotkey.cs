@@ -1,11 +1,12 @@
 ﻿using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
+using Microsoft.AspNetCore.Components.Rendering;
 
 namespace Bit.Bheadless;
 
 /// <summary>
 /// Registers a global keyboard shortcut while rendered. <c>mod</c> means ⌘ on Apple
-/// platforms and Ctrl elsewhere. Renders nothing.
+/// platforms and Ctrl elsewhere. Renders an empty, never shown
+/// <c>&lt;template data-bit-bh-hotkey&gt;</c> (in interactive renders only).
 ///
 /// <code>
 /// &lt;BitBhHotkey Keys="mod+k" OnTriggered="() => paletteOpen = true" /&gt;
@@ -16,17 +17,12 @@ namespace Bit.Bheadless;
 /// <see cref="AllowInInputs"/> is set. Remember to document shortcuts for your users
 /// and avoid overriding common browser / assistive-technology keys.</para>
 /// </summary>
-public sealed class BitBhHotkey : ComponentBase, IAsyncDisposable
+/// <remarks>
+/// The JS runtime listens for the shortcuts of every marker on the page from startup, so a
+/// shortcut works from the render that shows it: nothing has to be registered over interop first.
+/// </remarks>
+public sealed class BitBhHotkey : ComponentBase
 {
-    private int _handle;
-    private string? _registered;
-    private DotNetObjectReference<BitBhHotkey>? _selfRef;
-    private bool _syncing;
-    private bool _disposed;
-
-    [Inject] private IServiceProvider Services { get; set; } = default!;
-    [Inject] private IJSRuntime JS { get; set; } = default!;
-
     /// <summary>One or more comma-separated shortcuts, e.g. <c>"mod+k"</c> or <c>"mod+k, /"</c>.</summary>
     [Parameter, EditorRequired]
     public string Keys { get; set; } = string.Empty;
@@ -43,77 +39,34 @@ public sealed class BitBhHotkey : ComponentBase, IAsyncDisposable
     [Parameter]
     public bool AllowInInputs { get; set; }
 
-    private BitBhInterop? _interop;
-    private BitBhInterop Interop => _interop ??= BitBhInterop.Resolve(Services, JS);
-
-    protected override Task OnAfterRenderAsync(bool firstRender) => SyncAsync();
-
-    // Renders can arrive while a register is in flight. One loop applies them in order, so a handle is
-    // never overwritten (its listener would keep swallowing the shortcut page-wide) and a hotkey disposed
-    // meanwhile unregisters what the in-flight call registered.
-    private async Task SyncAsync()
+    protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
-        if (_syncing) return;
-        _syncing = true;
+        // A static render has no one to tell: its marker would only swallow the keys.
+        if (Enabled is false || string.IsNullOrWhiteSpace(Keys) || IsInteractive() is false) return;
+
+        builder.OpenElement(0, "template");
+        builder.AddAttribute(1, "data-bit-bh-hotkey", Keys);
+        builder.AddAttribute(2, "data-bit-bh-hotkey-inputs", AllowInInputs);
+        builder.AddAttribute(3, BitBhEventHandlers.Hotkey, EventCallback.Factory.Create(this, OnHotkey));
+        builder.CloseElement();
+    }
+
+    /// <summary>
+    /// Invoked when the JS runtime reports one of the shortcuts pressed, as the marker's DOM event handler: an
+    /// exception of <see cref="OnTriggered"/> is reported like any event handler's.
+    /// </summary>
+    public Task OnHotkey() => OnTriggered.InvokeAsync();
+
+    /// <summary>Whether this render runs in the browser. A renderer that does not say (a test renderer) counts as one.</summary>
+    private bool IsInteractive()
+    {
         try
         {
-            while (_disposed is false)
-            {
-                var key = Enabled && string.IsNullOrWhiteSpace(Keys) is false ? $"{Keys}|{AllowInInputs}" : null;
-                if (key == _registered) break;
-                if (_handle > 0)
-                {
-                    _registered = null;
-                    await UnregisterAsync();
-                    continue;
-                }
-                if (key is null)
-                {
-                    _registered = null;
-                    break;
-                }
-                _selfRef ??= DotNetObjectReference.Create(this);
-                var combos = Keys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                _handle = await Interop.HotkeyRegisterAsync(_selfRef, combos, AllowInInputs);
-                _registered = key;
-            }
+            return RendererInfo.IsInteractive;
         }
-        finally
+        catch (Exception)
         {
-            _syncing = false;
+            return true;
         }
-        if (_disposed) await UnregisterAsync();
-    }
-
-    private async Task UnregisterAsync()
-    {
-        if (_handle <= 0) return;
-        var handle = _handle;
-        _handle = 0;
-        await Interop.HotkeyUnregisterAsync(handle);
-    }
-
-    /// <summary>Invoked by the JS runtime.</summary>
-    [JSInvokable]
-    public async Task OnHotkey()
-    {
-        if (_disposed) return;
-        try
-        {
-            await OnTriggered.InvokeAsync();
-        }
-        catch (Exception ex)
-        {
-            // Reported like an exception of a DOM event handler, not lost in the runtime's rejected promise.
-            await DispatchExceptionAsync(ex);
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        _disposed = true;
-        // An in-flight register is undone by SyncAsync once it returns.
-        if (_syncing is false) await UnregisterAsync();
-        _selfRef?.Dispose();
     }
 }
