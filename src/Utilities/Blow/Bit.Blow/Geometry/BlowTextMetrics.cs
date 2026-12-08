@@ -7,8 +7,9 @@
 /// SVG cannot size a rectangle to the text inside it, and asking the browser for the real
 /// measurement would mean a JS round-trip per label on every render - far too expensive for
 /// something drawn once per edge. So the backing plate behind an edge label is sized from an
-/// estimate, at the font size the label's inline style sets in <c>px</c> or <c>pt</c> (11px when
-/// it sets none). Getting it wrong is only cosmetic (a plate slightly too wide or too narrow), and
+/// estimate, at the font size the label's inline style sets (11px when it sets none, or one that
+/// cannot be resolved without the page, such as <c>calc()</c>; relative sizes are taken against a
+/// 16px page font). Getting it wrong is only cosmetic (a plate slightly too wide or too narrow), and
 /// <c>BlowEdge.LabelBgPaddingX</c> is there to tune the result for an unusual font.
 /// </remarks>
 public static class BlowTextMetrics
@@ -32,9 +33,23 @@ public static class BlowTextMetrics
     }
 
     /// <summary>
+    /// The font size relative sizes (<c>em</c>, <c>rem</c>, <c>%</c>, <c>larger</c>, the size
+    /// keywords, <c>inherit</c>) are resolved against: the browser's default. An inline size on
+    /// the label replaces the stylesheet's 11px and resolves against the canvas around it, which
+    /// sets no font size of its own.
+    /// </summary>
+    private const double PageFontSize = 16;
+
+    /// <summary>The largest size read from a style, far beyond any label, so the plate stays finite.</summary>
+    private const double MaxFontSize = 10_000;
+
+    /// <summary>
     /// The font size an inline <paramref name="style"/> gives a label, in pixels, from its last
-    /// <c>font-size</c> or <c>font</c> declaration; null when it sets none this can read. Only
-    /// absolute sizes (<c>px</c>, <c>pt</c>) are read: a relative one depends on the page.
+    /// valid <c>font-size</c> or <c>font</c> declaration; null when it sets none, or when the
+    /// size that applies is one this cannot resolve (<c>calc()</c>, <c>var()</c>, <c>vw</c>,
+    /// <c>ex</c>, a system font, ...). A declaration the browser would drop as invalid (a
+    /// <c>font</c> shorthand without a family, a negative size) is skipped the same way.
+    /// Relative sizes are resolved against a 16px page font.
     /// </summary>
     internal static double? FontSizeFromStyle(string? style)
     {
@@ -47,42 +62,167 @@ public static class BlowTextMetrics
             if (colon < 0) continue;
 
             var name = declaration[..colon].Trim();
-            var value = declaration[(colon + 1)..].Replace("!important", "", StringComparison.OrdinalIgnoreCase).Trim();
+            var value = declaration[(colon + 1)..].Replace("!important", "", StringComparison.OrdinalIgnoreCase)
+                .Trim().ToLowerInvariant();
 
+            bool valid;
+            double? declared;
             if (name.Equals("font-size", StringComparison.OrdinalIgnoreCase))
             {
-                if (ParseLength(value) is { } px) size = px;
+                valid = TryReadFontSize(value, out declared);
             }
             else if (name.Equals("font", StringComparison.OrdinalIgnoreCase))
             {
-                // The shorthand's size is its first length, optionally followed by "/line-height".
-                foreach (var token in value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var slash = token.IndexOf('/');
-                    if (ParseLength(slash < 0 ? token : token[..slash]) is { } px)
-                    {
-                        size = px;
-                        break;
-                    }
-                }
+                valid = TryReadFontShorthand(value, out declared);
             }
+            else
+            {
+                continue;
+            }
+
+            // The browser drops an invalid declaration and keeps the earlier size, but a valid one
+            // replaces it even when this cannot resolve it - then the default plate is the best guess.
+            if (valid) size = declared;
         }
 
-        return size;
+        return size is { } px ? Math.Min(px, MaxFontSize) : null;
     }
 
-    private static double? ParseLength(string value)
+    /// <summary>
+    /// Reads a <c>font-size</c> value. Returns whether the browser would accept it, and the size
+    /// in pixels when this can resolve it.
+    /// </summary>
+    private static bool TryReadFontSize(string value, out double? size)
     {
-        value = value.Trim().ToLowerInvariant();
-        var scale = value.EndsWith("px", StringComparison.Ordinal) ? 1.0
-            : value.EndsWith("pt", StringComparison.Ordinal) ? 4.0 / 3
-            : 0;
-        if (scale == 0) return null;
+        size = null;
+        if (value.Length == 0) return false;
 
-        return double.TryParse(value[..^2], System.Globalization.NumberStyles.Float,
-                   System.Globalization.CultureInfo.InvariantCulture, out var number) && number > 0
-            ? number * scale
-            : null;
+        // calc(), var(), clamp() and the like: computed by the browser.
+        if (value.Contains('(')) return true;
+
+        if (value.Any(char.IsWhiteSpace)) return false;
+
+        return TryReadCssWideKeyword(value, out size) || TryReadSize(value, out size);
+    }
+
+    /// <summary>
+    /// Reads the size out of a <c>font</c> shorthand:
+    /// <c>[style || variant || weight || stretch] size [/ line-height] family</c>, or a system font.
+    /// Returns whether the browser would accept it, and the size in pixels when this can resolve it.
+    /// </summary>
+    private static bool TryReadFontShorthand(string value, out double? size)
+    {
+        size = null;
+        if (value.Length == 0) return false;
+
+        if (value.Contains('(')) return true;
+
+        if (TryReadCssWideKeyword(value, out size)) return true;
+
+        // caption, icon, ...: the platform's own font, at a size this cannot know.
+        if (value is "caption" or "icon" or "menu" or "message-box" or "small-caption" or "status-bar") return true;
+
+        // Spaces around the slash are optional, so split it off either way.
+        var tokens = value.Replace("/", " / ").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            // A line-height with no size before it.
+            if (tokens[i] == "/") return false;
+
+            if (!TryReadSize(tokens[i], out var found)) continue;
+
+            // The size is the first one, and what follows "/" is the line-height, never the size.
+            var family = i + 1;
+            if (family < tokens.Length && tokens[family] == "/") family += 2;
+
+            // The family is required: without one the browser drops the whole declaration.
+            if (family >= tokens.Length) return false;
+
+            size = found;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// <c>inherit</c>, <c>initial</c> and <c>unset</c> all give the page's font size here;
+    /// <c>revert</c> goes back to the stylesheet, which this leaves to the default.
+    /// </summary>
+    private static bool TryReadCssWideKeyword(string value, out double? size)
+    {
+        size = value is "inherit" or "initial" or "unset" ? PageFontSize : null;
+        return size is not null || value is "revert" or "revert-layer";
+    }
+
+    /// <summary>
+    /// Reads one font size token: a size keyword or a non-negative length or percentage. Returns
+    /// whether it is one, and its size in pixels when this can resolve it.
+    /// </summary>
+    private static bool TryReadSize(string token, out double? size)
+    {
+        size = token switch
+        {
+            "xx-small" => PageFontSize * 9 / 16,
+            "x-small" => PageFontSize * 10 / 16,
+            "small" => PageFontSize * 13 / 16,
+            "medium" => PageFontSize,
+            "large" => PageFontSize * 18 / 16,
+            "x-large" => PageFontSize * 24 / 16,
+            "xx-large" => PageFontSize * 2,
+            "xxx-large" => PageFontSize * 3,
+            "smaller" => PageFontSize / 1.2,
+            "larger" => PageFontSize * 1.2,
+            _ => null,
+        };
+        if (size is not null) return true;
+
+        var unitStart = token.Length;
+        while (unitStart > 0 && (char.IsAsciiLetterLower(token[unitStart - 1]) || token[unitStart - 1] == '%')) unitStart--;
+
+        // IsFinite turns away an exponent that overflows to infinity.
+        if (!double.TryParse(token.AsSpan(0, unitStart), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var number)
+            || !double.IsFinite(number) || number < 0)
+        {
+            return false;
+        }
+
+        var unit = token[unitStart..];
+        if (unit.Length == 0)
+        {
+            // A plain number is a size only when it is 0; otherwise it is a font-weight.
+            if (number != 0) return false;
+            size = 0;
+            return true;
+        }
+
+        double? scale = unit switch
+        {
+            "px" => 1,
+            "pt" => 4.0 / 3,
+            "pc" => 16,
+            "in" => 96,
+            "cm" => 96 / 2.54,
+            "mm" => 96 / 25.4,
+            "q" => 96 / 101.6,
+            "em" or "rem" => PageFontSize,
+            "%" => PageFontSize / 100,
+            _ => null,
+        };
+        if (scale is { } s)
+        {
+            size = number * s;
+            return true;
+        }
+
+        return unit switch
+        {
+            // An angle is the oblique slant in the shorthand, never a size.
+            "deg" or "grad" or "rad" or "turn" => false,
+            // ex, ch, vw, cqh, lh, ...: a length, but one that depends on the page.
+            _ => true,
+        };
     }
 
     /// <summary>Rough advance width of one character, as a fraction of the font size.</summary>
