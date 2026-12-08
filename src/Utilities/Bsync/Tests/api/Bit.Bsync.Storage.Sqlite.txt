@@ -19,7 +19,7 @@ sealed class Bit.Bsync.BsyncSqliteLocalStoreOptions
   System.String DataSource { get; init; }
   System.TimeSpan BusyTimeout { get; init; }
   ctor()
-sealed class Bit.Bsync.BsyncSqliteLocalStore<TDocument> : Bit.Bsync.IBsyncLocalStore<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
+sealed class Bit.Bsync.BsyncSqliteLocalStore<TDocument> : Bit.Bsync.IBsyncLocalStore<TDocument>, Bit.Bsync.IBsyncReplicaStore<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   System.Threading.Tasks.Task ResetClockHighWaterAsync(Bit.Bsync.BsyncHlcTimestamp value, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncHlcTimestamp> GetClockHighWaterAsync(System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncIssueCounts> CountIssuesAsync(System.Threading.CancellationToken cancellationToken = default)

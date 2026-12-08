@@ -69,7 +69,7 @@ sealed class Bit.Bsync.BsyncDiagnosticsPanel<TDocument> : Microsoft.AspNetCore.C
   protected virtual System.Void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
 static class Bit.Bsync.BsyncIndexedDbEncryption
   static System.Threading.Tasks.Task<System.Int32> RotateKeyAsync(Microsoft.JSInterop.IJSRuntime js, System.String databaseName, System.Byte[] currentKey, System.Byte[] newKey, System.Threading.CancellationToken cancellationToken = default)
-sealed class Bit.Bsync.BsyncIndexedDbLocalStore<TDocument> : Bit.Bsync.IBsyncLocalStore<TDocument>, System.IAsyncDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
+sealed class Bit.Bsync.BsyncIndexedDbLocalStore<TDocument> : Bit.Bsync.IBsyncLocalStore<TDocument>, Bit.Bsync.IBsyncReplicaStore<TDocument>, System.IAsyncDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
   System.Threading.Tasks.Task ResetClockHighWaterAsync(Bit.Bsync.BsyncHlcTimestamp value, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncHlcTimestamp> GetClockHighWaterAsync(System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncRecord<TDocument>> GetAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)

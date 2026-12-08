@@ -48,7 +48,7 @@ public sealed class ReadModelProcessKillTests
         finally
         {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
-            await BsyncSqliteStorePool.DeleteDatabaseAsync(path); Directory.Delete(root, true);
+            await BsyncSqliteStorePool.DeleteDatabaseAsync(path); await TestDirectory.DeleteAsync(root);
         }
     }
 }

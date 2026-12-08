@@ -58,7 +58,10 @@ public static class BsyncServerInstructions
           client (`BsyncLastWriteWinsConflictHandler`, ...). Native hosts bring `SQLitePCLRaw.bundle_e_sqlite3` or
           `SQLitePCLRaw.bundle_e_sqlcipher`, never both.
         - An app that keeps its local data in Bit.Bsqlite keeps its replicas in the same database: `UseBsqlite()`
-          (Bit.Bsync.Storage.Bsqlite) instead of `UseIndexedDb()`, in the browser and in Blazor Hybrid.
+          (Bit.Bsync.Storage.Bsqlite) instead of `UseIndexedDb()`, in the browser and in Blazor Hybrid. `UseBlazeDb()`
+          (Bit.Bsync.Storage.BlazeDb) keeps them in Bit.BlazeDb, one tab or process per account's replica at a time.
+        - Another local database, transport, server database or blob store is an extension point:
+          `GetBsyncDocument(name: "extending")` shows the base class or interface, the conformance suite and the pitfalls.
 
         Every tool on this server is read-only and cheap: none of them changes anything, anywhere, so there is no reason
         to ration them or to ask before calling one.

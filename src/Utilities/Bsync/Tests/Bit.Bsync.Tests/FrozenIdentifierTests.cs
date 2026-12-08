@@ -66,6 +66,12 @@ public sealed class FrozenIdentifierTests
         { "bs_orchestration_schema", 7 },
         { "bs_orchestration_records", 7 },
 
+        // O19: the BlazeDb store's tables (BlazeDb table names, which its files store) and its database names.
+        { "bsync_records", 4 },
+        { "bsync_index", 4 },
+        { "bsync_meta", 4 },
+        { "\"bsync-blazedb-\"", 1 },
+
         // Telemetry, logger and diagnostic names (decision Q3).
         { "\"Bsync\"", 6 },
         { "\"Bsync.Server\"", 5 },

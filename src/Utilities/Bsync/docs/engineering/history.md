@@ -17,6 +17,22 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   names. Stored data, the wire protocol and telemetry names are unchanged: existing replicas, servers and dashboards
   keep working.
 - **Breaking:** the conformance kit is the package `Bsync.Testing` (it was part of `Bsync`).
+- **Extension points (port plan, "extension points"):** `BsyncReplicaStorage` is the base class for a client store of your
+  own: implement `IBsyncReplicaStore<T>` (the store contract plus `GetReplicaIdentityAsync`) and `OpenStoreAsync`, and
+  optionally deletion, persistence reporting (`CreateReplicaAsync`) and a lease or peer channel (`ConfigureSession`); the
+  base class uses the replica's incarnation as its node id and disposes a store it could not complete. The IndexedDB,
+  SQLite and Bsqlite storages are built on it, unchanged in behaviour, and their stores implement `IBsyncReplicaStore<T>`.
+  `BsyncClientBuilder.UseTransport(IBsyncClientTransport)` replicates through a transport of your own (an in-process
+  authority, another protocol) instead of `UseHttp`. [docs/extending.md](../extending.md) describes every extension point,
+  the suite that proves it and its pitfalls.
+- **BlazeDb store (O19):** new package `Bit.Bsync.Storage.BlazeDb`. `bsync.UseBlazeDb(...)` keeps each account's replicas
+  in a Bit.BlazeDb database of their own (`bsync_records`, `bsync_index`, `bsync_meta`): OPFS, or IndexedDB where OPFS
+  cannot be written, in the browser, files under a directory elsewhere, in memory for tests, optionally encrypted at rest
+  with BlazeDb's AES-GCM storage. Every write waits for BlazeDb's flush before it is acknowledged, and a write whose flush
+  fails is taken back (`BsyncBlazeDbDurability.Background` acknowledges at the in-memory commit). One tab or process holds
+  an account's replica at a time (BlazeDb's single writer); another gets `BsyncLocalStoreUnavailableException`
+  (`blocked`) after `LockTimeout`. `BsyncBlazeDbLocalStore<T>` and `AddBsyncReplicaTables()` keep replicas in a BlazeDb
+  database the app opens itself.
 - **Packages target `net11.0` and `net10.0`.** Dependencies take the matching 10.x or 11.x line. Encrypted SQLite works
   on both: the SQLCipher bundle (`SQLitePCLRaw.bundle_e_sqlcipher` 2.1.11) is tested with SQLitePCLRaw 2.x on `net10.0`
   and with the 3.x core that Microsoft.Data.Sqlite 11 brings on `net11.0`.
@@ -39,6 +55,15 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 - **Browser modules** are TypeScript compiled to `_content/Bsync.Blazor/bit-bsync-*.js` (minified in Release).
 - **Generator:** built against Roslyn 4.8, with analyzer release tracking for BSYNC001 to BSYNC005.
 - **Tests:** MSTest replaces xunit.
+- **Fix (SQLite replicas):** deleting an account's replica registered with `UseSqlite` (sign-out on a shared device)
+  closed every SQLite connection of the process (`SqliteConnection.ClearAllPools`), including those other replicas and the
+  application's own SQLite or EF Core work were using at that moment, which could fail them mid-transaction ("cannot start
+  a transaction within a transaction", a disposed `sqlite3` handle). It now closes only that file's pooled connections.
+- **Fix (SQLite stores):** a pooled connection that went back to the pool with a transaction still open (raw `BEGIN` on
+  a connection with the same connection string) made the store's next write fail. The store now rolls back such an
+  orphaned transaction when it takes the connection from the pool.
+- **Fix (Retry-After):** a server's `Retry-After` now counts from the server's answer; the time spent publishing the
+  offline status (which reads the local store) was added on top of it.
 - **Fix (macOS, iOS, Mac Catalyst):** reclaiming a retired blob file that a reader still holds is deferred to the next
   collection, as on Windows and Linux, instead of failing the import, repair or collection with an `IOException`.
 - **Hardening (CodeQL path injection):** `BsyncFileSystemBlobStore` accepts only lowercase hexadecimal SHA-256 hashes and

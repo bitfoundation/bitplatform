@@ -44,7 +44,7 @@ public sealed class PackageSetProcessKillTests
         finally
         {
             if (!process.HasExited) { process.Kill(true); await process.WaitForExitAsync(); }
-            await BsyncSqliteStorePool.DeleteDatabaseAsync(path); Directory.Delete(directory, true);
+            await BsyncSqliteStorePool.DeleteDatabaseAsync(path); await TestDirectory.DeleteAsync(directory);
         }
     }
 }

@@ -20,7 +20,7 @@ public class McpResourcePromptTests
 
         CollectionAssert.IsSubsetOf(new[] { "bsync://guide", "bsync://api" }, uris);
 
-        foreach (var document in new[] { "readme", "getting-started", "concepts", "guide", "protocol", "migrating-from-datasync" })
+        foreach (var document in new[] { "readme", "getting-started", "concepts", "guide", "protocol", "migrating-from-datasync", "extending" })
         {
             CollectionAssert.Contains(uris, $"bsync://docs/{document}");
         }

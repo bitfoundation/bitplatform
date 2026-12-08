@@ -1,7 +1,6 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.Data.Sqlite;
 
 namespace Bit.Bsync;
 
@@ -39,44 +38,33 @@ public static partial class BitBsyncStorageSqlite
     [GeneratedRegex("^[A-Za-z0-9_.]{1,64}$")]
     private static partial Regex PlainName();
 
-    private sealed class SqliteClientStorage(string directory, Func<IServiceProvider, string, CancellationToken, Task<byte[]?>>? encryptionKey, BsyncSqliteDurability durability) : IBsyncClientStorage
+    private sealed class SqliteClientStorage(string directory, Func<IServiceProvider, string, CancellationToken, Task<byte[]?>>? encryptionKey, BsyncSqliteDurability durability) : BsyncReplicaStorage
     {
-        public BsyncSessionOptions<TDocument> Configure<TDocument>(IServiceProvider services, BsyncCollection<TDocument> collection, BsyncSessionOptions<TDocument> options)
-            where TDocument : class, IBsyncEntity =>
-            options with
-            {
-                Host = "native",
-                OpenReplica = async (account, cancellationToken) =>
-                {
-                    Directory.CreateDirectory(directory);
-                    var key = encryptionKey is null ? null : await encryptionKey(services, account, cancellationToken).ConfigureAwait(false);
-                    var store = await BsyncSqliteLocalStore<TDocument>.OpenAsync(
-                        new BsyncSqliteLocalStoreOptions
-                        {
-                            DataSource = Path.Combine(directory, FileName(account, collection.Name)),
-                            Collection = collection.Name,
-                            Durability = durability,
-                            EncryptionKey = key,
-                        },
-                        collection.DocumentType,
-                        collection.Indexes,
-                        cancellationToken).ConfigureAwait(false);
-                    var identity = await store.GetReplicaIdentityAsync(cancellationToken).ConfigureAwait(false);
-                    return new BsyncLocalReplica<TDocument>(store, identity.Incarnation);
-                },
+        protected override string Host => "native";
 
-                // Sign-out on a shared device: the session closes the replica first, then its files go.
-                DeleteReplica = (account, _) =>
-                {
-                    var path = Path.Combine(directory, FileName(account, collection.Name));
-                    SqliteConnection.ClearAllPools();
-                    foreach (var file in new[] { path, path + "-wal", path + "-shm" })
-                    {
-                        File.Delete(file);
-                    }
+        protected override bool CanDeleteReplica => true;
 
-                    return Task.CompletedTask;
+        protected override async Task<IBsyncReplicaStore<TDocument>> OpenStoreAsync<TDocument>(IServiceProvider services, string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken)
+        {
+            Directory.CreateDirectory(directory);
+            var key = encryptionKey is null ? null : await encryptionKey(services, account, cancellationToken).ConfigureAwait(false);
+            return await BsyncSqliteLocalStore<TDocument>.OpenAsync(
+                new BsyncSqliteLocalStoreOptions
+                {
+                    DataSource = Path.Combine(directory, FileName(account, collection.Name)),
+                    Collection = collection.Name,
+                    Durability = durability,
+                    EncryptionKey = key,
                 },
-            };
+                collection.DocumentType,
+                collection.Indexes,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        // Sign-out on a shared device: the session closes the replica first, then its files go. Only this file's pooled
+        // connections are closed: SqliteConnection.ClearAllPools would also close connections other replicas and the
+        // application's own SQLite (EF Core) are using at that moment, failing their work mid-transaction.
+        protected override Task DeleteReplicaAsync<TDocument>(IServiceProvider services, string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken) =>
+            BsyncSqliteStorePool.DeleteDatabaseAsync(Path.Combine(directory, FileName(account, collection.Name)), cancellationToken);
     }
 }

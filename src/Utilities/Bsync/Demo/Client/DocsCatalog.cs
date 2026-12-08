@@ -92,7 +92,7 @@ public static class DocsCatalog
         [
             new("/getting-started", "Getting started",
                 "A document type and its JSON, one registration on the server and one in the client, for every host.",
-                "install setup nuget package AddBitBsyncServices AddBitBsyncServerServices MapBitBsync UseHttp UseIndexedDb UseSqlite UsePostgreSql UseSqlServer UseEntityFrameworkCore AddCollection IBsyncEntity BsyncDocument JsonSerializerContext source generator quick start program.cs blazor webassembly server auto maui wpf console",
+                "install setup nuget package AddBitBsyncServices AddBitBsyncServerServices MapBitBsync UseHttp UseIndexedDb UseSqlite UseBsqlite UseBlazeDb BlazeDb UsePostgreSql UseSqlServer UseEntityFrameworkCore AddCollection IBsyncEntity BsyncDocument JsonSerializerContext source generator quick start program.cs blazor webassembly server auto maui wpf console",
                 typeof(GettingStarted)),
             new("/concepts", "Concepts",
                 "What is guaranteed, and how replication works: local writes, push, pull, receipts, conflicts and groups.",
@@ -132,6 +132,10 @@ public static class DocsCatalog
                 "From CommunityToolkit.Datasync to Bsync: controllers, repositories, the offline context and the data already on devices.",
                 "datasync communitytoolkit migration TableController IRepository OfflineDbContext PushAsync PullAsync ITableData migrate wipe",
                 typeof(MigratingFromDatasync)),
+            new("/extending", "Extending Bsync",
+                "Your own local store, transport, server storage, blob store, conflict policy, background scheduler or key provider, and the suites that prove them.",
+                "extending extension point custom store BsyncReplicaStorage IBsyncReplicaStore IBsyncClientStorage UseStorage UseTransport IBsyncClientTransport IBsyncTransport IBsyncServerStorage IBsyncAuthority BsyncStagedBlobStore IBsyncBlobStore IBsyncConflictHandler IBsyncBackgroundWorkScheduler IBsyncLocalKeyProvider IBsyncBlobCache conformance Bit.Bsync.Testing",
+                typeof(Extending)),
         ]),
         new("Tooling",
         [

@@ -112,6 +112,8 @@ builder.Services.AddServerSyncCollection<Note>(
 
 - [Concepts](concepts.md): local writes, push, pull, conflicts, groups and what is guaranteed.
 - [Guide](guide.md): attachments, recovery, observability, upgrades, benchmarks and the support matrix.
+- [Extending Bsync](extending.md): your own local store, transport, server storage, blob store, conflict policy, background
+  scheduler or key provider.
 - [Protocol](protocol.md), [architecture](engineering/architecture.md) and the [implementation plan](engineering/implementation-plan.md).
 
 The rest of this page shows the same pieces one by one.
@@ -353,6 +355,69 @@ var store = await BsyncBsqliteLocalStore<Note>.OpenAsync(
 await BitBsyncStorageBsqlite.DeleteReplicaAsync(session.Connection, "notes", userId);   // once the store is closed
 ```
 
+## Durable storage on Bit.BlazeDb
+
+`Bit.Bsync.Storage.BlazeDb` keeps the replicas in [Bit.BlazeDb](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/BlazeDb/),
+a memory-first database: the whole replica lives in managed memory (reads are method calls, no interop) and every write
+is journaled to OPFS or IndexedDB in the browser, or to files in Blazor Hybrid, MAUI, WPF, WinForms and console hosts:
+
+```csharp
+// Blazor WebAssembly: OPFS, or IndexedDB where OPFS cannot be written (BlazeDb decides).
+builder.Services.AddBitBsyncServices(bsync => bsync
+    .UseHttp(new Uri(builder.HostEnvironment.BaseAddress))
+    .UseBlazeDb()
+    .UseAccount((services, _) => Task.FromResult(signedInUserId))
+    .AddCollection<Note>("notes", NotesJson.Default));
+
+// Blazor Hybrid and desktop: files in the app's data folder, encrypted with a key from secure storage.
+builder.Services.AddBitBsyncServices(bsync => bsync
+    .UseHttp(serverUri)
+    .UseBlazeDb(o =>
+    {
+        o.Directory = Path.Combine(FileSystem.AppDataDirectory, "replicas");
+        o.EncryptionKey = (services, account, ct) => LoadKeyAsync(account, ct);   // 32 bytes, or null for none
+    })
+    .AddCollection<Note>("notes", NotesJson.Default));
+```
+
+- **A database per account.** Each account has its own BlazeDb database (`BitBsyncStorageBlazeDb.DatabaseName(account)`:
+  an OPFS folder, an IndexedDB database or a folder under `Directory`), holding every collection of that account in
+  Bsync's tables (`bsync_records`, `bsync_index`, `bsync_meta`). Only an open account's replicas are in memory.
+  `session.DeleteReplicaAsync(account)` deletes that account's rows of the collection, and the database itself once
+  nothing is left in it.
+- **Durable when acknowledged.** BlazeDb commits in memory and flushes its log in the background; the store waits for the
+  flush before a write returns, so an acknowledged write survives a crash, a killed process or a closed tab. If the
+  flush fails (the quota, a broken disk) the write is taken back and throws `BsyncLocalStoreUnavailableException`
+  (`quota` or `error`). `o.Durability = BsyncBlazeDbDurability.Background` acknowledges at the in-memory commit instead:
+  faster, but the writes of the last `FlushInterval` (100 ms) are lost in a crash or a reload.
+- **One tab at a time.** BlazeDb lets one writer hold a database (a Web Lock in the browser, a lock file elsewhere), and a
+  replica writes, so one tab or process holds an account's replica: it opens the database with the first of the
+  account's collections and closes it, releasing the lock, with the last. That tab replicates; there is no lease between
+  tabs because no other tab has the replica open. Another tab waits up to `o.LockTimeout` (5 seconds, enough for a
+  reload) and then gets `BsyncLocalStoreUnavailableException` (`blocked`); its next call tries again, and succeeds once
+  the first tab is closed. Show such a tab a notice ("open in another tab") rather than an empty list. An app whose users
+  routinely work in several tabs at once should use `UseIndexedDb` (every tab writes, one replicates) or `UseBsqlite`.
+- **Encryption at rest.** `EncryptionKey` wraps the database in BlazeDb's AES-GCM storage (WebCrypto in the browser). A
+  database is created encrypted or plain and stays so; opening it with another key, or without one, fails with
+  `BsyncLocalStoreUnavailableException` (`error`) and changes nothing.
+- **Tests.** `o.Backend = BsyncBlazeDbBackend.InMemory` keeps the databases in memory for the life of the service provider.
+
+Without dependency injection, or to keep the replicas in a BlazeDb database the app already opens, register Bsync's
+tables there and open the store on it:
+
+```csharp
+var database = await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage }
+    .AddTable(TodoItem.Table)
+    .AddBsyncReplicaTables());
+var store = await BsyncBlazeDbLocalStore<Note>.OpenAsync(
+    new BsyncBlazeDbLocalStoreOptions { Database = database, Collection = "notes" },
+    AppJsonContext.Default.Note);
+await BitBsyncStorageBlazeDb.DeleteReplicaAsync(database, "notes");   // once the store is closed
+```
+
+Bsync's operations on a database take turns, reads included; on a multi-threaded host nothing else may use that database
+on another thread meanwhile (BlazeDb's threading model).
+
 ## A durable server: PostgreSQL
 
 ```csharp
@@ -523,6 +588,7 @@ foreach (var conformanceCase in BsyncLocalStoreConformance.Cases)
     await conformanceCase.RunAsync(() => OpenEmptyStoreAsync());
 ```
 
+[Extending Bsync](extending.md) describes each extension point, the suite that proves it and its pitfalls.
 `BsyncInMemoryAuthorityDriver` is the reference driver. Provider-specific drills (delayed commits, several processes,
 crashes, restores from a real backup) are not part of the public suites; see `Tests/Bit.Bsync.Tests.PostgreSql` for
 the PostgreSQL ones.
@@ -594,7 +660,7 @@ Consume the packages exactly as a NuGet user would (no project references; `Test
 
 ```bash
 for p in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite \
-         Bit.Bsync.Storage.Bsqlite Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
+         Bit.Bsync.Storage.Bsqlite Bit.Bsync.Storage.BlazeDb Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
   dotnet build $p -c Release -p:GeneratePackageOnBuild=false
   dotnet pack $p -c Release -o artifacts/packages; done
 version=$(ls artifacts/packages/Bit.Bsync.Storage.Sqlite.*.nupkg | sed -E 's|.*/Bit\.Bsync\.Storage\.Sqlite\.(.*)\.nupkg|\1|')
@@ -627,6 +693,8 @@ Bit.Bsync.Blazor/                       IndexedDB store with a multi-tab replica
 Bit.Bsync.Storage.Sqlite/               Durable SQLite store for native hosts, plain or encrypted (SQLCipher); Shared/ holds
                                         its schema and statements, compiled into Bit.Bsync.Storage.Bsqlite too
 Bit.Bsync.Storage.Bsqlite/              The same store on Bit.Bsqlite: the app's own database, in the browser and in Blazor Hybrid
+Bit.Bsync.Storage.BlazeDb/              The store on Bit.BlazeDb: a database per account, in memory with a log on OPFS,
+                                        IndexedDB or files
 Bit.Bsync.Maui/                         Background sync on Android, iOS and Mac Catalyst
 Bit.Bsync.Server.AspNetCore/            ASP.NET Core endpoints over any IBsyncAuthority, workers and operator API
 Bit.Bsync.Server.PostgreSql/            Durable PostgreSQL authority (Npgsql)

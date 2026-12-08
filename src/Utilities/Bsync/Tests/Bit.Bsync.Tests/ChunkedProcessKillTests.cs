@@ -48,7 +48,7 @@ public sealed class ChunkedProcessKillTests
         finally
         {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
-            await BsyncSqliteStorePool.DeleteDatabaseAsync(path); Directory.Delete(directory, true);
+            await BsyncSqliteStorePool.DeleteDatabaseAsync(path); await TestDirectory.DeleteAsync(directory);
         }
     }
     private sealed class Keys : IBsyncLocalKeyProvider

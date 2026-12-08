@@ -28,6 +28,8 @@
     <ProjectReference Include="..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
     <!-- O8: the Bsqlite store on Bsqlite's OPFS and IndexedDB backends (BsqliteBrowserTests). -->
     <ProjectReference Include="..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />
+    <!-- O19: the BlazeDb store on BlazeDb's OPFS and IndexedDB backends (BlazeDbBrowserTests). -->
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.BlazeDb\Bit.Bsync.Storage.BlazeDb.csproj" />
   </ItemGroup>
 
   <!-- What the Bit.Bsqlite package imports into every app that references it, and a project reference does not. -->

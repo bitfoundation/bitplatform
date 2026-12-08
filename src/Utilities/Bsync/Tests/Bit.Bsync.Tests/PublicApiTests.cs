@@ -23,6 +23,7 @@ public sealed class PublicApiTests
         "Bit.Bsync.Server.EntityFrameworkCore",
         "Bit.Bsync.Server.PostgreSql",
         "Bit.Bsync.Server.SqlServer",
+        "Bit.Bsync.Storage.BlazeDb",
         "Bit.Bsync.Storage.Bsqlite",
         "Bit.Bsync.Storage.Sqlite",
         "Bit.Bsync.Testing",

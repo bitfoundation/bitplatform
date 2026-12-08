@@ -31,7 +31,7 @@ namespace Bit.Bsync;
 /// </para>
 /// </remarks>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
-public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncLocalStore<TDocument>, IAsyncDisposable
+public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocument>, IAsyncDisposable
     where TDocument : class, IBsyncEntity
 {
     /// <summary>The schema version this implementation creates and understands (the SQLite store's).</summary>

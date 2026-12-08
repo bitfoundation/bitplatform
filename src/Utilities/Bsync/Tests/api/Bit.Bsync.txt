@@ -151,6 +151,7 @@ sealed class Bit.Bsync.BsyncClientBuilder
   Bit.Bsync.BsyncClientBuilder UseHttp(System.Uri server, System.Func<System.IServiceProvider, System.Net.Http.HttpClient> client = null)
   Bit.Bsync.BsyncClientBuilder UseInMemory()
   Bit.Bsync.BsyncClientBuilder UseStorage(Bit.Bsync.IBsyncClientStorage storage)
+  Bit.Bsync.BsyncClientBuilder UseTransport(Bit.Bsync.IBsyncClientTransport transport)
   Bit.Bsync.IBsyncClientStorage Storage { get; }
   Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
   System.Uri Server { get; }
@@ -1177,6 +1178,15 @@ sealed class Bit.Bsync.BsyncReplicaKeyUnavailableException : System.Exception, S
   ctor(System.Boolean locked)
 sealed class Bit.Bsync.BsyncReplicaMigrationPendingException : System.Exception, System.Runtime.Serialization.ISerializable
   ctor()
+abstract class Bit.Bsync.BsyncReplicaStorage : Bit.Bsync.IBsyncClientStorage
+  Bit.Bsync.BsyncSessionOptions<TDocument> Configure<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncCollection<TDocument> collection, Bit.Bsync.BsyncSessionOptions<TDocument> options) where TDocument : class, Bit.Bsync.IBsyncEntity
+  protected System.Boolean CanDeleteReplica { get; }
+  protected System.String Host { get; }
+  protected abstract System.Threading.Tasks.Task<Bit.Bsync.IBsyncReplicaStore<TDocument>> OpenStoreAsync<TDocument>(System.IServiceProvider services, System.String account, Bit.Bsync.BsyncCollection<TDocument> collection, System.Threading.CancellationToken cancellationToken) where TDocument : class, Bit.Bsync.IBsyncEntity
+  protected ctor()
+  protected virtual Bit.Bsync.BsyncSessionOptions<TDocument> ConfigureSession<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncCollection<TDocument> collection, Bit.Bsync.BsyncSessionOptions<TDocument> options) where TDocument : class, Bit.Bsync.IBsyncEntity
+  protected virtual System.Threading.Tasks.Task DeleteReplicaAsync<TDocument>(System.IServiceProvider services, System.String account, Bit.Bsync.BsyncCollection<TDocument> collection, System.Threading.CancellationToken cancellationToken) where TDocument : class, Bit.Bsync.IBsyncEntity
+  protected virtual System.Threading.Tasks.Task<Bit.Bsync.BsyncLocalReplica<TDocument>> CreateReplicaAsync<TDocument>(System.IServiceProvider services, System.String account, Bit.Bsync.BsyncCollection<TDocument> collection, Bit.Bsync.IBsyncReplicaStore<TDocument> store, Bit.Bsync.BsyncReplicaIdentity identity, System.Threading.CancellationToken cancellationToken) where TDocument : class, Bit.Bsync.IBsyncEntity
 static class Bit.Bsync.BsyncResetReasons
   const System.String Epoch = "epoch"
   const System.String Expired = "expired"
@@ -1520,6 +1530,8 @@ interface Bit.Bsync.IBsyncAuthority<TDocument> where TDocument : class, Bit.Bsyn
   abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncPushResult<TDocument>> PushAsync(Bit.Bsync.BsyncCallContext context, Bit.Bsync.BsyncPushRequest<TDocument> request, System.Threading.CancellationToken cancellationToken = default)
 interface Bit.Bsync.IBsyncClientStorage
   abstract Bit.Bsync.BsyncSessionOptions<TDocument> Configure<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncCollection<TDocument> collection, Bit.Bsync.BsyncSessionOptions<TDocument> options) where TDocument : class, Bit.Bsync.IBsyncEntity
+interface Bit.Bsync.IBsyncClientTransport
+  abstract Bit.Bsync.IBsyncTransport<TDocument> Create<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncCollection<TDocument> collection, System.String account, System.String schemaId) where TDocument : class, Bit.Bsync.IBsyncEntity
 interface Bit.Bsync.IBsyncCollection<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   Bit.Bsync.BsyncCapabilities Capabilities { get; }
   Bit.Bsync.BsyncStatus Status { get; }
@@ -1597,6 +1609,8 @@ interface Bit.Bsync.IBsyncReplicaAudit
   abstract System.Threading.Tasks.Task RecordAsync(Bit.Bsync.BsyncReplicaAcknowledgement acknowledgement, System.Threading.CancellationToken cancellationToken = default)
   abstract System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncReplicaAcknowledgement>> GetAsync(System.String replica, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncReplicaAcknowledgement>> GetQuietAsync(System.DateTimeOffset before, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncReplicaStore<TDocument> : Bit.Bsync.IBsyncLocalStore<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncReplicaIdentity> GetReplicaIdentityAsync(System.Threading.CancellationToken cancellationToken = default)
 interface Bit.Bsync.IBsyncRetentionState
   abstract System.Threading.Tasks.Task PruneHeadSamplesAsync(System.DateTimeOffset before, System.Threading.CancellationToken cancellationToken = default)
   abstract System.Threading.Tasks.Task RecordHeadsAsync(System.DateTimeOffset at, System.Threading.CancellationToken cancellationToken = default)

@@ -94,6 +94,17 @@ public static class BsyncSqliteStorePool
             {
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
                 var handle = connection.Handle ?? throw new InvalidOperationException("The SQLite connection has no handle.");
+                if (SQLitePCL.raw.sqlite3_get_autocommit(handle) == 0)
+                {
+                    // An idle pooled handle belongs to no one, so a transaction still open on it is orphaned (for example
+                    // one begun with raw SQL on a connection that went back to the pool): it can never be committed.
+                    // Roll it back before handing the handle out, or the caller's BEGIN fails with "cannot start a
+                    // transaction within a transaction".
+                    await using var rollback = connection.CreateCommand();
+                    rollback.CommandText = "ROLLBACK";
+                    await rollback.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 if (Keyed.TryGetValue(handle, out var used))
                 {
                     if (CryptographicOperations.FixedTimeEquals(used, fingerprint))

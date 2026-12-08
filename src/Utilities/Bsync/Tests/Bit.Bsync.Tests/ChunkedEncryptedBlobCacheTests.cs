@@ -1,6 +1,7 @@
 ﻿using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Bit.Bsync.Tests.TestSupport;
 
 namespace Bit.Bsync.Tests;
 
@@ -15,7 +16,7 @@ public sealed partial class ChunkedEncryptedBlobCacheTests : IDisposable
     private BsyncChunkedEncryptedBlobCache Cache(int version = 1, IBsyncBlobChunkStore? chunks = null, long budget = long.MaxValue) =>
         new(chunks ?? new BsyncBlobCacheChunkStore(Backing), _metadata, new BsyncFileBlobCacheLock(Path.Combine(_root, "operations")),
             new BsyncFileAccountResourceLock(Path.Combine(_root, "lifetimes")), _keys, new(Account, "files", version), new BsyncPlatformBlobEncryption(), hardBudgetBytes: budget);
-    public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
+    public void Dispose() => TestDirectory.Delete(_root);
     private sealed class Keys : IBsyncLocalKeyProvider
     {
         public bool Locked { get; set; }

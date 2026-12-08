@@ -44,6 +44,16 @@ public sealed class PackageDependencyTests
             || r is "Microsoft.Data.Sqlite" or "Bit.Bsync.Storage.Sqlite" or "Microsoft.JSInterop", references);
     }
 
+    [TestMethod(DisplayName = "O19: the BlazeDb store runs on Bit.BlazeDb alone: no SQLite, no other store, no JS interop of its own")]
+    public void BlazeDbStoreCarriesOnlyBlazeDb()
+    {
+        var references = Assembly.Load("Bit.Bsync.Storage.BlazeDb").GetReferencedAssemblies().Select(r => r.Name!).ToList();
+
+        Assert.Contains("Bit.BlazeDb", references);
+        Assert.DoesNotContain(r => r.StartsWith("SQLitePCLRaw", StringComparison.Ordinal) || r.StartsWith("Bit.BlazeDb.Generators", StringComparison.Ordinal)
+            || r is "Microsoft.Data.Sqlite" or "Bit.Bsqlite" or "Bit.Bsync.Blazor" or "Bit.Bsync.Storage.Sqlite" or "Microsoft.JSInterop", references);
+    }
+
     [TestMethod(DisplayName = "ADR-014: the SQL Server authority depends on Microsoft.Data.SqlClient only, not on EF Core, ASP.NET Core or another provider")]
     public void SqlServerProviderIsMinimal()
     {

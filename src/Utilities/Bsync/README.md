@@ -3,9 +3,10 @@
 Local-first document replication for .NET and Blazor. Writes commit to a replica on the device and never wait for the
 network; one tab or process replicates in the background, pushes are retry-safe, pulls resume from a checkpoint, and a
 conflict is kept for a decision instead of being silently overwritten. Replicas live in IndexedDB in the browser, in
-SQLite (optionally encrypted) on native hosts, or in the application's own Bit.Bsqlite database; the server keeps the
-feed in the application's own database: PostgreSQL or SQL Server through their optimized authorities, or any relational
-database through EF Core.
+SQLite (optionally encrypted) on native hosts, in the application's own Bit.Bsqlite database, or in Bit.BlazeDb (in
+memory, journaled to OPFS, IndexedDB or files); the server keeps the feed in the application's own database: PostgreSQL
+or SQL Server through their optimized authorities, or any relational database through EF Core. Every one of those is
+an extension point you can implement for another database (see [Documentation](#documentation)).
 
 ```csharp
 // Server
@@ -70,6 +71,7 @@ the demo server's EF Core authority on SQLite.
 | `Bit.Bsync.Blazor` | The IndexedDB replica for Blazor WebAssembly and PWAs, and the server-connected collection for Interactive Server and prerendering |
 | `Bit.Bsync.Storage.Sqlite` | The SQLite replica for native hosts, plain or encrypted (SQLCipher); the app brings the native library |
 | `Bit.Bsync.Storage.Bsqlite` | The replica in the app's own Bit.Bsqlite database (browser and Blazor Hybrid), next to its EF Core tables |
+| `Bit.Bsync.Storage.BlazeDb` | The replica in Bit.BlazeDb: in memory, journaled to OPFS or IndexedDB in the browser and to files on native hosts, optionally encrypted at rest |
 | `Bit.Bsync.Attachments` | Content-addressed blob caches (plain, encrypted, chunked), resumable transfers and pins |
 | `Bit.Bsync.Offline` | Offline content packages, recoverable workflows, read-model generations, diagnostics |
 | `Bit.Bsync.Maui` | Background sync on Android (WorkManager) and iOS/Mac Catalyst (BGTaskScheduler, background downloads) |
@@ -90,8 +92,8 @@ In short:
 - a document type that implements `IBsyncEntity` (or derives from `BsyncEntity` with `[BsyncDocument]`) and a
   source-generated JSON context that declares it and the four protocol types;
 - on the server, `AddBitBsyncServerServices` with a storage (`UsePostgreSql`, `UseSqlServer`) and `MapBitBsync`;
-- on the client, `AddBitBsyncServices` with `UseHttp`, a replica storage (`UseIndexedDb`, `UseSqlite`, or `UseBsqlite`
-  for an app on Bit.Bsqlite) and the same collections.
+- on the client, `AddBitBsyncServices` with `UseHttp`, a replica storage (`UseIndexedDb`, `UseSqlite`, `UseBlazeDb`, or
+  `UseBsqlite` for an app on Bit.Bsqlite) and the same collections.
 
 Native hosts reference `SQLitePCLRaw.bundle_e_sqlite3` (or `SQLitePCLRaw.bundle_e_sqlcipher` for encrypted replicas;
 never both, and not next to EF Core SQLite's bundle).
@@ -207,6 +209,7 @@ abandons the previous account's in-flight sync, so its work never lands in the n
 | Blazor Auto | server-connected, then IndexedDB after activation | |
 | MAUI, WPF, WinForms, console | SQLite, plain or SQLCipher | background sync with `Bit.Bsync.Maui` |
 | An app on Bit.Bsqlite: Blazor WebAssembly, Interactive WebAssembly/Auto once in the browser, Blazor Hybrid | the app's Bsqlite database (`UseBsqlite`): OPFS, IndexedDB, Cache Storage or memory in the browser, a SQLite file in Hybrid | Bsync's `bs_*` tables next to the app's; every tab replicates; no encryption at rest |
+| Blazor WebAssembly, Blazor Hybrid, MAUI, WPF, WinForms, console with `UseBlazeDb` | a BlazeDb database per account: OPFS (IndexedDB where OPFS cannot be written) in the browser, files elsewhere | the whole replica in memory; each write flushed before it is acknowledged; optional AES-GCM at rest; one tab or process holds an account's replica at a time |
 
 Bsync registers no service worker. In a PWA, cache `_content/Bit.Bsync.Blazor/bit-bsync-*.js` with the rest of the app
 (Bswup's `FullOffline` mode does), and with `UseBsqlite` Bsqlite's `_content/Bit.Bsqlite/` assets (its worker, engine and
@@ -214,13 +217,18 @@ VFS modules).
 
 The Bsqlite store is tested against the store conformance suite on Bsqlite's OPFS and IndexedDB backends in Chromium and
 Firefox, on IndexedDB in WebKit (Playwright's WebKit cannot open Bsqlite's OPFS backend), and on its file-system backend
-(Blazor Hybrid's) on Windows, where a writer process killed at an arbitrary point loses no acknowledged write.
+(Blazor Hybrid's) on Windows, where a writer process killed at an arbitrary point loses no acknowledged write. The BlazeDb
+store is tested the same way: the conformance suites on BlazeDb's OPFS and IndexedDB backends in Chromium and Firefox and
+on IndexedDB in WebKit (Playwright's WebKit cannot write OPFS), including a second tab refused while the first holds the
+replica, and on its in-memory and file backends on Windows with the process-kill tests.
 
 ## Trimming and AOT
 
 The client packages are AOT-compatible and trim-safe: all JSON goes through source-generated metadata and the browser
 modules are plain ES modules. `Bit.Bsync.Storage.Bsqlite` is too, as is Bit.Bsqlite under it (both `IsAotCompatible`);
-it brings EF Core's SQLite provider with Bit.Bsqlite, which an app on Bsqlite already has.
+it brings EF Core's SQLite provider with Bit.Bsqlite, which an app on Bsqlite already has. `Bit.Bsync.Storage.BlazeDb` is
+too: its tables are compiled by BlazeDb's source generator into the package, and documents go through the collection's
+source-generated JSON metadata.
 `Bit.Bsync.Server.EntityFrameworkCore` maps entities by reflection and is for servers only.
 
 What Bsync adds to a published Blazor WebAssembly app, measured on four minimal `net11.0` apps in
@@ -290,6 +298,9 @@ Bit.Bsync continues the `Bsync` 0.x packages.
 - The blob envelope and IndexedDB record encryption have not had an independent cryptography review.
 - The Bsqlite store (`UseBsqlite`) has no encryption at rest and no lease between tabs (every tab replicates); its
   Cache Storage and in-memory backends and Bsqlite's OPFS backend in WebKit are not covered by its tests.
+- The BlazeDb store (`UseBlazeDb`) keeps the whole replica in memory and lets one tab or process hold an account's replica
+  at a time: another tab gets `BsyncLocalStoreUnavailableException` (`blocked`) until the first one closes it. BlazeDb's
+  OPFS backend in WebKit is not covered by its tests, and its encrypted storage has not had an independent review.
 
 The open work is tracked in [docs/engineering/bitplatform-port-plan.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/bitplatform-port-plan.md)
 and [docs/engineering/implementation-plan.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/implementation-plan.md).
@@ -328,6 +339,7 @@ Building `Bit.Bsync.Maui`'s platform targets needs the .NET MAUI workloads (`dot
 - [Getting started](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/getting-started.md) for each host
 - [Concepts](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/concepts.md): what is guaranteed and how replication works
 - [Guide](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/guide.md): attachments, recovery, observability, upgrades and the support matrix
+- [Extending Bsync](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/extending.md): your own local store, transport, server storage, blob store, conflict policy, scheduler or key provider
 - [Protocol](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/protocol.md)
 - [Migrating from CommunityToolkit.Datasync](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/migrating-from-datasync.md)
 - Engineering records: [architecture decisions](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md), [port plan](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/bitplatform-port-plan.md), [shared internals](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/internals-visible-to.md)

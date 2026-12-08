@@ -1245,6 +1245,13 @@ Apart from the fail-closed endpoints below, the public APIs add to 0.5.0. Everyt
   through the documents), `GetStaleAsync(generation, limit, afterId)` (reads every stale record) and
   `PrepareIndexAsync` (false: no stored index keys). Override them with a database count, a keyset continuation and,
   for a store with index keys, a check (and rebuild) of those keys; the shared conformance cases check the first two.
+- **Client storage extension point.** A store of your own no longer needs `BsyncSessionOptions`: implement
+  `IBsyncReplicaStore<T>` (the store plus `GetReplicaIdentityAsync`) and derive a storage from `BsyncReplicaStorage`
+  (`OpenStoreAsync`, `Host`, and optionally deletion, persistence reporting and session extras). `IBsyncClientStorage` is
+  unchanged; the IndexedDB, SQLite and Bsqlite stores now implement `IBsyncReplicaStore<T>`. `UseTransport` replicates
+  through a transport of your own instead of `UseHttp`. See [Extending Bsync](extending.md).
+- **BlazeDb store (O19).** `Bit.Bsync.Storage.BlazeDb` and `UseBlazeDb` keep replicas in Bit.BlazeDb, a database per
+  account ([getting started](getting-started.md#durable-storage-on-bitblazedb)). It is new; nothing migrates into it.
 - **SQL Server workflow classes** moved from the Tasks sample into `Bit.Bsync.Server.SqlServer.Workflows`. Update the
   namespace and give each receiver a stable `Identity`.
 - **IndexedDB replica 4 → 5** (P10): a base, pending payload or observed copy equal to the current document is flagged
@@ -1279,6 +1286,8 @@ Windows x64 machine with .NET 10 and Playwright 1.63, which bundles Chromium, Fi
 | Blazor WASM + IndexedDB: WebKit (Playwright) | Verified with gaps | PWA offline reload unverified (Playwright limitation); encrypted blobs to 256 MiB (others 1 GiB). |
 | Bsqlite store (`UseBsqlite`), native file on Windows | Verified | Conformance (one session, two sessions, an account next to another and an app table), process-kill, the SQLite store's file format both ways. |
 | Bsqlite store, Blazor WASM: OPFS and IndexedDB in Chromium and Firefox, IndexedDB in WebKit (Playwright) | Verified | Conformance with and without an account; `UseBsqlite` with HTTP push, accounts, `DeleteReplicaAsync` and the app's own wipe. Bsqlite's OPFS backend does not open in Playwright's WebKit; Cache Storage and in-memory not run. |
+| BlazeDb store (`UseBlazeDb`), in-memory and file backends on Windows | Verified | Conformance (alone and next to another collection), process-kill, durability of an acknowledged write, a failed flush taken back, encryption at rest, `UseBlazeDb` with HTTP push, accounts, `DeleteReplicaAsync`, a second instance refused. |
+| BlazeDb store, Blazor WASM: OPFS and IndexedDB in Chromium and Firefox, IndexedDB in WebKit (Playwright) | Verified | Conformance; `UseBlazeDb` with HTTP push, accounts, `DeleteReplicaAsync`; a second tab refused while the first holds the replica and served once it is closed. BlazeDb's OPFS backend cannot be written in Playwright's WebKit; WebCrypto encryption not run in a browser. |
 | Native Safari, mobile browsers | Unverified | Never run. |
 | Standalone WASM demo | Build-only | Publishes (also AOT); not run in a browser. |
 | Blazor Web App (Server, WASM, Auto, static SSR) | Verified | Published sample in all three engines. |

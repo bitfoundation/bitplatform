@@ -138,6 +138,7 @@ builder.Services.AddServerSyncCollection&lt;Note&gt;(
     <ul class="bb-detail-list">
         <li><a href="concepts">Concepts</a>: local writes, push, pull, conflicts, groups and what is guaranteed.</li>
         <li><a href="guide">Guide</a>: attachments, recovery, observability, upgrades, benchmarks and the support matrix.</li>
+        <li><a href="extending">Extending Bsync</a>: your own local store, transport, server storage, blob store, conflict policy, background scheduler or key provider.</li>
         <li><a href="protocol">Protocol</a>, <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md" target="_blank" rel="noopener noreferrer">architecture</a> and the <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/implementation-plan.md" target="_blank" rel="noopener noreferrer">implementation plan</a>.</li>
     </ul>
     <p class="bb-card-desc">
@@ -313,6 +314,32 @@ hub.On&lt;<span class="k">string</span>&gt;(<span class="s">"changed"</span>, co
     </p>
 </div>
 
+<div class="bb-card" id="durable-storage-on-bitblazedb">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Durable storage on Bit.BlazeDb</h3>
+    <p class="bb-card-desc">
+        <code>Bit.Bsync.Storage.BlazeDb</code> keeps the replicas in <a href="https://blazedb.bitplatform.dev" target="_blank" rel="noopener noreferrer">Bit.BlazeDb</a>,
+        a memory-first database: the whole replica lives in managed memory and every write is journaled to OPFS or IndexedDB in the browser,
+        or to files in Blazor Hybrid, MAUI, WPF, WinForms and console hosts:
+    </p>
+    <pre class="bb-code">builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseHttp(<span class="k">new</span> Uri(builder.HostEnvironment.BaseAddress))
+    .UseBlazeDb()                                    <span class="c">// OPFS, or IndexedDB where OPFS cannot be written</span>
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));
+
+<span class="c">// Blazor Hybrid and desktop: files, optionally encrypted at rest.</span>
+bsync.UseBlazeDb(o =&gt;
+{
+    o.Directory = Path.Combine(FileSystem.AppDataDirectory, <span class="s">"replicas"</span>);
+    o.EncryptionKey = (services, account, ct) =&gt; LoadKeyAsync(account, ct);   <span class="c">// 32 bytes, or null</span>
+});</pre>
+    <ul class="bb-detail-list">
+        <li><strong>A database per account</strong>, holding every collection of that account in Bsync's tables (<code>bsync_records</code>, <code>bsync_index</code>, <code>bsync_meta</code>); <code>DeleteReplicaAsync</code> deletes the collection's rows, and the database once nothing is left.</li>
+        <li><strong>Durable when acknowledged.</strong> The store waits for BlazeDb's flush before a write returns; a write whose flush fails is taken back and throws (<code>quota</code> or <code>error</code>). <code>BsyncBlazeDbDurability.Background</code> acknowledges at the in-memory commit instead.</li>
+        <li><strong>One tab at a time.</strong> BlazeDb lets one writer hold a database, so one tab or process holds an account's replica and replicates it; another tab waits up to <code>LockTimeout</code> and then gets <code>BsyncLocalStoreUnavailableException</code> (<code>blocked</code>) until the first one closes it. Apps whose users work in several tabs at once should use IndexedDB or Bsqlite.</li>
+        <li><strong>Your own database.</strong> <code>AddBsyncReplicaTables()</code> and <code>BsyncBlazeDbLocalStore&lt;T&gt;.OpenAsync</code> keep replicas in a BlazeDb database the app opens itself.</li>
+    </ul>
+</div>
+
 <div class="bb-card" id="a-durable-server-postgresql">
     <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> A durable server: PostgreSQL</h3>
     <pre class="bb-code"><span class="k">var</span> dataSource = NpgsqlDataSource.Create(connectionString);
@@ -479,6 +506,7 @@ app.MapBitBsyncCollection(<span class="s">"notes"</span>, authority, json, <span
 <span class="k">foreach</span> (<span class="k">var</span> conformanceCase <span class="k">in</span> BsyncLocalStoreConformance.Cases)
     <span class="k">await</span> conformanceCase.RunAsync(() =&gt; OpenEmptyStoreAsync());</pre>
     <p class="bb-card-desc">
+        <a href="extending">Extending Bsync</a> describes each extension point, the suite that proves it and its pitfalls.
         <code>BsyncInMemoryAuthorityDriver</code> is the reference driver. Provider-specific drills (delayed commits, several processes,
         crashes, restores from a real backup) are not part of the public suites; see <code>Tests/Bit.Bsync.Tests.PostgreSql</code> for
         the PostgreSQL ones.

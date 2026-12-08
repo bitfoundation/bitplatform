@@ -27,6 +27,7 @@ public sealed class BsyncClientBuilder
     // C3: one batcher per account, shared by its collections, so their pulls and pushes go out together.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, BsyncHttpPullBatch> _batches = new(StringComparer.Ordinal);
     private Func<IServiceProvider, HttpClient>? _http;
+    private IBsyncClientTransport? _transport;
     private Func<IServiceProvider, CancellationToken, Task<string>>? _account;
 
     internal BsyncClientBuilder(IServiceCollection services) => Services = services;
@@ -34,7 +35,7 @@ public sealed class BsyncClientBuilder
     /// <summary>The container the collections are registered in.</summary>
     public IServiceCollection Services { get; }
 
-    /// <summary>The server's base address, set by <see cref="UseHttp"/>.</summary>
+    /// <summary>The server's base address, set by <see cref="UseHttp"/> (<see langword="null"/> after <see cref="UseTransport"/>).</summary>
     public Uri? Server { get; private set; }
 
     /// <summary>The replica storage, set by <see cref="UseStorage"/> or an extension such as <c>UseIndexedDb</c>.</summary>
@@ -51,6 +52,20 @@ public sealed class BsyncClientBuilder
         Server = server;
         HttpClient? shared = null;
         _http = client ?? (_ => shared ??= new HttpClient { BaseAddress = server });
+        _transport = null;
+        return this;
+    }
+
+    /// <summary>
+    /// Replicates through <paramref name="transport"/> instead of HTTP: an authority in the same process
+    /// (<see cref="BsyncInProcessTransport{TDocument}"/>, for a desktop app with an embedded server or for tests) or a
+    /// protocol of your own. Replaces <see cref="UseHttp"/>; the collections' route prefixes do not apply.
+    /// </summary>
+    public BsyncClientBuilder UseTransport(IBsyncClientTransport transport)
+    {
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        Server = null;
+        _http = null;
         return this;
     }
 
@@ -161,7 +176,8 @@ public sealed class BsyncClientBuilder
         _collections.Add(() => Services.AddLocalSyncCollection<TDocument>(
             sp =>
             {
-                var http = _http ?? throw new InvalidOperationException("Call UseHttp before AddBitBsyncServices completes.");
+                var custom = _transport;
+                var http = custom is not null ? null : _http ?? throw new InvalidOperationException("Call UseHttp or UseTransport before AddBitBsyncServices completes.");
                 var storage = Storage ?? throw new InvalidOperationException("Choose where replicas live (UseIndexedDb, UseSqlite or UseStorage).");
                 // C1: the transport pulls per sync-rule subscription when the app subscribes; otherwise it passes through.
                 var subscriptions = sp.GetRequiredService<BsyncSubscriptions<TDocument>>();
@@ -169,16 +185,18 @@ public sealed class BsyncClientBuilder
                 {
                     Cloner = BsyncDocumentCloner.Json(documentType),
                     CreateTransport = account => new BsyncSubscriptionTransport<TDocument>(
-                        new BsyncHttpSyncTransport<TDocument>(
-                            http(sp),
-                            new BsyncHttpSyncTransportOptions
-                            {
-                                Collection = name,
-                                SchemaId = schema,
-                                BasePath = prefix,
-                                PullBatch = _collectionsPerPrefix[prefix] > 1 ? _batches.GetOrAdd(account + "\n" + prefix, _ => new BsyncHttpPullBatch(http(sp), schema, prefix)) : null,
-                            },
-                            types),
+                        custom is not null
+                            ? custom.Create(sp, collection, account, schema) ?? throw new InvalidOperationException($"{custom.GetType().Name}.Create returned null.")
+                            : new BsyncHttpSyncTransport<TDocument>(
+                                http!(sp),
+                                new BsyncHttpSyncTransportOptions
+                                {
+                                    Collection = name,
+                                    SchemaId = schema,
+                                    BasePath = prefix,
+                                    PullBatch = _collectionsPerPrefix[prefix] > 1 ? _batches.GetOrAdd(account + "\n" + prefix, _ => new BsyncHttpPullBatch(http!(sp), schema, prefix)) : null,
+                                },
+                                types),
                         subscriptions),
                     OpenReplica = static (_, _) => throw new InvalidOperationException("The storage did not set OpenReplica."),
                     LiveHints = true,
@@ -195,9 +213,9 @@ public sealed class BsyncClientBuilder
 
     internal void Complete()
     {
-        if (Server is null)
+        if (Server is null && _transport is null)
         {
-            throw new InvalidOperationException("Call UseHttp(server) in AddBitBsyncServices.");
+            throw new InvalidOperationException("Call UseHttp(server) or UseTransport(transport) in AddBitBsyncServices.");
         }
 
         if (Storage is null)

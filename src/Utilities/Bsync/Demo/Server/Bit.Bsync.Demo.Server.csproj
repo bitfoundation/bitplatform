@@ -32,6 +32,7 @@
         <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
         <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
         <ProjectReference Include="..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Storage.BlazeDb\Bit.Bsync.Storage.BlazeDb.csproj" />
         <ProjectReference Include="..\..\Bit.Bsync.Server.PostgreSql\Bit.Bsync.Server.PostgreSql.csproj" />
         <ProjectReference Include="..\..\Bit.Bsync.Server.SqlServer\Bit.Bsync.Server.SqlServer.csproj" />
         <ProjectReference Include="..\..\Bit.Bsync.Testing\Bit.Bsync.Testing.csproj" />

@@ -136,10 +136,14 @@ public static partial class BsyncSetupGuide
                 6. An app that already keeps its local data in Bit.Bsqlite (EF Core in the browser) references
                    `Bit.Bsync.Storage.Bsqlite` and registers `UseBsqlite()` instead of `UseIndexedDb()`: the replicas live in its
                    own Bsqlite database, in Bsync's `bs_*` tables next to its own.
+                7. `Bit.Bsync.Storage.BlazeDb` and `UseBlazeDb()` keep each account's replicas in a Bit.BlazeDb database (in memory,
+                   journaled to OPFS or IndexedDB). One tab holds an account's replica at a time; another gets `blocked` until it
+                   closes, so prefer `UseIndexedDb()` when users work in several tabs at once.
                 """,
                 [("getting-started", "The document and its JSON"), ("getting-started", "Blazor WebAssembly"),
                  ("getting-started", "Durable storage in the browser (IndexedDB)"),
-                 ("getting-started", "Durable storage on Bit.Bsqlite (one database with the app)"), ("readme", "Accounts on a shared device"),
+                 ("getting-started", "Durable storage on Bit.Bsqlite (one database with the app)"),
+                 ("getting-started", "Durable storage on Bit.BlazeDb"), ("readme", "Accounts on a shared device"),
                  ("readme", "Where it runs")],
                 []),
 
@@ -180,9 +184,12 @@ public static partial class BsyncSetupGuide
                    `Bit.Bsync.Maui` for background sync on Android, iOS and Mac Catalyst, wired into the app's startup as the
                    sample's `NotesBackgroundSync` does - this server does not reflect that package's API; the sections below
                    describe it ("Background sync in an existing MAUI app" in the guide's MAUI section).
+                5. Without a native SQLite library: `Bit.Bsync.Storage.BlazeDb` and `UseBlazeDb(o => o.Directory = directory)` keep
+                   each account's replicas in BlazeDb files (in memory, journaled; optionally AES-GCM encrypted at rest).
                 """,
                 [("getting-started", ".NET MAUI (Blazor Hybrid) and WPF, WinForms, Avalonia, console"),
-                 ("getting-started", "Durable storage on native hosts (SQLite)"), ("getting-started", "Native apps (WPF, .NET MAUI)"),
+                 ("getting-started", "Durable storage on native hosts (SQLite)"), ("getting-started", "Durable storage on Bit.BlazeDb"),
+                 ("getting-started", "Native apps (WPF, .NET MAUI)"),
                  ("guide", "MAUI and native background")],
                 []),
 

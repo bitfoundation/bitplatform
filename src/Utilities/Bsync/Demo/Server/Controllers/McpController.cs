@@ -68,7 +68,7 @@ public class McpController : ControllerBase
 
     [HttpGet]
     [McpServerTool(Name = nameof(GetBsyncDocument), Title = "Read a document or one of its sections", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets one Bit.Bsync document as Markdown, or one section of it, with its code samples: the README ('readme'), or a guide ('getting-started', 'concepts', 'guide', 'protocol', 'migrating-from-datasync'). Sub-sections are included, and name and heading matching ignore case and punctuation. Omit the name for the index of documents with their sections and sizes; omit the section for the whole document (the guide is long: read it a section at a time).")]
+    [Description("Gets one Bit.Bsync document as Markdown, or one section of it, with its code samples: the README ('readme'), or a guide ('getting-started', 'concepts', 'guide', 'protocol', 'migrating-from-datasync', 'extending'). Sub-sections are included, and name and heading matching ignore case and punctuation. Omit the name for the index of documents with their sections and sizes; omit the section for the whole document (the guide is long: read it a section at a time).")]
     public string GetBsyncDocument(
         [Description("The document's name, e.g. 'concepts', 'readme' or 'migrating-from-datasync'. Omit it for the index of documents.")] string? name = null,
         [Description("One heading of that document, e.g. 'Conflict handlers' or 'Entity Framework Core'; a heading a document uses twice is told apart as 'Parent > Heading', as the index shows. Omit it for the whole document.")] string? section = null)

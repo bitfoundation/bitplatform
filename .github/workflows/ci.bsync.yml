@@ -12,6 +12,9 @@ on:
     - 'src/Utilities/Bsync/**'
     # Bit.Bsync.Storage.Bsqlite builds - and its tests run - against Bit.Bsqlite.
     - 'src/Utilities/Bsqlite/Bit.Bsqlite/**'
+    # Bit.Bsync.Storage.BlazeDb builds - and its tests run - against Bit.BlazeDb and its source generator.
+    - 'src/Utilities/BlazeDb/Bit.BlazeDb/**'
+    - 'src/Utilities/BlazeDb/Bit.BlazeDb.Generators/**'
 
 env:
   DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: true
@@ -52,7 +55,8 @@ jobs:
       with:
         dotnet-version: 10.0.x
 
-    # Node runs the TypeScript build of Bit.Bsync.Blazor's browser modules and of Bit.Bsqlite's (Bit.Bsync.Storage.Bsqlite).
+    # Node runs the TypeScript build of Bit.Bsync.Blazor's browser modules and of Bit.Bsqlite's (Bit.Bsync.Storage.Bsqlite) and
+    # Bit.BlazeDb's (Bit.Bsync.Storage.BlazeDb).
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
@@ -80,7 +84,7 @@ jobs:
 
     - name: dotnet pack
       run: |
-        for project in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite Bit.Bsync.Storage.Bsqlite Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
+        for project in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite Bit.Bsync.Storage.Bsqlite Bit.Bsync.Storage.BlazeDb Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
           dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
           dotnet pack src/Utilities/Bsync/$project/$project.csproj --output ./packages --configuration Release
         done

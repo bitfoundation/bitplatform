@@ -24,7 +24,7 @@ namespace Bit.Bsync;
 /// </para>
 /// </remarks>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
-public sealed partial class BsyncIndexedDbLocalStore<TDocument> : IBsyncLocalStore<TDocument>, IAsyncDisposable
+public sealed partial class BsyncIndexedDbLocalStore<TDocument> : IBsyncReplicaStore<TDocument>, IAsyncDisposable
     where TDocument : class, IBsyncEntity
 {
     private const string ModulePath = "./_content/Bit.Bsync.Blazor/bit-bsync-indexeddb.js";

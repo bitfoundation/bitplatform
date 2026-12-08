@@ -262,7 +262,7 @@ jobs:
     # The consumers restore Bit.Bsync.* only from this local feed (Tests/PackageConsumers/nuget.config).
     - name: Pack the packages
       run: |
-        for project in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite Bit.Bsync.Storage.Bsqlite Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
+        for project in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite Bit.Bsync.Storage.Bsqlite Bit.Bsync.Storage.BlazeDb Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
           dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false
           dotnet pack src/Utilities/Bsync/$project/$project.csproj --output src/Utilities/Bsync/artifacts/packages --configuration Release
         done
@@ -322,7 +322,7 @@ jobs:
       with:
         global-json-file: src/global.json
 
-    # Node runs the TypeScript builds of Bit.Bsync.Blazor's and Bit.Bsqlite's browser modules.
+    # Node runs the TypeScript builds of Bit.Bsync.Blazor's, Bit.Bsqlite's and Bit.BlazeDb's browser modules.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24

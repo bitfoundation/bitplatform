@@ -60,33 +60,17 @@ public static class BitBsyncStorageBsqlite
     /// <summary>The service key of the replica database of one <c>UseBsqlite</c> database name.</summary>
     private sealed record ReplicaDatabaseKey(string? DatabaseName);
 
-    private sealed class BsqliteClientStorage(ReplicaDatabaseKey key) : IBsyncClientStorage
+    private sealed class BsqliteClientStorage(ReplicaDatabaseKey key) : BsyncReplicaStorage
     {
-        public BsyncSessionOptions<TDocument> Configure<TDocument>(IServiceProvider services, BsyncCollection<TDocument> collection, BsyncSessionOptions<TDocument> options)
-            where TDocument : class, IBsyncEntity
-        {
-            var database = services.GetRequiredKeyedService<BsyncBsqliteReplicaDatabase>(key);
-            return options with
-            {
-                Host = OperatingSystem.IsBrowser() ? "browser" : "native",
-                OpenReplica = async (account, cancellationToken) =>
-                {
-                    var store = await database.OpenStoreAsync(account, collection, cancellationToken).ConfigureAwait(false);
-                    try
-                    {
-                        var identity = await store.GetReplicaIdentityAsync(cancellationToken).ConfigureAwait(false);
-                        return new BsyncLocalReplica<TDocument>(store, identity.Incarnation);
-                    }
-                    catch
-                    {
-                        await store.DisposeAsync().ConfigureAwait(false);
-                        throw;
-                    }
-                },
+        protected override string Host => OperatingSystem.IsBrowser() ? "browser" : "native";
 
-                // Sign-out on a shared device: the session closes the replica first, then its rows go.
-                DeleteReplica = (account, cancellationToken) => database.DeleteReplicaAsync(account, collection.Name, cancellationToken),
-            };
-        }
+        protected override bool CanDeleteReplica => true;
+
+        protected override async Task<IBsyncReplicaStore<TDocument>> OpenStoreAsync<TDocument>(IServiceProvider services, string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken) =>
+            await services.GetRequiredKeyedService<BsyncBsqliteReplicaDatabase>(key).OpenStoreAsync(account, collection, cancellationToken).ConfigureAwait(false);
+
+        // Sign-out on a shared device: the session closes the replica first, then its rows go.
+        protected override Task DeleteReplicaAsync<TDocument>(IServiceProvider services, string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken) =>
+            services.GetRequiredKeyedService<BsyncBsqliteReplicaDatabase>(key).DeleteReplicaAsync(account, collection.Name, cancellationToken);
     }
 }

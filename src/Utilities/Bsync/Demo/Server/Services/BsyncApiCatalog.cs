@@ -30,6 +30,7 @@ public static class BsyncApiCatalog
         typeof(BitBsyncBlazor).Assembly,
         typeof(BitBsyncStorageSqlite).Assembly,
         typeof(BitBsyncStorageBsqlite).Assembly,
+        typeof(BitBsyncStorageBlazeDb).Assembly,
         typeof(BsyncAttachments).Assembly,
         typeof(BsyncOfflinePackageManager).Assembly,
         typeof(BitBsyncServerAspNetCore).Assembly,

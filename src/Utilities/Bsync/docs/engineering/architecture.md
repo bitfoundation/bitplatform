@@ -55,6 +55,7 @@ Hints carry no data; they only trigger a pull, so losing them never loses data.
 
 **Packages** (ADR-012, ADR-051): `Bsync` (with its source generator), `Bit.Bsync.Attachments`, `Bit.Bsync.Offline`,
 `Bit.Bsync.Blazor`, `Bit.Bsync.Storage.Sqlite`, `Bit.Bsync.Storage.Bsqlite` (the SQLite store on Bit.Bsqlite, port plan O8),
+`Bit.Bsync.Storage.BlazeDb` (a store on Bit.BlazeDb, port plan O19),
 `Bit.Bsync.Server.AspNetCore`, `Bit.Bsync.Server.PostgreSql`, `Bit.Bsync.Server.SqlServer`,
 `Bit.Bsync.Server.EntityFrameworkCore`; `net10.0` only. `Bit.Bsync.Maui` also targets Android, iOS and Mac Catalyst (ADR-048).
 

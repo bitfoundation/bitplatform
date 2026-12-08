@@ -44,6 +44,8 @@
     <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
     <!-- O8: the Bsqlite store, on Bsqlite's file-system backend (the native transport a Blazor Hybrid app runs on). -->
     <ProjectReference Include="..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />
+    <!-- O19: the BlazeDb store, on BlazeDb's in-memory and file backends. -->
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.BlazeDb\Bit.Bsync.Storage.BlazeDb.csproj" />
     <!-- The stores leave the native SQLite build to the application. 2.1.13 on net10.0: Bit.Bsqlite compiles against that
          SQLitePCLRaw.core, and an older bundle's provider cannot implement its ISQLite3Provider. -->
     <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />

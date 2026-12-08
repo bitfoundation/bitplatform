@@ -669,6 +669,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
             TimeSpan wait;
             var honourTriggers = true;
+            DateTimeOffset? waitFrom = null;
             try
             {
                 if (active.Lease is IBsyncExecutionLease { Lost.IsCancellationRequested: true })
@@ -776,6 +777,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 failures++;
                 wait = Backoff(failures, error.RetryAfter);
                 honourTriggers = error.RetryAfter is null; // the server asked us to wait
+                waitFrom = _options.TimeProvider.GetUtcNow(); // Retry-After counts from the answer, not from the status update below
                 await PublishAsync(active, BsyncState.Offline, "The server is unreachable; changes are kept on this device.").ConfigureAwait(false);
             }
             catch (BsyncTransportException error) when (
@@ -838,7 +840,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
             try
             {
-                await WaitAsync(wait, honourTriggers, stopping).ConfigureAwait(false);
+                await WaitAsync(wait, honourTriggers, stopping, waitFrom).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -916,8 +918,14 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         }
     }
 
-    private async Task WaitAsync(TimeSpan wait, bool honourTriggers, CancellationToken stopping)
+    private async Task WaitAsync(TimeSpan wait, bool honourTriggers, CancellationToken stopping, DateTimeOffset? from = null)
     {
+        if (from is { } start && wait != Timeout.InfiniteTimeSpan)
+        {
+            // The time spent since the wait began (publishing the status reads the local store) is already waited.
+            wait -= _options.TimeProvider.GetUtcNow() - start;
+        }
+
         if (wait <= TimeSpan.Zero && wait != Timeout.InfiniteTimeSpan)
         {
             return;

@@ -306,6 +306,12 @@ jobs:
     - name: dotnet pack Bsync.Storage.Bsqlite
       run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Storage.Bsqlite/Bit.Bsync.Storage.Bsqlite.csproj --output . --configuration Release
 
+    - name: dotnet build Bsync.Storage.BlazeDb
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Storage.BlazeDb/Bit.Bsync.Storage.BlazeDb.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Storage.BlazeDb
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Storage.BlazeDb/Bit.Bsync.Storage.BlazeDb.csproj --output . --configuration Release
+
     - name: dotnet build Bsync.Server.AspNetCore
       run: dotnet build src/Utilities/Bsync/Bit.Bsync.Server.AspNetCore/Bit.Bsync.Server.AspNetCore.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
 

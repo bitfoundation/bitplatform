@@ -828,6 +828,7 @@
     <Project Path="Utilities/Bsync/Bit.Bsync.Server.EntityFrameworkCore/Bit.Bsync.Server.EntityFrameworkCore.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Server.PostgreSql/Bit.Bsync.Server.PostgreSql.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Server.SqlServer/Bit.Bsync.Server.SqlServer.csproj" />
+    <Project Path="Utilities/Bsync/Bit.Bsync.Storage.BlazeDb/Bit.Bsync.Storage.BlazeDb.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Storage.Bsqlite/Bit.Bsync.Storage.Bsqlite.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Storage.Sqlite/Bit.Bsync.Storage.Sqlite.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Testing/Bit.Bsync.Testing.csproj" />

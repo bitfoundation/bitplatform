@@ -23,7 +23,7 @@ namespace Bit.Bsync;
 /// </para>
 /// </remarks>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
-public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncLocalStore<TDocument>
+public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocument>
     where TDocument : class, IBsyncEntity
 {
     /// <summary>The schema version this implementation creates and understands.</summary>

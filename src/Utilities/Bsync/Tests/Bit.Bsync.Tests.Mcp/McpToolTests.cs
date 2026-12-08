@@ -19,7 +19,7 @@ public partial class McpToolTests
     {
         var index = await McpCall.TextAsync("GetBsyncDocument");
 
-        string[] names = ["readme", "getting-started", "concepts", "guide", "protocol", "migrating-from-datasync"];
+        string[] names = ["readme", "getting-started", "concepts", "guide", "protocol", "migrating-from-datasync", "extending"];
         var positions = names.Select(name => index.IndexOf($"- **{name}** - ", StringComparison.Ordinal)).ToArray();
 
         foreach (var (name, position) in names.Zip(positions)) Assert.IsGreaterThanOrEqualTo(0, position, $"'{name}' is not in the index.");
@@ -151,7 +151,7 @@ public partial class McpToolTests
     {
         var index = await McpCall.TextAsync("GetBsyncApi");
 
-        foreach (var package in new[] { "Bit.Bsync", "Bit.Bsync.Blazor", "Bit.Bsync.Storage.Sqlite", "Bit.Bsync.Storage.Bsqlite", "Bit.Bsync.Attachments", "Bit.Bsync.Offline", "Bit.Bsync.Server.AspNetCore", "Bit.Bsync.Server.PostgreSql", "Bit.Bsync.Server.SqlServer", "Bit.Bsync.Server.EntityFrameworkCore", "Bit.Bsync.Testing" })
+        foreach (var package in new[] { "Bit.Bsync", "Bit.Bsync.Blazor", "Bit.Bsync.Storage.Sqlite", "Bit.Bsync.Storage.Bsqlite", "Bit.Bsync.Storage.BlazeDb", "Bit.Bsync.Attachments", "Bit.Bsync.Offline", "Bit.Bsync.Server.AspNetCore", "Bit.Bsync.Server.PostgreSql", "Bit.Bsync.Server.SqlServer", "Bit.Bsync.Server.EntityFrameworkCore", "Bit.Bsync.Testing" })
         {
             Assert.Contains($"## {package}\n", index.ReplaceLineEndings("\n"), package);
         }

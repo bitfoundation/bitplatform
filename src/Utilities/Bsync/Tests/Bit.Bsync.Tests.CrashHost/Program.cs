@@ -5,6 +5,7 @@ using Bit.Bsync;
 //   writes <db> <count>          local writes through BsyncEngine; prints "committed <i> <timestamp>" after each receipt
 //   pages  <db> <count> <size>   atomic page commits (records + cursor); prints "committed <i>" after each commit
 //   bsqlite-writes, bsqlite-pages   the same on the Bsqlite store (the file-system backend's native transport)
+//   blazedb-writes, blazedb-pages   the same on the BlazeDb store (BlazeDb's file backend; <db> is a folder)
 // The test process kills this process at an arbitrary point and inspects the database afterwards.
 
 var mode = args[0];
@@ -127,13 +128,16 @@ if (mode == "orchestration")
     await Task.Delay(Timeout.Infinite);
     return;
 }
-// bsqlite-writes and bsqlite-pages: the same, on the Bsqlite store over Bsqlite's file-system backend (port plan O8).
+// bsqlite-writes and bsqlite-pages: the same, on the Bsqlite store over Bsqlite's file-system backend (port plan O8);
+// blazedb-writes and blazedb-pages on the BlazeDb store over BlazeDb's file backend, <db> being its folder (O19).
 IBsyncLocalStore<CrashNote> store = mode.StartsWith("bsqlite-", StringComparison.Ordinal)
     ? await BsqliteCrashHost.OpenAsync(args[1])
+    : mode.StartsWith("blazedb-", StringComparison.Ordinal)
+    ? await BlazeDbCrashHost.OpenAsync(args[1])
     : await BsyncSqliteLocalStore<CrashNote>.OpenAsync(
         new BsyncSqliteLocalStoreOptions { DataSource = args[1], Collection = "notes" },
         CrashJson.Default.CrashNote);
-mode = mode.StartsWith("bsqlite-", StringComparison.Ordinal) ? mode["bsqlite-".Length..] : mode;
+mode = mode.StartsWith("bsqlite-", StringComparison.Ordinal) || mode.StartsWith("blazedb-", StringComparison.Ordinal) ? mode[(mode.IndexOf('-') + 1)..] : mode;
 var count = int.Parse(args[2], CultureInfo.InvariantCulture);
 
 switch (mode)

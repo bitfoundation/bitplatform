@@ -24,6 +24,7 @@ In bitplatform every assembly is strong-named, so each entry needs the `PublicKe
 | `Bsync` | `Bit.Bsync.Blazor` | 11 | `BsyncQueries`, `BsyncQuery<TDocument>` internals, `BsyncRecordUpdate<TDocument>`, `BsyncUnsubscriber` |
 | `Bsync` | `Bit.Bsync.Storage.Sqlite` | 5 | `BsyncRecordUpdate<TDocument>` |
 | `Bsync` | `Bit.Bsync.Storage.Bsqlite` | 4 | `BsyncRecordUpdate<TDocument>` (`Pure`, `ResultUnused`): the same update shortcuts as the SQLite store (added with port plan O8) |
+| `Bsync` | `Bit.Bsync.Storage.BlazeDb` | 3 | `BsyncRecordUpdate<TDocument>` (`Pure`, `ResultUnused`): the same update shortcuts (added with port plan O19) |
 | `Bsync` | `Bit.Bsync.Server.SqlServer` | 21 | `BsyncOperationFailures`, `BsyncRules<TDocument>` checks (`CheckWrite`, `ResolvePull`, `AcceptsHidden`), `BsyncAuthorityMetrics`, `BsyncReaderChanges` |
 | `Bsync` | `Bit.Bsync.Server.PostgreSql` | 22 | the same authority helpers as SQL Server |
 | `Bsync` | `Bit.Bsync.Server.EntityFrameworkCore` | 23 | the same authority helpers as SQL Server (`BsyncOperationFailures`, `BsyncRules<TDocument>.CheckWrite`/`ResolvePull`, `BsyncPushRequest<TDocument>.AcceptsHidden`, `BsyncCallContext.Bucket`, `BsyncAuthorityMetrics`, `BsyncReaderChanges`) for the EF Core authority |
@@ -41,7 +42,8 @@ package depends on the other.
 
 `Bsync`, `Bit.Bsync.Attachments`, `Bit.Bsync.Offline`, `Bit.Bsync.Blazor`, `Bit.Bsync.Server.AspNetCore` and
 `Bit.Bsync.Server.EntityFrameworkCore` expose internals to `Bit.Bsync.Tests`; `Bit.Bsync.Blazor` also to `Bit.Bsync.Tests.BrowserHost`;
-`Bit.Bsync.Storage.Sqlite` to `Bit.Bsync.Tests.SqliteEncrypted` and its crash host. In bitplatform these use the repository key only
+`Bit.Bsync.Storage.Sqlite` to `Bit.Bsync.Tests.SqliteEncrypted` and its crash host; `Bit.Bsync.Storage.BlazeDb` to `Bit.Bsync.Tests`
+(its table rows, to write a layout a newer Bsync would). In bitplatform these use the repository key only
 and the test projects are signed with `src/AssemblyOriginatorKeyFile.snk`.
 
 `Bit.Bsync.Testing` needs no internals: it is built only on the public API, as a third-party authority's tests would be.

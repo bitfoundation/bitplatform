@@ -72,7 +72,7 @@ public sealed class MaintenanceProcessKillTests
         {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
             await BsyncSqliteStorePool.DeleteDatabaseAsync(path); await BsyncSqliteStorePool.DeleteDatabaseAsync(path + ".catalog");
-            Directory.Delete(root, true);
+            await TestDirectory.DeleteAsync(root);
         }
     }
 

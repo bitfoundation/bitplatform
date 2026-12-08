@@ -49,7 +49,7 @@ public sealed class OrchestrationProcessKillTests
         {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
             await BsyncSqliteStorePool.DeleteDatabaseAsync(path);
-            Directory.Delete(directory, true);
+            await TestDirectory.DeleteAsync(directory);
         }
     }
 
@@ -99,7 +99,7 @@ public sealed class OrchestrationProcessKillTests
         {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
             await BsyncSqliteStorePool.DeleteDatabaseAsync(path);
-            Directory.Delete(directory, true);
+            await TestDirectory.DeleteAsync(directory);
         }
     }
 
@@ -133,7 +133,7 @@ public sealed class OrchestrationProcessKillTests
         finally
         {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
-            Directory.Delete(directory, true);
+            await TestDirectory.DeleteAsync(directory);
         }
     }
 
@@ -177,7 +177,7 @@ public sealed class OrchestrationProcessKillTests
         {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
             await BsyncSqliteStorePool.DeleteDatabaseAsync(path);
-            Directory.Delete(directory, true);
+            await TestDirectory.DeleteAsync(directory);
         }
     }
 
@@ -213,7 +213,7 @@ public sealed class OrchestrationProcessKillTests
         {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
             await BsyncSqliteStorePool.DeleteDatabaseAsync(path);
-            Directory.Delete(directory, true);
+            await TestDirectory.DeleteAsync(directory);
         }
     }
 }
