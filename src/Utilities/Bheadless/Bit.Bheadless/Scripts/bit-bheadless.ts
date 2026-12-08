@@ -27,11 +27,12 @@
 //   carousel    - carousel swipes
 //   area        - two-dimensional pointer areas (color area)
 //   resizer     - column resize handles
-//   landmarks   - F6 / Shift+F6 navigation between page landmarks
+//   (landmarks) - F6 / Shift+F6 navigation between page landmarks ([data-bit-bh-landmarks])
 //   scrollSpy   - which sections of a table of contents are in view
 //   navigationMenu - viewport sizing and Tab order ([data-bit-bh-tab-into|out]) of navigation menus
 //   drawer      - swipe-to-dismiss of drawers
 //   (files)     - declarative file pickers and drop zones ([data-bit-bh-file-trigger|drop])
+//   (hotkeys)   - global keyboard shortcuts ([data-bit-bh-hotkey])
 //   scrollArea  - custom scrollbars over a natively scrolling viewport
 //   splitter    - resizable panel handles (pointer drags, saved layouts)
 //   dom         - misc helpers (scrollIntoView, scroll to index, element rects)
@@ -490,6 +491,15 @@ function createRuntime() {
 
         document.addEventListener('focusin', onFocusInInteractive, true);
         document.addEventListener('focusout', onFocusOutInteractive, true);
+
+        document.addEventListener('keydown', onHotkeyKeyDown, true);
+        document.addEventListener('keydown', onLandmarkKeyDown, false);
+        document.addEventListener('focusin', onLandmarkFocusIn, true);
+
+        document.addEventListener('pointerdown', onEarlyPressDown, true);
+        document.addEventListener('pointermove', onEarlyPressMove, { capture: true, passive: true });
+        document.addEventListener('pointerup', onEarlyPressEnd, true);
+        document.addEventListener('pointercancel', onEarlyPressEnd, true);
 
         installPresence();
 
@@ -1849,12 +1859,11 @@ function createRuntime() {
 
     // ─── hotkeys ─────────────────────────────────────────────────────────────────
     //
-    // Global keyboard shortcuts ("mod+k", "shift+?", "ctrl+alt+p"). "mod" is Cmd
-    // on Apple platforms and Ctrl elsewhere. Shortcuts are ignored while typing in
-    // editable fields unless allowInInputs is set.
+    // Global keyboard shortcuts ("mod+k", "shift+?", "ctrl+alt+p") of the markers <BitBhHotkey> renders
+    // ([data-bit-bh-hotkey]), so they work from the render that shows them: a match is sent to its marker as
+    // a 'bitbhhotkey' event. "mod" is Cmd on Apple platforms and Ctrl elsewhere. Shortcuts are ignored while
+    // typing in editable fields unless the marker has data-bit-bh-hotkey-inputs.
 
-    const hotkeyHandles = new Map<number, (e: KeyboardEvent) => void>();
-    let hotkeySeq = 0;
     const isApple = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
     function parseHotkey(combo: string) {
@@ -1878,32 +1887,19 @@ function createRuntime() {
         return isElement(el) && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
     }
 
-    const hotkeys = {
-        register(dotnet: DotNetRef, combos: string | string[], options?: { allowInInputs?: boolean }) {
-            const id = ++hotkeySeq;
-            const parsed = (Array.isArray(combos) ? combos : [combos]).map(parseHotkey);
-            const allowInInputs = !!options?.allowInInputs;
-            const handler = (e: KeyboardEvent) => {
-                if (isComposing(e)) return;
-                // While typing, only combos with Ctrl/Meta fire: each combo is judged on its
-                // own, so a bare "/" next to "mod+k" never swallows a typed character.
-                const typing = !allowInInputs && isEditable(e.target);
-                if (parsed.some((h) => (!typing || h.mods.has('ctrl') || h.mods.has('meta')) && hotkeyMatches(e, h))) {
-                    e.preventDefault();
-                    dotnet.invokeMethodAsync('OnHotkey').catch(() => { });
-                }
-            };
-            document.addEventListener('keydown', handler, true);
-            hotkeyHandles.set(id, handler);
-            return id;
-        },
-        unregister(handle: number) {
-            const handler = hotkeyHandles.get(handle);
-            if (!handler) return;
-            hotkeyHandles.delete(handle);
-            document.removeEventListener('keydown', handler, true);
-        },
-    };
+    function onHotkeyKeyDown(e: KeyboardEvent) {
+        if (isComposing(e)) return;
+        for (const marker of Array.from(document.querySelectorAll('[data-bit-bh-hotkey]'))) {
+            const combos = (marker.getAttribute('data-bit-bh-hotkey') || '').split(',').filter((c) => c.trim()).map(parseHotkey);
+            // While typing, only combos with Ctrl/Meta fire: each combo is judged on its
+            // own, so a bare "/" next to "mod+k" never swallows a typed character.
+            const typing = !marker.hasAttribute('data-bit-bh-hotkey-inputs') && isEditable(e.target);
+            if (combos.some((h) => (!typing || h.mods.has('ctrl') || h.mods.has('meta')) && hotkeyMatches(e, h))) {
+                e.preventDefault();
+                marker.dispatchEvent(new CustomEvent('bitbhhotkey', { bubbles: true }));
+            }
+        }
+    }
 
     // ─── collection ──────────────────────────────────────────────────────────────
 
@@ -2464,6 +2460,49 @@ function createRuntime() {
         },
     };
 
+    // ─── early presses ───────────────────────────────────────────────────────────
+    //
+    // The pointer modules below are attached once their element has rendered: on Blazor Server two round trips
+    // after it shows. A press that began on the element meanwhile is taken up when its module attaches - started
+    // where it began, moved to where the pointer is now and let go if it already was - as if it had been attached.
+
+    interface PressGesture { move(e: PointerEvent): void; end(e: PointerEvent): void; }
+
+    /** The latest primary press, until it is cancelled. */
+    let earlyPress: { down: PointerEvent; last: PointerEvent | null; up: PointerEvent | null; taken: boolean } | null = null;
+
+    function onEarlyPressDown(e: PointerEvent) {
+        if (e.isPrimary) earlyPress = { down: e, last: null, up: null, taken: false };
+    }
+
+    function onEarlyPressMove(e: PointerEvent) {
+        if (earlyPress && !earlyPress.up && e.pointerId === earlyPress.down.pointerId) earlyPress.last = e;
+    }
+
+    function onEarlyPressEnd(e: PointerEvent) {
+        if (!earlyPress || earlyPress.up || e.pointerId !== earlyPress.down.pointerId) return;
+        if (e.type === 'pointerup') earlyPress.up = e;
+        else earlyPress = null;
+    }
+
+    /** Adds `start` as `el`'s pointerdown listener and runs it for a press of the last 3 s that began on `el` before. Returns the listener. */
+    function onPress(el: HTMLElement, start: (e: PointerEvent) => PressGesture | undefined) {
+        const listener = (e: PointerEvent) => {
+            if (earlyPress?.down === e) earlyPress.taken = true;
+            start(e);
+        };
+        el.addEventListener('pointerdown', listener);
+        const press = earlyPress;
+        if (press && !press.taken && isElement(press.down.target) && el.contains(press.down.target)
+            && performance.now() - press.down.timeStamp < 3000) {
+            press.taken = true;
+            const gesture = start(press.down);
+            if (gesture && press.last) gesture.move(press.last);
+            if (gesture && press.up) gesture.end(press.up);
+        }
+        return listener;
+    }
+
     // ─── sortable ────────────────────────────────────────────────────────────────
     //
     // Pointer-driven reordering. While dragging, siblings are shifted with CSS
@@ -2534,10 +2573,10 @@ function createRuntime() {
         return found;
     }
 
-    function startSortDrag(state: SortableState, item: HTMLElement, e: PointerEvent) {
+    function startSortDrag(state: SortableState, item: HTMLElement, e: PointerEvent): PressGesture | undefined {
         const items = sortableItems(state);
         const from = items.indexOf(item);
-        if (from < 0) return;
+        if (from < 0) return undefined;
         const vertical = state.options.orientation !== 'horizontal';
         const grouped = !!state.options.grouped;
         const rects = items.map((el) => el.getBoundingClientRect());
@@ -2691,6 +2730,7 @@ function createRuntime() {
         document.addEventListener('pointerup', up, true);
         document.addEventListener('pointercancel', cancel, true);
         document.addEventListener('keydown', esc, true);
+        return { move, end: up };
     }
 
     const sortable = {
@@ -2700,17 +2740,16 @@ function createRuntime() {
             if (!container) return 0;
             const id = ++sortableSeq;
             const state: SortableState = { id, dotnet, containerId: container.id, options: options || {}, drag: null };
-            state.onPointerDown = (e: PointerEvent) => {
-                if (e.button !== 0 || state.drag) return;
+            state.onPointerDown = onPress(container, (e) => {
+                if (e.button !== 0 || state.drag) return undefined;
                 const target = e.target as Element;
                 const item = target.closest<HTMLElement>(`[data-bit-bh-sortable-item="${CSS.escape(state.containerId)}"]`);
-                if (!item || item.hasAttribute('data-disabled')) return;
+                if (!item || item.hasAttribute('data-disabled')) return undefined;
                 const handle = item.querySelector('[data-bit-bh-sortable-handle]');
-                if (handle && !handle.contains(target)) return;
-                if (!handle && target.closest('input, textarea, select, [contenteditable="true"]')) return;
-                startSortDrag(state, item, e);
-            };
-            container.addEventListener('pointerdown', state.onPointerDown);
+                if (handle && !handle.contains(target)) return undefined;
+                if (!handle && target.closest('input, textarea, select, [contenteditable="true"]')) return undefined;
+                return startSortDrag(state, item, e);
+            });
             sortables.set(id, state);
             return id;
         },
@@ -2784,8 +2823,8 @@ function createRuntime() {
                 });
             };
 
-            state.onPointerDown = (e: PointerEvent) => {
-                if (e.button !== 0 || root.hasAttribute('data-disabled')) return;
+            state.onPointerDown = onPress(root, (e) => {
+                if (e.button !== 0 || root.hasAttribute('data-disabled')) return undefined;
                 e.preventDefault();
                 const thumb = (e.target as Element).closest<HTMLElement>('[role="slider"]');
                 (thumb || root.querySelector<HTMLElement>('[role="slider"]'))?.focus({ preventScroll: true });
@@ -2804,8 +2843,8 @@ function createRuntime() {
                 root.addEventListener('pointermove', move);
                 root.addEventListener('pointerup', up);
                 root.addEventListener('pointercancel', up);
-            };
-            root.addEventListener('pointerdown', state.onPointerDown);
+                return { move, end: up };
+            });
             sliders.set(id, state);
             return id;
         },
@@ -3019,12 +3058,12 @@ function createRuntime() {
             const el = byId(id);
             if (!el) return 0;
             const handle = ++carouselSeq;
-            const onPointerDown = (e: PointerEvent) => {
-                if (e.button !== 0 || !isElement(e.target)) return;
-                if (e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-bit-bh-swipe-ignore]')) return;
+            const onPointerDown = onPress(el, (e) => {
+                if (e.button !== 0 || !isElement(e.target)) return undefined;
+                if (e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-bit-bh-swipe-ignore]')) return undefined;
                 const start = vertical ? e.clientY : e.clientX;
                 const across0 = vertical ? e.clientX : e.clientY;
-                const time = performance.now();
+                const time = e.timeStamp;
                 let moved = false;
                 let delta = 0;
                 const move = (ev: PointerEvent) => {
@@ -3048,7 +3087,7 @@ function createRuntime() {
                     const suppress = (c: Event) => { c.preventDefault(); c.stopPropagation(); };
                     el.addEventListener('click', suppress, { capture: true, once: true });
                     setTimeout(() => el.removeEventListener('click', suppress, { capture: true }), 0);
-                    const velocity = Math.abs(delta) / Math.max(1, performance.now() - time);
+                    const velocity = Math.abs(delta) / Math.max(1, ev.timeStamp - time);
                     if (Math.abs(delta) < Math.min(80, el.clientWidth / 4) && velocity < 0.3) return;
                     // Dragging toward the start shows what comes next; mirrored right to left.
                     let direction = delta < 0 ? 1 : -1;
@@ -3059,8 +3098,8 @@ function createRuntime() {
                 el.addEventListener('pointermove', move);
                 el.addEventListener('pointerup', end);
                 el.addEventListener('pointercancel', cancel);
-            };
-            el.addEventListener('pointerdown', onPointerDown);
+                return { move, end };
+            });
             carousels.set(handle, { el, onPointerDown });
             return handle;
         },
@@ -3296,8 +3335,8 @@ function createRuntime() {
                     if (pending) { const [p, px, py] = pending; pending = null; send(p, px, py); }
                 });
             };
-            const onPointerDown = (e: PointerEvent) => {
-                if (e.button !== 0 || el.hasAttribute('data-disabled')) return;
+            const onPointerDown = onPress(el, (e) => {
+                if (e.button !== 0 || el.hasAttribute('data-disabled')) return undefined;
                 e.preventDefault();
                 el.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true });
                 try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
@@ -3313,8 +3352,8 @@ function createRuntime() {
                 el.addEventListener('pointermove', move);
                 el.addEventListener('pointerup', up);
                 el.addEventListener('pointercancel', up);
-            };
-            el.addEventListener('pointerdown', onPointerDown);
+                return { move, end: up };
+            });
             areas.set(handle, { el, onPointerDown });
             return handle;
         },
@@ -3341,8 +3380,8 @@ function createRuntime() {
             const el = byId(id);
             if (!el) return 0;
             const handle = ++resizerSeq;
-            const onPointerDown = (e: PointerEvent) => {
-                if (e.button !== 0) return;
+            const onPointerDown = onPress(el, (e) => {
+                if (e.button !== 0) return undefined;
                 e.preventDefault();
                 e.stopPropagation();
                 el.focus({ preventScroll: true });
@@ -3383,8 +3422,8 @@ function createRuntime() {
                 el.addEventListener('pointermove', move);
                 el.addEventListener('pointerup', up);
                 el.addEventListener('pointercancel', up);
-            };
-            el.addEventListener('pointerdown', onPointerDown);
+                return { move, end: up };
+            });
             resizers.set(handle, { el, onPointerDown });
             return handle;
         },
@@ -3398,9 +3437,10 @@ function createRuntime() {
 
     // ─── landmarks ───────────────────────────────────────────────────────────────
     //
-    // F6 / Shift+F6 move the focus from landmark to landmark (header, nav, main, aside, footer, a
-    // named region or form, search), as React Aria's useLandmark and desktop apps do. A landmark gets
-    // back the element that last had the focus in it; one never visited is focused itself.
+    // While a [data-bit-bh-landmarks] marker (<BitBhLandmarkNavigation>) is on the page, F6 / Shift+F6
+    // move the focus from landmark to landmark (header, nav, main, aside, footer, a named region or form,
+    // search), as React Aria's useLandmark and desktop apps do. A landmark gets back the element that
+    // last had the focus in it; one never visited is focused itself.
 
     const LANDMARKS = [
         'main', '[role="main"]', 'nav', '[role="navigation"]', 'aside', '[role="complementary"]',
@@ -3409,8 +3449,11 @@ function createRuntime() {
         'form[aria-label]', 'form[aria-labelledby]',
     ].join(',');
 
-    let landmarkUsers = 0;
     const lastFocusedIn = new WeakMap<Element, Element>();
+
+    function landmarksOn() {
+        return document.querySelector('[data-bit-bh-landmarks]') !== null;
+    }
 
     function landmarkList() {
         return Array.from(document.querySelectorAll<HTMLElement>(LANDMARKS))
@@ -3418,14 +3461,14 @@ function createRuntime() {
     }
 
     function onLandmarkFocusIn(e: FocusEvent) {
-        if (!isElement(e.target)) return;
+        if (!isElement(e.target) || !landmarksOn()) return;
         for (let el = e.target.parentElement; el; el = el.parentElement) {
             if (el.matches(LANDMARKS)) { lastFocusedIn.set(el, e.target); return; }
         }
     }
 
     function onLandmarkKeyDown(e: KeyboardEvent) {
-        if (e.key !== 'F6' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+        if (e.key !== 'F6' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !landmarksOn()) return;
         const list = landmarkList();
         if (list.length === 0) return;
         const active = document.activeElement;
@@ -3447,19 +3490,6 @@ function createRuntime() {
         }
         next.focus();
     }
-
-    const landmarks = {
-        enable() {
-            if (landmarkUsers++ > 0) return;
-            document.addEventListener('keydown', onLandmarkKeyDown, false);
-            document.addEventListener('focusin', onLandmarkFocusIn, true);
-        },
-        disable() {
-            if (landmarkUsers === 0 || --landmarkUsers > 0) return;
-            document.removeEventListener('keydown', onLandmarkKeyDown, false);
-            document.removeEventListener('focusin', onLandmarkFocusIn, true);
-        },
-    };
 
     // ─── scroll spy ──────────────────────────────────────────────────────────────
     //
@@ -4878,8 +4908,8 @@ function createRuntime() {
     // wrapped in place, so their calls to one another go through it too - a no-op once nothing is pending.
     const namespaces = {
         keys, interaction, anchor, layers, focus, modal, portal, presence, floating,
-        hotkeys, collection, dom, announcer, transition, sortable, slider, scrub, rating, toasts, indicator, carousel,
-        landmarks, scrollSpy, area, resizer, scrollArea, splitter,
+        collection, dom, announcer, transition, sortable, slider, scrub, rating, toasts, indicator, carousel,
+        scrollSpy, area, resizer, scrollArea, splitter,
         navigationMenu, drawer,
     };
     for (const ns of Object.values(namespaces) as unknown as Record<string, unknown>[]) {
@@ -4903,8 +4933,8 @@ const runtime: Runtime = ((globalThis as { __bitBheadless?: Runtime }).__bitBhea
 export const {
     install, onEnhancedLoad, styles,
     keys, interaction, anchor, layers, focus, modal, portal, presence, floating,
-    hotkeys, collection, dom, announcer, transition, sortable, slider, scrub, rating, toasts, indicator, carousel,
-    landmarks, scrollSpy, area, resizer, scrollArea, splitter,
+    collection, dom, announcer, transition, sortable, slider, scrub, rating, toasts, indicator, carousel,
+    scrollSpy, area, resizer, scrollArea, splitter,
     navigationMenu, drawer,
 } = runtime;
 

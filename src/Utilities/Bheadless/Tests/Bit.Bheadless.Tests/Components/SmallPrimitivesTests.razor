@@ -266,12 +266,10 @@
     }
 
     [TestMethod]
-    public async Task Landmark_navigation_turns_itself_on_and_off()
+    public void Landmark_navigation_marks_the_page_for_the_runtime()
     {
-        Render(@<BitBhLandmarkNavigation />);
-        Assert.IsTrue(JSInterop.Invocations.Any(i => i.Identifier == "landmarks.enable"));
-        await DisposeComponentsAsync();
-        Assert.IsTrue(JSInterop.Invocations.Any(i => i.Identifier == "landmarks.disable"));
+        var cut = Render(@<BitBhLandmarkNavigation />);
+        Assert.AreEqual(1, cut.FindAll("template[data-bit-bh-landmarks]").Count);
     }
 
     private sealed class SignUp
