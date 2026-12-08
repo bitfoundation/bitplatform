@@ -1789,6 +1789,7 @@ function createRuntime() {
             }
 
             floatingHandles.set(id, state);
+            tabIntoOpened(contentId, content);
             return id;
         },
 
@@ -3511,7 +3512,9 @@ function createRuntime() {
     // ─── rating ──────────────────────────────────────────────────────────────────
     //
     // Pointer preview and picking for ratings. The value under the pointer (an item, or the first half of one
-    // when the rating allows halves) is worked out here, and .NET is only called when it changes.
+    // when the rating allows halves) is worked out here, and .NET is only called when it changes. A pointer
+    // already resting on a rating when it is attached (a round trip after its first render on Blazor Server)
+    // previews its value at once, from where the runtime last saw it (`hoverX` / `hoverY`).
 
     interface RatingState {
         el: HTMLElement;
@@ -3521,16 +3524,16 @@ function createRuntime() {
     const ratings = new Map<number, RatingState>();
     let ratingSeq = 0;
 
-    function ratingValueAt(root: HTMLElement, e: PointerEvent | MouseEvent) {
+    function ratingValueAt(root: HTMLElement, target: EventTarget | null, clientX: number) {
         const mode = root.getAttribute('data-bit-bh-rating');
         if (!mode || mode === 'off') return null;
-        const item = isElement(e.target) ? e.target.closest<HTMLElement>('[data-bit-bh-rating-item]') : null;
+        const item = isElement(target) ? target.closest<HTMLElement>('[data-bit-bh-rating-item]') : null;
         if (!item || !root.contains(item)) return null;
         const index = parseInt(item.getAttribute('data-bit-bh-rating-item'), 10);
         if (isNaN(index)) return null;
         if (mode !== 'half') return index + 1;
         const r = item.getBoundingClientRect();
-        const fraction = r.width > 0 ? (e.clientX - r.left) / r.width : 1;
+        const fraction = r.width > 0 ? (clientX - r.left) / r.width : 1;
         const firstHalf = root.hasAttribute('data-bit-bh-rtl') ? fraction > 0.5 : fraction < 0.5;
         return index + (firstHalf ? 0.5 : 1);
     }
@@ -3542,12 +3545,14 @@ function createRuntime() {
             const handle = ++ratingSeq;
             let last: number | null = null;
             const send = (phase: string, value: number) => dotnet.invokeMethodAsync('OnRatingPointer', phase, value).catch(() => { });
-            const move = (e: PointerEvent) => {
-                if (e.pointerType === 'touch') return;
-                const value = ratingValueAt(el, e);
+            const preview = (target: EventTarget | null, clientX: number) => {
+                const value = ratingValueAt(el, target, clientX);
                 if (value === null || value === last) return;
                 last = value;
                 send('hover', value);
+            };
+            const move = (e: PointerEvent) => {
+                if (e.pointerType !== 'touch') preview(e.target, e.clientX);
             };
             const leave = () => {
                 if (last === null) return;
@@ -3555,12 +3560,13 @@ function createRuntime() {
                 send('leave', 0);
             };
             const click = (e: MouseEvent) => {
-                const value = ratingValueAt(el, e);
+                const value = ratingValueAt(el, e.target, e.clientX);
                 if (value !== null) send('pick', value);
             };
             const listeners: [string, EventListener][] = [['pointermove', move as EventListener], ['pointerleave', leave], ['click', click as EventListener]];
             for (const [name, fn] of listeners) el.addEventListener(name, fn);
             ratings.set(handle, { el, listeners });
+            if (!isNaN(hoverX) && el.matches(':hover')) preview(document.elementFromPoint(hoverX, hoverY), hoverX);
             return handle;
         },
         detach(handle: number) {
@@ -4292,17 +4298,29 @@ function createRuntime() {
     //                                                     Shift+Tab on its first one goes back to the trigger,
     //                                                     Tab on its last one to what follows the trigger
     //
-    // Where the panel does follow its trigger this is what the browser does anyway.
+    // Where the panel does follow its trigger this is what the browser does anyway. A Tab that comes while the
+    // panel is still hidden, before the runtime has opened it (`floating.open`, a round trip away on Blazor
+    // Server), moves in once it opens - unless another key comes first; a second Tab goes on as the browser's.
+
+    /** The Tab held on an open trigger whose panel was still hidden. */
+    let tabIntoPending: { trigger: Element; panelId: string } | null = null;
 
     function onTabBetween(e: KeyboardEvent) {
+        const held = tabIntoPending;
+        tabIntoPending = null;
         if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || isComposing(e)) return;
         const target = e.target;
         if (!isElement(target)) return;
 
         const into = e.shiftKey ? null : target.getAttribute('data-bit-bh-tab-into');
         if (into) {
-            const first = tabbables(byId(into))[0];
+            const panel = byId(into);
+            const first = tabbables(panel)[0];
             if (first) { e.preventDefault(); focusElement(first); }
+            else if (panel?.hasAttribute('hidden') && held?.trigger !== target) {
+                e.preventDefault();
+                tabIntoPending = { trigger: target, panelId: into };
+            }
             return;
         }
 
@@ -4323,6 +4341,14 @@ function createRuntime() {
         const next = index >= 0 ? outside[index + 1] : null;
         // Nothing after the trigger: the browser moves on to its own UI.
         if (next) { e.preventDefault(); focusElement(next); }
+    }
+
+    /** The panel `contentId` was just revealed: a Tab held for it moves in, unless the focus left its trigger meanwhile. */
+    function tabIntoOpened(contentId: string, content: HTMLElement) {
+        const held = tabIntoPending;
+        if (!held || held.panelId !== contentId) return;
+        tabIntoPending = null;
+        if (document.activeElement === held.trigger) focusElement(tabbables(content)[0] ?? null);
     }
 
     // ─── navigationMenu ──────────────────────────────────────────────────────────
