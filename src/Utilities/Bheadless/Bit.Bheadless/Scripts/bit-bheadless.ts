@@ -398,7 +398,7 @@ function createRuntime() {
     }
 
     function onHoverPointerMove(e: PointerEvent) {
-        if (e.pointerType === 'touch') return;
+        if (e.pointerType === 'touch' || replayingPress) return;
         const moved = e.clientX !== hoverX || e.clientY !== hoverY;
         hoverX = e.clientX;
         hoverY = e.clientY;
@@ -417,6 +417,7 @@ function createRuntime() {
     }
 
     function clearActive() {
+        if (replayingPress) return;
         for (const el of Array.from(document.querySelectorAll('[data-bit-bh-interactive][data-active]'))) el.removeAttribute('data-active');
     }
 
@@ -480,7 +481,9 @@ function createRuntime() {
         document.addEventListener('keydown', onTabBetween, false);
         document.addEventListener('keydown', onGridKeyDown, true);
         document.addEventListener('keydown', onHotkeyKeyDown, true);
-        document.addEventListener('keydown', onLandmarkKeyDown, false);
+        // On window: it runs after every listener on document, Blazor's delegated one among them (added only once a
+        // component asks for keydown, often after this), so an F6 a component claimed (preventDefault) stays its own.
+        window.addEventListener('keydown', onLandmarkKeyDown, false);
         document.addEventListener('focusin', onLandmarkFocusIn, true);
 
         document.addEventListener('pointerover', onPointerOverInteractive, true);
@@ -1034,6 +1037,7 @@ function createRuntime() {
     let pressTarget: EventTarget | null = null;
 
     function onLayerPressEnd() {
+        if (replayingPress) return;
         pressTarget = null;
     }
 
@@ -2485,6 +2489,11 @@ function createRuntime() {
     // made on it meanwhile reached no listener. The runtime keeps the latest press from startup, and a module that
     // attaches takes it up (takeUpPress) when it began on its element in the last PRESS_TAKE_UP ms: started where it
     // began, moved to where the pointer is now and released if it already was, as if the listener had been there.
+    //
+    // The move and release are replayed for the module alone: the page already had the real ones. They are sent from
+    // where the press began and stopped at the module's element, so they reach the listeners the module put on it or
+    // inside it (or on document, in the capture phase) but no ancestor's, and not Blazor's delegated handlers; the
+    // runtime's own capture listeners skip them (replayingPress).
 
     const PRESS_TAKE_UP = 3000;
 
@@ -2502,6 +2511,8 @@ function createRuntime() {
     }
 
     let heldPress: HeldPress | null = null;
+    /** Whether takeUpPress is sending a replayed move or release. */
+    let replayingPress = false;
 
     function onHeldPressDown(e: PointerEvent) {
         if (!e.isTrusted) return;
@@ -2527,11 +2538,15 @@ function createRuntime() {
     function heldPressEvent(press: HeldPress, type: string) {
         const down = press.down;
         const up = type === 'pointerup';
+        // The one replayed move covers the whole way from the down (scrub adds up movementX / movementY).
+        const dx = up ? 0 : press.x - down.clientX;
+        const dy = up ? 0 : press.y - down.clientY;
         return new PointerEvent(type, {
             bubbles: true, cancelable: true, composed: true,
             pointerId: down.pointerId, pointerType: down.pointerType, isPrimary: down.isPrimary,
             clientX: press.x, clientY: press.y,
             screenX: down.screenX + press.x - down.clientX, screenY: down.screenY + press.y - down.clientY,
+            movementX: dx, movementY: dy,
             ctrlKey: down.ctrlKey, shiftKey: down.shiftKey, altKey: down.altKey, metaKey: down.metaKey,
             button: up ? down.button : -1, buttons: up ? 0 : down.buttons,
         });
@@ -2545,9 +2560,21 @@ function createRuntime() {
         if (!isElement(target) || !target.isConnected || !el.contains(target)) return;
         press.takenBy.add(el);
         onPointerDown(press.down);
-        // Sent to where the press began, so they reach the listeners the module put on any element around it.
-        if (press.x !== press.down.clientX || press.y !== press.down.clientY) target.dispatchEvent(heldPressEvent(press, 'pointermove'));
-        if (press.up) target.dispatchEvent(heldPressEvent(press, 'pointerup'));
+        const moved = press.x !== press.down.clientX || press.y !== press.down.clientY;
+        if (!moved && !press.up) return;
+        // Sent to where the press began and stopped at `el` (see above).
+        const stop = (ev: Event) => ev.stopPropagation();
+        el.addEventListener('pointermove', stop);
+        el.addEventListener('pointerup', stop);
+        replayingPress = true;
+        try {
+            if (moved) target.dispatchEvent(heldPressEvent(press, 'pointermove'));
+            if (press.up) target.dispatchEvent(heldPressEvent(press, 'pointerup'));
+        } finally {
+            replayingPress = false;
+            el.removeEventListener('pointermove', stop);
+            el.removeEventListener('pointerup', stop);
+        }
     }
 
     // ─── sortable ────────────────────────────────────────────────────────────────
@@ -3495,7 +3522,8 @@ function createRuntime() {
     // back the element that last had the focus in it; one never visited is focused itself.
     //
     // On while the page holds a BitBhLandmarkNavigation's marker (<template data-bit-bh-landmarks>): the runtime
-    // listens from startup, so F6 works from the render that shows the marker, not a round trip or two later.
+    // listens from startup, so F6 works from the render that shows the marker, not a round trip or two later. The
+    // keydown listener is on window, so it sees an F6 a component's handler on document already claimed.
 
     const LANDMARKS_MARKER = '[data-bit-bh-landmarks]';
     const LANDMARKS = [
@@ -4388,9 +4416,16 @@ function createRuntime() {
     // A trigger already marked open (aria-expanded="true") whose panel is not shown yet - .NET shows it with a call
     // that comes after the render marking the trigger open, a round trip later on Blazor Server - waits for it: Tab
     // then moves into the panel once it shows, or on to what follows the trigger if it never does (TAB_INTO_WAIT).
+    // Only a show still pending is waited for - the panel not rendered yet, or [hidden] until the runtime reveals it;
+    // a panel the page's CSS hides (display: none at a breakpoint) never shows, and Tab goes on at once.
 
     const TAB_INTO_WAIT = 3000;
     let tabIntoWait: (() => void) | null = null;
+
+    /** Whether the panel of an open trigger is still to be shown (see above). */
+    function tabIntoPending(panel: HTMLElement | null) {
+        return !panel || !!panel.closest('[hidden]');
+    }
 
     /** The tabbable element after `el` in the page's Tab order, outside `skip`. */
     function nextTabbable(el: HTMLElement, skip: Element | null) {
@@ -4418,7 +4453,7 @@ function createRuntime() {
             const first = tabbables(panel)[0];
             if (first) { stop(); focusElement(first); return; }
             const open = trigger.getAttribute('aria-expanded') === 'true';
-            if (!timedOut && open && (!panel || !isVisible(panel))) return;
+            if (!timedOut && open && tabIntoPending(panel)) return;
             stop();
             const next = nextTabbable(trigger, panel);
             if (next) focusElement(next);
@@ -4442,7 +4477,7 @@ function createRuntime() {
             const panel = byId(into);
             const first = tabbables(panel)[0];
             if (first) { e.preventDefault(); focusElement(first); return; }
-            if (target.getAttribute('aria-expanded') === 'true' && (!panel || !isVisible(panel))) {
+            if (target.getAttribute('aria-expanded') === 'true' && tabIntoPending(panel)) {
                 e.preventDefault();
                 waitToTabInto(target, into);
             }

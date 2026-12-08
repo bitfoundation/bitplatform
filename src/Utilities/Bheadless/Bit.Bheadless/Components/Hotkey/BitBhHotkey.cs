@@ -6,7 +6,9 @@ namespace Bit.Bheadless;
 /// <summary>
 /// Registers a global keyboard shortcut while rendered. <c>mod</c> means ⌘ on Apple
 /// platforms and Ctrl elsewhere. Renders an empty, never shown
-/// <c>&lt;template data-bit-bh-hotkey&gt;</c> (in interactive renders only).
+/// <c>&lt;template hidden data-bit-bh-hotkey&gt;</c> (in interactive renders only): it takes a place among its
+/// siblings (<c>:first-child</c>, <c>+</c> / <c>~</c>), while the <c>hidden</c> keeps it out of utilities that skip
+/// hidden children, such as Tailwind's <c>space-y-*</c> / <c>divide-*</c>.
 ///
 /// <code>
 /// &lt;BitBhHotkey Keys="mod+k" OnTriggered="() => paletteOpen = true" /&gt;
@@ -45,9 +47,10 @@ public sealed class BitBhHotkey : ComponentBase
         if (Enabled is false || string.IsNullOrWhiteSpace(Keys) || IsInteractive() is false) return;
 
         builder.OpenElement(0, "template");
-        builder.AddAttribute(1, "data-bit-bh-hotkey", Keys);
-        builder.AddAttribute(2, "data-bit-bh-hotkey-inputs", AllowInInputs);
-        builder.AddAttribute(3, BitBhEventHandlers.Hotkey, EventCallback.Factory.Create(this, OnHotkey));
+        builder.AddAttribute(1, "hidden", true);
+        builder.AddAttribute(2, "data-bit-bh-hotkey", Keys);
+        builder.AddAttribute(3, "data-bit-bh-hotkey-inputs", AllowInInputs);
+        builder.AddAttribute(4, BitBhEventHandlers.Hotkey, EventCallback.Factory.Create(this, OnHotkey));
         builder.CloseElement();
     }
 
