@@ -15,6 +15,8 @@
 //   --bit-Kanban-item-border-color       border of a card                                     (default: $clr-brd-sec)
 //   --bit-Kanban-item-border-radius      corner radius of a card                              (default: $shp-radius-control)
 //   --bit-Kanban-item-padding            space inside a card                                  (default: spacing(1))
+//   --bit-Kanban-collapsed-width         width of a collapsed column                          (default: 2.75rem)
+//   --bit-Kanban-toggle-color            the button that collapses and expands a column       (default: $clr-fg-sec)
 //
 // The columns are side by side and the board scrolls sideways when they do not fit; a column is as tall as its cards.
 
@@ -30,7 +32,10 @@
     min-width: 0;
     flex-direction: column;
     box-sizing: border-box;
+    // The width as well as the basis: a column's wrapper in the columns' sortable is as wide as the column's content,
+    // which the basis alone does not count in Firefox and WebKit.
     flex: 0 0 var(--bit-Kanban-column-width, 18rem);
+    width: var(--bit-Kanban-column-width, 18rem);
     gap: var(--bit-Kanban-gap, #{spacing(1)});
     padding: var(--bit-Kanban-column-padding, #{spacing(1)});
     border-radius: var(--bit-Kanban-column-border-radius, #{$shp-radius-surface});
@@ -42,6 +47,15 @@
     align-items: center;
     gap: spacing(1);
     padding: spacing(0.5);
+}
+
+// The header's content, apart from its collapse button: what a column is dragged by when it can be collapsed.
+.bit-kbn-hdc {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: spacing(1);
 }
 
 .bit-kbn-ttl {
@@ -73,7 +87,7 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
     outline: $shp-border-width-thick solid var(--bit-Kanban-over-limit-color, #{$clr-err});
     outline-offset: calc(-1 * #{$shp-border-width-thick});
 
-    > .bit-kbn-hdr > .bit-kbn-cnt {
+    > .bit-kbn-hdr > .bit-kbn-hdc > .bit-kbn-cnt {
         --bit-kbn-cnt-fw: #{$tg-fw-semibold};
         --bit-kbn-cnt-clr: var(--bit-Kanban-over-limit-text-color, #{$clr-err-fg});
     }
@@ -101,6 +115,111 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
 
 .bit-kbn-emp {
     text-align: center;
+}
+
+// With ReorderColumns, the columns are the items of a sortable of their own, laid out as the board lays them out, each
+// dragged by its header.
+// Neither the list nor a column's wrapper shrinks: a column is as wide as its own width says, and the board scrolls, as
+// it does without them.
+.bit-kbn-cls {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--bit-Kanban-gap, #{spacing(1)});
+
+    // A press on the header starts the column's drag rather than a selection of its title (Firefox and WebKit start a
+    // selection where the handle's text can be selected, and never the drag).
+    .bit-kbn-hdr {
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+}
+
+.bit-kbn-cwr {
+    flex: none;
+    display: flex;
+}
+
+// A collapsed column: a narrow strip of its title, read from top to bottom, and its count, its button first.
+.bit-kbn-cps {
+    flex-basis: var(--bit-Kanban-collapsed-width, 2.75rem);
+    width: var(--bit-Kanban-collapsed-width, 2.75rem);
+
+    > .bit-kbn-hdr,
+    > .bit-kbn-hdr > .bit-kbn-hdc {
+        flex-direction: column;
+    }
+
+    > .bit-kbn-hdr > .bit-kbn-hdc {
+        flex: 0 0 auto;
+    }
+
+    > .bit-kbn-hdr > .bit-kbn-hdc > .bit-kbn-ttl {
+        flex: 0 0 auto;
+        writing-mode: vertical-rl;
+    }
+
+    > .bit-kbn-hdr > .bit-kbn-tgl {
+        order: -1;
+    }
+}
+
+// The button that collapses and expands a column: a bar while the column is expanded, a cross (to expand) while it is
+// collapsed. Its hover hands its background a private variable, so a class an app gives it outweighs the hover.
+$kbn-tgl-private-properties: tgl-bg;
+
+.bit-kbn-tgl {
+    @each $name in $kbn-tgl-private-properties {
+        --bit-kbn-#{$name}: initial;
+    }
+
+    flex: 0 0 auto;
+    padding: 0;
+    border: none;
+    cursor: pointer;
+    position: relative;
+    // A small control's height, square: no less than the 24px a pointer target needs (WCAG 2.5.8).
+    width: $siz-ctrl-sm;
+    height: $siz-ctrl-sm;
+    border-radius: $shp-radius-control;
+    color: var(--bit-Kanban-toggle-color, #{$clr-fg-sec});
+    background-color: var(--bit-kbn-tgl-bg, transparent);
+
+    &::before,
+    &::after {
+        content: "";
+        position: absolute;
+        width: 50%;
+        inset-inline-start: 25%;
+        background-color: currentColor;
+        height: calc(2 * #{$shp-border-width});
+        top: calc(50% - #{$shp-border-width});
+    }
+
+    &::after {
+        display: none;
+        transform: rotate(90deg);
+    }
+
+    &[aria-expanded="false"]::after {
+        display: block;
+    }
+
+    &:hover {
+        --bit-kbn-tgl-bg: #{$clr-bg-pri-hover};
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &:disabled,
+    &[aria-disabled="true"] {
+        cursor: default;
+        color: $clr-fg-dis;
+        background-color: transparent;
+    }
 }
 
 .bit-kbn-ftr {

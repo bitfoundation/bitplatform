@@ -20,8 +20,18 @@ public partial class BitKanban<TItem> : BitComponentBase
     // The cards each column was last given from Items, apart from its list: a sortable reorders its list live during a
     // drag, so a render meanwhile refills a list only when what the page hands the board has changed.
     private readonly Dictionary<string, List<TItem>> _given = new(StringComparer.Ordinal);
-    // The columns drawn, in their order, one per key.
-    private List<BitKanbanColumn> _columns = [];
+    // The columns drawn, in their order, one per key: the same list for the life of the board (the sortable of the columns
+    // reorders it), refilled only when the page hands other columns; and the columns the page last handed.
+    private readonly List<BitKanbanColumn> _columns = [];
+    private List<BitKanbanColumn> _givenColumns = [];
+    // The generation of the sortable of the columns (its @key), and the one a column drag in progress started on: a column
+    // set replaced during the drag starts a new generation, which takes the drag's list - and the drag - away.
+    private int _columnsList;
+    private int? _columnDragOn;
+    // The id of each column's list, by its key, kept while the column is there, wherever it moves.
+    private readonly Dictionary<string, string> _listIds = new(StringComparer.Ordinal);
+    private int _nextList;
+    private BitSortableClassStyles? _columnSortableClasses;
     private BitSortableClassStyles? _sortableClasses;
     private BitSortableClassStyles? _sortableStyles;
     private BitSortableStrings? _sortableStrings;
@@ -36,6 +46,12 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// Custom CSS classes for different parts of the board.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitKanbanClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// Whether each column's header has a button that collapses the column to a narrow strip of its title and count, and
+    /// expands it again (see <see cref="BitKanbanColumn.Collapsed"/>).
+    /// </summary>
+    [Parameter] public bool Collapsible { get; set; }
 
     /// <summary>
     /// What is shown under the cards of every column, such as a button that adds a card to it.
@@ -57,6 +73,13 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// The columns of the board, in their order.
     /// </summary>
     [Parameter] public IEnumerable<BitKanbanColumn>? Columns { get; set; }
+
+    /// <summary>
+    /// The callback for when the columns were reordered (see <see cref="ReorderColumns"/>), with the columns in their new
+    /// order: bind <see cref="Columns"/> with <c>@bind-Columns</c> to keep it. The board keeps the order itself until it is
+    /// handed other columns.
+    /// </summary>
+    [Parameter] public EventCallback<IEnumerable<BitKanbanColumn>> ColumnsChanged { get; set; }
 
     /// <summary>
     /// What an empty column shows, in place of <see cref="EmptyText"/>.
@@ -103,10 +126,26 @@ public partial class BitKanban<TItem> : BitComponentBase
     [Parameter] public bool MultiDrag { get; set; }
 
     /// <summary>
+    /// The callback for when a column was moved to another place among the columns (see <see cref="ReorderColumns"/>).
+    /// </summary>
+    [Parameter] public EventCallback<BitKanbanColumnMoveEventArgs> OnColumnMove { get; set; }
+
+    /// <summary>
+    /// The callback for when a column was collapsed or expanded (see <see cref="Collapsible"/>): the place to save it.
+    /// </summary>
+    [Parameter] public EventCallback<BitKanbanColumn> OnColumnToggle { get; set; }
+
+    /// <summary>
     /// The callback for when a card was moved, within its column or into another one: the place to change its column,
     /// and to save the move.
     /// </summary>
     [Parameter] public EventCallback<BitKanbanMoveEventArgs<TItem>> OnMove { get; set; }
+
+    /// <summary>
+    /// Whether the columns can be reordered: a column is dragged by its header, by the mouse, a finger or a pen, and moved
+    /// from the keyboard as a card is (Space on the column, the arrows, Space).
+    /// </summary>
+    [Parameter] public bool ReorderColumns { get; set; }
 
     /// <summary>
     /// The cards selected (see <see cref="MultiDrag"/>), in every column, to read or set from the page: bind it with
@@ -161,6 +200,7 @@ public partial class BitKanban<TItem> : BitComponentBase
 
         _sortableClasses = new() { Item = $"bit-kbn-itm {Classes?.Item}", Empty = $"bit-kbn-emp {Classes?.Empty}" };
         _sortableStyles = Styles is null ? null : new() { Item = Styles.Item, Empty = Styles.Empty };
+        _columnSortableClasses = new() { Item = "bit-kbn-cwr" };
         Distribute();
         SyncSelection();
         _sortableStrings = SortableStrings();
@@ -260,12 +300,28 @@ public partial class BitKanban<TItem> : BitComponentBase
         return -1;
     }
 
-    // The id of the list of the column at an index: unique on the page whatever the column's key is.
-    private string ListId(int index) => $"{_Id}-c{index}";
+    // The id of the list of a column's cards: unique on the page whatever the column's key is, and the column's for as long
+    // as it is on the board, so a reorder of the columns leaves each sortable its id.
+    private string ListId(string key)
+    {
+        if (_listIds.TryGetValue(key, out var id) is false) _listIds[key] = id = $"{_Id}-c{_nextList++}";
+        return id;
+    }
+
+    // The id of the sortable of the columns themselves.
+    private string ColumnsListId => $"{_Id}-cols";
+
+    // What a column is dragged by: its header, or with Collapsible the header's content alone, so the collapse button keeps
+    // its own press, Space and Enter rather than picking the column up.
+    private string ColumnHandle => Collapsible ? ".bit-kbn-hdc" : ".bit-kbn-hdr";
+
+    private string ToggleLabel(BitKanbanColumn column)
+        => string.Format(System.Globalization.CultureInfo.CurrentCulture, column.Collapsed ? Words.ExpandColumn : Words.CollapseColumn, TitleOf(column));
 
     // Puts every card in the list of its column. A column whose cards from Items are the same instances as last time keeps
     // its list untouched, so a render in the middle of a drag leaves the sortable the order it has; reconcile (after a
-    // move) brings every list back to what Items says.
+    // move) brings every list back to what Items says. The columns are refilled only when the page hands other columns
+    // (or the same ones in another order), so the order a reorder left stays until then.
     private void Distribute(bool reconcile = false)
     {
         var columns = new List<BitKanbanColumn>();
@@ -274,7 +330,21 @@ public partial class BitKanban<TItem> : BitComponentBase
         {
             if (column is not null && keys.Add(column.Key)) columns.Add(column);
         }
-        _columns = columns;
+        if (columns.SequenceEqual(_givenColumns) is false)
+        {
+            // A column drag in progress would put the column it moved back into the new set when it is cancelled, a removed
+            // one included: its list is replaced instead, whose disposal ends the drag where it is, unreported.
+            if (_columnDragOn is not null)
+            {
+                _columnsList++;
+                _columnDragOn = null;
+            }
+            _givenColumns = columns;
+            _columns.Clear();
+            _columns.AddRange(columns);
+        }
+        foreach (var column in columns) ListId(column.Key);
+        foreach (var key in _listIds.Keys.Where(k => keys.Contains(k) is false).ToList()) _listIds.Remove(key);
 
         var cards = columns.ToDictionary(c => c.Key, _ => new List<TItem>(), StringComparer.Ordinal);
         if (Items is not null && ColumnKey is not null)
@@ -393,10 +463,35 @@ public partial class BitKanban<TItem> : BitComponentBase
 
     private string? ColumnOfList(string listId)
     {
-        for (int i = 0; i < _columns.Count; i++)
+        foreach (var (key, id) in _listIds)
         {
-            if (ListId(i) == listId) return _columns[i].Key;
+            if (id == listId) return key;
         }
         return null;
+    }
+
+    // A drag of the columns started, on the sortable of this generation.
+    private void HandleColumnStart(BitSortableEventArgs<BitKanbanColumn> e) => _columnDragOn = _columnsList;
+
+    // A drag of the columns ended: the sortable reordered the board's columns, which the page hears of. A drag whose list
+    // a new column set took away (Distribute) is over, and moved nothing of the columns there are now.
+    private async Task HandleColumnEndAsync(BitSortableEventArgs<BitKanbanColumn> e)
+    {
+        var startedOn = _columnDragOn;
+        _columnDragOn = null;
+        if (startedOn != _columnsList || e.Canceled || e.OldIndex == e.NewIndex) return;
+
+        // The columns the page last handed stay what they were: a page that does not bind them hands the same ones again,
+        // which leaves the board its order, and one that does hands this order, which the board takes as it is.
+        await OnColumnMove.InvokeAsync(new() { Column = e.Item, OldIndex = e.OldIndex, NewIndex = e.NewIndex, Input = e.Input });
+        await ColumnsChanged.InvokeAsync(_columns.ToArray());
+    }
+
+    // The collapse button of a column: the column is collapsed or expanded, which the page hears of.
+    private async Task ToggleAsync(BitKanbanColumn column)
+    {
+        if (Disabled) return;
+        column.Collapsed = column.Collapsed is false;
+        await OnColumnToggle.InvokeAsync(column);
     }
 }

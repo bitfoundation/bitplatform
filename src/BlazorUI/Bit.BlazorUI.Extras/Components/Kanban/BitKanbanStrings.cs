@@ -20,4 +20,15 @@ public class BitKanbanStrings
     /// the column's title ({0}) and its limit ({1}).
     /// </summary>
     public string OverLimit { get; set; } = "{0} is over its limit of {1} cards.";
+
+    /// <summary>
+    /// What the list of the columns is called, when they can be reordered: screen readers hear a column moved in it.
+    /// </summary>
+    public string Columns { get; set; } = "Columns";
+
+    /// <summary>The name of the button that collapses a column, with the column's title ({0}).</summary>
+    public string CollapseColumn { get; set; } = "Collapse {0}";
+
+    /// <summary>The name of the button that expands a collapsed column, with the column's title ({0}).</summary>
+    public string ExpandColumn { get; set; } = "Expand {0}";
 }

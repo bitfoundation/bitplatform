@@ -18,6 +18,16 @@ public class BitKanbanClassStyles
     public string? OverLimit { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for a collapsed column of the BitKanban.
+    /// </summary>
+    public string? Collapsed { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the button that collapses and expands a column of the BitKanban.
+    /// </summary>
+    public string? Toggle { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the header of every column of the BitKanban.
     /// </summary>
     public string? Header { get; set; }
