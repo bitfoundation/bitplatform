@@ -101,6 +101,9 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     // Keyboard navigation.
     private int _activeIndex = -1;
     private int _pendingFocusIndex = -1;
+    // Numbers the key navigations: the latest one owns the navigation, so one that went on after an await (End following
+    // the count its load answered with) stops once another has taken over.
+    private int _navigationSeq;
 
     // Dynamic ScrollToIndex precision: re-align once the target region is measured.
     private int _pendingScrollIndex = -1;
@@ -689,6 +692,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
         _activeIndex = target;
         _pendingFocusIndex = target;
+        var navigation = ++_navigationSeq;
         if (followCount)
         {
             _scrollMoves++;
@@ -715,9 +719,10 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             await LoadProviderWindowAsync(forceCount: false);
 
             // End goes on to the last item of the count the provider answered with, unless the user has moved on since:
-            // another key moved the active item, a scroll took the viewport elsewhere, or the focus left the list.
-            if (followCount && key == "End" && FollowsCount(count, moves) && _itemCount > 0 &&
-                _activeIndex == Math.Min(target, _itemCount - 1) && await _js.BitVirtualizeHasFocus(UniqueId))
+            // another key took over the navigation, a scroll took the viewport elsewhere, or the focus left the list. Asked
+            // again after the focus is, since a key or a scroll may arrive while that round trip is out.
+            if (followCount && key == "End" && _itemCount > 0 && OwnsNavigation(navigation, count, moves) &&
+                await _js.BitVirtualizeHasFocus(UniqueId) && OwnsNavigation(navigation, count, moves))
             {
                 await KeyNavigateAsync(key, -1, followCount: false);
             }
@@ -1163,6 +1168,9 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     // anywhere else meanwhile.
     private bool FollowsCount(int count, int moves) => IsDisposing is false && _itemCount != count && _scrollMoves == moves;
 
+    // Whether the key navigation numbered `navigation` still owns the navigation and may go on to the end of a changed count.
+    private bool OwnsNavigation(int navigation, int count, int moves) => _navigationSeq == navigation && FollowsCount(count, moves);
+
     private async Task TryApplyInitialScrollAsync()
     {
         if (_initialized is false || _itemCount == 0) return;
@@ -1474,17 +1482,25 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
             // Another count moves the window onto rows the request did not ask for: load them once. The rows it asked for
             // and did not get (a provider capping its pages) would only come back missing again, so they ask nothing.
-            var followUp = countChanged && followCount &&
-                           (IsRangeAvailable(_renderStart, Math.Min(_renderEnd, start)) is false ||
-                            IsRangeAvailable(Math.Max(_renderStart, start + count), _renderEnd) is false);
+            var leftOut = countChanged &&
+                          (IsRangeAvailable(_renderStart, Math.Min(_renderEnd, start)) is false ||
+                           IsRangeAvailable(Math.Max(_renderStart, start + count), _renderEnd) is false);
+            var followUp = leftOut && followCount;
+            // A follow-up whose own answer changed the count again leaves the window it moved to for another pass, which
+            // checks it once this one is over: each pass stays bounded, and the checks go on while the count keeps moving.
+            var recheck = leftOut && followCount is false;
 
             // The list stays busy through the follow-up, rather than announcing the end of a load and then another one.
-            _fetching = followUp;
+            _fetching = followUp || recheck;
             StateHasChanged();
 
             if (followUp)
             {
                 await LoadProviderWindowAsync(forceCount: false, followCount: false);
+            }
+            else if (recheck)
+            {
+                _ = RecheckProviderWindowAsync(_loadCts);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -1499,6 +1515,24 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             _fetching = false;
             await DispatchExceptionAsync(ex);
         }
+    }
+
+    // Checks the window after the pass that scheduled it is over, loading what is still missing; a load started meanwhile
+    // (a scroll, a refresh) is newer and covers the window itself.
+    private async Task RecheckProviderWindowAsync(CancellationTokenSource? scheduledBy)
+    {
+        await Task.Yield();
+
+        if (IsDisposed || ItemsProvider is null || ReferenceEquals(_loadCts, scheduledBy) is false) return;
+
+        if (IsRangeAvailable(_renderStart, _renderEnd))
+        {
+            _fetching = false;
+            StateHasChanged();
+            return;
+        }
+
+        await LoadProviderWindowAsync(forceCount: false);
     }
 
     private void CacheProviderWindow(int start, IReadOnlyList<TItem> items)

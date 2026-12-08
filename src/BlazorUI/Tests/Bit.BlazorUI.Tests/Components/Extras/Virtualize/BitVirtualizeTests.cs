@@ -2555,6 +2555,70 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitVirtualizeProviderEndShouldNotFollowAGrownCountAfterAnotherKeyWhileAskingForTheFocus()
+    {
+        SetupViewport(300);
+        var hasFocus = Context.JSInterop.Setup<bool>(HasFocusFn, _ => true);
+
+        var provider = new ControlledProvider { Total = 50 };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        provider.Total = 51;
+        _ = component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
+        await component.InvokeAsync(() => provider.Complete(1));
+        await component.InvokeAsync(() => provider.Complete(2));
+        Assert.AreEqual(1, Calls(HasFocusFn).Count);
+
+        // The user presses another key while End asks the browser whether the list still has the focus: that key owns the
+        // navigation now, so End does not take the active item on to the end of the grown count once the answer arrives.
+        await component.InvokeAsync(() => component.Instance._KeyNavigate("ArrowUp", 49));
+        await component.InvokeAsync(() => hasFocus.SetResult(true));
+        // The answer resumes End on the renderer's queue: let it run before looking at what it did.
+        await component.InvokeAsync(() => { });
+
+        Assert.AreEqual(48, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+        Assert.IsFalse(Calls(FocusIndexFn).Any(c => Convert.ToInt32(c.Arguments[1], CultureInfo.InvariantCulture) == 50));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderShouldLoadTheRowsAFollowUpsChangedCountLeftOut()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50 };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+        _ = component.InvokeAsync(() => component.Instance._Scroll(2000, 300));
+        await component.InvokeAsync(() => provider.Complete(1));
+
+        // The refresh learns of 45 items, which moves the window back onto rows it did not ask for: it follows up for them.
+        provider.Total = 45;
+        provider.Generation = 1000;
+        _ = component.InvokeAsync(() => component.Instance.RefreshDataAsync());
+        await component.InvokeAsync(() => provider.Complete(2));
+        Assert.AreEqual(4, provider.Requests.Count);
+        Assert.AreNotEqual(0, provider.Requests[3].StartIndex);
+
+        // The data shrinks again before the follow-up is answered: its count moves the window onto rows 0..2, which another
+        // pass checks and loads once this one is over.
+        provider.Total = 3;
+        provider.Generation = 2000;
+        await component.InvokeAsync(() => provider.Complete(3));
+        component.WaitForAssertion(() => Assert.AreEqual(5, provider.Requests.Count));
+        Assert.AreEqual(0, provider.Requests[4].StartIndex);
+        Assert.AreEqual("true", component.Find(".bit-vir").GetAttribute("aria-busy"));
+
+        await component.InvokeAsync(() => provider.Complete(4));
+
+        Assert.AreEqual(5, provider.Requests.Count);
+        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, RenderedIndices(component));
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        AssertRowsOfGeneration(component, 2000);
+        Assert.IsFalse(component.Find(".bit-vir").HasAttribute("aria-busy"));
+    }
+
+    [TestMethod]
     public async Task BitVirtualizeProviderScrollToEndAsyncShouldGoToTheEndOfAGrownCount()
     {
         SetupViewport(300);
