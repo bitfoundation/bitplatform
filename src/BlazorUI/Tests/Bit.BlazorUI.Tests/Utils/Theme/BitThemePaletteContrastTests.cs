@@ -169,8 +169,33 @@ public sealed class BitThemePaletteContrastTests
             $"{paletteFile} has role foregrounds that are unreadable on their tint: {string.Join("; ", failures)}");
     }
 
+    // The token a surface role of a BitDateRangePicker washes its range body with (role-wash: the role's fg slot in
+    // color-role-maps.scss).
+    private static readonly (string Role, string Token)[] DateRangePickerSurfaceRoleWashes =
+    [
+        ("pbg", "fg-pri"), ("sbg", "fg-pri"), ("tbg", "fg-pri"),
+        ("pfg", "fg-pri"), ("sfg", "fg-sec"), ("tfg", "fg-ter"),
+        ("pbr", "fg-pri"), ("sbr", "fg-pri"), ("tbr", "fg-pri"),
+    ];
+
+    // The range body is translucent, so it is read over whatever the calendar is laid on: the callout background, which
+    // defaults to the page and which an app may set to another of the page's surfaces.
+    private static readonly string[] DateRangePickerCalloutSurfaces = ["bg-pri", "bg-sec", "bg-ter"];
+
+    // The share of the accent in a BitDateRangePicker's range body, read off the stylesheet, where the default and the
+    // role classes have to agree on it.
+    private static double DateRangePickerRangeWashShare()
+    {
+        var stylesheet = SourceFiles.Read("Bit.BlazorUI", "Components", "Inputs", "DateRangePicker", "BitDateRangePicker.scss");
+        var byDefault = Share(stylesheet, @"var\(--bit-DateRangePicker-range-background, color-mix\(in srgb, var\(--bit-dtrp-clr\) (\d+)%, transparent\)\)", "default range body");
+        var byRole = Share(stylesheet, @"--bit-dtrp-rl-body: #\{role-wash\(\$tokens, (\d+)%\)\};", "role range body");
+        Assert.AreEqual(byDefault, byRole, "The range body of an explicit Color and the default one wash the accent at different shares.");
+        return byRole;
+    }
+
     // The days between the two ends of a BitDateRangePicker's range: the day color (the page's own text) read over the
-    // range body, which is the role's tint laid over the callout's surface - for every role an explicit Color picks.
+    // range body, which is a wash of the accent laid over the callout's surface - for every role an explicit Color
+    // picks, the surface ones (washed with their fg) included, and over every surface the callout can be laid on.
     [TestMethod]
     [DataRow("Fluent", "colors.fluent-light.scss")]
     [DataRow("Fluent", "colors.fluent-dark.scss")]
@@ -183,24 +208,61 @@ public sealed class BitThemePaletteContrastTests
     public void ThePageTextMeetsTheTextContrastFloorOverADateRangePickerRangeBody(string paletteFolder, string paletteFile)
     {
         var palette = ReadPalette(paletteFolder, paletteFile);
-        var stylesheet = SourceFiles.Read("Bit.BlazorUI", "Components", "Inputs", "DateRangePicker", "BitDateRangePicker.scss");
-        StringAssert.Contains(stylesheet, "var(--bit-DateRangePicker-range-background, #{$clr-pri-tint})", "The range body is no longer the role's tint, which this test reads.");
-        StringAssert.Contains(stylesheet, "--bit-dtrp-rl-body: #{role-wash($tokens)};", "The range body of an explicit Color is no longer the role's tint, which this test reads.");
+        var share = DateRangePickerRangeWashShare();
 
+        var washes = Roles.Select(role => (Role: role, Token: role)).Concat(DateRangePickerSurfaceRoleWashes);
         var text = palette.Token("fg-pri");
         var failures = new List<string>();
-        foreach (var role in Roles)
+        foreach (var (role, token) in washes)
         {
-            var body = palette.TintOver(role, "bg-pri");
-            var ratio = BitThemeColorContrast.GetContrastRatio(text, body);
-            if (ratio < 4.5)
+            foreach (var surface in DateRangePickerCalloutSurfaces)
             {
-                failures.Add($"--bit-clr-fg-pri {text} vs --bit-clr-{role}-tint over --bit-clr-bg-pri ({body}) = {ratio:F2}:1 (floor 4.5:1)");
+                var body = Mix(palette.Token(token), palette.Token(surface), share);
+                var ratio = BitThemeColorContrast.GetContrastRatio(text, body);
+                if (ratio < 4.5)
+                {
+                    failures.Add($"--bit-clr-fg-pri {text} vs the {role} range body (--bit-clr-{token} at {share * 100:F0}% over --bit-clr-{surface}: {body}) = {ratio:F2}:1 (floor 4.5:1)");
+                }
             }
         }
 
         CollectionAssert.AreEqual(Array.Empty<string>(), failures,
             $"{paletteFile} has days between the ends of a range that are unreadable: {string.Join("; ", failures)}");
+    }
+
+    // The range body still reads as a band: over the default callout surface it stands further apart from that surface
+    // than the fills of a day under the pointer (bg-pri-hover) and of a previewed range (bg-sec) do - the role's 10% tint
+    // did not in a light palette.
+    [TestMethod]
+    [DataRow("Fluent", "colors.fluent-light.scss")]
+    [DataRow("Fluent", "colors.fluent-dark.scss")]
+    [DataRow("Fluent2", "colors.fluent2-light.scss")]
+    [DataRow("Fluent2", "colors.fluent2-dark.scss")]
+    [DataRow("Material", "colors.material-light.scss")]
+    [DataRow("Material", "colors.material-dark.scss")]
+    [DataRow("Cupertino", "colors.cupertino-light.scss")]
+    [DataRow("Cupertino", "colors.cupertino-dark.scss")]
+    public void ADateRangePickerRangeBodyStandsApartFromTheCalloutMoreThanTheHoverAndPreviewFills(string paletteFolder, string paletteFile)
+    {
+        var palette = ReadPalette(paletteFolder, paletteFile);
+        var share = DateRangePickerRangeWashShare();
+
+        var surface = palette.Token("bg-pri");
+        var hover = BitThemeColorContrast.GetContrastRatio(palette.Token("bg-pri-hover"), surface);
+        var preview = BitThemeColorContrast.GetContrastRatio(palette.Token("bg-sec"), surface);
+        var failures = new List<string>();
+        foreach (var role in Roles)
+        {
+            var body = Mix(palette.Token(role), surface, share);
+            var ratio = BitThemeColorContrast.GetContrastRatio(body, surface);
+            if (ratio <= hover || ratio <= preview)
+            {
+                failures.Add($"the {role} range body {body} vs --bit-clr-bg-pri {surface} = {ratio:F3}:1, not above the hover fill ({hover:F3}:1) and the preview fill ({preview:F3}:1)");
+            }
+        }
+
+        CollectionAssert.AreEqual(Array.Empty<string>(), failures,
+            $"{paletteFile} has range bodies that fade into the calendar: {string.Join("; ", failures)}");
     }
 
     // A selected outlined or text-only tag under the pointer: the pointer's wash - the tint while it rests there, a deeper wash
