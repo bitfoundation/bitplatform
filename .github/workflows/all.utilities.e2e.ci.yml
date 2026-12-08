@@ -24,6 +24,10 @@ jobs:
     name: bsqlite e2e
     uses: ./.github/workflows/ci.bsqlite.e2e.yml
 
+  bsync_e2e:
+    name: bsync e2e
+    uses: ./.github/workflows/ci.bsync.e2e.yml
+
   bink_e2e:
     name: bink e2e
     uses: ./.github/workflows/ci.bink.e2e.yml

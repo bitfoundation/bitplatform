@@ -1,0 +1,893 @@
+name: CI Bsync E2E
+
+# The suites that need a browser, a database server or the packed packages, so they run only when started by hand
+# (and from All Utilities E2E CI): the IndexedDB store, the browser blob store and the samples in Chromium, Firefox and
+# WebKit with the WPF Blazor Hybrid sample on Windows; the PostgreSQL and SQL Server authorities against real servers;
+# and the consumer projects that reference only the packages packed from this commit; and the size budget (port plan O13):
+# Tests/Bit.Bsync.Tests.SizeBudget publishes the WebAssembly apps of Tests/SizeProbes trimmed and fails when the bytes
+# Bsync adds grow past Tests/SizeProbes/size-budget.json. See src/Utilities/Bsync/README.md#tests for running them locally.
+#
+# CI Bsync runs the unit tests on Linux only, but the SQLite store and the file locks behave differently on Windows and
+# macOS, so the unit job here runs them there on every run (from All Utilities E2E CI too), unless a single other
+# qualification is picked.
+#
+# The qualification input adds the long, opt-in evidence runs, one job each, that bitlabs ran as separate workflows; they
+# never run from All Utilities E2E CI. Each packs only the packages it consumes, at the ReleaseVersion of
+# src/Bit.Build.props, into src/Utilities/Bsync/artifacts/packages, and restores them from there alone
+# (Tests/PackageConsumers/nuget.config, with a package cache of its own, so a reused version never serves stale bytes):
+# - browser-chunks: Tests/Tools/Bit.Bsync.BrowserQualification drives the declared chunk sizes through the packaged
+#   WebAssembly harness in fresh Chromium, Firefox and WebKit profiles, AOT and not, with and without a finite budget.
+# - chunk-memory: Tests/Tools/Bit.Bsync.ChunkBenchmark/run-memory.py runs the native chunk sizes, each in a fresh process
+#   under a whole managed-heap cap (heap_limit_mib), against the packed packages.
+# - chunk-native-aot: the same benchmark published with Native AOT for win-x64, at every size and under a 31 MiB cap.
+# - size-aot: the size budget's AOT variant (RunAOTCompilation, WasmStripILAfterAOT), against the aot budgets of
+#   Tests/SizeProbes/size-budget.json.
+# - native-background: compiles Bit.Bsync.Maui, the native background samples and the MAUI sample (the background-sync
+#   recipe app) for Android (Windows) and iOS (macOS, with the Xcode of xcode_version). Compilation only: it proves no OS
+#   delivery, key protection or entitlement; the Android emulator runs are recorded in the guide (no bitplatform workflow
+#   runs an emulator yet).
+# - object-store-local: Tests/Tools/Bit.Bsync.ObjectStoreQualification against a pinned SeaweedFS release and a pinned
+#   MinIO source build on loopback.
+# - object-store: the same tool against a real service, configured by the BSYNC_OBJECTSTORE_ENDPOINT,
+#   BSYNC_OBJECTSTORE_BUCKET and AWS_REGION variables and the BSYNC_OBJECTSTORE_* credential secrets. It needs that
+#   service, so "all" leaves it out: pick it by name.
+
+on:
+  workflow_dispatch:
+    inputs:
+      qualification:
+        description: Qualification jobs to add to the E2E suites ("all" leaves out object-store, which needs a configured service)
+        type: choice
+        default: none
+        options:
+        - none
+        - all
+        - multi-os
+        - browser-chunks
+        - chunk-memory
+        - chunk-native-aot
+        - size-aot
+        - native-background
+        - object-store
+        - object-store-local
+      probe_webkit_1gib:
+        description: browser-chunks only - also probe 1 GiB beyond the recorded 256 MiB WebKit workload ceiling
+        type: boolean
+        default: false
+      heap_limit_mib:
+        description: chunk-memory only - whole managed heap cap in MiB; 31 is the stress profile that reproduces earlier memory pressure
+        type: choice
+        default: '64'
+        options:
+        - '64'
+        - '31'
+      xcode_version:
+        description: native-background only - the Xcode the iOS workload builds against
+        type: string
+        default: '27.2'
+  workflow_call:
+    inputs:
+      qualification:
+        type: string
+        default: none
+      probe_webkit_1gib:
+        type: boolean
+        default: false
+      heap_limit_mib:
+        type: string
+        default: '64'
+      xcode_version:
+        type: string
+        default: '27.2'
+
+env:
+  DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: true
+  BsyncMauiPlatforms: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-bsync-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  browser:
+    name: Bsync E2E (Chromium, Firefox, WebKit, WPF)
+    runs-on: windows-2025
+    timeout-minutes: 90
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    # Building the suite publishes the WebAssembly test host and the samples it drives (PublishBrowserHost).
+    - name: Build the E2E suite
+      run: dotnet build src/Utilities/Bsync/Tests/Bit.Bsync.Tests.Browser/Bit.Bsync.Tests.Browser.csproj -c Release
+
+    # The tasks sample needs SQL Server: LocalDB where the image has it, else those tests skip.
+    - name: Start SQL Server LocalDB
+      shell: pwsh
+      run: |
+        if (Get-Command sqllocaldb -ErrorAction SilentlyContinue) {
+          sqllocaldb start MSSQLLocalDB
+          if ($LASTEXITCODE -eq 0) {
+            "BSYNC_SQLSERVER=Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true" >> $env:GITHUB_ENV
+            exit 0
+          }
+        }
+        Write-Host "::notice::SQL Server LocalDB is not available; the tasks sample browser tests are skipped."
+        exit 0
+
+    - name: Install Playwright browsers
+      run: pwsh src/Utilities/Bsync/Tests/Bit.Bsync.Tests.Browser/bin/Release/net10.0/playwright.ps1 install --with-deps chromium firefox webkit
+
+    - name: dotnet test (browser and WPF)
+      run: cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests.Browser && dotnet test --no-build -c Release
+
+  postgres:
+    name: Bsync E2E (PostgreSQL)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: bsync
+        ports:
+        - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+
+    env:
+      BSYNC_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=bsync
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    - name: dotnet test (PostgreSQL authority; net10.0/net11.0)
+      run: cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests.PostgreSql && dotnet test
+
+  sqlserver:
+    name: Bsync E2E (SQL Server)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Bsync-Test-Passw0rd
+        ports:
+        - 1433:1433
+
+    env:
+      BSYNC_SQLSERVER: Server=localhost,1433;User Id=sa;Password=Bsync-Test-Passw0rd;TrustServerCertificate=true
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    - name: Wait for SQL Server
+      run: |
+        for attempt in $(seq 1 60); do
+          if (echo > /dev/tcp/localhost/1433) 2>/dev/null; then exit 0; fi
+          sleep 2
+        done
+        echo "SQL Server did not start." && exit 1
+
+    - name: dotnet test (SQL Server authority, tasks sample; net10.0/net11.0)
+      run: cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SqlServer && dotnet test
+
+  package-consumers:
+    name: Bsync E2E (package consumers)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    # The consumers restore Bit.Bsync.* only from this local feed (Tests/PackageConsumers/nuget.config).
+    - name: Pack the packages
+      run: |
+        for project in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite Bit.Bsync.Storage.Bsqlite Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
+          dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false
+          dotnet pack src/Utilities/Bsync/$project/$project.csproj --output src/Utilities/Bsync/artifacts/packages --configuration Release
+        done
+        version=$(ls src/Utilities/Bsync/artifacts/packages/Bit.Bsync.Storage.Sqlite.*.nupkg | sed -E 's|.*/Bit\.Bsync\.Storage\.Sqlite\.(.*)\.nupkg|\1|')
+        echo "BSYNC_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+
+    # Also the cross-version checks: published 0.2.0 against these packages over HTTP in both directions, and published
+    # 0.5.0 metadata upgraded in place and then refused unchanged by the 0.5.0 reader (Compatibility/, separate processes).
+    - name: dotnet test (public conformance suites, offline features and cross-version checks from the packages)
+      run: cd src/Utilities/Bsync/Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Tests && dotnet test -c Release -p:BsyncPackageVersion=$BSYNC_PACKAGE_VERSION -p:BsyncCapabilitiesTests=true -p:BsyncCompatibilityTests=true
+
+    - name: dotnet publish and smoke test (ASP.NET Core host with the browser modules and a SQLite replica)
+      run: |
+        dotnet publish src/Utilities/Bsync/Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Web -c Release -p:BsyncPackageVersion=$BSYNC_PACKAGE_VERSION -o src/Utilities/Bsync/artifacts/consumer-web
+        test -f src/Utilities/Bsync/artifacts/consumer-web/wwwroot/_content/Bit.Bsync.Blazor/bit-bsync-indexeddb.js
+        cd src/Utilities/Bsync/artifacts/consumer-web && dotnet Bit.Bsync.PackageConsumer.Web.dll --smoke
+
+    - name: dotnet build (browser host and workflows from the packages)
+      run: |
+        for consumer in Browser Workflows; do
+          dotnet build src/Utilities/Bsync/Tests/PackageConsumers/Bit.Bsync.PackageConsumer.$consumer -c Release -p:BsyncPackageVersion=$BSYNC_PACKAGE_VERSION
+        done
+
+    - name: Upload cross-version evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bsync-cross-version-evidence
+        path: |
+          src/Utilities/Bsync/artifacts/http-compatibility-*/*.log
+          src/Utilities/Bsync/artifacts/http-compatibility-*/results.json
+          src/Utilities/Bsync/artifacts/capabilities-migration-*/*.log
+        if-no-files-found: ignore
+
+  # Port plan O13: the bytes Bsync adds to a published Blazor WebAssembly app, against Tests/SizeProbes/size-budget.json.
+  # The budgets are recorded with the wasm-tools workload (InvariantGlobalization relinks the runtime with it, as in
+  # Boilerplate's publish), so it is installed here too; the size-aot qualification gates the AOT variant.
+  size-budget:
+    if: inputs.qualification == '' || inputs.qualification == 'none' || inputs.qualification == 'all' || inputs.qualification == 'size-aot'
+    name: Bsync E2E (size budget, ${{ matrix.variant }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON((inputs.qualification == 'all' || inputs.qualification == 'size-aot') && '["trimmed","aot"]' || '["trimmed"]') }}
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    # Node runs the TypeScript builds of Bit.Bsync.Blazor's and Bit.Bsqlite's browser modules.
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    - name: Install wasm-tools
+      run: cd src && dotnet workload install wasm-tools
+
+    - name: Build the size gate
+      run: dotnet build src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SizeBudget/Bit.Bsync.Tests.SizeBudget.csproj -c Release
+
+    - name: dotnet test (publish the size probes and check the budgets)
+      env:
+        BSYNC_SIZE_VARIANT: ${{ matrix.variant }}
+      run: cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SizeBudget && dotnet test --no-build -c Release
+
+    - name: Upload the size report
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bsync-size-${{ matrix.variant }}
+        path: |
+          src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SizeBudget/bin/Release/net11.0/size-probes/${{ matrix.variant }}/size-report.md
+          src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SizeBudget/bin/Release/net11.0/size-probes/${{ matrix.variant }}/*.publish.log
+        if-no-files-found: ignore
+
+  # The unit suites of CI Bsync on Windows and macOS, where SQLite and the file locks differ from Linux.
+  unit-multi-os:
+    if: inputs.qualification == '' || inputs.qualification == 'none' || inputs.qualification == 'all' || inputs.qualification == 'multi-os'
+    name: Bsync E2E (unit tests, ${{ matrix.os }})
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, xcode-27]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    # Node runs the TypeScript build of Bit.Bsync.Blazor's browser modules.
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    - name: dotnet build
+      run: |
+        dotnet build src/Utilities/Bsync/Tests/Bit.Bsync.Tests/Bit.Bsync.Tests.csproj
+        dotnet build src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SqliteEncrypted/Bit.Bsync.Tests.SqliteEncrypted.csproj
+
+    - name: dotnet test (unit, conformance, wire fixtures, process kill; net10.0/net11.0)
+      id: core-tests
+      # Run from inside src so src/global.json's Microsoft.Testing.Platform runner setting applies.
+      run: >
+        cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests &&
+        dotnet test --no-build
+        --report-trx --report-trx-filename bsync-unit-${{ matrix.os }}.trx
+
+    # Its own result even when the core suite fails; neither failure is suppressed.
+    - name: dotnet test (encrypted SQLite; net10.0/net11.0)
+      if: ${{ !cancelled() && steps.core-tests.outcome != 'skipped' }}
+      run: >
+        cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SqliteEncrypted &&
+        dotnet test --no-build
+        --report-trx --report-trx-filename bsync-unit-encrypted-${{ matrix.os }}.trx
+
+    - name: Upload test results
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bsync-unit-${{ matrix.os }}
+        path: '**/bsync-unit-*${{ matrix.os }}.trx'
+        if-no-files-found: ignore
+
+  # The declared chunk sizes in fresh browser profiles, through the WebAssembly harness built from the packages only.
+  browser-chunks:
+    if: inputs.qualification == 'all' || inputs.qualification == 'browser-chunks'
+    name: Bsync qualification (browser chunks, AOT ${{ matrix.aot }}, ${{ matrix.budget }} budget)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        aot: ['false', 'true']
+        budget: ['unlimited', 'finite']
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    # The harness targets net10.0, so its AOT build needs the net10 WebAssembly tools of the .NET 11 SDK.
+    - name: Install the WebAssembly workloads
+      run: cd src && dotnet workload install wasm-tools wasm-tools-net10
+
+    - name: Pack the packages
+      shell: bash
+      run: |
+        for project in Bit.Bsync Bit.Bsync.Attachments Bit.Bsync.Testing Bit.Bsync.Offline Bit.Bsync.Blazor; do
+          dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false
+          dotnet pack src/Utilities/Bsync/$project/$project.csproj --output src/Utilities/Bsync/artifacts/packages --configuration Release
+        done
+        version=$(ls src/Utilities/Bsync/artifacts/packages/Bit.Bsync.Blazor.*.nupkg | sed -E 's|.*/Bit\.Bsync\.Blazor\.(.*)\.nupkg|\1|')
+        echo "BSYNC_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+
+    - name: Publish the exact consumer and build the qualification tool
+      shell: pwsh
+      run: |
+        Set-Location src/Utilities/Bsync
+        dotnet publish Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Browser/Bit.Bsync.PackageConsumer.Browser.csproj -c Release "-p:BsyncPackageVersion=$env:BSYNC_PACKAGE_VERSION" -p:RunAOTCompilation=${{ matrix.aot }} -p:IntermediateOutputPath=obj/qualification/ -p:OutputPath=bin/qualification/ -o artifacts/browser-host
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        dotnet build Tests/Tools/Bit.Bsync.BrowserQualification/Bit.Bsync.BrowserQualification.csproj -c Release
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        pwsh Tests/Tools/Bit.Bsync.BrowserQualification/bin/Release/net10.0/playwright.ps1 install chromium firefox webkit
+
+    - name: Qualify declared sizes in fresh engines
+      shell: pwsh
+      env:
+        PROBE_WEBKIT_1GIB: ${{ inputs.probe_webkit_1gib }}
+      run: |
+        Set-Location src/Utilities/Bsync
+        $tool = 'Tests/Tools/Bit.Bsync.BrowserQualification/bin/Release/net10.0/Bit.Bsync.BrowserQualification.dll'
+        $budgetArgument = @()
+        if ('${{ matrix.budget }}' -eq 'finite') { $budgetArgument += '--finite-budget' }
+        dotnet $tool artifacts/browser-host/wwwroot artifacts/browser-results/chromium-firefox 1,16,17,256,1024 --persistent --engines=chromium,firefox @budgetArgument
+        $qualificationFailed = $LASTEXITCODE -ne 0
+        $webkitSizes = '1,16,17,256'
+        if ($env:PROBE_WEBKIT_1GIB -eq 'true') { $webkitSizes += ',1024' }
+        dotnet $tool artifacts/browser-host/wwwroot artifacts/browser-results/webkit $webkitSizes --persistent --engines=webkit @budgetArgument
+        if ($qualificationFailed -or $LASTEXITCODE -ne 0) { exit 1 }
+
+    - name: Upload the evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bsync-browser-chunks-aot-${{ matrix.aot }}-${{ matrix.budget }}
+        path: |
+          src/Utilities/Bsync/artifacts/browser-results/**
+          src/Utilities/Bsync/artifacts/packages/**
+
+  # Exact-package native chunk memory under a whole managed-heap cap; no publishing or device-support claim.
+  chunk-memory:
+    if: inputs.qualification == 'all' || inputs.qualification == 'chunk-memory'
+    name: Bsync qualification (native chunk memory)
+    runs-on: windows-2025
+    timeout-minutes: 30
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Pack the packages
+      shell: bash
+      run: |
+        for project in Bit.Bsync Bit.Bsync.Attachments Bit.Bsync.Storage.Sqlite; do
+          dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false
+          dotnet pack src/Utilities/Bsync/$project/$project.csproj --output src/Utilities/Bsync/artifacts/packages --configuration Release
+        done
+        version=$(ls src/Utilities/Bsync/artifacts/packages/Bit.Bsync.Storage.Sqlite.*.nupkg | sed -E 's|.*/Bit\.Bsync\.Storage\.Sqlite\.(.*)\.nupkg|\1|')
+        echo "BSYNC_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+
+    # The script builds the benchmark against the packed packages and checks that the loaded assemblies are theirs.
+    - name: Qualify 15 isolated native workloads
+      shell: pwsh
+      env:
+        HEAP_LIMIT_MIB: ${{ inputs.heap_limit_mib }}
+      run: cd src/Utilities/Bsync && python Tests/Tools/Bit.Bsync.ChunkBenchmark/run-memory.py --package-version "$env:BSYNC_PACKAGE_VERSION" --output artifacts/chunk-memory --heap-limit-mib "$env:HEAP_LIMIT_MIB"
+
+    - name: Upload the evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bsync-native-chunk-memory
+        path: |
+          src/Utilities/Bsync/artifacts/chunk-memory
+          src/Utilities/Bsync/artifacts/packages
+        if-no-files-found: warn
+
+  # The chunk benchmark published with Native AOT (trim and AOT warnings are errors) from the packed packages.
+  chunk-native-aot:
+    if: inputs.qualification == 'all' || inputs.qualification == 'chunk-native-aot'
+    name: Bsync qualification (Windows Native AOT chunks)
+    runs-on: windows-2025
+    timeout-minutes: 45
+
+    env:
+      DOTNET_PROCESSOR_COUNT: '2'
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Pack the packages
+      shell: bash
+      run: |
+        for project in Bit.Bsync Bit.Bsync.Attachments Bit.Bsync.Storage.Sqlite; do
+          dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false
+          dotnet pack src/Utilities/Bsync/$project/$project.csproj --output src/Utilities/Bsync/artifacts/packages --configuration Release
+        done
+        version=$(ls src/Utilities/Bsync/artifacts/packages/Bit.Bsync.Storage.Sqlite.*.nupkg | sed -E 's|.*/Bit\.Bsync\.Storage\.Sqlite\.(.*)\.nupkg|\1|')
+        echo "BSYNC_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+
+    - name: Publish the native consumer and record its inputs
+      shell: pwsh
+      run: |
+        Set-Location src/Utilities/Bsync
+        dotnet publish Tests/Tools/Bit.Bsync.ChunkBenchmark/Bit.Bsync.ChunkBenchmark.csproj -c Release -r win-x64 --self-contained true "-p:BsyncPackageVersion=$env:BSYNC_PACKAGE_VERSION" -p:PublishAot=true -p:IlcTreatWarningsAsErrors=true -p:ILLinkTreatWarningsAsErrors=true -p:IntermediateOutputPath=obj/native-aot/ -p:OutputPath=bin/native-aot/ -o artifacts/native-aot
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        New-Item -ItemType Directory -Path artifacts/native-aot-results | Out-Null
+        Get-FileHash artifacts/packages/*.nupkg, artifacts/native-aot/Bit.Bsync.ChunkBenchmark.exe, Tests/Tools/Bit.Bsync.ChunkBenchmark/bin/native-aot/Bit.Bsync.dll, Tests/Tools/Bit.Bsync.ChunkBenchmark/bin/native-aot/Bit.Bsync.Storage.Sqlite.dll -Algorithm SHA256 | Select-Object Path,Hash | ConvertTo-Json | Set-Content artifacts/native-aot-results/inputs-and-executable.json
+
+    - name: Execute five sizes and five isolated 31 MiB-cap cases
+      shell: pwsh
+      run: |
+        Set-Location src/Utilities/Bsync
+        & artifacts/native-aot/Bit.Bsync.ChunkBenchmark.exe artifacts/native-aot-results/latency.json 1,16,17,256,1024 1
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $env:DOTNET_GCHeapHardLimit = '1F00000'
+        $qualificationFailed = $false
+        foreach ($size in @(1,16,17,256,1024)) {
+          & artifacts/native-aot/Bit.Bsync.ChunkBenchmark.exe --memory "artifacts/native-aot-results/memory-$size.json" $size 1 31
+          if ($LASTEXITCODE -ne 0) { $qualificationFailed = $true }
+        }
+        if ($qualificationFailed) { exit 1 }
+
+    - name: Upload the evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bsync-windows-native-aot-chunks
+        path: |
+          src/Utilities/Bsync/artifacts/native-aot-results/**
+          src/Utilities/Bsync/artifacts/native-aot/**
+          src/Utilities/Bsync/artifacts/packages/**
+
+  # Bit.Bsync.Maui and the native background samples compiled for Android and iOS. Compilation cannot establish OS
+  # delivery, protected-key behavior or background entitlements.
+  native-background:
+    if: inputs.qualification == 'all' || inputs.qualification == 'native-background'
+    name: Bsync qualification (native background, ${{ matrix.workload }})
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - os: windows-2025
+          workload: android
+          target: net10.0-android
+        - os: xcode-27
+          workload: ios
+          target: net10.0-ios
+    runs-on: ${{ matrix.os }}
+
+    env:
+      # The platform frameworks of Bit.Bsync.Maui, which the workflow-wide false leaves out.
+      BsyncMauiPlatforms: true
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-java@v4
+      if: matrix.workload == 'android'
+      with:
+        distribution: microsoft
+        java-version: '17'
+
+    - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+      if: matrix.workload == 'ios'
+      with:
+        xcode-version: ${{ inputs.xcode_version }}
+
+    - name: Record Xcode
+      if: matrix.workload == 'ios'
+      run: xcodebuild -version
+
+    # The workloads Bit.Bsync.Maui's platform frameworks need on this OS, as CI Bsync restores them on Windows.
+    - name: dotnet workload restore
+      run: cd src/Utilities/Bsync/Bit.Bsync.Maui && dotnet workload restore
+
+    - run: dotnet --info
+
+    - name: Install required Android SDK components
+      if: matrix.workload == 'android'
+      shell: pwsh
+      run: dotnet build src/Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Native/Bit.Bsync.Samples.Background.Native.csproj -t:InstallAndroidDependencies -p:NativeBackgroundTarget=net10.0-android "-p:AndroidSdkDirectory=$env:ANDROID_HOME" "-p:JavaSdkDirectory=$env:JAVA_HOME" -p:AcceptAndroidSdkLicenses=True
+
+    - name: Build the Bit.Bsync.Maui package for the platform
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Maui/Bit.Bsync.Maui.csproj -c Release -p:BsyncMauiPlatforms=true -f ${{ matrix.target }}
+
+    - name: Build the native background sample
+      run: dotnet build src/Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Native/Bit.Bsync.Samples.Background.Native.csproj -c Release -p:NativeBackgroundTarget=${{ matrix.target }}
+
+    - name: Build the complete Android reference host
+      if: matrix.workload == 'android'
+      shell: pwsh
+      run: dotnet build src/Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Android/Bit.Bsync.Samples.Background.Android.csproj -c Release -r android-arm64 "-p:AndroidSdkDirectory=$env:ANDROID_HOME" "-p:JavaSdkDirectory=$env:JAVA_HOME"
+
+    # The recipe app of the guide's "Background sync in an existing MAUI app": the MAUI sample with WorkManager wired into
+    # its own startup (port plan O17). Build only: its emulator runs are recorded in docs/guide.md#qualifying-on-devices.
+    - name: dotnet workload restore (MAUI sample)
+      run: cd src/Utilities/Bsync/Samples/Maui && dotnet workload restore
+
+    - name: Build the MAUI sample for Android
+      if: matrix.workload == 'android'
+      shell: pwsh
+      run: dotnet build src/Utilities/Bsync/Samples/Maui/Bit.Bsync.Samples.Maui.csproj -c Release -f net10.0-android -r android-x64 "-p:AndroidSdkDirectory=$env:ANDROID_HOME" "-p:JavaSdkDirectory=$env:JAVA_HOME"
+
+    - name: Build the MAUI sample for the iOS simulator
+      if: matrix.workload == 'ios'
+      run: dotnet build src/Utilities/Bsync/Samples/Maui/Bit.Bsync.Samples.Maui.csproj -c Release -f net10.0-ios -r iossimulator-arm64 -p:EnableCodeSigning=false
+
+    - name: Build the complete Apple simulator reference host
+      if: matrix.workload == 'ios'
+      run: dotnet build src/Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Apple/Bit.Bsync.Samples.Background.Apple.csproj -c Release -r iossimulator-arm64 -p:EnableCodeSigning=false
+
+    - name: Upload the reference hosts
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bsync-native-host-${{ matrix.workload }}
+        path: |
+          src/Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Android/bin/Release/**/*.apk
+          src/Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Apple/bin/Release/**/*.app/**
+          src/Utilities/Bsync/Samples/Maui/bin/Release/**/*-Signed.apk
+        if-no-files-found: warn
+
+  # A real object store and browser CORS, from the repository's BSYNC_OBJECTSTORE_* variables and secrets.
+  object-store:
+    if: inputs.qualification == 'object-store'
+    name: Bsync qualification (configured object store)
+    runs-on: windows-2025
+    timeout-minutes: 20
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Pack the packages
+      shell: bash
+      run: |
+        for project in Bit.Bsync Bit.Bsync.Attachments Bit.Bsync.Server.AspNetCore Bit.Bsync.Storage.Sqlite; do
+          dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false
+          dotnet pack src/Utilities/Bsync/$project/$project.csproj --output src/Utilities/Bsync/artifacts/packages --configuration Release
+        done
+        version=$(ls src/Utilities/Bsync/artifacts/packages/Bit.Bsync.Server.AspNetCore.*.nupkg | sed -E 's|.*/Bit\.Bsync\.Server\.AspNetCore\.(.*)\.nupkg|\1|')
+        echo "BSYNC_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+
+    - name: Build the qualification tool from the packages
+      shell: pwsh
+      run: |
+        Set-Location src/Utilities/Bsync
+        dotnet build Tests/Tools/Bit.Bsync.ObjectStoreQualification/Bit.Bsync.ObjectStoreQualification.csproj -c Release "-p:BsyncPackageVersion=$env:BSYNC_PACKAGE_VERSION"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        & Tests/Tools/Bit.Bsync.ObjectStoreQualification/bin/Release/net10.0/playwright.ps1 install
+        exit $LASTEXITCODE
+
+    - name: Exercise the configured service and browser CORS
+      shell: pwsh
+      env:
+        BSYNC_OBJECTSTORE_ENDPOINT: ${{ vars.BSYNC_OBJECTSTORE_ENDPOINT }}
+        BSYNC_OBJECTSTORE_BUCKET: ${{ vars.BSYNC_OBJECTSTORE_BUCKET }}
+        AWS_REGION: ${{ vars.AWS_REGION }}
+        AWS_ACCESS_KEY_ID: ${{ secrets.BSYNC_OBJECTSTORE_ACCESS_KEY_ID }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.BSYNC_OBJECTSTORE_SECRET_ACCESS_KEY }}
+        AWS_SESSION_TOKEN: ${{ secrets.BSYNC_OBJECTSTORE_SESSION_TOKEN }}
+      run: cd src/Utilities/Bsync && dotnet Tests/Tools/Bit.Bsync.ObjectStoreQualification/bin/Release/net10.0/Bit.Bsync.ObjectStoreQualification.dll artifacts/objectstore-qualification
+
+    - name: Upload the evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bsync-object-store-evidence
+        path: |
+          src/Utilities/Bsync/artifacts/objectstore-qualification
+          src/Utilities/Bsync/artifacts/packages
+        if-no-files-found: warn
+
+  # The same tool against SeaweedFS (a pinned, digest-checked release) and MinIO (a pinned source build) on loopback.
+  object-store-local:
+    if: inputs.qualification == 'all' || inputs.qualification == 'object-store-local'
+    name: Bsync qualification (local object store, ${{ matrix.provider }})
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [seaweed, minio]
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+
+    - name: Download and verify the pinned SeaweedFS server
+      if: matrix.provider == 'seaweed'
+      shell: pwsh
+      run: |
+        Set-Location src/Utilities/Bsync
+        New-Item -ItemType Directory artifacts -Force | Out-Null
+        curl.exe --fail --location --output artifacts/seaweed.zip https://github.com/seaweedfs/seaweedfs/releases/download/4.49/windows_amd64.zip
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ((Get-FileHash artifacts/seaweed.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '34f722f32399293721ba5d87f59a2ee9d108f09267f8a6a6bc8b8c84d72ab171') { throw 'Server archive digest mismatch' }
+        Expand-Archive -LiteralPath artifacts/seaweed.zip -DestinationPath artifacts/seaweed
+
+    - uses: actions/setup-go@v5
+      if: matrix.provider == 'minio'
+      with:
+        go-version: '1.24.8'
+        cache: false
+
+    - name: Build the pinned MinIO source
+      if: matrix.provider == 'minio'
+      shell: pwsh
+      run: |
+        Set-Location src/Utilities/Bsync
+        git clone https://github.com/minio/minio.git artifacts/minio-source
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        git -C artifacts/minio-source checkout --detach 7aac2a2c5b7c882e68c1ce017d8256be2feea27f
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $env:GOTOOLCHAIN = 'local'
+        $env:CGO_ENABLED = '0'
+        $binary = Join-Path $PWD 'artifacts/minio.exe'
+        Push-Location artifacts/minio-source
+        go build -trimpath -o $binary .
+        $buildExit = $LASTEXITCODE
+        Pop-Location
+        exit $buildExit
+
+    - run: python -m pip install boto3==1.43.118
+
+    - name: Pack the packages
+      shell: bash
+      run: |
+        for project in Bit.Bsync Bit.Bsync.Attachments Bit.Bsync.Server.AspNetCore Bit.Bsync.Storage.Sqlite; do
+          dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false
+          dotnet pack src/Utilities/Bsync/$project/$project.csproj --output src/Utilities/Bsync/artifacts/packages --configuration Release
+        done
+        version=$(ls src/Utilities/Bsync/artifacts/packages/Bit.Bsync.Server.AspNetCore.*.nupkg | sed -E 's|.*/Bit\.Bsync\.Server\.AspNetCore\.(.*)\.nupkg|\1|')
+        echo "BSYNC_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+
+    - name: Build the qualification tool from the packages
+      shell: pwsh
+      run: |
+        Set-Location src/Utilities/Bsync
+        dotnet build Tests/Tools/Bit.Bsync.ObjectStoreQualification/Bit.Bsync.ObjectStoreQualification.csproj -c Release "-p:BsyncPackageVersion=$env:BSYNC_PACKAGE_VERSION"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        pwsh Tests/Tools/Bit.Bsync.ObjectStoreQualification/bin/Release/net10.0/playwright.ps1 install chromium firefox webkit
+
+    - name: Qualify the loopback SeaweedFS service
+      if: matrix.provider == 'seaweed'
+      run: cd src/Utilities/Bsync && python Tests/Tools/Bit.Bsync.ObjectStoreQualification/run-local-seaweed.py artifacts/seaweed/weed.exe artifacts/local-object-store
+
+    - name: Qualify the loopback MinIO service
+      if: matrix.provider == 'minio'
+      run: cd src/Utilities/Bsync && python Tests/Tools/Bit.Bsync.ObjectStoreQualification/run-local-seaweed.py artifacts/minio.exe artifacts/local-object-store --minio
+
+    - name: Upload the evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bsync-local-object-store-evidence-${{ matrix.provider }}
+        path: |
+          src/Utilities/Bsync/artifacts/local-object-store/*.json
+          src/Utilities/Bsync/artifacts/local-object-store/*.log
+          src/Utilities/Bsync/artifacts/local-object-store/qualification/**
+          src/Utilities/Bsync/artifacts/packages/**

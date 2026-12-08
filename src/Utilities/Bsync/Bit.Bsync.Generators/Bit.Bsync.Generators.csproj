@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="TargetFrameworks">
+
+  <Import Project="../../../Bit.Build.props" />
+
+  <!-- D4: the Bsync source generator. Shipped inside the Bsync package (analyzers/dotnet/cs), not as a package of its own. -->
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync</RootNamespace>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- Always single-targeted, whatever a build passes down: a build that narrows every project with
+         -p:TargetFrameworks=net11.0 would otherwise retarget an analyzer that only ever runs inside the compiler. -->
+    <TargetFrameworks></TargetFrameworks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 4.8 keeps the generator loadable by every SDK and IDE Roslyn from the .NET 8 tooling onwards. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Release tracking for the diagnostics this generator reports (RS2008). -->
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+</Project>

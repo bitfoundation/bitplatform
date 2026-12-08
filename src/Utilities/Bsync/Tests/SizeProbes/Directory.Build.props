@@ -1,0 +1,39 @@
+﻿<Project>
+
+  <!-- The size probes of port plan O13: four Blazor WebAssembly apps, identical except for what Bsync (and, for the
+       Bsqlite pair, Bit.Bsqlite with EF Core) adds, published by Tests/Bit.Bsync.Tests.SizeBudget and measured against
+       size-budget.json. They are not in Bit.Bsync.slnx: only that test publishes them.
+
+       - Baseline: an empty app.
+       - IndexedDb: one IBsyncCollection<T> over UseHttp().UseIndexedDb() (Bit.Bsync, Bit.Bsync.Blazor).
+       - BsqliteBaseline: an app on Bit.Bsqlite with one EF Core DbContext, and no Bsync.
+       - Bsqlite: BsqliteBaseline plus one IBsyncCollection<T> over UseHttp().UseBsqlite() (Bit.Bsync.Storage.Bsqlite).
+
+       Published the way a real app publishes: Release, the Blazor WebAssembly defaults (PublishTrimmed, TrimMode
+       partial), and InvariantGlobalization as Boilerplate, the Bsync demo and the Bsqlite demo set it.
+       -p:SizeProbeVariant=aot adds RunAOTCompilation and WasmStripILAfterAOT (needs the wasm-tools workload). Each variant
+       keeps obj and bin folders of its own: an AOT build strips the IL of the assemblies an interpreter build would reuse. -->
+  <PropertyGroup>
+    <SizeProbeVariant Condition="'$(SizeProbeVariant)' == ''">trimmed</SizeProbeVariant>
+    <BaseIntermediateOutputPath>obj\$(SizeProbeVariant)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin\$(SizeProbeVariant)\</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
+
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SizeProbeVariant)' == 'aot'">
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <WasmStripILAfterAOT>true</WasmStripILAfterAOT>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0" />
+  </ItemGroup>
+
+</Project>

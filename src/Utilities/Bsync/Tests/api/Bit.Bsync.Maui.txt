@@ -1,0 +1,41 @@
+sealed class Bit.Bsync.BsyncBackgroundDownloadInbox
+  Bit.Bsync.BsyncAccountScope Account { get; }
+  System.Boolean HasStagedFile(System.String id)
+  System.Threading.Tasks.Task AcceptAsync(System.String id, System.String temporaryPath, System.Int32 httpStatus, System.Threading.CancellationToken ct = default)
+  System.Threading.Tasks.Task ForgetAsync(System.String id, System.Threading.CancellationToken ct = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBackgroundDownloadReceipt> GetAsync(System.String id, System.Threading.CancellationToken ct = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncBackgroundDownloadReceipt>> ListAsync(System.Threading.CancellationToken ct = default)
+  System.Threading.Tasks.Task<System.Int32> DrainAsync(System.Func<System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.IBsyncBackgroundDownloadScope>> openAccount, System.Threading.CancellationToken ct = default)
+  System.Threading.Tasks.Task<System.String> PrepareAsync(System.String hash, System.Int64 size, System.String pinOwner, System.Threading.CancellationToken ct = default)
+  ctor(Bit.Bsync.BsyncAccountScope account, Bit.Bsync.IBsyncOrchestrationStore store, Bit.Bsync.IBsyncBlobCacheLock locks, System.String directory, System.Int64 budgetBytes = 536870912)
+record Bit.Bsync.BsyncBackgroundDownloadReceipt
+  System.Boolean Equals(Bit.Bsync.BsyncBackgroundDownloadReceipt other)
+  System.Boolean Imported { get; init; }
+  System.Int32 SchemaVersion { get; init; }
+  System.Int64 Size { get; init; }
+  System.String AccountKey { get; init; }
+  System.String Id { get; init; }
+  System.String PinOwner { get; init; }
+  System.String Sha256 { get; init; }
+  System.Void Deconstruct(out System.Int32 SchemaVersion, out System.String AccountKey, out System.String Id, out System.String Sha256, out System.Int64 Size, out System.String PinOwner, out System.Boolean Imported)
+  ctor(System.Int32 SchemaVersion, System.String AccountKey, System.String Id, System.String Sha256, System.Int64 Size, System.String PinOwner, System.Boolean Imported = false)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncBackgroundSyncRuntime
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBackgroundWorkOutcome> RunAsync(System.String storageKey, System.TimeSpan budget, System.Threading.CancellationToken cancellationToken)
+  System.Threading.Tasks.Task<System.Boolean> ReconcileAsync(System.TimeSpan budget, System.Threading.CancellationToken cancellationToken)
+  ctor(System.Func<System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.IBsyncBackgroundAccountScope>> openAccount, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>>> pendingAccounts, System.TimeProvider timeProvider = null)
+  static Bit.Bsync.BsyncBackgroundSyncRuntime Current { get; set; }
+sealed class Bit.Bsync.BsyncSecureStorageLocalKeys : Bit.Bsync.IBsyncLocalKeyProvider
+  System.Threading.Tasks.Task<System.Boolean> ProvisionAsync(Bit.Bsync.BsyncLocalKeyReference reference, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask<Bit.Bsync.BsyncLocalKeyAccess> AcquireAsync(Bit.Bsync.BsyncLocalKeyReference reference, System.Threading.CancellationToken cancellationToken = default)
+  ctor(System.Func<System.String, System.Threading.Tasks.Task<System.String>> get, System.Func<System.String, System.String, System.Threading.Tasks.Task> set = null)
+  static System.String StorageName(Bit.Bsync.BsyncLocalKeyReference reference)
+interface Bit.Bsync.IBsyncBackgroundAccountScope : System.IAsyncDisposable
+  Bit.Bsync.BsyncAccountScope Account { get; }
+  Bit.Bsync.BsyncBackgroundWorkDispatcher Dispatcher { get; }
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncBackgroundWorkOutcome> ExecuteAsync(System.Threading.CancellationToken cancellationToken)
+interface Bit.Bsync.IBsyncBackgroundDownloadScope : System.IAsyncDisposable
+  Bit.Bsync.BsyncAccountScope Account { get; }
+  Bit.Bsync.BsyncManagedBlobCache Cache { get; }

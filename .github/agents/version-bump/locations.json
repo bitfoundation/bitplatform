@@ -155,6 +155,12 @@
   "src/Utilities/Borm/Demo/Client/Bit.Borm.Demo.Client.csproj": [
     "<PackageReference Include=\"Bit.Minifier\" Version=\"{V}\" PrivateAssets=\"all\" />"
   ],
+  "src/Utilities/Bsync/Demo/Client/Bit.Bsync.Demo.Client.csproj": [
+    "<PackageReference Include=\"Bit.Minifier\" Version=\"{V}\" PrivateAssets=\"all\" />"
+  ],
+  "src/Utilities/Bsync/Demo/Server/Services/BsyncServerInstructions.cs": [
+    "public const string BsyncVersion = \"{V}\";"
+  ],
   "src/Websites/Careers/src/Bit.Websites.Careers.Client/Bit.Websites.Careers.Client.csproj": [
     "<PackageReference Include=\"Bit.Bswup\" Version=\"{V}\" />",
     "<PackageReference Include=\"Bit.BlazorUI\" Version=\"{V}\" />",

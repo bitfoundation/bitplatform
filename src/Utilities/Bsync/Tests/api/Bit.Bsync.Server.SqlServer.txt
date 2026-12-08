@@ -1,0 +1,208 @@
+static class Bit.Bsync.BitBsyncServerSqlServer
+  static Bit.Bsync.BsyncServerBuilder UseSqlServer(Bit.Bsync.BsyncServerBuilder builder, System.String connectionString, System.String schema = "bsync", System.Func<System.Object, System.Object> configure = null, System.Boolean createSchema = true)
+  static System.Collections.Generic.IReadOnlyList<System.String> GetSchemaScript(System.String schema = "bsync", System.Int32 fromVersion = 0)
+record Bit.Bsync.BsyncChangeTrackingBatch
+  System.Boolean Equals(Bit.Bsync.BsyncChangeTrackingBatch other)
+  System.Boolean InitialSnapshot { get; init; }
+  System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncChangeTrackingSourceKey> Keys { get; init; }
+  System.Guid Id { get; init; }
+  System.Int64 UpperVersion { get; init; }
+  System.Int64? LowerVersion { get; init; }
+  System.Void Deconstruct(out System.Guid Id, out System.Int64? LowerVersion, out System.Int64 UpperVersion, out System.Boolean InitialSnapshot, out System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncChangeTrackingSourceKey> Keys)
+  ctor(System.Guid Id, System.Int64? LowerVersion, System.Int64 UpperVersion, System.Boolean InitialSnapshot, System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncChangeTrackingSourceKey> Keys)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncChangeTrackingGeneration
+  System.Boolean Equals(Bit.Bsync.BsyncChangeTrackingGeneration other)
+  System.DateTimeOffset UpdatedUtc { get; init; }
+  System.Guid BatchId { get; init; }
+  System.Guid Id { get; init; }
+  System.Int32 CompletedKeys { get; init; }
+  System.Int32 TotalKeys { get; init; }
+  System.Int64 Boundary { get; init; }
+  System.String Failure { get; init; }
+  System.String Status { get; init; }
+  System.Void Deconstruct(out System.Guid Id, out System.Guid BatchId, out System.Int32 CompletedKeys, out System.Int32 TotalKeys, out System.Int64 Boundary, out System.String Status, out System.DateTimeOffset UpdatedUtc, out System.String Failure)
+  ctor(System.Guid Id, System.Guid BatchId, System.Int32 CompletedKeys, System.Int32 TotalKeys, System.Int64 Boundary, System.String Status, System.DateTimeOffset UpdatedUtc, System.String Failure)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncChangeTrackingHealth
+  System.Boolean Equals(Bit.Bsync.BsyncChangeTrackingHealth other)
+  System.Boolean RequiresResnapshot { get; init; }
+  System.DateTimeOffset ObservedUtc { get; init; }
+  System.DateTimeOffset? PendingSinceUtc { get; init; }
+  System.Guid? PendingBatchId { get; init; }
+  System.Int32 PendingKeys { get; init; }
+  System.Int64? CurrentVersion { get; init; }
+  System.Int64? MinimumValidVersion { get; init; }
+  System.Int64? PublishedVersion { get; init; }
+  System.String PendingFailure { get; init; }
+  System.String Reason { get; init; }
+  System.Void Deconstruct(out System.DateTimeOffset ObservedUtc, out System.Int64? PublishedVersion, out System.Int64? CurrentVersion, out System.Guid? PendingBatchId, out System.Int32 PendingKeys, out System.DateTimeOffset? PendingSinceUtc, out System.Int64? MinimumValidVersion, out System.Boolean RequiresResnapshot, out System.String Reason)
+  ctor(System.DateTimeOffset ObservedUtc, System.Int64? PublishedVersion, System.Int64? CurrentVersion, System.Guid? PendingBatchId, System.Int32 PendingKeys, System.DateTimeOffset? PendingSinceUtc, System.Int64? MinimumValidVersion, System.Boolean RequiresResnapshot, System.String Reason)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncChangeTrackingSourceKey
+  System.Boolean Deleted { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncChangeTrackingSourceKey other)
+  System.String Key { get; init; }
+  System.String Schema { get; init; }
+  System.String Table { get; init; }
+  System.Void Deconstruct(out System.String Schema, out System.String Table, out System.String Key, out System.Boolean Deleted)
+  ctor(System.String Schema, System.String Table, System.String Key, System.Boolean Deleted)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncChangeTrackingSourceTable
+  System.Boolean Equals(Bit.Bsync.BsyncChangeTrackingSourceTable other)
+  System.String KeyColumn { get; init; }
+  System.String Schema { get; init; }
+  System.String Table { get; init; }
+  System.Void Deconstruct(out System.String Schema, out System.String Table, out System.String KeyColumn)
+  ctor(System.String Schema, System.String Table, System.String KeyColumn)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncCommandLedgerResult
+  System.Boolean Equals(Bit.Bsync.BsyncCommandLedgerResult other)
+  System.Boolean Replayed { get; init; }
+  System.Boolean ResultExpired { get; init; }
+  System.String Result { get; init; }
+  System.Void Deconstruct(out System.Boolean Replayed, out System.Boolean ResultExpired, out System.String Result)
+  ctor(System.Boolean Replayed, System.Boolean ResultExpired, System.String Result)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncExternalEffect
+  System.Boolean Equals(Bit.Bsync.BsyncExternalEffect other)
+  System.String CommandId { get; init; }
+  System.String IdempotencyKey { get; init; }
+  System.String Payload { get; init; }
+  System.String Scope { get; init; }
+  System.Void Deconstruct(out System.String Scope, out System.String CommandId, out System.String Payload, out System.String IdempotencyKey)
+  ctor(System.String Scope, System.String CommandId, System.String Payload, System.String IdempotencyKey)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+static class Bit.Bsync.BsyncExternalEffectDelivery
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncExternalEffectOutcome> DispatchAsync(Bit.Bsync.IBsyncExternalEffectReceiver receiver, Bit.Bsync.BsyncExternalEffect effect, System.Boolean previouslyAttempted, System.Threading.CancellationToken cancellationToken)
+sealed class Bit.Bsync.BsyncExternalEffectOutbox
+  System.Threading.Tasks.Task InitializeAsync(System.Threading.CancellationToken ct = default)
+  System.Threading.Tasks.Task<System.Int32> DrainAsync(Bit.Bsync.IBsyncExternalEffectReceiver receiver, System.Func<Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient.SqlTransaction, Bit.Bsync.BsyncExternalEffect, Bit.Bsync.BsyncExternalEffectOutcome, System.Threading.CancellationToken, System.Threading.Tasks.Task> publishResult, System.Int32 limit = 32, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> DrainAsync(System.Func<Bit.Bsync.BsyncExternalEffect, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.BsyncExternalEffectOutcome>> send, System.Func<Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient.SqlTransaction, Bit.Bsync.BsyncExternalEffect, Bit.Bsync.BsyncExternalEffectOutcome, System.Threading.CancellationToken, System.Threading.Tasks.Task> publishResult, System.Int32 limit = 32, System.Threading.CancellationToken cancellationToken = default)
+  ctor(System.String connectionString)
+  static System.Threading.Tasks.Task EnqueueAsync(Microsoft.Data.SqlClient.SqlConnection connection, Microsoft.Data.SqlClient.SqlTransaction transaction, System.String scope, System.String commandId, System.String payload, System.Threading.CancellationToken ct = default)
+enum Bit.Bsync.BsyncExternalEffectOutcome
+  CredentialsUnavailable = 4
+  ReconciliationRequired = 3
+  Rejected = 2
+  RetryLater = 1
+  Succeeded = 0
+enum Bit.Bsync.BsyncExternalEffectStatus
+  NotExecuted = 1
+  Pending = 2
+  Rejected = 4
+  Succeeded = 3
+  Unknown = 0
+record Bit.Bsync.BsyncExternalReceiverCapabilities
+  System.Boolean Deduplicates { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncExternalReceiverCapabilities other)
+  System.Boolean StatusLookup { get; init; }
+  System.Void Deconstruct(out System.Boolean Deduplicates, out System.Boolean StatusLookup)
+  ctor(System.Boolean Deduplicates, System.Boolean StatusLookup)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncSqlServerChangeTrackingCapture
+  System.Threading.Tasks.Task AbandonGenerationAsync(System.Guid generation, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task BeginResnapshotAsync(System.String expectedPreviousEpoch, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChangeTrackingBatch> StageAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChangeTrackingGeneration> BeginGenerationAsync(System.String expectedPreviousEpoch = null, System.Int32 maximumKeys = 1000000, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChangeTrackingGeneration> BuildGenerationPageAsync(System.Guid generation, System.Func<Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient.SqlTransaction, System.Guid, System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncChangeTrackingSourceKey>, System.Threading.CancellationToken, System.Threading.Tasks.Task> build, System.Int32 pageSize = 1000, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChangeTrackingGeneration> CatchUpGenerationAsync(System.Guid generation, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChangeTrackingGeneration> GetGenerationAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChangeTrackingHealth> GetHealthAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> ActivateGenerationAsync(System.Guid generation, System.Func<Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient.SqlTransaction, System.Threading.CancellationToken, System.Threading.Tasks.Task> acquirePublicationLocks, System.Func<Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient.SqlTransaction, System.Guid, System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncChangeTrackingSourceKey>, System.Threading.CancellationToken, System.Threading.Tasks.Task> apply, System.Func<Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient.SqlTransaction, System.Guid, System.Threading.CancellationToken, System.Threading.Tasks.Task> activate, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> PublishAsync(System.Func<Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient.SqlTransaction, Bit.Bsync.BsyncChangeTrackingBatch, System.Threading.CancellationToken, System.Threading.Tasks.Task> publish, System.Threading.CancellationToken cancellationToken = default)
+  ctor(System.String connectionString, System.String stream, System.String sourceEpoch, System.String projectionSchema, System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncChangeTrackingSourceTable> tables, System.Int32 maximumKeys = 10000)
+  static System.String MigrationSql { get; }
+static class Bit.Bsync.BsyncSqlServerCommandLedger
+  static System.String MigrationSql { get; }
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncCommandLedgerResult> ExecuteAsync(Microsoft.Data.SqlClient.SqlConnection connection, Microsoft.Data.SqlClient.SqlTransaction transaction, System.String scope, System.String commandId, System.String actor, System.String canonicalPayload, System.DateTimeOffset resultExpiresUtc, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.String>> execute, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncSqlServerProjectionOutbox
+  System.Threading.Tasks.Task RequestAsync(Microsoft.Data.SqlClient.SqlConnection connection, Microsoft.Data.SqlClient.SqlTransaction transaction, System.String scope, System.String documentId, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> DrainAsync(System.Func<Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient.SqlTransaction, System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task> acquirePublicationLocks, System.Func<Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient.SqlTransaction, System.String, System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task> publishCanonical, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  ctor(System.String connectionString, System.String projection)
+  static System.String MigrationSql { get; }
+sealed class Bit.Bsync.BsyncSqlServerReplicaAudit : Bit.Bsync.IBsyncReplicaAudit
+  System.String Schema { get; }
+  System.Threading.Tasks.Task RecordAsync(Bit.Bsync.BsyncReplicaAcknowledgement acknowledgement, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncReplicaAcknowledgement>> GetAsync(System.String replica, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncReplicaAcknowledgement>> GetQuietAsync(System.DateTimeOffset before, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  ctor(System.String connectionString, System.String schema = "bsync")
+sealed class Bit.Bsync.BsyncSqlServerSchemaException : System.NotSupportedException, System.Runtime.Serialization.ISerializable
+  ctor(System.String message)
+sealed class Bit.Bsync.BsyncSqlServerSyncAuthorityOptions<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
+  Bit.Bsync.BsyncRules<TDocument> Rules { get; init; }
+  Bit.Bsync.IBsyncPhysicalClock PhysicalClock { get; init; }
+  Bit.Bsync.IBsyncWriteHandler<TDocument> WriteHandler { get; init; }
+  Microsoft.Extensions.Logging.ILogger Logger { get; init; }
+  System.Boolean CreateSchema { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument, System.Boolean> CanWrite { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument, System.String> Validator { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncReaderChange<TDocument>, System.Boolean> CanChangeReaders { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, System.String> PrincipalKey { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, System.String> ScopeFingerprint { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, TDocument, System.Boolean> CanRead { get; init; }
+  System.Func<TDocument, System.Collections.Generic.IEnumerable<System.String>> Readers { get; init; }
+  System.Int32 MaxDocumentBytes { get; init; }
+  System.Int32 MaxOperationsPerPush { get; init; }
+  System.Int32 MaxPageBytes { get; init; }
+  System.Int32 MaxPageSize { get; init; }
+  System.String Collection { get; init; }
+  System.String ConnectionString { get; init; }
+  System.String Schema { get; init; }
+  System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument> DocumentType { get; init; }
+  System.TimeSpan CommandTimeout { get; init; }
+  System.TimeSpan CommitPollInterval { get; init; }
+  System.TimeSpan LockTimeout { get; init; }
+  System.TimeSpan MaxClockSkew { get; init; }
+  ctor()
+sealed class Bit.Bsync.BsyncSqlServerSyncAuthority<TDocument> : Bit.Bsync.IBsyncAdministration, Bit.Bsync.IBsyncAuthority<TDocument>, Bit.Bsync.IBsyncCommitNotifier, Bit.Bsync.IBsyncDocumentReader<TDocument>, Bit.Bsync.IBsyncPublisher<TDocument>, Bit.Bsync.IBsyncRetentionState, Bit.Bsync.IBsyncRetentionTarget, System.IAsyncDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
+  Bit.Bsync.BsyncAuthorityLimits Limits { get; }
+  System.String Epoch { get; }
+  System.String HintPrincipal(Bit.Bsync.BsyncCallContext caller)
+  System.Threading.Tasks.Task AcquirePublicationLockAsync(System.String scope, System.Data.Common.DbTransaction transaction, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task BeginNewEpochAsync(System.Int64 versionFloor, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task PruneHeadSamplesAsync(System.DateTimeOffset before, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RecordHeadsAsync(System.DateTimeOffset at, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPublishResult> DeleteAsync(System.String scope, System.String id, System.Data.Common.DbTransaction transaction = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPublishResult> PublishAsync(TDocument document, System.Collections.Generic.IEnumerable<System.String> scopes, System.Data.Common.DbTransaction transaction = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPublishResult> ReplaceScopeAsync(System.String scope, System.Collections.Generic.IEnumerable<TDocument> documents, System.Data.Common.DbTransaction transaction = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPublishResult> UpsertAsync(System.String scope, TDocument document, System.Data.Common.DbTransaction transaction = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPullResult<TDocument>> PullAsync(Bit.Bsync.BsyncCallContext context, Bit.Bsync.BsyncPullRequest request, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPushResult<TDocument>> PushAsync(Bit.Bsync.BsyncCallContext context, Bit.Bsync.BsyncPushRequest<TDocument> request, System.Data.Common.DbTransaction transaction, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPushResult<TDocument>> PushAsync(Bit.Bsync.BsyncCallContext context, Bit.Bsync.BsyncPushRequest<TDocument> request, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncStoredDocument<TDocument>> GetAsync(Bit.Bsync.BsyncCallContext context, System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<System.String, System.Int64>> GetFeedHeadsAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<System.String, System.Int64>> GetHeadsAtAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncFeedState>> GetFeedStatesAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncStoredDocument<TDocument>>> ListAsync(Bit.Bsync.BsyncCallContext context, System.Int32 limit, System.String afterId = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.IAsyncDisposable> TryAcquireRetentionLeaseAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> PurgeReceiptsAsync(System.String scope, System.Int64 throughVersion, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> PurgeReceiptsOlderThanAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> PurgeTombstonesAsync(System.String scope, System.Int64 throughVersion, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> GetHighestVersionAsync(System.String scope, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  System.Void NotifyCommitted(Bit.Bsync.BsyncAuthorityCommit commit)
+  public event System.Action<Bit.Bsync.BsyncAuthorityCommit> Committed
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncSqlServerSyncAuthority<TDocument>> CreateAsync(Bit.Bsync.BsyncSqlServerSyncAuthorityOptions<TDocument> options, System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncExternalEffectReceiver
+  Bit.Bsync.BsyncExternalReceiverCapabilities Capabilities { get; }
+  System.String Identity { get; }
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncExternalEffectOutcome> SendAsync(Bit.Bsync.BsyncExternalEffect effect, System.Threading.CancellationToken cancellationToken)
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncExternalEffectStatus> LookupAsync(Bit.Bsync.BsyncExternalEffect effect, System.Threading.CancellationToken cancellationToken)
+  abstract System.Threading.Tasks.Task<System.Boolean> AuthorizeAsync(Bit.Bsync.BsyncExternalEffect effect, System.Threading.CancellationToken cancellationToken)

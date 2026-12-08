@@ -299,6 +299,10 @@ _book
 # verifies by checksum (see src/Utilities/Bsqlite/Bit.Bsqlite/engine/wa-sqlite.lock.props): none of it is committed.
 /src/Utilities/Bsqlite/Bit.Bsqlite/Scripts/**/*.js
 /src/Utilities/Bsqlite/Bit.Bsqlite/wwwroot/
+# Bit.Bsync.Blazor's browser modules: TypeScript in Scripts/, generated JavaScript in wwwroot/.
+/src/Utilities/Bsync/Bit.Bsync.Blazor/wwwroot/bit-bsync-*.js
+# The Bsync demo server's SQLite database (its live page's feed), created at startup.
+/src/Utilities/Bsync/Demo/Server/App_Data/
 
 /src/Utilities/Bink/Bit.Bink/Scripts/**/*.js
 /src/Utilities/Bink/Bit.Bink/wwwroot/**/*.js

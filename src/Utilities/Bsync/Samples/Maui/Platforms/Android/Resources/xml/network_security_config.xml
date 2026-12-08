@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- The sample talks to a development server over plain HTTP: 10.0.2.2 is the emulator's alias of the development
+         machine (MauiProgram's default on Android). Real apps use HTTPS. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

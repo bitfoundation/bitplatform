@@ -27,6 +27,10 @@ jobs:
     name: bsqlite
     uses: ./.github/workflows/ci.bsqlite.yml
 
+  bsync:
+    name: bsync
+    uses: ./.github/workflows/ci.bsync.yml
+
   bink:
     name: bink
     uses: ./.github/workflows/ci.bink.yml

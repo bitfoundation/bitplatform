@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <!-- The host owns the launch profile: this project is never started on its own. -->
+        <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
+        <!-- Publishes this project's static web assets at the app root (not under _content/), the
+             way a Blazor Web App's client project is expected to contribute them. -->
+        <StaticWebAssetProjectMode>Default</StaticWebAssetProjectMode>
+        <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+        <!-- BL0016 flags the shared site chrome's calls into site.js (Layout\), which every Utilities demo carries
+             unchanged; Bit.Build.props suppresses it for the packages the same way. -->
+        <NoWarn>$(NoWarn);BL0016</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0" />
+        <!-- The browser runs no EF Core (only the demo server does), so the client is minified like every other demo's. -->
+        <PackageReference Include="Bit.Minifier" Version="11.1.0-pre-02" PrivateAssets="all" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- The engine, the client session and IBsyncCollection<T>, the HTTP transport and the source generator. -->
+        <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
+        <!-- The IndexedDB replica the live page keeps in this browser. -->
+        <ProjectReference Include="..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Bit.Bsync" />
+    </ItemGroup>
+
+</Project>

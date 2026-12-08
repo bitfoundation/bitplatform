@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.Samples.Tasks.Client</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <Description>Sample: the tasks app in the browser, on an IndexedDB replica per signed-in user, syncing with a bearer token.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.12" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+    <ProjectReference Include="..\Bit.Bsync.Samples.Tasks.Shared\Bit.Bsync.Samples.Tasks.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

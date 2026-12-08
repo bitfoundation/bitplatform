@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- Baseline plus one IBsyncCollection<T> over UseHttp().UseIndexedDb() (Directory.Build.props). -->
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.SizeProbes</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\ProbeNote.cs" Link="ProbeNote.cs" />
+    <Compile Include="..\Shared\ProbeJson.cs" Link="ProbeJson.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+  </ItemGroup>
+
+</Project>

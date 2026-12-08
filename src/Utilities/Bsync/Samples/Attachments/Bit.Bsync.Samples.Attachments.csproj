@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.Samples.Attachments</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <Description>Sample: the blob routes over FluentStorage (O15): attachments on a local folder, S3 or Azure Blob Storage through one IBsyncBlobStore.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The adapter needs only the core package; S3 and Azure Blob Storage come from FluentStorage.AWS and FluentStorage.Azure.Blobs. -->
+    <PackageReference Include="FluentStorage" Version="8.0.24" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

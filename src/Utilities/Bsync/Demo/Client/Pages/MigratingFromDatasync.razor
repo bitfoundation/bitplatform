@@ -1,0 +1,209 @@
+﻿@page "/migrating-from-datasync"
+
+<PageTitle>Migrating from Datasync · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Migrating from CommunityToolkit.Datasync</h1>
+    <p class="bb-subtitle">
+        This guide moves an application from CommunityToolkit.Datasync (a <code>TableController</code> on the server and an
+        <code>OfflineDbContext</code> on the client) to Bit.Bsync. The examples use the shape of the bit Boilerplate template's offline
+        to-do list: a server <code>TodoItem</code> entity owned by a user, a shared <code>TodoItemDto</code>, an EF Core offline database on the client
+        and a <code>SyncService</code> that pushes after every write and pulls when a page opens.
+    </p>
+</div>
+
+<div class="bb-card" id="what-changes">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> What changes</h3>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Datasync</th><th>Bit.Bsync</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>ITableData</code>, <code>BaseDtoTableData</code> (<code>Id</code>, <code>Deleted</code>, <code>UpdatedAt</code>, <code>byte[] Version</code>)</td><td><code>IBsyncEntity</code> or <code>BsyncEntity</code> (<code>Id</code>, <code>Deleted</code>, <code>UpdatedAt</code> as a hybrid logical clock). No version column: each write carries its base revision</td></tr>
+                <tr><td class="bb-table-key"><code>RepositoryControlledEntityTableData</code> on the server entity</td><td>Nothing: the entity stays a plain EF entity, and <code>BsyncEntitySet&lt;TDocument, TEntity&gt;</code> maps it</td></tr>
+                <tr><td class="bb-table-key"><code>TableController&lt;T&gt;</code> and <code>IRepository&lt;T&gt;</code> per table</td><td><code>AddCollection&lt;T&gt;("todos", json, configure: c =&gt; c.WithEntityFramework(...))</code> and one <code>MapBitBsync</code> or <code>MapBitBsyncCollections</code> call for all collections</td></tr>
+                <tr><td class="bb-table-key"><code>AsQueryableAsync</code> filtered by the signed-in user</td><td>The collection's scope: <code>ScopeOf</code>/<code>AssignScope</code> on the entity set and <code>ResolveScope</code> on the endpoints</td></tr>
+                <tr><td class="bb-table-key"><code>OfflineDbContext</code>, its migrations and <code>bit migration --offline</code></td><td>A replica the library owns (IndexedDB in the browser, SQLite on native hosts) with no application migrations</td></tr>
+                <tr><td class="bb-table-key"><code>dbContext.TodoItems.Add(...)</code> then <code>SaveChangesAsync</code>, then <code>PushAsync</code></td><td><code>todos.SaveAsync(item)</code>: one local transaction; replication follows in the background</td></tr>
+                <tr><td class="bb-table-key"><code>PullAsync</code> when a page opens</td><td>Nothing: the replica pulls continuously and pushes as soon as it is online. <code>SyncAsync(BsyncGoal.Complete, budget)</code> waits for both when a page needs it</td></tr>
+                <tr><td class="bb-table-key"><code>ClientWinsConflictResolver</code></td><td><code>BsyncLastWriteWinsConflictHandler&lt;T&gt;</code> (latest authoring time wins) or <code>BsyncClientWinsConflictHandler&lt;T&gt;</code></td></tr>
+                <tr><td class="bb-table-key">Delta tokens per table</td><td>A checkpoint per collection, kept by the replica</td></tr>
+                <tr><td class="bb-table-key"><code>PushResult.FailedRequests</code>, <code>PullResult.LocalExceptions</code></td><td><code>IBsyncCollection&lt;T&gt;.Status</code>, <code>GetItemStatusAsync(id)</code>, <code>GetIssuesAsync()</code> and <code>GetConflictsAsync()</code></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="bb-card" id="before-you-start">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Before you start</h3>
+    <ul class="bb-detail-list">
+        <li><strong>Server database.</strong> The EF Core authority keeps the feed in the application's own <code>DbContext</code>, so it works on the provider the application already uses (SQLite, SQL Server, PostgreSQL; MySQL is untested). On SQL Server and PostgreSQL the dedicated authorities are faster and can be used instead.</li>
+        <li><strong>Server schema.</strong> The EF Core authority's tables come from the application's model (<code>modelBuilder.AddBitBsync()</code>), so <code>dotnet ef migrations add</code> creates them like any other table. The PostgreSQL and SQL Server authorities can do the same through <code>GetSchemaScript()</code> and <code>createSchema: false</code>.</li>
+        <li><strong>Writes from the server.</strong> Replicas receive a server-side change only when it is published: with <code>BsyncPublishingInterceptor</code> on the context, a plain <code>SaveChangesAsync</code> does it (see <a href="migrating-from-datasync#3-publish-the-servers-own-writes">step 3</a>).</li>
+        <li><strong>Client database.</strong> Bsync keeps its replica in its own store, not in the application's EF Core database. Queries run over the collection (<code>QueryAsync</code> with a predicate, an order and an index), not over a <code>DbSet</code>. A store on Bit.Bsqlite, so one database holds both, is planned (O8).</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="1-make-the-dto-a-document">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> 1. Make the DTO a document</h3>
+    <p class="bb-card-desc">
+        Replace the Datasync base class with <code>IBsyncEntity</code> (or derive from <code>BsyncEntity</code>), and add the document and the four
+        protocol messages to the application's source-generated JSON context:
+    </p>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">partial</span> <span class="k">class</span> TodoItemDto : IBsyncEntity
+{
+    <span class="k">public</span> <span class="k">string</span> Id { <span class="k">get</span>; <span class="k">set</span>; } = BsyncIds.NewGuid(<span class="s">"D"</span>);
+    <span class="k">public</span> BsyncHlcTimestamp UpdatedAt { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">public</span> <span class="k">bool</span> Deleted { <span class="k">get</span>; <span class="k">set</span>; }
+
+    <span class="k">public</span> <span class="k">string</span>? Title { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">public</span> <span class="k">bool</span> IsDone { <span class="k">get</span>; <span class="k">set</span>; }
+}
+
+[JsonSerializable(<span class="k">typeof</span>(TodoItemDto))]
+[JsonSerializable(<span class="k">typeof</span>(BsyncPullRequest))]
+[JsonSerializable(<span class="k">typeof</span>(BsyncPullResult&lt;TodoItemDto&gt;))]
+[JsonSerializable(<span class="k">typeof</span>(BsyncPushRequest&lt;TodoItemDto&gt;))]
+[JsonSerializable(<span class="k">typeof</span>(BsyncPushResult&lt;TodoItemDto&gt;))]
+<span class="k">public</span> <span class="k">partial</span> <span class="k">class</span> AppJsonContext : JsonSerializerContext;</pre>
+    <p class="bb-card-desc">
+        An application that chains several contexts into one <code>JsonSerializerOptions</code> passes those options to <code>AddCollection</code>
+        instead of a context. The document's <code>UpdatedAt</code> is Bsync's clock, not an audit column: keep an application timestamp
+        under another name if the UI shows one.
+    </p>
+</div>
+
+<div class="bb-card" id="2-replace-the-table-controller">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> 2. Replace the table controller</h3>
+    <p class="bb-card-desc">
+        Remove the <code>TableController</code>, the repository and <code>AddDatasyncServices</code>. Give the entity back its own key (Boilerplate's
+        entities use Guid keys) and map it:
+    </p>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">partial</span> <span class="k">class</span> TodoItem
+{
+    <span class="k">public</span> Guid Id { <span class="k">get</span>; <span class="k">set</span>; }
+    [Required] <span class="k">public</span> <span class="k">string</span>? Title { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">public</span> <span class="k">bool</span> IsDone { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">public</span> Guid UserId { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">public</span> User? User { <span class="k">get</span>; <span class="k">set</span>; }
+}
+
+<span class="k">var</span> todos = <span class="k">new</span> BsyncEntitySet&lt;TodoItemDto, TodoItem&gt;
+{
+    ScopeOf = t =&gt; <span class="s">"user:"</span> + t.UserId,
+    AssignScope = (t, scope) =&gt; t.UserId = Guid.Parse(scope[<span class="s">"user:"</span>.Length..]),
+    GuidFormat = <span class="s">"D"</span>,
+};
+
+<span class="c">// AppDbContext.OnModelCreating calls modelBuilder.AddBitBsync(); the next migration adds the bs_* tables.</span>
+builder.Services.AddBitBsyncServerServices(bsync =&gt; bsync
+    .UseEntityFrameworkCore&lt;AppDbContext&gt;()  <span class="c">// or UseSqlServer(connectionString) / UsePostgreSql(dataSource)</span>
+    .AddCollection&lt;TodoItemDto&gt;(<span class="s">"todos"</span>, AppJsonContext.Default, configure: c =&gt; c.WithEntityFramework(
+        connection =&gt; <span class="k">new</span> AppDbContext(<span class="k">new</span> DbContextOptionsBuilder&lt;AppDbContext&gt;().UseSqlite(connection).Options), todos)));
+
+app.MapBitBsyncCollections(<span class="k">new</span> BsyncEndpointOptions
+{
+    SupportedSchemas = <span class="k">new</span> HashSet&lt;<span class="k">string</span>&gt; { <span class="s">"todos-v1"</span> },
+    ResolveScope = http =&gt; <span class="s">"user:"</span> + http.User.GetUserId(),
+}, group =&gt; group.Add&lt;TodoItemDto&gt;(<span class="s">"todos"</span>), <span class="s">"api/v1/sync/user"</span>)
+   .RequireAuthorization(AuthPolicies.PRIVILEGED_ACCESS, AppFeatures.Todo.Todo_Manage_Self);</pre>
+    <p class="bb-card-desc">
+        The write handler only reads and writes rows of the caller's scope, assigns the scope to new rows, and removes the row
+        when a document is deleted. Members are copied by name; the key, store-generated values and concurrency tokens (such as
+        Boilerplate's <code>long Version</code>) are never written from a document. List members the application maintains itself, such
+        as <code>TenantId</code> or audit timestamps, in <code>IgnoredMembers</code>. The handler creates its <code>DbContext</code> from the connection with the
+        factory above, so give that context what its query filters need. Tenant-scoped collections map under their own prefix
+        with their own <code>ResolveScope</code> (see the README's <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/README.md#collections-scopes-and-json" target="_blank" rel="noopener noreferrer">Collections, scopes and JSON</a>).
+    </p>
+</div>
+
+<div class="bb-card" id="3-publish-the-servers-own-writes">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> 3. Publish the server's own writes</h3>
+    <p class="bb-card-desc">
+        <code>TodoItemController</code> and any other server code that changes <code>TodoItems</code> keeps calling <code>SaveChangesAsync</code>. Add the
+        publishing interceptor to the application's context once, and replicas receive each change in the save's transaction:
+    </p>
+    <pre class="bb-code">services.AddDbContextFactory&lt;AppDbContext&gt;((sp, options) =&gt; options
+    .UseSqlite(connectionString)
+    .AddInterceptors(<span class="k">new</span> BsyncPublishingInterceptor(() =&gt;
+        [BsyncProjection.For(todos, (IBsyncPublisher&lt;TodoItemDto&gt;)sp.GetRequiredService&lt;IBsyncAuthority&lt;TodoItemDto&gt;&gt;())])));</pre>
+    <p class="bb-card-desc">
+        Replicated writes and explicit <code>SaveChangesAndPublishAsync</code> calls are not published a second time. Publishing is
+        asynchronous, so a synchronous <code>SaveChanges</code> of a synchronized row throws. With a retrying execution strategy, save
+        inside <code>dbContext.Database.CreateExecutionStrategy().ExecuteAsync</code>.
+    </p>
+</div>
+
+<div class="bb-card" id="4-replace-the-offline-database-on-the-client">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> 4. Replace the offline database on the client</h3>
+    <p class="bb-card-desc">
+        Remove <code>AppOfflineDbContext</code>, its migrations, its compiled model and the Datasync client package. Register the
+        collection instead:
+    </p>
+    <pre class="bb-code">builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseHttp(serverAddress, sp =&gt; sp.GetRequiredService&lt;HttpClient&gt;())   <span class="c">// the app's handler chain: auth refresh, retry</span>
+    .UseIndexedDb()                                                       <span class="c">// native hosts: .UseSqlite(appDataDirectory)</span>
+    .UseAccount((sp, ct) =&gt; GetSignedInUserIdAsync(sp, ct))
+    .AddCollection&lt;TodoItemDto&gt;(<span class="s">"todos"</span>, AppJsonContext.Default, schemaId: <span class="s">"todos-v1"</span>,
+        configure: o =&gt; o <span class="k">with</span> { ConflictHandler = <span class="k">new</span> BsyncLastWriteWinsConflictHandler&lt;TodoItemDto&gt;() },
+        routePrefix: <span class="s">"api/v1/sync/user"</span>));</pre>
+    <p class="bb-card-desc">
+        Pages inject <code>IBsyncCollection&lt;TodoItemDto&gt;</code>:
+    </p>
+    <pre class="bb-code"><span class="k">var</span> items = <span class="k">await</span> todos.QueryAsync(<span class="k">new</span> BsyncQuery&lt;TodoItemDto&gt; { Where = t =&gt; !t.IsDone, Limit = 500 });
+<span class="k">await</span> todos.SaveAsync(item);          <span class="c">// add or edit; works offline</span>
+<span class="k">await</span> todos.DeleteAsync(item.Id);</pre>
+    <p class="bb-card-desc">
+        <code>SyncService</code>, its timeouts and the push after every write go away. To show progress or wait for the server (before
+        sign-out, for example), call <code>todos.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(10))</code>. A write the server
+        refused, or a conflict a handler could not settle, shows up in <code>GetIssuesAsync</code> and <code>GetConflictsAsync</code> rather than as
+        an exception; the snack bar that reported pushed operations can read <code>Status</code>.
+    </p>
+    <p class="bb-card-desc">
+        On Blazor Server and during prerendering there is no replica: register the server-connected collection
+        (<code>AddServerSyncCollection</code>), which reads and writes the authority as each circuit's own user. It replaces the single
+        <code>App_Data/AppOffline.db</code> file that every circuit shared.
+    </p>
+</div>
+
+<div class="bb-card" id="5-data-already-on-devices-and-servers">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> 5. Data already on devices and servers</h3>
+    <ul class="bb-detail-list">
+        <li><strong>Server rows.</strong> Datasync's columns (<code>byte[] Version</code>, <code>UpdatedAt</code>, <code>Deleted</code>) are no longer used. Delete the rows it soft-deleted (<code>Deleted = true</code>) and drop the columns in a migration, or keep them and list them in <code>IgnoredMembers</code>. Then publish the existing rows once, per scope, so replicas can pull them:
+            <pre class="bb-code"><span class="k">foreach</span> (<span class="k">var</span> owner <span class="k">in</span> <span class="k">await</span> db.TodoItems.Select(t =&gt; t.UserId).Distinct().ToListAsync())
+{
+    <span class="k">var</span> rows = <span class="k">await</span> db.TodoItems.Where(t =&gt; t.UserId == owner).ToListAsync();
+    <span class="k">await</span> publisher.ReplaceScopeAsync(<span class="s">"user:"</span> + owner, rows.Select(t =&gt; todos.Document(db, t)).ToList());
+}</pre>
+        </li>
+        <li><strong>Ids.</strong> Bsync keeps a Guid key's string form in <code>GuidFormat</code>. Choose the form the existing ids already use (Datasync ids written as 32 digits are <code>"N"</code>); a replica that sends another form is refused, so a row never appears under two ids.</li>
+        <li><strong>Devices.</strong> A device that upgrades has a Datasync offline database and an empty Bsync replica. Rows that were pushed come back with the first pull. Rows still in the toolkit's operations queue were never pushed: before deleting the old database, read those rows and save them into the collection (<code>SaveAsync</code>), which queues them for upload under Bsync. If the old database cannot be opened, deleting it loses only those unpushed changes.</li>
+        <li><strong><code>bit migration --offline</code>.</strong> Not needed any more: the replica's schema belongs to the library and upgrades in place on first open. A change to the document's shape is a schema change of the collection: see the guide's <a href="guide#7-schema-roll-outs">Schema roll-outs</a>.</li>
+        <li><strong>Clearing app files.</strong> Replace the <code>AppOfflineDbContext</code> deletion in DevTools' "clear app files" with <code>session.DeleteReplicaAsync(account)</code> (one collection) or the coordinator's <code>DeleteReplicasAsync(account)</code> (every collection of the account), after an attempt to finish the upload with <code>SyncAsync(BsyncGoal.Complete, budget)</code>.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="6-sign-in-and-sign-out">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> 6. Sign-in and sign-out</h3>
+    <p class="bb-card-desc">
+        Datasync kept one offline database per device; Bsync keeps a replica per account (<code>UseAccount</code>). When a user signs out,
+        finish the upload, then keep the replica (other accounts never see it) or delete it. When another user signs in on the
+        same device, the collection switches to that user's replica, and any sync still running for the previous user is
+        abandoned. See <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/README.md#accounts-on-a-shared-device" target="_blank" rel="noopener noreferrer">Accounts on a shared device</a>.
+    </p>
+</div>
+
+<div class="bb-card" id="checklist">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Checklist</h3>
+    <ul class="bb-detail-list">
+        <li>[ ] The authority's tables exist (a migration after <code>modelBuilder.AddBitBsync()</code>, or the authority's schema script).</li>
+        <li>[ ] Every DTO is an <code>IBsyncEntity</code> in the JSON context with its four protocol messages.</li>
+        <li>[ ] Every table controller is a collection with an entity set; the endpoints have the app's authorization policies.</li>
+        <li>[ ] Every context that writes a synchronized entity has <code>BsyncPublishingInterceptor</code> (or saves with <code>SaveChangesAndPublishAsync</code>).</li>
+        <li>[ ] Existing rows are published per scope; soft-deleted rows are purged.</li>
+        <li>[ ] The offline <code>DbContext</code>, its migrations and <code>SyncService</code> are removed; pages use <code>IBsyncCollection&lt;T&gt;</code>.</li>
+        <li>[ ] Unpushed Datasync operations are imported or knowingly dropped on upgrade.</li>
+        <li>[ ] Sign-out finishes the upload and keeps or deletes the account's replica.</li>
+    </ul>
+</div>

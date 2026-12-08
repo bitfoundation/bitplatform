@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.Samples.Tasks.Server</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <Description>Sample: a relational system of record (EF Core on SQL Server) replicated by the SQL Server authority, with a write handler, a publisher used by an ordinary API endpoint and bearer-token authentication (task B5, ADR-014).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" Version="4.0.104.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bit.Bsync.Samples.Tasks.Client\Bit.Bsync.Samples.Tasks.Client.csproj" />
+    <ProjectReference Include="..\Bit.Bsync.Samples.Tasks.Shared\Bit.Bsync.Samples.Tasks.Shared.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Server.SqlServer\Bit.Bsync.Server.SqlServer.csproj" />
+  </ItemGroup>
+
+</Project>

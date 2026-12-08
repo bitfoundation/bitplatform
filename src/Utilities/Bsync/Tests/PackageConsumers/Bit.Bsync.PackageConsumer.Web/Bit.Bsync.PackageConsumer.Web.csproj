@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.PackageConsumer.Web</RootNamespace>
+    <Description>An ASP.NET Core host built only from the Bsync packages: endpoints, blob routes, the browser store's static assets, and a SQLite replica (--smoke).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bit.Bsync" />
+    <PackageReference Include="Bit.Bsync.Offline" />
+    <PackageReference Include="Bit.Bsync.Blazor" />
+    <PackageReference Include="Bit.Bsync.Server.AspNetCore" />
+    <PackageReference Include="Bit.Bsync.Server.PostgreSql" />
+    <PackageReference Include="Bit.Bsync.Server.SqlServer" />
+    <PackageReference Include="Bit.Bsync.Storage.Sqlite" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+  </ItemGroup>
+
+</Project>

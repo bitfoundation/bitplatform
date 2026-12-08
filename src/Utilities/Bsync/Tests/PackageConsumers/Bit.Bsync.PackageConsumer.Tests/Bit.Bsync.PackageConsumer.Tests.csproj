@@ -1,0 +1,60 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- MSTest runner on Microsoft.Testing.Platform, which src/global.json selects for dotnet test. -->
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Bit.Bsync.PackageConsumer.Tests</RootNamespace>
+    <IsTestProject>true</IsTestProject>
+    <Description>Runs the public conformance suites (package Bit.Bsync.Testing) and the offline features from the packed packages, and with BsyncCompatibilityTests the cross-version checks against published 0.x packages.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bit.Bsync" Version="$(BsyncPackageVersion)" />
+    <PackageReference Include="Bit.Bsync.Testing" Version="$(BsyncPackageVersion)" />
+    <PackageReference Include="Bit.Bsync.Offline" Version="$(BsyncPackageVersion)" />
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="BsyncPackageVersion" Value="$(BsyncPackageVersion)" />
+    <AssemblyMetadata Include="BsyncRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../..'))" />
+    <Compile Include="..\..\Bit.Bsync.Tests\BlobRepairRegressionTests.cs" Link="BlobRepairRegressionTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BsyncPackageVersion)' != '0.4.0'">
+    <EmbeddedResource Include="..\..\Bit.Bsync.Tests\Fixtures\chunked-v2-vector.json" LogicalName="chunked-v2-vector.json" />
+    <Compile Include="..\..\Shared\ChunkedFormatVector.cs" Link="ChunkedFormatVector.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\ChunkedEncryptedBlobCacheTests.cs" Link="ChunkedEncryptedBlobCacheTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\ChunkIntegrityTests.cs" Link="ChunkIntegrityTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\OwnedReadModelTests.cs" Link="OwnedReadModelTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\BlobRepairTests.cs" Link="BlobRepairTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\BlobMetricsTests.cs" Link="BlobMetricsTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\AccountMaintenanceTests.cs" Link="AccountMaintenanceTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\BuiltInOwnerMaintenanceTests.cs" Link="BuiltInOwnerMaintenanceTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\ExecutionBudgetTests.cs" Link="ExecutionBudgetTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\BlobVerificationBudgetTests.cs" Link="BlobVerificationBudgetTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\SessionExecutionTests.cs" Link="SessionExecutionTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\SyncGoalBudgetTests.cs" Link="SyncGoalBudgetTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\SessionLifetimeTests.cs" Link="SessionLifetimeTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\SessionOwnershipTests.cs" Link="SessionOwnershipTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\NestedStopCauseTests.cs" Link="NestedStopCauseTests.cs" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.10.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BsyncCapabilitiesTests)' == 'true'">
+    <PackageReference Include="Bit.Bsync.Storage.Sqlite" Version="$(BsyncPackageVersion)" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <Compile Include="..\..\Bit.Bsync.Tests\EncryptionUsageBudgetTests.cs" Link="EncryptionUsageBudgetTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\MultipartUploadTests.cs" Link="MultipartUploadTests.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\OfflinePackageTests.cs" Link="OfflinePackageTests.cs" />
+  </ItemGroup>
+  <!-- Cross-version checks against published 0.x packages, in separate processes (CI Bsync E2E): -p:BsyncCompatibilityTests=true. -->
+  <ItemGroup Condition="'$(BsyncCompatibilityTests)' != 'true'">
+    <Compile Remove="Compatibility/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Shared\TestSupport.cs" Link="TestSupport.cs" />
+  </ItemGroup>
+
+</Project>

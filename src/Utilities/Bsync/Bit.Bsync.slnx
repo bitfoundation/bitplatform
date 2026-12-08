@@ -1,0 +1,68 @@
+<Solution>
+  <Folder Name="/.Solution Items/">
+    <File Path="../../../.gitignore" />
+    <File Path="../../.editorconfig" />
+    <File Path="../../Bit.Build.props" />
+    <File Path="../../global.json" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/Demo/">
+    <Project Path="Demo/Client/Bit.Bsync.Demo.Client.csproj" />
+    <Project Path="Demo/Server/Bit.Bsync.Demo.Server.csproj" />
+  </Folder>
+  <Folder Name="/Samples/">
+    <Project Path="Samples/Core/Bit.Bsync.Samples.Core.csproj" />
+  </Folder>
+  <Folder Name="/Samples/Attachments/">
+    <Project Path="Samples/Attachments/Bit.Bsync.Samples.Attachments.csproj" />
+  </Folder>
+  <Folder Name="/Samples/Auto/">
+    <Project Path="Samples/Auto/Bit.Bsync.Samples.Auto.Client/Bit.Bsync.Samples.Auto.Client.csproj" />
+    <Project Path="Samples/Auto/Bit.Bsync.Samples.Auto/Bit.Bsync.Samples.Auto.csproj" />
+  </Folder>
+  <Folder Name="/Samples/Background/">
+    <Project Path="Samples/Background/Bit.Bsync.Samples.Background.Native/Bit.Bsync.Samples.Background.Native.csproj" />
+  </Folder>
+  <Folder Name="/Samples/Server/">
+    <Project Path="Samples/Server/Bit.Bsync.Samples.Server.csproj" />
+  </Folder>
+  <Folder Name="/Samples/Tasks/">
+    <Project Path="Samples/Tasks/Bit.Bsync.Samples.Tasks.Client/Bit.Bsync.Samples.Tasks.Client.csproj" />
+    <Project Path="Samples/Tasks/Bit.Bsync.Samples.Tasks.Console/Bit.Bsync.Samples.Tasks.Console.csproj" />
+    <Project Path="Samples/Tasks/Bit.Bsync.Samples.Tasks.Server/Bit.Bsync.Samples.Tasks.Server.csproj" />
+    <Project Path="Samples/Tasks/Bit.Bsync.Samples.Tasks.Shared/Bit.Bsync.Samples.Tasks.Shared.csproj" />
+  </Folder>
+  <Folder Name="/Samples/Wasm/">
+    <Project Path="Samples/Wasm/Bit.Bsync.Samples.Wasm.Client/Bit.Bsync.Samples.Wasm.Client.csproj" />
+    <Project Path="Samples/Wasm/Bit.Bsync.Samples.Wasm/Bit.Bsync.Samples.Wasm.csproj" />
+  </Folder>
+  <Folder Name="/Samples/Wpf/">
+    <Project Path="Samples/Wpf/Bit.Bsync.Samples.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Bit.Bsync.Benchmarks/Bit.Bsync.Benchmarks.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests.Browser/Bit.Bsync.Tests.Browser.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests.BrowserHost/Bit.Bsync.Tests.BrowserHost.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests.CrashHost/Bit.Bsync.Tests.CrashHost.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests.PostgreSql/Bit.Bsync.Tests.PostgreSql.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests.SizeBudget/Bit.Bsync.Tests.SizeBudget.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests.SqlServer/Bit.Bsync.Tests.SqlServer.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests.SqliteEncrypted.CrashHost/Bit.Bsync.Tests.SqliteEncrypted.CrashHost.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests.SqliteEncrypted/Bit.Bsync.Tests.SqliteEncrypted.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests/Bit.Bsync.Tests.csproj" />
+    <Project Path="Tests/Bit.Bsync.Tests.Mcp/Bit.Bsync.Tests.Mcp.csproj" />
+  </Folder>
+  <Project Path="Bit.Bsync/Bit.Bsync.csproj" />
+  <Project Path="Bit.Bsync.Attachments/Bit.Bsync.Attachments.csproj" />
+  <Project Path="Bit.Bsync.Blazor/Bit.Bsync.Blazor.csproj" />
+  <Project Path="Bit.Bsync.Generators/Bit.Bsync.Generators.csproj" />
+  <Project Path="Bit.Bsync.Maui/Bit.Bsync.Maui.csproj" />
+  <Project Path="Bit.Bsync.Offline/Bit.Bsync.Offline.csproj" />
+  <Project Path="Bit.Bsync.Server.AspNetCore/Bit.Bsync.Server.AspNetCore.csproj" />
+  <Project Path="Bit.Bsync.Server.EntityFrameworkCore/Bit.Bsync.Server.EntityFrameworkCore.csproj" />
+  <Project Path="Bit.Bsync.Server.PostgreSql/Bit.Bsync.Server.PostgreSql.csproj" />
+  <Project Path="Bit.Bsync.Server.SqlServer/Bit.Bsync.Server.SqlServer.csproj" />
+  <Project Path="Bit.Bsync.Storage.Bsqlite/Bit.Bsync.Storage.Bsqlite.csproj" />
+  <Project Path="Bit.Bsync.Storage.Sqlite/Bit.Bsync.Storage.Sqlite.csproj" />
+  <Project Path="Bit.Bsync.Testing/Bit.Bsync.Testing.csproj" />
+</Solution>

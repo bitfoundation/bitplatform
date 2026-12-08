@@ -1,0 +1,383 @@
+﻿using System.Diagnostics.Metrics;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Bit.Bsync;
+
+/// <summary>
+/// The blob routes (protocol §8.6, task F1). Uploads are resumable and per scope: a scope proves it has the content by
+/// uploading it, even when another scope already stored the same bytes, so a hash never reveals what others hold; the
+/// object itself is stored once. Anonymous callers are refused with 401 unless
+/// <see cref="BsyncEndpointOptions.AllowAnonymous"/> is set. Reads are allowed by <see cref="IBsyncBlobAccess.CanReadAsync"/> and answered with 404
+/// otherwise (whether content exists is not disclosed). Records <c>bsync.server.blob.bytes</c> and
+/// <c>bsync.server.blob.requests</c> on the <c>Bsync.Server</c> meter.
+/// </summary>
+internal static class BsyncBlobEndpoints
+{
+    private static readonly Counter<long> Bytes = BsyncEndpoints.ServerMeter.CreateCounter<long>(
+        "bsync.server.blob.bytes", "By", "Attachment bytes received and served (not counting presigned downloads), by direction.");
+
+    private static readonly Counter<long> Requests = BsyncEndpoints.ServerMeter.CreateCounter<long>(
+        "bsync.server.blob.requests", "{request}", "Blob requests, by endpoint and result.");
+
+    /// <summary>
+    /// Maps <c>POST {prefix}/{sha256}/uploads</c>, <c>PUT {prefix}/{sha256}/uploads/{offset}</c>,
+    /// <c>POST {prefix}/{sha256}/uploads/finish</c> and <c>GET {prefix}/{sha256}</c>. The caller's scope comes from
+    /// <paramref name="options"/> (<see cref="BsyncEndpointOptions.ResolveScope"/>), as for the sync routes.
+    /// </summary>
+    /// <returns>The route group, for adding authorization.</returns>
+    internal static RouteGroupBuilder MapBitBsyncBlobs(
+        IEndpointRouteBuilder endpoints,
+        IBsyncBlobStore store,
+        IBsyncBlobAccess access,
+        BsyncEndpointOptions options,
+        BsyncBlobEndpointOptions? blobOptions = null,
+        string prefix = "sync/blobs")
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(access);
+        ArgumentNullException.ThrowIfNull(options);
+        blobOptions ??= new BsyncBlobEndpointOptions();
+        options.WarnIfShared(
+            endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Bsync.Server") ?? NullLogger.Instance,
+            prefix.Trim('/'));
+        var group = endpoints.MapGroup($"{prefix.Trim('/')}/{{sha256}}");
+
+        // Starts or resumes an upload: how much the server already holds, and a presigned upload URL when the store offers
+        // one and nothing is held yet.
+        group.MapPost("/uploads", Admitted(options, blobOptions, "start", async http =>
+        {
+            if (Caller(http, options) is not { } caller || !long.TryParse(http.Request.Query["size"], out var size) || size < 0)
+            {
+                await RefuseAsync(http, "start", StatusCodes.Status400BadRequest);
+                return;
+            }
+
+            if (size > blobOptions.MaxSize)
+            {
+                await RefuseAsync(http, "start", StatusCodes.Status413PayloadTooLarge, BsyncBlobCodes.TooLarge);
+                return;
+            }
+
+            var sha256 = Sha(http);
+            if (await access.HoldsAsync(caller, sha256, http.RequestAborted))
+            {
+                Requests.Add(1, Tag("start"), Ok);
+                await StatusAsync(http, StatusCodes.Status200OK, size, complete: true);
+            }
+            else if (blobOptions.AuthorizeUploadAsync is { } quota && !await quota(caller, sha256, size, http.RequestAborted))
+            {
+                await RefuseAsync(http, "start", StatusCodes.Status413PayloadTooLarge, QuotaExceeded);
+            }
+            else
+            {
+                Requests.Add(1, Tag("start"), Ok);
+                var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, sha256);
+                var received = await store.GetReceivedAsync(upload, http.RequestAborted);
+                var direct = received == 0 ? await store.PresignWriteAsync(upload, size, blobOptions.PresignedWriteValidity, http.RequestAborted) : null;
+                await StatusAsync(http, StatusCodes.Status200OK, received, complete: false, direct);
+            }
+        }));
+
+        // Appends one chunk at the offset the client believes the server is at; 409 with the real offset otherwise.
+        group.MapPut("/uploads/{offset:long}", Admitted(options, blobOptions, "append", async http =>
+        {
+            if (Caller(http, options) is not { } caller || !long.TryParse(http.Request.RouteValues["offset"]?.ToString(), out var offset) || offset < 0)
+            {
+                await RefuseAsync(http, "append", StatusCodes.Status400BadRequest);
+                return;
+            }
+
+            var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, Sha(http));
+            try
+            {
+                if (await store.AppendAsync(upload, offset, http.Request.Body, blobOptions.MaxSize, http.RequestAborted) is { } received)
+                {
+                    Bytes.Add(received - offset, new KeyValuePair<string, object?>("bsync.direction", "upload"));
+                    Requests.Add(1, Tag("append"), Ok);
+                    await StatusAsync(http, StatusCodes.Status200OK, received, complete: false);
+                    return;
+                }
+
+                Requests.Add(1, Tag("append"), Result("offset-mismatch"));
+                await StatusAsync(http, StatusCodes.Status409Conflict, await store.GetReceivedAsync(upload, http.RequestAborted), complete: false);
+            }
+            catch (InvalidDataException)
+            {
+                await RefuseAsync(http, "append", StatusCodes.Status413PayloadTooLarge, BsyncBlobCodes.TooLarge);
+            }
+        }));
+
+        // Verifies the hash and records that this scope holds the content. Repeating it (a lost response, a failed access
+        // record) is harmless and needs no new upload when the store keeps completions (A13).
+        group.MapPost("/uploads/finish", Admitted(options, blobOptions, "finish", async http =>
+        {
+            if (Caller(http, options) is not { } caller)
+            {
+                await RefuseAsync(http, "finish", StatusCodes.Status400BadRequest);
+                return;
+            }
+
+            var sha256 = Sha(http);
+            if (await access.HoldsAsync(caller, sha256, http.RequestAborted))
+            {
+                Requests.Add(1, Tag("finish"), Ok);
+                await StatusAsync(http, StatusCodes.Status200OK, 0, complete: true);
+                return;
+            }
+
+            var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, sha256);
+            if (await store.GetCompletedSizeAsync(upload, sha256, http.RequestAborted) is { } completed)
+            {
+                // A13: verified earlier, but recording access failed or its answer was lost.
+                await access.RecordAsync(caller, sha256, completed, http.RequestAborted);
+                await store.ForgetCompletedAsync(upload, http.RequestAborted);
+                Requests.Add(1, Tag("finish"), Ok);
+                await StatusAsync(http, StatusCodes.Status200OK, completed, complete: true);
+                return;
+            }
+
+            var size = await store.GetReceivedAsync(upload, http.RequestAborted);
+            if (size == 0 && sha256 != EmptySha256)
+            {
+                // Nothing held to verify (purged, or completed by a store that keeps no completions): restart the upload
+                // rather than reporting a hash mismatch, which clients treat as corruption (A13).
+                Requests.Add(1, Tag("finish"), Result("restart"));
+                await StatusAsync(http, StatusCodes.Status200OK, 0, complete: false);
+                return;
+            }
+
+            if (size > blobOptions.MaxSize)
+            {
+                // Only possible through a presigned upload, which the store cannot limit; the collector removes it.
+                await RefuseAsync(http, "finish", StatusCodes.Status413PayloadTooLarge, BsyncBlobCodes.TooLarge);
+                return;
+            }
+
+            if (blobOptions.AuthorizeUploadAsync is { } quota && !await quota(caller, sha256, size, http.RequestAborted))
+            {
+                await RefuseAsync(http, "finish", StatusCodes.Status413PayloadTooLarge, QuotaExceeded);
+                return;
+            }
+
+            if (!await store.CompleteAsync(upload, sha256, http.RequestAborted))
+            {
+                await RefuseAsync(http, "finish", StatusCodes.Status422UnprocessableEntity, BsyncBlobCodes.HashMismatch);
+                return;
+            }
+
+            await access.RecordAsync(caller, sha256, size, http.RequestAborted);
+            await store.ForgetCompletedAsync(upload, http.RequestAborted);
+            Requests.Add(1, Tag("finish"), Ok);
+            await StatusAsync(http, StatusCodes.Status200OK, size, complete: true);
+        }));
+
+        // Optional v1 tickets keep application credentials on the authority request. Old clients retain redirect behavior.
+        group.MapGet("/download", Admitted(options, blobOptions, "ticket", async http =>
+        {
+            if (Caller(http, options) is not { } caller)
+            { await RefuseAsync(http, "ticket", StatusCodes.Status400BadRequest); return; }
+            var sha256 = Sha(http);
+            if (!await access.CanReadAsync(caller, sha256, http.RequestAborted) || !await store.ExistsAsync(sha256, http.RequestAborted))
+            { await RefuseAsync(http, "ticket", StatusCodes.Status404NotFound); return; }
+            var direct = await store.PresignReadAsync(sha256, blobOptions.PresignedReadValidity, http.RequestAborted);
+            http.Response.Headers.CacheControl = "no-store";
+            http.Response.ContentType = "application/json; charset=utf-8";
+            Requests.Add(1, Tag("ticket"), Ok);
+            await WriteJsonAsync(http, writer =>
+            {
+                writer.WriteNumber("schema", 1);
+                if (direct is null) writer.WriteNull("downloadUrl"); else writer.WriteString("downloadUrl", direct.AbsoluteUri);
+            });
+        }));
+
+        // Reads a blob the caller may read: a redirect to a presigned URL when the store has them, else the bytes, with
+        // range requests (resumable downloads) either way.
+        group.MapGet("/", Admitted(options, blobOptions, "read", async http =>
+        {
+            if (Caller(http, options) is not { } caller)
+            {
+                await RefuseAsync(http, "read", StatusCodes.Status400BadRequest);
+                return;
+            }
+
+            var sha256 = Sha(http);
+            if (!await access.CanReadAsync(caller, sha256, http.RequestAborted))
+            {
+                await RefuseAsync(http, "read", StatusCodes.Status404NotFound);
+                return;
+            }
+
+            if (http.Request.Query["proxy"] != "1" && await store.PresignReadAsync(sha256, blobOptions.PresignedReadValidity, http.RequestAborted) is { } direct)
+            {
+                Requests.Add(1, Tag("read"), Result("redirect"));
+                await Results.Redirect(direct.ToString(), permanent: false, preserveMethod: true).ExecuteAsync(http);
+                return;
+            }
+
+            if (await store.OpenReadAsync(sha256, http.RequestAborted) is not { } stream)
+            {
+                await RefuseAsync(http, "read", StatusCodes.Status404NotFound);
+                return;
+            }
+
+            Requests.Add(1, Tag("read"), Ok);
+            http.Response.Headers.ContentDisposition = $"attachment; filename=\"{sha256}\"";
+            await Results.Stream(new CountingStream(stream), "application/octet-stream", enableRangeProcessing: true).ExecuteAsync(http);
+        }));
+
+        return group;
+    }
+
+    private static readonly KeyValuePair<string, object?> Ok = Result("ok");
+
+    /// <summary>The problem code of an upload the application's quota refused (B9).</summary>
+    private const string QuotaExceeded = "blob-quota-exceeded";
+
+    /// <summary>The SHA-256 of empty content.</summary>
+    private const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    /// <summary>
+    /// Runs before every blob handler: refuses anonymous callers with 401 unless the options allow them (A1), checks the
+    /// <c>Bsync-Protocol</c> header (A12) and sets <c>X-Content-Type-Options: nosniff</c> on every answer.
+    /// </summary>
+    private static RequestDelegate Admitted(BsyncEndpointOptions options, BsyncBlobEndpointOptions blobOptions, string endpoint, RequestDelegate handler) => http =>
+    {
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        if (!options.Admits(http))
+        {
+            return RefuseAsync(http, endpoint, StatusCodes.Status401Unauthorized, BsyncErrorCodes.Unauthorized);
+        }
+
+        var protocol = http.Request.Headers["Bsync-Protocol"];
+        if (protocol.Count > 0 && (protocol.Count != 1 || protocol[0] != BsyncEndpoints.ProtocolVersion))
+        {
+            return RefuseAsync(http, endpoint, StatusCodes.Status400BadRequest, BsyncErrorCodes.UpgradeRequired);
+        }
+
+        // Plain reads may redirect to an object store and stay exempt (see RequireProtocolHeader).
+        var exempt = endpoint == "read" && http.Request.Query["proxy"] != "1";
+        if (protocol.Count == 0 && blobOptions.RequireProtocolHeader && !exempt)
+        {
+            return RefuseAsync(http, endpoint, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest);
+        }
+
+        return handler(http);
+    };
+
+    private static KeyValuePair<string, object?> Tag(string endpoint) => new("bsync.endpoint", endpoint);
+
+    private static KeyValuePair<string, object?> Result(string result) => new("bsync.result", result);
+
+    /// <summary>The route's content hash, which <see cref="Caller"/> has checked is 64 lowercase hexadecimal digits.</summary>
+    private static string Sha(HttpContext http) =>
+        http.Request.RouteValues["sha256"] is string sha256 && IsSha256(sha256)
+            ? sha256
+            : throw new InvalidOperationException("The route's content hash was not validated.");
+
+    /// <summary>A lowercase hexadecimal SHA-256: the only form a hash from the URL may take before it names a file or key.</summary>
+    private static bool IsSha256(string value) => value.Length == 64 && value.All(char.IsAsciiHexDigitLower);
+
+    private static Task RefuseAsync(HttpContext http, string endpoint, int status, string? code = null)
+    {
+        Requests.Add(1, Tag(endpoint), Result(code ?? status.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        http.Response.StatusCode = status;
+        if (code is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        http.Response.ContentType = "application/problem+json";
+        return WriteJsonAsync(http, writer =>
+        {
+            writer.WriteNumber("status", status);
+            writer.WriteString("title", code);
+            writer.WriteString("code", code);
+        });
+    }
+
+    private static Task StatusAsync(HttpContext http, int status, long received, bool complete, Uri? uploadUrl = null)
+    {
+        http.Response.StatusCode = status;
+        http.Response.ContentType = "application/json; charset=utf-8";
+        return WriteJsonAsync(http, writer =>
+        {
+            writer.WriteNumber("received", received);
+            writer.WriteBoolean("complete", complete);
+            if (uploadUrl is not null)
+            {
+                writer.WriteString("uploadUrl", uploadUrl.AbsoluteUri);
+            }
+        });
+    }
+
+    private static async Task WriteJsonAsync(HttpContext http, Action<System.Text.Json.Utf8JsonWriter> members)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        await using (var writer = new System.Text.Json.Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            members(writer);
+            writer.WriteEndObject();
+        }
+
+        await http.Response.Body.WriteAsync(buffer.WrittenMemory, http.RequestAborted);
+    }
+
+    private static BsyncCallContext? Caller(HttpContext http, BsyncEndpointOptions options) =>
+        http.Request.RouteValues["sha256"] is string sha256 && IsSha256(sha256)
+        && options.ResolveScope(http) is { } scope && BsyncIds.IsValid(scope)
+            ? new BsyncCallContext(http.User, scope)
+            : null;
+
+    /// <summary>Counts the bytes served.</summary>
+    private sealed class CountingStream(Stream inner) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => inner.CanSeek;
+
+        public override bool CanWrite => false;
+
+        public override long Length => inner.Length;
+
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+
+        public override int Read(byte[] buffer, int offset, int count) => Count(inner.Read(buffer, offset, count));
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Count(await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false));
+
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
+        public override void Flush()
+        {
+        }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private static int Count(int read)
+        {
+            Bytes.Add(read, new KeyValuePair<string, object?>("bsync.direction", "download"));
+            return read;
+        }
+    }
+}

@@ -1,0 +1,45 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../../../Bit.Build.props" />
+
+  <!--
+    E4: background work for native hosts. The package always carries the platform-neutral runtime (download inbox, key
+    provider; net11.0 and net10.0) and, like Bit.BbScanner.Maui, the platform builds with the WorkManager (Android) and
+    BGTaskScheduler/URLSession (iOS, Mac Catalyst) code, which need the .NET MAUI workloads (dotnet workload restore).
+    Linux hosts build Android only. -p:BsyncMauiPlatforms=false builds the platform-neutral frameworks alone, for
+    machines without the workloads.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync</RootNamespace>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(BsyncMauiPlatforms)' != 'false'">$(TargetFrameworks);net11.0-android;net10.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="'$(BsyncMauiPlatforms)' != 'false' And !$([MSBuild]::IsOSPlatform('linux'))">$(TargetFrameworks);net11.0-ios;net11.0-maccatalyst;net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsAotCompatible>true</IsAotCompatible>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
+    <Description>Background synchronization for .NET MAUI and other native hosts: WorkManager (Android) and BGTaskScheduler (iOS, Mac Catalyst) schedulers, background URLSession downloads with a durable import inbox, a secure-storage key provider and locked-device deferral.</Description>
+    <PackageDescription>$(Description)</PackageDescription>
+    <PackageTags>$(PackageTags);Bsync;Blazor;Offline;Local-first;Sync;Replication;maui;android;ios;background</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
+  </ItemGroup>
+
+  <!--
+    WorkManager at the AndroidX Lifecycle line of each .NET MAUI release: MAUI 10 pins Lifecycle [2.9.2.1, 2.9.3) and
+    Work 2.10.3 depends on Lifecycle 2.9.2.1; MAUI 11 is on Lifecycle 2.11, like Work 2.11.2.1. A newer Work in a MAUI 10
+    app resolves Lifecycle 2.11 under MAUI's 2.9 bindings (NU1608).
+  -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-android'">
+    <PackageReference Include="Xamarin.AndroidX.Work.Runtime" Version="2.10.3" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-android'">
+    <PackageReference Include="Xamarin.AndroidX.Work.Runtime" Version="2.11.2.1" />
+  </ItemGroup>
+
+</Project>

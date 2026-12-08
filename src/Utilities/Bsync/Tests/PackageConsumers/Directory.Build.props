@@ -1,0 +1,28 @@
+<Project>
+
+  <!--
+    Projects here consume the libraries only as packages from the local feed (artifacts/packages), never as project
+    references, so they prove what a NuGet consumer gets. They are not in Bit.Bsync.slnx. Pack first, then pass the
+    packed version (from src/Utilities/Bsync), for example:
+
+      dotnet build Bit.Bsync -c Release -p:GeneratePackageOnBuild=false && dotnet pack Bit.Bsync -c Release -o artifacts/packages
+      (and the other packages)
+      cd Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Tests && dotnet test -c Release -p:BsyncPackageVersion=<the packed version>
+
+    This file deliberately does not import Bit.Build.props: nothing here is packable.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904;NU1905;NU1900</WarningsAsErrors>
+  </PropertyGroup>
+
+  <Target Name="RequireBsyncPackageVersion" BeforeTargets="CollectPackageReferences" Condition="'$(BsyncPackageVersion)' == ''">
+    <Error Text="Set BsyncPackageVersion to the version packed into artifacts/packages (for example -p:BsyncPackageVersion=0.6.0-local)." />
+  </Target>
+
+</Project>

@@ -1,0 +1,44 @@
+﻿using System.Text.Json.Serialization.Metadata;
+
+namespace Bit.Bsync;
+
+/// <summary>
+/// A collection registered with <see cref="BitBsyncServer.AddBitBsyncServerServices"/> (D3), with the
+/// application hooks every authority supports. Change hooks with <c>collection with { … }</c> in the
+/// <c>configure</c> callback of <c>BsyncServerBuilder.AddCollection</c>.
+/// </summary>
+/// <typeparam name="TDocument">The synchronized entity type.</typeparam>
+/// <param name="Name">The collection name (endpoint path and storage key).</param>
+/// <param name="SchemaId">The schema id clients send (<c>Bsync-Schema</c>).</param>
+/// <param name="DocumentType">Source-generated JSON metadata for the document type.</param>
+/// <param name="Json">The protocol messages' JSON metadata.</param>
+public sealed record BsyncServerCollection<TDocument>(string Name, string SchemaId, JsonTypeInfo<TDocument> DocumentType, BsyncJsonTypes<TDocument> Json)
+    where TDocument : class, IBsyncEntity
+{
+    /// <summary>Read authorization (pages skip unreadable documents; outcomes never reveal them).</summary>
+    public Func<BsyncCallContext, TDocument, bool>? CanRead { get; init; }
+
+    /// <summary>Write authorization, checked before validation; a refusal is <c>forbidden</c>.</summary>
+    public Func<BsyncCallContext, BsyncPushOperation<TDocument>, TDocument?, bool>? CanWrite { get; init; }
+
+    /// <summary>Application validation: an error code rejects the operation permanently.</summary>
+    public Func<BsyncCallContext, BsyncPushOperation<TDocument>, TDocument?, string?>? Validator { get; init; }
+
+    /// <summary>A fingerprint of what the caller may see, bound into checkpoints (<c>scope-changed</c>).</summary>
+    public Func<BsyncCallContext, string>? ScopeFingerprint { get; init; }
+
+    /// <summary>Read membership (ADR-015): who may read a document. Set together with <see cref="PrincipalKey"/>.</summary>
+    public Func<TDocument, IEnumerable<string>>? Readers { get; init; }
+
+    /// <summary>The caller's principal key for <see cref="Readers"/>.</summary>
+    public Func<BsyncCallContext, string?>? PrincipalKey { get; init; }
+
+    /// <summary>Declarative sync rules (C1) instead of <see cref="Readers"/> and <see cref="PrincipalKey"/>.</summary>
+    public BsyncRules<TDocument>? Rules { get; init; }
+
+    /// <summary>Authorization for writes that change a document's readers (A5).</summary>
+    public Func<BsyncCallContext, BsyncReaderChange<TDocument>, bool>? CanChangeReaders { get; init; }
+
+    /// <summary>Application logic in the authority's transaction (ADR-014, D8); not supported by the in-memory storage.</summary>
+    public IBsyncWriteHandler<TDocument>? WriteHandler { get; init; }
+}

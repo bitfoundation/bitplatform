@@ -1,0 +1,410 @@
+﻿@page "/protocol"
+
+<PageTitle>Protocol · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Replication protocol</h1>
+</div>
+
+<div class="bb-card">
+    <ul class="bb-detail-list">
+        <li><strong>Status:</strong> Draft. Message semantics, JSON encoding and the HTTP binding (section 8) are implemented (<code>Bit.Bsync.Server.AspNetCore</code>, <code>BsyncHttpSyncTransport</code> in <code>Bsync</code>) by the in-memory reference authority and the PostgreSQL authority (<code>Bit.Bsync.Server.PostgreSql</code>), and checked by fixtures and by running the authority conformance suite in process, through the JSON encoding, over HTTP and on PostgreSQL. Release status: <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/README.md#what-this-release-does-not-claim" target="_blank" rel="noopener noreferrer">README</a>.</li>
+        <li><strong>Fixtures:</strong> <a href="https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bsync/Tests/Bit.Bsync.Tests/Fixtures/protocol/valid" target="_blank" rel="noopener noreferrer"><code>fixtures/valid</code></a> must decode and re-encode to equivalent JSON; <a href="https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bsync/Tests/Bit.Bsync.Tests/Fixtures/protocol/invalid" target="_blank" rel="noopener noreferrer"><code>fixtures/invalid</code></a> must be refused. <code>WireFormatTests</code> enforces both.</li>
+        <li><strong>Conformance:</strong> <code>BsyncLocalStoreConformance</code> and <code>BsyncAuthorityConformance</code> in the <code>Bit.Bsync.Testing</code> package (<a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Bit.Bsync.Testing" target="_blank" rel="noopener noreferrer"><code>Bit.Bsync.Testing</code></a>) are the executable form of sections 4–6.</li>
+    </ul>
+    <p class="bb-card-desc">
+        The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in RFC 2119
+        and RFC 8174 when, and only when, they appear in all capitals.
+    </p>
+</div>
+
+<h2 id="1-roles-and-scope">1. Roles and scope</h2>
+
+<div class="bb-card">
+    <ul class="bb-detail-list">
+        <li>A <strong>replica</strong> holds a local copy of one collection for one scope and originates writes.</li>
+        <li>The <strong>authority</strong> (server) owns the current state of every document, assigns versions, decides every write, and serves the change feed.</li>
+        <li>A <strong>collection</strong> is a set of documents of one type, identified by id. Each message in this document is exchanged for exactly one collection and one scope; how they are named is part of the binding (section 8). The scope is derived by the binding from the authenticated caller, never from a message body (section 8, ADR-010); checkpoints are bound to it, and a changed scope is refused with reason <code>scope-changed</code> (section 6.1).</li>
+    </ul>
+</div>
+
+<h2 id="2-data-model">2. Data model</h2>
+
+<div class="bb-card" id="21-documents">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> 2.1 Documents</h3>
+    <p class="bb-card-desc">
+        A document is a JSON object defined by the application. It MUST contain:
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Member</th><th>Type</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>id</code></td><td>string</td><td>Document id (section 2.2). Immutable.</td></tr>
+                <tr><td class="bb-table-key"><code>updatedAt</code></td><td>string</td><td>Origin timestamp (section 2.3) of the current state.</td></tr>
+                <tr><td class="bb-table-key"><code>deleted</code></td><td>boolean</td><td><code>true</code> for a tombstone.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        The member names above assume a camelCase naming policy; an application MAY use other names if every
+        peer uses the same serialization contract. Other members are application data.
+    </p>
+    <p class="bb-card-desc">
+        A replica that writes a document it received MUST NOT drop members it does not understand; it SHOULD
+        preserve them (for example with <code>[JsonExtensionData]</code>) so that an older client cannot erase fields added
+        by a newer one (I17). Applications SHOULD encode decimal values and 64-bit integers as strings when
+        non-.NET peers participate.
+    </p>
+</div>
+
+<div class="bb-card" id="22-identifiers">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> 2.2 Identifiers</h3>
+    <p class="bb-card-desc">
+        Document ids and operation ids are strings of 1–256 UTF-16 code units, with no control characters and
+        no unpaired surrogates. They are compared ordinally (by UTF-16 code unit). Non-ASCII ids are valid.
+        Operation ids MUST be globally unique; replicas SHOULD use 128-bit random or time-ordered UUIDs.
+        Document ids are not secret: with read membership, writing to an id that exists but that the caller may not read
+        is answered <code>forbidden</code>, while an absent id is accepted, so a caller can tell the two apart. Applications that need
+        to hide which documents exist SHOULD use unguessable document ids (for example UUIDv7), not names or counters.
+    </p>
+</div>
+
+<div class="bb-card" id="23-origin-timestamps">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> 2.3 Origin timestamps</h3>
+    <p class="bb-card-desc">
+        An origin timestamp is a Hybrid Logical Clock value encoded as
+        <code>{wallTime:D15}:{counter:D6}:{node}</code>, where <code>wallTime</code> is Unix milliseconds (0–999,999,999,999,999),
+        <code>counter</code> is 0–999,999 and <code>node</code> is empty or 1–64 characters from <code>[A-Za-z0-9._~-]</code>. Encoders MUST emit
+        exactly this form; decoders MUST reject anything else. Ordinal comparison of encodings equals timestamp
+        order.
+    </p>
+    <p class="bb-card-desc">
+        The authoring replica stamps <code>updatedAt</code>. The authority MUST NOT change it. It is metadata for policies
+        such as last-write-wins, not a version or a cursor.
+    </p>
+</div>
+
+<div class="bb-card" id="24-versions">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> 2.4 Versions</h3>
+    <p class="bb-card-desc">
+        Each committed state of a document has a <strong>version</strong>: a positive 64-bit integer. Versions of one document
+        strictly increase. Versions are encoded as JSON strings of ASCII digits without sign or leading zeros
+        (<code>"9007199254740993"</code>). Decoders MUST reject numbers, signs, leading zeros and values above 2^63−1.
+    </p>
+</div>
+
+<div class="bb-card" id="25-checkpoints">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> 2.5 Checkpoints</h3>
+    <p class="bb-card-desc">
+        A checkpoint is an opaque JSON string issued by the authority, or <code>null</code> for the start of the feed.
+        Replicas MUST store and return it verbatim and MUST NOT parse or construct it.
+    </p>
+</div>
+
+<h2 id="3-messages">3. Messages</h2>
+
+<div class="bb-card" id="31-pull-request">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> 3.1 Pull request</h3>
+    <pre class="bb-code">{ <span class="s">"checkpoint"</span>: null, <span class="s">"limit"</span>: 100 }</pre>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Member</th><th>Required</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>checkpoint</code></td><td>yes</td><td>The replica's stored checkpoint, or <code>null</code>.</td></tr>
+                <tr><td class="bb-table-key"><code>limit</code></td><td>yes</td><td>Maximum number of changes to return, ≥ 1. The authority MAY return fewer.</td></tr>
+                <tr><td class="bb-table-key"><code>features</code></td><td>no</td><td>Response features the replica understands, for example <code>["removals"]</code>. Authorities ignore unknown values.</td></tr>
+                <tr><td class="bb-table-key"><code>replica</code></td><td>no</td><td>An identifier of the replica (its clock node id). Servers MAY record which checkpoint each replica reached (an audit); they MUST NOT change the response because of it.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="bb-card" id="32-pull-response">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> 3.2 Pull response</h3>
+    <pre class="bb-code">{
+  <span class="s">"changes"</span>: [ { <span class="s">"document"</span>: { ... }, <span class="s">"version"</span>: <span class="s">"42"</span> } ],
+  <span class="s">"checkpoint"</span>: <span class="s">"…"</span>,
+  <span class="s">"hasMore"</span>: false
+}</pre>
+    <ul class="bb-detail-list">
+        <li><code>changes</code> contains at most <code>limit</code> entries and at most one entry per document id: the document's state at the page's position, with its version. Tombstones are included.</li>
+        <li><code>checkpoint</code> is the position after the page.</li>
+        <li><code>hasMore</code> is <code>true</code> when further changes are immediately available. If <code>hasMore</code> is <code>true</code>, the checkpoint MUST differ from the request's checkpoint.</li>
+        <li><code>features</code> (optional) lists optional protocol features the authority supports: <code>"groups"</code> (section 4.1), <code>"limits"</code>, <code>"server-time"</code>, <code>"retention"</code> and <code>"removals"</code> (below). Receivers ignore unknown features; an absent member means none.</li>
+        <li><code>limits</code> (optional, with feature <code>"limits"</code>) is <code>{ "maxOperationsPerPush": n, "maxPageSize": m }</code>, both integers ≥ 1. A replica SHOULD send at most <code>maxOperationsPerPush</code> operations per push and request at most <code>maxPageSize</code> changes per pull once it has seen them. Before the first pull it uses its own configuration.</li>
+        <li><code>serverTime</code> (optional, with feature <code>"server-time"</code>) is the server's time in Unix milliseconds, encoded like other 64-bit values (section 2.4). A replica whose clock is ahead SHOULD correct the physical input of its HLC by the difference, without letting timestamps go backwards (ADR-017).</li>
+        <li><code>retentionHorizon</code> (optional, with feature <code>"retention"</code>) is the version at or below which the authority has purged tombstones (section 4), encoded like other 64-bit values; <code>0</code> or absent when nothing was purged. A replica MAY drop its own tombstones at or below it that have no local changes and no unresolved conflict.</li>
+        <li><code>removals</code> (optional, with feature <code>"removals"</code>, only when the request listed <code>"removals"</code>) lists ids of documents that left the caller's view within the page's range (ADR-015). An id appears at most once per page and never in both <code>changes</code> and <code>removals</code>; together they count against <code>limit</code>. A replica MUST remove clean copies (never deleting anything on the server) and MUST keep copies with local changes or unresolved conflicts, hidden. An authority that would need a removal for a request without <code>"removals"</code> MUST answer <code>reset-required</code> with reason <code>scope-changed</code> instead.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="33-push-request">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> 3.3 Push request</h3>
+    <pre class="bb-code">{
+  <span class="s">"operations"</span>: [
+    { <span class="s">"operationId"</span>: <span class="s">"…"</span>, <span class="s">"documentId"</span>: <span class="s">"n1"</span>, <span class="s">"baseVersion"</span>: null, <span class="s">"document"</span>: { ... } }
+  ]
+}</pre>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Member</th><th>Required</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>operationId</code></td><td>yes</td><td>Id of this logical write (section 5).</td></tr>
+                <tr><td class="bb-table-key"><code>documentId</code></td><td>yes</td><td>Equal to <code>document.id</code>.</td></tr>
+                <tr><td class="bb-table-key"><code>baseVersion</code></td><td>yes, may be <code>null</code></td><td>The version the write was based on; <code>null</code> if the replica believes the document is new.</td></tr>
+                <tr><td class="bb-table-key"><code>document</code></td><td>yes</td><td>The complete new state (or tombstone).</td></tr>
+                <tr><td class="bb-table-key"><code>group</code></td><td>no</td><td>Dependency group id (section 4.1).</td></tr>
+                <tr><td class="bb-table-key"><code>groupSize</code></td><td>with <code>group</code></td><td>The number of operations of that group in this request (a JSON number).</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        A request MUST contain at most one operation per document id. Operations without a <code>group</code> are
+        <strong>independent</strong>: there is no batch atomicity, and the authority MAY accept some and not others.
+    </p>
+    <p class="bb-card-desc">
+        A request MAY carry <code>features</code> (array of strings) naming what the replica understands in the response. With
+        <code>"removals"</code>, a write that removed the caller's own read access is answered <code>accepted</code> with <code>version</code> and without
+        <code>document</code>, and the replica drops its copy (A4); without it, such a write is answered <code>rejected</code> with <code>forbidden</code>.
+    </p>
+</div>
+
+<div class="bb-card" id="34-push-response">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> 3.4 Push response</h3>
+    <pre class="bb-code">{ <span class="s">"outcomes"</span>: [ { <span class="s">"operationId"</span>: <span class="s">"…"</span>, <span class="s">"kind"</span>: <span class="s">"accepted"</span>, <span class="s">"version"</span>: <span class="s">"43"</span>, <span class="s">"document"</span>: { ... } } ] }</pre>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Member</th><th>Present when</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>operationId</code></td><td>always</td><td>The operation this outcome answers.</td></tr>
+                <tr><td class="bb-table-key"><code>kind</code></td><td>always</td><td><code>accepted</code>, <code>conflict</code>, <code>rejected</code> or <code>retry-later</code>. Decoders MUST reject other values and numbers.</td></tr>
+                <tr><td class="bb-table-key"><code>version</code></td><td><code>accepted</code>, <code>conflict</code></td><td>The version after acceptance, or the current version on conflict.</td></tr>
+                <tr><td class="bb-table-key"><code>document</code></td><td><code>accepted</code>, <code>conflict</code></td><td>The authoritative state after acceptance, or the current state on conflict. Absent from an <code>accepted</code> outcome only when the request sent <code>"removals"</code> and the write removed the caller's read access.</td></tr>
+                <tr><td class="bb-table-key"><code>errorCode</code></td><td><code>rejected</code>, <code>retry-later</code></td><td>Machine-readable reason (section 7).</td></tr>
+                <tr><td class="bb-table-key"><code>message</code></td><td>optional</td><td>Human-readable detail. Not localized.</td></tr>
+                <tr><td class="bb-table-key"><code>arguments</code></td><td>optional</td><td>An object of string values that complete <code>errorCode</code> for a UI, for example <code>{ "max": "200" }</code>. Keys are chosen by the authority and stable like codes. A replayed outcome carries the same arguments. Replicas that do not know the member ignore it.</td></tr>
+                <tr><td class="bb-table-key"><code>duplicate</code></td><td>optional, default <code>false</code></td><td><code>true</code> when the authority is replaying a stored outcome.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<h2 id="4-authority-rules-push">4. Authority rules (push)</h2>
+
+<div class="bb-card">
+    <p class="bb-card-desc">
+        For each operation, in request order, the authority MUST:
+    </p>
+    <ol class="bb-detail-list">
+        <li>Reject with <code>invalid</code> an operation whose ids are invalid, whose <code>documentId</code> differs from <code>document.id</code>, whose <code>baseVersion</code> is not <code>null</code> and &lt; 1, or whose document already has an operation in the same request.</li>
+        <li>If a receipt exists for <code>operationId</code>: if the stored request fingerprint (document id, base version and canonical document) is equal, return the stored outcome with <code>duplicate: true</code> and change nothing; otherwise reject with <code>operation-id-reused</code> and change nothing.</li>
+        <li>Reject with <code>clock-skew</code> if <code>document.updatedAt</code> is more than the configured skew ahead of authority time.</li>
+        <li>Apply authorization and application validation; reject with their error code if refused. With read membership, a caller that may not read an existing document is rejected with <code>forbidden</code> before anything else about the document or the operation is checked, so the answer carries no other information (A5). The reference authorities check, in order: retention horizon, membership, the stored document (<code>invalid-document</code>), write authorization, a change of readers, validation.</li>
+        <li><strong>Conditional write.</strong> If the document exists and <code>baseVersion</code> differs from its current version (including <code>null</code> against an existing document), return <code>conflict</code> with the current state and version. Otherwise commit the document with a new version.</li>
+        <li>Store a receipt with the outcome of steps 3–5 in the same transaction as any write (I04). Rejections in steps 1–2 are not stored.</li>
+    </ol>
+    <p class="bb-card-desc">
+        Steps 5 and 6 MUST be atomic with respect to concurrent operations on the same document (I05).
+    </p>
+    <p class="bb-card-desc">
+        If the document does not exist, step 5 accepts the write whatever its <code>baseVersion</code>, with one exception: if
+        the authority has purged tombstones up to a <strong>retention horizon</strong> and <code>baseVersion</code> is at or below it, the
+        document may have been deleted and purged, so the write is rejected with <code>base-expired</code> instead of
+        resurrecting it. A replica that receives <code>base-expired</code> forgets its base; writing the document again
+        (<code>baseVersion: null</code>) recreates it explicitly. After a restore, a replica may hold a pending edit based on
+        state the restore lost; accepting it preserves that edit. This is safe only because of the version rule in
+        section 6.1: a base version can never accidentally equal the version of a different state.
+    </p>
+    <p class="bb-card-desc">
+        Receipts SHOULD be retained at least as long as a replica may resend the operation. An authority MAY expire
+        receipts of accepted operations. A replay after its receipt expired is then decided by step 5: the accepted
+        write changed the version, so the replay's base no longer matches and the answer is <code>conflict</code>. The
+        operation is never applied twice, but the replica's conflict policy runs for a write that had succeeded.
+    </p>
+</div>
+
+<div class="bb-card" id="41-dependency-groups">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> 4.1 Dependency groups</h3>
+    <p class="bb-card-desc">
+        Operations that carry the same <code>group</code> form a <strong>dependency group</strong>. They are applied all together or not at
+        all. An authority that supports groups advertises <code>"groups"</code> in pull responses (section 3.2), and a replica
+        MUST NOT send <code>group</code> to an authority that does not. An older authority would ignore the member and apply
+        the operations independently.
+    </p>
+    <p class="bb-card-desc">
+        The authority MUST:
+    </p>
+    <ol class="bb-detail-list">
+        <li>Reject every operation of the group with <code>invalid</code> if the group id is not a valid identifier, if the number of operations carrying the group in the request differs from any member's <code>groupSize</code>, or if a member is malformed. Such rejections store no receipt.</li>
+        <li>Decide every member as in section 4 (replaying stored receipts), without committing anything yet.</li>
+        <li>If every member would be accepted (or replays an acceptance), commit all of them, with their receipts, atomically.</li>
+        <li>Otherwise commit none of them. A member that was decided <code>conflict</code> or <code>rejected</code> keeps that outcome, and its receipt is stored. Every other member gets <code>retry-later</code> with <code>errorCode</code> <code>group-aborted</code> and <strong>no</strong> receipt: it was not decided, and a resend with the same operation id is decided afresh.</li>
+    </ol>
+    <p class="bb-card-desc">
+        The operation fingerprint (section 4, step 2) includes <code>group</code> and <code>groupSize</code>.
+    </p>
+    <p class="bb-card-desc">
+        Replica rules:
+    </p>
+    <ul class="bb-detail-list">
+        <li>All members of a group are sent in one request, even if that exceeds the replica's batch size.</li>
+        <li>A member answered <code>group-aborted</code> stays pending unchanged.</li>
+        <li>When a member conflicts:
+            <ul class="bb-detail-list">
+                <li>If the conflict policy produces a new change, the group is resent with it.</li>
+                <li>If the conflict is kept for the user, settled with the server state, or rejected, the other members are parked locally with <code>group-failed</code>.</li>
+                <li>Resolving or retrying that member releases them.</li>
+            </ul>
+        </li>
+        <li>If the group's membership changes before it is sent, the replica replaces the members' pending operations with new ones. This is safe: an operation that may already have been applied carries a base version that no longer matches, so its replacement conflicts rather than applying twice.</li>
+    </ul>
+</div>
+
+<h2 id="5-replica-rules-push">5. Replica rules (push)</h2>
+
+<div class="bb-card">
+    <ul class="bb-detail-list">
+        <li>A replica MUST persist an operation (id, base version, exact payload) before sending it, and MUST resend exactly the same operation until it receives a final outcome (<code>accepted</code>, <code>conflict</code>, <code>rejected</code>).</li>
+        <li>A transport failure, cancellation, timeout, <code>retry-later</code> outcome or missing outcome means the result is unknown; the operation MUST be kept and resent later with the same id.</li>
+        <li>A replica MUST refuse (and apply nothing from) a response that contains an outcome for an operation it did not send, two outcomes for one operation, an unknown <code>kind</code>, or an <code>accepted</code>/<code>conflict</code> outcome without a document and version for the right document id.</li>
+        <li>On <code>accepted</code>, the replica adopts the returned version as its base. Its local state becomes clean only if no later local edit exists; a later edit stays pending on the new base (I02).</li>
+        <li>On <code>conflict</code>, the replica resolves with its policy using the returned state and version as the new base.</li>
+        <li>On <code>rejected</code>, the replica parks the record and MUST NOT resend it until a new local edit exists (I19).</li>
+        <li>Unsent local edits of one document coalesce into one operation. Once persisted, an operation is immutable.</li>
+    </ul>
+</div>
+
+<h2 id="6-feed-rules-pull">6. Feed rules (pull)</h2>
+
+<div class="bb-card">
+    <ul class="bb-detail-list">
+        <li>Every checkpoint MUST denote a committed, gap-free prefix of the feed: no change that commits later may appear at or before an already-issued checkpoint (I06).</li>
+        <li>A replica MUST apply a page's changes and store its checkpoint atomically (I03), MUST refuse a page with duplicate document ids or more than <code>limit</code> changes, and MUST refuse a page with <code>hasMore: true</code> that does not advance the checkpoint.</li>
+        <li>A replica MUST NOT replace a state with an equal or lower version (I09).</li>
+        <li>A replica with unconfirmed local changes to a document keeps its local state and base, and remembers the newer server state, which it adopts if its own change later settles on an older version.</li>
+        <li>A checkpoint issued by a different authority history (epoch) MUST be refused with a reset requirement.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="61-epochs-restores-and-reset">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> 6.1 Epochs, restores and reset</h3>
+    <p class="bb-card-desc">
+        Authority rules:
+    </p>
+    <ul class="bb-detail-list">
+        <li>The authority MUST start a new epoch whenever part of its history may have been lost (restore from a backup, failover to a lagging replica, manual repair). Checkpoints from an older epoch MUST be refused with <code>reset-required</code>.</li>
+        <li>The authority MUST NOT issue a version it may already have issued for a different state, in any epoch. After a restore it MUST continue above the highest version the lost history may have issued (for example by advancing the sequence by a safety margin or embedding the epoch in the version). Operation receipts restored from the backup MUST be kept.</li>
+    </ul>
+    <p class="bb-card-desc">
+        A checkpoint MUST also be refused with <code>reset-required</code> when what the caller may see changed since it was
+        issued (permissions, filter; reason <code>scope-changed</code>), or when it is older than the retention horizon (reason
+        <code>expired</code>). The reason tells the replica what to do with records the new snapshot does not contain:
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Reason</th><th>Meaning</th><th>Records absent from the new snapshot</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>epoch</code> (also when absent or unknown)</td><td>The history changed (restore, failover).</td><td>Hidden and kept (<strong>missing after reset</strong>).</td></tr>
+                <tr><td class="bb-table-key"><code>scope-changed</code></td><td>The caller's visible set changed.</td><td>Removed from the device (never deleted on the server).</td></tr>
+                <tr><td class="bb-table-key"><code>expired</code></td><td>Retention removed history the replica needs.</td><td>Removed from the device.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        Replica rules, when a pull is refused with <code>reset-required</code> and the stored checkpoint is not the start:
+    </p>
+    <ol class="bb-detail-list">
+        <li>Atomically increment the replica <strong>generation</strong>, set the checkpoint to the start and enter resnapshot mode. Records, pending operations and rejections are not modified.</li>
+        <li>Pull from the start. Versions are compared only within one generation: a change for a record last confirmed in an older generation replaces a clean record even if its version is lower. Records with unconfirmed local changes keep their state; the server state is remembered as observed.</li>
+        <li>When the snapshot completes, every clean record not confirmed in the new generation is marked <strong>missing after reset</strong> (hidden from queries, kept for inspection, not propagated as a deletion) or, for <code>scope-changed</code> and <code>expired</code>, removed. A record with unconfirmed local changes or an unresolved conflict is never removed; it is marked missing instead. A later pull or local write of the same id clears the mark. Then leave resnapshot mode.</li>
+        <li>Pending operations are resent unchanged (same id and payload). The authority replays a receipt it still has, accepts the write if the document no longer exists, and otherwise answers with a conflict unless the base version names its current state.</li>
+    </ol>
+    <p class="bb-card-desc">
+        Each step commits atomically; after a crash the replica resumes in resnapshot mode from its last committed
+        checkpoint and repeats the sweep, which is idempotent. A reset required while the checkpoint is already the
+        start is an error and is not retried.
+    </p>
+</div>
+
+<h2 id="7-error-codes">7. Error codes</h2>
+
+<div class="bb-card">
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Code</th><th>Where</th><th>Meaning</th><th>Replica action</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>invalid</code></td><td>outcome</td><td>Malformed operation.</td><td>Park; fix the application.</td></tr>
+                <tr><td class="bb-table-key"><code>operation-id-reused</code></td><td>outcome</td><td>Same id, different request.</td><td>Park; indicates a replica bug.</td></tr>
+                <tr><td class="bb-table-key"><code>clock-skew</code></td><td>outcome</td><td>Origin timestamp too far in the future.</td><td>Park until a new edit with a correct clock.</td></tr>
+                <tr><td class="bb-table-key"><code>forbidden</code></td><td>outcome</td><td>Not authorized for this write.</td><td>Park.</td></tr>
+                <tr><td class="bb-table-key">(accepted, no <code>document</code>)</td><td>outcome</td><td>With <code>features: ["removals"]</code> in the push request: the write committed but removed the caller's read access (A4).</td><td>Drop the clean copy; hide a later local edit.</td></tr>
+                <tr><td class="bb-table-key"><code>server-error</code></td><td>outcome</td><td>The server's application code failed on this operation; retrying it fails the same way.</td><td>Park; retry after the server is fixed.</td></tr>
+                <tr><td class="bb-table-key"><code>invalid-document</code></td><td>outcome</td><td>The server cannot read its stored version of the document.</td><td>Park.</td></tr>
+                <tr><td class="bb-table-key"><code>unavailable</code></td><td>outcome (<code>retry-later</code>)</td><td>Temporarily unable to decide.</td><td>Resend later.</td></tr>
+                <tr><td class="bb-table-key"><code>base-expired</code></td><td>outcome</td><td>The base version is at or below the retention horizon and the document no longer exists.</td><td>Park; forget the base, so a new edit recreates the document (section 4).</td></tr>
+                <tr><td class="bb-table-key"><code>group-aborted</code></td><td>outcome (<code>retry-later</code>)</td><td>Another member of the same dependency group was not accepted.</td><td>Keep pending; resend with the group (section 4.1).</td></tr>
+                <tr><td class="bb-table-key"><code>group-failed</code></td><td>replica only</td><td>Another member of the group was kept as a conflict or rejected.</td><td>Park until that member is resolved or retried.</td></tr>
+                <tr><td class="bb-table-key"><code>groups-unsupported</code></td><td>replica only</td><td>The authority does not advertise <code>groups</code>.</td><td>Park; never send the group piecemeal.</td></tr>
+                <tr><td class="bb-table-key"><code>reset-required</code></td><td>request error</td><td>Checkpoint unusable; <code>reason</code> is <code>epoch</code>, <code>scope-changed</code> or <code>expired</code>.</td><td>Reset (section 6.1).</td></tr>
+                <tr><td class="bb-table-key"><code>upgrade-required</code></td><td>request error</td><td>Unsupported protocol or schema version.</td><td>Stop syncing; upgrade.</td></tr>
+                <tr><td class="bb-table-key"><code>payload-too-large</code></td><td>request error</td><td>Request over limits.</td><td>Use smaller batches.</td></tr>
+                <tr><td class="bb-table-key"><code>payload-too-large</code></td><td>outcome</td><td>The document is larger than the authority accepts (P2).</td><td>Park; make the document smaller.</td></tr>
+                <tr><td class="bb-table-key"><code>rate-limited</code></td><td>request error</td><td>Too many requests.</td><td>Wait (<code>Retry-After</code>).</td></tr>
+                <tr><td class="bb-table-key"><code>unauthorized</code></td><td>request error</td><td>Missing or expired credentials.</td><td>Renew credentials.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<h2 id="8-http-binding">8. HTTP binding</h2>
+
+<div class="bb-card">
+    <ul class="bb-detail-list">
+        <li><code>POST {base}/collections/{collection}/pull</code> with a pull request body; <code>POST {base}/collections/{collection}/push</code> with a push request body; <code>application/json; charset=utf-8</code>.</li>
+        <li>Headers <code>Bsync-Protocol: 1</code> and <code>Bsync-Schema: {application schema id}</code> on every request.</li>
+        <li><code>Content-Type: application/json</code> is required (<code>415</code> otherwise).</li>
+        <li>Request errors use RFC 9457 <code>application/problem+json</code> with a <code>code</code> member from section 7. Status codes: <code>400</code> <code>invalid-request</code> and <code>upgrade-required</code>, <code>401</code> <code>unauthorized</code>, <code>403</code> <code>forbidden</code>, <code>409</code> <code>reset-required</code>, <code>413</code> <code>payload-too-large</code>, <code>429</code> <code>rate-limited</code>, <code>503</code> <code>unavailable</code> (with <code>Retry-After</code> when known). Clients act on <code>code</code>; the status is informative. A <code>reset-required</code> problem carries a <code>reason</code> member (section 6.1); clients treat an absent or unknown reason as <code>epoch</code>.</li>
+        <li>A missing <code>Bsync-Protocol</code> header is <code>invalid-request</code>; an unsupported protocol or schema is <code>upgrade-required</code>. Both are refused before the body is read.</li>
+        <li>The body size limit is enforced while reading, independently of <code>Content-Length</code>.</li>
+        <li>Responses carry <code>Cache-Control: no-store</code>.</li>
+        <li><strong>Hints (optional).</strong> <code>GET {base}/collections/{collection}/hints</code> with the same headers returns <code>text/event-stream</code>. The server sends <code>event: resync</code> once when the stream opens and again after commits in the caller's scope, plus comment lines as keep-alives. Events carry no document ids or data; a client that receives one pulls. Hints are best effort: clients MUST NOT rely on them for correctness and MUST keep reconciling on their own schedule (I13). A server without hints answers <code>404</code>. A server MAY end a stream at any time (the reference server does after <code>MaxHintStreamLifetime</code>, one hour by default, so the reconnect is authorized again); clients reconnect with backoff, and the new stream's initial <code>resync</code> covers anything committed in between.</li>
+        <li>Service workers MUST NOT proxy sync requests. In particular, a proxied hint stream keeps the old worker busy, and some browsers then never let a new version take over.</li>
+        <li>Limits (maximum operations per push, maximum page size) are advertised in every pull response (<code>limits</code>, section 3.2) and enforced with <code>payload-too-large</code>. The maximum body size is enforced but not advertised.</li>
+        <li>Scope and principal are taken from the authenticated request, never from the body (ADR-010). Servers refuse unauthenticated callers with <code>401</code> <code>unauthorized</code> unless they explicitly serve public data.</li>
+        <li><strong>Pull batches (optional, feature <code>pull-batch</code>).</strong> A server that maps several collections as one group advertises <code>pull-batch</code> (and <code>hints-multiplex</code>) in their pull responses and accepts <code>POST {base}/pull</code> with <code>{ "collections": { "{collection}": {pull request}, ... } }</code>. It answers <code>200</code> with <code>{ "results": { "{collection}": { "status": 200, "result": {pull response} } | { "status": n, "problem": {problem} } } }</code>: each collection is pulled exactly as its own endpoint would, with the same status codes and problem members, and one collection's failure does not affect the others. Authentication, headers and body limits apply to the batch request as a whole. Clients send a collection at most once per batch and use batches only after the feature was advertised; a server without it answers <code>404</code>, and clients then pull per collection. A batch that names a collection twice, or has more parts than the server maps collections, is refused as a whole with <code>400</code> <code>invalid-request</code>. Servers MAY pull a bounded number of parts at a time and stream the parts in request order.</li>
+        <li><strong>Schema projection (optional).</strong> A server MAY serve clients of an older <code>Bsync-Schema</code> by converting documents: it brings documents of push requests up to its current shape (keeping stored members the client does not send) and documents of pull responses and push outcomes down to the client's shape. Such clients see only their shape; batches are not offered to them (<code>404</code>), so they send per collection.</li>
+        <li><strong>Push batches (optional, feature <code>push-batch</code>).</strong> The same for pushes: <code>POST {base}/push</code> with <code>{ "collections": { "{collection}": {push request}, ... } }</code> answered with <code>{ "results": { "{collection}": { "status": 200, "result": {push response} } | { "status": n, "problem": {problem} } } }</code>. Each collection's operations are decided exactly as by its own endpoint, with receipts and replays as usual; there is no atomicity across collections, and a lost batch response is recovered by resending the same operations. The same naming and size rules apply.</li>
+        <li><strong>Sync rules (optional, feature <code>rules</code>).</strong> A collection may replicate by server-defined rules instead of whole scopes. A pull request then names a <code>subscription</code> (<code>{ "rule": name, "parameter": value | null }</code>), the replica's other subscriptions in <code>also</code>, and optionally <code>"leaving": true</code>. The server authorizes every subscription from the authenticated caller (a parameterized rule asks the application; a caller-bound rule takes its parameter from the caller, and a sent parameter must equal it) and answers an unauthorized one with <code>403</code> <code>forbidden</code>; unauthorized entries of <code>also</code> are ignored. The checkpoint is a position in that subscription's view and is bound to it. A document that leaves the subscription is a removal unless a subscription in <code>also</code> still holds it. A leaving pull, from the start, returns no changes and, as removals, the documents of the subscription that no subscription in <code>also</code> holds; it requires <code>removals</code>. A pull without a subscription returns an empty page. Writes and direct reads require that the caller may hold at least one subscription of the stored document, and a write must leave the document in at least one such subscription (<code>forbidden</code> otherwise). Clients keep one checkpoint per subscription; the reference client stores them inside its single checkpoint.</li>
+        <li><strong>Live page stream (optional, feature <code>pull-stream</code>).</strong> A grouped server also accepts <code>POST {base}/stream</code> with <code>{ "collections": { "{collection}": {pull request} | null, ... } }</code> (same headers, naming and size rules as a batch) and answers <code>200</code> <code>text/event-stream</code> on one connection for all named collections. For a collection with a request, <code>event: page</code> carries <code>data: { "collection": name, "since": checkpoint, "result": {pull response} }</code>: the server pulls that request when the stream opens and again after every commit in the caller's scope, each time continuing from the previous page's checkpoint (several pages in a row while <code>hasMore</code>, a bounded number before it serves the other collections). <code>since</code> is the checkpoint the page was pulled from, so a page answers exactly the pull request that names it. A collection named with <code>null</code> gets <code>event: hint</code> with its name as data. A part whose pull fails gets <code>event: problem</code> with <code>{ "collection", "status", "problem" }</code> and hints from then on; the client meets the same answer when it pulls. Keep-alives and stream lifetime are as for hints. Each pull is the collection's own (validation, audit, limits, codes). Clients answer a pull from a delivered page only when the page's request equals theirs; otherwise they pull as usual, and pages they did not use are dropped. Pages are an optimisation of hints: clients keep reconciling on their own (I13), and a server without the feature answers <code>404</code>, after which clients use hint streams. Clients of a projected schema are not offered it.</li>
+        <li><strong>Blobs (optional).</strong> Content named by documents (attachments) is transferred beside the protocol, under its own prefix (<code>{blobs}</code>, by default <code>{base}/blobs</code>), with the same authentication and scope. <code>{sha256}</code> is 64 lowercase hexadecimal characters; anything else is <code>400</code>. Responses are JSON <code>{ "received": n, "complete": bool }</code>, plus an optional <code>uploadUrl</code>, with <code>Cache-Control: no-store</code> and <code>X-Content-Type-Options: nosniff</code>; refusals with a code use <code>application/problem+json</code>. Clients send <code>Bsync-Protocol: 1</code> on every blob request to the server except a plain <code>GET {blobs}/{sha256}</code>, which may be redirected to an object store. A server MAY require the header (then a request without it is <code>400</code>); another value is <code>400</code> <code>upgrade-required</code>. Clients before 0.6.0 send no header.
+            <ul class="bb-detail-list">
+                <li><code>POST {blobs}/{sha256}/uploads?size=n</code> starts or resumes an upload: <code>complete: true</code> when the caller's scope already holds the content, else how many bytes the server holds. When the server's store offers it and nothing is held yet, <code>uploadUrl</code> is a short-lived absolute URL to which the client MAY send the whole content in one <code>PUT</code> (without the sync credentials) instead of chunks; clients that ignore it upload in chunks. <code>413</code> <code>blob-too-large</code> above the server's limit.</li>
+                <li><code>PUT {blobs}/{sha256}/uploads/{offset}</code> appends the body if the server holds exactly <code>offset</code> bytes, else <code>409</code> with the real <code>received</code>. Bytes that arrive before a connection drops are kept.</li>
+                <li><code>POST {blobs}/{sha256}/uploads/finish</code> verifies the hash of what was received (in chunks or at <code>uploadUrl</code>) and records that the caller's scope holds the content: <code>complete: true</code>. A mismatch discards the upload: <code>422</code> <code>blob-hash-mismatch</code>. Repeating a finish is harmless, including after a fault between verification and recording. When the server holds nothing for the upload any more, it answers <code>complete: false, received: 0</code> and the client uploads again. The object is stored once per hash, whichever scopes upload it.</li>
+                <li><code>GET {blobs}/{sha256}</code> returns the content with range support and <code>Content-Disposition: attachment</code>, or a temporary redirect to a presigned URL that serves it (also with ranges). A caller who may not read it gets <code>404</code>, whether or not the content exists.</li>
+            </ul>
+        </li>
+    </ul>
+</div>
+
+<h2 id="9-versioning">9. Versioning</h2>
+
+<div class="bb-card">
+    <p class="bb-card-desc">
+        This is protocol version 1. A change that alters the meaning of an existing member or adds a required
+        member requires a new version. Adding optional response members is compatible; receivers MUST ignore
+        unknown envelope members.
+    </p>
+</div>

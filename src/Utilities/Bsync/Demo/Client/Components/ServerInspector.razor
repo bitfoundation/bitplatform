@@ -1,0 +1,63 @@
+﻿@implements IDisposable
+
+@* What the shared in-process "cloud" holds - the authority's view, deleted documents included: a deletion is kept as a
+   tombstone so that it replicates to every device. *@
+<section class="bb-demo inspector">
+    <header class="bb-demo-bar">
+        <span class="bb-demo-label">Cloud - the authority</span>
+        <span class="bb-badge">@_rows.Count document(s)</span>
+        @if (_rows.Any(r => r.Deleted))
+        {
+            <span class="bb-badge bb-badge-danger">@_rows.Count(r => r.Deleted) deleted</span>
+        }
+    </header>
+
+    @if (_rows.Count == 0)
+    {
+        <p class="bb-soft">The cloud holds nothing yet. Add a note on a device and sync it.</p>
+    }
+    else
+    {
+        <div class="bb-scroll">
+            <table class="bb-table">
+                <thead>
+                    <tr><th>Title</th><th>Category</th><th>Written at (the author's clock)</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _rows)
+                    {
+                        <tr class="@(row.Deleted ? "row-deleted" : null)">
+                            <td>@(string.IsNullOrEmpty(row.Title) ? "(untitled)" : row.Title)</td>
+                            <td><span class="bb-badge">@row.Category</span></td>
+                            <td><HlcBadge Timestamp="row.UpdatedAt" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<DemoNote> _rows = [];
+
+    /// <summary>The shared workspace.</summary>
+    [Parameter, EditorRequired]
+    public DemoWorkspace Workspace { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        Workspace.Changed += OnChanged;
+        Reload();
+    }
+
+    public void Dispose() => Workspace.Changed -= OnChanged;
+
+    private void OnChanged()
+    {
+        Reload();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void Reload() => _rows = [.. Workspace.Server.Snapshot(includeDeleted: true).OrderByDescending(n => n.UpdatedAt)];
+}

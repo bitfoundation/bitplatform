@@ -1,0 +1,225 @@
+@inject SignIn Session
+@inject TaskAttachments Attachments
+@inject IJSRuntime JS
+@inject IServiceProvider Services
+@implements IDisposable
+
+<main>
+    <h1>Tasks</h1>
+    @if (_tasks is null)
+    {
+        <form @onsubmit="SignInAsync">
+            <input @bind="_user" placeholder="user" data-testid="user" />
+            <input @bind="_tenant" placeholder="team" data-testid="tenant" />
+            <button type="submit" data-testid="sign-in">Sign in</button>
+        </form>
+    }
+    else
+    {
+        <p data-testid="status">@_tasks.Status.State, <span data-testid="pending">@_tasks.Status.Pending</span> unsynced</p>
+        <form @onsubmit="AddAsync">
+            <input @bind="_title" placeholder="What needs doing?" data-testid="new-title" />
+            <button type="submit" data-testid="add">Add</button>
+        </form>
+        <ul>
+            @foreach (var (task, status) in _items)
+            {
+                <li data-testid="task" class="@(status?.State == BsyncItemState.Rejected ? "rejected" : null)">
+                    <span data-testid="task-title">@task.Title</span> <small>@task.Slug</small>
+                    <span data-testid="task-done">@(task.Done ? "Complete" : "Open")</span>
+                    <button data-testid="task-complete" disabled="@(task.Done || _intents is null)" @onclick="() => CompleteAsync(task)">Request completion</button>
+                    @if (status?.State == BsyncItemState.Rejected)
+                    {
+                        <span> rejected: @status.Detail</span>
+                    }
+                    <ul>
+                        @foreach (var attachment in task.Attachments)
+                        {
+                            <li data-testid="attachment">
+                                <span data-testid="attachment-name">@attachment.FileName</span>
+                                <small>@attachment.Size bytes</small>
+                                <small data-testid="attachment-transfer">@TransferLabel(_transferStates.GetValueOrDefault(attachment.Sha256))</small>
+                                @if (_local.Contains(attachment.Sha256))
+                                {
+                                    <button data-testid="attachment-open" @onclick="() => OpenAsync(attachment)">Open</button>
+                                }
+                                else
+                                {
+                                    <button data-testid="attachment-download" @onclick="() => DownloadAsync(attachment)">Download</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    <label>Attach <InputFile data-testid="attach" OnChange="e => AttachAsync(task.Id, e)" /></label>
+                </li>
+            }
+        </ul>
+        <h2>Action requests</h2>
+        <ul>
+            @foreach (var (intent, observation) in _actions)
+            {
+                <li data-testid="intent">
+                    <span>@intent.Kind</span>
+                    <span data-testid="intent-local">@(observation.LocallyPersisted ? "Saved on this device" : "Saving")</span>
+                    <span data-testid="intent-transport">Transport: @(observation.Transport?.State.ToString() ?? "Unknown") @(observation.Transport?.Detail)</span>
+                    <span data-testid="intent-execution">Execution: @(observation.Execution?.State.ToString() ?? "Awaiting server outcome") @(observation.Execution?.Code)</span>
+                </li>
+            }
+        </ul>
+        @if (_message is not null)
+        {
+            <p data-testid="message">@_message</p>
+        }
+        @if (_preview is not null)
+        {
+            <pre data-testid="attachment-preview">@_preview</pre>
+        }
+    }
+</main>
+
+@code {
+    private IBsyncCollection<TaskDocument>? _tasks;
+    private IDisposable? _subscription;
+    private IBsyncCollection<TaskIntent>? _intents;
+    private IDisposable? _intentSubscription;
+    private List<(TaskIntent Intent, BsyncIntentStatus Status)> _actions = [];
+    private List<(TaskDocument Task, BsyncItemStatus? Status)> _items = [];
+    private HashSet<string> _local = new(StringComparer.Ordinal);
+    private Dictionary<string, BsyncBlobTransferState?> _transferStates = new(StringComparer.Ordinal);
+    private string _user = "alice";
+    private string _tenant = "team-1";
+    private string _title = string.Empty;
+    private string? _message;
+    private string? _preview;
+
+    private async Task SignInAsync()
+    {
+        await Session.SignInAsync(_user, _tenant);
+        await Attachments.OpenAsync(JS);
+        _tasks = (IBsyncCollection<TaskDocument>)Services.GetService(typeof(IBsyncCollection<TaskDocument>))!;
+        _intents = (IBsyncCollection<TaskIntent>)Services.GetService(typeof(IBsyncCollection<TaskIntent>))!;
+        _subscription = _tasks.Subscribe(() => InvokeAsync(ReloadAsync));
+        _intentSubscription = _intents.Subscribe(() => InvokeAsync(ReloadAsync));
+        Attachments.Changed += AttachmentsChanged;
+        await ReloadAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        // Saved locally at once; an empty title is rejected by the server with "title-required" and shown here.
+        await _tasks!.SaveAsync(new TaskDocument { Title = _title });
+        _title = string.Empty;
+        await ReloadAsync();
+    }
+
+    private async Task CompleteAsync(TaskDocument task)
+    {
+        // A new immutable command, never an edit of an earlier request or a client-produced result.
+        var intent = new TaskIntent { Kind = IntentKinds.Complete, TaskId = task.Id, TaskRevision = task.Revision > 0 ? task.Revision : null };
+        _ = TaskIntentDefinitions.Capture(intent); // Explicit registered payload validation before durable save.
+        await _intents!.SaveAsync(intent);
+        await ReloadAsync();
+    }
+
+    private async Task AttachAsync(string taskId, InputFileChangeEventArgs e)
+    {
+        // The bytes are stored and verified on this device first; the task is saved after, and is sent once the server
+        // holds the bytes.
+        await using var content = e.File.OpenReadStream(TaskAttachments.MaxSize);
+        var attachment = await Attachments.ImportAsync(content, e.File.Name, string.IsNullOrEmpty(e.File.ContentType) ? "application/octet-stream" : e.File.ContentType);
+        var task = await _tasks!.GetAsync(taskId) ?? throw new InvalidOperationException($"No task '{taskId}'.");
+        task.Attachments.Add(attachment);
+        await _tasks.SaveAsync(task);
+        await ReloadAsync();
+    }
+
+    private async Task DownloadAsync(BsyncBlobReference attachment)
+    {
+        try
+        {
+            await Attachments.DownloadAsync(attachment);
+            _message = null;
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException)
+        {
+            _message = $"{attachment.FileName} is not available now; try again later.";
+        }
+
+        await ReloadAsync();
+    }
+
+    private async Task OpenAsync(BsyncBlobReference attachment)
+    {
+        await using var content = await Attachments.OpenReadAsync(attachment);
+        if (content is null)
+        {
+            return;
+        }
+
+        if (attachment.ContentType.StartsWith("text/", StringComparison.OrdinalIgnoreCase))
+        {
+            using var reader = new StreamReader(content);
+            _preview = await reader.ReadToEndAsync();
+        }
+        else
+        {
+            using var stream = new DotNetStreamReference(content, leaveOpen: true);
+            await JS.InvokeVoidAsync("bsyncSaveFile", attachment.FileName, attachment.ContentType, stream);
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        var items = new List<(TaskDocument, BsyncItemStatus?)>();
+        var local = new HashSet<string>(StringComparer.Ordinal);
+        var transfers = new Dictionary<string, BsyncBlobTransferState?>(StringComparer.Ordinal);
+        foreach (var task in await _tasks!.QueryAsync())
+        {
+            var status = await _tasks.GetItemStatusAsync(task.Id);
+            items.Add((task, status));
+            await Attachments.ReleaseAcceptedAsync(task, status); // B4: accepted by the server, so the pins can go
+            foreach (var attachment in task.Attachments)
+            {
+                transfers[attachment.Sha256] = await Attachments.UploadStateAsync(attachment);
+                if (await Attachments.IsLocalAsync(attachment))
+                {
+                    local.Add(attachment.Sha256);
+                }
+            }
+        }
+
+        _items = items;
+        _local = local;
+        _transferStates = transfers;
+        var actions = new List<(TaskIntent, BsyncIntentStatus)>();
+        if (_intents is not null)
+        {
+            foreach (var intent in await _intents.QueryAsync())
+            {
+                BsyncIntentExecutionResult? execution = intent.State switch
+                {
+                    IntentStates.Executed => new(intent.Id, 1, BsyncIntentExecutionState.Succeeded),
+                    IntentStates.Rejected => new(intent.Id, 1, BsyncIntentExecutionState.Rejected, intent.Code),
+                    _ => null,
+                };
+                actions.Add((intent, new(true, await _intents.GetItemStatusAsync(intent.Id), execution)));
+            }
+        }
+        _actions = actions;
+        StateHasChanged();
+    }
+
+    private void AttachmentsChanged() => _ = InvokeAsync(ReloadAsync);
+    private static string TransferLabel(BsyncBlobTransferState? state) => state switch
+    {
+        BsyncBlobTransferState.WaitingForCredentials => "Sign in again to upload",
+        BsyncBlobTransferState.WaitingForConnectivity => "Waiting for connection",
+        BsyncBlobTransferState.Complete => "Uploaded",
+        BsyncBlobTransferState.Paused => "Upload paused",
+        BsyncBlobTransferState.Failed => "Upload needs attention",
+        BsyncBlobTransferState.Canceled => "Upload canceled",
+        BsyncBlobTransferState.Queued or BsyncBlobTransferState.Running => "Uploading",
+        _ => "",
+    };
+    public void Dispose() { Attachments.Changed -= AttachmentsChanged; _subscription?.Dispose(); _intentSubscription?.Dispose(); }
+}

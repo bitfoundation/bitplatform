@@ -1,0 +1,126 @@
+name: CI Bsync
+
+# Build, unit and integration tests that need no browser or database server, the demo and its MCP server tests, the
+# JavaScript test, and a pack of every package the way cd.nuget.packages.yml packs it. The browser, database and
+# package-consumer suites live in ci.bsync.e2e.yml and run on demand only.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+    - 'src/Utilities/Bsync/**'
+    # Bit.Bsync.Storage.Bsqlite builds - and its tests run - against Bit.Bsqlite.
+    - 'src/Utilities/Bsqlite/Bit.Bsqlite/**'
+
+env:
+  DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-bsync-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  # Its `if:` skips the job on Release/Prerelease/Version PRs.
+  build-Bsync:
+    if: startsWith(github.event.pull_request.title, 'Prerelease') != true && startsWith(github.event.pull_request.title, 'Release') != true && startsWith(github.event.pull_request.title, 'Version') != true
+    name: build Bit.Bsync
+    runs-on: ubuntu-26.04
+
+    env:
+      # Bit.Bsync.Maui's Android/iOS/Mac Catalyst targets need the MAUI workloads; the windows job below builds them.
+      BsyncMauiPlatforms: false
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    # Node runs the TypeScript build of Bit.Bsync.Blazor's browser modules and of Bit.Bsqlite's (Bit.Bsync.Storage.Bsqlite).
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    # The solution has a Windows-only WPF sample; the test projects build the libraries and the samples they use, and
+    # the MCP tests the demo (Demo/Server with Demo/Client).
+    - name: dotnet build
+      run: |
+        dotnet build src/Utilities/Bsync/Tests/Bit.Bsync.Tests/Bit.Bsync.Tests.csproj
+        dotnet build src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SqliteEncrypted/Bit.Bsync.Tests.SqliteEncrypted.csproj
+        dotnet build src/Utilities/Bsync/Tests/Bit.Bsync.Tests.Mcp/Bit.Bsync.Tests.Mcp.csproj
+
+    - name: dotnet test (unit, conformance, wire fixtures, process kill; net10.0/net11.0)
+      # Run from inside src so src/global.json's "test" runner setting applies.
+      run: cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests && dotnet test --no-build
+
+    - name: dotnet test (encrypted SQLite; net10.0/net11.0)
+      run: cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SqliteEncrypted && dotnet test --no-build
+
+    - name: dotnet test (MCP server)
+      run: cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests.Mcp && dotnet test --no-build
+
+    - name: JS tests (Web Locks release)
+      run: cd src/Utilities/Bsync/Tests/bit-bsync-js && npm test
+
+    - name: dotnet pack
+      run: |
+        for project in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite Bit.Bsync.Storage.Bsqlite Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
+          dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+          dotnet pack src/Utilities/Bsync/$project/$project.csproj --output ./packages --configuration Release
+        done
+
+  # The whole solution (the WPF sample) and Bit.Bsync.Maui with its Android, iOS and Mac Catalyst targets, packed on
+  # Windows as cd.nuget.packages.yml packs the MAUI packages.
+  build-Bsync-windows:
+    if: startsWith(github.event.pull_request.title, 'Prerelease') != true && startsWith(github.event.pull_request.title, 'Release') != true && startsWith(github.event.pull_request.title, 'Version') != true
+    name: build Bit.Bsync (Windows, MAUI)
+    runs-on: windows-2025
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    - name: dotnet workload restore
+      run: cd src/Utilities/Bsync/Bit.Bsync.Maui && dotnet workload restore
+
+    - name: dotnet build
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.slnx
+
+    - name: dotnet pack Bit.Bsync.Maui
+      shell: bash
+      run: |
+        dotnet build src/Utilities/Bsync/Bit.Bsync.Maui/Bit.Bsync.Maui.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+        dotnet pack src/Utilities/Bsync/Bit.Bsync.Maui/Bit.Bsync.Maui.csproj --output ./packages --configuration Release

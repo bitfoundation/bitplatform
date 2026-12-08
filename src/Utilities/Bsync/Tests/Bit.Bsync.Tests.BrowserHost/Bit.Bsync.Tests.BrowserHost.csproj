@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <!-- Signed with the repository key, which the libraries' InternalsVisibleTo names. -->
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>..\..\..\..\AssemblyOriginatorKeyFile.snk</AssemblyOriginatorKeyFile>
+    <RootNamespace>Bit.Bsync.Tests.BrowserHost</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <Description>Test harness: a Blazor WebAssembly app that runs Bsync store conformance and scripted replica scenarios in real browsers (driven by Bsync.Tests.Browser).</Description>
+    <!-- EF Core 10's own trimming descriptor names an ExecuteUpdate overload it no longer has (IL2037). EF Core comes in
+         with Bit.Bsqlite, and the harness runs no EF Core query. -->
+    <NoWarn>$(NoWarn);IL2037</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
+    <EmbeddedResource Include="..\Bit.Bsync.Tests\Fixtures\chunked-v2-vector.json" LogicalName="chunked-v2-vector.json" />
+    <Compile Include="..\Shared\ChunkedFormatVector.cs" Link="ChunkedFormatVector.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Testing\Bit.Bsync.Testing.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+    <!-- O8: the Bsqlite store on Bsqlite's OPFS and IndexedDB backends (BsqliteBrowserTests). -->
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />
+  </ItemGroup>
+
+  <!-- What the Bit.Bsqlite package imports into every app that references it, and a project reference does not. -->
+  <Import Project="..\..\..\Bsqlite\Bit.Bsqlite\buildTransitive\Bit.Bsqlite.targets" />
+
+</Project>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- The replica stays out of backups: a restored copy would be an old replica. Plain HTTP is allowed only to the
+         development server (Resources/xml/network_security_config.xml). -->
+    <application android:allowBackup="false" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true"
+                 android:networkSecurityConfig="@xml/network_security_config">
+        <!-- WorkManager's default initializer (androidx.startup) stays enabled: BsyncSyncWorker needs no WorkerFactory.
+             Long-running work (priority 1 or more, BsyncWorkManagerScheduler.ForegroundNotification) runs in WorkManager's
+             foreground service as data sync. -->
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
+    </application>
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+</manifest>

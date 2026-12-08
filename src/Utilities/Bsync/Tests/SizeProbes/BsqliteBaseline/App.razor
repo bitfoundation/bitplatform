@@ -1,0 +1,24 @@
+﻿@using Bit.Bsqlite
+@using Microsoft.EntityFrameworkCore
+@inject IBsqliteDbContextFactory<ProbeDbContext> Contexts
+
+<p>@_items items</p>
+<button @onclick="AddAsync">Add</button>
+
+@code {
+    private int _items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await Contexts.CreateDbContextAsync();
+        _items = await db.Items.CountAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        await using var db = await Contexts.CreateDbContextAsync();
+        db.Items.Add(new ProbeItem { Name = "probe" });
+        await db.SaveChangesAsync();
+        _items++;
+    }
+}

@@ -1,0 +1,72 @@
+﻿
+namespace Bit.Bsync;
+
+/// <summary>
+/// Server-side blob storage (task F1): one object per SHA-256, plus partial uploads per uploader. Implementations keep
+/// objects in a file system (<see cref="BsyncFileSystemBlobStore"/>), an S3-compatible bucket (a recipe in the Tasks sample, docs/guide.md#attachments-and-managed-content)
+/// or elsewhere; the routes of <see cref="BsyncBlobEndpoints"/> do not care. For an object store that cannot append (S3,
+/// Azure Blob Storage, FluentStorage), derive from <see cref="BsyncStagedBlobStore"/>, which stages uploads on disk.
+/// </summary>
+public interface IBsyncBlobStore
+{
+    /// <summary>Whether a verified object with this hash exists.</summary>
+    Task<bool> ExistsAsync(string sha256, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Opens a verified object, or returns <see langword="null"/>. Return a seekable stream so proxied downloads resume
+    /// with range requests: one that cannot seek is always served whole, and a client holding part of it cannot continue.
+    /// </summary>
+    Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default);
+
+    /// <summary>How many bytes the partial upload <paramref name="upload"/> holds.</summary>
+    Task<long> GetReceivedAsync(string upload, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Appends <paramref name="content"/> to the partial upload if it currently holds exactly <paramref name="offset"/>
+    /// bytes, writing at most <paramref name="limit"/> bytes in total. Returns the bytes held afterwards, or
+    /// <see langword="null"/> (and leaves the upload unchanged) when it holds a different number of bytes.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The upload would exceed <paramref name="limit"/>.</exception>
+    Task<long?> AppendAsync(string upload, long offset, Stream content, long limit, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Verifies that the partial upload hashes to <paramref name="sha256"/> and makes it the object (keeping an existing
+    /// object instead, so there is never a second one). Returns <see langword="false"/> and discards the partial upload on a
+    /// mismatch.
+    /// </summary>
+    Task<bool> CompleteAsync(string upload, string sha256, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The size of <paramref name="upload"/> when <see cref="CompleteAsync"/> verified it as <paramref name="sha256"/> and the
+    /// completion was not yet forgotten, else <see langword="null"/>. Lets a finish repeated after a fault (recording access
+    /// failed, the process stopped) record access without a new upload (A13). Default: <see langword="null"/>, so such a
+    /// finish restarts the upload.
+    /// </summary>
+    Task<long?> GetCompletedSizeAsync(string upload, string sha256, CancellationToken cancellationToken = default) => Task.FromResult<long?>(null);
+
+    /// <summary>Forgets a completion recorded by <see cref="CompleteAsync"/> once access was recorded (A13). Default: nothing.</summary>
+    Task ForgetCompletedAsync(string upload, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    /// <summary>
+    /// A short-lived URL to which a client sends the whole content of the upload <paramref name="upload"/> in one
+    /// <c>PUT</c>, bypassing the application server, or <see langword="null"/> when the store has none (the default).
+    /// Content stored that way is verified by <see cref="CompleteAsync"/> like a chunked upload, and
+    /// <see cref="GetReceivedAsync"/> reports its full length once stored.
+    /// </summary>
+    Task<Uri?> PresignWriteAsync(string upload, long size, TimeSpan validity, CancellationToken cancellationToken = default) => Task.FromResult<Uri?>(null);
+
+    /// <summary>A short-lived URL serving the object directly, or <see langword="null"/> when the store has none.</summary>
+    Task<Uri?> PresignReadAsync(string sha256, TimeSpan validity, CancellationToken cancellationToken = default) => Task.FromResult<Uri?>(null);
+
+    /// <summary>Every object, with when it was stored (for <see cref="BsyncBlobCollector"/>).</summary>
+    IAsyncEnumerable<(string Sha256, DateTimeOffset Stored)> ListAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes an object.</summary>
+    Task DeleteAsync(string sha256, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes partial uploads not appended to since <paramref name="before"/>, and completions older than that which were
+    /// never forgotten. Returns how many partial uploads.
+    /// </summary>
+    Task<int> PurgePartialsAsync(DateTimeOffset before, CancellationToken cancellationToken = default);
+}

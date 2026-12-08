@@ -1,0 +1,80 @@
+﻿using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore;
+
+namespace Bit.Bsync;
+
+/// <summary>
+/// Applies replicated writes to an EF entity set in the authority's transaction (D9; ADR-014): a new document adds a row
+/// in the caller's scope, a changed one updates it, a deleted one removes it, and the outcome, the feed and the row commit
+/// together. Works with the PostgreSQL, SQL Server and EF Core authorities, whose writes carry their connection and transaction.
+/// </summary>
+/// <typeparam name="TDocument">The synchronized document type.</typeparam>
+/// <typeparam name="TEntity">The EF entity type.</typeparam>
+/// <typeparam name="TContext">The application's DbContext.</typeparam>
+/// <param name="createContext">Creates a context on the authority's open connection, for example
+/// <c>connection =&gt; new AppDb(new DbContextOptionsBuilder&lt;AppDb&gt;().UseNpgsql(connection).Options)</c>.</param>
+/// <param name="set">The mapping.</param>
+public sealed class BsyncEntityFrameworkWriteHandler<
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TDocument,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TEntity,
+    TContext>(Func<DbConnection, TContext> createContext, BsyncEntitySet<TDocument, TEntity> set) : IBsyncWriteHandler<TDocument>
+    where TDocument : class, IBsyncEntity, new()
+    where TEntity : class, new()
+    where TContext : DbContext
+{
+    /// <inheritdoc />
+    public async ValueTask<BsyncWriteDecision<TDocument>> HandleAsync(BsyncWriteContext<TDocument> write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        if (write.Connection is null || write.Transaction is null)
+        {
+            throw new InvalidOperationException("The EF Core write handler needs an authority with a database (PostgreSQL, SQL Server or EF Core).");
+        }
+
+        await using var context = createContext(write.Connection);
+        await context.Database.UseTransactionAsync(write.Transaction, cancellationToken).ConfigureAwait(false);
+        var mapping = set.Map(context.Model);
+        var document = write.Submitted;
+        if (!mapping.TryKeyOf(document.Id, out var key))
+        {
+            // An id the key cannot hold, or a Guid in another form than BsyncEntitySet.GuidFormat: accepting it would
+            // publish the row under a second id.
+            return BsyncWriteDecision<TDocument>.Reject(BsyncPushErrorCodes.InvalidDocument, "The id is not a key of this collection in its canonical form.");
+        }
+
+        var entity = await context.Set<TEntity>().FindAsync([key], cancellationToken).ConfigureAwait(false);
+        if (entity is not null && !string.Equals(set.ScopeOf(entity), write.Caller.Scope, StringComparison.Ordinal))
+        {
+            // Rows are keyed by id alone; documents of another scope must not be touched.
+            return BsyncWriteDecision<TDocument>.Reject(BsyncPushErrorCodes.Forbidden, "The id belongs to another scope.");
+        }
+
+        if (document.Deleted)
+        {
+            if (entity is not null)
+            {
+                context.Remove(entity);
+            }
+        }
+        else if (entity is null)
+        {
+            entity = new TEntity();
+            mapping.SetKey(entity, document.Id);
+            set.AssignScope?.Invoke(entity, write.Caller.Scope);
+            set.Write(context, document, entity);
+            context.Add(entity);
+        }
+        else
+        {
+            set.Write(context, document, entity);
+        }
+
+        // A replicated write is already in the feed: a BsyncPublishingInterceptor on this context must not publish it again.
+        using (BsyncPublishingInterceptor.Suppress())
+        {
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        return BsyncWriteDecision<TDocument>.Accept(document);
+    }
+}

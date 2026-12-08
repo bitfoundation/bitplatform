@@ -1,0 +1,66 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- MSTest runner on Microsoft.Testing.Platform, which src/global.json selects for dotnet test. -->
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <OutputType>Exe</OutputType>
+    <!-- Signed with the repository key, which the libraries' InternalsVisibleTo names. -->
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>..\..\..\..\AssemblyOriginatorKeyFile.snk</AssemblyOriginatorKeyFile>
+    <RootNamespace>Bit.Bsync.Tests</RootNamespace>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.TestHost" Version="10.0.12" />
+    <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.10.0" />
+    <PackageReference Include="OpenTelemetry" Version="1.18.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.InMemory" Version="1.18.0" />
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Fixtures\protocol\**" />
+    <None Include="Fixtures\protocol\**\*.json" Link="fixtures\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\*.db" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\published040.zip" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Fixtures\chunked-v2-vector.json" LogicalName="chunked-v2-vector.json" />
+    <Compile Include="..\Shared\ChunkedFormatVector.cs" Link="ChunkedFormatVector.cs" />
+    <Compile Include="..\Shared\TestSupport.cs" Link="TestSupport.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Testing\Bit.Bsync.Testing.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
+    <!-- D4: the generator runs on this project's models and its driver tests reference it. -->
+    <ProjectReference Include="..\..\Bit.Bsync.Generators\Bit.Bsync.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
+    <!-- O8: the Bsqlite store, on Bsqlite's file-system backend (the native transport a Blazor Hybrid app runs on). -->
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />
+    <!-- The stores leave the native SQLite build to the application. 2.1.13 on net10.0: Bit.Bsqlite compiles against that
+         SQLitePCLRaw.core, and an older bundle's provider cannot implement its ISQLite3Provider. -->
+    <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
+    <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+    <!-- O1: the EF Core authority's conformance runs on EF Core SQLite. -->
+    <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.EntityFrameworkCore.Sqlite" Version="[10.0.12,11.0.0)" />
+    <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.EntityFrameworkCore.Sqlite" Version="[11.0.0,12.0.0)" />
+    <ProjectReference Include="..\Bit.Bsync.Tests.CrashHost\Bit.Bsync.Tests.CrashHost.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Server.PostgreSql\Bit.Bsync.Server.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Server.SqlServer\Bit.Bsync.Server.SqlServer.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Server.EntityFrameworkCore\Bit.Bsync.Server.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Maui\Bit.Bsync.Maui.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+    <ProjectReference Include="..\..\Samples\Background\Bit.Bsync.Samples.Background.Native\Bit.Bsync.Samples.Background.Native.csproj" />
+    <!-- O15: the FluentStorage-backed blob store of the Attachments sample (brings the FluentStorage package). -->
+    <ProjectReference Include="..\..\Samples\Attachments\Bit.Bsync.Samples.Attachments.csproj" />
+  </ItemGroup>
+
+</Project>

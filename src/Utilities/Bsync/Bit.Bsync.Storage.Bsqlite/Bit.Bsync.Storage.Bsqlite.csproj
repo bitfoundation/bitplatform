@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../../../Bit.Build.props" />
+
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync</RootNamespace>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Bsync local store on bit Bsqlite: an application that already keeps its local data in Bit.Bsqlite (EF Core in the browser on OPFS, IndexedDB, Cache Storage or memory, and in a SQLite file in Blazor Hybrid) keeps its Bsync replicas in the same database, in Bsync's own bs_* tables next to the application's, with the SQLite store's schema. One local database, one engine download and one wipe path instead of a second store.</Description>
+    <PackageDescription>$(Description)</PackageDescription>
+    <PackageTags>$(PackageTags);Bsync;Bsqlite;Blazor;WebAssembly;Blazor Hybrid;SQLite;OPFS;IndexedDB;Offline;Local-first;Sync;Replication</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The SQLite store's schema, statements and record reader, compiled here too so both stores keep the same tables,
+         the same PRAGMA user_version and the same SQL. -->
+    <Compile Include="..\Bit.Bsync.Storage.Sqlite\Shared\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\Bsqlite\Bit.Bsqlite\Bit.Bsqlite.csproj" />
+  </ItemGroup>
+
+</Project>

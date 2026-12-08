@@ -51,6 +51,7 @@ For curious developers. Each one has a site of its own, with a live demo and its
 | **[Blow](https://blow.bitplatform.dev)** | Flowcharts, diagrams and visual editors in your app |
 | **[Bdnd](https://bdnd.bitplatform.dev)** | Drag and drop that feels natural on every screen |
 | **[Bsqlite](https://bsqlite.bitplatform.dev)** | Your data on the device, so the app keeps working offline |
+| **[Bsync](https://bsync.bitplatform.dev)** | Local-first sync: save offline, catch up online, never lose a change |
 | **[BlazeDb](https://blazedb.bitplatform.dev)** | A fast database on the device, for apps that work offline |
 | **[Belemetry](https://belemetry.bitplatform.dev)** | See errors and slow pages before your users report them |
 | **[Bheadless](https://bheadless.bitplatform.dev)** | Your own design system, accessible from day one |

@@ -1,0 +1,62 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+    <PropertyGroup>
+        <!-- Like the Boilerplate MAUI app: Android everywhere, iOS and Mac Catalyst except on Linux, Windows on Windows.
+             The Windows target is the one the browser suite drives (Tests/Bit.Bsync.Tests.Browser, -p:BuildMauiSample=true).
+             The Android, iOS and Mac Catalyst targets need Bit.Bsync.Maui's platform frameworks, so do not build them with
+             -p:BsyncMauiPlatforms=false. -->
+        <TargetFrameworks>net10.0-android</TargetFrameworks>
+        <TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('linux'))">$(TargetFrameworks);net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
+        <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
+        <OutputType>Exe</OutputType>
+        <RootNamespace>Bit.Bsync.Samples.Maui</RootNamespace>
+        <UseMaui>true</UseMaui>
+        <SingleProject>true</SingleProject>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <EnableDefaultCssItems>false</EnableDefaultCssItems>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <Description>Sample: a .NET MAUI Blazor Hybrid app with a durable SQLite replica synced over HTTP, running the same NotesPanel as the web samples, with native background sync (WorkManager on Android, BGTaskScheduler on iOS and Mac Catalyst) wired into the app's own startup.</Description>
+        <ApplicationTitle>Bsync notes (MAUI)</ApplicationTitle>
+        <!-- Persisted: FileSystem.AppDataDirectory, and with it the replica files, comes from it. -->
+        <ApplicationId>com.bsync.samples.notes</ApplicationId>
+        <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+        <ApplicationVersion>1</ApplicationVersion>
+        <WindowsPackageType>None</WindowsPackageType>
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
+        <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
+        <AndroidPackageFormats Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">apk</AndroidPackageFormats>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#512BD4" />
+        <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
+        <MauiImage Include="Resources\Images\*" />
+        <MauiFont Include="Resources\Fonts\*" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Core\Bit.Bsync.Samples.Core.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
+        <!-- The store leaves the native SQLite build to the application. -->
+        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+        <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
+        <!-- Background sync: the runtime on every target; WorkManager (Android) and BGTaskScheduler (iOS, Mac Catalyst)
+             come from the package's platform frameworks. -->
+        <ProjectReference Include="..\..\Bit.Bsync.Maui\Bit.Bsync.Maui.csproj" />
+    </ItemGroup>
+
+    <Target Name="BsyncRequireMauiPlatforms" BeforeTargets="Build" Condition="'$(TargetFramework)' != '' And '$(BsyncMauiPlatforms)' == 'false' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
+        <Error Text="$(TargetFramework) needs Bit.Bsync.Maui's platform frameworks: build it without -p:BsyncMauiPlatforms=false." />
+    </Target>
+
+</Project>

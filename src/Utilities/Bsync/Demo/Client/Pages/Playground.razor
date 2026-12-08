@@ -1,0 +1,93 @@
+﻿@page "/playground"
+@inject DemoWorkspace Workspace
+@implements IDisposable
+
+<PageTitle>Sync playground · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Sync playground</h1>
+    <p class="bb-subtitle">
+        Each panel is a device with its own replica, its own hybrid logical clock and its own network connection, and
+        all of them replicate to one shared cloud. Add notes, take a device offline, edit on both sides, then sync and
+        watch the changes - and the conflicts - travel.
+    </p>
+</div>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Devices and the cloud</h3>
+    <p class="bb-card-desc">
+        Every device is a real <code>BsyncEngine&lt;DemoNote&gt;</code> over an in-memory local store, talking to an
+        in-memory <code>BsyncInMemorySyncServer&lt;DemoNote&gt;</code> through a transport this page can switch off. A
+        write commits to the device's own store at once and joins its push queue; <strong>Sync</strong> pulls what
+        changed since the device's checkpoint and pushes the queue. Nothing here leaves your browser: for a replica that
+        replicates through a real server, see the <a href="live">live page</a>.
+    </p>
+
+    @if (RendererInfo.IsInteractive is false)
+    {
+        <p class="bb-empty"><span class="bb-spinner" aria-hidden="true"></span> Starting the devices…</p>
+    }
+    else
+    {
+        <div class="bb-toolbar">
+            <button type="button" class="btn btn-primary" @onclick="Workspace.SyncAllAsync">Sync every online device</button>
+            <button type="button" class="btn btn-secondary" @onclick="() => Workspace.AddDevice()" disabled="@(Workspace.Devices.Count >= 6)">Add a device</button>
+            <button type="button" class="btn btn-secondary" @onclick="Workspace.RemoveLastDevice" disabled="@(Workspace.Devices.Count <= 1)">Remove a device</button>
+            <span class="bb-spacer"></span>
+            <button type="button" class="btn btn-outline" @onclick="Workspace.Reset">Start over</button>
+        </div>
+
+        <div class="bb-split devices">
+            @foreach (var device in Workspace.Devices)
+            {
+                <DevicePanel @key="device.NodeId" Device="device" Workspace="Workspace" />
+            }
+        </div>
+
+        <div class="bb-split">
+            <ServerInspector Workspace="Workspace" />
+            <ActivityLogView Log="Workspace.Log" />
+        </div>
+    }
+</div>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> A tour in six steps</h3>
+    <ol class="bb-card-desc">
+        <li>Add a note on <strong>Laptop</strong> and press its <strong>Sync</strong>. The note reaches the cloud.</li>
+        <li>Press <strong>Sync</strong> on <strong>Phone</strong>: the note replicates down to it.</li>
+        <li>Take <strong>Phone</strong> offline and edit the same note on both devices. Phone keeps working; its change waits in its queue, marked <em>pending</em>.</li>
+        <li>Sync <strong>Laptop</strong>. Its edit wins the race to the cloud.</li>
+        <li>Bring <strong>Phone</strong> back online and sync it. Its push meets a newer version on the server: a conflict, resolved with Phone's strategy.</li>
+        <li>Switch Phone to <em>Server wins</em> or <em>Field merge</em> and do it again, to compare. The <a href="conflicts">conflict lab</a> runs the same scenario step by step.</li>
+    </ol>
+</div>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> What a device is made of</h3>
+    <p class="bb-card-desc">
+        The pieces each panel wires together, as <a href="getting-started">Getting started</a> shows them without
+        dependency injection. An application normally lets <code>AddBitBsyncServices</code> build them, and reads and
+        writes through <code>IBsyncCollection&lt;T&gt;</code> instead.
+    </p>
+    <pre class="bb-code"><span class="k">var</span> clock = <span class="k">new</span> BsyncHybridLogicalClock(nodeId);
+<span class="k">var</span> store = <span class="k">new</span> BsyncInMemoryLocalStore&lt;DemoNote&gt;(<span class="k">static</span> n =&gt; n.Clone());
+<span class="k">var</span> transport = <span class="k">new</span> BsyncInProcessTransport&lt;DemoNote&gt;(server);   <span class="c">// wrapped in an on/off switch here</span>
+<span class="k">var</span> engine = <span class="k">new</span> BsyncEngine&lt;DemoNote&gt;(store, transport, clock, <span class="k">static</span> n =&gt; n.Clone(), conflictHandler);
+
+<span class="k">await</span> engine.WriteAsync(note);                <span class="c">// local, instant, queued for the next push</span>
+BsyncResult result = <span class="k">await</span> engine.SyncAsync();   <span class="c">// pull since the checkpoint, then push</span></pre>
+    <p class="bb-card-desc">
+        <code>SyncAsync</code> reports what it did - pulled, pushed, conflicts, rejected and deferred - and
+        <code>IsComplete</code> says whether anything remains; a normal return is not proof that everything was sent.
+        The status line of each device shows it.
+    </p>
+</div>
+
+@code {
+    protected override void OnInitialized() => Workspace.Changed += OnChanged;
+
+    public void Dispose() => Workspace.Changed -= OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+}

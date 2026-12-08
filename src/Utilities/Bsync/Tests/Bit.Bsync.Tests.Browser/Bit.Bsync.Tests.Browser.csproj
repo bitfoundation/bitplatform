@@ -1,0 +1,69 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- MSTest runner on Microsoft.Testing.Platform, which src/global.json selects for dotnet test. -->
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Bit.Bsync.Tests.Browser</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Description>Browser tests (Playwright: Chromium, Firefox, WebKit) for the IndexedDB store and the WebAssembly + HTTP slice. Downloads Playwright browsers on first run.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\*.js" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Testing\Bit.Bsync.Testing.csproj" />
+    <!-- Built and published (not referenced) so the tests can serve the WebAssembly harness. -->
+    <ProjectReference Include="..\Bit.Bsync.Tests.BrowserHost\Bit.Bsync.Tests.BrowserHost.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\..\Samples\Wasm\Bit.Bsync.Samples.Wasm\Bit.Bsync.Samples.Wasm.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\..\Samples\Auto\Bit.Bsync.Samples.Auto\Bit.Bsync.Samples.Auto.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\..\Samples\Tasks\Bit.Bsync.Samples.Tasks.Server\Bit.Bsync.Samples.Tasks.Server.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\..\Samples\Wpf\Bit.Bsync.Samples.Wpf.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Condition="'$(OS)' == 'Windows_NT'" />
+    <!-- Built only where the maui-windows workload is installed: dotnet test -p:BuildMauiSample=true. Only the sample's
+         Windows target: its Android, iOS and Mac Catalyst targets need other workloads. -->
+    <ProjectReference Include="..\..\Samples\Maui\Bit.Bsync.Samples.Maui.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=net10.0-windows10.0.19041.0" Condition="'$(OS)' == 'Windows_NT' And '$(BuildMauiSample)' == 'true'" />
+  </ItemGroup>
+
+  <!-- dotnet test -p:BrowserHostAot=true runs the same tests against a WebAssembly AOT build (slow to compile). -->
+  <PropertyGroup>
+    <BrowserHostAot Condition="'$(BrowserHostAot)' == ''">false</BrowserHostAot>
+    <!-- AOT and interpreter builds must not share intermediate outputs: AOT strips IL from assemblies, and an
+         incremental interpreter build would otherwise reuse them (the runtime then fails with "NIY"). -->
+    <BrowserHostFlavor Condition="'$(BrowserHostAot)' == 'true'">aot</BrowserHostFlavor>
+    <BrowserHostFlavor Condition="'$(BrowserHostAot)' != 'true'">interp</BrowserHostFlavor>
+  </PropertyGroup>
+
+  <Target Name="PublishBrowserHost" AfterTargets="Build">
+    <RemoveDir Directories="$(MSBuildProjectDirectory)\$(OutDir)browserhost\" />
+    <MSBuild Projects="..\Bit.Bsync.Tests.BrowserHost\Bit.Bsync.Tests.BrowserHost.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);RunAOTCompilation=$(BrowserHostAot);IntermediateOutputPath=obj\$(Configuration)-$(BrowserHostFlavor)\;OutputPath=bin\$(Configuration)-$(BrowserHostFlavor)\;PublishDir=$(MSBuildProjectDirectory)\$(OutDir)browserhost\" />
+    <MSBuild Projects="..\..\Samples\Wasm\Bit.Bsync.Samples.Wasm\Bit.Bsync.Samples.Wasm.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(MSBuildProjectDirectory)\$(OutDir)wasm-sample\" />
+    <MSBuild Projects="..\..\Samples\Auto\Bit.Bsync.Samples.Auto\Bit.Bsync.Samples.Auto.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(MSBuildProjectDirectory)\$(OutDir)auto-sample\" />
+    <MSBuild Projects="..\..\Samples\Tasks\Bit.Bsync.Samples.Tasks.Server\Bit.Bsync.Samples.Tasks.Server.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(MSBuildProjectDirectory)\$(OutDir)tasks-sample\" />
+  </Target>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\TestSupport.cs" Link="TestSupport.cs" />
+  </ItemGroup>
+
+</Project>
