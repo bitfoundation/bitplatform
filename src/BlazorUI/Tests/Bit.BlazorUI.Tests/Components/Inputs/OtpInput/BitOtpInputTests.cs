@@ -2653,6 +2653,32 @@ public class BitOtpInputTests : BunitTestContext
         Assert.AreEqual("1234", com.Instance.Value);
     }
 
+    [TestMethod,
+        DataRow("000000", 0, "012345"),
+        DataRow("000000", 0, "000001"),
+        DataRow("987654", 0, "123459"),
+        DataRow("123456", 5, "654321"),
+        DataRow("123456", 5, "612345"),
+        DataRow("123456", 2, "334455")]
+    public async Task BitOtpInputShouldTakeAWholeCodeWrittenOverTheCharacterOfAnInputAsTheCode(string code, int index, string newCode)
+    {
+        // A whole code written into an input of a complete one (an auto fill, or the code that comes after a rejected
+        // one) replaces the code, so a new code that starts or ends with the character that input held keeps it.
+        string? filledValue = null;
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 6);
+            parameters.Add(p => p.DefaultValue, code);
+            parameters.Add(p => p.OnFill, v => filledValue = v);
+        });
+
+        await com.FindAll(".bit-otp-inp")[index].InputAsync(new ChangeEventArgs { Value = newCode });
+
+        Assert.AreEqual(newCode, com.Instance.Value);
+        Assert.AreEqual(newCode, filledValue);
+    }
+
     [TestMethod]
     public async Task BitOtpInputShouldRaiseOnInvalidWhenThePasteTransformerRejectsTheChunk()
     {
