@@ -17,6 +17,9 @@ public partial class BitKanban<TItem> : BitComponentBase
     // The cards of each column, by its key, as the column's sortable holds them: the same list for as long as the column
     // is there, refilled only when the cards it should hold change.
     private readonly Dictionary<string, List<TItem>> _lists = new(StringComparer.Ordinal);
+    // The cards each column was last given from Items, apart from its list: a sortable reorders its list live during a
+    // drag, so a render meanwhile refills a list only when what the page hands the board has changed.
+    private readonly Dictionary<string, List<TItem>> _given = new(StringComparer.Ordinal);
     // The columns drawn, in their order, one per key.
     private List<BitKanbanColumn> _columns = [];
     private BitSortableClassStyles? _sortableClasses;
@@ -142,9 +145,10 @@ public partial class BitKanban<TItem> : BitComponentBase
     // The id of the list of the column at an index: unique on the page whatever the column's key is.
     private string ListId(int index) => $"{_Id}-c{index}";
 
-    // Puts every card in the list of its column. A column whose cards are the same as before keeps its list untouched, so
-    // a render in the middle of a drag gives the sortable the list it has.
-    private void Distribute()
+    // Puts every card in the list of its column. A column whose cards from Items are the same instances as last time keeps
+    // its list untouched, so a render in the middle of a drag leaves the sortable the order it has; reconcile (after a
+    // move) brings every list back to what Items says.
+    private void Distribute(bool reconcile = false)
     {
         var columns = new List<BitKanbanColumn>();
         var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -163,14 +167,33 @@ public partial class BitKanban<TItem> : BitComponentBase
             }
         }
 
-        foreach (var key in _lists.Keys.Where(k => keys.Contains(k) is false).ToList()) _lists.Remove(key);
+        foreach (var key in _lists.Keys.Where(k => keys.Contains(k) is false).ToList())
+        {
+            _lists.Remove(key);
+            _given.Remove(key);
+        }
         foreach (var (key, want) in cards)
         {
             if (_lists.TryGetValue(key, out var list) is false) _lists[key] = list = [];
-            if (list.SequenceEqual(want)) continue;
+            var changed = _given.TryGetValue(key, out var given) is false || given.SequenceEqual(want, SameCard.Instance) is false;
+            _given[key] = want;
+            // Compared by instance: a card loaded again (an equal record, the same id) replaces the one the list holds.
+            if ((changed || reconcile) is false || list.SequenceEqual(want, SameCard.Instance)) continue;
             list.Clear();
             list.AddRange(want);
         }
+    }
+
+    // The same card: the same instance for a reference type, an equal value for a value type.
+    private sealed class SameCard : IEqualityComparer<TItem>
+    {
+        public static readonly SameCard Instance = new();
+
+        public bool Equals(TItem? x, TItem? y)
+            => typeof(TItem).IsValueType ? EqualityComparer<TItem>.Default.Equals(x, y) : ReferenceEquals(x, y);
+
+        public int GetHashCode(TItem obj)
+            => typeof(TItem).IsValueType ? EqualityComparer<TItem>.Default.GetHashCode(obj!) : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     // A drag ended on the list of a column (the one it started in): a move puts the card among the cards of its new
@@ -197,20 +220,26 @@ public partial class BitKanban<TItem> : BitComponentBase
 
         // The card's column is changed (SetColumnKey, then OnMove) before the page hears that Items changed, since a page
         // that renders again from it puts every card in the column its key names.
-        if (to != from) SetColumnKey?.Invoke(item, to);
-        await OnMove.InvokeAsync(new()
+        // The board is brought back to Items whatever a callback throws, so no card is left in two columns.
+        try
         {
-            Item = item,
-            FromColumn = from,
-            ToColumn = to,
-            OldIndex = e.OldIndex,
-            NewIndex = at,
-            Input = e.Input,
-        });
-        await ItemsChanged.InvokeAsync(Items);
-
-        Distribute();
-        StateHasChanged();
+            if (to != from) SetColumnKey?.Invoke(item, to);
+            await OnMove.InvokeAsync(new()
+            {
+                Item = item,
+                FromColumn = from,
+                ToColumn = to,
+                OldIndex = e.OldIndex,
+                NewIndex = at,
+                Input = e.Input,
+            });
+            await ItemsChanged.InvokeAsync(Items);
+        }
+        finally
+        {
+            Distribute(reconcile: true);
+            StateHasChanged();
+        }
     }
 
     private string? ColumnOfList(string listId)

@@ -23,6 +23,9 @@ public class BitKanbanTests : BitSortableTestContext
         public string Title { get; } = title;
         public string Status { get; set; } = status;
         public override string ToString() => Title;
+        // Equal by title, as a card made again from data is: the board still tells the instances apart.
+        public override bool Equals(object? obj) => obj is Card other && other.Title == Title;
+        public override int GetHashCode() => Title.GetHashCode(StringComparison.Ordinal);
     }
 
     private static readonly BitKanbanColumn[] Columns =
@@ -167,19 +170,66 @@ public class BitKanbanTests : BitSortableTestContext
     }
 
     [TestMethod]
-    public void ADisabledBoard_OrAReadOnlyList_MovesNoCard()
+    public async Task ADisabledBoard_OrAReadOnlyList_MovesNoCard()
     {
-        var disabled = RenderBoard(Cards(), p => p.Add(c => c.Disabled, true));
+        var cards = Cards();
+        var raised = 0;
+        var disabled = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.Disabled, true);
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            p.Add(c => c.OnMove, _ => raised++);
+        });
         Assert.IsTrue(disabled.FindComponents<BitSortable<Card>>().All(l => l.Instance.Disabled));
+        await AttemptMoveAsync(disabled);
+        Assert.AreSequenceEqual(["A", "B", "C", "D", "E"], cards.Select(c => c.Title).ToList());
+        Assert.AreEqual("todo", cards[0].Status);
 
+        var readOnlyCards = Cards().ToArray();
         var readOnly = Render<BitKanban<Card>>(p =>
         {
-            p.Add(c => c.Items, Cards().ToArray());
+            p.Add(c => c.Items, readOnlyCards);
             p.Add(c => c.Columns, Columns);
             p.Add(c => c.ColumnKey, c => c.Status);
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            p.Add(c => c.OnMove, _ => raised++);
         });
         Assert.IsTrue(readOnly.FindComponents<BitSortable<Card>>().All(l => l.Instance.Disabled));
-        Assert.AreEqual("A,C", Labels(readOnly.FindComponents<BitSortable<Card>>()[0]));
+        await AttemptMoveAsync(readOnly);
+        Assert.AreSequenceEqual(["A", "B", "C", "D", "E"], readOnlyCards.Select(c => c.Title).ToList());
+        Assert.AreEqual("todo", readOnlyCards[0].Status);
+
+        Assert.AreEqual(0, raised);
+
+        // A, from To do into Doing: the drag is refused, and neither column changes.
+        async Task AttemptMoveAsync(IRenderedComponent<BitKanban<Card>> board)
+        {
+            Assert.IsNull(await DragStartAsync(Column(board, 0), "A"));
+            await DragOverAsync(Column(board, 1), 1);
+            await DropAsync(Column(board, 1));
+            Assert.AreEqual("A,C", Labels(Column(board, 0)));
+            Assert.AreEqual("B,D", Labels(Column(board, 1)));
+        }
+    }
+
+    [TestMethod]
+    public async Task ARenderDuringADrag_KeepsTheDragsOrder_AndReplacedCardsAreShown()
+    {
+        var cards = Cards();
+        var board = RenderBoard(cards, p => p.Add(c => c.SetColumnKey, (card, key) => card.Status = key));
+
+        // D reordered live above B; the page renders again with the same cards meanwhile.
+        await DragStartAsync(Column(board, 1), "D");
+        await DragOverAsync(Column(board, 1), 0);
+        board.Render(p => p.Add(c => c.Items, cards));
+        Assert.AreEqual("D,B", Labels(Column(board, 1)));
+        await DropAsync(Column(board, 1));
+        Assert.AreEqual("D,B", Labels(Column(board, 1)));
+
+        // The page loads its cards again: a new instance of C, of the same title, replaces the one shown.
+        var reloaded = cards.Select(c => c.Title == "C" ? new Card("C", "todo") : c).ToList();
+        board.Render(p => p.Add(c => c.Items, reloaded));
+        Assert.AreSame(reloaded.Single(c => c.Title == "C"), Column(board, 0).Instance.Items![1]);
     }
 
     [TestMethod]
