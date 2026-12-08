@@ -93,10 +93,17 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     // Numbers the scroll positions decided here that the browser has yet to reach. The browser sends back the
     // number of the latest one it performed, so a report sent before it got there is told apart as stale.
     private int _scrollSeq;
+    // Counts the times the viewport was sent somewhere else: a scroll an app or a key asked for, or the user's scroll back
+    // from the end. A scroll toward the end that has to go on to the end of a count its load answered with does so only
+    // while this has not moved (see FollowsCount), so it never takes the viewport back from where it was sent since.
+    private int _scrollMoves;
 
     // Keyboard navigation.
     private int _activeIndex = -1;
     private int _pendingFocusIndex = -1;
+    // Numbers the key navigations: the latest one owns the navigation, so one that went on after an await (End following
+    // the count its load answered with) stops once another has taken over.
+    private int _navigationSeq;
 
     // Dynamic ScrollToIndex precision: re-align once the target region is measured.
     private int _pendingScrollIndex = -1;
@@ -391,17 +398,26 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     /// <param name="alignment">Where the item should be positioned within the viewport.</param>
     /// <param name="smooth">Whether to animate the scroll.</param>
     public Task ScrollToIndexAsync(int index, BitScrollAlignment alignment = BitScrollAlignment.Start, bool smooth = false)
-        => ScrollToIndexCoreAsync(index, alignment, smooth, markPending: Dynamic);
+    {
+        _scrollMoves++;
+        return ScrollToIndexCoreAsync(index, alignment, smooth, markPending: Dynamic);
+    }
 
     /// <summary>
     /// Scrolls to an absolute pixel offset along the scroll axis, measured from the start of the first item.
     /// </summary>
-    public async Task ScrollToOffsetAsync(double offset, bool smooth = false)
+    public Task ScrollToOffsetAsync(double offset, bool smooth = false)
+    {
+        _scrollMoves++;
+        return ScrollToOffsetCoreAsync(offset, smooth);
+    }
+
+    private async Task ScrollToOffsetCoreAsync(double offset, bool smooth)
     {
         if (_initialized is false)
         {
             // Performed instantly, like the initial position it takes the place of (see TryApplyInitialScrollAsync).
-            _queuedScroll = () => ScrollToOffsetAsync(offset, smooth: false);
+            _queuedScroll = () => ScrollToOffsetCoreAsync(offset, smooth: false);
             return;
         }
 
@@ -436,12 +452,21 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     /// <summary>
     /// Scrolls to the very start (top/left) of the list, including the HeaderTemplate.
     /// </summary>
-    public Task ScrollToStartAsync(bool smooth = false) => ScrollToEdgeAsync(end: false, smooth);
+    public Task ScrollToStartAsync(bool smooth = false)
+    {
+        _scrollMoves++;
+        return ScrollToEdgeAsync(end: false, smooth);
+    }
 
     /// <summary>
     /// Scrolls to the very end (bottom/right) of the list, including the FooterTemplate. Useful for chat and log views.
+    /// With an ItemsProvider, it goes on to the end of the item count the provider answers with.
     /// </summary>
-    public Task ScrollToEndAsync(bool smooth = false) => ScrollToEdgeAsync(end: true, smooth);
+    public Task ScrollToEndAsync(bool smooth = false)
+    {
+        _scrollMoves++;
+        return ScrollToEdgeAsync(end: true, smooth);
+    }
 
 
 
@@ -496,10 +521,18 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         }
         else
         {
+            var back = scrollOffset < _realScrollOffset - 1;
             _viewportSize = viewportSize;
             _realScrollOffset = scrollOffset;
             UpdateScale();
             _scrollOffset = VirtualFromReal(scrollOffset);
+
+            // A scroll back that leaves the end is the user's moving away; one that stays there is a shrunk list
+            // clamping the offset to its new end, which a scroll toward the end still follows.
+            if (back && IsNearEnd() is false)
+            {
+                _scrollMoves++;
+            }
 
             if (Reversed)
             {
@@ -615,7 +648,9 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     }
 
     [JSInvokable("KeyNavigate")]
-    public async Task _KeyNavigate(string key, int focusedIndex = -1)
+    public Task _KeyNavigate(string key, int focusedIndex = -1) => KeyNavigateAsync(key, focusedIndex, followCount: true);
+
+    private async Task KeyNavigateAsync(string key, int focusedIndex, bool followCount)
     {
         if (IsDisposing || _initialized is false || _itemCount == 0) return;
 
@@ -657,6 +692,11 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
         _activeIndex = target;
         _pendingFocusIndex = target;
+        var navigation = ++_navigationSeq;
+        if (followCount)
+        {
+            _scrollMoves++;
+        }
 
         // Dynamic offsets are estimates until measured: keep the target in view once its real size is known.
         _pendingScrollIndex = Dynamic ? target : -1;
@@ -674,7 +714,18 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
         if (rangeChanged && ItemsProvider is not null)
         {
+            var count = _itemCount;
+            var moves = _scrollMoves;
             await LoadProviderWindowAsync(forceCount: false);
+
+            // End goes on to the last item of the count the provider answered with, unless the user has moved on since:
+            // another key took over the navigation, a scroll took the viewport elsewhere, or the focus left the list. Asked
+            // again after the focus is, since a key or a scroll may arrive while that round trip is out.
+            if (followCount && key == "End" && _itemCount > 0 && OwnsNavigation(navigation, count, moves) &&
+                await _js.BitVirtualizeHasFocus(UniqueId) && OwnsNavigation(navigation, count, moves))
+            {
+                await KeyNavigateAsync(key, -1, followCount: false);
+            }
         }
     }
 
@@ -1069,10 +1120,10 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             _pendingScrollBatches = 0;
         }
 
-        await ScrollToOffsetAsync(target, smooth);
+        await ScrollToOffsetCoreAsync(target, smooth);
     }
 
-    private async Task ScrollToEdgeAsync(bool end, bool smooth)
+    private async Task ScrollToEdgeAsync(bool end, bool smooth, bool followCount = true)
     {
         if (_initialized is false)
         {
@@ -1099,9 +1150,26 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
         if (ItemsProvider is not null)
         {
+            var count = _itemCount;
+            var moves = _scrollMoves;
             await LoadProviderWindowAsync(forceCount: false);
+
+            // The end moves with the count the provider answered with (a message that arrived in a chat): go on to it,
+            // unless the viewport has been sent elsewhere since.
+            if (end && followCount && FollowsCount(count, moves))
+            {
+                await ScrollToEdgeAsync(end, smooth, followCount: false);
+            }
         }
     }
+
+    // Whether a scroll toward the end, which saw the item count at `count` and the scroll moves at `moves` before its load,
+    // goes on to the end of the count that load answered with: the count changed, and the viewport has not been sent
+    // anywhere else meanwhile.
+    private bool FollowsCount(int count, int moves) => IsDisposing is false && _itemCount != count && _scrollMoves == moves;
+
+    // Whether the key navigation numbered `navigation` still owns the navigation and may go on to the end of a changed count.
+    private bool OwnsNavigation(int navigation, int count, int moves) => _navigationSeq == navigation && FollowsCount(count, moves);
 
     private async Task TryApplyInitialScrollAsync()
     {
@@ -1155,7 +1223,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             // had no items element to read it from.
             var target = _pendingScrollOffset;
             _pendingScrollOffset = -1;
-            await ScrollToOffsetAsync(target, false);
+            await ScrollToOffsetCoreAsync(target, false);
         }
     }
 
@@ -1354,7 +1422,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         await LoadProviderWindowAsync(forceCount: false);
     }
 
-    private async Task LoadProviderWindowAsync(bool forceCount)
+    private async Task LoadProviderWindowAsync(bool forceCount, bool followCount = true)
     {
         if (ItemsProvider is null) return;
 
@@ -1393,21 +1461,47 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             if (token.IsCancellationRequested || IsDisposed) return;
 
             var totalCount = Math.Max(0, result.TotalItemCount);
-            if (totalCount != _itemCount)
+            var countChanged = totalCount != _itemCount;
+            if (countChanged)
             {
                 SetItemCount(totalCount);
+
+                // Another count means the data changed: the rows loaded before it may have moved to other indexes or
+                // gone, so none of them is shown again without being asked for anew.
+                _providerCache?.Clear();
             }
 
             var items = result.Items ?? [];
             _loadedItems = items;
             _loadedStart = start;
             _loading = false;
-            _fetching = false;
 
             CacheProviderWindow(start, items);
             ComputeStickyIndices();
             RecomputeRange();
+
+            // Another count moves the window onto rows the request did not ask for: load them once. The rows it asked for
+            // and did not get (a provider capping its pages) would only come back missing again, so they ask nothing.
+            var leftOut = countChanged &&
+                          (IsRangeAvailable(_renderStart, Math.Min(_renderEnd, start)) is false ||
+                           IsRangeAvailable(Math.Max(_renderStart, start + count), _renderEnd) is false);
+            var followUp = leftOut && followCount;
+            // A follow-up whose own answer changed the count again leaves the window it moved to for another pass, which
+            // checks it once this one is over: each pass stays bounded, and the checks go on while the count keeps moving.
+            var recheck = leftOut && followCount is false;
+
+            // The list stays busy through the follow-up, rather than announcing the end of a load and then another one.
+            _fetching = followUp || recheck;
             StateHasChanged();
+
+            if (followUp)
+            {
+                await LoadProviderWindowAsync(forceCount: false, followCount: false);
+            }
+            else if (recheck)
+            {
+                _ = RecheckProviderWindowAsync(_loadCts);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -1421,6 +1515,24 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             _fetching = false;
             await DispatchExceptionAsync(ex);
         }
+    }
+
+    // Checks the window after the pass that scheduled it is over, loading what is still missing; a load started meanwhile
+    // (a scroll, a refresh) is newer and covers the window itself.
+    private async Task RecheckProviderWindowAsync(CancellationTokenSource? scheduledBy)
+    {
+        await Task.Yield();
+
+        if (IsDisposed || ItemsProvider is null || ReferenceEquals(_loadCts, scheduledBy) is false) return;
+
+        if (IsRangeAvailable(_renderStart, _renderEnd))
+        {
+            _fetching = false;
+            StateHasChanged();
+            return;
+        }
+
+        await LoadProviderWindowAsync(forceCount: false);
     }
 
     private void CacheProviderWindow(int start, IReadOnlyList<TItem> items)
