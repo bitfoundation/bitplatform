@@ -330,6 +330,34 @@ public class CanvasBehaviourTests : BunitContext
     }
 
     [TestMethod]
+    public void ALargerLabelFontGetsAPlateSizedToIt()
+    {
+        const string label = "Reads the logs";
+        var cut = Render(TwoNodes(),
+            [new() { Id = "e", Source = "a", Target = "b", Label = label, LabelStyle = "fill:#111; font-size: 30px" }]);
+
+        var plate = cut.Find(".bit-blow-edge-label-bg");
+        var width = double.Parse(plate.GetAttribute("width")!, System.Globalization.CultureInfo.InvariantCulture);
+        var height = double.Parse(plate.GetAttribute("height")!, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.AreEqual(BlowTextMetrics.EstimateWidth(label, 30) + 2 * 4, width, 1e-3);
+        Assert.AreEqual(30 + 2 * 2 + 4, height, 1e-3);
+    }
+
+    [TestMethod]
+    public void ALabelFontSizeIsReadFromTheLastDeclarationThatSetsOne()
+    {
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle(null));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("fill:red;font-weight:600"));
+        Assert.AreEqual(30, BlowTextMetrics.FontSizeFromStyle("font-size: 30px"));
+        Assert.AreEqual(16, BlowTextMetrics.FontSizeFromStyle("FONT-SIZE:12pt !important")!.Value, 1e-6);
+        Assert.AreEqual(24, BlowTextMetrics.FontSizeFromStyle("font: italic 600 24px/1.2 'Segoe UI', sans-serif"));
+        Assert.AreEqual(18, BlowTextMetrics.FontSizeFromStyle("font: 24px sans-serif; font-size: 18px"));
+        Assert.AreEqual(14, BlowTextMetrics.FontSizeFromStyle("font-size: 14px; font-size: 2em"));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("font-size: large"));
+    }
+
+    [TestMethod]
     public void CloningAnEdgeCarriesItsLabelStyling()
     {
         var edge = new BlowEdge

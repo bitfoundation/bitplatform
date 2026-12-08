@@ -7,7 +7,8 @@
 /// SVG cannot size a rectangle to the text inside it, and asking the browser for the real
 /// measurement would mean a JS round-trip per label on every render - far too expensive for
 /// something drawn once per edge. So the backing plate behind an edge label is sized from an
-/// estimate. Getting it wrong is only cosmetic (a plate slightly too wide or too narrow), and
+/// estimate, at the font size the label's inline style sets in <c>px</c> or <c>pt</c> (11px when
+/// it sets none). Getting it wrong is only cosmetic (a plate slightly too wide or too narrow), and
 /// <c>BlowEdge.LabelBgPaddingX</c> is there to tune the result for an unusual font.
 /// </remarks>
 public static class BlowTextMetrics
@@ -28,6 +29,60 @@ public static class BlowTextMetrics
         var ems = 0.0;
         foreach (var rune in text.EnumerateRunes()) ems += AdvanceEms(rune);
         return ems * fontSize;
+    }
+
+    /// <summary>
+    /// The font size an inline <paramref name="style"/> gives a label, in pixels, from its last
+    /// <c>font-size</c> or <c>font</c> declaration; null when it sets none this can read. Only
+    /// absolute sizes (<c>px</c>, <c>pt</c>) are read: a relative one depends on the page.
+    /// </summary>
+    internal static double? FontSizeFromStyle(string? style)
+    {
+        if (string.IsNullOrWhiteSpace(style)) return null;
+
+        double? size = null;
+        foreach (var declaration in style.Split(';'))
+        {
+            var colon = declaration.IndexOf(':');
+            if (colon < 0) continue;
+
+            var name = declaration[..colon].Trim();
+            var value = declaration[(colon + 1)..].Replace("!important", "", StringComparison.OrdinalIgnoreCase).Trim();
+
+            if (name.Equals("font-size", StringComparison.OrdinalIgnoreCase))
+            {
+                if (ParseLength(value) is { } px) size = px;
+            }
+            else if (name.Equals("font", StringComparison.OrdinalIgnoreCase))
+            {
+                // The shorthand's size is its first length, optionally followed by "/line-height".
+                foreach (var token in value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var slash = token.IndexOf('/');
+                    if (ParseLength(slash < 0 ? token : token[..slash]) is { } px)
+                    {
+                        size = px;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return size;
+    }
+
+    private static double? ParseLength(string value)
+    {
+        value = value.Trim().ToLowerInvariant();
+        var scale = value.EndsWith("px", StringComparison.Ordinal) ? 1.0
+            : value.EndsWith("pt", StringComparison.Ordinal) ? 4.0 / 3
+            : 0;
+        if (scale == 0) return null;
+
+        return double.TryParse(value[..^2], System.Globalization.NumberStyles.Float,
+                   System.Globalization.CultureInfo.InvariantCulture, out var number) && number > 0
+            ? number * scale
+            : null;
     }
 
     /// <summary>Rough advance width of one character, as a fraction of the font size.</summary>

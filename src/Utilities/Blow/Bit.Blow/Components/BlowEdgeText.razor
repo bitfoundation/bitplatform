@@ -42,8 +42,10 @@
     [Parameter] public string? Class { get; set; }
 
     // The plate is sized from an estimate; see BlowTextMetrics for why it cannot be measured here.
-    private double HalfWidth => Math.Max(6, BlowTextMetrics.EstimateWidth(Label) / 2 + PaddingX);
-    private double HalfHeight => BlowTextMetrics.DefaultLabelFontSize / 2 + PaddingY + 2;
+    // A font size the label's Style sets scales the plate with the text.
+    private double FontSize => BlowTextMetrics.FontSizeFromStyle(Style) ?? BlowTextMetrics.DefaultLabelFontSize;
+    private double HalfWidth => Math.Max(6, BlowTextMetrics.EstimateWidth(Label, FontSize) / 2 + PaddingX);
+    private double HalfHeight => FontSize / 2 + PaddingY + 2;
 
     private string Transform => string.Create(CultureInfo.InvariantCulture, $"translate({X},{Y})");
     private static string Inv(double v) => v.ToString(CultureInfo.InvariantCulture);
