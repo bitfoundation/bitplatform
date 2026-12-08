@@ -15,6 +15,9 @@ public sealed class BitSortableAnnouncement
     /// <summary>The list it is in, as its <see cref="BitComponentBase.AriaLabel"/> names it; <c>null</c> when it has none.</summary>
     public string? List { get; init; }
 
+    /// <summary>The id of the list it is in: what tells it apart from another list of the same name.</summary>
+    public string? ListId { get; init; }
+
     /// <summary>Its position when it was picked up, counted from 1.</summary>
     public int OldPosition { get; init; }
 

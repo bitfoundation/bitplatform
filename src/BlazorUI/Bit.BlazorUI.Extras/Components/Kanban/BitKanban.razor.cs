@@ -195,7 +195,7 @@ public partial class BitKanban<TItem> : BitComponentBase
         => string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.OverLimit, TitleOf(column), column.WipLimit);
 
     // What the columns' sortables say: their own words, a drop into a column over its WIP limit followed by that. The
-    // drop names the column it went into by its title (each column's list is named so).
+    // column the drop went into is found by the id of its list, since two columns may share a title.
     private BitSortableStrings? SortableStrings()
     {
         if (_columns.All(c => c.WipLimit is null)) return null;
@@ -206,14 +206,16 @@ public partial class BitKanban<TItem> : BitComponentBase
             Dropped = a =>
             {
                 var text = dropped(a);
-                var column = _columns.FirstOrDefault(c => TitleOf(c) == a.List);
+                var key = a.ListId is null ? null : ColumnOfList(a.ListId);
+                var column = key is null ? null : _columns.FirstOrDefault(c => c.Key == key);
                 return column is not null && IsOver(column, a.Count) ? $"{text} {OverLimitText(column)}" : text;
             }
         };
     }
 
-    // The selection each column's sortable is handed: the board's, as the page set it, cut to the cards of the column.
-    // A column keeps the collection its sortable published until the page sets another.
+    // The selection each column's sortable is handed: the board's - as the page set it, else the columns' own put
+    // together - cut to the cards of the column. A column keeps the collection its sortable published until the page
+    // sets another or a selected card changes column, so its sortable is handed a new one only when it should change.
     private void SyncSelection()
     {
         if (MultiDrag is false)
@@ -223,22 +225,27 @@ public partial class BitKanban<TItem> : BitComponentBase
             return;
         }
 
-        if (SelectedItems is not null && ReferenceEquals(SelectedItems, _publishedSelection) is false)
-        {
-            var wanted = new HashSet<TItem>(SelectedItems, SameCard.Instance);
-            foreach (var (key, list) in _lists) _selected[key] = list.Where(wanted.Contains).ToArray();
-            _publishedSelection = SelectedItems;
-        }
+        var identity = new SameKey(ItemKey);
+        var fromPage = SelectedItems is not null && ReferenceEquals(SelectedItems, _publishedSelection) is false;
+        var wanted = new HashSet<TItem>(fromPage ? SelectedItems! : _selected.Values.SelectMany(s => s), identity);
+        if (fromPage) _publishedSelection = SelectedItems;
 
         foreach (var key in _selected.Keys.Where(k => _lists.ContainsKey(k) is false).ToList()) _selected.Remove(key);
-        foreach (var key in _lists.Keys) _selected.TryAdd(key, Array.Empty<TItem>());
+        foreach (var (key, list) in _lists)
+        {
+            var want = list.Where(wanted.Contains).ToArray();
+            if (fromPage || _selected.TryGetValue(key, out var had) is false || new HashSet<TItem>(had, identity).SetEquals(want) is false)
+            {
+                _selected[key] = want;
+            }
+        }
     }
 
     // A column's sortable changed its selection: the board's is the selections of every column, in the order of Items.
     private async Task HandleSelectionAsync(string column, IReadOnlyCollection<TItem> selection)
     {
         _selected[column] = selection;
-        var all = new HashSet<TItem>(_selected.Values.SelectMany(s => s), SameCard.Instance);
+        var all = new HashSet<TItem>(_selected.Values.SelectMany(s => s), new SameKey(ItemKey));
         IReadOnlyCollection<TItem> ordered = Items?.Where(all.Contains).ToArray() ?? [];
         _publishedSelection = ordered;
         await SelectedItemsChanged.InvokeAsync(ordered);
@@ -305,6 +312,24 @@ public partial class BitKanban<TItem> : BitComponentBase
 
         public int GetHashCode(TItem obj)
             => typeof(TItem).IsValueType ? EqualityComparer<TItem>.Default.GetHashCode(obj!) : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    // The same card as the board's selection tells cards apart: by ItemKey when there is one, so a card made again
+    // matches the one selected before, else as SameCard does.
+    private sealed class SameKey(Func<TItem, object>? key) : IEqualityComparer<TItem>
+    {
+        public bool Equals(TItem? x, TItem? y)
+        {
+            if (key is null) return SameCard.Instance.Equals(x, y);
+            if (x is null || y is null) return x is null && y is null;
+            return object.Equals(key(x), key(y));
+        }
+
+        public int GetHashCode(TItem obj)
+        {
+            if (obj is null) return 0;
+            return key is null ? SameCard.Instance.GetHashCode(obj) : key(obj)?.GetHashCode() ?? 0;
+        }
     }
 
     // A drag ended on the list of a column (the one it started in): a move puts the cards it took - one, or a selection -

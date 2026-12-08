@@ -53,9 +53,18 @@
     color: var(--bit-Kanban-title-color, #{$clr-fg-pri});
 }
 
+// What the over-limit rule hands the count: its color and weight, which the count's own rule reads, so a class an app
+// gives the count (Classes.Count) still outweighs them.
+$kbn-cnt-private-properties: cnt-clr, cnt-fw;
+
 .bit-kbn-cnt {
+    @each $name in $kbn-cnt-private-properties {
+        --bit-kbn-#{$name}: initial;
+    }
+
     font-size: $tg-fs-xs;
-    color: var(--bit-Kanban-count-color, #{$clr-fg-sec});
+    font-weight: var(--bit-kbn-cnt-fw, #{$tg-fw-regular});
+    color: var(--bit-kbn-cnt-clr, var(--bit-Kanban-count-color, #{$clr-fg-sec}));
 }
 
 // A column over its WIP limit: outlined inside its edge, which takes no room, and its count bold in the role's text
@@ -65,8 +74,8 @@
     outline-offset: calc(-1 * #{$shp-border-width-thick});
 
     > .bit-kbn-hdr > .bit-kbn-cnt {
-        font-weight: $tg-fw-semibold;
-        color: var(--bit-Kanban-over-limit-text-color, #{$clr-err-fg});
+        --bit-kbn-cnt-fw: #{$tg-fw-semibold};
+        --bit-kbn-cnt-clr: var(--bit-Kanban-over-limit-text-color, #{$clr-err-fg});
     }
 }
 
