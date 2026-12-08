@@ -17,11 +17,12 @@
         var column = _columns[i];
         var title = TitleOf(column);
         var cards = _lists[column.Key];
+        var over = IsOver(column, cards.Count);
         <div @key="column.Key"
              role="group"
-             aria-label="@title"
-             style="@Styles?.Column"
-             class="bit-kbn-col @Classes?.Column"
+             aria-label="@LabelOfColumn(column, cards.Count)"
+             style="@(over ? $"{Styles?.Column};{Styles?.OverLimit}" : Styles?.Column)"
+             class="bit-kbn-col @Classes?.Column @(over ? $"bit-kbn-ovl {Classes?.OverLimit}" : null)"
              data-bit-kbn-column="@column.Key">
             <div style="@Styles?.Header" class="bit-kbn-hdr @Classes?.Header">
                 @if (ColumnHeaderTemplate is not null)
@@ -31,7 +32,7 @@
                 else
                 {
                     <span style="@Styles?.Title" class="bit-kbn-ttl @Classes?.Title">@title</span>
-                    <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@cards.Count</span>
+                    <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@CountOf(column, cards.Count)</span>
                 }
             </div>
 
@@ -51,6 +52,11 @@
                          Style="@Styles?.List"
                          Classes="_sortableClasses"
                          Styles="_sortableStyles"
+                         Strings="_sortableStrings"
+                         MaxItems="@(StrictWipLimits ? column.WipLimit : null)"
+                         MultiDrag="MultiDrag"
+                         SelectedItems="@(MultiDrag ? _selected[column.Key] : null)"
+                         SelectedItemsChanged="@(s => HandleSelectionAsync(column.Key, s))"
                          OnEnd="@(e => HandleEndAsync(column.Key, e))" />
 
             @if (ColumnFooterTemplate is not null)

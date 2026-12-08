@@ -471,6 +471,7 @@ public partial class BitSortableDemo
                 new() { Name = "Position", Type = "int", Description = "Its position now, counted from 1." },
                 new() { Name = "Count", Type = "int", Description = "How many items the list it is in holds." },
                 new() { Name = "List", Type = "string?", Description = "The list it is in, as its AriaLabel names it; null when it has none." },
+                new() { Name = "ListId", Type = "string?", Description = "The id of the list it is in: what tells it apart from another list of the same name." },
                 new() { Name = "OldPosition", Type = "int", Description = "Its position when it was picked up, counted from 1." },
                 new() { Name = "FromList", Type = "string?", Description = "The list it was picked up from, as its AriaLabel names it." },
                 new() { Name = "Returned", Type = "bool", Description = "Whether it is back where it was picked up: in the same list (not merely one with the same name, or none), at the same position." },

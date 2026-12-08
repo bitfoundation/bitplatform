@@ -15,4 +15,10 @@ public class BitKanbanColumn
     /// What the column is called: shown in its header and naming its list for screen readers. Defaults to its key.
     /// </summary>
     public string? Title { get; set; }
+
+    /// <summary>
+    /// The most cards the column should hold: one over it is marked, its count shows the limit, and a card dropped into
+    /// it says so; with <see cref="BitKanban{TItem}.StrictWipLimits"/> a column at its limit takes no more. None by default.
+    /// </summary>
+    public int? WipLimit { get; set; }
 }

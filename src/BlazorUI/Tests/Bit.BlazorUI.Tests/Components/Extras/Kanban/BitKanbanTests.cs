@@ -233,6 +233,113 @@ public class BitKanbanTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public async Task Selecting_InSeveralColumns_IsTheBoardsSelection_InTheListsOrder()
+    {
+        var cards = Cards();
+        IReadOnlyCollection<Card>? selected = null;
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.MultiDrag, true);
+            p.Add(c => c.SelectedItemsChanged, s => selected = s);
+        });
+
+        await ClickAsync(Column(board, 0), "C");
+        await ClickAsync(Column(board, 1), "B");
+        await ClickAsync(Column(board, 0), "A");
+
+        Assert.IsNotNull(selected);
+        Assert.AreSequenceEqual(["A", "B", "C"], selected.Select(c => c.Title).ToList());
+        Assert.AreEqual("A,C", LabelsWithClass(Column(board, 0), "bit-srt-sel"));
+        Assert.AreEqual("B", LabelsWithClass(Column(board, 1), "bit-srt-sel"));
+
+        // The page sets it: each column shows its part.
+        board.Render(p => p.Add(c => c.SelectedItems, [cards[3]]));
+        Assert.AreEqual("", LabelsWithClass(Column(board, 0), "bit-srt-sel"));
+        Assert.AreEqual("D", LabelsWithClass(Column(board, 1), "bit-srt-sel"));
+    }
+
+    [TestMethod]
+    public async Task ASelectionDraggedTogether_MovesAsOneBlock_AndEveryCardsColumnChanges()
+    {
+        var cards = Cards();
+        BitKanbanMoveEventArgs<Card>? moved = null;
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.MultiDrag, true);
+            p.Add(c => c.SelectedItems, [cards[0], cards[2]]);
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            p.Add(c => c.OnMove, e => moved = e);
+        });
+
+        // A and C, from To do, to the top of Doing.
+        await DragStartAsync(Column(board, 0), "A");
+        await DragOverAsync(Column(board, 1), 0);
+        await DropAsync(Column(board, 1));
+
+        Assert.AreSequenceEqual(["A", "C", "B", "D", "E"], cards.Select(c => c.Title).ToList());
+        Assert.IsTrue(cards.Take(4).All(c => c.Status == "doing"));
+        Assert.AreEqual("A,C,B,D", Labels(Column(board, 1)));
+        Assert.AreEqual("", Labels(Column(board, 0)));
+        Assert.IsNotNull(moved);
+        Assert.AreEqual("A", moved.Item.Title);
+        Assert.AreSequenceEqual(["A", "C"], moved.Items.Select(c => c.Title).ToList());
+    }
+
+    [TestMethod]
+    public async Task AColumnOverItsWipLimit_IsMarkedNamedAndAnnounced_ButTakesTheCard()
+    {
+        var cards = Cards();
+        BitKanbanColumn[] limited = [new() { Key = "todo", Title = "To do" }, new() { Key = "doing", Title = "Doing", WipLimit = 2 }];
+        var board = Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Items, cards);
+            p.Add(c => c.Columns, limited);
+            p.Add(c => c.ColumnKey, c => c.Status);
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+        });
+
+        Assert.AreSequenceEqual(["2", "2 / 2"], board.FindAll(".bit-kbn-cnt").Select(c => c.TextContent).ToList());
+        Assert.IsEmpty(board.FindAll(".bit-kbn-ovl"));
+        Assert.IsNull(Column(board, 1).Instance.MaxItems);
+
+        await DragStartAsync(Column(board, 0), "A");
+        Assert.IsTrue(await DragOverAsync(Column(board, 1), 0), "A soft limit takes the card.");
+        // What the drop answers the browser layer is what it reads out.
+        var target = Column(board, 1);
+        var announced = await Renderer.Dispatcher.InvokeAsync(() => Zone(target).EndAsync("drop"));
+
+        Assert.AreEqual("3 / 2", board.FindAll(".bit-kbn-cnt")[1].TextContent);
+        var column = board.Find(".bit-kbn-ovl");
+        Assert.AreEqual("Doing. Doing is over its limit of 2 cards.", column.GetAttribute("aria-label"));
+        Assert.IsNotNull(announced);
+        StringAssert.StartsWith(announced, "Dropped A at position 1 of 3 in Doing.");
+        StringAssert.EndsWith(announced, "Doing is over its limit of 2 cards.");
+    }
+
+    [TestMethod]
+    public async Task WithStrictWipLimits_AColumnAtItsLimit_RefusesTheCard()
+    {
+        var cards = Cards();
+        BitKanbanColumn[] limited = [new() { Key = "todo", Title = "To do" }, new() { Key = "doing", Title = "Doing", WipLimit = 2 }];
+        var board = Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Items, cards);
+            p.Add(c => c.Columns, limited);
+            p.Add(c => c.ColumnKey, c => c.Status);
+            p.Add(c => c.StrictWipLimits, true);
+            p.Add(c => c.Strings, new BitKanbanStrings { CountWithLimit = "{0} von {1}" });
+        });
+
+        Assert.AreEqual(2, Column(board, 1).Instance.MaxItems);
+        Assert.AreEqual("2 von 2", board.FindAll(".bit-kbn-cnt")[1].TextContent);
+
+        await DragStartAsync(Column(board, 0), "A");
+        Assert.AreEqual(-1, await OverResultAsync(Column(board, 1), 0), "A full column refuses the card.");
+        await EndAsync(Column(board, 1), "release");
+        Assert.AreEqual("todo", cards[0].Status);
+    }
+
+    [TestMethod]
     public void TheTemplates_DrawTheCardsHeadersFootersAndEmptyColumns()
     {
         var board = RenderBoard(Cards(), p =>

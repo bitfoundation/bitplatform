@@ -13,6 +13,11 @@ public class BitKanbanClassStyles
     public string? Column { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for a column of the BitKanban over its WIP limit.
+    /// </summary>
+    public string? OverLimit { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the header of every column of the BitKanban.
     /// </summary>
     public string? Header { get; set; }

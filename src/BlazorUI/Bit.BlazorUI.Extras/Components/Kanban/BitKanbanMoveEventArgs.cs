@@ -5,8 +5,14 @@
 /// </summary>
 public class BitKanbanMoveEventArgs<TItem>
 {
-    /// <summary>The card that was moved.</summary>
+    /// <summary>The card that was moved (the one dragged, when a selection was).</summary>
     public TItem Item { get; init; } = default!;
+
+    /// <summary>
+    /// Every card the move took, in their new order: a selection dragged together (see
+    /// <see cref="BitKanban{TItem}.MultiDrag"/>), or just <see cref="Item"/>.
+    /// </summary>
+    public IReadOnlyList<TItem> Items { get; init; } = [];
 
     /// <summary>The key of the column the card was in.</summary>
     public string FromColumn { get; init; } = "";

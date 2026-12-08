@@ -950,6 +950,7 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IH
         Position = zone.IndexOf(item) + 1,
         Count = zone.Count,
         List = zone.Label,
+        ListId = zone.Id,
         OldPosition = ctx.OldIndex + 1,
         FromList = ctx.Source.Label,
         Returned = ReferenceEquals(zone, ctx.Source) && zone.IndexOf(item) == ctx.OldIndex,
@@ -997,7 +998,7 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IH
 
         _activeKey = key;
         if (!CanDrag(item))
-            return new BitSortableKeyResult { Announce = EffectiveStrings.Locked(new BitSortableAnnouncement { Item = LabelOf(item), Position = IndexOfItem(item) + 1, Count = Items.Count, List = Label }) };
+            return new BitSortableKeyResult { Announce = EffectiveStrings.Locked(new BitSortableAnnouncement { Item = LabelOf(item), Position = IndexOfItem(item) + 1, Count = Items.Count, List = Label, ListId = _Id }) };
 
         var started = await StartAsync(key, "keyboard");
         if (started is null) return NotDragging;
@@ -1012,7 +1013,7 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IH
             return NotDragging;
 
         _activeKey = key;
-        var about = new BitSortableAnnouncement { Item = LabelOf(item), Position = IndexOfItem(item) + 1, Count = Items.Count, List = Label };
+        var about = new BitSortableAnnouncement { Item = LabelOf(item), Position = IndexOfItem(item) + 1, Count = Items.Count, List = Label, ListId = _Id };
         if (!CanDrag(item)) return new BitSortableKeyResult { Announce = EffectiveStrings.Locked(about) };
 
         bool selected;
@@ -1028,7 +1029,7 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IH
             await PassOnAsync(exception);
         }
 
-        about = new BitSortableAnnouncement { Item = about.Item, Position = about.Position, Count = about.Count, List = about.List, Selected = _selected.Count };
+        about = new BitSortableAnnouncement { Item = about.Item, Position = about.Position, Count = about.Count, List = about.List, ListId = about.ListId, Selected = _selected.Count };
         return new BitSortableKeyResult { Announce = selected ? EffectiveStrings.Selected(about) : EffectiveStrings.Deselected(about), List = _Id, Key = key };
     }
 

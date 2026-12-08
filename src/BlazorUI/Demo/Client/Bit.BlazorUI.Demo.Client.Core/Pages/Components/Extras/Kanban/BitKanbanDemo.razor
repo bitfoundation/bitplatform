@@ -96,7 +96,49 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Empty columns" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+        <DemoExample Title="Selection" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                With <b>MultiDrag</b>, a click selects a card (Shift+click a run, Shift+Space from the keyboard), and a card
+                dragged takes the cards selected in its column with it. <b>SelectedItems</b> is the selection of the whole
+                board, bound both ways.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="selectionTasks"
+                           @bind-SelectedItems="selectedTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           MultiDrag />
+                <div>Selected: @string.Join(", ", selectedTasks.Select(t => t.Title))</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="WIP limits" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                A column's <b>WipLimit</b> is the most cards it should hold. Over it, the column is marked, its count shows the
+                limit, and a card dropped into it says so - but it takes the card. With <b>StrictWipLimits</b> a column at its
+                limit takes no more: In progress here holds two cards at most.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="wipTasks"
+                           Columns="wipColumns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title" />
+                <br />
+                <BitKanban @bind-Items="strictTasks"
+                           Columns="wipColumns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           StrictWipLimits />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty columns" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
             <div>
                 An empty column says so - <b>EmptyText</b>, or <b>EmptyTemplate</b> for a column of its own - and still
                 takes a card dropped into it.
@@ -112,7 +154,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Disabled" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+        <DemoExample Title="Disabled" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
                 A disabled board shows its cards and moves none of them; what the cards render stays live.
             </div>
@@ -126,7 +168,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
             <div>
                 Restyle the board with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and
                 <b>Classes</b>.
@@ -150,7 +192,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+        <DemoExample Title="RTL" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
             <div>
                 Use BitKanban in right-to-left (RTL): the columns run from the right, and the arrow keys move a card across
                 them the way they are laid out.
