@@ -2134,12 +2134,17 @@ public class BitVirtualizeTests : BunitTestContext
         public List<BitVirtualizeItemsProviderRequest> Requests { get; } = [];
         public List<TaskCompletionSource<BitVirtualizeItemsProviderResult<int>>> Pending { get; } = [];
         public int Total { get; set; } = 1_000;
+        public bool AnswersAtOnce { get; init; }
 
         public ValueTask<BitVirtualizeItemsProviderResult<int>> Provide(BitVirtualizeItemsProviderRequest request)
         {
             Requests.Add(request);
             var tcs = new TaskCompletionSource<BitVirtualizeItemsProviderResult<int>>();
             Pending.Add(tcs);
+            if (AnswersAtOnce)
+            {
+                Complete(Requests.Count - 1);
+            }
             return new ValueTask<BitVirtualizeItemsProviderResult<int>>(tcs.Task);
         }
 
@@ -2311,6 +2316,98 @@ public class BitVirtualizeTests : BunitTestContext
         await component.InvokeAsync(() => provider.Complete(1));
 
         Assert.AreEqual("height:150px", component.Find(".bit-vir-spc").GetAttribute("style"));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderRefreshDataAsyncShouldLoadTheRowsAGrownCountBringsIntoView()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 1, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+        CollectionAssert.AreEqual(new[] { 0 }, RenderedIndices(component));
+
+        // A search that matched one item is cleared: the refresh asks for the one rendered row and learns of 50.
+        provider.Total = 50;
+        await component.InvokeAsync(() => component.Instance.RefreshDataAsync());
+
+        CollectionAssert.AreEqual(Enumerable.Range(0, 9).ToArray(), RenderedIndices(component));
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        Assert.AreEqual("Item 8", component.Find("[data-bit-vir-index='8']").TextContent);
+        Assert.IsFalse(component.Find(".bit-vir").HasAttribute("aria-busy"));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderRefreshDataAsyncShouldLoadTheRowsAShrunkCountBringsIntoView()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => component.Instance._Scroll(2000, 300));
+
+        // A search made while the list is scrolled down matches three items, none of which the refresh asked for.
+        provider.Total = 3;
+        await component.InvokeAsync(() => component.Instance.RefreshDataAsync());
+
+        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, RenderedIndices(component));
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        Assert.AreEqual("Item 2", component.Find("[data-bit-vir-index='2']").TextContent);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderShouldLoadTheRowsAGrownCountBringsIntoViewOnScroll()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+
+        // An item is added while the list is open, which only the answer to the scroll's request tells.
+        provider.Total = 51;
+        await component.InvokeAsync(() => component.Instance._Scroll(2200, 300));
+
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        Assert.AreEqual("Item 50", component.Find("[data-bit-vir-index='50']").TextContent);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderEndShouldGoToTheLastItemOfAGrownCount()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+
+        // An item is added at the end while the list is open, which only the answer to End's request tells.
+        provider.Total = 51;
+        await component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
+
+        var last = component.Find("[data-bit-vir-index='50']");
+        Assert.AreEqual("Item 50", last.TextContent);
+        Assert.AreEqual("0", last.GetAttribute("tabindex"));
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        Assert.AreEqual(50, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+        Assert.AreEqual(2250, LastScrollToOffset());
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderEndShouldGoToTheLastItemOfAShrunkCount()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+
+        provider.Total = 40;
+        await component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
+
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        var last = component.Find("[data-bit-vir-index='39']");
+        Assert.AreEqual("Item 39", last.TextContent);
+        Assert.AreEqual("0", last.GetAttribute("tabindex"));
+        Assert.AreEqual(39, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+        Assert.AreEqual(1700, LastScrollToOffset());
     }
 
     [TestMethod]
