@@ -100,6 +100,13 @@ public partial class BitKanbanDemo
         },
         new()
         {
+            Name = "MultiDrag",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether cards can be selected - a click, Shift+click for a run, Shift+Space from the keyboard - and dragged together: a card dragged takes the cards selected in its column with it.",
+        },
+        new()
+        {
             Name = "OnMove",
             Type = "EventCallback<BitKanbanMoveEventArgs<TItem>>",
             DefaultValue = "",
@@ -109,10 +116,40 @@ public partial class BitKanbanDemo
         },
         new()
         {
+            Name = "SelectedItems",
+            Type = "IReadOnlyCollection<TItem>?",
+            DefaultValue = "null",
+            Description = "The cards selected (see MultiDrag), in every column, to read or set from the page: bind it with @bind-SelectedItems.",
+        },
+        new()
+        {
+            Name = "SelectedItemsChanged",
+            Type = "EventCallback<IReadOnlyCollection<TItem>>",
+            DefaultValue = "",
+            Description = "The callback for when the selection changed: a click, Shift+Space, or a drag that took the selected cards.",
+        },
+        new()
+        {
             Name = "SetColumnKey",
             Type = "Action<TItem, string>?",
             DefaultValue = "null",
             Description = "Changes the column of a card moved into another column, with the new column's key - the counterpart of ColumnKey, which the board calls itself before OnMove.",
+        },
+        new()
+        {
+            Name = "StrictWipLimits",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether a column at its WipLimit takes no more cards, rather than taking them and showing that it is over its limit.",
+        },
+        new()
+        {
+            Name = "Strings",
+            Type = "BitKanbanStrings?",
+            DefaultValue = "null",
+            Description = "The board's own words, to translate or reword them.",
+            LinkType = LinkType.Link,
+            Href = "#strings",
         },
         new()
         {
@@ -136,6 +173,7 @@ public partial class BitKanbanDemo
             [
                 new() { Name = "Key", Type = "string", DefaultValue = "\"\"", Description = "The key the cards of the column have (see ColumnKey), such as a status." },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "What the column is called: shown in its header and naming its list for screen readers. Defaults to its key." },
+                new() { Name = "WipLimit", Type = "int?", DefaultValue = "null", Description = "The most cards the column should hold: one over it is marked, its count shows the limit, and a card dropped into it says so; with StrictWipLimits a column at its limit takes no more." },
             ]
         },
         new()
@@ -150,7 +188,19 @@ public partial class BitKanbanDemo
                 new() { Name = "ToColumn", Type = "string", DefaultValue = "\"\"", Description = "The key of the column the card is in now." },
                 new() { Name = "OldIndex", Type = "int", DefaultValue = "0", Description = "Where the card was among the cards of its column, from 0." },
                 new() { Name = "NewIndex", Type = "int", DefaultValue = "0", Description = "Where the card is now among the cards of its new column, from 0." },
+                new() { Name = "Items", Type = "IReadOnlyList<TItem>", DefaultValue = "[]", Description = "Every card the move took, in their new order: a selection dragged together (see MultiDrag), or just Item." },
                 new() { Name = "Input", Type = "BitSortableInput", DefaultValue = "BitSortableInput.Mouse", Description = "What moved it: the mouse, a finger, a pen or the keyboard." },
+            ]
+        },
+        new()
+        {
+            Id = "strings",
+            Title = "BitKanbanStrings",
+            Description = "The words of the board of its own, beside what each column's sortable says (picked up, moved, dropped).",
+            Parameters =
+            [
+                new() { Name = "CountWithLimit", Type = "string", DefaultValue = "\"{0} / {1}\"", Description = "The count of a column with a WIP limit, with how many cards it holds ({0}) and its limit ({1})." },
+                new() { Name = "OverLimit", Type = "string", DefaultValue = "\"{0} is over its limit of {1} cards.\"", Description = "What screen readers hear of a column over its WIP limit - in its name, and when a card is dropped into it - with the column's title ({0}) and its limit ({1})." },
             ]
         },
         new()
@@ -161,6 +211,7 @@ public partial class BitKanbanDemo
             [
                 new() { Name = "Root", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the root element of the BitKanban." },
                 new() { Name = "Column", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every column of the BitKanban." },
+                new() { Name = "OverLimit", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for a column of the BitKanban over its WIP limit." },
                 new() { Name = "Header", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the header of every column of the BitKanban." },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of every column of the BitKanban." },
                 new() { Name = "Count", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the count of cards in every column's header of the BitKanban." },
@@ -181,6 +232,8 @@ public partial class BitKanbanDemo
         new() { Name = "--bit-Kanban-column-padding", DefaultValue = "spacing(1)", Description = "Space inside a column." },
         new() { Name = "--bit-Kanban-title-color", DefaultValue = "--bit-clr-fg-pri", Description = "A column's title." },
         new() { Name = "--bit-Kanban-count-color", DefaultValue = "--bit-clr-fg-sec", Description = "The number of cards beside a column's title." },
+        new() { Name = "--bit-Kanban-over-limit-color", DefaultValue = "--bit-clr-err", Description = "The outline of a column over its WIP limit." },
+        new() { Name = "--bit-Kanban-over-limit-text-color", DefaultValue = "--bit-clr-err-fg", Description = "The count of a column over its WIP limit, a text color." },
         new() { Name = "--bit-Kanban-item-background", DefaultValue = "--bit-clr-bg-pri", Description = "Background of a card." },
         new() { Name = "--bit-Kanban-item-border-color", DefaultValue = "--bit-clr-brd-sec", Description = "Border of a card." },
         new() { Name = "--bit-Kanban-item-border-radius", DefaultValue = "--bit-shp-radius-control", Description = "Corner radius of a card." },
@@ -224,6 +277,18 @@ public partial class BitKanbanDemo
     private IList<KanbanTask> basicTasks = Tasks();
     private IList<KanbanTask> templateTasks = Tasks();
     private IList<KanbanTask> eventTasks = Tasks();
+    private IList<KanbanTask> selectionTasks = Tasks();
+    private IReadOnlyCollection<KanbanTask> selectedTasks = [];
+
+    private static readonly BitKanbanColumn[] wipColumns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "In progress", WipLimit = 2 },
+        new() { Key = "done", Title = "Done" },
+    ];
+
+    private IList<KanbanTask> wipTasks = Tasks();
+    private IList<KanbanTask> strictTasks = Tasks();
     private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != "doing")];
     private readonly IList<KanbanTask> disabledTasks = Tasks();
     private IList<KanbanTask> styleTasks = Tasks();

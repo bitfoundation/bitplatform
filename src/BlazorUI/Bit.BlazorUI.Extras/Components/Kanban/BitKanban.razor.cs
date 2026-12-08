@@ -24,6 +24,11 @@ public partial class BitKanban<TItem> : BitComponentBase
     private List<BitKanbanColumn> _columns = [];
     private BitSortableClassStyles? _sortableClasses;
     private BitSortableClassStyles? _sortableStyles;
+    private BitSortableStrings? _sortableStrings;
+    // The selection of each column, as its sortable last published it (the same collection, so a render does not hand
+    // the sortable a selection it takes for a new one), and the board's selection as the page was last handed it.
+    private readonly Dictionary<string, IReadOnlyCollection<TItem>> _selected = new(StringComparer.Ordinal);
+    private IReadOnlyCollection<TItem>? _publishedSelection;
 
 
 
@@ -92,16 +97,44 @@ public partial class BitKanban<TItem> : BitComponentBase
     [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
 
     /// <summary>
+    /// Whether cards can be selected - a click, Shift+click for a run, Shift+Space from the keyboard - and dragged
+    /// together: a card dragged takes the cards selected in its column with it.
+    /// </summary>
+    [Parameter] public bool MultiDrag { get; set; }
+
+    /// <summary>
     /// The callback for when a card was moved, within its column or into another one: the place to change its column,
     /// and to save the move.
     /// </summary>
     [Parameter] public EventCallback<BitKanbanMoveEventArgs<TItem>> OnMove { get; set; }
 
     /// <summary>
+    /// The cards selected (see <see cref="MultiDrag"/>), in every column, to read or set from the page: bind it with
+    /// <c>@bind-SelectedItems</c>.
+    /// </summary>
+    [Parameter] public IReadOnlyCollection<TItem>? SelectedItems { get; set; }
+
+    /// <summary>
+    /// The callback for when the selection changed: a click, Shift+Space, or a drag that took the selected cards.
+    /// </summary>
+    [Parameter] public EventCallback<IReadOnlyCollection<TItem>> SelectedItemsChanged { get; set; }
+
+    /// <summary>
     /// Changes the column of a card moved into another column, with the new column's key - the counterpart of
     /// <see cref="ColumnKey"/>, which the board calls itself before <see cref="OnMove"/>.
     /// </summary>
     [Parameter] public Action<TItem, string>? SetColumnKey { get; set; }
+
+    /// <summary>
+    /// Whether a column at its <see cref="BitKanbanColumn.WipLimit"/> takes no more cards, rather than taking them and
+    /// showing that it is over its limit.
+    /// </summary>
+    [Parameter] public bool StrictWipLimits { get; set; }
+
+    /// <summary>
+    /// The board's own words, to translate or reword them.
+    /// </summary>
+    [Parameter] public BitKanbanStrings? Strings { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the board.
@@ -129,6 +162,8 @@ public partial class BitKanban<TItem> : BitComponentBase
         _sortableClasses = new() { Item = $"bit-kbn-itm {Classes?.Item}", Empty = $"bit-kbn-emp {Classes?.Empty}" };
         _sortableStyles = Styles is null ? null : new() { Item = Styles.Item, Empty = Styles.Empty };
         Distribute();
+        SyncSelection();
+        _sortableStrings = SortableStrings();
     }
 
 
@@ -141,6 +176,82 @@ public partial class BitKanban<TItem> : BitComponentBase
     private string LabelOf(TItem item) => ItemLabel?.Invoke(item) ?? item?.ToString() ?? "";
 
     private static string TitleOf(BitKanbanColumn column) => column.Title ?? column.Key;
+
+    private BitKanbanStrings Words => Strings ?? BitKanbanStrings.Default;
+
+    // Whether a column holds more cards than its WIP limit.
+    private static bool IsOver(BitKanbanColumn column, int count) => column.WipLimit is int limit && count > limit;
+
+    private string CountOf(BitKanbanColumn column, int count) => column.WipLimit is int limit
+        ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.CountWithLimit, count, limit)
+        : count.ToString(System.Globalization.CultureInfo.CurrentCulture);
+
+    // What a column is called for screen readers: its title, and that it is over its limit when it is.
+    private string LabelOfColumn(BitKanbanColumn column, int count) => IsOver(column, count)
+        ? $"{TitleOf(column)}. {OverLimitText(column)}"
+        : TitleOf(column);
+
+    private string OverLimitText(BitKanbanColumn column)
+        => string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.OverLimit, TitleOf(column), column.WipLimit);
+
+    // What the columns' sortables say: their own words, a drop into a column over its WIP limit followed by that. The
+    // drop names the column it went into by its title (each column's list is named so).
+    private BitSortableStrings? SortableStrings()
+    {
+        if (_columns.All(c => c.WipLimit is null)) return null;
+
+        var dropped = BitSortableStrings.Default.Dropped;
+        return new BitSortableStrings
+        {
+            Dropped = a =>
+            {
+                var text = dropped(a);
+                var column = _columns.FirstOrDefault(c => TitleOf(c) == a.List);
+                return column is not null && IsOver(column, a.Count) ? $"{text} {OverLimitText(column)}" : text;
+            }
+        };
+    }
+
+    // The selection each column's sortable is handed: the board's, as the page set it, cut to the cards of the column.
+    // A column keeps the collection its sortable published until the page sets another.
+    private void SyncSelection()
+    {
+        if (MultiDrag is false)
+        {
+            _selected.Clear();
+            _publishedSelection = null;
+            return;
+        }
+
+        if (SelectedItems is not null && ReferenceEquals(SelectedItems, _publishedSelection) is false)
+        {
+            var wanted = new HashSet<TItem>(SelectedItems, SameCard.Instance);
+            foreach (var (key, list) in _lists) _selected[key] = list.Where(wanted.Contains).ToArray();
+            _publishedSelection = SelectedItems;
+        }
+
+        foreach (var key in _selected.Keys.Where(k => _lists.ContainsKey(k) is false).ToList()) _selected.Remove(key);
+        foreach (var key in _lists.Keys) _selected.TryAdd(key, Array.Empty<TItem>());
+    }
+
+    // A column's sortable changed its selection: the board's is the selections of every column, in the order of Items.
+    private async Task HandleSelectionAsync(string column, IReadOnlyCollection<TItem> selection)
+    {
+        _selected[column] = selection;
+        var all = new HashSet<TItem>(_selected.Values.SelectMany(s => s), SameCard.Instance);
+        IReadOnlyCollection<TItem> ordered = Items?.Where(all.Contains).ToArray() ?? [];
+        _publishedSelection = ordered;
+        await SelectedItemsChanged.InvokeAsync(ordered);
+    }
+
+    private static int IndexIn(IList<TItem> list, TItem item)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (SameCard.Instance.Equals(list[i], item)) return i;
+        }
+        return -1;
+    }
 
     // The id of the list of the column at an index: unique on the page whatever the column's key is.
     private string ListId(int index) => $"{_Id}-c{index}";
@@ -196,37 +307,50 @@ public partial class BitKanban<TItem> : BitComponentBase
             => typeof(TItem).IsValueType ? EqualityComparer<TItem>.Default.GetHashCode(obj!) : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
-    // A drag ended on the list of a column (the one it started in): a move puts the card among the cards of its new
-    // column in Items - before the card it now precedes, else after the one it follows - and changes its column.
+    // A drag ended on the list of a column (the one it started in): a move puts the cards it took - one, or a selection -
+    // among the cards of their new column in Items, together and in their new order: before the first card of the column
+    // after them, else after the last one before them. Then their column is changed.
     private async Task HandleEndAsync(string from, BitSortableEventArgs<TItem> e)
     {
         if (e.Canceled || e.IsClone || Items is null || IsReadOnly) return;
 
         var to = ColumnOfList(e.ToId);
-        if (to is null || (to == from && e.OldIndex == e.NewIndex)) return;
+        if (to is null || (to == from && e.OldIndex == e.NewIndex && e.Items.Count <= 1)) return;
 
         var target = _lists[to];
         var item = e.Item;
-        var at = target.IndexOf(item);
-        if (at < 0) return;
+        var taken = new HashSet<TItem>(e.Items.Count > 0 ? e.Items : [item], SameCard.Instance);
+        var block = target.Where(taken.Contains).ToList();
+        var at = IndexIn(target, item);
+        if (block.Count == 0 || at < 0) return;
 
-        var old = Items.IndexOf(item);
-        if (old >= 0) Items.RemoveAt(old);
-        var index = at + 1 < target.Count ? Items.IndexOf(target[at + 1])
-                  : at > 0 ? Items.IndexOf(target[at - 1]) + 1
-                  : old;
+        var first = IndexIn(target, block[0]);
+        var old = block.Select(c => IndexIn(Items, c)).Where(i => i >= 0).DefaultIfEmpty(Items.Count).Min();
+        foreach (var card in block)
+        {
+            var i = IndexIn(Items, card);
+            if (i >= 0) Items.RemoveAt(i);
+        }
+
+        var next = target.Skip(first).Where(c => taken.Contains(c) is false).Select(c => IndexIn(Items, c)).FirstOrDefault(-1);
+        var previous = target.Take(first).Where(c => taken.Contains(c) is false).Select(c => IndexIn(Items, c)).LastOrDefault(-1);
+        var index = next >= 0 ? next : previous >= 0 ? previous + 1 : old;
         if (index < 0 || index > Items.Count) index = Items.Count;
-        Items.Insert(index, item);
+        for (int i = 0; i < block.Count; i++) Items.Insert(index + i, block[i]);
 
         // The card's column is changed (SetColumnKey, then OnMove) before the page hears that Items changed, since a page
         // that renders again from it puts every card in the column its key names.
         // The board is brought back to Items whatever a callback throws, so no card is left in two columns.
         try
         {
-            if (to != from) SetColumnKey?.Invoke(item, to);
+            if (to != from && SetColumnKey is not null)
+            {
+                foreach (var card in block) SetColumnKey(card, to);
+            }
             await OnMove.InvokeAsync(new()
             {
                 Item = item,
+                Items = block,
                 FromColumn = from,
                 ToColumn = to,
                 OldIndex = e.OldIndex,

@@ -9,6 +9,8 @@
 //   --bit-Kanban-column-padding          space inside a column                                (default: spacing(1))
 //   --bit-Kanban-title-color             a column's title                                     (default: $clr-fg-pri)
 //   --bit-Kanban-count-color             the number of cards beside it                        (default: $clr-fg-sec)
+//   --bit-Kanban-over-limit-color        a column over its WIP limit: its outline             (default: $clr-err)
+//   --bit-Kanban-over-limit-text-color   and its count, a text color                          (default: $clr-err-fg)
 //   --bit-Kanban-item-background         background of a card                                 (default: $clr-bg-pri)
 //   --bit-Kanban-item-border-color       border of a card                                     (default: $clr-brd-sec)
 //   --bit-Kanban-item-border-radius      corner radius of a card                              (default: $shp-radius-control)
@@ -54,6 +56,18 @@
 .bit-kbn-cnt {
     font-size: $tg-fs-xs;
     color: var(--bit-Kanban-count-color, #{$clr-fg-sec});
+}
+
+// A column over its WIP limit: outlined inside its edge, which takes no room, and its count bold in the role's text
+// color (legible on the column, where the outline's color is not), so it reads as over its limit by more than color.
+.bit-kbn-ovl {
+    outline: $shp-border-width-thick solid var(--bit-Kanban-over-limit-color, #{$clr-err});
+    outline-offset: calc(-1 * #{$shp-border-width-thick});
+
+    > .bit-kbn-hdr > .bit-kbn-cnt {
+        font-weight: $tg-fw-semibold;
+        color: var(--bit-Kanban-over-limit-text-color, #{$clr-err-fg});
+    }
 }
 
 // The list of a column's cards (the column's sortable): a stack with room to drop into when it is empty.
