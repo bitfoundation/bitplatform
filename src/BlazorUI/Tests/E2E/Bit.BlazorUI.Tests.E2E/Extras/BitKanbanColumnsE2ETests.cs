@@ -17,7 +17,7 @@ public class BitKanbanColumnsE2ETests : BitSortableE2ETestBase
 {
     private const string Url = "/e2e/kanban/columns";
 
-    private ILocator Header(string column) => Page.Locator($"#cols [data-bit-kbn-column='{column}'] > .bit-kbn-hdr > .bit-kbn-ttl");
+    private ILocator Header(string column) => Page.Locator($"#cols [data-bit-kbn-column='{column}'] > .bit-kbn-hdr .bit-kbn-ttl");
 
     private ILocator ColumnItem(string column) => Page.Locator($"#cols-cols > [data-bit-srt-item]").Filter(new() { Has = Page.Locator($"[data-bit-kbn-column='{column}']") });
 
@@ -90,6 +90,25 @@ public class BitKanbanColumnsE2ETests : BitSortableE2ETestBase
         await Toggle("todo").ClickAsync();
         await Expect(Page.Locator("#cols-toggled")).ToHaveTextAsync("todo:False");
         await AssertLabelsAsync("cols-c0", ["A", "C"]);
+    }
+
+    [TestMethod]
+    [DataRow(" ")]
+    [DataRow("Enter")]
+    public async Task TheToggle_TakesItsKeys_WithoutPickingTheColumnUp(string key)
+    {
+        await OpenAsync(Url);
+
+        await Toggle("todo").FocusAsync();
+        await PressKeyAsync(key);
+
+        await Expect(Page.Locator("#cols-toggled")).ToHaveTextAsync("todo:True");
+        await Expect(Page.Locator("#cols [data-bit-kbn-column='todo']")).ToHaveClassAsync(HasClass("bit-kbn-cps"));
+        // No drag of the columns started: nothing picked up, nothing said, and the focus stays on the button.
+        await Expect(Page.Locator("#cols-cols > .bit-srt-chs")).ToHaveCountAsync(0);
+        Assert.IsFalse((await AnnouncedAsync()).StartsWith("Picked up", StringComparison.Ordinal), "The column was picked up.");
+        await Expect(Toggle("todo")).ToBeFocusedAsync();
+        await Expect(Page.Locator("#cols-order")).ToHaveTextAsync("todo,doing,done");
     }
 
     [TestMethod]

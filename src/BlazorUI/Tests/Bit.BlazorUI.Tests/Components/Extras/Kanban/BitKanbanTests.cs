@@ -392,6 +392,49 @@ public class BitKanbanTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public async Task ReorderColumns_AColumnSetReplacedDuringAColumnDrag_EndsTheDrag_WithoutPuttingARemovedColumnBack()
+    {
+        var moves = new List<string>();
+        var board = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.Id, "kbn");
+            p.Add(c => c.ReorderColumns, true);
+            p.Add(c => c.OnColumnMove, e => moves.Add($"{e.Column.Key} {e.OldIndex}>{e.NewIndex}"));
+            p.Add(c => c.ColumnsChanged, e => moves.Add(string.Join(",", e.Select(c => c.Key))));
+        });
+
+        // The same columns handed again keep the drag, which cancels as it always does.
+        var list = ColumnsList(board);
+        await StartByKeyAsync(list, ColumnKeyOf(list, "todo"));
+        await DragOverAsync(list, 3);
+        board.Render(p => p.Add(c => c.Columns, Columns.ToArray()));
+        Assert.IsNotNull(Coordinator.Context, "The drag goes on.");
+        Assert.AreSame(list.Instance, ColumnsList(board).Instance);
+        await EndAsync(list, "cancel");
+        Assert.AreSequenceEqual(["todo", "doing", "done"], ColumnOrder(board));
+        Assert.IsEmpty(moves);
+
+        // Other columns handed during the drag end it with its list, and the column it moved, gone, stays gone.
+        await StartByKeyAsync(list, ColumnKeyOf(list, "todo"));
+        await DragOverAsync(list, 3);
+        var gone = Zone(list);
+        board.Render(p => p.Add(c => c.Columns, Columns.Skip(1).ToArray()));
+        Assert.IsNull(Coordinator.Context, "The drag ended with its list.");
+        // The browser's cancel of that drag, arriving late, finds nothing to put back.
+        await Renderer.Dispatcher.InvokeAsync(() => gone.EndAsync("cancel"));
+        Assert.AreSequenceEqual(["doing", "done"], ColumnOrder(board));
+        Assert.IsEmpty(moves);
+
+        // The new list drags as the old one did.
+        list = ColumnsList(board);
+        await StartByKeyAsync(list, ColumnKeyOf(list, "done"));
+        await DragOverAsync(list, 0);
+        await DropAsync(list);
+        Assert.AreSequenceEqual(["done", "doing"], ColumnOrder(board));
+        Assert.AreSequenceEqual(["done 1>0", "done,doing"], moves);
+    }
+
+    [TestMethod]
     public async Task Collapsible_ColumnsCollapseToTheirHeader_AndExpandAgain()
     {
         BitKanbanColumn[] columns = [new() { Key = "todo", Title = "To do" }, new() { Key = "doing", Title = "Doing" }];
@@ -426,6 +469,11 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.IsFalse(columns[0].Collapsed);
         Assert.AreEqual(2, board.FindComponents<BitSortable<Card>>().Count);
         Assert.AreEqual("A,C", Labels(Column(board, 0)));
+
+        // Reorderable, a column is dragged by its header's content, never by the button beside it.
+        board.Render(p => p.Add(c => c.ReorderColumns, true));
+        Assert.AreEqual(".bit-kbn-hdc", board.FindComponent<BitSortable<BitKanbanColumn>>().Instance.Handle);
+        Assert.IsTrue(board.FindAll(".bit-kbn-tgl").All(b => b.Closest(".bit-kbn-hdc") is null));
 
         // Disabled, the buttons are too.
         board.Render(p => p.Add(c => c.Disabled, true));

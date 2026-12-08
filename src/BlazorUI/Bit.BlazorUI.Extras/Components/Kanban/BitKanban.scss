@@ -49,6 +49,15 @@
     padding: spacing(0.5);
 }
 
+// The header's content, apart from its collapse button: what a column is dragged by when it can be collapsed.
+.bit-kbn-hdc {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: spacing(1);
+}
+
 .bit-kbn-ttl {
     flex: 1 1 auto;
     min-width: 0;
@@ -78,7 +87,7 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
     outline: $shp-border-width-thick solid var(--bit-Kanban-over-limit-color, #{$clr-err});
     outline-offset: calc(-1 * #{$shp-border-width-thick});
 
-    > .bit-kbn-hdr > .bit-kbn-cnt {
+    > .bit-kbn-hdr > .bit-kbn-hdc > .bit-kbn-cnt {
         --bit-kbn-cnt-fw: #{$tg-fw-semibold};
         --bit-kbn-cnt-clr: var(--bit-Kanban-over-limit-text-color, #{$clr-err-fg});
     }
@@ -137,11 +146,16 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
     flex-basis: var(--bit-Kanban-collapsed-width, 2.75rem);
     width: var(--bit-Kanban-collapsed-width, 2.75rem);
 
-    > .bit-kbn-hdr {
+    > .bit-kbn-hdr,
+    > .bit-kbn-hdr > .bit-kbn-hdc {
         flex-direction: column;
     }
 
-    > .bit-kbn-hdr > .bit-kbn-ttl {
+    > .bit-kbn-hdr > .bit-kbn-hdc {
+        flex: 0 0 auto;
+    }
+
+    > .bit-kbn-hdr > .bit-kbn-hdc > .bit-kbn-ttl {
         flex: 0 0 auto;
         writing-mode: vertical-rl;
     }

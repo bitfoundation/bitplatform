@@ -15,19 +15,23 @@
      aria-label="@AriaLabel">
     @if (ReorderColumns)
     {
-        <BitSortable TItem="BitKanbanColumn"
+        @* Keyed by its generation: a column set replaced during a column drag takes the drag's list away with it
+           (HandleColumnStart), which ends the drag where it is instead of putting a removed column back. *@
+        <BitSortable @key="_columnsList"
+                     TItem="BitKanbanColumn"
                      Items="_columns"
                      Id="@ColumnsListId"
                      Group="@ColumnsListId"
                      AriaLabel="@Words.Columns"
                      Direction="BitSortableDirection.Horizontal"
-                     Handle=".bit-kbn-hdr"
+                     Handle="@ColumnHandle"
                      Disabled="@Disabled"
                      ItemKey="c => c.Key"
                      ItemLabel="TitleOf"
                      ItemTemplate="ColumnFragment"
                      Class="bit-kbn-cls"
                      Classes="_columnSortableClasses"
+                     OnStart="HandleColumnStart"
                      OnEnd="HandleColumnEndAsync" />
     }
     else
@@ -56,16 +60,20 @@
                      style="@(columnStyle.HasValue() ? columnStyle : null)"
                      class="@columnClass"
                      data-bit-kbn-column="@column.Key">
+            @* The header's content sits apart from the collapse button, so a handle that is the content alone (ColumnHandle)
+               leaves the button its own press, Space and Enter. *@
             <div style="@Styles?.Header" class="bit-kbn-hdr @Classes?.Header">
-                @if (ColumnHeaderTemplate is not null)
-                {
-                    @ColumnHeaderTemplate(column)
-                }
-                else
-                {
-                    <span style="@Styles?.Title" class="bit-kbn-ttl @Classes?.Title">@title</span>
-                    <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@CountOf(column, cards.Count)</span>
-                }
+                <div class="bit-kbn-hdc">
+                    @if (ColumnHeaderTemplate is not null)
+                    {
+                        @ColumnHeaderTemplate(column)
+                    }
+                    else
+                    {
+                        <span style="@Styles?.Title" class="bit-kbn-ttl @Classes?.Title">@title</span>
+                        <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@CountOf(column, cards.Count)</span>
+                    }
+                </div>
                 @if (Collapsible)
                 {
                     <button type="button"
