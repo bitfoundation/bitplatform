@@ -1278,49 +1278,60 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             return [];
         }
 
-        // C1: with rules the page is filtered by the caller's buckets after reading, so it may be short.
-        var query = db.Set<BsyncDocumentRow>().AsNoTracking().Where(d => d.FeedId == feed.Id && !d.Deleted);
-        if (afterId is not null)
+        // C1: with rules or CanRead the page is filtered after reading, so it may be short. It is empty only at the end:
+        // a read whose rows were all filtered out reads on from the last row it saw.
+        var take = Math.Min(limit, _options.MaxPageSize);
+        // id_key holds the id's UTF-16BE bytes, so binary order is ordinal order whatever the collation.
+        var after = afterId is null ? null : IdKey(afterId);
+        var page = new List<BsyncStoredDocument<TDocument>>();
+        while (true)
         {
-            // id_key holds the id's UTF-16BE bytes, so binary order is ordinal order whatever the collation.
-            var after = IdKey(afterId);
-            query = query.Where(d => d.IdKey.CompareTo(after) > 0);
-        }
-
-        if (rules is null && _principalKey is not null)
-        {
-            query = query.Where(d => db.Set<BsyncDocumentAccessRow>().Any(a => a.FeedId == d.FeedId && a.Id == d.Id && a.PrincipalKey == principal && a.Granted));
-        }
-
-        var rows = await query.OrderBy(d => d.IdKey).Take(Math.Min(limit, _options.MaxPageSize)).Select(d => new { d.Id, d.Version, d.Document }).ToListAsync(cancellationToken).ConfigureAwait(false);
-        Dictionary<string, List<string>>? buckets = null;
-        if (rules is not null && rows.Count > 0)
-        {
-            var ids = rows.Select(r => r.Id).ToList();
-            buckets = (await db.Set<BsyncDocumentAccessRow>().AsNoTracking()
-                    .Where(a => a.FeedId == feed.Id && ids.Contains(a.Id) && a.Granted)
-                    .Select(a => new { a.Id, a.PrincipalKey })
-                    .ToListAsync(cancellationToken).ConfigureAwait(false))
-                .GroupBy(a => a.Id, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.Select(a => a.PrincipalKey).ToList(), StringComparer.Ordinal);
-        }
-
-        var page = new List<BsyncStoredDocument<TDocument>>(rows.Count);
-        foreach (var row in rows)
-        {
-            if (rules is not null && !rules.Admits(context, buckets!.GetValueOrDefault(row.Id) ?? []))
+            var query = db.Set<BsyncDocumentRow>().AsNoTracking().Where(d => d.FeedId == feed.Id && !d.Deleted);
+            if (after is not null)
             {
-                continue;
+                var key = after;
+                query = query.Where(d => d.IdKey.CompareTo(key) > 0);
             }
 
-            var document = Deserialize(row.Document);
-            if (_options.CanRead?.Invoke(context, document) ?? true)
+            if (rules is null && _principalKey is not null)
             {
-                page.Add(new BsyncStoredDocument<TDocument>(document, row.Version));
+                query = query.Where(d => db.Set<BsyncDocumentAccessRow>().Any(a => a.FeedId == d.FeedId && a.Id == d.Id && a.PrincipalKey == principal && a.Granted));
             }
-        }
 
-        return page;
+            var rows = await query.OrderBy(d => d.IdKey).Take(take).Select(d => new { d.Id, d.IdKey, d.Version, d.Document }).ToListAsync(cancellationToken).ConfigureAwait(false);
+            Dictionary<string, List<string>>? buckets = null;
+            if (rules is not null && rows.Count > 0)
+            {
+                var ids = rows.Select(r => r.Id).ToList();
+                buckets = (await db.Set<BsyncDocumentAccessRow>().AsNoTracking()
+                        .Where(a => a.FeedId == feed.Id && ids.Contains(a.Id) && a.Granted)
+                        .Select(a => new { a.Id, a.PrincipalKey })
+                        .ToListAsync(cancellationToken).ConfigureAwait(false))
+                    .GroupBy(a => a.Id, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.Select(a => a.PrincipalKey).ToList(), StringComparer.Ordinal);
+            }
+
+            foreach (var row in rows)
+            {
+                if (rules is not null && !rules.Admits(context, buckets!.GetValueOrDefault(row.Id) ?? []))
+                {
+                    continue;
+                }
+
+                var document = Deserialize(row.Document);
+                if (_options.CanRead?.Invoke(context, document) ?? true)
+                {
+                    page.Add(new BsyncStoredDocument<TDocument>(document, row.Version));
+                }
+            }
+
+            if (page.Count > 0 || rows.Count < take)
+            {
+                return page;
+            }
+
+            after = rows[^1].IdKey;
+        }
     }
 
     // -------------------------------------------------------------------------------------------- retention and epochs

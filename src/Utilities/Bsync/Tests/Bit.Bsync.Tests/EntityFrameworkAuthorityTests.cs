@@ -129,6 +129,31 @@ public sealed class EntityFrameworkAuthorityTests
         Assert.AreEqual("Z", (await authority.GetAsync(Team, "Z"))?.Document.Id);
     }
 
+    [TestMethod(DisplayName = "O1: a direct read whose rows are all filtered out reads on, so an empty page means the end")]
+    public async Task ListReadsPastFilteredRows()
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = file.Create,
+            DocumentType = NoteJsonContext.Default.Note,
+            Collection = "notes",
+            CanRead = static (_, note) => note.Title != "hidden",
+        });
+        await authority.ReplaceScopeAsync("team", [.. Enumerable.Range(0, 5).Select(i => NoteOf($"a{i}", "hidden")), NoteOf("b0"), NoteOf("b1"), NoteOf("b2")]);
+
+        var listed = new List<string>();
+        string? after = null;
+        while (await authority.ListAsync(Team, 2, after) is [_, ..] page)
+        {
+            listed.AddRange(page.Select(d => d.Document.Id));
+            after = page[^1].Document.Id;
+        }
+
+        Assert.AreSequenceEqual(new[] { "b0", "b1", "b2" }, listed);
+    }
+
     [TestMethod(DisplayName = "O1: head samples, age-based receipt purging, feed states and the retention lease work on the EF tables")]
     public async Task DurableRetentionState()
     {

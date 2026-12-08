@@ -1256,40 +1256,53 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             return [];
         }
 
-        // C1: with rules the page is filtered by the caller's buckets after reading, so it may be short.
+        // C1: with rules or CanRead the page is filtered after reading, so it may be short. It is empty only at the end:
+        // a read whose rows were all filtered out reads on from the last row it saw.
         var membership = rules is not null || _principalKey is null ? "" : "AND EXISTS (SELECT 1 FROM bs_document_access a WHERE a.feed_id = d.feed_id AND a.id = d.id AND a.principal_key = $5 AND a.granted)";
         var buckets = rules is null ? "" : ", ARRAY(SELECT a.principal_key FROM bs_document_access a WHERE a.feed_id = d.feed_id AND a.id = d.id AND a.granted)";
-
-        // COLLATE "C" orders by bytes of UTF-8, which is not UTF-16 ordinal order for every string; ids compare with
-        // the id_key column (UTF-16BE bytes) instead.
-        await using var command = _source.CreateCommand(
-            $"SELECT d.version, d.document{buckets} FROM bs_documents d JOIN bs_feeds f ON f.feed_id = d.feed_id WHERE f.collection = $1 AND f.scope = $2 AND NOT d.deleted AND ($3::bytea IS NULL OR d.id_key > $3) {membership} ORDER BY d.id_key LIMIT $4");
-        command.Parameters.Add(new() { Value = _options.Collection });
-        command.Parameters.Add(new() { Value = context.Scope });
-        command.Parameters.Add(new() { Value = afterId is null ? DBNull.Value : Encoding.BigEndianUnicode.GetBytes(afterId), NpgsqlDbType = NpgsqlDbType.Bytea });
-        command.Parameters.Add(new() { Value = Math.Min(limit, _options.MaxPageSize) });
-        if (rules is null && _principalKey is not null)
-        {
-            command.Parameters.Add(new() { Value = principal! });
-        }
-
+        var take = Math.Min(limit, _options.MaxPageSize);
+        var after = afterId is null ? null : Encoding.BigEndianUnicode.GetBytes(afterId);
         var page = new List<BsyncStoredDocument<TDocument>>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        while (true)
         {
-            if (rules is not null && !rules.Admits(context, reader.GetFieldValue<string[]>(2)))
+            // COLLATE "C" orders by bytes of UTF-8, which is not UTF-16 ordinal order for every string; ids compare with
+            // the id_key column (UTF-16BE bytes) instead.
+            await using var command = _source.CreateCommand(
+                $"SELECT d.version, d.document, d.id_key{buckets} FROM bs_documents d JOIN bs_feeds f ON f.feed_id = d.feed_id WHERE f.collection = $1 AND f.scope = $2 AND NOT d.deleted AND ($3::bytea IS NULL OR d.id_key > $3) {membership} ORDER BY d.id_key LIMIT $4");
+            command.Parameters.Add(new() { Value = _options.Collection });
+            command.Parameters.Add(new() { Value = context.Scope });
+            command.Parameters.Add(new() { Value = after is null ? DBNull.Value : after, NpgsqlDbType = NpgsqlDbType.Bytea });
+            command.Parameters.Add(new() { Value = take });
+            if (rules is null && _principalKey is not null)
             {
-                continue;
+                command.Parameters.Add(new() { Value = principal! });
             }
 
-            var document = Deserialize(reader.GetString(1));
-            if (_options.CanRead?.Invoke(context, document) ?? true)
+            var read = 0;
+            await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             {
-                page.Add(new BsyncStoredDocument<TDocument>(document, reader.GetInt64(0)));
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    read++;
+                    after = reader.GetFieldValue<byte[]>(2);
+                    if (rules is not null && !rules.Admits(context, reader.GetFieldValue<string[]>(3)))
+                    {
+                        continue;
+                    }
+
+                    var document = Deserialize(reader.GetString(1));
+                    if (_options.CanRead?.Invoke(context, document) ?? true)
+                    {
+                        page.Add(new BsyncStoredDocument<TDocument>(document, reader.GetInt64(0)));
+                    }
+                }
+            }
+
+            if (page.Count > 0 || read < take)
+            {
+                return page;
             }
         }
-
-        return page;
     }
 
     // -------------------------------------------------------------------------------------------- retention and epochs

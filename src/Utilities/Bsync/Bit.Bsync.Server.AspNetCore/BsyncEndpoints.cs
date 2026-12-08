@@ -226,7 +226,9 @@ public static class BsyncEndpoints
         var pushProjection = new Projection(
             async (context, history, schema, node, cancellationToken) =>
             {
-                if (node["operations"] is not System.Text.Json.Nodes.JsonArray operations)
+                // An oversized push is left as it is for validation to refuse, before any stored document is read for it.
+                if (node is not System.Text.Json.Nodes.JsonObject root || root["operations"] is not System.Text.Json.Nodes.JsonArray operations
+                    || operations.Count > authority.Limits.MaxOperationsPerPush)
                 {
                     return;
                 }
@@ -239,7 +241,7 @@ public static class BsyncEndpoints
                     }
 
                     System.Text.Json.Nodes.JsonObject? stored = null;
-                    if (reader is not null && operation["documentId"]?.GetValue<string>() is { } id && BsyncIds.IsValid(id)
+                    if (reader is not null && operation["documentId"] is System.Text.Json.Nodes.JsonValue idValue && idValue.TryGetValue<string>(out var id) && BsyncIds.IsValid(id)
                         && await reader.GetAsync(context, id, cancellationToken).ConfigureAwait(false) is { } current)
                     {
                         stored = JsonSerializer.SerializeToNode(current.Document, documentType) as System.Text.Json.Nodes.JsonObject;
@@ -676,9 +678,9 @@ public static class BsyncEndpoints
             else
             {
                 var node = await System.Text.Json.Nodes.JsonNode.ParseAsync(body, cancellationToken: http.RequestAborted);
-                if (node is not null)
+                if (node is not null && !await ProjectUpAsync(http, site, projection!, new BsyncCallContext(http.User, scope), history, schemaId, node))
                 {
-                    await projection!.Up(new BsyncCallContext(http.User, scope), history, schemaId, node, http.RequestAborted);
+                    return;
                 }
 
                 request = node is null ? default : node.Deserialize(requestType);
@@ -775,6 +777,36 @@ public static class BsyncEndpoints
     }
 
     /// <summary>
+    /// C5: brings an older client's request up to the stored shape. False when it failed and the problem was answered: a
+    /// malformed document is <c>400 invalid-request</c>, and a failed read of the stored documents (or a failing migration)
+    /// is a retryable <c>503 unavailable</c>, as for the authority's own call.
+    /// </summary>
+    private static async Task<bool> ProjectUpAsync(HttpContext http, Site site, Projection projection, BsyncCallContext context, BsyncSchemaMigrations history, string schemaId, System.Text.Json.Nodes.JsonNode node)
+    {
+        try
+        {
+            await projection.Up(context, history, schemaId, node, http.RequestAborted);
+            return true;
+        }
+        catch (Exception error) when (error is JsonException or BsyncProtocolException)
+        {
+            await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, "The request body is not a valid Bsync message.");
+            return false;
+        }
+        catch (BsyncTransportException error)
+        {
+            await ProblemAsync(http, site, StatusFor(error.ErrorCode), error.ErrorCode, error.Message, error.RetryAfter);
+            return false;
+        }
+        catch (Exception error) when (!http.RequestAborted.IsCancellationRequested)
+        {
+            BsyncServerLog.AuthorityFailed(site.Logger, site.Collection, site.Endpoint, error);
+            await ProblemAsync(http, site, StatusCodes.Status503ServiceUnavailable, BsyncErrorCodes.Unavailable, "The server could not process the request; try again later.");
+            return false;
+        }
+    }
+
+    /// <summary>
     /// C5: how one endpoint's messages are projected for an older schema: <see cref="Up"/> rewrites the documents of a
     /// request (with access to the stored ones), <see cref="Down"/> the documents of a response.
     /// </summary>
@@ -827,9 +859,15 @@ public static class BsyncEndpoints
             await using var body = new BsyncLimitedReadStream(http.Request.Body, options.MaxRequestBodyBytes);
             document = await JsonDocument.ParseAsync(body, cancellationToken: http.RequestAborted);
         }
-        catch (Exception error) when (error is JsonException or BsyncLimitedReadStream.LimitExceededException)
+        catch (JsonException)
         {
             await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, $"The request body is not a valid {kind} batch.");
+            return;
+        }
+        catch (Exception error) when (error is BsyncLimitedReadStream.LimitExceededException or BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge })
+        {
+            // A client that batches parts which fit one by one sends them separately when told the whole is too large.
+            await ProblemAsync(http, site, StatusCodes.Status413PayloadTooLarge, BsyncErrorCodes.PayloadTooLarge, "The request body is too large.");
             return;
         }
 
@@ -973,9 +1011,14 @@ public static class BsyncEndpoints
                 requests.Add((name, (System.Text.Json.Nodes.JsonObject?)request?.DeepClone()));
             }
         }
-        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or BsyncLimitedReadStream.LimitExceededException)
+        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
         {
             await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, "The request body is not a valid stream request.");
+            return;
+        }
+        catch (Exception error) when (error is BsyncLimitedReadStream.LimitExceededException or BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge })
+        {
+            await ProblemAsync(http, site, StatusCodes.Status413PayloadTooLarge, BsyncErrorCodes.PayloadTooLarge, "The request body is too large.");
             return;
         }
 

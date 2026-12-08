@@ -293,13 +293,13 @@ public sealed class BsyncHttpSyncTransport<TDocument> : IBsyncTransport<TDocumen
 
         using (response)
         {
-            if (!response.IsSuccessStatusCode)
-            {
-                throw await BsyncHttpProblems.ToExceptionAsync(response, timeout.Token).ConfigureAwait(false);
-            }
-
             try
             {
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw await BsyncHttpProblems.ToExceptionAsync(response, timeout.Token).ConfigureAwait(false);
+                }
+
                 return await response.Content.ReadFromJsonAsync(responseType, timeout.Token).ConfigureAwait(false)
                     ?? throw new BsyncProtocolException("The server returned an empty body.");
             }
@@ -310,6 +310,11 @@ public sealed class BsyncHttpSyncTransport<TDocument> : IBsyncTransport<TDocumen
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The response timed out.", isTransient: true);
+            }
+            catch (Exception error) when (error is IOException or HttpRequestException)
+            {
+                // The connection dropped while the body was read: offline, like a failed send.
+                throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The connection was lost while reading the response.", isTransient: true, innerException: error);
             }
         }
     }

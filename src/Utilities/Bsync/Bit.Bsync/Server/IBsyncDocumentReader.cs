@@ -15,7 +15,8 @@ public interface IBsyncDocumentReader<TDocument>
 
     /// <summary>
     /// Returns up to <paramref name="limit"/> readable, non-deleted documents in id order, starting after
-    /// <paramref name="afterId"/> (keyset pagination).
+    /// <paramref name="afterId"/> (keyset pagination). A page filtered by read authorization may be short, but it is
+    /// empty only when no readable document follows <paramref name="afterId"/>, so a caller pages until an empty page.
     /// </summary>
     Task<IReadOnlyList<BsyncStoredDocument<TDocument>>> ListAsync(BsyncCallContext context, int limit, string? afterId = null, CancellationToken cancellationToken = default);
 }

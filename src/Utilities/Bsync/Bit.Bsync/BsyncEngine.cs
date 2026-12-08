@@ -1097,7 +1097,7 @@ public sealed class BsyncEngine<TDocument>
 
     private async Task<BsyncResult> PushCoreAsync(CancellationToken cancellationToken, bool afterRestamp = false)
     {
-        var skewed = 0;
+        var skewed = new HashSet<string>(StringComparer.Ordinal); // documents rejected with clock-skew in this run
         var pushed = 0;
         var conflicts = 0;
         var rejected = 0;
@@ -1206,7 +1206,10 @@ public sealed class BsyncEngine<TDocument>
                         });
                         excluded.Add(operation.DocumentId);
                         rejected++;
-                        skewed += outcome.ErrorCode == BsyncPushErrorCodes.ClockSkew ? 1 : 0;
+                        if (outcome.ErrorCode == BsyncPushErrorCodes.ClockSkew)
+                        {
+                            skewed.Add(operation.DocumentId);
+                        }
                         if (operation.Group is not null)
                         {
                             failedGroups.Add(operation.DocumentId);
@@ -1270,17 +1273,19 @@ public sealed class BsyncEngine<TDocument>
         }
 
         // ADR-017 part 2: writes rejected only because this device's clock ran ahead get new timestamps and go again at once.
-        if (skewed > 0 && !afterRestamp && _options.RestampSkewedWrites && _serverTimeKnown)
+        if (skewed.Count > 0 && !afterRestamp && _options.RestampSkewedWrites && _serverTimeKnown)
         {
             var restamped = await RestampSkewedAsync(cancellationToken).ConfigureAwait(false);
-            if (restamped > 0)
+            if (restamped.Count > 0)
             {
                 var again = await PushCoreAsync(cancellationToken, afterRestamp: true).ConfigureAwait(false);
                 return again with
                 {
                     Pushed = pushed + again.Pushed,
                     Conflicts = conflicts + again.Conflicts,
-                    Rejected = rejected - restamped + again.Rejected,
+                    // Only the re-stamped writes this run counted as rejected: group members parked with them were not
+                    // counted, and skew rejections left from earlier runs were counted by those runs.
+                    Rejected = rejected - restamped.Count(skewed.Contains) + again.Rejected,
                     Deferred = deferred + again.Deferred,
                 };
             }
@@ -1300,9 +1305,9 @@ public sealed class BsyncEngine<TDocument>
     /// no peer has seen it. Moves the clock back to the newest timestamp this replica holds that is not above the server's
     /// time (plus the default allowance), gives the skew-rejected writes (and group members parked with them) new
     /// timestamps in their original order as new operations, and lowers the stored high-water mark so a restart does not
-    /// jump ahead again. Returns the number of records re-stamped.
+    /// jump ahead again. Returns the ids of the records re-stamped.
     /// </summary>
-    private async Task<int> RestampSkewedAsync(CancellationToken cancellationToken)
+    private async Task<IReadOnlyCollection<string>> RestampSkewedAsync(CancellationToken cancellationToken)
     {
         var rejected = await _store.GetRejectedAsync(int.MaxValue, cancellationToken).ConfigureAwait(false);
         var groups = rejected.Where(static r => r.Rejection?.ErrorCode == BsyncPushErrorCodes.ClockSkew && r.Group is not null)
@@ -1315,7 +1320,7 @@ public sealed class BsyncEngine<TDocument>
             .ToList();
         if (targets.Count == 0)
         {
-            return 0;
+            return [];
         }
 
         var ids = targets.Select(static r => r.Current.Id).ToHashSet(StringComparer.Ordinal);
@@ -1362,7 +1367,7 @@ public sealed class BsyncEngine<TDocument>
             // The store keeps its higher mark; only a restart before real time catches up is affected.
         }
 
-        return results.Count(static r => r.Changed);
+        return [.. results.Where(static r => r.Changed && r.Record is not null).Select(static r => r.Record!.Current.Id)];
     }
 
     /// <summary>The servers' default <c>MaxClockSkew</c>: timestamps up to this far ahead were acceptable.</summary>

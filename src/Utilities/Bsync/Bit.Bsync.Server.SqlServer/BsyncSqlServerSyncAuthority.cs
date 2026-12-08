@@ -452,39 +452,53 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         var principal = rules is null ? _principalKey?.Invoke(context) : null;
         if (rules is null && _principalKey is not null && !BsyncIds.IsValid(principal)) return [];
 
-        // C1: with rules the page is filtered by the caller's buckets after reading, so it may be short.
+        // C1: with rules or CanRead the page is filtered after reading, so it may be short. It is empty only at the end:
+        // a read whose rows were all filtered out reads on from the last row it saw.
         var membership = rules is not null || _principalKey is null ? "" : $"AND EXISTS (SELECT 1 FROM {_schema}.[document_access] a WHERE a.[feed_id]=d.[feed_id] AND a.[id_key]=d.[id_key] AND a.[principal_key]=@principal AND a.[granted]=1)";
         var buckets = rules is null ? "" : $", (SELECT STRING_AGG(CONVERT(nvarchar(max), CAST(a.[principal_key] AS varbinary(512)), 2), ',') FROM {_schema}.[document_access] a WHERE a.[feed_id]=d.[feed_id] AND a.[id_key]=d.[id_key] AND a.[granted]=1)";
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = Command(
-            $"""
-            SELECT TOP (@take) d.[version], d.[document]{buckets} FROM {_schema}.[documents] d JOIN {_schema}.[feeds] f ON f.[feed_id] = d.[feed_id]
-            WHERE f.[collection_key] = @collection AND f.[scope_key] = @scope AND d.[deleted] = 0 AND (@after IS NULL OR d.[id_key] > @after) {membership}
-            ORDER BY d.[id_key]
-            """,
-            connection,
-            null);
-        command.Parameters.Add("@take", SqlDbType.Int).Value = Math.Min(limit, _options.MaxPageSize);
-        AddFeedKey(command, context.Scope);
-        if (rules is null && _principalKey is not null) command.Parameters.Add("@principal", SqlDbType.VarBinary, 512).Value = Key(principal!);
-        command.Parameters.Add("@after", SqlDbType.VarBinary, 512).Value = afterId is null ? DBNull.Value : Key(afterId);
+        var take = Math.Min(limit, _options.MaxPageSize);
+        var after = afterId is null ? null : Key(afterId);
         var page = new List<BsyncStoredDocument<TDocument>>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        while (true)
         {
-            if (rules is not null && !rules.Admits(context, Buckets(reader, 2)))
+            await using var command = Command(
+                $"""
+                SELECT TOP (@take) d.[version], d.[document], d.[id_key]{buckets} FROM {_schema}.[documents] d JOIN {_schema}.[feeds] f ON f.[feed_id] = d.[feed_id]
+                WHERE f.[collection_key] = @collection AND f.[scope_key] = @scope AND d.[deleted] = 0 AND (@after IS NULL OR d.[id_key] > @after) {membership}
+                ORDER BY d.[id_key]
+                """,
+                connection,
+                null);
+            command.Parameters.Add("@take", SqlDbType.Int).Value = take;
+            AddFeedKey(command, context.Scope);
+            if (rules is null && _principalKey is not null) command.Parameters.Add("@principal", SqlDbType.VarBinary, 512).Value = Key(principal!);
+            command.Parameters.Add("@after", SqlDbType.VarBinary, 512).Value = after is null ? DBNull.Value : after;
+            var read = 0;
+            await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             {
-                continue;
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    read++;
+                    after = reader.GetFieldValue<byte[]>(2);
+                    if (rules is not null && !rules.Admits(context, Buckets(reader, 3)))
+                    {
+                        continue;
+                    }
+
+                    var document = Deserialize(reader.GetString(1));
+                    if (_options.CanRead?.Invoke(context, document) ?? true)
+                    {
+                        page.Add(new BsyncStoredDocument<TDocument>(document, reader.GetInt64(0)));
+                    }
+                }
             }
 
-            var document = Deserialize(reader.GetString(1));
-            if (_options.CanRead?.Invoke(context, document) ?? true)
+            if (page.Count > 0 || read < take)
             {
-                page.Add(new BsyncStoredDocument<TDocument>(document, reader.GetInt64(0)));
+                return page;
             }
         }
-
-        return page;
     }
 
     /// <summary>

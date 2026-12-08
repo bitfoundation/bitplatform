@@ -78,6 +78,22 @@ public sealed class SchemaMigrationTests
         Assert.AreEqual(("plan, revised", "secret details"), (stored.Title, stored.Body)); // the v2 member survived the v1 write
     }
 
+    [TestMethod(DisplayName = "C5: a malformed push from an older client is invalid-request, not a server error")]
+    public async Task OlderClientMalformedPushIsInvalid()
+    {
+        var (app, _) = await StartAsync();
+        await using var _ = app;
+        var v1 = Client(app, "notes-v1");
+        foreach (var body in new[] { """{"operations":[{"operationId":"o1","documentId":5,"baseVersion":null,"document":{}}]}""", "[]" })
+        {
+            var response = await v1.PostAsync("sync/collections/notes/push", new StringContent(body, Encoding.UTF8, "application/json"));
+            var problem = await response.Content.ReadAsStringAsync();
+
+            Assert.AreEqual(System.Net.HttpStatusCode.BadRequest, response.StatusCode, problem);
+            Assert.Contains("invalid-request", problem);
+        }
+    }
+
     [TestMethod(DisplayName = "C5: a schema history must lead every step to the current schema")]
     public void BrokenHistoryIsRefused()
     {

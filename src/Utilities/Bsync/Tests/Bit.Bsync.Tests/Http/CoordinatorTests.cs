@@ -31,8 +31,9 @@ public sealed class CoordinatorTests
         });
     }
 
-    private static async Task<(WebApplication App, Func<int> HintRequests, Func<int> CollectionHintRequests)> HostAsync(IReadOnlyDictionary<string, BsyncInMemorySyncServer<Note>> servers, bool multiplexed)
+    private static async Task<(WebApplication App, Func<int> HintRequests, Func<int> CollectionHintRequests)> HostAsync(IReadOnlyDictionary<string, BsyncInMemorySyncServer<Note>> servers, bool multiplexed, BsyncEndpointOptions? options = null)
     {
+        options ??= Options;
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
@@ -54,7 +55,7 @@ public sealed class CoordinatorTests
         app.UseAuthorization();
         if (multiplexed)
         {
-            app.MapBitBsyncCollections(Options, group =>
+            app.MapBitBsyncCollections(options, group =>
             {
                 foreach (var (name, server) in servers)
                 {
@@ -66,7 +67,7 @@ public sealed class CoordinatorTests
         {
             foreach (var (name, server) in servers)
             {
-                app.MapBitBsyncCollection(name, server, SyncTestHost.Json, Options).RequireAuthorization();
+                app.MapBitBsyncCollection(name, server, SyncTestHost.Json, options).RequireAuthorization();
             }
         }
 
@@ -183,6 +184,39 @@ public sealed class CoordinatorTests
         Assert.IsInRange(1, 3, Volatile.Read(ref requests) - before); // a batch or two, not fifteen requests
         Assert.IsInRange(1, 3, batch.PushRequests);
         AssertEx.All(results, r => Assert.AreEqual(1, r.Pushed));
+        AssertEx.All(servers, s => Assert.IsNotNull(s.Value.GetVersion($"doc-{s.Key}")));
+    }
+
+    [TestMethod(DisplayName = "C3: pushes that fit one by one but not together are sent one by one when their batch is too large")]
+    public async Task TooLargeBatchFallsBackToSinglePushes()
+    {
+        var servers = Enumerable.Range(0, 3).ToDictionary(i => $"c{i}", _ => Server());
+        var (app, _, _) = await HostAsync(servers, multiplexed: true, new BsyncEndpointOptions
+        {
+            SupportedSchemas = Options.SupportedSchemas,
+            ResolveScope = Options.ResolveScope,
+            MaxRequestBodyBytes = 64 * 1024,
+        });
+        await using var _ = app;
+        var http = Client(app);
+        var batch = new BsyncHttpPullBatch(http, SyncTestHost.SchemaId) { Window = TimeSpan.FromMilliseconds(50) };
+        var engines = servers.Keys.ToDictionary(
+            name => name,
+            name => new BsyncEngine<Note>(
+                new BsyncInMemoryLocalStore<Note>(NoteJson.Clone),
+                new BsyncHttpSyncTransport<Note>(http, new BsyncHttpSyncTransportOptions { Collection = name, SchemaId = SyncTestHost.SchemaId, PullBatch = batch }, SyncTestHost.Json),
+                new BsyncHybridLogicalClock($"n-{name}", BsyncSystemPhysicalClock.Instance),
+                NoteJson.Clone));
+        await Task.WhenAll(engines.Values.Select(e => e.PullAsync())); // the servers advertise push-batch
+        foreach (var (name, engine) in engines)
+        {
+            await engine.WriteAsync(new Note { Id = $"doc-{name}", Title = new string('x', 30 * 1024) }); // about 30 KB each, 90 KB together
+        }
+
+        var results = await Task.WhenAll(engines.Values.Select(e => e.PushAsync()));
+
+        AssertEx.All(results, r => Assert.AreEqual(1, r.Pushed));
+        AssertEx.All(results, r => Assert.AreEqual(0, r.Rejected));
         AssertEx.All(servers, s => Assert.IsNotNull(s.Value.GetVersion($"doc-{s.Key}")));
     }
 

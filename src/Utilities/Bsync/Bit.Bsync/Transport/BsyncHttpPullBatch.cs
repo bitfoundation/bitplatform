@@ -452,6 +452,15 @@ public sealed class BsyncHttpPullBatch
                 message.Headers.Add("Bsync-Protocol", BsyncHttpProblems.ProtocolVersion);
                 message.Headers.Add("Bsync-Schema", owner._schemaId);
                 using var response = await owner._http.SendAsync(message, timeout.Token).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.RequestEntityTooLarge && parts.Count > 1)
+                {
+                    // Parts that fit one by one can be too large together: send each in a request of its own, where a part
+                    // still too large fails alone and its collection splits it (nothing of a refused batch was applied).
+                    response.Dispose();
+                    await Task.WhenAll(parts.Select(part => SendAsync([part]))).ConfigureAwait(false);
+                    return;
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     var failure = response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed
@@ -485,7 +494,7 @@ public sealed class BsyncHttpPullBatch
             {
                 Exception failure = error switch
                 {
-                    HttpRequestException or OperationCanceledException => new BsyncTransportException(BsyncErrorCodes.Unavailable, "The server could not be reached.", isTransient: true, innerException: error),
+                    HttpRequestException or IOException or OperationCanceledException => new BsyncTransportException(BsyncErrorCodes.Unavailable, "The server could not be reached.", isTransient: true, innerException: error),
                     JsonException or KeyNotFoundException or InvalidOperationException => new BsyncProtocolException($"The server returned a malformed {kind} batch.", error),
                     _ => error,
                 };
