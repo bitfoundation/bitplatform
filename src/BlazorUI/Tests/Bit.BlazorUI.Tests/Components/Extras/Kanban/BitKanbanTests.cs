@@ -339,6 +339,117 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreEqual("todo", cards[0].Status);
     }
 
+    // The sortable of the columns themselves, and the key it renders a column with.
+    private static IRenderedComponent<BitSortable<BitKanbanColumn>> ColumnsList(IRenderedComponent<BitKanban<Card>> board)
+        => board.FindComponent<BitSortable<BitKanbanColumn>>();
+
+    private static string ColumnKeyOf(IRenderedComponent<BitSortable<BitKanbanColumn>> list, string column)
+        => list.FindAll("[data-bit-srt-item]").Single(e => e.QuerySelector($"[data-bit-kbn-column='{column}']") is not null).GetAttribute("data-bit-srt-key")!;
+
+    private static List<string?> ColumnOrder(IRenderedComponent<BitKanban<Card>> board)
+        => board.FindAll(".bit-kbn-col").Select(c => c.GetAttribute("data-bit-kbn-column")).ToList();
+
+    [TestMethod]
+    public async Task ReorderColumns_MovesAColumnByTheColumnsSortable_AndTheCardsStayInTheirLists()
+    {
+        var cards = Cards();
+        BitKanbanColumnMoveEventArgs? moved = null;
+        IEnumerable<BitKanbanColumn>? reordered = null;
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.Id, "kbn");
+            p.Add(c => c.ReorderColumns, true);
+            p.Add(c => c.OnColumnMove, e => moved = e);
+            p.Add(c => c.ColumnsChanged, e => reordered = e);
+        });
+
+        var list = ColumnsList(board);
+        Assert.AreEqual("Columns", list.Instance.AriaLabel);
+        Assert.AreEqual(".bit-kbn-hdr", list.Instance.Handle, "A column is dragged by its header.");
+        Assert.AreSequenceEqual(["kbn-c0", "kbn-c1", "kbn-c2"], board.FindComponents<BitSortable<Card>>().Select(l => l.Instance.Id).ToList());
+
+        // To do, from the first place to the last: the gap after Done, as the gaps are counted with To do still there.
+        await StartByKeyAsync(list, ColumnKeyOf(list, "todo"));
+        await DragOverAsync(list, 3);
+        await DropAsync(list);
+
+        Assert.AreSequenceEqual(["doing", "done", "todo"], ColumnOrder(board));
+        Assert.IsNotNull(moved);
+        Assert.AreEqual("todo", moved.Column.Key);
+        Assert.AreEqual(0, moved.OldIndex);
+        Assert.AreEqual(2, moved.NewIndex);
+        Assert.AreSequenceEqual(["doing", "done", "todo"], reordered!.Select(c => c.Key).ToList());
+
+        // Each column keeps its list, its id and its cards.
+        var lists = board.FindComponents<BitSortable<Card>>();
+        Assert.AreSequenceEqual(["kbn-c1", "kbn-c2", "kbn-c0"], lists.Select(l => l.Instance.Id).ToList());
+        Assert.AreEqual("B,D", Labels(lists[0]));
+        Assert.AreEqual("A,C", Labels(lists[2]));
+
+        // A page that does not bind the columns keeps the board's order across its renders.
+        board.Render(p => p.Add(c => c.Columns, Columns));
+        Assert.AreSequenceEqual(["doing", "done", "todo"], ColumnOrder(board));
+    }
+
+    [TestMethod]
+    public async Task Collapsible_ColumnsCollapseToTheirHeader_AndExpandAgain()
+    {
+        BitKanbanColumn[] columns = [new() { Key = "todo", Title = "To do" }, new() { Key = "doing", Title = "Doing" }];
+        var toggled = new List<string>();
+        var board = Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Items, Cards());
+            p.Add(c => c.Columns, columns);
+            p.Add(c => c.ColumnKey, c => c.Status);
+            p.Add(c => c.Collapsible, true);
+            p.Add(c => c.OnColumnToggle, c => toggled.Add($"{c.Key}:{c.Collapsed}"));
+        });
+
+        var toggle = board.FindAll(".bit-kbn-tgl")[0];
+        Assert.AreEqual("Collapse To do", toggle.GetAttribute("aria-label"));
+        Assert.AreEqual("true", toggle.GetAttribute("aria-expanded"));
+
+        await toggle.ClickAsync(new());
+
+        Assert.IsTrue(columns[0].Collapsed);
+        Assert.AreSequenceEqual(["todo:True"], toggled);
+        var collapsed = board.Find(".bit-kbn-col.bit-kbn-cps");
+        Assert.AreEqual("todo", collapsed.GetAttribute("data-bit-kbn-column"));
+        // Its header stays, with its count; its cards and their list go.
+        Assert.AreEqual("2", collapsed.QuerySelector(".bit-kbn-cnt")!.TextContent);
+        Assert.AreEqual(1, board.FindComponents<BitSortable<Card>>().Count);
+        toggle = board.FindAll(".bit-kbn-tgl")[0];
+        Assert.AreEqual("Expand To do", toggle.GetAttribute("aria-label"));
+        Assert.AreEqual("false", toggle.GetAttribute("aria-expanded"));
+
+        await toggle.ClickAsync(new());
+        Assert.IsFalse(columns[0].Collapsed);
+        Assert.AreEqual(2, board.FindComponents<BitSortable<Card>>().Count);
+        Assert.AreEqual("A,C", Labels(Column(board, 0)));
+
+        // Disabled, the buttons are too.
+        board.Render(p => p.Add(c => c.Disabled, true));
+        Assert.IsTrue(board.FindAll(".bit-kbn-tgl").All(b => b.HasAttribute("disabled") && b.GetAttribute("aria-disabled") == "true"));
+    }
+
+    [TestMethod]
+    public void TheColumnsWords_AreTheStrings()
+    {
+        BitKanbanColumn[] columns = [new() { Key = "todo", Title = "To do", Collapsed = true }];
+        var board = Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Items, Cards());
+            p.Add(c => c.Columns, columns);
+            p.Add(c => c.ColumnKey, c => c.Status);
+            p.Add(c => c.Collapsible, true);
+            p.Add(c => c.ReorderColumns, true);
+            p.Add(c => c.Strings, new BitKanbanStrings { Columns = "Spalten", ExpandColumn = "{0} aufklappen" });
+        });
+
+        Assert.AreEqual("Spalten", ColumnsList(board).Instance.AriaLabel);
+        Assert.AreEqual("To do aufklappen", board.Find(".bit-kbn-tgl").GetAttribute("aria-label"));
+    }
+
     [TestMethod]
     public void TheTemplates_DrawTheCardsHeadersFootersAndEmptyColumns()
     {

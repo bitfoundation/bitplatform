@@ -15,6 +15,13 @@ public partial class BitKanbanDemo
         },
         new()
         {
+            Name = "Collapsible",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether each column's header has a button that collapses the column to a narrow strip of its title and count, and expands it again (see BitKanbanColumn.Collapsed).",
+        },
+        new()
+        {
             Name = "ColumnFooterTemplate",
             Type = "RenderFragment<BitKanbanColumn>?",
             DefaultValue = "null",
@@ -46,6 +53,13 @@ public partial class BitKanbanDemo
             Description = "The columns of the board, in their order.",
             LinkType = LinkType.Link,
             Href = "#column",
+        },
+        new()
+        {
+            Name = "ColumnsChanged",
+            Type = "EventCallback<IEnumerable<BitKanbanColumn>>",
+            DefaultValue = "",
+            Description = "The callback for when the columns were reordered (see ReorderColumns), with the columns in their new order: bind Columns with @bind-Columns to keep it. The board keeps the order itself until it is handed other columns.",
         },
         new()
         {
@@ -107,12 +121,37 @@ public partial class BitKanbanDemo
         },
         new()
         {
+            Name = "OnColumnMove",
+            Type = "EventCallback<BitKanbanColumnMoveEventArgs>",
+            DefaultValue = "",
+            Description = "The callback for when a column was moved to another place among the columns (see ReorderColumns).",
+            LinkType = LinkType.Link,
+            Href = "#column-move-event-args",
+        },
+        new()
+        {
+            Name = "OnColumnToggle",
+            Type = "EventCallback<BitKanbanColumn>",
+            DefaultValue = "",
+            Description = "The callback for when a column was collapsed or expanded (see Collapsible): the place to save it.",
+            LinkType = LinkType.Link,
+            Href = "#column",
+        },
+        new()
+        {
             Name = "OnMove",
             Type = "EventCallback<BitKanbanMoveEventArgs<TItem>>",
             DefaultValue = "",
             Description = "The callback for when a card was moved, within its column or into another one: the place to change its column, and to save the move.",
             LinkType = LinkType.Link,
             Href = "#move-event-args",
+        },
+        new()
+        {
+            Name = "ReorderColumns",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether the columns can be reordered: a column is dragged by its header, by the mouse, a finger or a pen, and moved from the keyboard as a card is (Space on the column, the arrows, Space).",
         },
         new()
         {
@@ -173,7 +212,21 @@ public partial class BitKanbanDemo
             [
                 new() { Name = "Key", Type = "string", DefaultValue = "\"\"", Description = "The key the cards of the column have (see ColumnKey), such as a status." },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "What the column is called: shown in its header and naming its list for screen readers. Defaults to its key." },
+                new() { Name = "Collapsed", Type = "bool", DefaultValue = "false", Description = "Whether the column is collapsed to a narrow strip of its title and count, its cards hidden; it takes no card while it is. The board's collapse button (see Collapsible) changes it." },
                 new() { Name = "WipLimit", Type = "int?", DefaultValue = "null", Description = "The most cards the column should hold: one over it is marked, its count shows the limit, and a card dropped into it says so; with StrictWipLimits a column at its limit takes no more." },
+            ]
+        },
+        new()
+        {
+            Id = "column-move-event-args",
+            Title = "BitKanbanColumnMoveEventArgs",
+            Description = "A column was moved to another place among the columns (see ReorderColumns).",
+            Parameters =
+            [
+                new() { Name = "Column", Type = "BitKanbanColumn", DefaultValue = "", Description = "The column that was moved.", LinkType = LinkType.Link, Href = "#column" },
+                new() { Name = "OldIndex", Type = "int", DefaultValue = "0", Description = "Where the column was among the columns, from 0." },
+                new() { Name = "NewIndex", Type = "int", DefaultValue = "0", Description = "Where the column is now among the columns, from 0." },
+                new() { Name = "Input", Type = "BitSortableInput", DefaultValue = "BitSortableInput.Mouse", Description = "What moved it: the mouse, a finger, a pen or the keyboard." },
             ]
         },
         new()
@@ -200,6 +253,9 @@ public partial class BitKanbanDemo
             Parameters =
             [
                 new() { Name = "CountWithLimit", Type = "string", DefaultValue = "\"{0} / {1}\"", Description = "The count of a column with a WIP limit, with how many cards it holds ({0}) and its limit ({1})." },
+                new() { Name = "Columns", Type = "string", DefaultValue = "\"Columns\"", Description = "What the list of the columns is called, when they can be reordered: screen readers hear a column moved in it." },
+                new() { Name = "CollapseColumn", Type = "string", DefaultValue = "\"Collapse {0}\"", Description = "The name of the button that collapses a column, with the column's title ({0})." },
+                new() { Name = "ExpandColumn", Type = "string", DefaultValue = "\"Expand {0}\"", Description = "The name of the button that expands a collapsed column, with the column's title ({0})." },
                 new() { Name = "OverLimit", Type = "string", DefaultValue = "\"{0} is over its limit of {1} cards.\"", Description = "What screen readers hear of a column over its WIP limit - in its name, and when a card is dropped into it - with the column's title ({0}) and its limit ({1})." },
             ]
         },
@@ -212,6 +268,8 @@ public partial class BitKanbanDemo
                 new() { Name = "Root", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the root element of the BitKanban." },
                 new() { Name = "Column", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every column of the BitKanban." },
                 new() { Name = "OverLimit", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for a column of the BitKanban over its WIP limit." },
+                new() { Name = "Collapsed", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for a collapsed column of the BitKanban." },
+                new() { Name = "Toggle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the button that collapses and expands a column of the BitKanban." },
                 new() { Name = "Header", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the header of every column of the BitKanban." },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of every column of the BitKanban." },
                 new() { Name = "Count", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the count of cards in every column's header of the BitKanban." },
@@ -237,6 +295,8 @@ public partial class BitKanbanDemo
         new() { Name = "--bit-Kanban-item-background", DefaultValue = "--bit-clr-bg-pri", Description = "Background of a card." },
         new() { Name = "--bit-Kanban-item-border-color", DefaultValue = "--bit-clr-brd-sec", Description = "Border of a card." },
         new() { Name = "--bit-Kanban-item-border-radius", DefaultValue = "--bit-shp-radius-control", Description = "Corner radius of a card." },
+        new() { Name = "--bit-Kanban-collapsed-width", DefaultValue = "2.75rem", Description = "Width of a collapsed column." },
+        new() { Name = "--bit-Kanban-toggle-color", DefaultValue = "--bit-clr-fg-sec", Description = "The button that collapses and expands a column." },
         new() { Name = "--bit-Kanban-item-padding", DefaultValue = "spacing(1)", Description = "Space inside a card." },
     ];
 
@@ -289,6 +349,14 @@ public partial class BitKanbanDemo
 
     private IList<KanbanTask> wipTasks = Tasks();
     private IList<KanbanTask> strictTasks = Tasks();
+
+    private IList<KanbanTask> columnTasks = Tasks();
+    private IEnumerable<BitKanbanColumn> movableColumns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "In progress" },
+        new() { Key = "done", Title = "Done", Collapsed = true },
+    ];
     private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != "doing")];
     private readonly IList<KanbanTask> disabledTasks = Tasks();
     private IList<KanbanTask> styleTasks = Tasks();

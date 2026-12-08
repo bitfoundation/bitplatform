@@ -1,0 +1,57 @@
+﻿@page "/e2e/kanban/columns"
+
+@* A board whose columns are reordered by their headers and collapsed by their buttons, its columns bound, its column
+   order, its collapsed columns and its cards written out (what .NET holds). *@
+
+<PageTitle>BitKanban columns E2E</PageTitle>
+
+<h1>BitKanban: columns</h1>
+
+<E2ESection Id="columns" Title="Reordered and collapsed columns">
+    <BitKanban Id="cols"
+               TItem="Card"
+               @bind-Items="_cards"
+               @bind-Columns="_columns"
+               ColumnKey="c => c.Status"
+               SetColumnKey="(c, status) => c.Status = status"
+               ItemKey="c => c.Id"
+               ItemLabel="c => c.Title"
+               ReorderColumns
+               Collapsible
+               OnColumnMove="e => _moved = e.Column.Key + ' ' + e.OldIndex + '>' + e.NewIndex + ' ' + e.Input"
+               OnColumnToggle="c => _toggled = c.Key + ':' + c.Collapsed" />
+    <div>Columns: <span id="cols-order">@string.Join(",", _columns.Select(c => c.Key))</span></div>
+    <div>Moved: <span id="cols-moved">@_moved</span></div>
+    <div>Toggled: <span id="cols-toggled">@_toggled</span></div>
+    <div>Cards: <span id="cols-cards">@string.Join(",", _cards.Select(c => $"{c.Title}:{c.Status}"))</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private sealed class Card
+    {
+        public int Id { get; init; }
+        public string Title { get; init; } = "";
+        public string Status { get; set; } = "";
+    }
+
+    private IEnumerable<BitKanbanColumn> _columns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "Doing" },
+        new() { Key = "done", Title = "Done" },
+    ];
+
+    // To do: A, C. Doing: B, D. Done: nothing.
+    private IList<Card> _cards =
+    [
+        new() { Id = 1, Title = "A", Status = "todo" },
+        new() { Id = 2, Title = "B", Status = "doing" },
+        new() { Id = 3, Title = "C", Status = "todo" },
+        new() { Id = 4, Title = "D", Status = "doing" },
+    ];
+
+    private string _moved = "";
+    private string _toggled = "";
+}

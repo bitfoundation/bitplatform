@@ -3,8 +3,9 @@
 @typeparam TItem
 
 @* A board of columns, each a BitSortable of its cards, all of one group: the pointer, touch, pen, the keyboard, the
-   auto-scroll and the announcements are the sortable's (BL-52 §3). The Disabled of the board only takes the dragging
-   away: the cards stay live, so the page's handlers on the board stay as they are (HtmlAttributes). *@
+   auto-scroll and the announcements are the sortable's (BL-52 §3). With ReorderColumns the columns are themselves the
+   items of a horizontal BitSortable, dragged by their headers. The Disabled of the board only takes the dragging away:
+   the cards stay live, so the page's handlers on the board stay as they are (HtmlAttributes). *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
      id="@_Id"
      role="group"
@@ -12,18 +13,49 @@
      class="@ClassBuilder.Value"
      dir="@Dir?.ToString().ToLower()"
      aria-label="@AriaLabel">
-    @for (int i = 0; i < _columns.Count; i++)
+    @if (ReorderColumns)
     {
-        var column = _columns[i];
+        <BitSortable TItem="BitKanbanColumn"
+                     Items="_columns"
+                     Id="@ColumnsListId"
+                     Group="@ColumnsListId"
+                     AriaLabel="@Words.Columns"
+                     Direction="BitSortableDirection.Horizontal"
+                     Handle=".bit-kbn-hdr"
+                     Disabled="@Disabled"
+                     ItemKey="c => c.Key"
+                     ItemLabel="TitleOf"
+                     ItemTemplate="ColumnFragment"
+                     Class="bit-kbn-cls"
+                     Classes="_columnSortableClasses"
+                     OnEnd="HandleColumnEndAsync" />
+    }
+    else
+    {
+        foreach (var column in _columns)
+        {
+            @ColumnFragment(column)
+        }
+    }
+</div>
+
+@code {
+    // A column: its header, then (while it is not collapsed) the sortable of its cards and its footer.
+    private RenderFragment ColumnFragment(BitKanbanColumn column)
+    {
         var title = TitleOf(column);
         var cards = _lists[column.Key];
         var over = IsOver(column, cards.Count);
-        <div @key="column.Key"
-             role="group"
-             aria-label="@LabelOfColumn(column, cards.Count)"
-             style="@(over ? $"{Styles?.Column};{Styles?.OverLimit}" : Styles?.Column)"
-             class="bit-kbn-col @Classes?.Column @(over ? $"bit-kbn-ovl {Classes?.OverLimit}" : null)"
-             data-bit-kbn-column="@column.Key">
+        var collapsed = column.Collapsed;
+        var columnStyle = string.Join(";", new[] { Styles?.Column, over ? Styles?.OverLimit : null, collapsed ? Styles?.Collapsed : null }.Where(s => s.HasValue()));
+        var columnClass = string.Join(" ", new[] { "bit-kbn-col", Classes?.Column, over ? $"bit-kbn-ovl {Classes?.OverLimit}" : null, collapsed ? $"bit-kbn-cps {Classes?.Collapsed}" : null }.Where(s => s.HasValue()));
+
+        return @<div @key="column.Key"
+                     role="group"
+                     aria-label="@LabelOfColumn(column, cards.Count)"
+                     style="@(columnStyle.HasValue() ? columnStyle : null)"
+                     class="@columnClass"
+                     data-bit-kbn-column="@column.Key">
             <div style="@Styles?.Header" class="bit-kbn-hdr @Classes?.Header">
                 @if (ColumnHeaderTemplate is not null)
                 {
@@ -34,35 +66,50 @@
                     <span style="@Styles?.Title" class="bit-kbn-ttl @Classes?.Title">@title</span>
                     <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@CountOf(column, cards.Count)</span>
                 }
+                @if (Collapsible)
+                {
+                    <button type="button"
+                            style="@Styles?.Toggle"
+                            class="bit-kbn-tgl @Classes?.Toggle"
+                            aria-expanded="@(collapsed ? "false" : "true")"
+                            aria-label="@ToggleLabel(column)"
+                            title="@ToggleLabel(column)"
+                            disabled="@Disabled"
+                            aria-disabled="@(Disabled ? "true" : null)"
+                            @onclick="() => ToggleAsync(column)"></button>
+                }
             </div>
 
-            <BitSortable TItem="TItem"
-                         Items="cards"
-                         Id="@ListId(i)"
-                         Group="@_Id"
-                         AriaLabel="@title"
-                         Direction="BitSortableDirection.Vertical"
-                         Disabled="@(Disabled || IsReadOnly)"
-                         ItemKey="ItemKey"
-                         ItemLabel="ItemLabel"
-                         ItemTemplate="EffectiveItemTemplate"
-                         EmptyText="@EmptyText"
-                         EmptyTemplate="@(EmptyTemplate is null ? null : EmptyTemplate(column))"
-                         Class="@($"bit-kbn-lst {Classes?.List}")"
-                         Style="@Styles?.List"
-                         Classes="_sortableClasses"
-                         Styles="_sortableStyles"
-                         Strings="_sortableStrings"
-                         MaxItems="@(StrictWipLimits ? column.WipLimit : null)"
-                         MultiDrag="MultiDrag"
-                         SelectedItems="@(MultiDrag ? _selected[column.Key] : null)"
-                         SelectedItemsChanged="@(s => HandleSelectionAsync(column.Key, s))"
-                         OnEnd="@(e => HandleEndAsync(column.Key, e))" />
-
-            @if (ColumnFooterTemplate is not null)
+            @if (collapsed is false)
             {
-                <div style="@Styles?.Footer" class="bit-kbn-ftr @Classes?.Footer">@ColumnFooterTemplate(column)</div>
+                <BitSortable TItem="TItem"
+                             Items="cards"
+                             Id="@ListId(column.Key)"
+                             Group="@_Id"
+                             AriaLabel="@title"
+                             Direction="BitSortableDirection.Vertical"
+                             Disabled="@(Disabled || IsReadOnly)"
+                             ItemKey="ItemKey"
+                             ItemLabel="ItemLabel"
+                             ItemTemplate="EffectiveItemTemplate"
+                             EmptyText="@EmptyText"
+                             EmptyTemplate="@(EmptyTemplate is null ? null : EmptyTemplate(column))"
+                             Class="@($"bit-kbn-lst {Classes?.List}")"
+                             Style="@Styles?.List"
+                             Classes="_sortableClasses"
+                             Styles="_sortableStyles"
+                             Strings="_sortableStrings"
+                             MaxItems="@(StrictWipLimits ? column.WipLimit : null)"
+                             MultiDrag="MultiDrag"
+                             SelectedItems="@(MultiDrag ? _selected[column.Key] : null)"
+                             SelectedItemsChanged="@(s => HandleSelectionAsync(column.Key, s))"
+                             OnEnd="@(e => HandleEndAsync(column.Key, e))" />
+
+                @if (ColumnFooterTemplate is not null)
+                {
+                    <div style="@Styles?.Footer" class="bit-kbn-ftr @Classes?.Footer">@ColumnFooterTemplate(column)</div>
+                }
             }
-        </div>
+        </div>;
     }
-</div>
+}
