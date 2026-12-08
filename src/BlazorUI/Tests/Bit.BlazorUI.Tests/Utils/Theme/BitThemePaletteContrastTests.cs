@@ -169,6 +169,40 @@ public sealed class BitThemePaletteContrastTests
             $"{paletteFile} has role foregrounds that are unreadable on their tint: {string.Join("; ", failures)}");
     }
 
+    // The days between the two ends of a BitDateRangePicker's range: the day color (the page's own text) read over the
+    // range body, which is the role's tint laid over the callout's surface - for every role an explicit Color picks.
+    [TestMethod]
+    [DataRow("Fluent", "colors.fluent-light.scss")]
+    [DataRow("Fluent", "colors.fluent-dark.scss")]
+    [DataRow("Fluent2", "colors.fluent2-light.scss")]
+    [DataRow("Fluent2", "colors.fluent2-dark.scss")]
+    [DataRow("Material", "colors.material-light.scss")]
+    [DataRow("Material", "colors.material-dark.scss")]
+    [DataRow("Cupertino", "colors.cupertino-light.scss")]
+    [DataRow("Cupertino", "colors.cupertino-dark.scss")]
+    public void ThePageTextMeetsTheTextContrastFloorOverADateRangePickerRangeBody(string paletteFolder, string paletteFile)
+    {
+        var palette = ReadPalette(paletteFolder, paletteFile);
+        var stylesheet = SourceFiles.Read("Bit.BlazorUI", "Components", "Inputs", "DateRangePicker", "BitDateRangePicker.scss");
+        StringAssert.Contains(stylesheet, "var(--bit-DateRangePicker-range-background, #{$clr-pri-tint})", "The range body is no longer the role's tint, which this test reads.");
+        StringAssert.Contains(stylesheet, "--bit-dtrp-rl-body: #{role-wash($tokens)};", "The range body of an explicit Color is no longer the role's tint, which this test reads.");
+
+        var text = palette.Token("fg-pri");
+        var failures = new List<string>();
+        foreach (var role in Roles)
+        {
+            var body = palette.TintOver(role, "bg-pri");
+            var ratio = BitThemeColorContrast.GetContrastRatio(text, body);
+            if (ratio < 4.5)
+            {
+                failures.Add($"--bit-clr-fg-pri {text} vs --bit-clr-{role}-tint over --bit-clr-bg-pri ({body}) = {ratio:F2}:1 (floor 4.5:1)");
+            }
+        }
+
+        CollectionAssert.AreEqual(Array.Empty<string>(), failures,
+            $"{paletteFile} has days between the ends of a range that are unreadable: {string.Join("; ", failures)}");
+    }
+
     // A selected outlined or text-only tag under the pointer: the pointer's wash - the tint while it rests there, a deeper wash
     // of the main while it presses - laid over the selection's, past the tint the role's foreground is solved for (a warning
     // amber's drops under the floor there). Its text is that foreground leaned towards the page's text (deep-wash-text in

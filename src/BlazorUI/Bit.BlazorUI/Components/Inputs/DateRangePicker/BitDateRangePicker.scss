@@ -15,7 +15,7 @@
 //   --bit-DateRangePicker-text-color               foreground over that accent     (default: $clr-pri-text)
 //   --bit-DateRangePicker-hover-color              accent while hovered            (default: $clr-pri-hover)
 //   --bit-DateRangePicker-active-color             accent while pressed            (default: $clr-pri-active)
-//   --bit-DateRangePicker-range-background         body of the selected range      (default: $clr-pri-light)
+//   --bit-DateRangePicker-range-background         body of the selected range      (default: $clr-pri-tint)
 //   --bit-DateRangePicker-preview-background       body of the range previewed while hovering (default: $clr-bg-sec)
 //   --bit-DateRangePicker-focus-color              focus ring of the field and of every cell
 //                                                  and button in the calendar     (default: $clr-pri-focus)
@@ -104,13 +104,15 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
 
 // The colors resolve once, on whichever of the two elements the parts live under: the explicit Color first,
 // then the public variable, then the primary role an unset one stands for. Every part reads the resolved
-// slot, so the ranking is written here alone.
+// slot, so the ranking is written here alone. The days between the ends of the range are written in the day color
+// over the role's tint (role-wash), never over its light tier: that one is a pastel in a dark palette too, as light as
+// the day color laid on it.
 @mixin dtrp-color-resolution {
     --bit-dtrp-clr: var(--bit-dtrp-rl-clr, var(--bit-DateRangePicker-color, #{$clr-pri}));
     --bit-dtrp-clr-txt: var(--bit-dtrp-rl-txt, var(--bit-DateRangePicker-text-color, #{$clr-pri-text}));
     --bit-dtrp-clr-hover: var(--bit-dtrp-rl-hover, var(--bit-DateRangePicker-hover-color, #{$clr-pri-hover}));
     --bit-dtrp-clr-active: var(--bit-dtrp-rl-active, var(--bit-DateRangePicker-active-color, #{$clr-pri-active}));
-    --bit-dtrp-clr-body: var(--bit-dtrp-rl-body, var(--bit-DateRangePicker-range-background, #{$clr-pri-light}));
+    --bit-dtrp-clr-body: var(--bit-dtrp-rl-body, var(--bit-DateRangePicker-range-background, #{$clr-pri-tint}));
     --bit-dtrp-clr-focus: var(--bit-dtrp-rl-focus, var(--bit-DateRangePicker-focus-color));
 }
 
@@ -659,7 +661,7 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
 
     @media (hover: hover) {
         &:hover {
-            // The hover and active states swap the light range body for the full-strength color,
+            // The hover and active states swap the tinted range body for the full-strength color,
             // so the text has to switch to the color's own foreground along with it.
             --bit-dtrp-sfg: var(--bit-dtrp-clr-txt);
             --bit-dtrp-sbg: var(--bit-dtrp-clr-hover);
@@ -1426,7 +1428,7 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
         --bit-dtrp-rl-txt: #{role($tokens, on)};
         --bit-dtrp-rl-hover: #{role($tokens, hover)};
         --bit-dtrp-rl-active: #{role($tokens, active)};
-        --bit-dtrp-rl-body: #{role($tokens, light)};
+        --bit-dtrp-rl-body: #{role-wash($tokens)};
         --bit-dtrp-rl-focus: #{role($tokens, focus)};
     }
 }
@@ -1555,7 +1557,7 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
         background-color: Canvas;
     }
 
-    // Pointing at a day inside the range swaps its light body for the full role color under the role's on-color -
+    // Pointing at a day inside the range swaps its tinted body for the full role color under the role's on-color -
     // a LinkText fill under a Canvas label, which the Canvas backplate Chromium draws behind the number hides. The
     // variables are set back here with the selectors of the rules that move them, and the state is carried by the
     // system Highlight on the edge the body is drawn with instead.

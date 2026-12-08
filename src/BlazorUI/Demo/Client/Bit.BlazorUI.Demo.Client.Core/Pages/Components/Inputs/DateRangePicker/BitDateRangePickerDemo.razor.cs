@@ -1207,7 +1207,7 @@ public partial class BitDateRangePickerDemo
         new()
         {
             Name = "--bit-DateRangePicker-range-background",
-            DefaultValue = "--bit-clr-pri-light",
+            DefaultValue = "--bit-clr-pri-tint",
             Description = "Background of the days between the two ends of the selected range. The Color parameter wins over it.",
         },
         new()

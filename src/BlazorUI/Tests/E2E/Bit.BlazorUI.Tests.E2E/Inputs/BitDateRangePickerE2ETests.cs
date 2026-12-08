@@ -132,10 +132,10 @@ public class BitDateRangePickerE2ETests : BitDatePickersE2ETestBase
         await Expect(Day(pid, 2024, 6, 9)).ToHaveAttributeAsync("aria-selected", "false");
         await Expect(Callout(pid).Locator(".bit-dtrp-grp > .bit-dtrp-sdt")).ToHaveTextAsync("Selected date range Start: 6/10/2024 - End: 6/14/2024");
 
-        // The ends of the range carry the accent, the days between it its lighter body.
+        // The ends of the range carry the accent, the days between it its tinted body.
         await Page.Mouse.MoveAsync(1, 1);
         await Expect(Day(pid, 2024, 6, 10)).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-pri)"));
-        await Expect(Day(pid, 2024, 6, 11)).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-pri-light)"));
+        await Expect(Day(pid, 2024, 6, 11)).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-pri-tint)"));
 
         // A third pick starts over.
         await Day(pid, 2024, 6, 20).ClickAsync();
