@@ -2682,20 +2682,25 @@ public class BitOtpInputTests : BunitTestContext
     [TestMethod,
         DataRow("12", 1, "21"),
         DataRow("12", 0, "31"),
-        DataRow("12", 1, "22")]
+        DataRow("12", 1, "22"),
+        DataRow("12", 1, "23")]
     public async Task BitOtpInputShouldTakeAWholeCodeOfTwoCharactersWrittenOverTheCharacterOfAnInputAsTheCode(string code, int index, string newCode)
     {
         // A code of two characters written over the character of an input is only one character longer than it, which is
-        // what a single key typed next to it looks like as well.
+        // what a single key typed next to it looks like as well: with no keydown before it, it is the whole code.
+        string? filledValue = null;
+
         var com = RenderComponent<BitOtpInput>(parameters =>
         {
             parameters.Add(p => p.Length, 2);
             parameters.Add(p => p.DefaultValue, code);
+            parameters.Add(p => p.OnFill, v => filledValue = v);
         });
 
         await com.FindAll(".bit-otp-inp")[index].InputAsync(new ChangeEventArgs { Value = newCode });
 
         Assert.AreEqual(newCode, com.Instance.Value);
+        Assert.AreEqual(newCode, filledValue);
     }
 
     [TestMethod]
@@ -2703,10 +2708,13 @@ public class BitOtpInputTests : BunitTestContext
     {
         // The last input keeps the focus after its key, so the next key lands behind its character: with its keydown
         // first, the value one character longer is that key rather than a whole code of two characters.
+        string? filledValue = null;
+
         var com = RenderComponent<BitOtpInput>(parameters =>
         {
             parameters.Add(p => p.Length, 2);
             parameters.Add(p => p.DefaultValue, "12");
+            parameters.Add(p => p.OnFill, v => filledValue = v);
         });
 
         var input = com.FindAll(".bit-otp-inp")[1];
@@ -2714,6 +2722,7 @@ public class BitOtpInputTests : BunitTestContext
         await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "23" });
 
         Assert.AreEqual("13", com.Instance.Value);
+        Assert.AreEqual("13", filledValue);
     }
 
     [TestMethod]
