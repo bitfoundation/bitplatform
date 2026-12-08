@@ -55,6 +55,16 @@ public partial class BitOtpInput : BitInputBase<string?>
     private readonly Dictionary<int, int> _latestInputEvents = [];
     private int _inputEventSequence;
 
+    // The input that the latest keydown typing a character was pressed in, until the input event of that key. It tells a
+    // key typed behind the character of the last input (typing on past the end of the code) apart from a whole code
+    // written over that character, which a code of two characters cannot be told apart from by its length.
+    private int _typedKeyIndex = -1;
+
+    // The keys an input holds behind its character, as the latest input event of that input reported them (keys typed
+    // before the focus moved on, see HandleOnInput). A run that has grown by one more key is typed, never a whole code,
+    // even once it is as long as the code.
+    private (int Index, string Value)? _typedRun;
+
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
@@ -1004,8 +1014,12 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         var handledClear = _handledClearIndex == index;
         var pendingShift = _pendingShiftIndex == index;
+        var typedKey = _typedKeyIndex == index;
+        var previousRun = _typedRun;
         _handledClearIndex = -1;
         _pendingShiftIndex = -1;
+        _typedKeyIndex = -1;
+        _typedRun = null;
 
         var inputEvent = ++_inputEventSequence;
         _latestInputEvents[index] = inputEvent;
@@ -1051,14 +1065,41 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         if (newValue.HasValue())
         {
-            var rawDiff = DiffValues(oldRendered, newValue, Mask);
+            // Keys typed into this input rather than a code written over it: one key behind what the input showed, or
+            // one more key behind the run of them its previous input event reported. Focusing an input selects its
+            // character, so a key lands behind it only while the focus has not caught up with the keys yet (on Blazor
+            // Server) or in the last input, typing on past the end of the code. There a value one key longer than the
+            // character is also what a whole code of two characters looks like, so it is a key only when its keydown
+            // came first; a Mask is never two characters of a code, so a key behind it is always one.
+            var keyBehind = oldRendered.HasValue() && newValue.Length == oldRendered.Length + 1 &&
+                            newValue.StartsWith(oldRendered, StringComparison.Ordinal);
+            var runGrown = previousRun is { } run && run.Index == index && newValue.Length == run.Value.Length + 1 &&
+                           newValue.StartsWith(run.Value, StringComparison.Ordinal);
+            var typedKeys = runGrown ||
+                            (keyBehind && (index < _length - 1 || Mask.HasValue() || typedKey || newValue.Length < _length));
+
+            // A value as long as the code (separators and spaces included, which the sanitizing drops) that is not keys
+            // typed into this input is a whole code written over its character (an auto fill, or the code that comes
+            // after a rejected one), so it is taken whole and from the first input: diffed against that character, or
+            // against the masking text, a code that starts or ends with the very same text would lose it. An event
+            // reporting exactly what the input showed wrote nothing.
+            var wholeCode = typedKeys is false && newValue.Length > 1 && newValue.Length >= _length &&
+                            newValue != oldRendered;
+
+            var rawDiff = wholeCode ? newValue : DiffValues(oldRendered, newValue, Mask);
 
             // The focus a key moves on to the next input gets there a round trip later on Blazor Server, so a key
             // typed in between lands behind the character this input already holds. What it extends this input
             // with belongs to the inputs after it, where it would have landed had the focus already been there.
-            var typedAhead = index < _length - 1 && oldRendered.HasValue() && newValue.Length > oldRendered.Length &&
+            var typedAhead = wholeCode is false && index < _length - 1 && oldRendered.HasValue() &&
+                             newValue.Length > oldRendered.Length &&
                              newValue.StartsWith(oldRendered, StringComparison.Ordinal);
             var targetIndex = typedAhead ? index + 1 : index;
+
+            if (typedKeys && newValue.Length > oldRendered.Length)
+            {
+                _typedRun = (index, newValue);
+            }
 
             if (typedAhead)
             {
@@ -1083,9 +1124,12 @@ public partial class BitOtpInput : BitInputBase<string?>
                 }
                 else
                 {
-                    var startIndex = GetChunkStartIndex(sanitized.Length, targetIndex);
+                    // A whole code starts at the first input even when the sanitizing has dropped some of its
+                    // characters (one the Type does not allow), which would otherwise land it where it was written,
+                    // and it replaces the code: what it leaves over of the old one is not mixed into the new one.
+                    var startIndex = wholeCode ? 0 : GetChunkStartIndex(sanitized.Length, targetIndex);
 
-                    SetInputsValue(sanitized, startIndex, clearRest: false);
+                    SetInputsValue(sanitized, startIndex, clearRest: wholeCode);
 
                     CurrentValueAsString = string.Join(string.Empty, _inputValues);
 
@@ -1176,6 +1220,12 @@ public partial class BitOtpInput : BitInputBase<string?>
     {
         _handledClearIndex = -1;
         _pendingShiftIndex = -1;
+
+        // A key that types a character (or one an IME or a virtual keyboard has yet to name), which the input event
+        // right after it reports; a shortcut types nothing.
+        _typedKeyIndex = (e.Key is { Length: 1 } or "Unidentified" or "Process") && e.CtrlKey is false && e.MetaKey is false
+                             ? index
+                             : -1;
 
         if (Disabled || IsStaleIndex(index)) return;
 

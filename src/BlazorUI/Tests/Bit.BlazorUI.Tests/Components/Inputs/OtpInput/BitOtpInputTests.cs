@@ -2653,6 +2653,161 @@ public class BitOtpInputTests : BunitTestContext
         Assert.AreEqual("1234", com.Instance.Value);
     }
 
+    [TestMethod,
+        DataRow("000000", 0, "012345"),
+        DataRow("000000", 0, "000001"),
+        DataRow("987654", 0, "123459"),
+        DataRow("123456", 5, "654321"),
+        DataRow("123456", 5, "612345"),
+        DataRow("123456", 2, "334455")]
+    public async Task BitOtpInputShouldTakeAWholeCodeWrittenOverTheCharacterOfAnInputAsTheCode(string code, int index, string newCode)
+    {
+        // A whole code written into an input of a complete one (an auto fill, or the code that comes after a rejected
+        // one) replaces the code, so a new code that starts or ends with the character that input held keeps it.
+        string? filledValue = null;
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 6);
+            parameters.Add(p => p.DefaultValue, code);
+            parameters.Add(p => p.OnFill, v => filledValue = v);
+        });
+
+        await com.FindAll(".bit-otp-inp")[index].InputAsync(new ChangeEventArgs { Value = newCode });
+
+        Assert.AreEqual(newCode, com.Instance.Value);
+        Assert.AreEqual(newCode, filledValue);
+    }
+
+    [TestMethod,
+        DataRow("12", 1, "21"),
+        DataRow("12", 0, "31"),
+        DataRow("12", 1, "22"),
+        DataRow("12", 1, "23")]
+    public async Task BitOtpInputShouldTakeAWholeCodeOfTwoCharactersWrittenOverTheCharacterOfAnInputAsTheCode(string code, int index, string newCode)
+    {
+        // A code of two characters written over the character of an input is only one character longer than it, which is
+        // what a single key typed next to it looks like as well: with no keydown before it, it is the whole code.
+        string? filledValue = null;
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Add(p => p.DefaultValue, code);
+            parameters.Add(p => p.OnFill, v => filledValue = v);
+        });
+
+        await com.FindAll(".bit-otp-inp")[index].InputAsync(new ChangeEventArgs { Value = newCode });
+
+        Assert.AreEqual(newCode, com.Instance.Value);
+        Assert.AreEqual(newCode, filledValue);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldTakeAKeyTypedOnPastTheEndOfACodeOfTwoCharactersAsAKey()
+    {
+        // The last input keeps the focus after its key, so the next key lands behind its character: with its keydown
+        // first, the value one character longer is that key rather than a whole code of two characters.
+        string? filledValue = null;
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 2);
+            parameters.Add(p => p.DefaultValue, "12");
+            parameters.Add(p => p.OnFill, v => filledValue = v);
+        });
+
+        var input = com.FindAll(".bit-otp-inp")[1];
+        await input.KeyDownAsync(Key.Get('3'));
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "23" });
+
+        Assert.AreEqual("13", com.Instance.Value);
+        Assert.AreEqual("13", filledValue);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldNotTakeTheKeysTypedBeforeTheFocusMovedOnForAWholeCode()
+    {
+        // The keys typed behind the character of an input before the focus caught up with them (on Blazor Server) grow
+        // one at a time, and they stay keys once there are as many of them as the code is long.
+        string? filledValue = null;
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 4);
+            parameters.Add(p => p.OnFill, v => filledValue = v);
+        });
+
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "1" });
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "2" });
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "23" });
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "234" });
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "2345" });
+
+        Assert.AreEqual("1234", com.Instance.Value);
+        Assert.AreEqual("1234", filledValue);
+    }
+
+    [TestMethod,
+        DataRow(0, "123-456"),
+        DataRow(0, "123 456"),
+        DataRow(5, "654 321"),
+        DataRow(3, "G-123456")]
+    public async Task BitOtpInputShouldTakeAWholeCodeWithSeparatorsWrittenOverTheCharacterOfAnInputAsTheCode(int index, string newCode)
+    {
+        // A whole code longer than the code by the separators or spaces it is written with is still the whole code.
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 6);
+            parameters.Add(p => p.Type, BitInputType.Number);
+            parameters.Add(p => p.DefaultValue, "123456");
+        });
+
+        await com.FindAll(".bit-otp-inp")[index].InputAsync(new ChangeEventArgs { Value = newCode });
+
+        Assert.AreEqual(new string([.. newCode.Where(char.IsAsciiDigit)]), com.Instance.Value);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldStartAWholeCodeTheSanitizingShortensAtTheFirstInput()
+    {
+        // A whole code losing a character the Type does not allow is still the code, written from the first input and
+        // in place of the old one, so nothing of the old code is mixed into it.
+        string? filledValue = null;
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 6);
+            parameters.Add(p => p.Type, BitInputType.Number);
+            parameters.Add(p => p.DefaultValue, "987654");
+            parameters.Add(p => p.OnFill, v => filledValue = v);
+        });
+
+        await com.FindAll(".bit-otp-inp")[5].InputAsync(new ChangeEventArgs { Value = "12a456" });
+
+        Assert.AreEqual("12456", com.Instance.Value);
+        Assert.AreEqual("", com.FindAll(".bit-otp-inp")[5].GetAttribute("value") ?? "");
+        Assert.IsNull(filledValue);
+    }
+
+    [TestMethod,
+        DataRow(0, "*12345"),
+        DataRow(5, "12345*")]
+    public async Task BitOtpInputShouldTakeAWholeCodeWrittenOverAMaskedInputAsTheCode(int index, string newCode)
+    {
+        // Diffed against the masking text, a code that starts or ends with the very same text would lose it.
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 6);
+            parameters.Add(p => p.Mask, "*");
+            parameters.Add(p => p.DefaultValue, "987654");
+        });
+
+        await com.FindAll(".bit-otp-inp")[index].InputAsync(new ChangeEventArgs { Value = newCode });
+
+        Assert.AreEqual(newCode, com.Instance.Value);
+    }
+
     [TestMethod]
     public async Task BitOtpInputShouldRaiseOnInvalidWhenThePasteTransformerRejectsTheChunk()
     {
