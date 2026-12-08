@@ -1051,12 +1051,18 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         if (newValue.HasValue())
         {
-            var rawDiff = DiffValues(oldRendered, newValue, Mask);
+            // A value as long as the code, and more than a key typed next to the character this input held, is a whole
+            // code written over that character (an auto fill, or the code that comes after a rejected one), so it is
+            // taken whole: diffed, a code that starts or ends with that very character would lose it.
+            var wholeCode = Mask.HasNoValue() && newValue.Length == _length && newValue.Length > oldRendered.Length + 1;
+
+            var rawDiff = wholeCode ? newValue : DiffValues(oldRendered, newValue, Mask);
 
             // The focus a key moves on to the next input gets there a round trip later on Blazor Server, so a key
             // typed in between lands behind the character this input already holds. What it extends this input
             // with belongs to the inputs after it, where it would have landed had the focus already been there.
-            var typedAhead = index < _length - 1 && oldRendered.HasValue() && newValue.Length > oldRendered.Length &&
+            var typedAhead = wholeCode is false && index < _length - 1 && oldRendered.HasValue() &&
+                             newValue.Length > oldRendered.Length &&
                              newValue.StartsWith(oldRendered, StringComparison.Ordinal);
             var targetIndex = typedAhead ? index + 1 : index;
 
