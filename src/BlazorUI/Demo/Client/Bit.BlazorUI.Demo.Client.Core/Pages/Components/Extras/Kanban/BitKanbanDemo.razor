@@ -1,0 +1,169 @@
+﻿@page "/components/kanban"
+
+<PageOutlet Url="components/kanban"
+            Title="Kanban"
+            Description="BitKanban is a board of cards in columns that work moves through, dragged by the mouse, a finger, a pen or the keyboard." />
+
+<DemoPage Name="Kanban"
+          SecondaryNames="@(["TaskBoard", "Board"])"
+          Description="BitKanban is a board of cards in columns that work moves through - To do, Doing, Done. It shows the app's own list of cards in the columns each card names, and a card is dragged within its column or across to another by the mouse, a finger, a pen or the keyboard: each column is a BitSortable, so a drag reads and works as the sortable's does."
+          Parameters="componentParameters"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          GitHubExtrasUrl="Kanban/BitKanban.razor"
+          GitHubDemoUrl="Extras/Kanban/BitKanbanDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            The board keeps no cards of its own: it shows the app's list, changes it as cards are moved, and leaves the
+            column of a moved card to the app - through <b>SetColumnKey</b> or in <b>OnMove</b>.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                Hand the board the cards (<b>Items</b>), its <b>Columns</b>, the key of the column each card is in
+                (<b>ColumnKey</b>) and the way to change it (<b>SetColumnKey</b>). Drag a card within a column or across
+                to another; from the keyboard, Tab to a card, Space picks it up, Up and Down move it within its column,
+                Left and Right move it into the column beside it, and Space drops it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="basicTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Templates" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
+            <div>
+                <b>ItemTemplate</b> draws a card, <b>ColumnHeaderTemplate</b> a column's header, and
+                <b>ColumnFooterTemplate</b> what goes under a column's cards - here a button that adds a card to it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="templateTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title">
+                    <ItemTemplate Context="task">
+                        <div class="card">
+                            <span>@task.Title</span>
+                            <BitTag Text="@task.Tag" Variant="BitVariant.Outline" Size="BitSize.Small" />
+                        </div>
+                    </ItemTemplate>
+                    <ColumnHeaderTemplate Context="column">
+                        <div class="header">
+                            <b>@column.Title</b>
+                            <BitBadge Content="@templateTasks.Count(t => t.Status == column.Key)" Size="BitSize.Small" />
+                        </div>
+                    </ColumnHeaderTemplate>
+                    <ColumnFooterTemplate Context="column">
+                        <BitButton Variant="BitVariant.Text" IconName="@BitIconName.Add" OnClick="() => AddTask(column.Key)">Add a card</BitButton>
+                    </ColumnFooterTemplate>
+                </BitKanban>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Events" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
+            <div>
+                <b>OnMove</b> tells where a card went: the place to change its column (here, with no SetColumnKey), and to
+                save the move.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban TItem="KanbanTask"
+                           @bind-Items="eventTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           ItemLabel="t => t.Title"
+                           OnMove="HandleMove" />
+                <div>Last move: @lastMove</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty columns" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                An empty column says so - <b>EmptyText</b>, or <b>EmptyTemplate</b> for a column of its own - and still
+                takes a card dropped into it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="emptyTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           EmptyText="Drop a card here" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Disabled" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                A disabled board shows its cards and moves none of them; what the cards render stays live.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban Items="disabledTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           ItemLabel="t => t.Title"
+                           Disabled />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                Restyle the board with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and
+                <b>Classes</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="styleTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           Style="--bit-Kanban-column-width: 14rem; --bit-Kanban-column-background: var(--bit-clr-pri-light); --bit-Kanban-item-border-radius: 1rem;"
+                           Styles="@(new() { Title = "color: var(--bit-clr-pri); text-transform: uppercase;" })" />
+                <br />
+                <BitKanban @bind-Items="classTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           Classes="@(new() { Column = "custom-column", Item = "custom-card" })" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                Use BitKanban in right-to-left (RTL): the columns run from the right, and the arrow keys move a card across
+                them the way they are laid out.
+            </div>
+            <br />
+            <div dir="rtl" class="example-content">
+                <BitKanban @bind-Items="rtlTasks"
+                           Columns="rtlColumns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           Dir="BitDir.Rtl" />
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>

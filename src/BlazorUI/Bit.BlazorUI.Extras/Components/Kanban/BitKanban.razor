@@ -1,0 +1,62 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitComponentBase
+@typeparam TItem
+
+@* A board of columns, each a BitSortable of its cards, all of one group: the pointer, touch, pen, the keyboard, the
+   auto-scroll and the announcements are the sortable's (BL-52 §3). The Disabled of the board only takes the dragging
+   away: the cards stay live, so the page's handlers on the board stay as they are (HtmlAttributes). *@
+<div @ref="RootElement" @attributes="HtmlAttributes"
+     id="@_Id"
+     role="group"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir?.ToString().ToLower()"
+     aria-label="@AriaLabel">
+    @for (int i = 0; i < _columns.Count; i++)
+    {
+        var column = _columns[i];
+        var title = TitleOf(column);
+        var cards = _lists[column.Key];
+        <div @key="column.Key"
+             role="group"
+             aria-label="@title"
+             style="@Styles?.Column"
+             class="bit-kbn-col @Classes?.Column"
+             data-bit-kbn-column="@column.Key">
+            <div style="@Styles?.Header" class="bit-kbn-hdr @Classes?.Header">
+                @if (ColumnHeaderTemplate is not null)
+                {
+                    @ColumnHeaderTemplate(column)
+                }
+                else
+                {
+                    <span style="@Styles?.Title" class="bit-kbn-ttl @Classes?.Title">@title</span>
+                    <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@cards.Count</span>
+                }
+            </div>
+
+            <BitSortable TItem="TItem"
+                         Items="cards"
+                         Id="@ListId(i)"
+                         Group="@_Id"
+                         AriaLabel="@title"
+                         Direction="BitSortableDirection.Vertical"
+                         Disabled="@(Disabled || IsReadOnly)"
+                         ItemKey="ItemKey"
+                         ItemLabel="ItemLabel"
+                         ItemTemplate="EffectiveItemTemplate"
+                         EmptyText="@EmptyText"
+                         EmptyTemplate="@(EmptyTemplate is null ? null : EmptyTemplate(column))"
+                         Class="@($"bit-kbn-lst {Classes?.List}")"
+                         Style="@Styles?.List"
+                         Classes="_sortableClasses"
+                         Styles="_sortableStyles"
+                         OnEnd="@(e => HandleEndAsync(column.Key, e))" />
+
+            @if (ColumnFooterTemplate is not null)
+            {
+                <div style="@Styles?.Footer" class="bit-kbn-ftr @Classes?.Footer">@ColumnFooterTemplate(column)</div>
+            }
+        </div>
+    }
+</div>

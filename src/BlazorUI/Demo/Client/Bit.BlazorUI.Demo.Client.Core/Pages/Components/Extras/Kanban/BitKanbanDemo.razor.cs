@@ -1,0 +1,251 @@
+﻿namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Extras.Kanban;
+
+public partial class BitKanbanDemo
+{
+    private readonly List<ComponentParameter> componentParameters =
+    [
+        new()
+        {
+            Name = "Classes",
+            Type = "BitKanbanClassStyles?",
+            DefaultValue = "null",
+            Description = "Custom CSS classes for different parts of the board.",
+            LinkType = LinkType.Link,
+            Href = "#class-styles",
+        },
+        new()
+        {
+            Name = "ColumnFooterTemplate",
+            Type = "RenderFragment<BitKanbanColumn>?",
+            DefaultValue = "null",
+            Description = "What is shown under the cards of every column, such as a button that adds a card to it.",
+            LinkType = LinkType.Link,
+            Href = "#column",
+        },
+        new()
+        {
+            Name = "ColumnHeaderTemplate",
+            Type = "RenderFragment<BitKanbanColumn>?",
+            DefaultValue = "null",
+            Description = "What the header of every column shows, in place of its title and its number of cards.",
+            LinkType = LinkType.Link,
+            Href = "#column",
+        },
+        new()
+        {
+            Name = "ColumnKey",
+            Type = "Func<TItem, string>?",
+            DefaultValue = "null",
+            Description = "The key of the column a card is in, such as its status: the card is shown in the column of Columns with that key, and in none when no column has it.",
+        },
+        new()
+        {
+            Name = "Columns",
+            Type = "IEnumerable<BitKanbanColumn>?",
+            DefaultValue = "null",
+            Description = "The columns of the board, in their order.",
+            LinkType = LinkType.Link,
+            Href = "#column",
+        },
+        new()
+        {
+            Name = "EmptyTemplate",
+            Type = "RenderFragment<BitKanbanColumn>?",
+            DefaultValue = "null",
+            Description = "What an empty column shows, in place of EmptyText.",
+            LinkType = LinkType.Link,
+            Href = "#column",
+        },
+        new()
+        {
+            Name = "EmptyText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "What an empty column says. Defaults to BitStrings' NoItemsFound.",
+        },
+        new()
+        {
+            Name = "ItemKey",
+            Type = "Func<TItem, object>?",
+            DefaultValue = "null",
+            Description = "How the board tells its cards apart, for cards that are not compared by reference (records, or cards made again from data): a value unique to each card, such as its id.",
+        },
+        new()
+        {
+            Name = "ItemLabel",
+            Type = "Func<TItem, string>?",
+            DefaultValue = "null",
+            Description = "What a card is called when screen readers hear it picked up, moved and dropped, and what the default card shows. Defaults to the card's ToString().",
+        },
+        new()
+        {
+            Name = "Items",
+            Type = "IList<TItem>?",
+            DefaultValue = "null",
+            Description = "The cards of the board. A move changes the list, so it is not a read-only one; bind it with @bind-Items to hear about the change.",
+        },
+        new()
+        {
+            Name = "ItemsChanged",
+            Type = "EventCallback<IList<TItem>>",
+            DefaultValue = "",
+            Description = "The callback for when a move changed Items.",
+        },
+        new()
+        {
+            Name = "ItemTemplate",
+            Type = "RenderFragment<TItem>?",
+            DefaultValue = "null",
+            Description = "What a card shows. Defaults to its ItemLabel.",
+        },
+        new()
+        {
+            Name = "OnMove",
+            Type = "EventCallback<BitKanbanMoveEventArgs<TItem>>",
+            DefaultValue = "",
+            Description = "The callback for when a card was moved, within its column or into another one: the place to change its column, and to save the move.",
+            LinkType = LinkType.Link,
+            Href = "#move-event-args",
+        },
+        new()
+        {
+            Name = "SetColumnKey",
+            Type = "Action<TItem, string>?",
+            DefaultValue = "null",
+            Description = "Changes the column of a card moved into another column, with the new column's key - the counterpart of ColumnKey, which the board calls itself before OnMove.",
+        },
+        new()
+        {
+            Name = "Styles",
+            Type = "BitKanbanClassStyles?",
+            DefaultValue = "null",
+            Description = "Custom CSS styles for different parts of the board.",
+            LinkType = LinkType.Link,
+            Href = "#class-styles",
+        },
+    ];
+
+    private readonly List<ComponentSubClass> componentSubClasses =
+    [
+        new()
+        {
+            Id = "column",
+            Title = "BitKanbanColumn",
+            Description = "A column of the board: the cards whose ColumnKey is its Key are shown in it, in the order of the board's items.",
+            Parameters =
+            [
+                new() { Name = "Key", Type = "string", DefaultValue = "\"\"", Description = "The key the cards of the column have (see ColumnKey), such as a status." },
+                new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "What the column is called: shown in its header and naming its list for screen readers. Defaults to its key." },
+            ]
+        },
+        new()
+        {
+            Id = "move-event-args",
+            Title = "BitKanbanMoveEventArgs<TItem>",
+            Description = "A card was moved, within its column or into another one.",
+            Parameters =
+            [
+                new() { Name = "Item", Type = "TItem", DefaultValue = "", Description = "The card that was moved." },
+                new() { Name = "FromColumn", Type = "string", DefaultValue = "\"\"", Description = "The key of the column the card was in." },
+                new() { Name = "ToColumn", Type = "string", DefaultValue = "\"\"", Description = "The key of the column the card is in now." },
+                new() { Name = "OldIndex", Type = "int", DefaultValue = "0", Description = "Where the card was among the cards of its column, from 0." },
+                new() { Name = "NewIndex", Type = "int", DefaultValue = "0", Description = "Where the card is now among the cards of its new column, from 0." },
+                new() { Name = "Input", Type = "BitSortableInput", DefaultValue = "BitSortableInput.Mouse", Description = "What moved it: the mouse, a finger, a pen or the keyboard." },
+            ]
+        },
+        new()
+        {
+            Id = "class-styles",
+            Title = "BitKanbanClassStyles",
+            Parameters =
+            [
+                new() { Name = "Root", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the root element of the BitKanban." },
+                new() { Name = "Column", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every column of the BitKanban." },
+                new() { Name = "Header", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the header of every column of the BitKanban." },
+                new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of every column of the BitKanban." },
+                new() { Name = "Count", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the count of cards in every column's header of the BitKanban." },
+                new() { Name = "List", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the list of cards of every column of the BitKanban." },
+                new() { Name = "Item", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every card of the BitKanban." },
+                new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what an empty column of the BitKanban shows." },
+                new() { Name = "Footer", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the footer of every column of the BitKanban." },
+            ]
+        },
+    ];
+
+    private readonly List<ComponentCssVariable> componentCssVariables =
+    [
+        new() { Name = "--bit-Kanban-gap", DefaultValue = "spacing(1)", Description = "Space between the columns, and between the cards." },
+        new() { Name = "--bit-Kanban-column-width", DefaultValue = "18rem", Description = "Width of a column." },
+        new() { Name = "--bit-Kanban-column-background", DefaultValue = "--bit-clr-bg-sec", Description = "Background of a column." },
+        new() { Name = "--bit-Kanban-column-border-radius", DefaultValue = "--bit-shp-radius-surface", Description = "Corner radius of a column." },
+        new() { Name = "--bit-Kanban-column-padding", DefaultValue = "spacing(1)", Description = "Space inside a column." },
+        new() { Name = "--bit-Kanban-title-color", DefaultValue = "--bit-clr-fg-pri", Description = "A column's title." },
+        new() { Name = "--bit-Kanban-count-color", DefaultValue = "--bit-clr-fg-sec", Description = "The number of cards beside a column's title." },
+        new() { Name = "--bit-Kanban-item-background", DefaultValue = "--bit-clr-bg-pri", Description = "Background of a card." },
+        new() { Name = "--bit-Kanban-item-border-color", DefaultValue = "--bit-clr-brd-sec", Description = "Border of a card." },
+        new() { Name = "--bit-Kanban-item-border-radius", DefaultValue = "--bit-shp-radius-control", Description = "Corner radius of a card." },
+        new() { Name = "--bit-Kanban-item-padding", DefaultValue = "spacing(1)", Description = "Space inside a card." },
+    ];
+
+
+
+    // A card of the demo's boards.
+    public class KanbanTask
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+        public string Status { get; set; } = "";
+        public string Tag { get; set; } = "";
+    }
+
+    private static readonly BitKanbanColumn[] columns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "In progress" },
+        new() { Key = "done", Title = "Done" },
+    ];
+
+    private static readonly BitKanbanColumn[] rtlColumns =
+    [
+        new() { Key = "todo", Title = "برای انجام" },
+        new() { Key = "doing", Title = "در حال انجام" },
+        new() { Key = "done", Title = "انجام شده" },
+    ];
+
+    private static List<KanbanTask> Tasks() =>
+    [
+        new() { Id = 1, Title = "Write the spec", Status = "done", Tag = "Docs" },
+        new() { Id = 2, Title = "Design the columns", Status = "doing", Tag = "Design" },
+        new() { Id = 3, Title = "Build the board", Status = "doing", Tag = "Code" },
+        new() { Id = 4, Title = "Test every engine", Status = "todo", Tag = "Test" },
+        new() { Id = 5, Title = "Write the demo page", Status = "todo", Tag = "Docs" },
+    ];
+
+    private IList<KanbanTask> basicTasks = Tasks();
+    private IList<KanbanTask> templateTasks = Tasks();
+    private IList<KanbanTask> eventTasks = Tasks();
+    private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != "doing")];
+    private readonly IList<KanbanTask> disabledTasks = Tasks();
+    private IList<KanbanTask> styleTasks = Tasks();
+    private IList<KanbanTask> classTasks = Tasks();
+    private IList<KanbanTask> rtlTasks =
+    [
+        new() { Id = 1, Title = "نوشتن مشخصات", Status = "done" },
+        new() { Id = 2, Title = "طراحی ستون‌ها", Status = "doing" },
+        new() { Id = 3, Title = "آزمودن", Status = "todo" },
+    ];
+
+    private string lastMove = "none yet";
+
+    private void AddTask(string status)
+    {
+        var id = templateTasks.Count == 0 ? 1 : templateTasks.Max(t => t.Id) + 1;
+        templateTasks.Add(new() { Id = id, Title = $"New card {id}", Status = status, Tag = "New" });
+    }
+
+    private void HandleMove(BitKanbanMoveEventArgs<KanbanTask> e)
+    {
+        e.Item.Status = e.ToColumn;
+        lastMove = $"{e.Item.Title}: {e.FromColumn} #{e.OldIndex + 1} to {e.ToColumn} #{e.NewIndex + 1} ({e.Input})";
+    }
+}

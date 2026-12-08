@@ -1,0 +1,253 @@
+﻿namespace Bit.BlazorUI;
+
+/// <summary>
+/// BitKanban is a board of cards in columns that work moves through - To do, Doing, Done - which people drag a card
+/// across, by the mouse, a finger, a pen or the keyboard.
+/// </summary>
+/// <remarks>
+/// The board shows the app's own list of cards (<see cref="Items"/>) in the columns their <see cref="ColumnKey"/>
+/// names, in the list's order. A move changes that list - the card is put among the cards of its new column - and the
+/// card's column is the app's to change, in <see cref="OnMove"/> or through <see cref="SetColumnKey"/>: a card whose key
+/// still names the old column goes back to it at the next render. Each column is a <see cref="BitSortable{TItem}"/>,
+/// so dragging, the keyboard and what screen readers hear work as the sortable's do.
+/// </remarks>
+/// <typeparam name="TItem">The type of the cards.</typeparam>
+public partial class BitKanban<TItem> : BitComponentBase
+{
+    // The cards of each column, by its key, as the column's sortable holds them: the same list for as long as the column
+    // is there, refilled only when the cards it should hold change.
+    private readonly Dictionary<string, List<TItem>> _lists = new(StringComparer.Ordinal);
+    // The cards each column was last given from Items, apart from its list: a sortable reorders its list live during a
+    // drag, so a render meanwhile refills a list only when what the page hands the board has changed.
+    private readonly Dictionary<string, List<TItem>> _given = new(StringComparer.Ordinal);
+    // The columns drawn, in their order, one per key.
+    private List<BitKanbanColumn> _columns = [];
+    private BitSortableClassStyles? _sortableClasses;
+    private BitSortableClassStyles? _sortableStyles;
+
+
+
+    /// <summary>
+    /// Custom CSS classes for different parts of the board.
+    /// </summary>
+    [Parameter, ResetClassBuilder] public BitKanbanClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// What is shown under the cards of every column, such as a button that adds a card to it.
+    /// </summary>
+    [Parameter] public RenderFragment<BitKanbanColumn>? ColumnFooterTemplate { get; set; }
+
+    /// <summary>
+    /// What the header of every column shows, in place of its title and its number of cards.
+    /// </summary>
+    [Parameter] public RenderFragment<BitKanbanColumn>? ColumnHeaderTemplate { get; set; }
+
+    /// <summary>
+    /// The key of the column a card is in, such as its status: the card is shown in the column of <see cref="Columns"/>
+    /// with that key, and in none when no column has it.
+    /// </summary>
+    [Parameter] public Func<TItem, string>? ColumnKey { get; set; }
+
+    /// <summary>
+    /// The columns of the board, in their order.
+    /// </summary>
+    [Parameter] public IEnumerable<BitKanbanColumn>? Columns { get; set; }
+
+    /// <summary>
+    /// What an empty column shows, in place of <see cref="EmptyText"/>.
+    /// </summary>
+    [Parameter] public RenderFragment<BitKanbanColumn>? EmptyTemplate { get; set; }
+
+    /// <summary>
+    /// What an empty column says. Defaults to BitStrings' NoItemsFound.
+    /// </summary>
+    [Parameter] public string? EmptyText { get; set; }
+
+    /// <summary>
+    /// How the board tells its cards apart, for cards that are not compared by reference (records, or cards made again
+    /// from data): a value unique to each card, such as its id.
+    /// </summary>
+    [Parameter] public Func<TItem, object>? ItemKey { get; set; }
+
+    /// <summary>
+    /// What a card is called when screen readers hear it picked up, moved and dropped, and what the default card shows.
+    /// Defaults to the card's ToString().
+    /// </summary>
+    [Parameter] public Func<TItem, string>? ItemLabel { get; set; }
+
+    /// <summary>
+    /// The cards of the board. A move changes the list, so it is not a read-only one; bind it with <c>@bind-Items</c>
+    /// to hear about the change.
+    /// </summary>
+    [Parameter] public IList<TItem>? Items { get; set; }
+
+    /// <summary>
+    /// The callback for when a move changed <see cref="Items"/>, raised after <see cref="OnMove"/>.
+    /// </summary>
+    [Parameter] public EventCallback<IList<TItem>> ItemsChanged { get; set; }
+
+    /// <summary>
+    /// What a card shows. Defaults to its <see cref="ItemLabel"/>.
+    /// </summary>
+    [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
+
+    /// <summary>
+    /// The callback for when a card was moved, within its column or into another one: the place to change its column,
+    /// and to save the move.
+    /// </summary>
+    [Parameter] public EventCallback<BitKanbanMoveEventArgs<TItem>> OnMove { get; set; }
+
+    /// <summary>
+    /// Changes the column of a card moved into another column, with the new column's key - the counterpart of
+    /// <see cref="ColumnKey"/>, which the board calls itself before <see cref="OnMove"/>.
+    /// </summary>
+    [Parameter] public Action<TItem, string>? SetColumnKey { get; set; }
+
+    /// <summary>
+    /// Custom CSS styles for different parts of the board.
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public BitKanbanClassStyles? Styles { get; set; }
+
+
+
+    protected override string RootElementClass => "bit-kbn";
+
+    protected override void RegisterCssClasses()
+    {
+        ClassBuilder.Register(() => Classes?.Root);
+    }
+
+    protected override void RegisterCssStyles()
+    {
+        StyleBuilder.Register(() => Styles?.Root);
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        _sortableClasses = new() { Item = $"bit-kbn-itm {Classes?.Item}", Empty = $"bit-kbn-emp {Classes?.Empty}" };
+        _sortableStyles = Styles is null ? null : new() { Item = Styles.Item, Empty = Styles.Empty };
+        Distribute();
+    }
+
+
+
+    // A read-only list (an array) can be shown, but no card of it moved.
+    private bool IsReadOnly => Items is null || Items.IsReadOnly;
+
+    private RenderFragment<TItem> EffectiveItemTemplate => ItemTemplate ?? (item => builder => builder.AddContent(0, LabelOf(item)));
+
+    private string LabelOf(TItem item) => ItemLabel?.Invoke(item) ?? item?.ToString() ?? "";
+
+    private static string TitleOf(BitKanbanColumn column) => column.Title ?? column.Key;
+
+    // The id of the list of the column at an index: unique on the page whatever the column's key is.
+    private string ListId(int index) => $"{_Id}-c{index}";
+
+    // Puts every card in the list of its column. A column whose cards from Items are the same instances as last time keeps
+    // its list untouched, so a render in the middle of a drag leaves the sortable the order it has; reconcile (after a
+    // move) brings every list back to what Items says.
+    private void Distribute(bool reconcile = false)
+    {
+        var columns = new List<BitKanbanColumn>();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var column in Columns ?? [])
+        {
+            if (column is not null && keys.Add(column.Key)) columns.Add(column);
+        }
+        _columns = columns;
+
+        var cards = columns.ToDictionary(c => c.Key, _ => new List<TItem>(), StringComparer.Ordinal);
+        if (Items is not null && ColumnKey is not null)
+        {
+            foreach (var item in Items)
+            {
+                if (cards.TryGetValue(ColumnKey(item) ?? "", out var list)) list.Add(item);
+            }
+        }
+
+        foreach (var key in _lists.Keys.Where(k => keys.Contains(k) is false).ToList())
+        {
+            _lists.Remove(key);
+            _given.Remove(key);
+        }
+        foreach (var (key, want) in cards)
+        {
+            if (_lists.TryGetValue(key, out var list) is false) _lists[key] = list = [];
+            var changed = _given.TryGetValue(key, out var given) is false || given.SequenceEqual(want, SameCard.Instance) is false;
+            _given[key] = want;
+            // Compared by instance: a card loaded again (an equal record, the same id) replaces the one the list holds.
+            if ((changed || reconcile) is false || list.SequenceEqual(want, SameCard.Instance)) continue;
+            list.Clear();
+            list.AddRange(want);
+        }
+    }
+
+    // The same card: the same instance for a reference type, an equal value for a value type.
+    private sealed class SameCard : IEqualityComparer<TItem>
+    {
+        public static readonly SameCard Instance = new();
+
+        public bool Equals(TItem? x, TItem? y)
+            => typeof(TItem).IsValueType ? EqualityComparer<TItem>.Default.Equals(x, y) : ReferenceEquals(x, y);
+
+        public int GetHashCode(TItem obj)
+            => typeof(TItem).IsValueType ? EqualityComparer<TItem>.Default.GetHashCode(obj!) : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    // A drag ended on the list of a column (the one it started in): a move puts the card among the cards of its new
+    // column in Items - before the card it now precedes, else after the one it follows - and changes its column.
+    private async Task HandleEndAsync(string from, BitSortableEventArgs<TItem> e)
+    {
+        if (e.Canceled || e.IsClone || Items is null || IsReadOnly) return;
+
+        var to = ColumnOfList(e.ToId);
+        if (to is null || (to == from && e.OldIndex == e.NewIndex)) return;
+
+        var target = _lists[to];
+        var item = e.Item;
+        var at = target.IndexOf(item);
+        if (at < 0) return;
+
+        var old = Items.IndexOf(item);
+        if (old >= 0) Items.RemoveAt(old);
+        var index = at + 1 < target.Count ? Items.IndexOf(target[at + 1])
+                  : at > 0 ? Items.IndexOf(target[at - 1]) + 1
+                  : old;
+        if (index < 0 || index > Items.Count) index = Items.Count;
+        Items.Insert(index, item);
+
+        // The card's column is changed (SetColumnKey, then OnMove) before the page hears that Items changed, since a page
+        // that renders again from it puts every card in the column its key names.
+        // The board is brought back to Items whatever a callback throws, so no card is left in two columns.
+        try
+        {
+            if (to != from) SetColumnKey?.Invoke(item, to);
+            await OnMove.InvokeAsync(new()
+            {
+                Item = item,
+                FromColumn = from,
+                ToColumn = to,
+                OldIndex = e.OldIndex,
+                NewIndex = at,
+                Input = e.Input,
+            });
+            await ItemsChanged.InvokeAsync(Items);
+        }
+        finally
+        {
+            Distribute(reconcile: true);
+            StateHasChanged();
+        }
+    }
+
+    private string? ColumnOfList(string listId)
+    {
+        for (int i = 0; i < _columns.Count; i++)
+        {
+            if (ListId(i) == listId) return _columns[i].Key;
+        }
+        return null;
+    }
+}
