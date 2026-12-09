@@ -124,7 +124,22 @@ internal sealed class BelemetryExporterSet : IAsyncDisposable
             await ExportToAsync(_httpExporters[i], ReferenceEquals(exported.Metrics, collection) ? batch : new BelemetryBatch(resource, metrics: exported.Metrics), exported.Mark, cancellationToken);
         }
 
-        if (collection.Count == 0) return;
+        await ExportMetricsToOtherExportersAsync(batch, mark, cancellationToken);
+    }
+
+    /// <summary>Whether there are exporters besides the HTTP ones: the console exporter and the app's own.</summary>
+    public bool HasOtherExporters => _exporters.Count > 0;
+
+    /// <summary>
+    /// Exports a metric collection to the exporters besides the HTTP ones (the console exporter and the app's own),
+    /// which get every collection as it is: the unload drain's, whose HTTP requests the script sends, too.
+    /// </summary>
+    public Task ExportMetricsToOtherExportersAsync(BelemetryResource resource, List<BelemetryMetric> collection, BelemetryConsentMark mark, CancellationToken cancellationToken)
+        => ExportMetricsToOtherExportersAsync(new BelemetryBatch(resource, metrics: collection), mark, cancellationToken);
+
+    private async Task ExportMetricsToOtherExportersAsync(BelemetryBatch batch, BelemetryConsentMark mark, CancellationToken cancellationToken)
+    {
+        if (batch.Metrics.Count == 0) return;
         foreach (var exporter in _exporters) await ExportToAsync(exporter, batch, mark, cancellationToken);
     }
 

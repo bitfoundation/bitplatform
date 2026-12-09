@@ -823,7 +823,8 @@ get every collection.
 What is pending lives in memory only: a process that ends without a flush - killed by the OS, as a mobile app in the
 background often is, or crashed - loses up to the exporter's whole interval of metrics, where it would lose at most one
 `Metrics.ExportInterval` without one. A histogram that a processor gives other bucket bounds keeps its count, sum,
-minimum and maximum exact; its older measurements are moved into the new buckets by their old bucket's bound.
+minimum and maximum exact; its older measurements are moved into the new buckets by the middle of their old bucket's range (narrowed to the
+smallest and largest measurement).
 
 **Belemetry's own health.** Add the `Bit.Belemetry` meter to watch for data loss on a dashboard instead of finding
 out from a gap:

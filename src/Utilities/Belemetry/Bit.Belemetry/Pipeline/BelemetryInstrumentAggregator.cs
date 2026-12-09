@@ -200,7 +200,9 @@ internal sealed class BelemetryInstrumentAggregator
                     HasDeltaUpdate = point.Updated,
                     Value = point.Value,
                     LongValue = point.LongValue,
-                    ExplicitBounds = Bounds,
+                    // A copy: a processor may edit a collection's bounds in place, which must change neither this
+                    // aggregator's layout nor the points an exporter with an interval of its own has pending.
+                    ExplicitBounds = Bounds.Length == 0 ? Bounds : (double[])Bounds.Clone(),
                 };
 
                 if (Type == BelemetryMetricType.Sum)

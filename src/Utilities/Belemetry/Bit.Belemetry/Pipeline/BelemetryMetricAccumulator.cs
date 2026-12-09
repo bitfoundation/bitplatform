@@ -142,7 +142,7 @@ internal sealed class BelemetryMetricAccumulator(TimeSpan interval)
         pending.Min = next.Min;
         pending.Max = next.Max;
         pending.BucketCounts = next.BucketCounts;
-        pending.ExplicitBounds = next.ExplicitBounds;
+        pending.ExplicitBounds = CopyBounds(next.ExplicitBounds);
 
         // DeltaStartTimeUnixNano stays the oldest collection's: the deltas cover every collection since.
         if (next.DeltaCount > 0)
@@ -180,15 +180,23 @@ internal sealed class BelemetryMetricAccumulator(TimeSpan interval)
         target.DeltaMin = source.DeltaMin;
         target.DeltaMax = source.DeltaMax;
         target.DeltaBucketCounts = (long[])source.DeltaBucketCounts.Clone();
-        target.ExplicitBounds = source.ExplicitBounds;
+        target.ExplicitBounds = CopyBounds(source.ExplicitBounds);
         return target;
     }
 
     /// <summary>
+    /// The bounds in an array of the pending point's own: a processor that edits a later collection's bounds in place
+    /// must not edit the pending point's too, which would hide the change from <see cref="Merge"/>.
+    /// </summary>
+    private static double[] CopyBounds(double[] bounds) => bounds.Length == 0 ? bounds : (double[])bounds.Clone();
+
+    /// <summary>
     /// The pending delta buckets of <paramref name="pending"/> laid out in <paramref name="next"/>'s bounds. The
-    /// measurements of each older bucket go to the new bucket that holds the older one's upper bound, or its largest
-    /// measurement when that is lower (the overflow bucket's is): the buckets still add up to the count, and the count,
-    /// sum, minimum and maximum stay exact - only where in the new layout the older measurements fall is approximated.
+    /// measurements of each older bucket go to the new bucket that holds the middle of the older one's range, narrowed
+    /// to the smallest and largest measurement (the first and the overflow bucket have no bound on one side): the
+    /// buckets still add up to the count, and the count, sum, minimum and maximum stay exact - only where in the new
+    /// layout the older measurements fall is approximated. The middle, not the upper bound, so finer buckets do not move
+    /// them all to the top of their old range.
     /// </summary>
     private static long[] Rebucket(BelemetryMetricPoint pending, BelemetryMetricPoint next)
     {
@@ -207,7 +215,9 @@ internal sealed class BelemetryMetricAccumulator(TimeSpan interval)
         for (var i = 0; i < older.Length; i++)
         {
             if (older[i] == 0) continue;
-            var at = i < olderBounds.Length ? Math.Min(olderBounds[i], pending.DeltaMax) : pending.DeltaMax;
+            var low = i > 0 ? Math.Max(olderBounds[i - 1], pending.DeltaMin) : pending.DeltaMin;
+            var high = i < olderBounds.Length ? Math.Min(olderBounds[i], pending.DeltaMax) : pending.DeltaMax;
+            var at = low < high ? low + (high - low) / 2 : high;
             counts[BucketOf(at, next.ExplicitBounds, counts.Length)] += older[i];
         }
         return counts;
@@ -225,9 +235,10 @@ internal sealed class BelemetryMetricAccumulator(TimeSpan interval)
     }
 
     /// <summary>
-    /// A metric's series key: the instrument the collector took it from, else (a processor made it) its meter, name and
-    /// type. The meter alone would mistake two meters of one name and version for each other, whose order in a
-    /// collection is not set.
+    /// A metric's series key: the instrument the collector took it from, else its meter, name and type. Every metric the
+    /// collector makes has an instrument (a processor can change or drop one, never add one); the fallback is for a
+    /// metric built elsewhere, as a test does. The meter alone would mistake two meters of one name and version for each
+    /// other, whose order in a collection is not set.
     /// </summary>
     private static string MetricKey(BelemetryMetric metric) => metric.InstrumentId != 0
         ? "\u0004" + metric.InstrumentId.ToString(CultureInfo.InvariantCulture) + '\u0001' + metric.Name + '\u0001' + ((int)metric.Type).ToString(CultureInfo.InvariantCulture)

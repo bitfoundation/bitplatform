@@ -340,7 +340,8 @@ public class BelemetryMetricsExportIntervalTests
         Assert.AreEqual(4, histogram.GetProperty("min").GetDouble());
         Assert.AreEqual(30, histogram.GetProperty("max").GetDouble());
         CollectionAssert.AreEqual(new[] { 10d, 100d }, histogram.GetProperty("explicitBounds").EnumerateArray().Select(b => b.GetDouble()).ToArray());
-        // 7 (in (5, 10]) to (-inf, 10] and 30 (in (25, 50], the largest measurement) to (10, 100], with 4 and 12.
+        // 7 (in (5, 10], middle 8.5 within 7..30) to (-inf, 10] and 30 (in (25, 50], middle 27.5 within 7..30) to
+        // (10, 100], with 4 and 12.
         CollectionAssert.AreEqual(new[] { "2", "2", "0" }, histogram.GetProperty("bucketCounts").EnumerateArray().Select(c => c.GetString()).ToArray());
     }
 
@@ -402,6 +403,129 @@ public class BelemetryMetricsExportIntervalTests
         var collected = Withdrawn("otlp");
         Assert.IsGreaterThan(0L, collected, "The drain's collection, for the exporter at the collection's interval.");
         Assert.AreEqual(collected + 1, Withdrawn("otlp1"), "The pending set the revoke dropped (orders), and the drain's collection.");
+    }
+
+    [TestMethod]
+    public void FinerBounds_MoveTheOlderMeasurements_ByTheMiddleOfTheirRange()
+    {
+        var accumulator = new BelemetryMetricAccumulator(TimeSpan.FromHours(3));
+        var mark = new BelemetryRevocations().Mark(BelemetryFeatures.Metrics);
+
+        static BelemetryMetric Histogram(double[] bounds, long[] counts, double min, double max) => new()
+        {
+            Name = "latency",
+            Type = BelemetryMetricType.Histogram,
+            InstrumentId = 1,
+            Points = [new BelemetryMetricPoint { ExplicitBounds = bounds, DeltaBucketCounts = counts, BucketCounts = counts, DeltaCount = counts.Sum(), DeltaMin = min, DeltaMax = max, HasDeltaUpdate = true }],
+        };
+
+        // 100 measurements in (0, 1000] from 10 to 20, then a layout ten times finer.
+        accumulator.Add([Histogram([0, 1000], [0, 100, 0], 10, 20)], mark);
+        accumulator.Add([Histogram([0, 10, 100, 1000], [0, 0, 0, 0, 0], 0, 0)], mark);
+
+        var point = accumulator.Take(0)!.Value.Metrics.Single().Points.Single();
+        // The middle of 10..20, 15, is in (10, 100]: not (100, 1000], where the old upper bound would put them all.
+        CollectionAssert.AreEqual(new long[] { 0, 0, 100, 0, 0 }, point.DeltaBucketCounts);
+    }
+
+    [TestMethod]
+    public async Task BoundsEditedInPlace_ChangeNeitherTheInstrument_NorThePendingPoints()
+    {
+        using var meter = NewMeter();
+        var handler = new FakeHttpMessageHandler();
+        var scale = new ScaleBoundsInPlace();
+        await using var host = Create(handler, meter, configure: o => o.Processors.Add(scale));
+        host.StartLogging();
+        var start = BelemetryTime.NowUnixNano();
+        var latency = meter.CreateHistogram<double>("latency");
+
+        latency.Record(7);
+        await Collect(host, start + Hour);
+
+        // From here on a processor multiplies the bounds by 10 in the array it is given: 4 stays in (0, 50].
+        scale.Enabled = true;
+        latency.Record(4);
+        await Collect(host, start + 2 * Hour);
+        await host.FlushAsync(includeMetrics: true);
+
+        Assert.AreEqual(5, BelemetryMetricsOptions.DefaultHistogramBoundaries[1], "The instrument's bounds, the defaults, are left as they were.");
+        var histogram = Points(Metric(To(handler, "slow.test").Single(), "latency")!.Value, "histogram").Single();
+        Assert.AreEqual(50, histogram.GetProperty("explicitBounds")[1].GetDouble());
+        // 7, in (5, 10] when it was collected, is moved into the new layout as 4 is laid out in it: (0, 50].
+        var counts = histogram.GetProperty("bucketCounts").EnumerateArray().Select(c => c.GetString()).ToArray();
+        Assert.AreEqual("2", counts[1]);
+        Assert.AreEqual(2, counts.Sum(c => long.Parse(c!, System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    [TestMethod]
+    public async Task ADisposedMeter_SendsItsLastDeltas_ThenNothing()
+    {
+        var name = "Tests.Interval." + Guid.NewGuid().ToString("N");
+        var handler = new FakeHttpMessageHandler();
+        using var first = new Meter(name);
+        await using var host = Create(handler, first);
+        host.StartLogging();
+        var start = BelemetryTime.NowUnixNano();
+
+        var orders = first.CreateCounter<long>("orders");
+        orders.Add(2);
+        await Collect(host, start + Hour);
+        orders.Add(3);
+        first.Dispose();
+        await Collect(host, start + 2 * Hour);
+
+        // The meter is created again under its name, as an app that rebuilds it on a reconfiguration does.
+        using var second = new Meter(name);
+        second.CreateCounter<long>("orders").Add(5);
+        await Collect(host, start + 3 * Hour);
+
+        var every = To(handler, "every.test");
+        Assert.AreEqual("3", Points(Metric(every[1], "orders")!.Value, "sum").Single().GetProperty("asInt").GetString(), "The disposed meter's last deltas.");
+        Assert.AreEqual(1, Count(every[2].Body, "orders"), "The disposed meter's instrument is not collected any more.");
+        Assert.AreEqual("5", Points(Metric(every[2], "orders")!.Value, "sum").Single().GetProperty("asInt").GetString());
+
+        static int Count(byte[] body, string metricName)
+        {
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.GetProperty("resourceMetrics").EnumerateArray()
+                .SelectMany(r => r.GetProperty("scopeMetrics").EnumerateArray())
+                .SelectMany(s => s.GetProperty("metrics").EnumerateArray())
+                .Count(m => m.GetProperty("name").GetString() == metricName);
+        }
+    }
+
+    [TestMethod]
+    public async Task TheUnloadDrain_GivesItsCollection_ToTheOtherExporters()
+    {
+        using var meter = NewMeter();
+        var handler = new FakeHttpMessageHandler();
+        await using var host = Create(handler, meter);
+        host.StartLogging();
+
+        meter.CreateCounter<long>("orders").Add(3);
+        host.Pipeline.DrainForUnload();
+
+        // Started by the synchronous drain; the in-memory exporter completes at once, but give it a moment anyway.
+        for (var i = 0; i < 100 && host.Memory.Metrics.Any(m => m.Name == "orders") is false; i++) await Task.Delay(50);
+        var point = host.Memory.Metrics.Single(m => m.Name == "orders").Points.Single();
+        Assert.AreEqual(3L, point.DeltaLongValue, "The drain's collection reset the deltas: the other exporters get it too.");
+    }
+
+    /// <summary>Multiplies a <c>latency</c> histogram's bounds by 10 in the array it is given, once enabled.</summary>
+    private sealed class ScaleBoundsInPlace : IBelemetryProcessor
+    {
+        public bool Enabled { get; set; }
+
+        public bool OnMetric(BelemetryMetric metric)
+        {
+            if (Enabled is false || metric.Name != "latency") return true;
+
+            foreach (var point in metric.Points)
+            {
+                for (var i = 0; i < point.ExplicitBounds.Length; i++) point.ExplicitBounds[i] *= 10;
+            }
+            return true;
+        }
     }
 
     /// <summary>Lays a <c>latency</c> histogram of one measurement per collection out in other bounds, once enabled.</summary>
