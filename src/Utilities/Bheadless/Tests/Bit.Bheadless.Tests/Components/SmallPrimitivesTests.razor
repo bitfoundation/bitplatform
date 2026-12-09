@@ -266,12 +266,22 @@
     }
 
     [TestMethod]
-    public async Task Landmark_navigation_turns_itself_on_and_off()
+    public async Task Landmark_navigation_is_a_marker_the_runtime_finds_with_nothing_to_turn_on()
     {
-        Render(@<BitBhLandmarkNavigation />);
-        Assert.IsTrue(JSInterop.Invocations.Any(i => i.Identifier == "landmarks.enable"));
-        await DisposeComponentsAsync();
-        Assert.IsTrue(JSInterop.Invocations.Any(i => i.Identifier == "landmarks.disable"));
+        var cut = Render(
+            @<Stateful T="bool" Initial="true" Context="s">
+                @if (s.Value)
+                {
+                    <BitBhLandmarkNavigation />
+                }
+            </Stateful>);
+
+        // Listened for from the runtime's start: F6 works from the render that shows the marker.
+        Assert.HasCount(1, cut.FindAll("template[data-bit-bh-landmarks]"));
+        Assert.IsFalse(JSInterop.Invocations.Any(i => i.Identifier.StartsWith("landmarks.", StringComparison.Ordinal)));
+
+        await cut.InvokeAsync(() => cut.FindComponent<Stateful<bool>>().Instance.Set(false));
+        Assert.IsEmpty(cut.FindAll("template[data-bit-bh-landmarks]"));
     }
 
     private sealed class SignUp

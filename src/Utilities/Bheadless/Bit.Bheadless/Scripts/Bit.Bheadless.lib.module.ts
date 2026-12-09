@@ -75,6 +75,9 @@ function registerEvents(blazor?: BlazorInstance) {
 
     // Sent by the runtime itself, to a list option the pointer reaches (see 'option hover' in bit-bheadless.ts).
     blazor.registerCustomEventType('bitbhhover', { createEventArgs: () => ({}) });
+
+    // Sent by the runtime itself, to a hotkey's marker when one of its shortcuts is pressed (see 'hotkeys' in bit-bheadless.ts).
+    blazor.registerCustomEventType('bitbhhotkey', { createEventArgs: () => ({}) });
 }
 
 let runtime: Promise<RuntimeModule | undefined> | undefined;
