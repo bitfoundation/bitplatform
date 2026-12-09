@@ -20,6 +20,7 @@
 //   --bit-Kanban-swimlane-header-background  background of a swimlane's header                (default: transparent)
 //   --bit-Kanban-swimlane-title-color    a swimlane's title                                   (default: $clr-fg-pri)
 //   --bit-Kanban-search-width            width of the board's search box                      (default: 18rem)
+//   --bit-Kanban-show-more-color         the button that shows a column's next cards          (default: $clr-pri-fg)
 //
 // The columns are side by side and the board scrolls sideways when they do not fit; a column is as tall as its cards.
 // With swimlanes the board is a stack of rows - the columns' headers, a row of cells per swimlane, the columns' footers -
@@ -274,6 +275,43 @@ $kbn-tgl-private-properties: tgl-bg;
 
     &:hover {
         --bit-kbn-tgl-bg: #{$clr-bg-pri-hover};
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &:disabled,
+    &[aria-disabled="true"] {
+        cursor: default;
+        color: $clr-fg-dis;
+        background-color: transparent;
+    }
+}
+
+// The button under a column's cards that shows the next of them (ItemsPerColumn): a text button in the primary role's text
+// color (legible on the column, where the primary color itself is not).
+// Its hover hands its background a private variable, so a class an app gives it outweighs the hover.
+$kbn-mor-private-properties: mor-bg;
+
+.bit-kbn-mor {
+    @each $name in $kbn-mor-private-properties {
+        --bit-kbn-#{$name}: initial;
+    }
+
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: $tg-fs-sm;
+    min-height: $siz-ctrl-sm;
+    padding: spacing(0.5) spacing(1);
+    border-radius: $shp-radius-control;
+    letter-spacing: $tg-ctrl-letter-spacing;
+    color: var(--bit-Kanban-show-more-color, #{$clr-pri-fg});
+    background-color: var(--bit-kbn-mor-bg, transparent);
+
+    &:hover {
+        --bit-kbn-mor-bg: #{$clr-bg-pri-hover};
     }
 
     &:focus-visible {

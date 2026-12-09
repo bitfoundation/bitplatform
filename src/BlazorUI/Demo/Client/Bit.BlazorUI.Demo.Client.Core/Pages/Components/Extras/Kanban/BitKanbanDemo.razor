@@ -208,7 +208,23 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Empty columns" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="Large boards" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                For a board too large to draw whole, <b>ItemsPerColumn</b> draws the first cards of each column and a button
+                under them that draws as many more each time, handing the focus to the first of them. A column's count, and its
+                WIP limit, still count every card it holds, and a card dropped past the ones drawn lands after the last of them.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="largeTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           ItemsPerColumn="5" />
+            </div>
+        </DemoExample>
+        <DemoExample Title="Empty columns" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 An empty column says so - <b>EmptyText</b>, or <b>EmptyTemplate</b> for a column of its own - and still
                 takes a card dropped into it.
@@ -224,7 +240,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Disabled" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Disabled" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 A disabled board shows its cards and moves none of them; what the cards render stays live.
             </div>
@@ -238,7 +254,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="Style & Class" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 Restyle the board with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and
                 <b>Classes</b>.
@@ -262,7 +278,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+        <DemoExample Title="RTL" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 Use BitKanban in right-to-left (RTL): the columns run from the right, and the arrow keys move a card across
                 them the way they are laid out.

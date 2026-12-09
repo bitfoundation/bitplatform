@@ -262,12 +262,13 @@
 
     // The sortable of a cell's cards. Its strict WIP limit is its MaxItems on a board without swimlanes, and a CanDrop that
     // counts the column in every lane with them. A cell whose every card the filter or the search hides says there are no
-    // results, never that it is empty.
+    // results, never that it is empty. With ItemsPerColumn, a button under the cards drawn shows the next of them.
     private RenderFragment CardsFragment(Cell cell, BitKanbanColumn column, string label)
     {
         var noResults = HiddenIn(cell) > 0;
 
-        return @<BitSortable TItem="TItem"
+        return @<text>
+            <BitSortable TItem="TItem"
                       Items="_lists[cell]"
                       Id="@ListId(cell)"
                       Group="@_Id"
@@ -289,6 +290,18 @@
                       MultiDrag="MultiDrag"
                       SelectedItems="@(MultiDrag ? _selected[cell] : null)"
                       SelectedItemsChanged="@(s => HandleSelectionAsync(cell, s))"
-                      OnEnd="@(e => HandleEndAsync(cell, e))" />;
+                      OnEnd="@(e => HandleEndAsync(cell, e))" />
+
+            @if (MoreIn(cell) > 0)
+            {
+                <button type="button"
+                        style="@Styles?.ShowMore"
+                        class="bit-kbn-mor @Classes?.ShowMore"
+                        aria-label="@ShowMoreLabel(cell, label)"
+                        disabled="@Disabled"
+                        aria-disabled="@(Disabled ? "true" : null)"
+                        @onclick="() => ShowMore(cell)">@ShowMoreText(cell)</button>
+            }
+        </text>;
     }
 }

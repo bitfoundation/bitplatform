@@ -52,4 +52,16 @@ public class BitKanbanStrings
 
     /// <summary>What the board's search box is called, and what it says while it is empty.</summary>
     public string SearchLabel { get; set; } = "Search cards";
+
+    /// <summary>
+    /// What the button under a column's cards says while some are not shown yet (see
+    /// <see cref="BitKanban{TItem}.ItemsPerColumn"/>), with how many it shows next ({0}).
+    /// </summary>
+    public string ShowMore { get; set; } = "Show {0} more";
+
+    /// <summary>
+    /// What that button is called for screen readers, beginning with what it says: with how many it shows next ({0}) and
+    /// the name of the column - or the column and the swimlane - it is in ({1}).
+    /// </summary>
+    public string ShowMoreLabel { get; set; } = "Show {0} more in {1}";
 }

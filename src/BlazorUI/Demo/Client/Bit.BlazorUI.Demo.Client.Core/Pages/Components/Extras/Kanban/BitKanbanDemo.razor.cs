@@ -114,6 +114,13 @@ public partial class BitKanbanDemo
         },
         new()
         {
+            Name = "ItemsPerColumn",
+            Type = "int?",
+            DefaultValue = "null",
+            Description = "How many cards a column (with swimlanes, a column in a swimlane) shows at first, for a board too large to draw whole: a button under them shows as many more each time, and a card dropped past them lands after the last one shown. The column's count, and its WIP limit, count every card it holds. Unset, every card is shown.",
+        },
+        new()
+        {
             Name = "ItemTemplate",
             Type = "RenderFragment<TItem>?",
             DefaultValue = "null",
@@ -379,6 +386,8 @@ public partial class BitKanbanDemo
                 new() { Name = "ExpandSwimlane", Type = "string", DefaultValue = "\"Expand {0}\"", Description = "The name of the button that expands a collapsed swimlane, with the swimlane's title ({0})." },
                 new() { Name = "FilteredCount", Type = "string", DefaultValue = "\"{0} of {1}\"", Description = "The count of a column (or a swimlane) some of whose cards the filter or the search hides, with how many it shows ({0}) and how many it holds ({1})." },
                 new() { Name = "SearchLabel", Type = "string", DefaultValue = "\"Search cards\"", Description = "What the board's search box is called, and what it says while it is empty." },
+                new() { Name = "ShowMore", Type = "string", DefaultValue = "\"Show {0} more\"", Description = "What the button under a column's cards says while some are not shown yet (see ItemsPerColumn), with how many it shows next ({0})." },
+                new() { Name = "ShowMoreLabel", Type = "string", DefaultValue = "\"Show {0} more in {1}\"", Description = "What that button is called for screen readers, beginning with what it says: with how many it shows next ({0}) and the name of the column - or the column and the swimlane - it is in ({1})." },
                 new() { Name = "OverLimit", Type = "string", DefaultValue = "\"{0} is over its limit of {1} cards.\"", Description = "What screen readers hear of a column over its WIP limit - in its name, and when a card is dropped into it - with the column's title ({0}) and its limit ({1})." },
             ]
         },
@@ -405,6 +414,7 @@ public partial class BitKanbanDemo
                 new() { Name = "Item", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every card of the BitKanban." },
                 new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what an empty column of the BitKanban shows." },
                 new() { Name = "NoResults", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what a column of the BitKanban shows when the filter or the search hides all its cards." },
+                new() { Name = "ShowMore", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the button under a column's cards that shows the next of them, of the BitKanban." },
                 new() { Name = "Footer", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the footer of every column of the BitKanban." },
                 new() { Name = "Toolbar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the bar above the columns that holds the search box of the BitKanban." },
             ]
@@ -431,6 +441,7 @@ public partial class BitKanbanDemo
         new() { Name = "--bit-Kanban-swimlane-header-background", DefaultValue = "transparent", Description = "Background of a swimlane's header." },
         new() { Name = "--bit-Kanban-swimlane-title-color", DefaultValue = "--bit-clr-fg-pri", Description = "A swimlane's title." },
         new() { Name = "--bit-Kanban-search-width", DefaultValue = "18rem", Description = "Width of the board's search box." },
+        new() { Name = "--bit-Kanban-show-more-color", DefaultValue = "--bit-clr-pri-fg", Description = "The button that shows a column's next cards." },
     ];
 
 
@@ -516,6 +527,10 @@ public partial class BitKanbanDemo
     private BitKanbanState? savedState;
 
     private bool ShowsCard(KanbanTask task) => onlyDocs is false || task.Tag == "Docs";
+    private static readonly string[] statuses = ["todo", "doing", "done"];
+
+    // Sixty cards, dealt to the columns in turn.
+    private IList<KanbanTask> largeTasks = [.. Enumerable.Range(1, 60).Select(i => new KanbanTask { Id = i, Title = $"Task {i}", Status = statuses[i % 3] })];
     private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != "doing")];
     private readonly IList<KanbanTask> disabledTasks = Tasks();
     private IList<KanbanTask> styleTasks = Tasks();
