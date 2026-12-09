@@ -13,7 +13,7 @@
     <ItemGroup>
         <Compile Include="$(MSBuildThisFileDirectory)AppTelemetry*.cs" LinkBase="Telemetry" />
         <EmbeddedResource Include="$(MSBuildThisFileDirectory)AppTelemetry.json" LogicalName="Bit.BlazorUI.Demo.Client.Telemetry.AppTelemetry.json" Link="Telemetry\AppTelemetry.json" />
-        <PackageReference Include="Bit.Belemetry" Version="11.1.0-pre-02" />
+        <PackageReference Include="Bit.Belemetry" Version="11.1.0-pre-03" />
     </ItemGroup>
 
 </Project>
