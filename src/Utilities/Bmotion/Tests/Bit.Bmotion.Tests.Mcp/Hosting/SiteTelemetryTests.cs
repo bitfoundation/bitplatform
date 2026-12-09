@@ -93,6 +93,14 @@ public class SiteTelemetryTests
         Assert.IsFalse(sampler.OnSpan(Span(kept, BelemetryStatusCode.Error, path: "/health")));
         Assert.IsFalse(sampler.OnSpan(Span(kept, BelemetryStatusCode.Unset, path: "/ALIVE")));
         Assert.IsTrue(sampler.OnSpan(Span(kept, BelemetryStatusCode.Unset, path: "/healthcare")));
+
+        // The sites' own probe.
+        Assert.IsFalse(sampler.OnSpan(Span(kept, BelemetryStatusCode.Unset, path: "/healthz")));
+
+        // A call is read off the path of its url.full alone: neither its host nor its query makes it a probe.
+        Assert.IsFalse(sampler.OnSpan(Call(kept, BelemetryStatusCode.Unset, "https://api.example.com/health")));
+        Assert.IsTrue(sampler.OnSpan(Call(kept, BelemetryStatusCode.Error, "https://health.example.com/orders")));
+        Assert.IsTrue(sampler.OnSpan(Call(kept, BelemetryStatusCode.Error, "https://example.com/login?returnUrl=/health")));
     }
 
     [TestMethod]
@@ -189,6 +197,22 @@ public class SiteTelemetryTests
             EndTimeUnixNano = (duration == default ? TimeSpan.FromMilliseconds(20) : duration).Ticks * 100,
         };
         span.Attributes.Set(BelemetrySemanticConventions.UrlPath, path);
+        return span;
+    }
+
+    private static BelemetrySpan Call(string traceId, BelemetryStatusCode status, string url)
+    {
+        var span = new BelemetrySpan
+        {
+            TraceId = traceId,
+            SpanId = ActivitySpanId.CreateRandom().ToHexString(),
+            Name = "GET",
+            Kind = BelemetrySpanKind.Client,
+            Status = status,
+            StartTimeUnixNano = 0,
+            EndTimeUnixNano = TimeSpan.FromMilliseconds(20).Ticks * 100,
+        };
+        span.Attributes.Set(BelemetrySemanticConventions.UrlFull, url);
         return span;
     }
 

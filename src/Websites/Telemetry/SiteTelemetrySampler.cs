@@ -18,7 +18,7 @@ internal sealed partial class SiteTelemetrySampler(double ratio) : IBelemetryPro
 
     public bool OnSpan(BelemetrySpan span)
     {
-        if (span.Attributes.Any(attribute => attribute.Value is string value && HealthCheckPath().IsMatch(value))) return false;
+        if (IsHealthCheck(span)) return false;
 
         // A span the page relayed was sampled there (Browser.RecordSampleRatio).
         if (span.SamplingRatio <= ratio) return true;
@@ -80,7 +80,21 @@ internal sealed partial class SiteTelemetrySampler(double ratio) : IBelemetryPro
     private static readonly string[] DroppedMetricPrefixes =
         ["kestrel.", "signalr.", "belemetry.", "aspnetcore.authentication.", "aspnetcore.authorization."];
 
-    /// <summary>/alive or /health in any case, but not /healthcare.</summary>
-    [GeneratedRegex(@"/(alive|health)(?![\w-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// A health probe's span: one whose path - a request's <c>url.path</c> or <c>http.route</c>, else the path of a call's
+    /// <c>url.full</c> - ends in /health, /healthz or /alive. Only the path is read, so a call to health.example.com or one
+    /// carrying ?returnUrl=/health is no probe, and is kept when it fails or is slow.
+    /// </summary>
+    private static bool IsHealthCheck(BelemetrySpan span)
+    {
+        var path = span.Attributes.GetString(BelemetrySemanticConventions.UrlPath)
+                   ?? span.Attributes.GetString(BelemetrySemanticConventions.HttpRoute)
+                   ?? (Uri.TryCreate(span.Attributes.GetString(BelemetrySemanticConventions.UrlFull), UriKind.Absolute, out var url) ? url.AbsolutePath : null);
+
+        return path is not null && HealthCheckPath().IsMatch(path);
+    }
+
+    /// <summary>A path ending in /alive, /health or /healthz in any case, but not /healthcare.</summary>
+    [GeneratedRegex(@"/(alive|healthz?)/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HealthCheckPath();
 }
