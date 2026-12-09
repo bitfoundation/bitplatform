@@ -811,12 +811,20 @@ collection once its interval has passed since its last send:
   newest collection's;
 - a series measured early in the interval only is still sent.
 
-So a delta backend (Azure Monitor always is) and a cumulative one both get every measurement, one point per series per
-interval instead of one per collection. Only collections made under the user's consent to `Metrics` are merged, and
-revoking it (or `UserTracking`) drops what is pending. A flush - `IBelemetry.FlushAsync`, the pipeline's disposal as
-the app stops, the page's unload drain in WebAssembly - sends what is pending whatever the interval. An interval no
-longer than `Metrics.ExportInterval` sends every collection, and the console and custom exporters always get every
-collection.
+So a delta backend (Azure Monitor always is) and a cumulative one both get complete counts and sums, one point per
+series per interval instead of one per collection. A gauge's values between its sends are not sent: it reports the
+newest one. Only collections made under the user's consent to `Metrics` are merged, and revoking it (or `UserTracking`)
+drops what is pending. A flush - `IBelemetry.FlushAsync`, the pipeline's disposal as the app stops, the page's unload
+drain in WebAssembly - sends what is pending whatever the interval, and the next interval starts there. The WebAssembly
+drain also runs whenever the page is hidden (another tab, a minimized window), so such an exporter sends then too. An
+interval no longer than `Metrics.ExportInterval` sends every collection, and the console and custom exporters always
+get every collection.
+
+What is pending lives in memory only: a process that ends without a flush - killed by the OS, as a mobile app in the
+background often is, or crashed - loses up to the exporter's whole interval of metrics, where it would lose at most one
+`Metrics.ExportInterval` without one. A histogram that a processor gives other bucket bounds keeps its count, sum,
+minimum and maximum exact; its older measurements are moved into the new buckets by the middle of their old bucket's range (narrowed to the
+smallest and largest measurement).
 
 **Belemetry's own health.** Add the `Bit.Belemetry` meter to watch for data loss on a dashboard instead of finding
 out from a gap:

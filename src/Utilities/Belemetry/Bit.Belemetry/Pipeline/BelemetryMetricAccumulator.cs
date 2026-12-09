@@ -9,11 +9,12 @@ namespace Bit.Belemetry;
 /// not sent yet: each collection merged in, one point per series, until its interval has passed since its last send.
 /// </summary>
 /// <remarks>
-/// A series is a metric - its meter, name and type - and a point's attribute set. Its time and cumulative values (a
-/// sum's total, a histogram's count, sum, min, max and buckets) are the newest collection's, a gauge keeps its newest
-/// value, its deltas add up from the oldest collection on (whose start it keeps) - their min and max over the
-/// collections that had measurements - and a series the newer collections lack is still sent. So a cumulative backend
-/// and a delta one both get every measurement, one point per series per interval. The collections are shared with the
+/// A series is a metric - the instrument it was collected from, its name and type - and a point's attribute set. Its
+/// time and cumulative values (a sum's total, a histogram's count, sum, min, max and buckets) are the newest
+/// collection's, a gauge keeps its newest value (the values in between are not sent), its deltas add up from the
+/// oldest collection on (whose start it keeps) - their min and max over the collections that had measurements - and a
+/// series the newer collections lack is still sent. So a cumulative backend and a delta one both get complete counts
+/// and sums, one point per series per interval. The collections are shared with the
 /// exporters that send each of them (the in-memory exporter keeps them), so their points are copied, never changed.
 /// </remarks>
 /// <param name="interval">How often the exporter sends.</param>
@@ -125,11 +126,10 @@ internal sealed class BelemetryMetricAccumulator(TimeSpan interval)
     /// </summary>
     private static void Merge(BelemetryMetricPoint pending, BelemetryMetricPoint next)
     {
-        // A histogram with other bounds (a processor's) cannot add its older bucket counts to these: it starts over.
-        if (pending.DeltaBucketCounts.Length != next.DeltaBucketCounts.Length)
+        // A histogram given other bounds (by a processor) keeps its older deltas, moved into the new buckets.
+        if (pending.DeltaBucketCounts.Length != next.DeltaBucketCounts.Length || pending.ExplicitBounds.AsSpan().SequenceEqual(next.ExplicitBounds) is false)
         {
-            Assign(pending, next);
-            return;
+            pending.DeltaBucketCounts = Rebucket(pending, next);
         }
 
         pending.StartTimeUnixNano = next.StartTimeUnixNano;
@@ -142,7 +142,7 @@ internal sealed class BelemetryMetricAccumulator(TimeSpan interval)
         pending.Min = next.Min;
         pending.Max = next.Max;
         pending.BucketCounts = next.BucketCounts;
-        pending.ExplicitBounds = next.ExplicitBounds;
+        pending.ExplicitBounds = CopyBounds(next.ExplicitBounds);
 
         // DeltaStartTimeUnixNano stays the oldest collection's: the deltas cover every collection since.
         if (next.DeltaCount > 0)
@@ -180,12 +180,69 @@ internal sealed class BelemetryMetricAccumulator(TimeSpan interval)
         target.DeltaMin = source.DeltaMin;
         target.DeltaMax = source.DeltaMax;
         target.DeltaBucketCounts = (long[])source.DeltaBucketCounts.Clone();
-        target.ExplicitBounds = source.ExplicitBounds;
+        target.ExplicitBounds = CopyBounds(source.ExplicitBounds);
         return target;
     }
 
-    private static string MetricKey(BelemetryMetric metric) =>
-        string.Join('\u0001', metric.Scope.Name, metric.Scope.Version, metric.Name, ((int)metric.Type).ToString(CultureInfo.InvariantCulture));
+    /// <summary>
+    /// The bounds in an array of the pending point's own: a processor that edits a later collection's bounds in place
+    /// must not edit the pending point's too, which would hide the change from <see cref="Merge"/>.
+    /// </summary>
+    private static double[] CopyBounds(double[] bounds) => bounds.Length == 0 ? bounds : (double[])bounds.Clone();
+
+    /// <summary>
+    /// The pending delta buckets of <paramref name="pending"/> laid out in <paramref name="next"/>'s bounds. The
+    /// measurements of each older bucket go to the new bucket that holds the middle of the older one's range, narrowed
+    /// to the smallest and largest measurement (the first and the overflow bucket have no bound on one side): the
+    /// buckets still add up to the count, and the count, sum, minimum and maximum stay exact - only where in the new
+    /// layout the older measurements fall is approximated. The middle, not the upper bound, so finer buckets do not move
+    /// them all to the top of their old range.
+    /// </summary>
+    private static long[] Rebucket(BelemetryMetricPoint pending, BelemetryMetricPoint next)
+    {
+        var counts = new long[next.DeltaBucketCounts.Length];
+        if (counts.Length == 0 || pending.DeltaCount == 0) return counts;
+
+        var older = pending.DeltaBucketCounts;
+        var olderBounds = pending.ExplicitBounds;
+        if (older.Length != olderBounds.Length + 1)
+        {
+            // No bucket layout to move: the mean stands for every measurement.
+            counts[BucketOf(pending.DeltaSum / pending.DeltaCount, next.ExplicitBounds, counts.Length)] += pending.DeltaCount;
+            return counts;
+        }
+
+        for (var i = 0; i < older.Length; i++)
+        {
+            if (older[i] == 0) continue;
+            var low = i > 0 ? Math.Max(olderBounds[i - 1], pending.DeltaMin) : pending.DeltaMin;
+            var high = i < olderBounds.Length ? Math.Min(olderBounds[i], pending.DeltaMax) : pending.DeltaMax;
+            var at = low < high ? low + (high - low) / 2 : high;
+            counts[BucketOf(at, next.ExplicitBounds, counts.Length)] += older[i];
+        }
+        return counts;
+    }
+
+    /// <summary>The bucket a value falls in, (previous, bound] as in OTLP, within <paramref name="count"/> buckets.</summary>
+    private static int BucketOf(double value, double[] bounds, int count)
+    {
+        var last = count - 1;
+        for (var i = 0; i < bounds.Length && i < last; i++)
+        {
+            if (value <= bounds[i]) return i;
+        }
+        return last;
+    }
+
+    /// <summary>
+    /// A metric's series key: the instrument the collector took it from, else its meter, name and type. Every metric the
+    /// collector makes has an instrument (a processor can change or drop one, never add one); the fallback is for a
+    /// metric built elsewhere, as a test does. The meter alone would mistake two meters of one name and version for each
+    /// other, whose order in a collection is not set.
+    /// </summary>
+    private static string MetricKey(BelemetryMetric metric) => metric.InstrumentId != 0
+        ? "\u0004" + metric.InstrumentId.ToString(CultureInfo.InvariantCulture) + '\u0001' + metric.Name + '\u0001' + ((int)metric.Type).ToString(CultureInfo.InvariantCulture)
+        : string.Join('\u0001', metric.Scope.Name, metric.Scope.Version, metric.Name, ((int)metric.Type).ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The attribute set in key order, as the aggregator tells its points apart.</summary>
     private static string PointKey(BelemetryAttributes attributes)

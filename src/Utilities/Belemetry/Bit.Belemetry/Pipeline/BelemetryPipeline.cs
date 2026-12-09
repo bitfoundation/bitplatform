@@ -551,9 +551,23 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
             var mark = Revocations.Mark(BelemetryFeatures.Metrics | BelemetryFeatures.UserTracking);
             var collection = CanRecord(BelemetryFeatures.Metrics) ? RunMetricProcessors(_meters.Collect()) : [];
             var now = BelemetryTime.NowUnixNano();
+
+            // The collection reset every instrument's deltas: the exporters that are not HTTP exporters get it too, or
+            // they would miss its interval - the drain runs on every page hide, not only on unload.
+            if (collection.Count > 0 && Exporters.HasOtherExporters) _ = ExportDrainedMetricsAsync(collection, mark);
+
             for (var i = 0; i < exporters.Count; i++)
             {
-                if (Exporters.TakeMetrics(i, collection, mark, _meters.StartTimeUnixNano, now, flush: true) is { Mark.IsWithdrawn: false } exported) metrics[i] = exported.Metrics;
+                if (Exporters.TakeMetrics(i, collection, mark, _meters.StartTimeUnixNano, now, flush: true) is not { } exported) continue;
+
+                // Revoked after the mark: counted as the exports count a batch withdrawn before its requests.
+                if (exported.Mark.IsWithdrawn)
+                {
+                    Self.Exported(exporters[i].Name, "withdrawn", exporters[i].CountItems(new BelemetryBatch(Settings.Resource, metrics: exported.Metrics)));
+                    continue;
+                }
+
+                metrics[i] = exported.Metrics;
             }
         }
 
@@ -575,6 +589,32 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
         }
 
         return requests;
+    }
+
+    /// <summary>
+    /// Hands the unload drain's metric collection to the exporters besides the HTTP ones, under the export lock as every
+    /// export: started by the synchronous drain and not awaited, it runs synchronously as far as those exporters do.
+    /// </summary>
+    private async Task ExportDrainedMetricsAsync(List<BelemetryMetric> metrics, BelemetryConsentMark mark)
+    {
+        try
+        {
+            var cancellationToken = _stopping.Token;
+            await _exportLock.WaitAsync(cancellationToken);
+            try
+            {
+                using var _ = BelemetrySuppression.Begin();
+                await Exporters.ExportMetricsToOtherExportersAsync(Settings.Resource, metrics, mark, cancellationToken);
+            }
+            finally
+            {
+                _exportLock.Release();
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The pipeline stopped: nothing is exported any more.
+        }
     }
 
     /// <summary>
