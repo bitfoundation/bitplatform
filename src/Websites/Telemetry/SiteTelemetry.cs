@@ -96,12 +96,10 @@ internal sealed class SiteTelemetry : IHostingStartup
             // every response time chart. What fails within them is still logged.
             options.Server.IgnoredRequestPaths.AddRange(["/health", "/alive", "/_framework", "/_content", "/_blazor", "/service-worker",
                 "/app-hub", "/hub/bcrdt", "/ws/bcrdt"]);
-            // Blazor's per-event spans, the runtime's meters and Blazor's lifecycle meter (update_parameters and render_diff,
-            // a series a minute for each component type). Removed in code, as a list bound from configuration can only add
-            // to them.
+            // Blazor's per-event spans and its and the runtime's meters: a series a minute each, from every site.
+            // Removed in code, as a list bound from configuration can only add to them.
             options.Traces.Sources.Remove("Microsoft.AspNetCore.Components*");
             options.Metrics.Meters.RemoveAll(meter => meter is "Microsoft.AspNetCore.Components*" or "System.Runtime");
-            options.Metrics.Meters.AddRange(["Microsoft.AspNetCore.Components", "Microsoft.AspNetCore.Components.Server.Circuits"]);
 
             // The server's records only: the browser exports its own straight to Application Insights.
             options.AddProcessor(new SiteTelemetrySampler(samplingRatio));

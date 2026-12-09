@@ -68,9 +68,7 @@ public class SiteTelemetryTests
             CollectionAssert.Contains(options.Server.IgnoredRequestPaths, path);
         }
 
-        CollectionAssert.DoesNotContain(options.Metrics.Meters, "Microsoft.AspNetCore.Components*");
-        CollectionAssert.Contains(options.Metrics.Meters, "Microsoft.AspNetCore.Components");
-        CollectionAssert.Contains(options.Metrics.Meters, "Microsoft.AspNetCore.Components.Server.Circuits");
+        Assert.IsFalse(options.Metrics.Meters.Any(meter => meter.StartsWith("Microsoft.AspNetCore.Components", StringComparison.Ordinal)), "Blazor's meters send a series a minute each, from every site.");
 
         var rules = factory.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value.Rules;
         Assert.IsTrue(rules.Any(rule => rule is { ProviderName: "Belemetry", CategoryName: "Microsoft.AspNetCore", LogLevel: LogLevel.Warning }));

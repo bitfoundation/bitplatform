@@ -73,12 +73,10 @@ internal static class AppTelemetry
             // Its navigation-timing events would be a trace each in Application Insights; the web vitals measure the page load.
             options.Browser.DocumentLoad = false;
 
-            // Blazor's per-event spans, the runtime's meters and Blazor's lifecycle meter (update_parameters and render_diff,
-            // a series a minute for each component type, from every device). Removed in code, as a list bound from
-            // configuration can only add to them.
+            // Blazor's per-event spans and its and the runtime's meters: a series a minute each, from every device.
+            // Removed in code, as a list bound from configuration can only add to them.
             options.Traces.Sources.Remove("Microsoft.AspNetCore.Components*");
             options.Metrics.Meters.RemoveAll(meter => meter is "Microsoft.AspNetCore.Components*" or "System.Runtime");
-            options.Metrics.Meters.AddRange(["Microsoft.AspNetCore.Components", "Microsoft.AspNetCore.Components.Server.Circuits"]);
 
             options.AddProcessor(new AppTelemetrySampler());
 
