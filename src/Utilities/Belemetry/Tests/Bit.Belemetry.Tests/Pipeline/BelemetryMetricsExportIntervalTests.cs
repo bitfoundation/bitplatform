@@ -311,4 +311,134 @@ public class BelemetryMetricsExportIntervalTests
         Assert.AreEqual(4, metric.GetProperty("min").GetDouble());
         Assert.AreEqual(30, metric.GetProperty("max").GetDouble());
     }
+
+    [TestMethod]
+    public async Task OtherBounds_KeepTheOlderMeasurements_InTheNewBuckets()
+    {
+        using var meter = NewMeter();
+        var handler = new FakeHttpMessageHandler();
+        var rebound = new Rebound();
+        await using var host = Create(handler, meter, configure: o => o.Processors.Add(rebound));
+        host.StartLogging();
+        var start = BelemetryTime.NowUnixNano();
+        var latency = meter.CreateHistogram<double>("latency");
+
+        latency.Record(30);
+        latency.Record(7);
+        await Collect(host, start + Hour);
+
+        // From here on a processor lays the histogram out in (-inf, 10], (10, 100], (100, +inf).
+        rebound.Enabled = true;
+        latency.Record(4);
+        await Collect(host, start + 2 * Hour);
+        latency.Record(12);
+        await Collect(host, start + 3 * Hour);
+
+        var histogram = Points(Metric(To(handler, "slow.test").Single(), "latency")!.Value, "histogram").Single();
+        Assert.AreEqual("4", histogram.GetProperty("count").GetString(), "Every measurement is still counted.");
+        Assert.AreEqual(53, histogram.GetProperty("sum").GetDouble());
+        Assert.AreEqual(4, histogram.GetProperty("min").GetDouble());
+        Assert.AreEqual(30, histogram.GetProperty("max").GetDouble());
+        CollectionAssert.AreEqual(new[] { 10d, 100d }, histogram.GetProperty("explicitBounds").EnumerateArray().Select(b => b.GetDouble()).ToArray());
+        // 7 (in (5, 10]) to (-inf, 10] and 30 (in (25, 50], the largest measurement) to (10, 100], with 4 and 12.
+        CollectionAssert.AreEqual(new[] { "2", "2", "0" }, histogram.GetProperty("bucketCounts").EnumerateArray().Select(c => c.GetString()).ToArray());
+    }
+
+    [TestMethod]
+    public void TwoMetersOfOneName_StayApart_InAnyOrder()
+    {
+        var accumulator = new BelemetryMetricAccumulator(TimeSpan.FromHours(3));
+        var mark = new BelemetryRevocations().Mark(BelemetryFeatures.Metrics);
+
+        static BelemetryMetric Gauge(long instrumentId, long value) => new()
+        {
+            Name = "queue.length",
+            Type = BelemetryMetricType.Gauge,
+            Scope = new BelemetryScope("Tests.Shared"),
+            InstrumentId = instrumentId,
+            Points = [new BelemetryMetricPoint { IsInteger = true, LongValue = value, HasDeltaUpdate = true }],
+        };
+
+        accumulator.Add([Gauge(1, 1), Gauge(2, 2)], mark);
+        accumulator.Add([Gauge(2, 20), Gauge(1, 10)], mark); // the collector lists its instruments in no set order
+
+        var sent = accumulator.Take(0)!.Value.Metrics;
+        Assert.HasCount(2, sent);
+        Assert.AreEqual(10L, sent[0].Points.Single().LongValue, "The first meter's newest value.");
+        Assert.AreEqual(20L, sent[1].Points.Single().LongValue, "The second meter's newest value.");
+    }
+
+    [TestMethod]
+    public async Task TheUnloadDrain_CountsAWithdrawnCollection()
+    {
+        using var meter = NewMeter();
+        var handler = new FakeHttpMessageHandler();
+        var revoke = new RevokeOnCollection();
+        await using var host = Create(handler, meter, configure: o =>
+        {
+            o.Metrics.Meters.Add(BelemetrySelfTelemetry.MeterName);
+            o.Processors.Add(revoke);
+        });
+        revoke.Consent = host.Consent;
+        host.StartLogging();
+        var start = BelemetryTime.NowUnixNano();
+        var orders = meter.CreateCounter<long>("orders");
+
+        orders.Add(2);
+        await Collect(host, start + Hour);
+        orders.Add(3);
+
+        // The user revokes Metrics as the drain collects: after its mark, so nothing of it goes, and it is counted.
+        revoke.Armed = true;
+        var requests = host.Pipeline.DrainForUnload();
+        Assert.IsFalse(requests.Any(r => r.Url.EndsWith("/v1/metrics", StringComparison.Ordinal)), "Nothing collected under the revoked consent is sent.");
+
+        host.Consent.Decide(BelemetryFeatures.All);
+        await host.FlushAsync(includeMetrics: true);
+
+        long Withdrawn(string exporter) => host.Memory.Metrics.Last(m => m.Name == "belemetry.records.exported").Points
+            .Single(p => p.Attributes.GetString("belemetry.exporter") == exporter && p.Attributes.GetString("belemetry.outcome") == "withdrawn").LongValue;
+        // The drain's collection holds the self-telemetry's points too: counted alike for both exporters.
+        var collected = Withdrawn("otlp");
+        Assert.IsGreaterThan(0L, collected, "The drain's collection, for the exporter at the collection's interval.");
+        Assert.AreEqual(collected + 1, Withdrawn("otlp1"), "The pending set the revoke dropped (orders), and the drain's collection.");
+    }
+
+    /// <summary>Lays a <c>latency</c> histogram of one measurement per collection out in other bounds, once enabled.</summary>
+    private sealed class Rebound : IBelemetryProcessor
+    {
+        public bool Enabled { get; set; }
+
+        public bool OnMetric(BelemetryMetric metric)
+        {
+            if (Enabled is false || metric.Name != "latency") return true;
+
+            foreach (var point in metric.Points)
+            {
+                var counts = new long[3];
+                if (point.DeltaCount > 0) counts[point.DeltaMin <= 10 ? 0 : point.DeltaMin <= 100 ? 1 : 2] = point.DeltaCount;
+                point.ExplicitBounds = [10, 100];
+                point.DeltaBucketCounts = counts;
+                point.BucketCounts = (long[])counts.Clone();
+            }
+            return true;
+        }
+    }
+
+    /// <summary>Revokes Metrics once, while a collection runs through the processors, once armed.</summary>
+    private sealed class RevokeOnCollection : IBelemetryProcessor
+    {
+        public bool Armed { get; set; }
+
+        public BelemetryConsentState? Consent { get; set; }
+
+        public bool OnMetric(BelemetryMetric metric)
+        {
+            if (Armed is false) return true;
+
+            Armed = false;
+            Consent!.Decide(BelemetryFeatures.All & ~BelemetryFeatures.Metrics);
+            return true;
+        }
+    }
 }

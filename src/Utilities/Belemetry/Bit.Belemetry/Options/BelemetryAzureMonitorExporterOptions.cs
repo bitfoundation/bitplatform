@@ -54,7 +54,9 @@ public sealed class BelemetryAzureMonitorExporterOptions
     /// minute stores as few as a fifth of the rows, while an OTLP exporter to a dashboard stays at the collection's
     /// interval. The collections in between are merged, one point per series (a metric and an attribute set): the sums,
     /// histogram counts and sums add up, the smallest and largest measurement are those of the whole interval, and a
-    /// gauge keeps its newest value - so no measurement is lost. A flush sends what is merged so far.
+    /// gauge keeps its newest value (the values in between are not sent) - so the counts and sums stay complete. A flush
+    /// sends what is merged so far; a process ended without one (killed, or crashed) loses what is pending, up to this
+    /// interval of metrics.
     /// <see langword="null"/> (the default), or an interval no longer than
     /// <see cref="BelemetryMetricsOptions.ExportInterval"/>, sends every collection.
     /// </summary>

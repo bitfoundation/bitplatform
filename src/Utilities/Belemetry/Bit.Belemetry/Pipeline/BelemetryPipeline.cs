@@ -553,7 +553,16 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
             var now = BelemetryTime.NowUnixNano();
             for (var i = 0; i < exporters.Count; i++)
             {
-                if (Exporters.TakeMetrics(i, collection, mark, _meters.StartTimeUnixNano, now, flush: true) is { Mark.IsWithdrawn: false } exported) metrics[i] = exported.Metrics;
+                if (Exporters.TakeMetrics(i, collection, mark, _meters.StartTimeUnixNano, now, flush: true) is not { } exported) continue;
+
+                // Revoked after the mark: counted as the exports count a batch withdrawn before its requests.
+                if (exported.Mark.IsWithdrawn)
+                {
+                    Self.Exported(exporters[i].Name, "withdrawn", exporters[i].CountItems(new BelemetryBatch(Settings.Resource, metrics: exported.Metrics)));
+                    continue;
+                }
+
+                metrics[i] = exported.Metrics;
             }
         }
 

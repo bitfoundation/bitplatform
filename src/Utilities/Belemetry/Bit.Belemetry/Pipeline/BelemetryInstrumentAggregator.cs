@@ -11,6 +11,8 @@ internal sealed class BelemetryInstrumentAggregator
 {
     private const string OverflowKey = "\u0000otel.metric.overflow";
 
+    private static long _lastId;
+
     private readonly object _lock = new();
     private readonly Dictionary<string, PointState> _points = new(StringComparer.Ordinal);
     private readonly int _cardinalityLimit;
@@ -67,6 +69,9 @@ internal sealed class BelemetryInstrumentAggregator
     }
 
     public Instrument Instrument { get; }
+
+    /// <summary>This aggregator's own id, on every metric it collects (<see cref="BelemetryMetric.InstrumentId"/>).</summary>
+    public long Id { get; } = Interlocked.Increment(ref _lastId);
 
     /// <summary>Whether this is one of Belemetry's own instruments (<see cref="BelemetrySelfTelemetry"/>).</summary>
     public bool IsSelf { get; }
@@ -180,6 +185,7 @@ internal sealed class BelemetryInstrumentAggregator
                 Type = Type,
                 IsMonotonic = IsMonotonic,
                 Scope = new BelemetryScope(Instrument.Meter.Name, Instrument.Meter.Version),
+                InstrumentId = Id,
             };
 
             foreach (var point in _points.Values)

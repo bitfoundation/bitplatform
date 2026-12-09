@@ -108,9 +108,11 @@ public sealed class BelemetryOtlpExporterOptions
     /// (<see cref="BelemetryMetricsOptions.ExportInterval"/>): for a backend billed per stored metric point, while a
     /// dashboard on another exporter stays at the collection's interval. The collections in between are merged, one
     /// point per series (a metric and an attribute set): its deltas add up over the whole interval (with the start of the
-    /// oldest collection), its cumulative values and a gauge's value are the newest, and a series measured early in the
-    /// interval only is still sent - so no measurement is lost, under either <see cref="BelemetryMetricsOptions.Temporality"/>.
-    /// A flush sends what is merged so far. <see langword="null"/> (the default), or an interval no longer than
+    /// oldest collection), its cumulative values and a gauge's value are the newest (a gauge's values in between are not
+    /// sent), and a series measured early in the interval only is still sent - so the counts and sums stay complete, under
+    /// either <see cref="BelemetryMetricsOptions.Temporality"/>. A flush sends what is merged so far; a process ended
+    /// without one (killed, or crashed) loses what is pending, up to this interval of metrics.
+    /// <see langword="null"/> (the default), or an interval no longer than
     /// <see cref="BelemetryMetricsOptions.ExportInterval"/>, sends every collection.
     /// </summary>
     public TimeSpan? MetricsExportInterval { get; set; }
