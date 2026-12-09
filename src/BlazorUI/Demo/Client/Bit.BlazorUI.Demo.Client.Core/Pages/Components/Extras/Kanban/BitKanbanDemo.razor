@@ -8,6 +8,7 @@
           SecondaryNames="@(["TaskBoard", "Board"])"
           Description="BitKanban is a board of cards in columns that work moves through - To do, Doing, Done. It shows the app's own list of cards in the columns each card names, and a card is dragged within its column or across to another by the mouse, a finger, a pen or the keyboard: each column is a BitSortable, so a drag reads and works as the sortable's does."
           Parameters="componentParameters"
+          PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
           SubClasses="componentSubClasses"
           GitHubExtrasUrl="Kanban/BitKanban.razor"
@@ -178,7 +179,36 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Empty columns" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="Filtering and state" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                <b>ShowSearchBox</b> puts a search box over the board, which shows only the cards whose label holds what is typed
+                (<b>SearchText</b>, bindable); <b>Filter</b> hides the cards the page's own predicate turns down - here, every
+                card but the Docs ones. A hidden card stays where it is, and a card moved among the ones shown goes before the
+                one shown after it. <b>GetState</b> takes the column order, the collapsed columns and the search as a snapshot,
+                and <b>ApplyStateAsync</b> restores it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @ref="stateBoard"
+                           @bind-Items="filterTasks"
+                           Columns="filterColumns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           Filter="ShowsCard"
+                           ShowSearchBox
+                           ReorderColumns
+                           Collapsible />
+                <br />
+                <BitCheckbox @bind-Value="onlyDocs" Label="Only the Docs cards" />
+                <br />
+                <BitButton OnClick="() => savedState = stateBoard.GetState()">Save the state</BitButton>
+                <BitButton Disabled="savedState is null" OnClick="() => stateBoard.ApplyStateAsync(savedState!)">Restore it</BitButton>
+                <div>Saved: @(savedState is null ? "nothing yet" : $"{string.Join(", ", savedState.ColumnOrder)}; search \"{savedState.SearchText}\"")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty columns" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
             <div>
                 An empty column says so - <b>EmptyText</b>, or <b>EmptyTemplate</b> for a column of its own - and still
                 takes a card dropped into it.
@@ -194,7 +224,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Disabled" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="Disabled" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 A disabled board shows its cards and moves none of them; what the cards render stays live.
             </div>
@@ -208,7 +238,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Style & Class" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 Restyle the board with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and
                 <b>Classes</b>.
@@ -232,7 +262,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="RTL" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 Use BitKanban in right-to-left (RTL): the columns run from the right, and the arrow keys move a card across
                 them the way they are laid out.

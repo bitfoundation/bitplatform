@@ -19,16 +19,37 @@
 //   --bit-Kanban-toggle-color            the button that collapses and expands a column       (default: $clr-fg-sec)
 //   --bit-Kanban-swimlane-header-background  background of a swimlane's header                (default: transparent)
 //   --bit-Kanban-swimlane-title-color    a swimlane's title                                   (default: $clr-fg-pri)
+//   --bit-Kanban-search-width            width of the board's search box                      (default: 18rem)
 //
 // The columns are side by side and the board scrolls sideways when they do not fit; a column is as tall as its cards.
 // With swimlanes the board is a stack of rows - the columns' headers, a row of cells per swimlane, the columns' footers -
 // whose cells line up under the headers, each as wide as its column.
 
-.bit-kbn {
+// The board, or with a search box the body under it, holds the columns.
+.bit-kbn,
+.bit-kbn-bdy {
     display: flex;
     overflow-x: auto;
     align-items: flex-start;
     gap: var(--bit-Kanban-gap, #{spacing(1)});
+}
+
+// A board with a search box stacks the bar of the box over the body, which scrolls sideways in its place.
+.bit-kbn-sbx {
+    overflow-x: visible;
+    align-items: stretch;
+    flex-direction: column;
+}
+
+.bit-kbn-tbr {
+    display: flex;
+    align-items: center;
+    gap: spacing(1);
+}
+
+.bit-kbn-sch {
+    max-width: 100%;
+    width: var(--bit-Kanban-search-width, 18rem);
 }
 
 .bit-kbn-col {
@@ -117,7 +138,8 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
     background-color: var(--bit-Kanban-item-background, #{$clr-bg-pri});
 }
 
-.bit-kbn-emp {
+.bit-kbn-emp,
+.bit-kbn-nor {
     text-align: center;
 }
 

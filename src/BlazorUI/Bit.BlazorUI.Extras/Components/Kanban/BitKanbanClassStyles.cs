@@ -83,7 +83,17 @@ public class BitKanbanClassStyles
     public string? Empty { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for what a column of the BitKanban shows when the filter or the search hides all its cards.
+    /// </summary>
+    public string? NoResults { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the footer of every column of the BitKanban.
     /// </summary>
     public string? Footer { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the bar above the columns that holds the search box of the BitKanban.
+    /// </summary>
+    public string? Toolbar { get; set; }
 }
