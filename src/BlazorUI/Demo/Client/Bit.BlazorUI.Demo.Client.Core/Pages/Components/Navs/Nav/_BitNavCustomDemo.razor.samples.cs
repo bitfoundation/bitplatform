@@ -48,7 +48,7 @@ private static readonly List<Section> customBasicNavItems =
                         Links =
                         [
                             new() { Text = ""Todo sample"", ImageName = BitIconName.ToDoLogoOutline, Url = ""https://todo.bitfabric.co"" },
-                            new() { Text = ""AdminPanel sample"", ImageName = BitIconName.LocalAdmin, Url = ""https://adminpanel.bitfabric.co/dashboard"" },
+                            new() { Text = ""AdminPanel sample"", ImageName = BitIconName.LocalAdmin, Url = ""https://adminpanel.bitfabric.co"" },
                         ]
                     },
                     new() { Text = ""BlazorUI"", ImageName = BitIconName.F12DevTools, Url = ""https://bitplatform.dev/components"" },
@@ -99,7 +99,7 @@ private static readonly List<Section> customBasicNavItems =
                         Links =
                         [
                             new() { Text = ""Todo sample"", ImageName = BitIconName.ToDoLogoOutline, Url = ""https://todo.bitfabric.co"" },
-                            new() { Text = ""AdminPanel sample"", ImageName = BitIconName.LocalAdmin, Url = ""https://adminpanel.bitfabric.co/dashboard"" },
+                            new() { Text = ""AdminPanel sample"", ImageName = BitIconName.LocalAdmin, Url = ""https://adminpanel.bitfabric.co"" },
                         ]
                     },
                     new() { Text = ""BlazorUI"", ImageName = BitIconName.F12DevTools, Url = ""https://bitplatform.dev/components"" },
@@ -422,7 +422,7 @@ private static readonly List<Section> customNoCollapseNavItems =
                         Links =
                         [
                             new() { Text = ""Todo sample"", ImageName = BitIconName.ToDoLogoOutline, Url = ""https://todo.bitfabric.co"" },
-                            new() { Text = ""AdminPanel sample"", ImageName = BitIconName.LocalAdmin, Url = ""https://adminpanel.bitfabric.co/dashboard"" },
+                            new() { Text = ""AdminPanel sample"", ImageName = BitIconName.LocalAdmin, Url = ""https://adminpanel.bitfabric.co"" },
                         ]
                     },
                     new() { Text = ""BlazorUI"", ImageName = BitIconName.F12DevTools, Url = ""https://bitplatform.dev/components"" },
@@ -1238,7 +1238,7 @@ private static readonly List<Section> customRtlNavItems =
                         Links =
                         [
                             new() { Text = ""نمونه ی Todo"", ImageName = BitIconName.ToDoLogoOutline, Url = ""https://todo.bitfabric.co"" },
-                            new() { Text = ""نمونه ی AdminPanel"", ImageName = BitIconName.LocalAdmin, Url = ""https://adminpanel.bitfabric.co/dashboard"" },
+                            new() { Text = ""نمونه ی AdminPanel"", ImageName = BitIconName.LocalAdmin, Url = ""https://adminpanel.bitfabric.co"" },
                         ]
                     },
                     new() { Text = ""رابط کاربری Blazor"", ImageName = BitIconName.F12DevTools, Url = ""https://blazorui.bitplatform.dev/"" },
