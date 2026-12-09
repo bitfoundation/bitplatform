@@ -63,10 +63,13 @@ public class SiteTelemetryTests
 
         var options = factory.Services.GetRequiredService<IOptions<BelemetryOptions>>().Value;
 
-        foreach (var path in new[] { "/health", "/alive", "/_framework", "/_content", "/_blazor", "/service-worker", "/app-hub", "/hub/bcrdt" })
+        foreach (var path in new[] { "/healthz", "/alive", "/_framework", "/_content", "/_blazor", "/service-worker", "/app-hub", "/hub/bcrdt" })
         {
             CollectionAssert.Contains(options.Server.IgnoredRequestPaths, path);
         }
+
+        // The paths are prefixes: a bare /health would leave out /healthcare's requests, its failures included.
+        CollectionAssert.DoesNotContain(options.Server.IgnoredRequestPaths, "/health");
 
         Assert.IsFalse(options.Metrics.Meters.Any(meter => meter.StartsWith("Microsoft.AspNetCore.Components", StringComparison.Ordinal)), "Blazor's meters send a series a minute each, from every site.");
 
@@ -101,6 +104,65 @@ public class SiteTelemetryTests
         Assert.IsFalse(sampler.OnSpan(Call(kept, BelemetryStatusCode.Unset, "https://api.example.com/health")));
         Assert.IsTrue(sampler.OnSpan(Call(kept, BelemetryStatusCode.Error, "https://health.example.com/orders")));
         Assert.IsTrue(sampler.OnSpan(Call(kept, BelemetryStatusCode.Error, "https://example.com/login?returnUrl=/health")));
+
+        // A probe's sub-endpoints, and a trailing slash.
+        Assert.IsFalse(sampler.OnSpan(Span(kept, BelemetryStatusCode.Error, path: "/health/ready")));
+        Assert.IsFalse(sampler.OnSpan(Span(kept, BelemetryStatusCode.Unset, path: "/healthz/")));
+        Assert.IsFalse(sampler.OnSpan(Call(kept, BelemetryStatusCode.Error, "https://api.example.com/health/live")));
+        Assert.IsTrue(sampler.OnSpan(Span(kept, BelemetryStatusCode.Unset, path: "/health-tips")));
+
+        // A relative url.full is a path on every platform (Linux would parse it as a file:// URI), its query left out.
+        Assert.IsFalse(sampler.OnSpan(Call(kept, BelemetryStatusCode.Unset, "/healthz?probe=1")));
+        Assert.IsTrue(sampler.OnSpan(Call(kept, BelemetryStatusCode.Error, "/orders?next=/health")));
+        Assert.IsTrue(sampler.OnSpan(Call(kept, BelemetryStatusCode.Error, "file:///health")));
+
+        // Every attribute is read: an enricher's url.path does not hide the probe url.full names.
+        var enriched = Call(kept, BelemetryStatusCode.Error, "https://svc/health");
+        enriched.Attributes.Set(BelemetrySemanticConventions.UrlPath, "/orders");
+        Assert.IsFalse(sampler.OnSpan(enriched));
+
+        // The older conventions' attributes.
+        foreach (var (key, value) in new[] { ("http.url", "https://svc/healthz"), ("http.target", "/health?full=1") })
+        {
+            var legacy = Call(kept, BelemetryStatusCode.Error, "https://svc/orders");
+            legacy.Attributes.Remove(BelemetrySemanticConventions.UrlFull);
+            legacy.Attributes.Set(key, value);
+            Assert.IsFalse(sampler.OnSpan(legacy), key);
+        }
+    }
+
+    [TestMethod]
+    public void TheSamplerDropsWhatAProbeLogsBelowAnError()
+    {
+        var sampler = new SiteTelemetrySampler(SiteTelemetry.DefaultSamplingRatio);
+        using var source = new ActivitySource(nameof(TheSamplerDropsWhatAProbeLogsBelowAnError));
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = s => s == source,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        foreach (var (path, isProbe) in new[] { ("/healthz", true), ("/health/ready", true), ("/healthcare", false) })
+        {
+            // A trace the sampling keeps, so only the probe drops a record.
+            var traceId = TraceId(sampled: true);
+            using var request = source.StartActivity("request", ActivityKind.Server, new ActivityContext(ActivityTraceId.CreateFromString(traceId),
+                ActivitySpanId.CreateRandom(), ActivityTraceFlags.Recorded))!;
+            request.SetTag(BelemetrySemanticConventions.UrlPath, path);
+            using var inner = source.StartActivity("query", ActivityKind.Internal)!;
+
+            Assert.AreEqual(isProbe is false, sampler.OnLog(new() { Severity = BelemetrySeverity.Info, TraceId = traceId }), path);
+            Assert.IsTrue(sampler.OnLog(new() { Severity = BelemetrySeverity.Error, TraceId = traceId }), path);
+        }
+
+        // Outside any request, and a record of another trace than the current one's.
+        Assert.IsTrue(sampler.OnLog(new() { Severity = BelemetrySeverity.Info, TraceId = TraceId(sampled: true) }));
+        using (var probe = source.StartActivity("request", ActivityKind.Server)!)
+        {
+            probe.SetTag(BelemetrySemanticConventions.UrlPath, "/healthz");
+            Assert.IsTrue(sampler.OnLog(new() { Severity = BelemetrySeverity.Info, TraceId = TraceId(sampled: true) }));
+        }
     }
 
     [TestMethod]

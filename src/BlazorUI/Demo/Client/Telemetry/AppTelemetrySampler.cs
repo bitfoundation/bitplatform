@@ -1,6 +1,6 @@
 ﻿using System.Collections.Frozen;
-using System.Text.RegularExpressions;
 using Bit.Belemetry;
+using Bit.Websites.Telemetry;
 
 namespace Bit.BlazorUI.Demo.Client.Telemetry;
 
@@ -11,7 +11,7 @@ namespace Bit.BlazorUI.Demo.Client.Telemetry;
 /// id, so a kept call keeps its logs. What is kept carries the ratio it was kept at, so Application Insights counts each
 /// one for those dropped. Health checks and the metrics <see cref="OnMetric"/> names are dropped.
 /// </summary>
-internal sealed partial class AppTelemetrySampler : IBelemetryProcessor
+internal sealed class AppTelemetrySampler : IBelemetryProcessor
 {
     public const double SamplingRatio = 0.05;
 
@@ -22,7 +22,8 @@ internal sealed partial class AppTelemetrySampler : IBelemetryProcessor
 
     public bool OnSpan(BelemetrySpan span)
     {
-        if (IsHealthCheck(span)) return false;
+        // The sites' own rule (src/Websites/Telemetry), linked in, so the apps and the sites drop the same probes.
+        if (SiteTelemetryHealthProbe.IsHealthCheck(span)) return false;
 
         // A span the web view relayed was sampled there (Browser.RecordSampleRatio).
         if (span.SamplingRatio <= SamplingRatio) return true;
@@ -85,22 +86,4 @@ internal sealed partial class AppTelemetrySampler : IBelemetryProcessor
         ["kestrel.", "signalr.", "belemetry.", "aspnetcore.authentication.", "aspnetcore.authorization."];
 
     private static bool IsKnown(BelemetryAttributes attributes) => attributes.GetString(KnownExceptionAttribute) is "true";
-
-    /// <summary>
-    /// A health probe's span: one whose path - a request's <c>url.path</c> or <c>http.route</c>, else the path of a call's
-    /// <c>url.full</c> - ends in /health, /healthz or /alive. Only the path is read, so a call to health.example.com or one
-    /// carrying ?returnUrl=/health is no probe, and is kept when it fails or is slow.
-    /// </summary>
-    private static bool IsHealthCheck(BelemetrySpan span)
-    {
-        var path = span.Attributes.GetString(BelemetrySemanticConventions.UrlPath)
-                   ?? span.Attributes.GetString(BelemetrySemanticConventions.HttpRoute)
-                   ?? (Uri.TryCreate(span.Attributes.GetString(BelemetrySemanticConventions.UrlFull), UriKind.Absolute, out var url) ? url.AbsolutePath : null);
-
-        return path is not null && HealthCheckPath().IsMatch(path);
-    }
-
-    /// <summary>A path ending in /alive, /health or /healthz in any case, but not /healthcare.</summary>
-    [GeneratedRegex(@"/(alive|healthz?)/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex HealthCheckPath();
 }
