@@ -65,7 +65,8 @@
             <div class="bit-kbn-frw">
                 @foreach (var column in _columns)
                 {
-                    <div @key="column.Key" class="@(column.Collapsed ? "bit-kbn-col bit-kbn-fcl bit-kbn-cps" : "bit-kbn-col bit-kbn-fcl")" data-bit-kbn-column="@column.Key">
+                    var (footClass, footStyle) = ColumnLook(column, CountOf(column), "bit-kbn-col bit-kbn-fcl", Classes?.Column, Styles?.Column);
+                    <div @key="column.Key" style="@footStyle" class="@footClass" data-bit-kbn-column="@column.Key">
                         @if (column.Collapsed is false)
                         {
                             <div style="@Styles?.Footer" class="bit-kbn-ftr @Classes?.Footer">@ColumnFooterTemplate(column)</div>
@@ -78,6 +79,13 @@
 </div>
 
 @code {
+    // The column's own classes or styles, then a part's, which come later so they override the column's.
+    private static string? Join(string separator, string? column, string? part)
+    {
+        var joined = string.Join(separator, new[] { column, part }.Where(s => s.HasValue()));
+        return joined.HasValue() ? joined : null;
+    }
+
     // The classes and styles of a column (or of a column's header or cell, with swimlanes): over its limit, collapsed.
     private (string Class, string? Style) ColumnLook(BitKanbanColumn column, int count, string part, string? partClass, string? partStyle)
     {
@@ -212,7 +220,7 @@
     {
         var cell = new Cell(lane.Key, column.Key);
         var count = CountOf(column);
-        var (cellClass, cellStyle) = ColumnLook(column, count, "bit-kbn-col bit-kbn-cel", Classes?.Cell, Styles?.Cell);
+        var (cellClass, cellStyle) = ColumnLook(column, count, "bit-kbn-col bit-kbn-cel", Join(" ", Classes?.Column, Classes?.Cell), Join(";", Styles?.Column, Styles?.Cell));
         var label = LabelOfCell(column, lane);
 
         return @<div @key="column.Key"

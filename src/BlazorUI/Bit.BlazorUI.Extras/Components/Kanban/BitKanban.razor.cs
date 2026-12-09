@@ -207,13 +207,13 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// The key of the swimlane a card is in, such as its team: with <see cref="Swimlanes"/>, the card is shown in the
     /// swimlane with that key, and in none when no swimlane has it.
     /// </summary>
-    [Parameter] public Func<TItem, string>? SwimlaneKey { get; set; }
+    [Parameter, ResetClassBuilder] public Func<TItem, string>? SwimlaneKey { get; set; }
 
     /// <summary>
     /// The swimlanes of the board, in their order: rows across every column, a card in the one its
     /// <see cref="SwimlaneKey"/> names. A board given no swimlanes (or no SwimlaneKey) has none.
     /// </summary>
-    [Parameter] public IEnumerable<BitKanbanSwimlane>? Swimlanes { get; set; }
+    [Parameter, ResetClassBuilder] public IEnumerable<BitKanbanSwimlane>? Swimlanes { get; set; }
 
 
 
