@@ -18,10 +18,11 @@ namespace Bit.BlazorUI.Tests.Components.Extras.Kanban;
 [TestClass]
 public class BitKanbanTests : BitSortableTestContext
 {
-    private sealed class Card(string title, string status)
+    private sealed class Card(string title, string status, string team = "")
     {
         public string Title { get; } = title;
         public string Status { get; set; } = status;
+        public string Team { get; set; } = team;
         public override string ToString() => Title;
         // Equal by title, as a card made again from data is: the board still tells the instances apart.
         public override bool Equals(object? obj) => obj is Card other && other.Title == Title;
@@ -105,6 +106,9 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreEqual("doing", moved.ToColumn);
         Assert.AreEqual(0, moved.OldIndex);
         Assert.AreEqual(1, moved.NewIndex);
+        // A board without swimlanes names none.
+        Assert.IsNull(moved.FromSwimlane);
+        Assert.IsNull(moved.ToSwimlane);
 
         Assert.AreEqual("C", Labels(Column(board, 0)));
         Assert.AreEqual("B,A,D", Labels(Column(board, 1)));
@@ -496,6 +500,204 @@ public class BitKanbanTests : BitSortableTestContext
 
         Assert.AreEqual("Spalten", ColumnsList(board).Instance.AriaLabel);
         Assert.AreEqual("To do aufklappen", board.Find(".bit-kbn-tgl").GetAttribute("aria-label"));
+    }
+
+    private static readonly BitKanbanSwimlane[] Lanes = [new() { Key = "a", Title = "Team A" }, new() { Key = "b", Title = "Team B" }];
+
+    // A (To do, a), B (Doing, b), C (To do, b), D (Doing, a), E (an unknown column), F (an unknown lane).
+    private static List<Card> LaneCards() =>
+        [new("A", "todo", "a"), new("B", "doing", "b"), new("C", "todo", "b"), new("D", "doing", "a"), new("E", "lost", "a"), new("F", "todo", "x")];
+
+    private IRenderedComponent<BitKanban<Card>> RenderLanes(List<Card> cards, Action<ComponentParameterCollectionBuilder<BitKanban<Card>>>? extra = null,
+        BitKanbanColumn[]? columns = null, BitKanbanSwimlane[]? lanes = null)
+        => Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Id, "kbn");
+            p.Add(c => c.Items, cards);
+            p.Add(c => c.Columns, columns ?? Columns);
+            p.Add(c => c.ColumnKey, c => c.Status);
+            p.Add(c => c.Swimlanes, lanes ?? Lanes);
+            p.Add(c => c.SwimlaneKey, c => c.Team);
+            extra?.Invoke(p);
+        });
+
+    [TestMethod]
+    public void Swimlanes_CutTheBoardIntoRows_OfACellPerColumn()
+    {
+        var board = RenderLanes(LaneCards());
+
+        Assert.IsTrue(board.Find(".bit-kbn").ClassList.Contains("bit-kbn-swl"));
+        // The columns' headers, once, over the lanes, counting the column's cards in every lane.
+        Assert.AreSequenceEqual(["todo", "doing", "done"], board.FindAll(".bit-kbn-hrw > .bit-kbn-chd").Select(c => c.GetAttribute("data-bit-kbn-column")).ToList());
+        Assert.AreSequenceEqual(["2", "2", "0"], board.FindAll(".bit-kbn-chd .bit-kbn-cnt").Select(c => c.TextContent).ToList());
+
+        // A lane each, named, with its count, and a cell per column named by both.
+        var lanes = board.FindAll(".bit-kbn-lan");
+        Assert.AreSequenceEqual(["Team A", "Team B"], lanes.Select(l => l.GetAttribute("aria-label")).ToList());
+        Assert.AreSequenceEqual(["a", "b"], lanes.Select(l => l.GetAttribute("data-bit-kbn-swimlane")).ToList());
+        Assert.AreSequenceEqual(["Team A", "Team B"], board.FindAll(".bit-kbn-ltl").Select(t => t.TextContent).ToList());
+        Assert.AreSequenceEqual(["2", "2"], board.FindAll(".bit-kbn-lhd .bit-kbn-cnt").Select(c => c.TextContent).ToList());
+        Assert.AreEqual(3, lanes[0].QuerySelectorAll(".bit-kbn-cel").Length);
+        Assert.AreEqual("To do, Team A", lanes[0].QuerySelector(".bit-kbn-cel")!.GetAttribute("aria-label"));
+
+        // Every cell is a list of the board's one group, named by its column and lane, with an id of its own.
+        var lists = board.FindComponents<BitSortable<Card>>();
+        Assert.AreSequenceEqual(["kbn-c0", "kbn-c1", "kbn-c2", "kbn-c3", "kbn-c4", "kbn-c5"], lists.Select(l => l.Instance.Id).ToList());
+        Assert.IsTrue(lists.All(l => l.Instance.Group == lists[0].Instance.Group), "One group for the board.");
+        Assert.AreSequenceEqual(["To do, Team A", "Doing, Team A", "done, Team A", "To do, Team B", "Doing, Team B", "done, Team B"],
+            lists.Select(l => l.Instance.AriaLabel).ToList());
+        Assert.AreSequenceEqual(["A", "D", "", "C", "B", ""], lists.Select(Labels).ToList());
+        // A card whose lane is none of the board's is in none, as one whose column is none.
+        Assert.IsFalse(board.Markup.Contains(">F<", StringComparison.Ordinal));
+        Assert.IsFalse(board.Markup.Contains(">E<", StringComparison.Ordinal));
+
+        // Without its key, the board has no lanes.
+        board.Render(p => p.Add(c => c.SwimlaneKey, (Func<Card, string>?)null));
+        Assert.IsEmpty(board.FindAll(".bit-kbn-lan"));
+        Assert.AreEqual("A,C,F", Labels(Column(board, 0)));
+    }
+
+    [TestMethod]
+    public async Task AMoveIntoAnotherSwimlane_ChangesTheCardsLane_AndItsColumn()
+    {
+        var cards = LaneCards();
+        var raised = new List<string>();
+        BitKanbanMoveEventArgs<Card>? moved = null;
+        var board = RenderLanes(cards, p =>
+        {
+            p.Add(c => c.SetColumnKey, (card, key) => { raised.Add("SetColumnKey"); card.Status = key; });
+            p.Add(c => c.SetSwimlaneKey, (card, key) => { raised.Add("SetSwimlaneKey"); card.Team = key; });
+            p.Add(c => c.OnMove, e => { raised.Add("OnMove"); moved = e; });
+            p.Add(c => c.ItemsChanged, _ => raised.Add("ItemsChanged"));
+        });
+
+        // A, from To do in Team A, to the top of Doing in Team B: before B.
+        await DragStartAsync(Column(board, 0), "A");
+        await DragOverAsync(Column(board, 4), 0);
+        await DropAsync(Column(board, 4));
+
+        Assert.AreEqual("doing", cards[0].Status);
+        Assert.AreEqual("b", cards[0].Team);
+        Assert.AreSequenceEqual(["SetColumnKey", "SetSwimlaneKey", "OnMove", "ItemsChanged"], raised);
+        Assert.IsNotNull(moved);
+        Assert.AreEqual("todo", moved.FromColumn);
+        Assert.AreEqual("doing", moved.ToColumn);
+        Assert.AreEqual("a", moved.FromSwimlane);
+        Assert.AreEqual("b", moved.ToSwimlane);
+        Assert.AreEqual(0, moved.NewIndex);
+        Assert.AreEqual("", Labels(Column(board, 0)));
+        Assert.AreEqual("A,B", Labels(Column(board, 4)));
+        Assert.AreSequenceEqual(["1", "3", "0"], board.FindAll(".bit-kbn-chd .bit-kbn-cnt").Select(c => c.TextContent).ToList());
+        Assert.AreSequenceEqual(["1", "3"], board.FindAll(".bit-kbn-lhd .bit-kbn-cnt").Select(c => c.TextContent).ToList());
+
+        // Down its column into the other lane, the column stays: only its lane is changed.
+        raised.Clear();
+        await DragStartAsync(Column(board, 1), "D");
+        await DragOverAsync(Column(board, 4), 2);
+        await DropAsync(Column(board, 4));
+        Assert.AreEqual("b", cards.Single(c => c.Title == "D").Team);
+        Assert.AreSequenceEqual(["SetSwimlaneKey", "OnMove", "ItemsChanged"], raised);
+        Assert.AreEqual("A,B,D", Labels(Column(board, 4)));
+    }
+
+    [TestMethod]
+    public async Task WithSwimlanes_AStrictWipLimit_CountsTheColumnInEveryLane()
+    {
+        var cards = LaneCards();
+        BitKanbanColumn[] limited = [new() { Key = "todo", Title = "To do" }, new() { Key = "doing", Title = "Doing", WipLimit = 2 }];
+        var board = RenderLanes(cards, p =>
+        {
+            p.Add(c => c.StrictWipLimits, true);
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            p.Add(c => c.SetSwimlaneKey, (card, key) => card.Team = key);
+        }, columns: limited);
+
+        // Doing holds two cards, one in each lane: neither cell is full on its own, the column is.
+        Assert.IsTrue(board.FindComponents<BitSortable<Card>>().All(l => l.Instance.MaxItems is null));
+        await DragStartAsync(Column(board, 0), "A");
+        Assert.AreEqual(-1, await OverResultAsync(Column(board, 3), 0), "The full column refuses a card from another column.");
+        await EndAsync(Column(board, 3), "release");
+        Assert.AreEqual("todo", cards[0].Status);
+
+        // A card of the column moves between its lanes: the column's count stays.
+        await DragStartAsync(Column(board, 1), "D");
+        Assert.IsTrue(await DragOverAsync(Column(board, 3), 0));
+        await DropAsync(Column(board, 3));
+        Assert.AreEqual("b", cards.Single(c => c.Title == "D").Team);
+        Assert.AreEqual("D,B", Labels(Column(board, 3)));
+    }
+
+    [TestMethod]
+    public async Task Collapsible_SwimlanesCollapseToTheirHeader_AndTheirWordsAreTheStrings()
+    {
+        var toggled = new List<string>();
+        BitKanbanSwimlane[] lanes = [new() { Key = "a", Title = "Team A" }, new() { Key = "b", Title = "Team B" }];
+        var board = RenderLanes(LaneCards(), p =>
+        {
+            p.Add(c => c.Collapsible, true);
+            p.Add(c => c.OnSwimlaneToggle, l => toggled.Add($"{l.Key}:{l.Collapsed}"));
+            p.Add(c => c.Strings, new BitKanbanStrings { Cell = "{0} ({1})", ExpandSwimlane = "{0} aufklappen" });
+        }, columns: [.. Columns.Select(c => new BitKanbanColumn { Key = c.Key, Title = c.Title })], lanes: lanes);
+
+        Assert.AreEqual("To do (Team A)", Column(board, 0).Instance.AriaLabel);
+        var toggle = board.Find(".bit-kbn-lhd .bit-kbn-tgl");
+        Assert.AreEqual("Collapse Team A", toggle.GetAttribute("aria-label"));
+        Assert.AreEqual("true", toggle.GetAttribute("aria-expanded"));
+
+        await toggle.ClickAsync(new());
+
+        Assert.IsTrue(lanes[0].Collapsed);
+        Assert.AreSequenceEqual(["a:True"], toggled);
+        var lane = board.Find(".bit-kbn-lan.bit-kbn-lcp");
+        Assert.AreEqual("a", lane.GetAttribute("data-bit-kbn-swimlane"));
+        // Its header stays, with its count; its cells and their lists go.
+        Assert.AreEqual("2", lane.QuerySelector(".bit-kbn-cnt")!.TextContent);
+        Assert.IsEmpty(lane.QuerySelectorAll(".bit-kbn-cel"));
+        Assert.AreEqual(3, board.FindComponents<BitSortable<Card>>().Count);
+        toggle = board.Find(".bit-kbn-lhd .bit-kbn-tgl");
+        Assert.AreEqual("Team A aufklappen", toggle.GetAttribute("aria-label"));
+        Assert.AreEqual("false", toggle.GetAttribute("aria-expanded"));
+
+        // A collapsed column is a narrow strip in every lane, its header above them; its cards are in none.
+        await board.Find(".bit-kbn-chd .bit-kbn-tgl").ClickAsync(new());
+        Assert.AreEqual(1, board.FindAll(".bit-kbn-chd.bit-kbn-cps").Count);
+        Assert.AreEqual(1, board.FindAll(".bit-kbn-cel.bit-kbn-cps").Count);
+        Assert.AreEqual(2, board.FindComponents<BitSortable<Card>>().Count);
+
+        // Disabled, every button is too.
+        board.Render(p => p.Add(c => c.Disabled, true));
+        Assert.IsTrue(board.FindAll(".bit-kbn-tgl").All(b => b.HasAttribute("disabled") && b.GetAttribute("aria-disabled") == "true"));
+    }
+
+    [TestMethod]
+    public async Task WithSwimlanes_ReorderColumns_MovesTheHeaders_AndEveryLanesCellsFollow()
+    {
+        var board = RenderLanes(LaneCards(), p =>
+        {
+            p.Add(c => c.ReorderColumns, true);
+            p.Add(c => c.ColumnFooterTemplate, column => $"<u class=\"foot\">{column.Key}</u>");
+            p.Add(c => c.SwimlaneHeaderTemplate, lane => $"<i class=\"lane\">{lane.Key}!</i>");
+        });
+
+        var list = ColumnsList(board);
+        // The columns' sortable holds their headers alone.
+        Assert.AreEqual(3, list.FindAll(".bit-kbn-chd").Count);
+        Assert.IsEmpty(list.FindAll(".bit-kbn-cel"));
+        Assert.AreSequenceEqual(["a!", "b!"], board.FindAll(".bit-kbn-lhd .lane").Select(l => l.TextContent).ToList());
+        Assert.IsEmpty(board.FindAll(".bit-kbn-ltl"));
+
+        await StartByKeyAsync(list, ColumnKeyOf(list, "todo"));
+        await DragOverAsync(list, 3);
+        await DropAsync(list);
+
+        Assert.AreSequenceEqual(["doing", "done", "todo"], board.FindAll(".bit-kbn-chd").Select(c => c.GetAttribute("data-bit-kbn-column")).ToList());
+        foreach (var lane in board.FindAll(".bit-kbn-lan"))
+        {
+            Assert.AreSequenceEqual(["doing", "done", "todo"], lane.QuerySelectorAll(".bit-kbn-cel").Select(c => c.GetAttribute("data-bit-kbn-column")).ToList());
+        }
+        Assert.AreSequenceEqual(["doing", "done", "todo"], board.FindAll(".bit-kbn-frw .foot").Select(c => c.TextContent).ToList());
+        // Each cell keeps its list and its cards.
+        Assert.AreEqual("A", Labels(board.FindComponents<BitSortable<Card>>().Single(l => l.Instance.Id == "kbn-c0")));
     }
 
     [TestMethod]

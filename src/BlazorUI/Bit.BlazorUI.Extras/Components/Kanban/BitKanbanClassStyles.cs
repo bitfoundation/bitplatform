@@ -38,9 +38,34 @@ public class BitKanbanClassStyles
     public string? Title { get; set; }
 
     /// <summary>
-    /// Custom CSS classes/styles for the count of cards in every column's header of the BitKanban.
+    /// Custom CSS classes/styles for the count of cards in every column's header, and every swimlane's, of the BitKanban.
     /// </summary>
     public string? Count { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for every swimlane of the BitKanban.
+    /// </summary>
+    public string? Swimlane { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the header of every swimlane of the BitKanban.
+    /// </summary>
+    public string? SwimlaneHeader { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the title of every swimlane of the BitKanban.
+    /// </summary>
+    public string? SwimlaneTitle { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for a collapsed swimlane of the BitKanban.
+    /// </summary>
+    public string? SwimlaneCollapsed { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for every cell of the BitKanban with swimlanes: the cards of a column in a swimlane.
+    /// </summary>
+    public string? Cell { get; set; }
 
     /// <summary>
     /// Custom CSS classes/styles for the list of cards of every column of the BitKanban.

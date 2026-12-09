@@ -17,8 +17,12 @@
 //   --bit-Kanban-item-padding            space inside a card                                  (default: spacing(1))
 //   --bit-Kanban-collapsed-width         width of a collapsed column                          (default: 2.75rem)
 //   --bit-Kanban-toggle-color            the button that collapses and expands a column       (default: $clr-fg-sec)
+//   --bit-Kanban-swimlane-header-background  background of a swimlane's header                (default: transparent)
+//   --bit-Kanban-swimlane-title-color    a swimlane's title                                   (default: $clr-fg-pri)
 //
 // The columns are side by side and the board scrolls sideways when they do not fit; a column is as tall as its cards.
+// With swimlanes the board is a stack of rows - the columns' headers, a row of cells per swimlane, the columns' footers -
+// whose cells line up under the headers, each as wide as its column.
 
 .bit-kbn {
     display: flex;
@@ -139,6 +143,46 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
 .bit-kbn-cwr {
     flex: none;
     display: flex;
+}
+
+// A board with swimlanes stacks its rows, each as wide as its columns.
+.bit-kbn-swl {
+    flex-direction: column;
+}
+
+// A row of the board with swimlanes: the columns' headers (the columns' sortable, with ReorderColumns), the cells of a
+// swimlane, the columns' footers. The parts of one row are as tall as the tallest.
+.bit-kbn-hrw,
+.bit-kbn-lrw,
+.bit-kbn-frw {
+    flex: none;
+    display: flex;
+    align-items: stretch;
+    gap: var(--bit-Kanban-gap, #{spacing(1)});
+}
+
+.bit-kbn-lan {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--bit-Kanban-gap, #{spacing(1)});
+}
+
+.bit-kbn-lhd {
+    display: flex;
+    align-items: center;
+    gap: spacing(1);
+    padding: spacing(0.5);
+    border-radius: $shp-radius-control;
+    background-color: var(--bit-Kanban-swimlane-header-background, transparent);
+}
+
+.bit-kbn-ltl {
+    min-width: 0;
+    font-size: $tg-fs-md;
+    font-weight: $tg-fw-semibold;
+    overflow-wrap: anywhere;
+    color: var(--bit-Kanban-swimlane-title-color, #{$clr-fg-pri});
 }
 
 // A collapsed column: a narrow strip of its title, read from top to bottom, and its count, its button first.

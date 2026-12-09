@@ -18,7 +18,7 @@ public partial class BitKanbanDemo
             Name = "Collapsible",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Whether each column's header has a button that collapses the column to a narrow strip of its title and count, and expands it again (see BitKanbanColumn.Collapsed).",
+            Description = "Whether each column's header has a button that collapses the column to a narrow strip of its title and count, and expands it again (see BitKanbanColumn.Collapsed); and each swimlane's header one that collapses the swimlane to its header (see BitKanbanSwimlane.Collapsed).",
         },
         new()
         {
@@ -148,6 +148,15 @@ public partial class BitKanbanDemo
         },
         new()
         {
+            Name = "OnSwimlaneToggle",
+            Type = "EventCallback<BitKanbanSwimlane>",
+            DefaultValue = "",
+            Description = "The callback for when a swimlane was collapsed or expanded (see Collapsible): the place to save it.",
+            LinkType = LinkType.Link,
+            Href = "#swimlane",
+        },
+        new()
+        {
             Name = "ReorderColumns",
             Type = "bool",
             DefaultValue = "false",
@@ -176,10 +185,17 @@ public partial class BitKanbanDemo
         },
         new()
         {
+            Name = "SetSwimlaneKey",
+            Type = "Action<TItem, string>?",
+            DefaultValue = "null",
+            Description = "Changes the swimlane of a card moved into another swimlane, with the new swimlane's key - the counterpart of SwimlaneKey, which the board calls itself before OnMove.",
+        },
+        new()
+        {
             Name = "StrictWipLimits",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Whether a column at its WipLimit takes no more cards, rather than taking them and showing that it is over its limit.",
+            Description = "Whether a column at its WipLimit takes no more cards, rather than taking them and showing that it is over its limit. With swimlanes the limit counts the column's cards in every swimlane.",
         },
         new()
         {
@@ -199,6 +215,31 @@ public partial class BitKanbanDemo
             LinkType = LinkType.Link,
             Href = "#class-styles",
         },
+        new()
+        {
+            Name = "SwimlaneHeaderTemplate",
+            Type = "RenderFragment<BitKanbanSwimlane>?",
+            DefaultValue = "null",
+            Description = "What the header of every swimlane shows, in place of its title and its number of cards.",
+            LinkType = LinkType.Link,
+            Href = "#swimlane",
+        },
+        new()
+        {
+            Name = "SwimlaneKey",
+            Type = "Func<TItem, string>?",
+            DefaultValue = "null",
+            Description = "The key of the swimlane a card is in, such as its team: with Swimlanes, the card is shown in the swimlane with that key, and in none when no swimlane has it.",
+        },
+        new()
+        {
+            Name = "Swimlanes",
+            Type = "IEnumerable<BitKanbanSwimlane>?",
+            DefaultValue = "null",
+            Description = "The swimlanes of the board, in their order: rows across every column, a card in the one its SwimlaneKey names. A board given no swimlanes (or no SwimlaneKey) has none.",
+            LinkType = LinkType.Link,
+            Href = "#swimlane",
+        },
     ];
 
     private readonly List<ComponentSubClass> componentSubClasses =
@@ -214,6 +255,18 @@ public partial class BitKanbanDemo
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "What the column is called: shown in its header and naming its list for screen readers. Defaults to its key." },
                 new() { Name = "Collapsed", Type = "bool", DefaultValue = "false", Description = "Whether the column is collapsed to a narrow strip of its title and count, its cards hidden; it takes no card while it is. The board's collapse button (see Collapsible) changes it." },
                 new() { Name = "WipLimit", Type = "int?", DefaultValue = "null", Description = "The most cards the column should hold: one over it is marked, its count shows the limit, and a card dropped into it says so; with StrictWipLimits a column at its limit takes no more." },
+            ]
+        },
+        new()
+        {
+            Id = "swimlane",
+            Title = "BitKanbanSwimlane",
+            Description = "A swimlane of the board: a row across every column holding the cards whose SwimlaneKey is its Key, such as a team's or a priority's.",
+            Parameters =
+            [
+                new() { Name = "Key", Type = "string", DefaultValue = "\"\"", Description = "The key the cards of the swimlane have (see SwimlaneKey), such as a team." },
+                new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "What the swimlane is called: shown in its header, and in the name of each of its cells for screen readers. Defaults to its key." },
+                new() { Name = "Collapsed", Type = "bool", DefaultValue = "false", Description = "Whether the swimlane is collapsed to its header, its cards hidden; it takes no card while it is. The board's collapse button (see Collapsible) changes it." },
             ]
         },
         new()
@@ -239,8 +292,10 @@ public partial class BitKanbanDemo
                 new() { Name = "Item", Type = "TItem", DefaultValue = "", Description = "The card that was moved." },
                 new() { Name = "FromColumn", Type = "string", DefaultValue = "\"\"", Description = "The key of the column the card was in." },
                 new() { Name = "ToColumn", Type = "string", DefaultValue = "\"\"", Description = "The key of the column the card is in now." },
-                new() { Name = "OldIndex", Type = "int", DefaultValue = "0", Description = "Where the card was among the cards of its column, from 0." },
-                new() { Name = "NewIndex", Type = "int", DefaultValue = "0", Description = "Where the card is now among the cards of its new column, from 0." },
+                new() { Name = "FromSwimlane", Type = "string?", DefaultValue = "null", Description = "The key of the swimlane the card was in; null on a board without swimlanes." },
+                new() { Name = "ToSwimlane", Type = "string?", DefaultValue = "null", Description = "The key of the swimlane the card is in now; null on a board without swimlanes." },
+                new() { Name = "OldIndex", Type = "int", DefaultValue = "0", Description = "Where the card was among the cards of its column (in its swimlane, with swimlanes), from 0." },
+                new() { Name = "NewIndex", Type = "int", DefaultValue = "0", Description = "Where the card is now among the cards of its new column (in its new swimlane, with swimlanes), from 0." },
                 new() { Name = "Items", Type = "IReadOnlyList<TItem>", DefaultValue = "[]", Description = "Every card the move took, in their new order: a selection dragged together (see MultiDrag), or just Item." },
                 new() { Name = "Input", Type = "BitSortableInput", DefaultValue = "BitSortableInput.Mouse", Description = "What moved it: the mouse, a finger, a pen or the keyboard." },
             ]
@@ -256,6 +311,9 @@ public partial class BitKanbanDemo
                 new() { Name = "Columns", Type = "string", DefaultValue = "\"Columns\"", Description = "What the list of the columns is called, when they can be reordered: screen readers hear a column moved in it." },
                 new() { Name = "CollapseColumn", Type = "string", DefaultValue = "\"Collapse {0}\"", Description = "The name of the button that collapses a column, with the column's title ({0})." },
                 new() { Name = "ExpandColumn", Type = "string", DefaultValue = "\"Expand {0}\"", Description = "The name of the button that expands a collapsed column, with the column's title ({0})." },
+                new() { Name = "Cell", Type = "string", DefaultValue = "\"{0}, {1}\"", Description = "What the cards of a column in a swimlane are called - screen readers hear a card dropped in it - with the column's title ({0}) and the swimlane's ({1})." },
+                new() { Name = "CollapseSwimlane", Type = "string", DefaultValue = "\"Collapse {0}\"", Description = "The name of the button that collapses a swimlane, with the swimlane's title ({0})." },
+                new() { Name = "ExpandSwimlane", Type = "string", DefaultValue = "\"Expand {0}\"", Description = "The name of the button that expands a collapsed swimlane, with the swimlane's title ({0})." },
                 new() { Name = "OverLimit", Type = "string", DefaultValue = "\"{0} is over its limit of {1} cards.\"", Description = "What screen readers hear of a column over its WIP limit - in its name, and when a card is dropped into it - with the column's title ({0}) and its limit ({1})." },
             ]
         },
@@ -272,7 +330,12 @@ public partial class BitKanbanDemo
                 new() { Name = "Toggle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the button that collapses and expands a column of the BitKanban." },
                 new() { Name = "Header", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the header of every column of the BitKanban." },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of every column of the BitKanban." },
-                new() { Name = "Count", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the count of cards in every column's header of the BitKanban." },
+                new() { Name = "Count", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the count of cards in every column's header, and every swimlane's, of the BitKanban." },
+                new() { Name = "Swimlane", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every swimlane of the BitKanban." },
+                new() { Name = "SwimlaneHeader", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the header of every swimlane of the BitKanban." },
+                new() { Name = "SwimlaneTitle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of every swimlane of the BitKanban." },
+                new() { Name = "SwimlaneCollapsed", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for a collapsed swimlane of the BitKanban." },
+                new() { Name = "Cell", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every cell of the BitKanban with swimlanes: the cards of a column in a swimlane." },
                 new() { Name = "List", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the list of cards of every column of the BitKanban." },
                 new() { Name = "Item", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every card of the BitKanban." },
                 new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what an empty column of the BitKanban shows." },
@@ -298,6 +361,8 @@ public partial class BitKanbanDemo
         new() { Name = "--bit-Kanban-collapsed-width", DefaultValue = "2.75rem", Description = "Width of a collapsed column." },
         new() { Name = "--bit-Kanban-toggle-color", DefaultValue = "--bit-clr-fg-sec", Description = "The button that collapses and expands a column." },
         new() { Name = "--bit-Kanban-item-padding", DefaultValue = "spacing(1)", Description = "Space inside a card." },
+        new() { Name = "--bit-Kanban-swimlane-header-background", DefaultValue = "transparent", Description = "Background of a swimlane's header." },
+        new() { Name = "--bit-Kanban-swimlane-title-color", DefaultValue = "--bit-clr-fg-pri", Description = "A swimlane's title." },
     ];
 
 
@@ -356,6 +421,20 @@ public partial class BitKanbanDemo
         new() { Key = "todo", Title = "To do" },
         new() { Key = "doing", Title = "In progress" },
         new() { Key = "done", Title = "Done", Collapsed = true },
+    ];
+    private IList<KanbanTask> laneTasks = Tasks();
+    private readonly BitKanbanColumn[] laneColumns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "In progress" },
+        new() { Key = "done", Title = "Done" },
+    ];
+    private readonly BitKanbanSwimlane[] swimlanes =
+    [
+        new() { Key = "Docs" },
+        new() { Key = "Design" },
+        new() { Key = "Code" },
+        new() { Key = "Test", Collapsed = true },
     ];
     private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != "doing")];
     private readonly IList<KanbanTask> disabledTasks = Tasks();

@@ -1,0 +1,70 @@
+﻿@page "/e2e/kanban/swimlanes"
+
+@* A board cut into two swimlanes, its columns reorderable and its columns and lanes collapsible, with its cards (their
+   column and lane), its last move, its last toggle and its column order written out (what .NET holds). *@
+
+<PageTitle>BitKanban swimlanes E2E</PageTitle>
+
+<h1>BitKanban: swimlanes</h1>
+
+<E2ESection Id="swimlanes" Title="A board in swimlanes">
+    <BitKanban Id="sl"
+               TItem="Card"
+               @bind-Items="_cards"
+               @bind-Columns="_columns"
+               ColumnKey="c => c.Status"
+               SetColumnKey="(c, status) => c.Status = status"
+               Swimlanes="_lanes"
+               SwimlaneKey="c => c.Team"
+               SetSwimlaneKey="(c, team) => c.Team = team"
+               ItemKey="c => c.Id"
+               ItemLabel="c => c.Title"
+               ReorderColumns
+               Collapsible
+               OnMove="HandleMove"
+               OnSwimlaneToggle="l => _toggled = l.Key + ':' + l.Collapsed" />
+    <div>Cards: <span id="sl-cards">@string.Join(",", _cards.Select(c => $"{c.Title}:{c.Status}:{c.Team}"))</span></div>
+    <div>Moved: <span id="sl-moved">@_moved</span></div>
+    <div>Toggled: <span id="sl-toggled">@_toggled</span></div>
+    <div>Columns: <span id="sl-order">@string.Join(",", _columns.Select(c => c.Key))</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private sealed class Card
+    {
+        public int Id { get; init; }
+        public string Title { get; init; } = "";
+        public string Status { get; set; } = "";
+        public string Team { get; set; } = "";
+    }
+
+    private IEnumerable<BitKanbanColumn> _columns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "Doing" },
+        new() { Key = "done", Title = "Done" },
+    ];
+
+    private readonly BitKanbanSwimlane[] _lanes =
+    [
+        new() { Key = "a", Title = "Team A" },
+        new() { Key = "b", Title = "Team B" },
+    ];
+
+    // Team A: A (To do), B (Doing). Team B: C (To do), D (Done).
+    private IList<Card> _cards =
+    [
+        new() { Id = 1, Title = "A", Status = "todo", Team = "a" },
+        new() { Id = 2, Title = "B", Status = "doing", Team = "a" },
+        new() { Id = 3, Title = "C", Status = "todo", Team = "b" },
+        new() { Id = 4, Title = "D", Status = "done", Team = "b" },
+    ];
+
+    private string _moved = "";
+    private string _toggled = "";
+
+    private void HandleMove(BitKanbanMoveEventArgs<Card> e)
+        => _moved = $"{e.Item.Title} {e.FromColumn}/{e.FromSwimlane}>{e.ToColumn}/{e.ToSwimlane} {e.Input}";
+}
