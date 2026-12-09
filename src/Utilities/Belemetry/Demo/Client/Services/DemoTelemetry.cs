@@ -49,6 +49,10 @@ public static class DemoTelemetry
         // belemetry.records.* counters the ".NET instrumentation" page shows.
         options.Metrics.Meters.Add("Bit.Belemetry");
 
+        // Blazor's meters but its lifecycle one (update_parameters and render_diff), a series for each component type.
+        options.Metrics.Meters.Remove("Microsoft.AspNetCore.Components*");
+        options.Metrics.Meters.AddRange(["Microsoft.AspNetCore.Components", "Microsoft.AspNetCore.Components.Server.Circuits"]);
+
         foreach (var url in SelfUrls) options.Browser.IgnoreUrls.Add(url);
 
         // A reader's session id is the only key to their records on the Live telemetry page, and every poll of
