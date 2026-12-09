@@ -14,12 +14,18 @@
 /// <typeparam name="TItem">The type of the cards.</typeparam>
 public partial class BitKanban<TItem> : BitComponentBase
 {
-    // The cards of each column, by its key, as the column's sortable holds them: the same list for as long as the column
-    // is there, refilled only when the cards it should hold change.
-    private readonly Dictionary<string, List<TItem>> _lists = new(StringComparer.Ordinal);
-    // The cards each column was last given from Items, apart from its list: a sortable reorders its list live during a
+    // A cell of the board: the cards of a column in a swimlane, each a sortable of its own. A board without swimlanes has
+    // one implicit lane, whose key is empty, and a cell per column.
+    private readonly record struct Cell(string Lane, string Column);
+
+    // The cards of each cell as its sortable holds them: the same list for as long as the cell is there, refilled only
+    // when the cards it should hold change.
+    private readonly Dictionary<Cell, List<TItem>> _lists = [];
+    // The cards each cell was last given from Items, apart from its list: a sortable reorders its list live during a
     // drag, so a render meanwhile refills a list only when what the page hands the board has changed.
-    private readonly Dictionary<string, List<TItem>> _given = new(StringComparer.Ordinal);
+    private readonly Dictionary<Cell, List<TItem>> _given = [];
+    // The swimlanes drawn, one per key; none on a board without swimlanes.
+    private readonly List<BitKanbanSwimlane> _lanes = [];
     // The columns drawn, in their order, one per key: the same list for the life of the board (the sortable of the columns
     // reorders it), refilled only when the page hands other columns; and the columns the page last handed.
     private readonly List<BitKanbanColumn> _columns = [];
@@ -28,16 +34,16 @@ public partial class BitKanban<TItem> : BitComponentBase
     // set replaced during the drag starts a new generation, which takes the drag's list - and the drag - away.
     private int _columnsList;
     private int? _columnDragOn;
-    // The id of each column's list, by its key, kept while the column is there, wherever it moves.
-    private readonly Dictionary<string, string> _listIds = new(StringComparer.Ordinal);
+    // The id of each cell's list, kept while the cell is there, wherever its column moves.
+    private readonly Dictionary<Cell, string> _listIds = [];
     private int _nextList;
     private BitSortableClassStyles? _columnSortableClasses;
     private BitSortableClassStyles? _sortableClasses;
     private BitSortableClassStyles? _sortableStyles;
     private BitSortableStrings? _sortableStrings;
-    // The selection of each column, as its sortable last published it (the same collection, so a render does not hand
+    // The selection of each cell, as its sortable last published it (the same collection, so a render does not hand
     // the sortable a selection it takes for a new one), and the board's selection as the page was last handed it.
-    private readonly Dictionary<string, IReadOnlyCollection<TItem>> _selected = new(StringComparer.Ordinal);
+    private readonly Dictionary<Cell, IReadOnlyCollection<TItem>> _selected = [];
     private IReadOnlyCollection<TItem>? _publishedSelection;
 
 
@@ -49,7 +55,8 @@ public partial class BitKanban<TItem> : BitComponentBase
 
     /// <summary>
     /// Whether each column's header has a button that collapses the column to a narrow strip of its title and count, and
-    /// expands it again (see <see cref="BitKanbanColumn.Collapsed"/>).
+    /// expands it again (see <see cref="BitKanbanColumn.Collapsed"/>); and each swimlane's header one that collapses the
+    /// swimlane to its header (see <see cref="BitKanbanSwimlane.Collapsed"/>).
     /// </summary>
     [Parameter] public bool Collapsible { get; set; }
 
@@ -142,6 +149,11 @@ public partial class BitKanban<TItem> : BitComponentBase
     [Parameter] public EventCallback<BitKanbanMoveEventArgs<TItem>> OnMove { get; set; }
 
     /// <summary>
+    /// The callback for when a swimlane was collapsed or expanded (see <see cref="Collapsible"/>): the place to save it.
+    /// </summary>
+    [Parameter] public EventCallback<BitKanbanSwimlane> OnSwimlaneToggle { get; set; }
+
+    /// <summary>
     /// Whether the columns can be reordered: a column is dragged by its header, by the mouse, a finger or a pen, and moved
     /// from the keyboard as a card is (Space on the column, the arrows, Space).
     /// </summary>
@@ -165,8 +177,14 @@ public partial class BitKanban<TItem> : BitComponentBase
     [Parameter] public Action<TItem, string>? SetColumnKey { get; set; }
 
     /// <summary>
+    /// Changes the swimlane of a card moved into another swimlane, with the new swimlane's key - the counterpart of
+    /// <see cref="SwimlaneKey"/>, which the board calls itself before <see cref="OnMove"/>.
+    /// </summary>
+    [Parameter] public Action<TItem, string>? SetSwimlaneKey { get; set; }
+
+    /// <summary>
     /// Whether a column at its <see cref="BitKanbanColumn.WipLimit"/> takes no more cards, rather than taking them and
-    /// showing that it is over its limit.
+    /// showing that it is over its limit. With swimlanes the limit counts the column's cards in every swimlane.
     /// </summary>
     [Parameter] public bool StrictWipLimits { get; set; }
 
@@ -180,12 +198,31 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// </summary>
     [Parameter, ResetStyleBuilder] public BitKanbanClassStyles? Styles { get; set; }
 
+    /// <summary>
+    /// What the header of every swimlane shows, in place of its title and its number of cards.
+    /// </summary>
+    [Parameter] public RenderFragment<BitKanbanSwimlane>? SwimlaneHeaderTemplate { get; set; }
+
+    /// <summary>
+    /// The key of the swimlane a card is in, such as its team: with <see cref="Swimlanes"/>, the card is shown in the
+    /// swimlane with that key, and in none when no swimlane has it.
+    /// </summary>
+    [Parameter] public Func<TItem, string>? SwimlaneKey { get; set; }
+
+    /// <summary>
+    /// The swimlanes of the board, in their order: rows across every column, a card in the one its
+    /// <see cref="SwimlaneKey"/> names. A board given no swimlanes (or no SwimlaneKey) has none.
+    /// </summary>
+    [Parameter] public IEnumerable<BitKanbanSwimlane>? Swimlanes { get; set; }
+
 
 
     protected override string RootElementClass => "bit-kbn";
 
     protected override void RegisterCssClasses()
     {
+        ClassBuilder.Register(() => HasLanes ? "bit-kbn-swl" : string.Empty);
+
         ClassBuilder.Register(() => Classes?.Root);
     }
 
@@ -208,6 +245,12 @@ public partial class BitKanban<TItem> : BitComponentBase
 
 
 
+    // Whether the board is cut into swimlanes: it is given them, and the key that puts a card in one.
+    private bool HasLanes => SwimlaneKey is not null && Swimlanes is not null;
+
+    // The keys of the lanes the cells are in: the board's swimlanes, or the one implicit lane of a board without them.
+    private IEnumerable<string> LaneKeys => HasLanes ? _lanes.Select(l => l.Key) : [""];
+
     // A read-only list (an array) can be shown, but no card of it moved.
     private bool IsReadOnly => Items is null || Items.IsReadOnly;
 
@@ -217,12 +260,20 @@ public partial class BitKanban<TItem> : BitComponentBase
 
     private static string TitleOf(BitKanbanColumn column) => column.Title ?? column.Key;
 
+    private static string TitleOf(BitKanbanSwimlane lane) => lane.Title ?? lane.Key;
+
     private BitKanbanStrings Words => Strings ?? BitKanbanStrings.Default;
+
+    // The cards of a column in every lane, as the cells' lists hold them now.
+    private int CountOf(BitKanbanColumn column) => LaneKeys.Sum(lane => _lists.TryGetValue(new(lane, column.Key), out var l) ? l.Count : 0);
+
+    // The cards of a lane in every column.
+    private int CountOf(BitKanbanSwimlane lane) => _columns.Sum(c => _lists.TryGetValue(new(lane.Key, c.Key), out var l) ? l.Count : 0);
 
     // Whether a column holds more cards than its WIP limit.
     private static bool IsOver(BitKanbanColumn column, int count) => column.WipLimit is int limit && count > limit;
 
-    private string CountOf(BitKanbanColumn column, int count) => column.WipLimit is int limit
+    private string CountText(BitKanbanColumn column, int count) => column.WipLimit is int limit
         ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.CountWithLimit, count, limit)
         : count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
@@ -231,11 +282,17 @@ public partial class BitKanban<TItem> : BitComponentBase
         ? $"{TitleOf(column)}. {OverLimitText(column)}"
         : TitleOf(column);
 
+    // What the cards of a column in a lane are called: the column's title, and the lane's when there are lanes.
+    private string LabelOfCell(BitKanbanColumn column, BitKanbanSwimlane? lane) => lane is null
+        ? TitleOf(column)
+        : string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.Cell, TitleOf(column), TitleOf(lane));
+
     private string OverLimitText(BitKanbanColumn column)
         => string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.OverLimit, TitleOf(column), column.WipLimit);
 
-    // What the columns' sortables say: their own words, a drop into a column over its WIP limit followed by that. The
-    // column the drop went into is found by the id of its list, since two columns may share a title.
+    // What the cells' sortables say: their own words, a drop into a column over its WIP limit followed by that. The column
+    // the drop went into is found by the id of its list, since two columns may share a title; its count is the list's
+    // after the drop, with the column's cards in the other lanes.
     private BitSortableStrings? SortableStrings()
     {
         if (_columns.All(c => c.WipLimit is null)) return null;
@@ -246,16 +303,30 @@ public partial class BitKanban<TItem> : BitComponentBase
             Dropped = a =>
             {
                 var text = dropped(a);
-                var key = a.ListId is null ? null : ColumnOfList(a.ListId);
-                var column = key is null ? null : _columns.FirstOrDefault(c => c.Key == key);
-                return column is not null && IsOver(column, a.Count) ? $"{text} {OverLimitText(column)}" : text;
+                var cell = a.ListId is null ? null : CellOfList(a.ListId);
+                var column = cell is null ? null : _columns.FirstOrDefault(c => c.Key == cell.Value.Column);
+                if (column is null) return text;
+                var others = LaneKeys.Where(l => l != cell!.Value.Lane).Sum(l => _lists.TryGetValue(new(l, column.Key), out var list) ? list.Count : 0);
+                return IsOver(column, a.Count + others) ? $"{text} {OverLimitText(column)}" : text;
             }
         };
     }
 
-    // The selection each column's sortable is handed: the board's - as the page set it, else the columns' own put
-    // together - cut to the cards of the column. A column keeps the collection its sortable published until the page
-    // sets another or a selected card changes column, so its sortable is handed a new one only when it should change.
+    // With swimlanes, a strict WIP limit counts the column's cards in every lane, which no one cell's MaxItems can: a card
+    // from another column is taken while the column, as Items has it, still has room for every card the drag takes. A card
+    // moved within its column, between its lanes, changes no count.
+    private bool CanDropInto(BitKanbanColumn column, BitSortableEventArgs<TItem> e)
+    {
+        if (column.WipLimit is not int limit) return true;
+        if (CellOfList(e.FromId) is Cell from && from.Column == column.Key) return true;
+
+        var held = LaneKeys.Sum(l => _given.TryGetValue(new(l, column.Key), out var g) ? g.Count : 0);
+        return held + Math.Max(1, e.Items.Count) <= limit;
+    }
+
+    // The selection each cell's sortable is handed: the board's - as the page set it, else the cells' own put together -
+    // cut to the cards of the cell. A cell keeps the collection its sortable published until the page sets another or a
+    // selected card changes cell, so its sortable is handed a new one only when it should change.
     private void SyncSelection()
     {
         if (MultiDrag is false)
@@ -281,10 +352,10 @@ public partial class BitKanban<TItem> : BitComponentBase
         }
     }
 
-    // A column's sortable changed its selection: the board's is the selections of every column, in the order of Items.
-    private async Task HandleSelectionAsync(string column, IReadOnlyCollection<TItem> selection)
+    // A cell's sortable changed its selection: the board's is the selections of every cell, in the order of Items.
+    private async Task HandleSelectionAsync(Cell cell, IReadOnlyCollection<TItem> selection)
     {
-        _selected[column] = selection;
+        _selected[cell] = selection;
         var all = new HashSet<TItem>(_selected.Values.SelectMany(s => s), new SameKey(ItemKey));
         IReadOnlyCollection<TItem> ordered = Items?.Where(all.Contains).ToArray() ?? [];
         _publishedSelection = ordered;
@@ -300,11 +371,11 @@ public partial class BitKanban<TItem> : BitComponentBase
         return -1;
     }
 
-    // The id of the list of a column's cards: unique on the page whatever the column's key is, and the column's for as long
-    // as it is on the board, so a reorder of the columns leaves each sortable its id.
-    private string ListId(string key)
+    // The id of the list of a cell's cards: unique on the page whatever the keys are, and the cell's for as long as it is
+    // on the board, so a reorder of the columns leaves each sortable its id.
+    private string ListId(Cell cell)
     {
-        if (_listIds.TryGetValue(key, out var id) is false) _listIds[key] = id = $"{_Id}-c{_nextList++}";
+        if (_listIds.TryGetValue(cell, out var id) is false) _listIds[cell] = id = $"{_Id}-c{_nextList++}";
         return id;
     }
 
@@ -318,10 +389,13 @@ public partial class BitKanban<TItem> : BitComponentBase
     private string ToggleLabel(BitKanbanColumn column)
         => string.Format(System.Globalization.CultureInfo.CurrentCulture, column.Collapsed ? Words.ExpandColumn : Words.CollapseColumn, TitleOf(column));
 
-    // Puts every card in the list of its column. A column whose cards from Items are the same instances as last time keeps
-    // its list untouched, so a render in the middle of a drag leaves the sortable the order it has; reconcile (after a
-    // move) brings every list back to what Items says. The columns are refilled only when the page hands other columns
-    // (or the same ones in another order), so the order a reorder left stays until then.
+    private string ToggleLabel(BitKanbanSwimlane lane)
+        => string.Format(System.Globalization.CultureInfo.CurrentCulture, lane.Collapsed ? Words.ExpandSwimlane : Words.CollapseSwimlane, TitleOf(lane));
+
+    // Puts every card in the list of its cell. A cell whose cards from Items are the same instances as last time keeps its
+    // list untouched, so a render in the middle of a drag leaves the sortable the order it has; reconcile (after a move)
+    // brings every list back to what Items says. The columns are refilled only when the page hands other columns (or the
+    // same ones in another order), so the order a reorder left stays until then.
     private void Distribute(bool reconcile = false)
     {
         var columns = new List<BitKanbanColumn>();
@@ -343,28 +417,44 @@ public partial class BitKanban<TItem> : BitComponentBase
             _columns.Clear();
             _columns.AddRange(columns);
         }
-        foreach (var column in columns) ListId(column.Key);
-        foreach (var key in _listIds.Keys.Where(k => keys.Contains(k) is false).ToList()) _listIds.Remove(key);
 
-        var cards = columns.ToDictionary(c => c.Key, _ => new List<TItem>(), StringComparer.Ordinal);
+        _lanes.Clear();
+        if (HasLanes)
+        {
+            var laneKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var lane in Swimlanes!)
+            {
+                if (lane is not null && laneKeys.Add(lane.Key)) _lanes.Add(lane);
+            }
+        }
+
+        var cards = new Dictionary<Cell, List<TItem>>();
+        foreach (var lane in LaneKeys)
+        {
+            foreach (var column in columns) cards[new(lane, column.Key)] = [];
+        }
+        foreach (var cell in cards.Keys) ListId(cell);
+        foreach (var cell in _listIds.Keys.Where(c => cards.ContainsKey(c) is false).ToList()) _listIds.Remove(cell);
+
         if (Items is not null && ColumnKey is not null)
         {
             foreach (var item in Items)
             {
-                if (cards.TryGetValue(ColumnKey(item) ?? "", out var list)) list.Add(item);
+                var lane = HasLanes ? SwimlaneKey!(item) ?? "" : "";
+                if (cards.TryGetValue(new(lane, ColumnKey(item) ?? ""), out var list)) list.Add(item);
             }
         }
 
-        foreach (var key in _lists.Keys.Where(k => keys.Contains(k) is false).ToList())
+        foreach (var cell in _lists.Keys.Where(c => cards.ContainsKey(c) is false).ToList())
         {
-            _lists.Remove(key);
-            _given.Remove(key);
+            _lists.Remove(cell);
+            _given.Remove(cell);
         }
-        foreach (var (key, want) in cards)
+        foreach (var (cell, want) in cards)
         {
-            if (_lists.TryGetValue(key, out var list) is false) _lists[key] = list = [];
-            var changed = _given.TryGetValue(key, out var given) is false || given.SequenceEqual(want, SameCard.Instance) is false;
-            _given[key] = want;
+            if (_lists.TryGetValue(cell, out var list) is false) _lists[cell] = list = [];
+            var changed = _given.TryGetValue(cell, out var given) is false || given.SequenceEqual(want, SameCard.Instance) is false;
+            _given[cell] = want;
             // Compared by instance: a card loaded again (an equal record, the same id) replaces the one the list holds.
             if ((changed || reconcile) is false || list.SequenceEqual(want, SameCard.Instance)) continue;
             list.Clear();
@@ -402,15 +492,14 @@ public partial class BitKanban<TItem> : BitComponentBase
         }
     }
 
-    // A drag ended on the list of a column (the one it started in): a move puts the cards it took - one, or a selection -
-    // among the cards of their new column in Items, together and in their new order: before the first card of the column
-    // after them, else after the last one before them. Then their column is changed.
-    private async Task HandleEndAsync(string from, BitSortableEventArgs<TItem> e)
+    // A drag ended on the list of a cell (the one it started in): a move puts the cards it took - one, or a selection -
+    // among the cards of their new cell in Items, together and in their new order: before the first card of the cell
+    // after them, else after the last one before them. Then their column, and their lane, are changed.
+    private async Task HandleEndAsync(Cell from, BitSortableEventArgs<TItem> e)
     {
         if (e.Canceled || e.IsClone || Items is null || IsReadOnly) return;
 
-        var to = ColumnOfList(e.ToId);
-        if (to is null || (to == from && e.OldIndex == e.NewIndex && e.Items.Count <= 1)) return;
+        if (CellOfList(e.ToId) is not Cell to || (to == from && e.OldIndex == e.NewIndex && e.Items.Count <= 1)) return;
 
         var target = _lists[to];
         var item = e.Item;
@@ -433,21 +522,27 @@ public partial class BitKanban<TItem> : BitComponentBase
         if (index < 0 || index > Items.Count) index = Items.Count;
         for (int i = 0; i < block.Count; i++) Items.Insert(index + i, block[i]);
 
-        // The card's column is changed (SetColumnKey, then OnMove) before the page hears that Items changed, since a page
-        // that renders again from it puts every card in the column its key names.
-        // The board is brought back to Items whatever a callback throws, so no card is left in two columns.
+        // The card's column and lane are changed (SetColumnKey and SetSwimlaneKey, then OnMove) before the page hears that
+        // Items changed, since a page that renders again from it puts every card in the cell its keys name.
+        // The board is brought back to Items whatever a callback throws, so no card is left in two cells.
         try
         {
-            if (to != from && SetColumnKey is not null)
+            if (to.Column != from.Column && SetColumnKey is not null)
             {
-                foreach (var card in block) SetColumnKey(card, to);
+                foreach (var card in block) SetColumnKey(card, to.Column);
+            }
+            if (HasLanes && to.Lane != from.Lane && SetSwimlaneKey is not null)
+            {
+                foreach (var card in block) SetSwimlaneKey(card, to.Lane);
             }
             await OnMove.InvokeAsync(new()
             {
                 Item = item,
                 Items = block,
-                FromColumn = from,
-                ToColumn = to,
+                FromColumn = from.Column,
+                ToColumn = to.Column,
+                FromSwimlane = HasLanes ? from.Lane : null,
+                ToSwimlane = HasLanes ? to.Lane : null,
                 OldIndex = e.OldIndex,
                 NewIndex = at,
                 Input = e.Input,
@@ -461,11 +556,11 @@ public partial class BitKanban<TItem> : BitComponentBase
         }
     }
 
-    private string? ColumnOfList(string listId)
+    private Cell? CellOfList(string listId)
     {
-        foreach (var (key, id) in _listIds)
+        foreach (var (cell, id) in _listIds)
         {
-            if (id == listId) return key;
+            if (id == listId) return cell;
         }
         return null;
     }
@@ -493,5 +588,13 @@ public partial class BitKanban<TItem> : BitComponentBase
         if (Disabled) return;
         column.Collapsed = column.Collapsed is false;
         await OnColumnToggle.InvokeAsync(column);
+    }
+
+    // The collapse button of a swimlane: the swimlane is collapsed or expanded, which the page hears of.
+    private async Task ToggleAsync(BitKanbanSwimlane lane)
+    {
+        if (Disabled) return;
+        lane.Collapsed = lane.Collapsed is false;
+        await OnSwimlaneToggle.InvokeAsync(lane);
     }
 }

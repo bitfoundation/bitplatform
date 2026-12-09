@@ -31,4 +31,16 @@ public class BitKanbanStrings
 
     /// <summary>The name of the button that expands a collapsed column, with the column's title ({0}).</summary>
     public string ExpandColumn { get; set; } = "Expand {0}";
+
+    /// <summary>
+    /// What the cards of a column in a swimlane are called - screen readers hear a card dropped "in" it - with the
+    /// column's title ({0}) and the swimlane's ({1}).
+    /// </summary>
+    public string Cell { get; set; } = "{0}, {1}";
+
+    /// <summary>The name of the button that collapses a swimlane, with the swimlane's title ({0}).</summary>
+    public string CollapseSwimlane { get; set; } = "Collapse {0}";
+
+    /// <summary>The name of the button that expands a collapsed swimlane, with the swimlane's title ({0}).</summary>
+    public string ExpandSwimlane { get; set; } = "Expand {0}";
 }
