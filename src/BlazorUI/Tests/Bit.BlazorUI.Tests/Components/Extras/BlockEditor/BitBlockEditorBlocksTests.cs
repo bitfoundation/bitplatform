@@ -410,6 +410,25 @@ public class BitBlockEditorBlocksTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow("")]
+    [DataRow("   ")]
+    public async Task TheOneEmptyParagraphShouldBeNamedAsEmptyWhenItsPlaceholderIsBlank(string placeholder)
+    {
+        var component = RenderComponent<BitBlockEditor>(parameters =>
+        {
+            parameters.Add(p => p.Value, new BitBlockDocument([new BitBlock { Type = "paragraph" }]));
+            parameters.Add(p => p.ValueChanged, (BitBlockDocument? _) => { });
+            parameters.Add(p => p.Placeholder, placeholder);
+            parameters.Add(p => p.Strings, new BitBlockEditorStrings { EmptyBlock = "Blank" });
+        });
+
+        var id = component.Instance.Document.Blocks[0].Id;
+        await component.InvokeAsync(() => component.Instance._OnSelectBlocks(null, null, 0, id, id));
+
+        Assert.AreEqual("Blank", component.Find(".bit-bke-blk").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
     public async Task SelectAllShouldSelectEveryBlock()
     {
         var component = Render();

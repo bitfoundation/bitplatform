@@ -784,7 +784,11 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
             return name.Length > 0 ? name : TypeLabel(block);
         }
 
-        return ShowsText(block, kind) ? null : PlaceholderOf(block) ?? ActiveStrings.EmptyBlock;
+        if (ShowsText(block, kind)) return null;
+
+        // A blank placeholder names nothing, so the item is named as empty.
+        var placeholder = PlaceholderOf(block);
+        return string.IsNullOrWhiteSpace(placeholder) ? ActiveStrings.EmptyBlock : placeholder;
     }
 
     // What the note of a block the editor cannot show says.
