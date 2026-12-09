@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Collections.Frozen;
+using System.Text.RegularExpressions;
 using Bit.Belemetry;
 
 namespace Bit.BlazorUI.Demo.Client.Telemetry;
@@ -63,12 +64,25 @@ internal sealed partial class AppTelemetrySampler : IBelemetryProcessor
     }
 
     /// <summary>
-    /// Drops the metrics that come out every minute for each route, host or component and tell nothing the calls' own
-    /// durations don't: a Blazor event handler's duration, the router's match attempts and the HTTP client's connection pool.
+    /// Drops the metrics no chart or alert reads, which come out on every export for each route, host, component or heap
+    /// generation: a Blazor event handler's duration, the router's match attempts, the HTTP client's connection pool, the
+    /// GC heap's size by generation (the working set and the committed memory stay), and the counters that help only while
+    /// watching a problem live: the JIT, Kestrel's connections, the requests in flight, SignalR, Belemetry's own exports, and
+    /// authentication and authorization.
     /// </summary>
-    public bool OnMetric(BelemetryMetric metric) => metric.Name is not ("aspnetcore.components.handle_event.duration"
-        or "aspnetcore.routing.match_attempts" or "http.client.open_connections" or "http.client.connection.duration"
-        or "http.client.request.time_in_queue");
+    public bool OnMetric(BelemetryMetric metric) => DroppedMetrics.Contains(metric.Name) is false
+        && DroppedMetricPrefixes.Any(prefix => metric.Name.StartsWith(prefix, StringComparison.Ordinal)) is false;
+
+    private static readonly FrozenSet<string> DroppedMetrics = FrozenSet.Create(StringComparer.Ordinal,
+        "aspnetcore.components.handle_event.duration", "aspnetcore.routing.match_attempts",
+        "http.client.open_connections", "http.client.connection.duration", "http.client.request.time_in_queue",
+        "dotnet.gc.last_collection.heap.size", "dotnet.gc.last_collection.heap.fragmentation.size",
+        "dotnet.jit.compiled_methods", "dotnet.jit.compiled_il.size", "dotnet.jit.compilation.time",
+        "dotnet.assembly.count", "dotnet.timer.count", "dotnet.process.cpu.count",
+        "http.server.active_requests", "http.client.active_requests");
+
+    private static readonly string[] DroppedMetricPrefixes =
+        ["kestrel.", "signalr.", "belemetry.", "aspnetcore.authentication.", "aspnetcore.authorization."];
 
     private static bool IsKnown(BelemetryAttributes attributes) => attributes.GetString(KnownExceptionAttribute) is "true";
 

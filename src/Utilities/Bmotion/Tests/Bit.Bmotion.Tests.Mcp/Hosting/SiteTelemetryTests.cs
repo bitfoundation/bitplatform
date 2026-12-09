@@ -157,13 +157,15 @@ public class SiteTelemetryTests
         var sampler = new SiteTelemetrySampler(SiteTelemetry.DefaultSamplingRatio);
 
         foreach (var name in new[] { "aspnetcore.components.handle_event.duration", "aspnetcore.routing.match_attempts", "http.client.open_connections",
-                                     "http.client.connection.duration", "http.client.request.time_in_queue" })
+                                     "http.client.connection.duration", "http.client.request.time_in_queue", "dotnet.gc.last_collection.heap.size",
+                                     "dotnet.jit.compiled_methods", "http.server.active_requests", "kestrel.active_connections", "belemetry.records.exported" })
         {
             Assert.IsFalse(sampler.OnMetric(new() { Name = name }), name);
         }
 
         Assert.IsTrue(sampler.OnMetric(new() { Name = "http.server.request.duration" }));
         Assert.IsTrue(sampler.OnMetric(new() { Name = "aspnetcore.components.navigate" }));
+        Assert.IsTrue(sampler.OnMetric(new() { Name = "dotnet.process.memory.working_set" }));
     }
 
     private static WebApplicationFactory<Program> CreateFactory(string? connectionString) =>
