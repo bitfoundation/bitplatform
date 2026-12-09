@@ -19,7 +19,10 @@ public partial class BitCommandPaletteTrigger : BitComponentBase
     /// <summary>
     /// Replaces the button's content (icon, label and shortcut hint). Without a <see cref="Label"/> the button is named by
     /// what the content shows, followed by ", Open command palette"; content that shows only an icon sets
-    /// <c>Label=""</c>, so the name does not start with the separator.
+    /// <c>Label=""</c>, so the name does not start with the separator. The key caps of a
+    /// <see cref="BitCommandPaletteShortcutHint"/> in the content are hidden from screen readers, so they are not in a name
+    /// taken from the content: content that shows one sets <see cref="Label"/> to all the text it shows, caps included
+    /// (<c>Label="Find Ctrl K"</c>), so the name holds them (WCAG 2.5.3, label in name).
     /// </summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
@@ -130,7 +133,8 @@ public partial class BitCommandPaletteTrigger : BitComponentBase
             }
 
             var label = (Label ?? S.Search).Trim();
-            var shown = ShownKeyCaps is not { } caps ? label : label.Length == 0 ? caps : label + " " + caps;
+            var caps = ShownKeyCaps;
+            var shown = caps is null ? label : label.Length == 0 ? caps : label + " " + caps;
             var action = S.OpenPalette;
             if (shown.Length == 0 || action.Contains(shown, StringComparison.CurrentCultureIgnoreCase))
             {
@@ -138,17 +142,45 @@ public partial class BitCommandPaletteTrigger : BitComponentBase
                 return action;
             }
 
+            if (caps is not null && label.Length > 0 && action.Contains(label, StringComparison.CurrentCultureIgnoreCase))
+            {
+                // A whole name that holds the label but not the caps after it: the caps end it, rather than the label
+                // being said twice ("Search commands Ctrl K", not "Search Ctrl K, Search commands").
+                return action + " " + caps;
+            }
+
             return shown.Contains(action, StringComparison.CurrentCultureIgnoreCase) ? shown : shown + S.TriggerNameSeparator + action;
         }
     }
 
     /// <summary>
-    /// The text the key caps of the shortcut hint show, as they show it - "Ctrl K", "⌘ K", "G then S" - or null when the
-    /// trigger shows none. The caps are hidden from screen readers, so the name is where their text is said.
+    /// The text the key caps of the shortcut hint show, in the order and the words they show it - "Ctrl K", "G then S" -
+    /// or null when the trigger shows none. The caps are hidden from screen readers, so the name is where their text is
+    /// said. A cap that shows a symbol rather than text (⌘ ⇧ ⌥ ⌃ ↩ and the arrows) is named by its key's name - "Command
+    /// K" for ⌘ K - since a screen reader reads the glyph as a character name, if at all, and label in name covers the
+    /// text a control shows, not its symbols.
     /// </summary>
     private string? ShownKeyCaps => ChildContent is null && ShowShortcut && Shortcut is { } shortcut
-        ? string.Join($" {S.ShortcutThen} ", shortcut.DisplayTokens(EffectiveMacKeys).Select(chord => string.Join(" ", chord)))
+        ? string.Join($" {S.ShortcutThen ?? "then"} ", shortcut.DisplayTokens(EffectiveMacKeys).Select(chord => string.Join(" ", chord.Select(SpokenKey))))
         : null;
+
+    /// <summary>The name of the key a symbolic key cap stands for; a cap that shows text is said as it shows.</summary>
+    private static string SpokenKey(string cap) => cap switch
+    {
+        "⌘" => "Command",
+        "⌃" => "Control",
+        "⌥" => "Option",
+        "⇧" => "Shift",
+        "↩" => "Return",
+        "⌫" => "Delete",
+        "⌦" => "Forward Delete",
+        "⇥" => "Tab",
+        "↑" => "Up",
+        "↓" => "Down",
+        "←" => "Left",
+        "→" => "Right",
+        _ => cap,
+    };
 
     /// <summary>Value for <c>aria-keyshortcuts</c>, which uses DOM key names (Control, Meta, Shift, Alt).</summary>
     private string? ShortcutText => Shortcut is null ? null : string.Join(" ", Shortcut.Chords.Select(AriaChord));

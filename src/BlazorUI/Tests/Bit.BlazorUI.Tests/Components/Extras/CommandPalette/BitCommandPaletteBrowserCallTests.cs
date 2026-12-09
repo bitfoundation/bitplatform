@@ -218,12 +218,37 @@ public class BitCommandPaletteBrowserCallTests : BunitTestContext
     }
 
     [TestMethod]
-    public void The_trigger_names_the_key_caps_in_the_symbols_they_show()
+    public void The_trigger_names_a_key_cap_that_shows_a_symbol_by_its_key()
     {
+        // A screen reader reads a glyph as a character name, if at all; label in name covers the text shown, not symbols.
         var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.MacKeys, true));
 
         Assert.AreEqual("⌘ K", NormalizeSpace(trigger.Find(".bit-cpl-shortcut-keys").TextContent));
-        Assert.AreEqual("Search ⌘ K, Open command palette", trigger.Find("button").GetAttribute("aria-label"));
+        Assert.AreEqual("Search Command K, Open command palette", trigger.Find("button").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void The_trigger_names_every_symbolic_key_cap_in_words()
+    {
+        Context.Render<BitCommandPalette>(p => p.Add(x => x.ToggleShortcut, "Mod+Alt+Shift+ArrowUp"));
+        var mac = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.MacKeys, true));
+        var other = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.MacKeys, false));
+
+        Assert.AreEqual("Search Command Option Shift Up, Open command palette", mac.Find("button").GetAttribute("aria-label"));
+        // Elsewhere the modifiers show their names, which the name keeps as shown; the arrow is a symbol everywhere.
+        Assert.AreEqual("Search Ctrl Alt Shift Up, Open command palette", other.Find("button").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void The_trigger_names_a_sequence_with_the_hints_fallback_word_when_the_string_is_null()
+    {
+        Context.Render<BitCommandPalette>(p => p
+            .Add(x => x.ToggleShortcut, "G S")
+            .Add(x => x.Strings, new BitCommandPaletteStrings { ShortcutThen = null! }));
+        var trigger = Context.Render<BitCommandPaletteTrigger>();
+
+        Assert.AreEqual("G then S", NormalizeSpace(trigger.Find(".bit-cpl-shortcut-keys").TextContent));
+        Assert.AreEqual("Search G then S, Open command palette", trigger.Find("button").GetAttribute("aria-label"));
     }
 
     [TestMethod]
@@ -278,8 +303,8 @@ public class BitCommandPaletteBrowserCallTests : BunitTestContext
         var withCaps = Context.Render<BitCommandPaletteTrigger>();
 
         Assert.AreEqual("Search commands", trigger.Find("button").GetAttribute("aria-label"));
-        // The caps shown after the label are not in the string, so the name starts with what is shown again.
-        Assert.AreEqual("Search Ctrl K, Search commands", withCaps.Find("button").GetAttribute("aria-label"));
+        // The caps shown after the label are not in the string, so they end it rather than the label being said twice.
+        Assert.AreEqual("Search commands Ctrl K", withCaps.Find("button").GetAttribute("aria-label"));
     }
 
     [TestMethod]

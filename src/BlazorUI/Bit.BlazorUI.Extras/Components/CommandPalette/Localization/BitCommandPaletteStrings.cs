@@ -135,7 +135,8 @@ public class BitCommandPaletteStrings
     /// caps of its shortcut hint - and <see cref="TriggerNameSeparator"/> (WCAG 2.5.3: the name starts with what is
     /// shown), and its whole name when the trigger shows neither. A string that already holds what is shown - a whole
     /// name such as "Search commands" for the label "Search" with no hint - is the name on its own, as is a label that
-    /// already holds this string.
+    /// already holds this string; one that holds the label but not the caps after it is followed by the caps alone
+    /// ("Search commands Ctrl K").
     /// </summary>
     public virtual string OpenPalette { get; set; } = "Open command palette";
 
