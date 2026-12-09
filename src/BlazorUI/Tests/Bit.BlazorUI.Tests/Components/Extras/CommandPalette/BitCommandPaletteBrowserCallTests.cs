@@ -188,7 +188,9 @@ public class BitCommandPaletteBrowserCallTests : BunitTestContext
     [TestMethod]
     public void The_trigger_is_named_by_its_visible_label_first()
     {
-        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.Label, "Search or run a command…"));
+        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p
+            .Add(x => x.Label, "Search or run a command…")
+            .Add(x => x.ShowShortcut, false));
 
         var button = trigger.Find("button");
         Assert.AreEqual("Search or run a command…", trigger.Find(".bit-cpt-lbl").TextContent);
@@ -196,20 +198,75 @@ public class BitCommandPaletteBrowserCallTests : BunitTestContext
     }
 
     [TestMethod]
+    public void The_trigger_names_the_key_caps_it_shows_after_its_label()
+    {
+        // The caps are text the button shows, so the name holds them as they read (WCAG 2.5.3, label in name).
+        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.Label, "Search or run a command…"));
+
+        var button = trigger.Find("button");
+        Assert.AreEqual("Ctrl K", NormalizeSpace(trigger.Find(".bit-cpl-shortcut-keys").TextContent));
+        Assert.AreEqual("Search or run a command… Ctrl K, Open command palette", button.GetAttribute("aria-label"));
+        Assert.AreEqual("Control+K", button.GetAttribute("aria-keyshortcuts"));
+    }
+
+    [TestMethod]
+    public void A_disabled_trigger_names_its_key_caps_too()
+    {
+        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.Disabled, true));
+
+        Assert.AreEqual("Search Ctrl K, Open command palette", trigger.Find("button").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void The_trigger_names_the_key_caps_in_the_symbols_they_show()
+    {
+        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.MacKeys, true));
+
+        Assert.AreEqual("⌘ K", NormalizeSpace(trigger.Find(".bit-cpl-shortcut-keys").TextContent));
+        Assert.AreEqual("Search ⌘ K, Open command palette", trigger.Find("button").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void The_trigger_names_a_sequence_in_the_words_its_palette_shows()
+    {
+        Context.Render<BitCommandPalette>(p => p
+            .Add(x => x.ToggleShortcut, "G Shift+S")
+            .Add(x => x.Strings, new BitCommandPaletteStrings { ShortcutThen = "dann" }));
+        var trigger = Context.Render<BitCommandPaletteTrigger>();
+
+        Assert.AreEqual("G dann Shift S", NormalizeSpace(trigger.Find(".bit-cpl-shortcut-keys").TextContent));
+        Assert.AreEqual("Search G dann Shift S, Open command palette", trigger.Find("button").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
     public void A_trigger_label_that_already_says_what_it_does_is_its_whole_name()
     {
-        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.Label, "Open command palette"));
+        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p
+            .Add(x => x.Label, "Open command palette")
+            .Add(x => x.ShowShortcut, false));
+        var withCaps = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.Label, "Open command palette"));
 
         Assert.AreEqual("Open command palette", trigger.Find("button").GetAttribute("aria-label"));
+        Assert.AreEqual("Open command palette Ctrl K", withCaps.Find("button").GetAttribute("aria-label"));
     }
 
     [TestMethod]
     public void A_trigger_without_a_label_is_named_by_the_string_alone()
     {
-        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.Label, " "));
+        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p
+            .Add(x => x.Label, " ")
+            .Add(x => x.ShowShortcut, false));
 
         // Nothing shown to start the name with, so it does not start with the separator.
         Assert.AreEqual("Open command palette", trigger.Find("button").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void A_trigger_without_a_label_is_named_by_its_key_caps_first()
+    {
+        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.Label, " "));
+
+        Assert.AreEqual("Ctrl K, Open command palette", trigger.Find("button").GetAttribute("aria-label"));
     }
 
     [TestMethod]
@@ -217,9 +274,12 @@ public class BitCommandPaletteBrowserCallTests : BunitTestContext
     {
         // An app that wrote the string as a whole name before the label started it.
         Context.Render<BitCommandPalette>(p => p.Add(x => x.Strings, new BitCommandPaletteStrings { OpenPalette = "Search commands" }));
-        var trigger = Context.Render<BitCommandPaletteTrigger>();
+        var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.ShowShortcut, false));
+        var withCaps = Context.Render<BitCommandPaletteTrigger>();
 
         Assert.AreEqual("Search commands", trigger.Find("button").GetAttribute("aria-label"));
+        // The caps shown after the label are not in the string, so the name starts with what is shown again.
+        Assert.AreEqual("Search Ctrl K, Search commands", withCaps.Find("button").GetAttribute("aria-label"));
     }
 
     [TestMethod]

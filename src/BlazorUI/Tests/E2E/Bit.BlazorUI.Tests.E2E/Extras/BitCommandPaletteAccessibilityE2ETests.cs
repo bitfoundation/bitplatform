@@ -65,6 +65,17 @@ public class BitCommandPaletteAccessibilityE2ETests : BitCommandPaletteE2ETestBa
     public Task EveryState_PassesAxe_InTheDarkTheme() => AuditEveryStateAsync(dark: true);
 
     [TestMethod]
+    public async Task TheTriggers_PassAxe()
+    {
+        await OpenPageAsync();
+
+        // The default trigger shows its key caps next to its label: they are part of the text axe matches the name against
+        // (label-content-name-mismatch, WCAG 2.5.3).
+        await Expect(Page.Locator("#cpl-trigger kbd").First).ToBeVisibleAsync();
+        await AssertNoAxeViolationsAsync("#bar");
+    }
+
+    [TestMethod]
     public async Task InForcedColors_TheActiveRowIsOutlinedInTheSystemHighlight()
     {
         await Page.EmulateMediaAsync(new() { ForcedColors = ForcedColors.Active });

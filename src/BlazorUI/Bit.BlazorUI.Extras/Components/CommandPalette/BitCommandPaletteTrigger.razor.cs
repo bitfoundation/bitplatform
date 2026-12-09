@@ -109,10 +109,11 @@ public partial class BitCommandPaletteTrigger : BitComponentBase
     private BitCommandPaletteStrings S => Palette.ModalPalette?.Strings ?? Runtime.Options.Strings;
 
     /// <summary>
-    /// The button's name starts with the label it shows (WCAG 2.5.3, label in name), so someone who says "click Search"
-    /// reaches it, and goes on to say what it does. The component cannot read the text of content an app puts in the
-    /// label's place, so unless the app names that text through <see cref="Label"/> the button has no <c>aria-label</c>:
-    /// the browser names it from the content and the visually hidden string after it. An AriaLabel wins over both.
+    /// The button's name starts with the text it shows - its label, then the key caps of its shortcut hint (WCAG 2.5.3,
+    /// label in name) - so someone who says "click Search" reaches it, and goes on to say what it does. The component
+    /// cannot read the text of content an app puts in the label's place, so unless the app names that text through
+    /// <see cref="Label"/> the button has no <c>aria-label</c>: the browser names it from the content and the visually
+    /// hidden string after it. An AriaLabel wins over both.
     /// </summary>
     private string? AccessibleName
     {
@@ -129,16 +130,25 @@ public partial class BitCommandPaletteTrigger : BitComponentBase
             }
 
             var label = (Label ?? S.Search).Trim();
+            var shown = ShownKeyCaps is not { } caps ? label : label.Length == 0 ? caps : label + " " + caps;
             var action = S.OpenPalette;
-            if (label.Length == 0 || action.Contains(label, StringComparison.CurrentCultureIgnoreCase))
+            if (shown.Length == 0 || action.Contains(shown, StringComparison.CurrentCultureIgnoreCase))
             {
                 // Nothing shown to start with, or a whole name - "Search commands" for "Search" - that already holds it.
                 return action;
             }
 
-            return label.Contains(action, StringComparison.CurrentCultureIgnoreCase) ? label : label + S.TriggerNameSeparator + action;
+            return shown.Contains(action, StringComparison.CurrentCultureIgnoreCase) ? shown : shown + S.TriggerNameSeparator + action;
         }
     }
+
+    /// <summary>
+    /// The text the key caps of the shortcut hint show, as they show it - "Ctrl K", "⌘ K", "G then S" - or null when the
+    /// trigger shows none. The caps are hidden from screen readers, so the name is where their text is said.
+    /// </summary>
+    private string? ShownKeyCaps => ChildContent is null && ShowShortcut && Shortcut is { } shortcut
+        ? string.Join($" {S.ShortcutThen} ", shortcut.DisplayTokens(EffectiveMacKeys).Select(chord => string.Join(" ", chord)))
+        : null;
 
     /// <summary>Value for <c>aria-keyshortcuts</c>, which uses DOM key names (Control, Meta, Shift, Alt).</summary>
     private string? ShortcutText => Shortcut is null ? null : string.Join(" ", Shortcut.Chords.Select(AriaChord));
