@@ -231,11 +231,11 @@ public class BitBlockEditorAccessibilityTreeE2ETests : E2ETestBase
         await AssertNoAxeViolationsAsync("#basic");
         await Page.Keyboard.PressAsync("Escape");
 
-        // Every block is an item of the tree while any is selected; the selection stops short of the captioned image, since
-        // what a caption's color reads as on the selection background is not what this test is about.
+        // Every block is an item of the tree while any is selected, and every one is selected here: the captioned image too,
+        // whose muted caption keeps its contrast on the selection's background.
         await SelectAsync("bke-empty", 0);
-        for (var i = 0; i < 8; i++) await Page.Keyboard.PressAsync("Shift+ArrowDown");
-        await Expect(Selected("bke-empty")).ToHaveCountAsync(9);
+        for (var i = 0; i < 10; i++) await Page.Keyboard.PressAsync("Shift+ArrowDown");
+        await Expect(Selected("bke-empty")).ToHaveCountAsync(11);
 
         var (emptyTree, doc) = await NodeAsync("#bke-empty .bit-bke-doc");
         var items = Under(emptyTree, doc, "treeitem");
@@ -247,6 +247,55 @@ public class BitBlockEditorAccessibilityTreeE2ETests : E2ETestBase
             items.Select(i => i.Name).ToArray(), Describe(items));
 
         await AssertNoAxeViolationsAsync("#empty");
+    }
+
+    [TestMethod]
+    public async Task ASelectedAppViewAndUnknownBlock_AreNamed()
+    {
+        RequireChromium();
+        await OpenAsync(Route);
+
+        await SelectAsync("bke-custom", 0);
+        await Page.Keyboard.PressAsync("Shift+ArrowUp");
+        await Page.Keyboard.PressAsync("Shift+ArrowUp");
+        await Expect(Selected("bke-custom")).ToHaveCountAsync(3);
+
+        // The view is inert while blocks are selected, so nothing in it names the item: its type's Label does. A block the
+        // editor cannot show is named by what its note says, which a browser reads no name off.
+        var (tree, doc) = await NodeAsync("#bke-custom .bit-bke-doc");
+        var items = Under(tree, doc, "treeitem");
+        CollectionAssert.AreEqual(new[] { "Todo", "Unsupported block: poll", "after" }, items.Select(i => i.Name).ToArray(), Describe(items));
+        Assert.AreEqual("status", items[0].Value("roledescription"));
+
+        await AssertNoAxeViolationsAsync("#custom");
+    }
+
+    [TestMethod]
+    [DataRow("light")]
+    [DataRow("dark")]
+    public async Task SelectedBlocks_KeepTheContrastOfTheirText(string theme)
+    {
+        await OpenAsync(Route);
+        if (theme == "dark") await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+        await Page.EvaluateAsync("theme => document.documentElement.setAttribute('bit-theme', theme)", theme);
+
+        // The document's text and its muted text on the selection's background: a caption and a placeholder, the note of a
+        // block the editor cannot show, list markers. Only the editors are audited: the test page around them has no dark theme.
+        await SelectAsync("bke-empty", 0);
+        for (var i = 0; i < 10; i++) await Page.Keyboard.PressAsync("Shift+ArrowDown");
+        await Expect(Selected("bke-empty")).ToHaveCountAsync(11);
+        await AssertNoAxeViolationsAsync("#bke-empty");
+
+        await SelectAsync("bke-custom", 0);
+        await Page.Keyboard.PressAsync("Shift+ArrowUp");
+        await Page.Keyboard.PressAsync("Shift+ArrowUp");
+        await Expect(Selected("bke-custom")).ToHaveCountAsync(3);
+        await AssertNoAxeViolationsAsync("#bke-custom");
+
+        await SelectAsync("bke-drg", 0);
+        for (var i = 0; i < 4; i++) await Page.Keyboard.PressAsync("Shift+ArrowDown");
+        await Expect(Selected("bke-drg")).ToHaveCountAsync(5);
+        await AssertNoAxeViolationsAsync("#bke-drg");
     }
 
     [TestMethod]

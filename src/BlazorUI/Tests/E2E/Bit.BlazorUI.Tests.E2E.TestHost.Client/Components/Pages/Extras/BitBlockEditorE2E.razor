@@ -116,7 +116,7 @@
         new BitBlock { Type = "image", Props = new Dictionary<string, string> { ["src"] = "/samples/fileinput-photo.png", ["alt"] = "A photo" } },
         new BitBlock { Type = "image", Props = new Dictionary<string, string> { ["src"] = "/samples/fileinput-photo.png", ["caption"] = "Sunset" } },
     ]);
-    private readonly BitBlockDocument _locked =BitBlockDocument.FromMarkdown("Locked text\n\n- [ ] locked task");
+    private readonly BitBlockDocument _locked = BitBlockDocument.FromMarkdown("Locked text\n\n- [ ] locked task");
     private readonly BitBlockDocument _rtl = BitBlockDocument.FromMarkdown("- یک\n  - دو\n\nسه");
 
     private BitBlockType[]? _customTypes;
@@ -126,6 +126,7 @@
         {
             Name = "status",
             Kind = BitBlockKind.Atom,
+            Label = block => block.GetProp("value"),
             View = context =>
                 @<button type="button"
                          class="e2e-status"
