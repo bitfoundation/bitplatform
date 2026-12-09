@@ -189,27 +189,59 @@ private readonly BitKanbanSwimlane[] swimlanes =
 ];";
 
     private readonly string example8RazorCode = @"
+<BitKanban @ref=""stateBoard""
+           @bind-Items=""filterTasks""
+           Columns=""filterColumns""
+           ColumnKey=""t => t.Status""
+           SetColumnKey=""(t, status) => t.Status = status""
+           ItemLabel=""t => t.Title""
+           Filter=""ShowsCard""
+           ShowSearchBox
+           ReorderColumns
+           Collapsible />
+
+<BitCheckbox @bind-Value=""onlyDocs"" Label=""Only the Docs cards"" />
+
+<BitButton OnClick=""() => savedState = stateBoard.GetState()"">Save the state</BitButton>
+<BitButton Disabled=""savedState is null"" OnClick=""() => stateBoard.ApplyStateAsync(savedState!)"">Restore it</BitButton>
+<div>Saved: @(savedState is null ? ""nothing yet"" : $""{string.Join("", "", savedState.ColumnOrder)}; search \""{savedState.SearchText}\"""")</div>";
+    private readonly string example8CsharpCode = TaskModel + @"
+
+private BitKanban<KanbanTask> stateBoard = default!;
+private IList<KanbanTask> filterTasks = Tasks();
+private readonly BitKanbanColumn[] filterColumns =
+[
+    new() { Key = ""todo"", Title = ""To do"" },
+    new() { Key = ""doing"", Title = ""In progress"" },
+    new() { Key = ""done"", Title = ""Done"" },
+];
+private bool onlyDocs;
+private BitKanbanState? savedState;
+
+private bool ShowsCard(KanbanTask task) => onlyDocs is false || task.Tag == ""Docs"";";
+
+    private readonly string example9RazorCode = @"
 <BitKanban @bind-Items=""emptyTasks""
            Columns=""columns""
            ColumnKey=""t => t.Status""
            SetColumnKey=""(t, status) => t.Status = status""
            ItemLabel=""t => t.Title""
            EmptyText=""Drop a card here"" />";
-    private readonly string example8CsharpCode = TaskModel + @"
+    private readonly string example9CsharpCode = TaskModel + @"
 
 private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != ""doing"")];";
 
-    private readonly string example9RazorCode = @"
+    private readonly string example10RazorCode = @"
 <BitKanban Items=""disabledTasks""
            Columns=""columns""
            ColumnKey=""t => t.Status""
            ItemLabel=""t => t.Title""
            Disabled />";
-    private readonly string example9CsharpCode = TaskModel + @"
+    private readonly string example10CsharpCode = TaskModel + @"
 
 private readonly IList<KanbanTask> disabledTasks = Tasks();";
 
-    private readonly string example10RazorCode = @"
+    private readonly string example11RazorCode = @"
 <style>
     .custom-column {
         border: 1px dashed var(--bit-clr-brd-pri);
@@ -234,12 +266,12 @@ private readonly IList<KanbanTask> disabledTasks = Tasks();";
            SetColumnKey=""(t, status) => t.Status = status""
            ItemLabel=""t => t.Title""
            Classes=""@(new() { Column = ""custom-column"", Item = ""custom-card"" })"" />";
-    private readonly string example10CsharpCode = TaskModel + @"
+    private readonly string example11CsharpCode = TaskModel + @"
 
 private IList<KanbanTask> styleTasks = Tasks();
 private IList<KanbanTask> classTasks = Tasks();";
 
-    private readonly string example11RazorCode = @"
+    private readonly string example12RazorCode = @"
 <div dir=""rtl"">
     <BitKanban @bind-Items=""rtlTasks""
                Columns=""rtlColumns""
@@ -248,7 +280,7 @@ private IList<KanbanTask> classTasks = Tasks();";
                ItemLabel=""t => t.Title""
                Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example11CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 public class KanbanTask
 {
     public int Id { get; set; }

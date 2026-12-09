@@ -701,6 +701,148 @@ public class BitKanbanTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public async Task AFilter_HidesCards_AndAMoveAmongTheCardsShown_KeepsTheHiddenOnesWhereTheyAre()
+    {
+        var cards = Cards();
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            p.Add(c => c.Filter, c => c.Title != "B");
+        });
+
+        Assert.AreEqual("A,C", Labels(Column(board, 0)));
+        Assert.AreEqual("D", Labels(Column(board, 1)));
+        // A column some of whose cards are hidden counts the ones shown of the ones it holds.
+        Assert.AreSequenceEqual(["2", "1 of 2", "0"], board.FindAll(".bit-kbn-cnt").Select(c => c.TextContent).ToList());
+
+        // A, to the top of Doing: before D, the card shown after it; B, hidden, keeps its place before them.
+        await DragStartAsync(Column(board, 0), "A");
+        await DragOverAsync(Column(board, 1), 0);
+        await DropAsync(Column(board, 1));
+        Assert.AreEqual("doing", cards[0].Status);
+        Assert.AreSequenceEqual(["B", "C", "A", "D", "E"], cards.Select(c => c.Title).ToList());
+        Assert.AreEqual("A,D", Labels(Column(board, 1)));
+        Assert.AreSequenceEqual(["1", "2 of 3", "0"], board.FindAll(".bit-kbn-cnt").Select(c => c.TextContent).ToList());
+
+        // A column whose every card is hidden has no results; one with no cards stays empty.
+        board.Render(p => p.Add(c => c.Filter, c => c.Status != "doing"));
+        var doing = board.FindAll(".bit-kbn-col")[1];
+        Assert.AreEqual(BitStrings.Current.NoResultsFound, doing.QuerySelector(".bit-kbn-nor")!.TextContent.Trim());
+        Assert.IsNull(doing.QuerySelector(".bit-kbn-emp"));
+        Assert.IsNotNull(board.FindAll(".bit-kbn-col")[2].QuerySelector(".bit-kbn-emp"));
+        board.Render(p =>
+        {
+            p.Add(c => c.NoResultsText, "No match");
+            p.Add(c => c.Classes, new BitKanbanClassStyles { NoResults = "nr" });
+        });
+        Assert.AreEqual("No match", board.Find(".bit-kbn-nor.nr").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void TheSearchBox_ShowsTheCardsWhoseLabelHoldsItsText_AndIsBoundToSearchText()
+    {
+        var searched = new List<string?>();
+        var board = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.ShowSearchBox, true);
+            p.Add(c => c.SearchTextChanged, s => searched.Add(s));
+        });
+
+        Assert.IsTrue(board.Find(".bit-kbn").ClassList.Contains("bit-kbn-sbx"));
+        var input = board.Find(".bit-kbn-tbr .bit-kbn-sch input");
+        Assert.AreEqual("Search cards", input.GetAttribute("aria-label"));
+        Assert.AreEqual(3, board.FindAll(".bit-kbn-bdy > .bit-kbn-col").Count);
+
+        // Case ignored.
+        input.Input("b");
+        Assert.AreSequenceEqual(["b"], searched);
+        Assert.AreEqual("", Labels(Column(board, 0)));
+        Assert.AreEqual("B", Labels(Column(board, 1)));
+        Assert.IsNotNull(board.FindAll(".bit-kbn-col")[0].QuerySelector(".bit-kbn-nor"));
+
+        // A page's own search field sets it.
+        board.Render(p => p.Add(c => c.SearchText, "d"));
+        Assert.AreEqual("D", Labels(Column(board, 1)));
+        // Cleared, every card is shown again.
+        board.Find(".bit-kbn-sch input").Input("");
+        Assert.AreEqual("A,C", Labels(Column(board, 0)));
+        Assert.IsNull(searched[^1]);
+    }
+
+    [TestMethod]
+    public async Task AStrictWipLimit_CountsTheCardsTheFilterHides()
+    {
+        var cards = Cards();
+        BitKanbanColumn[] limited = [new() { Key = "todo", Title = "To do" }, new() { Key = "doing", Title = "Doing", WipLimit = 2 }];
+        var board = Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Items, cards);
+            p.Add(c => c.Columns, limited);
+            p.Add(c => c.ColumnKey, c => c.Status);
+            p.Add(c => c.StrictWipLimits, true);
+            p.Add(c => c.Filter, c => c.Title != "B");
+        });
+
+        // Doing shows D alone, and holds two cards: it is full.
+        Assert.AreEqual("1 of 2", board.FindAll(".bit-kbn-cnt")[1].TextContent);
+        Assert.AreEqual(1, Column(board, 1).Instance.MaxItems);
+        await DragStartAsync(Column(board, 0), "A");
+        Assert.AreEqual(-1, await OverResultAsync(Column(board, 1), 0), "A full column refuses the card, its hidden ones counted.");
+        await EndAsync(Column(board, 1), "release");
+    }
+
+    [TestMethod]
+    public async Task GetStateAndApplyState_RestoreTheColumnOrder_TheCollapsedColumnsAndLanes_AndTheSearch()
+    {
+        var raised = new List<string>();
+        var board = RenderLanes(LaneCards(), p =>
+        {
+            p.Add(c => c.ReorderColumns, true);
+            p.Add(c => c.Collapsible, true);
+            p.Add(c => c.ShowSearchBox, true);
+            p.Add(c => c.ColumnsChanged, _ => raised.Add("ColumnsChanged"));
+            p.Add(c => c.OnColumnToggle, _ => raised.Add("OnColumnToggle"));
+            p.Add(c => c.OnSwimlaneToggle, _ => raised.Add("OnSwimlaneToggle"));
+            p.Add(c => c.SearchTextChanged, _ => raised.Add("SearchTextChanged"));
+        }, columns: [.. Columns.Select(c => new BitKanbanColumn { Key = c.Key, Title = c.Title })],
+           lanes: [.. Lanes.Select(l => new BitKanbanSwimlane { Key = l.Key, Title = l.Title })]);
+
+        var state = board.Instance.GetState();
+        Assert.AreSequenceEqual(["todo", "doing", "done"], state.ColumnOrder);
+        Assert.IsEmpty(state.CollapsedColumns);
+        Assert.IsEmpty(state.CollapsedSwimlanes);
+        Assert.IsNull(state.SearchText);
+
+        // A key the board does not have is skipped; a column the order does not name keeps its place after the others.
+        await board.InvokeAsync(() => board.Instance.ApplyStateAsync(new()
+        {
+            ColumnOrder = ["done", "gone", "todo"],
+            CollapsedColumns = ["doing"],
+            CollapsedSwimlanes = ["b"],
+            SearchText = "a",
+        }));
+
+        Assert.AreSequenceEqual(["done", "todo", "doing"], board.FindAll(".bit-kbn-chd").Select(c => c.GetAttribute("data-bit-kbn-column")).ToList());
+        Assert.AreSequenceEqual(["doing"], board.FindAll(".bit-kbn-chd.bit-kbn-cps").Select(c => c.GetAttribute("data-bit-kbn-column")).ToList());
+        Assert.AreEqual("b", board.Find(".bit-kbn-lan.bit-kbn-lcp").GetAttribute("data-bit-kbn-swimlane"));
+        Assert.AreEqual("a", board.Find(".bit-kbn-sch input").GetAttribute("value"));
+        // Team A's To do shows A alone.
+        Assert.AreEqual("A", Labels(board.FindComponents<BitSortable<Card>>().Single(l => l.Instance.Id == "kbn-c0")));
+        // Restoring is silent.
+        Assert.IsEmpty(raised);
+
+        var again = board.Instance.GetState();
+        Assert.AreSequenceEqual(["done", "todo", "doing"], again.ColumnOrder);
+        Assert.AreSequenceEqual(["doing"], again.CollapsedColumns);
+        Assert.AreSequenceEqual(["b"], again.CollapsedSwimlanes);
+        Assert.AreEqual("a", again.SearchText);
+
+        // A page that hands the same columns again keeps the restored order.
+        board.Render(p => p.Add(c => c.Strings, new BitKanbanStrings()));
+        Assert.AreSequenceEqual(["done", "todo", "doing"], board.Instance.GetState().ColumnOrder);
+    }
+
+    [TestMethod]
     public void TheTemplates_DrawTheCardsHeadersFootersAndEmptyColumns()
     {
         var board = RenderBoard(Cards(), p =>

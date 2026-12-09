@@ -15,70 +15,95 @@
      class="@ClassBuilder.Value"
      dir="@Dir?.ToString().ToLower()"
      aria-label="@AriaLabel">
-    @if (ReorderColumns)
+    @if (ShowSearchBox)
     {
-        @* Keyed by its generation: a column set replaced during a column drag takes the drag's list away with it
-           (HandleColumnStart), which ends the drag where it is instead of putting a removed column back. *@
-        <BitSortable @key="_columnsList"
-                     TItem="BitKanbanColumn"
-                     Items="_columns"
-                     Id="@ColumnsListId"
-                     Group="@ColumnsListId"
-                     AriaLabel="@Words.Columns"
-                     Direction="BitSortableDirection.Horizontal"
-                     Handle="@ColumnHandle"
-                     Disabled="@Disabled"
-                     ItemKey="c => c.Key"
-                     ItemLabel="TitleOf"
-                     ItemTemplate="@(HasLanes ? ColumnHeadFragment : ColumnFragment)"
-                     Class="@(HasLanes ? "bit-kbn-cls bit-kbn-hrw" : "bit-kbn-cls")"
-                     Classes="_columnSortableClasses"
-                     OnStart="HandleColumnStart"
-                     OnEnd="HandleColumnEndAsync" />
-    }
-    else if (HasLanes)
-    {
-        <div class="bit-kbn-hrw">
-            @foreach (var column in _columns)
-            {
-                @ColumnHeadFragment(column)
-            }
+        @* The search box over the board, and the board's rows in a body of their own under it. *@
+        <div style="@Styles?.Toolbar" class="bit-kbn-tbr @Classes?.Toolbar">
+            <BitSearchBox Value="@_search"
+                          ValueChanged="HandleSearchAsync"
+                          Immediate
+                          Placeholder="@Words.SearchLabel"
+                          AriaLabel="@Words.SearchLabel"
+                          Disabled="@Disabled"
+                          Class="bit-kbn-sch" />
+        </div>
+        <div class="@(HasLanes ? "bit-kbn-bdy bit-kbn-swl" : "bit-kbn-bdy")">
+            @BoardFragment()
         </div>
     }
     else
     {
-        foreach (var column in _columns)
-        {
-            @ColumnFragment(column)
-        }
-    }
-
-    @if (HasLanes)
-    {
-        foreach (var lane in _lanes)
-        {
-            @LaneFragment(lane)
-        }
-
-        if (ColumnFooterTemplate is not null)
-        {
-            <div class="bit-kbn-frw">
-                @foreach (var column in _columns)
-                {
-                    var (footClass, footStyle) = ColumnLook(column, CountOf(column), "bit-kbn-col bit-kbn-fcl", Classes?.Column, Styles?.Column);
-                    <div @key="column.Key" style="@footStyle" class="@footClass" data-bit-kbn-column="@column.Key">
-                        @if (column.Collapsed is false)
-                        {
-                            <div style="@Styles?.Footer" class="bit-kbn-ftr @Classes?.Footer">@ColumnFooterTemplate(column)</div>
-                        }
-                    </div>
-                }
-            </div>
-        }
+        @BoardFragment()
     }
 </div>
 
 @code {
+    // What the board shows of its columns, its swimlanes and its cards.
+    private RenderFragment BoardFragment() => __builder =>
+    {
+        if (ReorderColumns)
+        {
+            @* Keyed by its generation: a column set replaced during a column drag takes the drag's list away with it
+               (HandleColumnStart), which ends the drag where it is instead of putting a removed column back. *@
+            <BitSortable @key="_columnsList"
+                         TItem="BitKanbanColumn"
+                         Items="_columns"
+                         Id="@ColumnsListId"
+                         Group="@ColumnsListId"
+                         AriaLabel="@Words.Columns"
+                         Direction="BitSortableDirection.Horizontal"
+                         Handle="@ColumnHandle"
+                         Disabled="@Disabled"
+                         ItemKey="c => c.Key"
+                         ItemLabel="TitleOf"
+                         ItemTemplate="@(HasLanes ? ColumnHeadFragment : ColumnFragment)"
+                         Class="@(HasLanes ? "bit-kbn-cls bit-kbn-hrw" : "bit-kbn-cls")"
+                         Classes="_columnSortableClasses"
+                         OnStart="HandleColumnStart"
+                         OnEnd="HandleColumnEndAsync" />
+        }
+        else if (HasLanes)
+        {
+            <div class="bit-kbn-hrw">
+                @foreach (var column in _columns)
+                {
+                    @ColumnHeadFragment(column)
+                }
+            </div>
+        }
+        else
+        {
+            foreach (var column in _columns)
+            {
+                @ColumnFragment(column)
+            }
+        }
+
+        if (HasLanes)
+        {
+            foreach (var lane in _lanes)
+            {
+                @LaneFragment(lane)
+            }
+
+            if (ColumnFooterTemplate is not null)
+            {
+                <div class="bit-kbn-frw">
+                    @foreach (var column in _columns)
+                    {
+                        var (footClass, footStyle) = ColumnLook(column, TotalOf(column), "bit-kbn-col bit-kbn-fcl", Classes?.Column, Styles?.Column);
+                        <div @key="column.Key" style="@footStyle" class="@footClass" data-bit-kbn-column="@column.Key">
+                            @if (column.Collapsed is false)
+                            {
+                                <div style="@Styles?.Footer" class="bit-kbn-ftr @Classes?.Footer">@ColumnFooterTemplate(column)</div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        }
+    };
+
     // The column's own classes or styles, then a part's, which come later so they override the column's.
     private static string? Join(string separator, string? column, string? part)
     {
@@ -100,7 +125,7 @@
     private RenderFragment ColumnFragment(BitKanbanColumn column)
     {
         var cell = new Cell("", column.Key);
-        var count = CountOf(column);
+        var count = TotalOf(column);
         var (columnClass, columnStyle) = ColumnLook(column, count, "bit-kbn-col", Classes?.Column, Styles?.Column);
 
         return @<div @key="column.Key"
@@ -109,7 +134,7 @@
                      style="@columnStyle"
                      class="@columnClass"
                      data-bit-kbn-column="@column.Key">
-            @HeaderFragment(column, count)
+            @HeaderFragment(column)
 
             @if (column.Collapsed is false)
             {
@@ -126,20 +151,19 @@
     // A column's header above the swimlanes: its title, its count in every lane, its collapse button.
     private RenderFragment ColumnHeadFragment(BitKanbanColumn column)
     {
-        var count = CountOf(column);
-        var (columnClass, columnStyle) = ColumnLook(column, count, "bit-kbn-col bit-kbn-chd", Classes?.Column, Styles?.Column);
+        var (columnClass, columnStyle) = ColumnLook(column, TotalOf(column), "bit-kbn-col bit-kbn-chd", Classes?.Column, Styles?.Column);
 
         return @<div @key="column.Key"
                      style="@columnStyle"
                      class="@columnClass"
                      data-bit-kbn-column="@column.Key">
-            @HeaderFragment(column, count)
+            @HeaderFragment(column)
         </div>;
     }
 
     // The header of a column. Its content sits apart from the collapse button, so a handle that is the content alone
     // (ColumnHandle) leaves the button its own press, Space and Enter.
-    private RenderFragment HeaderFragment(BitKanbanColumn column, int count) =>
+    private RenderFragment HeaderFragment(BitKanbanColumn column) =>
         @<div style="@Styles?.Header" class="bit-kbn-hdr @Classes?.Header">
             <div class="bit-kbn-hdc">
                 @if (ColumnHeaderTemplate is not null)
@@ -149,7 +173,7 @@
                 else
                 {
                     <span style="@Styles?.Title" class="bit-kbn-ttl @Classes?.Title">@TitleOf(column)</span>
-                    <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@CountText(column, count)</span>
+                    <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@CountText(column)</span>
                 }
             </div>
             @if (Collapsible)
@@ -199,7 +223,7 @@
                 else
                 {
                     <span style="@Styles?.SwimlaneTitle" class="bit-kbn-ltl @Classes?.SwimlaneTitle">@TitleOf(lane)</span>
-                    <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@CountOf(lane).ToString(System.Globalization.CultureInfo.CurrentCulture)</span>
+                    <span style="@Styles?.Count" class="bit-kbn-cnt @Classes?.Count">@CountText(lane)</span>
                 }
             </div>
 
@@ -219,7 +243,7 @@
     private RenderFragment CellFragment(BitKanbanSwimlane lane, BitKanbanColumn column)
     {
         var cell = new Cell(lane.Key, column.Key);
-        var count = CountOf(column);
+        var count = TotalOf(column);
         var (cellClass, cellStyle) = ColumnLook(column, count, "bit-kbn-col bit-kbn-cel", Join(" ", Classes?.Column, Classes?.Cell), Join(";", Styles?.Column, Styles?.Cell));
         var label = LabelOfCell(column, lane);
 
@@ -237,9 +261,13 @@
     }
 
     // The sortable of a cell's cards. Its strict WIP limit is its MaxItems on a board without swimlanes, and a CanDrop that
-    // counts the column in every lane with them.
-    private RenderFragment CardsFragment(Cell cell, BitKanbanColumn column, string label) =>
-        @<BitSortable TItem="TItem"
+    // counts the column in every lane with them. A cell whose every card the filter or the search hides says there are no
+    // results, never that it is empty.
+    private RenderFragment CardsFragment(Cell cell, BitKanbanColumn column, string label)
+    {
+        var noResults = HiddenIn(cell) > 0;
+
+        return @<BitSortable TItem="TItem"
                       Items="_lists[cell]"
                       Id="@ListId(cell)"
                       Group="@_Id"
@@ -249,17 +277,18 @@
                       ItemKey="ItemKey"
                       ItemLabel="ItemLabel"
                       ItemTemplate="EffectiveItemTemplate"
-                      EmptyText="@EmptyText"
-                      EmptyTemplate="@(EmptyTemplate is null ? null : EmptyTemplate(column))"
+                      EmptyText="@(noResults ? NoResultsText ?? BitStrings.Current.NoResultsFound : EmptyText)"
+                      EmptyTemplate="@(noResults ? NoResultsTemplate?.Invoke(column) : EmptyTemplate?.Invoke(column))"
                       Class="@($"bit-kbn-lst {Classes?.List}")"
                       Style="@Styles?.List"
-                      Classes="_sortableClasses"
-                      Styles="_sortableStyles"
+                      Classes="@(noResults ? _noResultsClasses : _sortableClasses)"
+                      Styles="@(noResults ? _noResultsStyles : _sortableStyles)"
                       Strings="_sortableStrings"
-                      MaxItems="@(StrictWipLimits && HasLanes is false ? column.WipLimit : null)"
+                      MaxItems="@MaxItemsOf(cell, column)"
                       CanDrop="@(StrictWipLimits && HasLanes && column.WipLimit is not null ? e => CanDropInto(column, e) : null)"
                       MultiDrag="MultiDrag"
                       SelectedItems="@(MultiDrag ? _selected[cell] : null)"
                       SelectedItemsChanged="@(s => HandleSelectionAsync(cell, s))"
                       OnEnd="@(e => HandleEndAsync(cell, e))" />;
+    }
 }

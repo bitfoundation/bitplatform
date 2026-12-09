@@ -45,6 +45,15 @@ public partial class BitKanban<TItem> : BitComponentBase
     // the sortable a selection it takes for a new one), and the board's selection as the page was last handed it.
     private readonly Dictionary<Cell, IReadOnlyCollection<TItem>> _selected = [];
     private IReadOnlyCollection<TItem>? _publishedSelection;
+    // How many cards of each cell the filter or the search hides: they count towards the cell's column and lane, and
+    // stay where they are in Items.
+    private readonly Dictionary<Cell, int> _hidden = [];
+    private BitSortableClassStyles? _noResultsClasses;
+    private BitSortableClassStyles? _noResultsStyles;
+    // The text searched for (null for none), and the SearchText parameter last seen, so a page that does not bind it
+    // does not clear the search box at its next render.
+    private string? _search;
+    private string? _lastSearchParameter;
 
 
 
@@ -99,6 +108,12 @@ public partial class BitKanban<TItem> : BitComponentBase
     [Parameter] public string? EmptyText { get; set; }
 
     /// <summary>
+    /// Which cards are shown: a card it returns false for is hidden, and stays where it is in <see cref="Items"/> - a card
+    /// moved among the cards shown goes before the one shown after it. The columns' counts and WIP limits still count it.
+    /// </summary>
+    [Parameter] public Func<TItem, bool>? Filter { get; set; }
+
+    /// <summary>
     /// How the board tells its cards apart, for cards that are not compared by reference (records, or cards made again
     /// from data): a value unique to each card, such as its id.
     /// </summary>
@@ -133,6 +148,16 @@ public partial class BitKanban<TItem> : BitComponentBase
     [Parameter] public bool MultiDrag { get; set; }
 
     /// <summary>
+    /// What a column shows when the filter or the search hides every card it holds, in place of <see cref="NoResultsText"/>.
+    /// </summary>
+    [Parameter] public RenderFragment<BitKanbanColumn>? NoResultsTemplate { get; set; }
+
+    /// <summary>
+    /// What a column says when the filter or the search hides every card it holds. Defaults to BitStrings' NoResultsFound.
+    /// </summary>
+    [Parameter] public string? NoResultsText { get; set; }
+
+    /// <summary>
     /// The callback for when a column was moved to another place among the columns (see <see cref="ReorderColumns"/>).
     /// </summary>
     [Parameter] public EventCallback<BitKanbanColumnMoveEventArgs> OnColumnMove { get; set; }
@@ -160,6 +185,18 @@ public partial class BitKanban<TItem> : BitComponentBase
     [Parameter] public bool ReorderColumns { get; set; }
 
     /// <summary>
+    /// The text searched for: only the cards whose <see cref="ItemLabel"/> holds it are shown, case ignored. The board's
+    /// search box (see <see cref="ShowSearchBox"/>) changes it; bind it with <c>@bind-SearchText</c>, or set it from a
+    /// search field of the page's own.
+    /// </summary>
+    [Parameter] public string? SearchText { get; set; }
+
+    /// <summary>
+    /// The callback for when the text searched for changed in the board's search box.
+    /// </summary>
+    [Parameter] public EventCallback<string?> SearchTextChanged { get; set; }
+
+    /// <summary>
     /// The cards selected (see <see cref="MultiDrag"/>), in every column, to read or set from the page: bind it with
     /// <c>@bind-SelectedItems</c>.
     /// </summary>
@@ -181,6 +218,12 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// <see cref="SwimlaneKey"/>, which the board calls itself before <see cref="OnMove"/>.
     /// </summary>
     [Parameter] public Action<TItem, string>? SetSwimlaneKey { get; set; }
+
+    /// <summary>
+    /// Whether the board has a search box above its columns, which shows only the cards whose label holds what is typed
+    /// into it (see <see cref="SearchText"/>).
+    /// </summary>
+    [Parameter, ResetClassBuilder] public bool ShowSearchBox { get; set; }
 
     /// <summary>
     /// Whether a column at its <see cref="BitKanbanColumn.WipLimit"/> takes no more cards, rather than taking them and
@@ -217,11 +260,68 @@ public partial class BitKanban<TItem> : BitComponentBase
 
 
 
+    /// <summary>
+    /// Takes what a person changed of the board - its column order, its collapsed columns and swimlanes, and its search
+    /// text - as a snapshot to store, and restore later with <see cref="ApplyStateAsync"/>. The cards are not in it.
+    /// </summary>
+    public BitKanbanState GetState() => new()
+    {
+        ColumnOrder = _columns.Select(c => c.Key).ToList(),
+        CollapsedColumns = _columns.Where(c => c.Collapsed).Select(c => c.Key).ToList(),
+        CollapsedSwimlanes = _lanes.Where(l => l.Collapsed).Select(l => l.Key).ToList(),
+        SearchText = _search,
+    };
+
+    /// <summary>
+    /// Restores a snapshot <see cref="GetState"/> took: the columns it names take its order, the others keep theirs after
+    /// them; the columns and swimlanes it names collapsed are, and the others are expanded; its search text is searched for.
+    /// Keys the board no longer has are skipped. Restoring is silent - <see cref="ColumnsChanged"/>,
+    /// <see cref="OnColumnToggle"/>, <see cref="OnSwimlaneToggle"/> and <see cref="SearchTextChanged"/> report what a
+    /// person changes, and echoing a restore through them would hand a page that saves its state the state it just
+    /// supplied. The board keeps the restored order until the page hands it other columns.
+    /// </summary>
+    public async Task ApplyStateAsync(BitKanbanState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        var order = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var key in state.ColumnOrder ?? [])
+        {
+            if (key is not null) order.TryAdd(key, order.Count);
+        }
+        var reordered = _columns.Select((c, i) => (c, i)).OrderBy(x => order.TryGetValue(x.c.Key, out var at) ? at : int.MaxValue).ThenBy(x => x.i).Select(x => x.c).ToList();
+        if (reordered.SequenceEqual(_columns) is false)
+        {
+            // As a column set handed during a column drag does, a restored order ends that drag with its list.
+            if (_columnDragOn is not null)
+            {
+                _columnsList++;
+                _columnDragOn = null;
+            }
+            _columns.Clear();
+            _columns.AddRange(reordered);
+        }
+
+        var collapsedColumns = new HashSet<string>(state.CollapsedColumns ?? [], StringComparer.Ordinal);
+        foreach (var column in _columns) column.Collapsed = collapsedColumns.Contains(column.Key);
+        var collapsedLanes = new HashSet<string>(state.CollapsedSwimlanes ?? [], StringComparer.Ordinal);
+        foreach (var lane in _lanes) lane.Collapsed = collapsedLanes.Contains(lane.Key);
+
+        _search = NormalizeSearch(state.SearchText);
+        Distribute();
+        SyncSelection();
+        await InvokeAsync(StateHasChanged);
+    }
+
+
+
     protected override string RootElementClass => "bit-kbn";
 
     protected override void RegisterCssClasses()
     {
-        ClassBuilder.Register(() => HasLanes ? "bit-kbn-swl" : string.Empty);
+        // With a search box the board's rows go in a body of their own under it, which takes the lanes' layout.
+        ClassBuilder.Register(() => HasLanes && ShowSearchBox is false ? "bit-kbn-swl" : string.Empty);
+        ClassBuilder.Register(() => ShowSearchBox ? "bit-kbn-sbx" : string.Empty);
 
         ClassBuilder.Register(() => Classes?.Root);
     }
@@ -237,7 +337,14 @@ public partial class BitKanban<TItem> : BitComponentBase
 
         _sortableClasses = new() { Item = $"bit-kbn-itm {Classes?.Item}", Empty = $"bit-kbn-emp {Classes?.Empty}" };
         _sortableStyles = Styles is null ? null : new() { Item = Styles.Item, Empty = Styles.Empty };
+        _noResultsClasses = new() { Item = _sortableClasses.Item, Empty = $"bit-kbn-nor {Classes?.NoResults}" };
+        _noResultsStyles = Styles is null ? null : new() { Item = Styles.Item, Empty = Styles.NoResults };
         _columnSortableClasses = new() { Item = "bit-kbn-cwr" };
+        if (SearchText != _lastSearchParameter)
+        {
+            _lastSearchParameter = SearchText;
+            _search = NormalizeSearch(SearchText);
+        }
         Distribute();
         SyncSelection();
         _sortableStrings = SortableStrings();
@@ -264,18 +371,46 @@ public partial class BitKanban<TItem> : BitComponentBase
 
     private BitKanbanStrings Words => Strings ?? BitKanbanStrings.Default;
 
-    // The cards of a column in every lane, as the cells' lists hold them now.
-    private int CountOf(BitKanbanColumn column) => LaneKeys.Sum(lane => _lists.TryGetValue(new(lane, column.Key), out var l) ? l.Count : 0);
+    private static string? NormalizeSearch(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    // The cards of a lane in every column.
-    private int CountOf(BitKanbanSwimlane lane) => _columns.Sum(c => _lists.TryGetValue(new(lane.Key, c.Key), out var l) ? l.Count : 0);
+    // Whether a card is shown: the filter lets it through, and its label holds the text searched for, case ignored.
+    private bool Shows(TItem item)
+    {
+        if (Filter is not null && Filter(item) is false) return false;
+        if (_search is null) return true;
+        return System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(LabelOf(item), _search,
+            System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+    }
+
+    private int HiddenIn(Cell cell) => _hidden.TryGetValue(cell, out var n) ? n : 0;
+
+    private int ShownIn(Cell cell) => _lists.TryGetValue(cell, out var l) ? l.Count : 0;
+
+    // The cards of a column in every lane shown, as the cells' lists hold them now; and the cards it holds, hidden ones
+    // included, which its WIP limit counts.
+    private int CountOf(BitKanbanColumn column) => LaneKeys.Sum(lane => ShownIn(new(lane, column.Key)));
+
+    private int TotalOf(BitKanbanColumn column) => LaneKeys.Sum(lane => ShownIn(new(lane, column.Key)) + HiddenIn(new(lane, column.Key)));
+
+    // The cards of a lane in every column, shown and held.
+    private int CountOf(BitKanbanSwimlane lane) => _columns.Sum(c => ShownIn(new(lane.Key, c.Key)));
+
+    private int TotalOf(BitKanbanSwimlane lane) => _columns.Sum(c => ShownIn(new(lane.Key, c.Key)) + HiddenIn(new(lane.Key, c.Key)));
 
     // Whether a column holds more cards than its WIP limit.
     private static bool IsOver(BitKanbanColumn column, int count) => column.WipLimit is int limit && count > limit;
 
-    private string CountText(BitKanbanColumn column, int count) => column.WipLimit is int limit
-        ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.CountWithLimit, count, limit)
-        : count.ToString(System.Globalization.CultureInfo.CurrentCulture);
+    // The count of a column: the cards it holds (with its limit), or, while some are hidden, how many of them are shown.
+    private string CountText(BitKanbanColumn column) => CountText(CountOf(column), TotalOf(column), column.WipLimit);
+
+    private string CountText(BitKanbanSwimlane lane) => CountText(CountOf(lane), TotalOf(lane), null);
+
+    private string CountText(int shown, int total, int? limit)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        if (shown < total) return string.Format(culture, Words.FilteredCount, shown, total);
+        return limit is int l ? string.Format(culture, Words.CountWithLimit, total, l) : total.ToString(culture);
+    }
 
     // What a column is called for screen readers: its title, and that it is over its limit when it is.
     private string LabelOfColumn(BitKanbanColumn column, int count) => IsOver(column, count)
@@ -306,11 +441,16 @@ public partial class BitKanban<TItem> : BitComponentBase
                 var cell = a.ListId is null ? null : CellOfList(a.ListId);
                 var column = cell is null ? null : _columns.FirstOrDefault(c => c.Key == cell.Value.Column);
                 if (column is null) return text;
-                var others = LaneKeys.Where(l => l != cell!.Value.Lane).Sum(l => _lists.TryGetValue(new(l, column.Key), out var list) ? list.Count : 0);
+                var others = HiddenIn(cell!.Value) + LaneKeys.Where(l => l != cell.Value.Lane).Sum(l => ShownIn(new(l, column.Key)) + HiddenIn(new(l, column.Key)));
                 return IsOver(column, a.Count + others) ? $"{text} {OverLimitText(column)}" : text;
             }
         };
     }
+
+    // The most cards a cell's sortable takes under a strict WIP limit on a board without swimlanes: the limit, less the
+    // cards of the column the filter or the search hides.
+    private int? MaxItemsOf(Cell cell, BitKanbanColumn column)
+        => StrictWipLimits && HasLanes is false && column.WipLimit is int limit ? Math.Max(0, limit - HiddenIn(cell)) : null;
 
     // With swimlanes, a strict WIP limit counts the column's cards in every lane, which no one cell's MaxItems can: a card
     // from another column is taken while the column, as Items has it, still has room for every card the drag takes. A card
@@ -320,7 +460,7 @@ public partial class BitKanban<TItem> : BitComponentBase
         if (column.WipLimit is not int limit) return true;
         if (CellOfList(e.FromId) is Cell from && from.Column == column.Key) return true;
 
-        var held = LaneKeys.Sum(l => _given.TryGetValue(new(l, column.Key), out var g) ? g.Count : 0);
+        var held = LaneKeys.Sum(l => (_given.TryGetValue(new(l, column.Key), out var g) ? g.Count : 0) + HiddenIn(new(l, column.Key)));
         return held + Math.Max(1, e.Items.Count) <= limit;
     }
 
@@ -338,7 +478,9 @@ public partial class BitKanban<TItem> : BitComponentBase
 
         var identity = new SameKey(ItemKey);
         var fromPage = SelectedItems is not null && ReferenceEquals(SelectedItems, _publishedSelection) is false;
-        var wanted = new HashSet<TItem>(fromPage ? SelectedItems! : _selected.Values.SelectMany(s => s), identity);
+        // The board's whole selection, the cards the filter or the search hides included, so a selected card hidden and
+        // shown again is still selected.
+        var wanted = new HashSet<TItem>(fromPage ? SelectedItems! : _publishedSelection ?? _selected.Values.SelectMany(s => s), identity);
         if (fromPage) _publishedSelection = SelectedItems;
 
         foreach (var key in _selected.Keys.Where(k => _lists.ContainsKey(k) is false).ToList()) _selected.Remove(key);
@@ -357,6 +499,8 @@ public partial class BitKanban<TItem> : BitComponentBase
     {
         _selected[cell] = selection;
         var all = new HashSet<TItem>(_selected.Values.SelectMany(s => s), new SameKey(ItemKey));
+        // A selected card the filter or the search hides stays selected.
+        foreach (var card in _publishedSelection ?? []) { if (Shows(card) is false) all.Add(card); }
         IReadOnlyCollection<TItem> ordered = Items?.Where(all.Contains).ToArray() ?? [];
         _publishedSelection = ordered;
         await SelectedItemsChanged.InvokeAsync(ordered);
@@ -445,6 +589,13 @@ public partial class BitKanban<TItem> : BitComponentBase
             }
         }
 
+        _hidden.Clear();
+        foreach (var (cell, list) in cards)
+        {
+            var hidden = list.RemoveAll(c => Shows(c) is false);
+            if (hidden > 0) _hidden[cell] = hidden;
+        }
+
         foreach (var cell in _lists.Keys.Where(c => cards.ContainsKey(c) is false).ToList())
         {
             _lists.Remove(cell);
@@ -497,7 +648,16 @@ public partial class BitKanban<TItem> : BitComponentBase
     // after them, else after the last one before them. Then their column, and their lane, are changed.
     private async Task HandleEndAsync(Cell from, BitSortableEventArgs<TItem> e)
     {
-        if (e.Canceled || e.IsClone || Items is null || IsReadOnly) return;
+        // A canceled drag puts its card back into its list even when a render meanwhile refilled that list without it
+        // (a search or a filter that hides it now): the lists are brought back to Items and what is shown of it.
+        if (e.Canceled)
+        {
+            Distribute(reconcile: true);
+            StateHasChanged();
+            return;
+        }
+
+        if (e.IsClone || Items is null || IsReadOnly) return;
 
         if (CellOfList(e.ToId) is not Cell to || (to == from && e.OldIndex == e.NewIndex && e.Items.Count <= 1)) return;
 
@@ -588,6 +748,17 @@ public partial class BitKanban<TItem> : BitComponentBase
         if (Disabled) return;
         column.Collapsed = column.Collapsed is false;
         await OnColumnToggle.InvokeAsync(column);
+    }
+
+    // The board's search box: what is typed is searched for at once, and the page hears of it.
+    private async Task HandleSearchAsync(string? text)
+    {
+        var search = NormalizeSearch(text);
+        if (search == _search) return;
+        _search = search;
+        Distribute();
+        SyncSelection();
+        await SearchTextChanged.InvokeAsync(_search);
     }
 
     // The collapse button of a swimlane: the swimlane is collapsed or expanded, which the page hears of.

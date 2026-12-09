@@ -79,6 +79,13 @@ public partial class BitKanbanDemo
         },
         new()
         {
+            Name = "Filter",
+            Type = "Func<TItem, bool>?",
+            DefaultValue = "null",
+            Description = "Which cards are shown: a card it returns false for is hidden, and stays where it is in Items - a card moved among the cards shown goes before the one shown after it. The columns' counts and WIP limits still count it.",
+        },
+        new()
+        {
             Name = "ItemKey",
             Type = "Func<TItem, object>?",
             DefaultValue = "null",
@@ -118,6 +125,22 @@ public partial class BitKanbanDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Whether cards can be selected - a click, Shift+click for a run, Shift+Space from the keyboard - and dragged together: a card dragged takes the cards selected in its column with it.",
+        },
+        new()
+        {
+            Name = "NoResultsTemplate",
+            Type = "RenderFragment<BitKanbanColumn>?",
+            DefaultValue = "null",
+            Description = "What a column shows when the filter or the search hides every card it holds, in place of NoResultsText.",
+            LinkType = LinkType.Link,
+            Href = "#column",
+        },
+        new()
+        {
+            Name = "NoResultsText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "What a column says when the filter or the search hides every card it holds. Defaults to BitStrings' NoResultsFound.",
         },
         new()
         {
@@ -164,6 +187,20 @@ public partial class BitKanbanDemo
         },
         new()
         {
+            Name = "SearchText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text searched for: only the cards whose ItemLabel holds it are shown, case ignored. The board's search box (see ShowSearchBox) changes it; bind it with @bind-SearchText, or set it from a search field of the page's own.",
+        },
+        new()
+        {
+            Name = "SearchTextChanged",
+            Type = "EventCallback<string?>",
+            DefaultValue = "",
+            Description = "The callback for when the text searched for changed in the board's search box.",
+        },
+        new()
+        {
             Name = "SelectedItems",
             Type = "IReadOnlyCollection<TItem>?",
             DefaultValue = "null",
@@ -189,6 +226,13 @@ public partial class BitKanbanDemo
             Type = "Action<TItem, string>?",
             DefaultValue = "null",
             Description = "Changes the swimlane of a card moved into another swimlane, with the new swimlane's key - the counterpart of SwimlaneKey, which the board calls itself before OnMove.",
+        },
+        new()
+        {
+            Name = "ShowSearchBox",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether the board has a search box above its columns, which shows only the cards whose label holds what is typed into it (see SearchText).",
         },
         new()
         {
@@ -242,6 +286,12 @@ public partial class BitKanbanDemo
         },
     ];
 
+    private readonly List<ComponentParameter> componentPublicMembers =
+    [
+        new() { Name = "GetState", Type = "BitKanbanState", DefaultValue = "", Description = "Takes what a person changed of the board - its column order, its collapsed columns and swimlanes, and its search text - as a snapshot to store, and restore later with ApplyStateAsync. The cards are not in it.", LinkType = LinkType.Link, Href = "#state" },
+        new() { Name = "ApplyStateAsync", Type = "Task", DefaultValue = "", Description = "ApplyStateAsync(state) - restores a GetState snapshot: the columns it names take its order, the others keep theirs after them; the columns and swimlanes it names collapsed are, the others expanded; its search text is searched for. Keys the board no longer has are skipped, and restoring raises none of the board's events.", LinkType = LinkType.Link, Href = "#state" },
+    ];
+
     private readonly List<ComponentSubClass> componentSubClasses =
     [
         new()
@@ -267,6 +317,19 @@ public partial class BitKanbanDemo
                 new() { Name = "Key", Type = "string", DefaultValue = "\"\"", Description = "The key the cards of the swimlane have (see SwimlaneKey), such as a team." },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "What the swimlane is called: shown in its header, and in the name of each of its cells for screen readers. Defaults to its key." },
                 new() { Name = "Collapsed", Type = "bool", DefaultValue = "false", Description = "Whether the swimlane is collapsed to its header, its cards hidden; it takes no card while it is. The board's collapse button (see Collapsible) changes it." },
+            ]
+        },
+        new()
+        {
+            Id = "state",
+            Title = "BitKanbanState",
+            Description = "What a person changed of the board, as a snapshot to store where the app keeps such things (GetState) and restore (ApplyStateAsync). The cards are the app's own data and are not in it.",
+            Parameters =
+            [
+                new() { Name = "ColumnOrder", Type = "List<string>", DefaultValue = "[]", Description = "The keys of the columns, in their order." },
+                new() { Name = "CollapsedColumns", Type = "List<string>", DefaultValue = "[]", Description = "The keys of the collapsed columns." },
+                new() { Name = "CollapsedSwimlanes", Type = "List<string>", DefaultValue = "[]", Description = "The keys of the collapsed swimlanes." },
+                new() { Name = "SearchText", Type = "string?", DefaultValue = "null", Description = "The text searched for in the board's search box; null when nothing is." },
             ]
         },
         new()
@@ -314,6 +377,8 @@ public partial class BitKanbanDemo
                 new() { Name = "Cell", Type = "string", DefaultValue = "\"{0}, {1}\"", Description = "What the cards of a column in a swimlane are called - screen readers hear a card dropped in it - with the column's title ({0}) and the swimlane's ({1})." },
                 new() { Name = "CollapseSwimlane", Type = "string", DefaultValue = "\"Collapse {0}\"", Description = "The name of the button that collapses a swimlane, with the swimlane's title ({0})." },
                 new() { Name = "ExpandSwimlane", Type = "string", DefaultValue = "\"Expand {0}\"", Description = "The name of the button that expands a collapsed swimlane, with the swimlane's title ({0})." },
+                new() { Name = "FilteredCount", Type = "string", DefaultValue = "\"{0} of {1}\"", Description = "The count of a column (or a swimlane) some of whose cards the filter or the search hides, with how many it shows ({0}) and how many it holds ({1})." },
+                new() { Name = "SearchLabel", Type = "string", DefaultValue = "\"Search cards\"", Description = "What the board's search box is called, and what it says while it is empty." },
                 new() { Name = "OverLimit", Type = "string", DefaultValue = "\"{0} is over its limit of {1} cards.\"", Description = "What screen readers hear of a column over its WIP limit - in its name, and when a card is dropped into it - with the column's title ({0}) and its limit ({1})." },
             ]
         },
@@ -339,7 +404,9 @@ public partial class BitKanbanDemo
                 new() { Name = "List", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the list of cards of every column of the BitKanban." },
                 new() { Name = "Item", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every card of the BitKanban." },
                 new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what an empty column of the BitKanban shows." },
+                new() { Name = "NoResults", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what a column of the BitKanban shows when the filter or the search hides all its cards." },
                 new() { Name = "Footer", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the footer of every column of the BitKanban." },
+                new() { Name = "Toolbar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the bar above the columns that holds the search box of the BitKanban." },
             ]
         },
     ];
@@ -363,6 +430,7 @@ public partial class BitKanbanDemo
         new() { Name = "--bit-Kanban-item-padding", DefaultValue = "spacing(1)", Description = "Space inside a card." },
         new() { Name = "--bit-Kanban-swimlane-header-background", DefaultValue = "transparent", Description = "Background of a swimlane's header." },
         new() { Name = "--bit-Kanban-swimlane-title-color", DefaultValue = "--bit-clr-fg-pri", Description = "A swimlane's title." },
+        new() { Name = "--bit-Kanban-search-width", DefaultValue = "18rem", Description = "Width of the board's search box." },
     ];
 
 
@@ -436,6 +504,18 @@ public partial class BitKanbanDemo
         new() { Key = "Code" },
         new() { Key = "Test", Collapsed = true },
     ];
+    private BitKanban<KanbanTask> stateBoard = default!;
+    private IList<KanbanTask> filterTasks = Tasks();
+    private readonly BitKanbanColumn[] filterColumns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "In progress" },
+        new() { Key = "done", Title = "Done" },
+    ];
+    private bool onlyDocs;
+    private BitKanbanState? savedState;
+
+    private bool ShowsCard(KanbanTask task) => onlyDocs is false || task.Tag == "Docs";
     private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != "doing")];
     private readonly IList<KanbanTask> disabledTasks = Tasks();
     private IList<KanbanTask> styleTasks = Tasks();

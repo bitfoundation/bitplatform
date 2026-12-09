@@ -43,4 +43,13 @@ public class BitKanbanStrings
 
     /// <summary>The name of the button that expands a collapsed swimlane, with the swimlane's title ({0}).</summary>
     public string ExpandSwimlane { get; set; } = "Expand {0}";
+
+    /// <summary>
+    /// The count of a column (or a swimlane) some of whose cards the filter or the search hides, with how many it shows
+    /// ({0}) and how many it holds ({1}).
+    /// </summary>
+    public string FilteredCount { get; set; } = "{0} of {1}";
+
+    /// <summary>What the board's search box is called, and what it says while it is empty.</summary>
+    public string SearchLabel { get; set; } = "Search cards";
 }
