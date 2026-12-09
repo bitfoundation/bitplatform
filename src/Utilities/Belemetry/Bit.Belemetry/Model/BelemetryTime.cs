@@ -49,6 +49,13 @@ public static class BelemetryTime
         return ((long)whole * 1_000_000L) + (long)Math.Round((milliseconds - whole) * 1_000_000d);
     }
 
+    // About 73 years: an interval past it is as good as never, and adding it to the current time still fits a long.
+    private const long MaxIntervalNanos = long.MaxValue / 4;
+
+    /// <summary>A time interval in nanoseconds, capped so that adding it to a Unix-epoch time cannot overflow.</summary>
+    internal static long ToNanoseconds(TimeSpan interval) =>
+        interval.Ticks >= MaxIntervalNanos / NanosPerTick ? MaxIntervalNanos : interval.Ticks * NanosPerTick;
+
     /// <summary>Converts Unix-epoch nanoseconds to a UTC <see cref="DateTime"/>.</summary>
     public static DateTime ToDateTime(long unixNano) => new(_unixEpochTicks + (unixNano / NanosPerTick), DateTimeKind.Utc);
 }

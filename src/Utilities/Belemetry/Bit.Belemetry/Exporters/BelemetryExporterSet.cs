@@ -15,6 +15,9 @@ internal sealed class BelemetryExporterSet : IAsyncDisposable
     private readonly List<IBelemetryExporter> _exporters = [];
     private readonly List<BelemetryAzureMonitorLiveMetrics> _liveMetrics = [];
 
+    // By the index of the HTTP exporter: the pending metrics of one that sends them less often than they are collected.
+    private readonly BelemetryMetricAccumulator?[] _metricAccumulators;
+
     public BelemetryExporterSet(BelemetrySettings settings, IServiceProvider services, BelemetryPipeline pipeline)
     {
         _settings = settings;
@@ -59,6 +62,9 @@ internal sealed class BelemetryExporterSet : IAsyncDisposable
             _httpExporters.Add(new BelemetrySentryExporter(sentry.Options, sentry.Dsn, $"sentry{(i == 0 ? string.Empty : i.ToString(System.Globalization.CultureInfo.InvariantCulture))}"));
         }
 
+        // An interval no longer than the collection's sends every collection, as without one.
+        _metricAccumulators = _httpExporters.Select(e => e.MetricsExportInterval is { } interval && interval > settings.MetricsInterval ? new BelemetryMetricAccumulator(interval) : null).ToArray();
+
         if (options.ConsoleExporter is { } console) _exporters.Add(new BelemetryConsoleExporter(console));
         _exporters.AddRange(options.Exporters);
 
@@ -92,66 +98,129 @@ internal sealed class BelemetryExporterSet : IAsyncDisposable
     /// <param name="cancellationToken">The cancellation token.</param>
     public async Task ExportAsync(BelemetryBatch batch, BelemetryConsentMark mark, CancellationToken cancellationToken)
     {
-        foreach (var exporter in _httpExporters)
-        {
-            var exported = WithMinimumSeverity(batch, exporter.MinimumSeverity);
+        foreach (var exporter in _httpExporters) await ExportToAsync(exporter, batch, mark, cancellationToken);
+        foreach (var exporter in _exporters) await ExportToAsync(exporter, batch, mark, cancellationToken);
+    }
 
-            // Checked before the batch is serialized for it, which would only be thrown away. Counted as its requests
-            // would have counted it, so a batch withdrawn here is in the unit of one delivered or withdrawn later.
-            if (mark.IsWithdrawn)
+    /// <summary>
+    /// Exports a metric collection: as it is to every exporter, except an HTTP exporter with an interval of its own
+    /// (<see cref="IBelemetryHttpExporter.MetricsExportInterval"/>), which merges it into what it has pending and sends
+    /// that once its interval has passed (<see cref="TakeMetrics"/>).
+    /// </summary>
+    /// <param name="resource">The resource of the metrics.</param>
+    /// <param name="collection">The collection; empty when metrics are not consented, which still sends what is due.</param>
+    /// <param name="mark">The consent the collection was made under.</param>
+    /// <param name="startUnixNano">When the collector started: where the first interval of every exporter starts.</param>
+    /// <param name="nowUnixNano">The time of the collection, by the clock the collections are scheduled by.</param>
+    /// <param name="flush">Whether every exporter sends what it has pending now, whatever its interval.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public async Task ExportMetricsAsync(BelemetryResource resource, List<BelemetryMetric> collection, BelemetryConsentMark mark,
+                                         long startUnixNano, long nowUnixNano, bool flush, CancellationToken cancellationToken)
+    {
+        var batch = new BelemetryBatch(resource, metrics: collection);
+        for (var i = 0; i < _httpExporters.Count; i++)
+        {
+            if (TakeMetrics(i, collection, mark, startUnixNano, nowUnixNano, flush) is not { } exported) continue;
+            await ExportToAsync(_httpExporters[i], ReferenceEquals(exported.Metrics, collection) ? batch : new BelemetryBatch(resource, metrics: exported.Metrics), exported.Mark, cancellationToken);
+        }
+
+        if (collection.Count == 0) return;
+        foreach (var exporter in _exporters) await ExportToAsync(exporter, batch, mark, cancellationToken);
+    }
+
+    /// <summary>
+    /// What the HTTP exporter at <paramref name="index"/> sends of a metric collection now, with the consent it was
+    /// collected under; null when nothing. An exporter without an interval of its own sends the collection. One with
+    /// it merges the collection into its pending set, and sends that once its interval has passed since its last send
+    /// (or since <paramref name="startUnixNano"/>), or on a <paramref name="flush"/>. A set pending under a consent
+    /// since revoked is dropped first, counted as withdrawn.
+    /// </summary>
+    internal (List<BelemetryMetric> Metrics, BelemetryConsentMark Mark)? TakeMetrics(int index, List<BelemetryMetric> collection, BelemetryConsentMark mark,
+                                                                                     long startUnixNano, long nowUnixNano, bool flush)
+    {
+        if (_metricAccumulators[index] is not { } accumulator) return collection.Count > 0 ? (collection, mark) : null;
+
+        DropWithdrawnMetrics(index);
+        accumulator.Add(collection, mark);
+        return flush || accumulator.IsDue(startUnixNano, nowUnixNano) ? accumulator.Take(nowUnixNano) : null;
+    }
+
+    /// <summary>
+    /// Drops the pending metrics collected under a consent since revoked (<see cref="TakeMetrics"/>), as the queued
+    /// records of a revoked feature are purged: nothing of them is sent, nor kept in memory.
+    /// </summary>
+    public void DropWithdrawnMetrics()
+    {
+        for (var i = 0; i < _metricAccumulators.Length; i++) DropWithdrawnMetrics(i);
+    }
+
+    private void DropWithdrawnMetrics(int index)
+    {
+        if (_metricAccumulators[index]?.TakeWithdrawn() is not { } withdrawn) return;
+
+        var exporter = _httpExporters[index];
+        _pipeline.Self.Exported(exporter.Name, "withdrawn", exporter.CountItems(new BelemetryBatch(_settings.Resource, metrics: withdrawn)));
+    }
+
+    private async Task ExportToAsync(IBelemetryHttpExporter exporter, BelemetryBatch batch, BelemetryConsentMark mark, CancellationToken cancellationToken)
+    {
+        var exported = WithMinimumSeverity(batch, exporter.MinimumSeverity);
+
+        // Checked before the batch is serialized for it, which would only be thrown away. Counted as its requests
+        // would have counted it, so a batch withdrawn here is in the unit of one delivered or withdrawn later.
+        if (mark.IsWithdrawn)
+        {
+            _pipeline.Self.Exported(exporter.Name, "withdrawn", exporter.CountItems(exported));
+            return;
+        }
+
+        // A request that failed holds back the rest of the batch's requests to its URL (a Sentry exporter makes one
+        // per event): that backend is unreachable or rate-limited, and each would wait out its own retries and
+        // timeouts in turn, with the export lock held and every later batch of every exporter waiting. They are
+        // stored as they are, for the next retry pass - as RetryStoredAsync holds back a failed URL's backlog.
+        HashSet<string>? unreachable = null;
+        foreach (var created in exporter.CreateRequests(exported))
+        {
+            if (unreachable?.Contains(created.Url) is true)
             {
-                _pipeline.Self.Exported(exporter.Name, "withdrawn", exporter.CountItems(exported));
+                _pipeline.Self.Exported(exporter.Name, await StoreAsync(exporter, created, mark, cancellationToken), created.Count);
                 continue;
             }
 
-            // A request that failed holds back the rest of the batch's requests to its URL (a Sentry exporter makes one
-            // per event): that backend is unreachable or rate-limited, and each would wait out its own retries and
-            // timeouts in turn, with the export lock held and every later batch of every exporter waiting. They are
-            // stored as they are, for the next retry pass - as RetryStoredAsync holds back a failed URL's backlog.
-            HashSet<string>? unreachable = null;
-            foreach (var created in exporter.CreateRequests(exported))
-            {
-                if (unreachable?.Contains(created.Url) is true)
-                {
-                    _pipeline.Self.Exported(exporter.Name, await StoreAsync(exporter, created, mark, cancellationToken), created.Count);
-                    continue;
-                }
+            var sent = await _sender.SendWithResultAsync(exporter, created, retry: true, mark, cancellationToken);
+            _pipeline.Self.Exported(exporter.Name, "delivered", sent.Delivered);
+            _pipeline.Self.Exported(exporter.Name, "rejected", sent.Rejected);
+            if (sent.Outcome == BelemetrySendOutcome.Withdrawn) _pipeline.Self.Exported(exporter.Name, "withdrawn", sent.Remaining.Count);
+            if (sent.Outcome != BelemetrySendOutcome.Failed) continue;
 
-                var sent = await _sender.SendWithResultAsync(exporter, created, retry: true, mark, cancellationToken);
-                _pipeline.Self.Exported(exporter.Name, "delivered", sent.Delivered);
-                _pipeline.Self.Exported(exporter.Name, "rejected", sent.Rejected);
-                if (sent.Outcome == BelemetrySendOutcome.Withdrawn) _pipeline.Self.Exported(exporter.Name, "withdrawn", sent.Remaining.Count);
-                if (sent.Outcome != BelemetrySendOutcome.Failed) continue;
-
-                // After a partial success only the items to retry are left to store: the accepted ones are in.
-                var request = sent.Remaining;
-                _pipeline.Self.Exported(exporter.Name, await StoreAsync(exporter, request, mark, cancellationToken), request.Count);
-                (unreachable ??= new(StringComparer.Ordinal)).Add(request.Url);
-            }
+            // After a partial success only the items to retry are left to store: the accepted ones are in.
+            var request = sent.Remaining;
+            _pipeline.Self.Exported(exporter.Name, await StoreAsync(exporter, request, mark, cancellationToken), request.Count);
+            (unreachable ??= new(StringComparer.Ordinal)).Add(request.Url);
         }
+    }
 
-        foreach (var exporter in _exporters)
+    private async Task ExportToAsync(IBelemetryExporter exporter, BelemetryBatch batch, BelemetryConsentMark mark, CancellationToken cancellationToken)
+    {
+        if (mark.IsWithdrawn)
         {
-            if (mark.IsWithdrawn)
-            {
-                _pipeline.Self.Exported(exporter.Name, "withdrawn", Count(batch));
-                continue;
-            }
-
-            var result = "failed";
-            try
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                result = await exporter.ExportAsync(batch, timeout.Token) == BelemetryExportResult.Success ? "delivered" : "failed";
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || cancellationToken.IsCancellationRequested is false)
-            {
-                _pipeline.LogDiagnostic(ex, $"The exporter '{exporter.Name}' failed.");
-            }
-
-            _pipeline.Self.Exported(exporter.Name, result, Count(batch));
+            _pipeline.Self.Exported(exporter.Name, "withdrawn", Count(batch));
+            return;
         }
+
+        var result = "failed";
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            result = await exporter.ExportAsync(batch, timeout.Token) == BelemetryExportResult.Success ? "delivered" : "failed";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || cancellationToken.IsCancellationRequested is false)
+        {
+            _pipeline.LogDiagnostic(ex, $"The exporter '{exporter.Name}' failed.");
+        }
+
+        _pipeline.Self.Exported(exporter.Name, result, Count(batch));
     }
 
     private static int Count(BelemetryBatch batch) => batch.Spans.Count + batch.Logs.Count + batch.Metrics.Sum(m => m.Points.Count);
