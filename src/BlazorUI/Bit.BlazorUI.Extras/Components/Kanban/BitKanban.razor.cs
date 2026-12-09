@@ -478,7 +478,9 @@ public partial class BitKanban<TItem> : BitComponentBase
 
         var identity = new SameKey(ItemKey);
         var fromPage = SelectedItems is not null && ReferenceEquals(SelectedItems, _publishedSelection) is false;
-        var wanted = new HashSet<TItem>(fromPage ? SelectedItems! : _selected.Values.SelectMany(s => s), identity);
+        // The board's whole selection, the cards the filter or the search hides included, so a selected card hidden and
+        // shown again is still selected.
+        var wanted = new HashSet<TItem>(fromPage ? SelectedItems! : _publishedSelection ?? _selected.Values.SelectMany(s => s), identity);
         if (fromPage) _publishedSelection = SelectedItems;
 
         foreach (var key in _selected.Keys.Where(k => _lists.ContainsKey(k) is false).ToList()) _selected.Remove(key);
@@ -646,7 +648,16 @@ public partial class BitKanban<TItem> : BitComponentBase
     // after them, else after the last one before them. Then their column, and their lane, are changed.
     private async Task HandleEndAsync(Cell from, BitSortableEventArgs<TItem> e)
     {
-        if (e.Canceled || e.IsClone || Items is null || IsReadOnly) return;
+        // A canceled drag puts its card back into its list even when a render meanwhile refilled that list without it
+        // (a search or a filter that hides it now): the lists are brought back to Items and what is shown of it.
+        if (e.Canceled)
+        {
+            Distribute(reconcile: true);
+            StateHasChanged();
+            return;
+        }
+
+        if (e.IsClone || Items is null || IsReadOnly) return;
 
         if (CellOfList(e.ToId) is not Cell to || (to == from && e.OldIndex == e.NewIndex && e.Items.Count <= 1)) return;
 
