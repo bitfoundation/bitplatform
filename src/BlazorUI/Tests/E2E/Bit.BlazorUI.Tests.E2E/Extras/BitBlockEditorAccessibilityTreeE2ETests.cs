@@ -217,6 +217,39 @@ public class BitBlockEditorAccessibilityTreeE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task ASelectedBlockWithNoTextOfItsOwn_IsNamedByItsPlaceholderOrAsEmpty()
+    {
+        RequireChromium();
+        await OpenAsync(Route);
+
+        // The one empty paragraph of an empty document shows the editor's placeholder, which names it.
+        await SelectAsync("bke-basic", 0);
+        var (tree, basic) = await NodeAsync("#bke-basic .bit-bke-doc");
+        var only = Under(tree, basic, "treeitem");
+        CollectionAssert.AreEqual(new[] { "Write something" }, only.Select(i => i.Name).ToArray(), Describe(only));
+        Assert.AreEqual("Paragraph", only[0].Value("roledescription"));
+        await AssertNoAxeViolationsAsync("#basic");
+        await Page.Keyboard.PressAsync("Escape");
+
+        // Every block is an item of the tree while any is selected; the selection stops short of the captioned image, since
+        // what a caption's color reads as on the selection background is not what this test is about.
+        await SelectAsync("bke-empty", 0);
+        for (var i = 0; i < 8; i++) await Page.Keyboard.PressAsync("Shift+ArrowDown");
+        await Expect(Selected("bke-empty")).ToHaveCountAsync(9);
+
+        var (emptyTree, doc) = await NodeAsync("#bke-empty .bit-bke-doc");
+        var items = Under(emptyTree, doc, "treeitem");
+        // A text with none is empty, or named by the placeholder it shows (an empty heading's type); a divider, and an image
+        // with neither alternative text nor a caption, by their type - one with no address by the button it shows instead;
+        // an image with either by it. The editor keeps an empty paragraph after the image that ends the document.
+        CollectionAssert.AreEqual(
+            new[] { "first", "Empty", "Heading 2", "Empty", "Empty", "Divider", "Image", "Add an image", "A photo", "Sunset", "Empty" },
+            items.Select(i => i.Name).ToArray(), Describe(items));
+
+        await AssertNoAxeViolationsAsync("#empty");
+    }
+
+    [TestMethod]
     public async Task TheBlockMenu_IsANamedMenu_WhoseFirstItemHasTheFocus()
     {
         RequireChromium();

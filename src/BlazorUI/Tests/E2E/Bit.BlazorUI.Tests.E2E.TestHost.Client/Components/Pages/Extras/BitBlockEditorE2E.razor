@@ -64,6 +64,10 @@
     <pre id="bke-custom-json">@_custom?.ToJson()</pre>
 </E2ESection>
 
+<E2ESection Id="empty" Title="Blocks with no text of their own">
+    <BitBlockEditor Id="bke-empty" @bind-Value="_empty" />
+</E2ESection>
+
 <E2ESection Id="locked" Title="ReadOnly and Disabled">
     <BitBlockEditor Id="bke-readonly" Value="_locked" ReadOnly />
     <BitBlockEditor Id="bke-disabled" Value="_locked" Disabled />
@@ -99,7 +103,20 @@
         new BitBlock { Type = "poll", Text = "kept" },
         new BitBlock { Type = "paragraph", Text = "after" },
     ]);
-    private readonly BitBlockDocument _locked = BitBlockDocument.FromMarkdown("Locked text\n\n- [ ] locked task");
+    private BitBlockDocument? _empty = new(
+    [
+        new BitBlock { Type = "paragraph", Text = "first" },
+        new BitBlock { Type = "paragraph" },
+        new BitBlock { Type = "heading", Props = new Dictionary<string, string> { ["level"] = "2" } },
+        new BitBlock { Type = "listItem", Props = new Dictionary<string, string> { ["style"] = "task" } },
+        new BitBlock { Type = "code" },
+        new BitBlock { Type = "divider" },
+        new BitBlock { Type = "image", Props = new Dictionary<string, string> { ["src"] = "/samples/fileinput-photo.png" } },
+        new BitBlock { Type = "image" },
+        new BitBlock { Type = "image", Props = new Dictionary<string, string> { ["src"] = "/samples/fileinput-photo.png", ["alt"] = "A photo" } },
+        new BitBlock { Type = "image", Props = new Dictionary<string, string> { ["src"] = "/samples/fileinput-photo.png", ["caption"] = "Sunset" } },
+    ]);
+    private readonly BitBlockDocument _locked =BitBlockDocument.FromMarkdown("Locked text\n\n- [ ] locked task");
     private readonly BitBlockDocument _rtl = BitBlockDocument.FromMarkdown("- یک\n  - دو\n\nسه");
 
     private BitBlockType[]? _customTypes;

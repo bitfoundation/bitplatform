@@ -756,6 +756,33 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
             : string.Format(ActiveStrings.BlockPosition, TypeLabel(block), position, _positions.Count);
     }
 
+    // The name of a block's item of the tree while blocks are selected, where nothing it shows would name it: a text with
+    // none is named by the placeholder it shows, or as empty; a divider by its type; an image by its alternative text (or
+    // the button an image with no address shows) and its caption, or by its type with neither. Any other block is named by
+    // its content: an app's view, the note of a block the editor cannot show.
+    private string? ItemLabel(BitBlock block, bool known, BitBlockKind kind, BitBlockType? type)
+    {
+        if (known is false) return null;
+
+        if (kind == BitBlockKind.Atom)
+        {
+            if (type!.View is not null) return null;
+
+            if (block.Type == "divider") return TypeLabel(block);
+
+            if (block.Type != "image") return null;
+
+            var shown = ImageMarkup(block) is not null
+                ? block.GetProp("alt")
+                : Editable && IsBuiltInImage(block) ? ActiveStrings.AddImage : null;
+            var name = string.Join(" ", new[] { shown, block.GetProp("caption") }.Where(p => string.IsNullOrWhiteSpace(p) is false));
+            return name.Length > 0 ? name : TypeLabel(block);
+        }
+
+        var text = kind == BitBlockKind.Code ? block.Text : BitBlockInline.PlainText(BitBlockInline.Parse(block.Text));
+        return string.IsNullOrWhiteSpace(text) ? PlaceholderOf(block) ?? ActiveStrings.EmptyBlock : null;
+    }
+
     // The class of a text host, by its type: what the stylesheet draws a heading, a quote or code with.
     private static string HostClass(BitBlock block) => block.Type switch
     {

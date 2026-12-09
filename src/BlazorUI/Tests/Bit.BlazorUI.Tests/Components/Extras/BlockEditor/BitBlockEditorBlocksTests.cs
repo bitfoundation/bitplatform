@@ -241,7 +241,7 @@ public class BitBlockEditorBlocksTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task AnAtomShouldLeaveTheNameOfItsItemToItsContentWhileBlocksAreSelected()
+    public async Task AnAtomShouldNameItsItemWhileBlocksAreSelected()
     {
         var component = Render("```js\nlet a;\n```\n\n![A cat](cat.png)\n\n---\n\nlast");
 
@@ -250,9 +250,88 @@ public class BitBlockEditorBlocksTests : BunitTestContext
 
         await Select(component, "last");
 
-        CollectionAssert.AreEqual(new[] { "Code, js", "Image", "Divider", "Paragraph" }, component.FindAll(".bit-bke-blk").Select(b => b.GetAttribute("aria-roledescription")).ToArray());
-        Assert.IsNull(component.Find("figure.bit-bke-img").GetAttribute("aria-label"), "The item is named by the image's alt text.");
-        Assert.IsNull(component.Find("hr.bit-bke-hr").GetAttribute("aria-label"), "The item says what it is; a label would only repeat it.");
+        var blocks = component.FindAll(".bit-bke-blk");
+        CollectionAssert.AreEqual(new[] { "Code, js", "Image", "Divider", "Paragraph" }, blocks.Select(b => b.GetAttribute("aria-roledescription")).ToArray());
+        // A browser names no item by an image or a separator inside it, so the item is named by the image's alt text and by
+        // the divider's type; a text names its own.
+        CollectionAssert.AreEqual(new[] { null, "A cat", "Divider", null }, blocks.Select(b => b.GetAttribute("aria-label")).ToArray());
+        Assert.IsNull(component.Find("figure.bit-bke-img").GetAttribute("aria-label"));
+        Assert.IsNull(component.Find("hr.bit-bke-hr").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public async Task AnImageShouldNameItsItemByWhatItShowsWhileBlocksAreSelected()
+    {
+        var component = RenderComponent<BitBlockEditor>(parameters =>
+        {
+            parameters.Add(p => p.Value, new BitBlockDocument(
+            [
+                new BitBlock { Type = "paragraph", Text = "first" },
+                new BitBlock { Type = "image", Props = new System.Collections.Generic.Dictionary<string, string> { ["src"] = "cat.png" } },
+                new BitBlock { Type = "image", Props = new System.Collections.Generic.Dictionary<string, string> { ["src"] = "cat.png", ["caption"] = "On the mat" } },
+                new BitBlock { Type = "image", Props = new System.Collections.Generic.Dictionary<string, string> { ["src"] = "cat.png", ["alt"] = "A cat", ["caption"] = "On the mat" } },
+                new BitBlock { Type = "image", Props = new System.Collections.Generic.Dictionary<string, string> { ["alt"] = "Not shown" } },
+                new BitBlock { Type = "paragraph", Text = "last" },
+            ]));
+            parameters.Add(p => p.ValueChanged, (BitBlockDocument? _) => { });
+        });
+
+        await Select(component, "last");
+
+        CollectionAssert.AreEqual(
+            new[] { null, "Image", "On the mat", "A cat On the mat", "Add an image", null },
+            component.FindAll(".bit-bke-blk").Select(b => b.GetAttribute("aria-label")).ToArray(),
+            "Neither alt text nor a caption leaves the type; an image with no address shows its button rather than its alt text.");
+    }
+
+    [TestMethod]
+    public async Task ATextWithNoneShouldNameItsItemByItsPlaceholderOrAsEmptyWhileBlocksAreSelected()
+    {
+        var component = RenderComponent<BitBlockEditor>(parameters =>
+        {
+            parameters.Add(p => p.Value, new BitBlockDocument(
+            [
+                new BitBlock { Type = "paragraph", Text = "first" },
+                new BitBlock { Type = "paragraph" },
+                new BitBlock { Type = "paragraph", Text = "<b> </b>" },
+                new BitBlock { Type = "heading", Props = new System.Collections.Generic.Dictionary<string, string> { ["level"] = "3" } },
+                new BitBlock { Type = "listItem", Props = new System.Collections.Generic.Dictionary<string, string> { ["style"] = "task" } },
+                new BitBlock { Type = "code", Text = "\n" },
+                new BitBlock { Type = "code", Text = "<b>" },
+                new BitBlock { Type = "paragraph", Text = "last" },
+            ]));
+            parameters.Add(p => p.ValueChanged, (BitBlockDocument? _) => { });
+            parameters.Add(p => p.Strings, new BitBlockEditorStrings { EmptyBlock = "Blank" });
+        });
+
+        Assert.IsTrue(component.FindAll(".bit-bke-blk").All(b => b.GetAttribute("aria-label") is null), "Nothing is selected, so there is no tree.");
+
+        await Select(component, "last");
+
+        CollectionAssert.AreEqual(
+            new[] { null, "Blank", "Blank", "Heading 3", "Blank", "Blank", null, null },
+            component.FindAll(".bit-bke-blk").Select(b => b.GetAttribute("aria-label")).ToArray(),
+            "An empty heading shows its type as its placeholder; the text of code is its own, markup or not.");
+    }
+
+    [TestMethod]
+    public async Task TheOneEmptyParagraphShouldBeNamedByThePlaceholderItShowsWhileItIsSelected()
+    {
+        var component = RenderComponent<BitBlockEditor>(parameters =>
+        {
+            parameters.Add(p => p.Value, new BitBlockDocument([new BitBlock { Type = "paragraph" }]));
+            parameters.Add(p => p.ValueChanged, (BitBlockDocument? _) => { });
+            parameters.Add(p => p.Label, "Weekly update");
+            parameters.Add(p => p.Placeholder, "Write the update in Markdown");
+        });
+
+        var id = component.Instance.Document.Blocks[0].Id;
+        await component.InvokeAsync(() => component.Instance._OnSelectBlocks(null, null, 0, id, id));
+
+        var item = component.Find(".bit-bke-blk");
+        Assert.AreEqual("treeitem", item.GetAttribute("role"));
+        Assert.AreEqual("Write the update in Markdown", item.GetAttribute("aria-label"));
+        Assert.AreEqual("Paragraph", item.GetAttribute("aria-roledescription"));
     }
 
     [TestMethod]

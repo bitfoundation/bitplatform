@@ -165,6 +165,7 @@ public partial class BitBlockEditorDemo
                 new() { Name = "CodeLanguage", Type = "string", DefaultValue = "\"Code, {0}\"", Description = "A block of code with its language ({0})." },
                 new() { Name = "Image", Type = "string", DefaultValue = "\"Image\"", Description = "An image." },
                 new() { Name = "Divider", Type = "string", DefaultValue = "\"Divider\"", Description = "A divider." },
+                new() { Name = "EmptyBlock", Type = "string", DefaultValue = "\"Empty\"", Description = "The name of a block with no text while blocks are selected, unless it shows a placeholder." },
                 new() { Name = "UnknownBlock", Type = "string", DefaultValue = "\"Unsupported block: {0}\"", Description = "A block whose type the editor does not know ({0}), kept and shown read-only." },
                 new() { Name = "TurnedInto", Type = "string", DefaultValue = "\"Turned into {0}\"", Description = "What is announced when a block turns into another type ({0})." },
                 new() { Name = "TextFormatting", Type = "string", DefaultValue = "\"Text formatting\"", Description = "The name of the toolbar shown over selected text." },
