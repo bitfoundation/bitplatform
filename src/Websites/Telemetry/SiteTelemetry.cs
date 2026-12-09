@@ -94,7 +94,9 @@ internal sealed class SiteTelemetry : IHostingStartup
             // check fetches, would be a request span each, and the Blazor circuit, the SignalR hubs (/app-hub, the Bcrdt
             // demo's /hub/bcrdt) and the Bcrdt demo's WebSocket relay one request as long as the connection, which would skew
             // every response time chart. What fails within them is still logged.
-            options.Server.IgnoredRequestPaths.AddRange(["/health", "/alive", "/_framework", "/_content", "/_blazor", "/service-worker",
+            // The probes are the sites' own /healthz and Aspire's /alive, never a bare "/health": the paths are prefixes, and it
+            // would take /healthcare and /health-tips along.
+            options.Server.IgnoredRequestPaths.AddRange(["/healthz", "/alive", "/_framework", "/_content", "/_blazor", "/service-worker",
                 "/app-hub", "/hub/bcrdt", "/ws/bcrdt"]);
             // Blazor's per-event spans and its and the runtime's meters: a series a minute each, from every site.
             // Removed in code, as a list bound from configuration can only add to them.

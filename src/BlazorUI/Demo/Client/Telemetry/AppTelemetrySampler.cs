@@ -1,6 +1,6 @@
 ﻿using System.Collections.Frozen;
-using System.Text.RegularExpressions;
 using Bit.Belemetry;
+using Bit.Websites.Telemetry;
 
 namespace Bit.BlazorUI.Demo.Client.Telemetry;
 
@@ -11,7 +11,7 @@ namespace Bit.BlazorUI.Demo.Client.Telemetry;
 /// id, so a kept call keeps its logs. What is kept carries the ratio it was kept at, so Application Insights counts each
 /// one for those dropped. Health checks and the metrics <see cref="OnMetric"/> names are dropped.
 /// </summary>
-internal sealed partial class AppTelemetrySampler : IBelemetryProcessor
+internal sealed class AppTelemetrySampler : IBelemetryProcessor
 {
     public const double SamplingRatio = 0.05;
 
@@ -22,7 +22,8 @@ internal sealed partial class AppTelemetrySampler : IBelemetryProcessor
 
     public bool OnSpan(BelemetrySpan span)
     {
-        if (span.Attributes.Any(attribute => attribute.Value is string value && HealthCheckPath().IsMatch(value))) return false;
+        // The sites' own rule (src/Websites/Telemetry), linked in, so the apps and the sites drop the same probes.
+        if (SiteTelemetryHealthProbe.IsHealthCheck(span)) return false;
 
         // A span the web view relayed was sampled there (Browser.RecordSampleRatio).
         if (span.SamplingRatio <= SamplingRatio) return true;
@@ -85,8 +86,4 @@ internal sealed partial class AppTelemetrySampler : IBelemetryProcessor
         ["kestrel.", "signalr.", "belemetry.", "aspnetcore.authentication.", "aspnetcore.authorization."];
 
     private static bool IsKnown(BelemetryAttributes attributes) => attributes.GetString(KnownExceptionAttribute) is "true";
-
-    /// <summary>/alive or /health in any case, but not /healthcare.</summary>
-    [GeneratedRegex(@"/(alive|health)(?![\w-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex HealthCheckPath();
 }
