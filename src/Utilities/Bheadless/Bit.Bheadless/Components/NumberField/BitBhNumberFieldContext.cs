@@ -70,7 +70,12 @@ public abstract class BitBhNumberFieldContext
 
     internal abstract Task CommitTextAsync();
 
-    internal abstract Task StepAsync(int direction, BitBhStepSize size, bool commit);
+    /// <summary>
+    /// Steps the value <paramref name="steps"/> times (up when positive, down when negative) and sets it once: on
+    /// Blazor Server a controlled <c>Value</c> comes back a render later, so steps set one by one would each start from
+    /// a stale value.
+    /// </summary>
+    internal abstract Task StepAsync(int steps, BitBhStepSize size, bool commit);
 
     internal abstract Task SetToBoundAsync(bool max);
 

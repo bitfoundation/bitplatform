@@ -9,7 +9,9 @@ namespace Bit.Bheadless.Tests.E2E;
 /// The behaviour of the newer components that the browser runtime carries and bUnit cannot see: typed characters
 /// refused before they reach an input, a selection made on focus, the wheel stepping a focused number field without
 /// scrolling the page, a pasted one-time code spread over its positions, a selection indicator measured from layout,
-/// a rating previewed under the pointer, a toast stack laid out with CSS variables, a carousel swiped.
+/// a rating previewed under the pointer, a toast stack laid out with CSS variables, a carousel swiped - and a scrub or a
+/// carousel drag made before its module attached, taken up when it does (its movement counted whole, its speed timed by
+/// the real events).
 /// </summary>
 [TestClass]
 public sealed class NewComponentTests : DemoTest
@@ -249,6 +251,158 @@ public sealed class NewComponentTests : DemoTest
         await page.Mouse.DownAsync();
         await page.Mouse.MoveAsync(box.X + box.Width * 0.3f, y, new() { Steps = 6 });
         await page.Mouse.UpAsync();
+        await Expect(sample.Locator("section")).ToHaveAttributeAsync("data-index", "1");
+    }
+
+    /// <summary>
+    /// Holds the runtime's <c>&lt;module&gt;.attach</c> calls from .NET - the argument names the module - until
+    /// <c>window.__bhReleaseAttach()</c>, which makes them and returns how many it held
+    /// (<c>window.__bhHeldAttachIds()</c> lists the ids of the elements meanwhile). An init script: the module attaches
+    /// with the first interactive render, so it wraps the runtime as the runtime publishes itself
+    /// (<c>globalThis.__bitBheadless</c>), whose module objects are the ones the interop calls into.
+    /// </summary>
+    private const string HoldAttach =
+        """
+        module => {
+          const held = [];
+          let released = false;
+          const hold = runtime => {
+            const target = runtime[module];
+            const attach = target.attach;
+            target.attach = function (...args) {
+              if (released) return attach.apply(this, args);
+              return new Promise((resolve, reject) => held.push({
+                id: args[1],
+                make: () => { try { resolve(attach.apply(this, args)); } catch (e) { reject(e); } },
+              }));
+            };
+          };
+          Object.defineProperty(globalThis, '__bitBheadless', {
+            configurable: true,
+            get() { return undefined; },
+            set(runtime) {
+              hold(runtime);
+              Object.defineProperty(globalThis, '__bitBheadless', { value: runtime, writable: true, configurable: true });
+            },
+          });
+          window.__bhHeldAttachIds = () => held.map(h => h.id);
+          window.__bhReleaseAttach = () => {
+            released = true;
+            held.forEach(h => h.make());
+            return held.length;
+          };
+        }
+        """;
+
+    /// <summary>
+    /// Opens <paramref name="path"/> with the <paramref name="module"/> attach calls held (see <see cref="HoldAttach"/>)
+    /// and waits until <paramref name="element"/>'s is among them: a press on it then reaches no listener of the module,
+    /// as on Blazor Server when the press comes a round trip or two before the module attaches.
+    /// </summary>
+    private async Task<IPage> OpenWithAttachHeldAsync(string path, string module, Func<IPage, ILocator> element)
+    {
+        var page = await NewPageAsync();
+        await page.AddInitScriptAsync($"({HoldAttach})('{module}')");
+        var response = await page.GotoAsync(BaseUrl + path, new PageGotoOptions { Timeout = 90_000 });
+        Assert.IsTrue(response is { Ok: true }, $"{path} responded {response?.Status}.");
+        await WaitForInteractiveAsync(page);
+        var id = await element(page).GetAttributeAsync("id");
+        Assert.IsFalse(string.IsNullOrEmpty(id), $"The {module} element has no id.");
+        await PollAsync(() => page.EvaluateAsync<string[]>("() => window.__bhHeldAttachIds()"), ids => ids.Contains(id), $"the {module} attach of #{id} held");
+        return page;
+    }
+
+    private static ILocator ScrubArea(IPage page) => Sample(page, "Scrub area and wheel").Locator(".nf-scrub");
+
+    [TestMethod]
+    public async Task A_scrub_dragged_before_its_area_attaches_steps_the_whole_way_on_attach()
+    {
+        var page = await OpenWithAttachHeldAsync("/number-field", "scrub", ScrubArea);
+        var input = Sample(page, "Scrub area and wheel").Locator("input[role=spinbutton]");
+        var area = ScrubArea(page);
+        await area.ScrollIntoViewIfNeededAsync();
+        var box = (await area.BoundingBoxAsync())!;
+        float x = box.X + box.Width / 2, y = box.Y + box.Height / 2;
+
+        // 40px to the right, two pixels a step, all of it made before the area listens.
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x + 40, y, new() { Steps = 8 });
+        await page.Mouse.UpAsync();
+        await Expect(input).ToHaveAttributeAsync("aria-valuenow", "320");
+
+        Assert.IsGreaterThanOrEqualTo(1, await page.EvaluateAsync<int>("() => window.__bhReleaseAttach()"));
+        await Expect(input).ToHaveAttributeAsync("aria-valuenow", "340");
+        await Expect(Sample(page, "Scrub area and wheel")).ToContainTextAsync("Committed: 340");
+    }
+
+    [TestMethod]
+    public async Task A_scrub_pressed_without_moving_before_its_area_attaches_steps_nothing()
+    {
+        var page = await OpenWithAttachHeldAsync("/number-field", "scrub", ScrubArea);
+        var input = Sample(page, "Scrub area and wheel").Locator("input[role=spinbutton]");
+        var area = ScrubArea(page);
+        await area.ScrollIntoViewIfNeededAsync();
+        var box = (await area.BoundingBoxAsync())!;
+        float x = box.X + box.Width / 2, y = box.Y + box.Height / 2;
+
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.UpAsync();
+        Assert.IsGreaterThanOrEqualTo(1, await page.EvaluateAsync<int>("() => window.__bhReleaseAttach()"));
+
+        // A scrub made now lands on the value the taken-up press left: 10px is 5 steps from 320.
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x + 10, y, new() { Steps = 5 });
+        await page.Mouse.UpAsync();
+        await Expect(input).ToHaveAttributeAsync("aria-valuenow", "325");
+    }
+
+    private static ILocator CarouselTrack(IPage page) => Sample(page, "Several slides in view").Locator(".carousel-track");
+
+    [TestMethod]
+    public async Task A_slow_short_carousel_drag_made_before_it_attaches_does_not_swipe()
+    {
+        var page = await OpenWithAttachHeldAsync("/carousel", "carousel", CarouselTrack);
+        var sample = Sample(page, "Several slides in view");
+        var track = CarouselTrack(page);
+        await track.ScrollIntoViewIfNeededAsync();
+        var box = (await track.BoundingBoxAsync())!;
+        float x = box.X + box.Width * 0.6f, y = box.Y + box.Height / 2;
+
+        // 30px - short of the distance that swipes - over half a second: 0.06px/ms, far below a flick.
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await Task.Delay(500);
+        await page.Mouse.MoveAsync(x - 30, y, new() { Steps = 3 });
+        await page.Mouse.UpAsync();
+        Assert.IsGreaterThanOrEqualTo(1, await page.EvaluateAsync<int>("() => window.__bhReleaseAttach()"));
+
+        // Taken up at once on attach, the drag is timed by its events, not by the replay: the next button moves one slide on
+        // from the first, where a swipe would have moved two.
+        await sample.Locator(".carousel-btn").Last.ClickAsync();
+        await Expect(sample.Locator("section")).ToHaveAttributeAsync("data-index", "1");
+    }
+
+    [TestMethod]
+    public async Task A_carousel_flick_made_before_it_attaches_swipes_on_attach()
+    {
+        var page = await OpenWithAttachHeldAsync("/carousel", "carousel", CarouselTrack);
+        var sample = Sample(page, "Several slides in view");
+        var track = CarouselTrack(page);
+        await track.ScrollIntoViewIfNeededAsync();
+        var box = (await track.BoundingBoxAsync())!;
+        float x = box.X + box.Width * 0.6f, y = box.Y + box.Height / 2;
+
+        // The same 30px, let go at once.
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x - 30, y);
+        await page.Mouse.UpAsync();
+        await Expect(sample.Locator("section")).ToHaveAttributeAsync("data-index", "0");
+
+        Assert.IsGreaterThanOrEqualTo(1, await page.EvaluateAsync<int>("() => window.__bhReleaseAttach()"));
         await Expect(sample.Locator("section")).ToHaveAttributeAsync("data-index", "1");
     }
 

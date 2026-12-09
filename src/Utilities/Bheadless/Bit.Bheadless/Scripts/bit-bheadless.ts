@@ -2493,16 +2493,18 @@ function createRuntime() {
     // The move and release are replayed for the module alone: the page already had the real ones. They are sent from
     // where the press began and stopped at the module's element, so they reach the listeners the module put on it or
     // inside it (or on document, in the capture phase) but no ancestor's, and not Blazor's delegated handlers; the
-    // runtime's own capture listeners skip them (replayingPress).
+    // runtime's own capture listeners skip them (replayingPress). A replayed event's timeStamp is when it was sent; a
+    // module that times the press reads pressTime instead, which gives the time the real one happened.
 
     const PRESS_TAKE_UP = 3000;
 
     interface HeldPress {
         down: PointerEvent;
         time: number;
-        /** Where the pointer is now (or let go). */
+        /** Where the pointer is now (or let go), and the timeStamp of the move that took it there. */
         x: number;
         y: number;
+        moveTime: number;
         /** The pointerup that ended it; null while held. */
         up: PointerEvent | null;
         cancelled: boolean;
@@ -2513,10 +2515,17 @@ function createRuntime() {
     let heldPress: HeldPress | null = null;
     /** Whether takeUpPress is sending a replayed move or release. */
     let replayingPress = false;
+    /** The timeStamp of the real event each replayed one stands for. */
+    const replayedTimes = new WeakMap<Event, number>();
+
+    /** When a pointer event happened: a replayed one's real time (see above), otherwise its timeStamp. */
+    function pressTime(e: Event) {
+        return replayedTimes.get(e) ?? e.timeStamp;
+    }
 
     function onHeldPressDown(e: PointerEvent) {
         if (!e.isTrusted) return;
-        heldPress = { down: e, time: performance.now(), x: e.clientX, y: e.clientY, up: null, cancelled: false, takenBy: new WeakSet() };
+        heldPress = { down: e, time: performance.now(), x: e.clientX, y: e.clientY, moveTime: e.timeStamp, up: null, cancelled: false, takenBy: new WeakSet() };
     }
 
     function onHeldPressMove(e: PointerEvent) {
@@ -2524,6 +2533,7 @@ function createRuntime() {
         if (!e.isTrusted || !press || press.up || press.cancelled || e.pointerId !== press.down.pointerId) return;
         press.x = e.clientX;
         press.y = e.clientY;
+        press.moveTime = e.timeStamp;
     }
 
     function onHeldPressEnd(e: PointerEvent) {
@@ -2538,10 +2548,10 @@ function createRuntime() {
     function heldPressEvent(press: HeldPress, type: string) {
         const down = press.down;
         const up = type === 'pointerup';
-        // The one replayed move covers the whole way from the down (scrub adds up movementX / movementY).
+        // The one replayed move covers the whole way from the down.
         const dx = up ? 0 : press.x - down.clientX;
         const dy = up ? 0 : press.y - down.clientY;
-        return new PointerEvent(type, {
+        const ev = new PointerEvent(type, {
             bubbles: true, cancelable: true, composed: true,
             pointerId: down.pointerId, pointerType: down.pointerType, isPrimary: down.isPrimary,
             clientX: press.x, clientY: press.y,
@@ -2550,6 +2560,8 @@ function createRuntime() {
             ctrlKey: down.ctrlKey, shiftKey: down.shiftKey, altKey: down.altKey, metaKey: down.metaKey,
             button: up ? down.button : -1, buttons: up ? 0 : down.buttons,
         });
+        replayedTimes.set(ev, up ? press.up.timeStamp : press.moveTime);
+        return ev;
     }
 
     /** Hands a press made on `el` before its module attached to the module's pointerdown listener (see above). */
@@ -2961,6 +2973,10 @@ function createRuntime() {
                 if (e.button !== 0 || el.hasAttribute('data-disabled')) return;
                 e.preventDefault();
                 const sensitivity = Math.max(1, state.options.sensitivity || 2);
+                // Measured from the coordinates, not movementX / movementY, so a replayed move (takeUpPress) counts in
+                // every browser, whether or not its constructor takes the movement fields.
+                let lastX = e.clientX;
+                let lastY = e.clientY;
                 let carry = 0;
                 let pending = 0;
                 let large = false;
@@ -2978,7 +2994,11 @@ function createRuntime() {
                     });
                 };
                 const move = (ev: PointerEvent) => {
-                    carry += state.options.vertical ? -ev.movementY : (isRtl(el) ? -ev.movementX : ev.movementX);
+                    const dx = ev.clientX - lastX;
+                    const dy = ev.clientY - lastY;
+                    lastX = ev.clientX;
+                    lastY = ev.clientY;
+                    carry += state.options.vertical ? -dy : (isRtl(el) ? -dx : dx);
                     large = ev.shiftKey;
                     const steps = Math.trunc(carry / sensitivity);
                     if (steps === 0) return;
@@ -3140,7 +3160,8 @@ function createRuntime() {
                 if (e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-bit-bh-swipe-ignore]')) return;
                 const start = vertical ? e.clientY : e.clientX;
                 const across0 = vertical ? e.clientX : e.clientY;
-                const time = performance.now();
+                // Event times, not now: a press taken up late (takeUpPress) is replayed all at once.
+                const time = pressTime(e);
                 let moved = false;
                 let delta = 0;
                 const move = (ev: PointerEvent) => {
@@ -3164,7 +3185,7 @@ function createRuntime() {
                     const suppress = (c: Event) => { c.preventDefault(); c.stopPropagation(); };
                     el.addEventListener('click', suppress, { capture: true, once: true });
                     setTimeout(() => el.removeEventListener('click', suppress, { capture: true }), 0);
-                    const velocity = Math.abs(delta) / Math.max(1, performance.now() - time);
+                    const velocity = Math.abs(delta) / Math.max(1, pressTime(ev) - time);
                     if (Math.abs(delta) < Math.min(80, el.clientWidth / 4) && velocity < 0.3) return;
                     // Dragging toward the start shows what comes next; mirrored right to left.
                     let direction = delta < 0 ? 1 : -1;
