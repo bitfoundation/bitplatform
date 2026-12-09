@@ -379,7 +379,9 @@ public partial class BitKanban<TItem> : BitComponentBase
         // The first of the cards Show more drew takes the focus, so it is not left on a button that may be gone.
         if (_focusAfterRender is not { } focus) return;
         _focusAfterRender = null;
-        await _js.BitUtilsFocusFirstElement(focus.ListId, FormattableString.Invariant($":scope > [data-bit-srt-item]:nth-child({focus.Index + 1})"));
+        // A read-only board's cards are no tab stops of their sortable, so the focus goes to the focus target each holds.
+        var card = FormattableString.Invariant($":scope > [data-bit-srt-item]:nth-child({focus.Index + 1})");
+        await _js.BitUtilsFocusFirstElement(focus.ListId, HasFocusTargets ? $"{card} > .bit-kbn-fcs" : card);
     }
 
 
@@ -393,7 +395,30 @@ public partial class BitKanban<TItem> : BitComponentBase
     // A read-only list (an array) can be shown, but no card of it moved.
     private bool IsReadOnly => Items is null || Items.IsReadOnly;
 
-    private RenderFragment<TItem> EffectiveItemTemplate => ItemTemplate ?? (item => builder => builder.AddContent(0, LabelOf(item)));
+    private RenderFragment<TItem> CardTemplate => ItemTemplate ?? (item => builder => builder.AddContent(0, LabelOf(item)));
+
+    // A disabled sortable makes none of its cards focusable, so on a read-only board with ItemsPerColumn each card's
+    // content sits in a target the focus can be moved to (out of the tab order, and no handle of a drag) when Show more
+    // draws it.
+    private bool HasFocusTargets => IsReadOnly && PageSize is not null;
+
+    private RenderFragment<TItem> EffectiveItemTemplate
+    {
+        get
+        {
+            var template = CardTemplate;
+            if (HasFocusTargets is false) return template;
+
+            return item => builder =>
+            {
+                builder.OpenElement(0, "div");
+                builder.AddAttribute(1, "class", "bit-kbn-fcs");
+                builder.AddAttribute(2, "tabindex", "-1");
+                builder.AddContent(3, template(item));
+                builder.CloseElement();
+            };
+        }
+    }
 
     private string LabelOf(TItem item) => ItemLabel?.Invoke(item) ?? item?.ToString() ?? "";
 
@@ -547,9 +572,12 @@ public partial class BitKanban<TItem> : BitComponentBase
     private async Task HandleSelectionAsync(Cell cell, IReadOnlyCollection<TItem> selection)
     {
         _selected[cell] = selection;
-        var all = new HashSet<TItem>(_selected.Values.SelectMany(s => s), new SameKey(ItemKey));
-        // A selected card the filter or the search hides stays selected.
-        foreach (var card in _publishedSelection ?? []) { if (Shows(card) is false) all.Add(card); }
+        var identity = new SameKey(ItemKey);
+        var all = new HashSet<TItem>(_selected.Values.SelectMany(s => s), identity);
+        // A selected card no cell draws - hidden by the filter or the search, or past its cell's page - stays selected; a
+        // drawn one is its cell's to deselect.
+        var drawn = new HashSet<TItem>(_lists.Values.SelectMany(l => l), identity);
+        foreach (var card in _publishedSelection ?? []) { if (drawn.Contains(card) is false) all.Add(card); }
         IReadOnlyCollection<TItem> ordered = Items?.Where(all.Contains).ToArray() ?? [];
         _publishedSelection = ordered;
         await SelectedItemsChanged.InvokeAsync(ordered);
@@ -739,6 +767,10 @@ public partial class BitKanban<TItem> : BitComponentBase
         if (index < 0 || index > Items.Count) index = Items.Count;
         for (int i = 0; i < block.Count; i++) Items.Insert(index + i, block[i]);
 
+        // The cards the cell draws with the drop in it, taken now: a render of the page while the callbacks run refills the
+        // list from Items and the page the cell had, which would leave the dropped cards out of it again.
+        var landed = target.Count;
+
         // The card's column and lane are changed (SetColumnKey and SetSwimlaneKey, then OnMove) before the page hears that
         // Items changed, since a page that renders again from it puts every card in the cell its keys name.
         // The board is brought back to Items whatever a callback throws, so no card is left in two cells.
@@ -769,7 +801,7 @@ public partial class BitKanban<TItem> : BitComponentBase
         finally
         {
             // A cell a card was dropped into draws it, wherever in the cell it landed.
-            if (PageSize is not null) _pages[to] = Math.Max(PageOf(to), target.Count);
+            if (PageSize is not null) _pages[to] = Math.Max(PageOf(to), landed);
             Distribute(reconcile: true);
             StateHasChanged();
         }

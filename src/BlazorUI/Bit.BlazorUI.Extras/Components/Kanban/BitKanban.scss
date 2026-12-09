@@ -139,6 +139,12 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
     background-color: var(--bit-Kanban-item-background, #{$clr-bg-pri});
 }
 
+// The content of a card of a read-only board with ItemsPerColumn: where the focus goes when Show more draws the card,
+// since a disabled sortable makes its cards no focus targets of their own.
+.bit-kbn-fcs:focus-visible {
+    @include focus-ring;
+}
+
 .bit-kbn-emp,
 .bit-kbn-nor {
     text-align: center;
