@@ -36,6 +36,9 @@ internal sealed class BelemetrySentryExporter : IBelemetryHttpExporter
     /// </summary>
     public BelemetrySeverity? MinimumSeverity { get; }
 
+    // Sentry gets no metrics.
+    public TimeSpan? MetricsExportInterval => null;
+
     public IEnumerable<BelemetryHttpRequest> CreateRequests(BelemetryBatch batch)
     {
         // One event per envelope, as Sentry takes them.

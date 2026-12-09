@@ -104,6 +104,18 @@ public sealed class BelemetryOtlpExporterOptions
     public BelemetrySignals Signals { get; set; } = BelemetrySignals.All;
 
     /// <summary>
+    /// How often this exporter sends metrics, when it should send them less often than they are collected
+    /// (<see cref="BelemetryMetricsOptions.ExportInterval"/>): for a backend billed per stored metric point, while a
+    /// dashboard on another exporter stays at the collection's interval. The collections in between are merged, one
+    /// point per series (a metric and an attribute set): its deltas add up over the whole interval (with the start of the
+    /// oldest collection), its cumulative values and a gauge's value are the newest, and a series measured early in the
+    /// interval only is still sent - so no measurement is lost, under either <see cref="BelemetryMetricsOptions.Temporality"/>.
+    /// A flush sends what is merged so far. <see langword="null"/> (the default), or an interval no longer than
+    /// <see cref="BelemetryMetricsOptions.ExportInterval"/>, sends every collection.
+    /// </summary>
+    public TimeSpan? MetricsExportInterval { get; set; }
+
+    /// <summary>
     /// The least severe log level this exporter receives from the .NET pipeline (its own logs and the records the
     /// browser relays); plain log records below it are left out of this exporter's batches only. Events - page views,
     /// interactions, web vitals, custom events, exceptions - are not logs to a log level and always pass, as do spans

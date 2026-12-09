@@ -57,6 +57,9 @@ internal sealed class BelemetryMeterCollector : IDisposable
         }
     }
 
+    /// <summary>When the collector started, in nanoseconds since the Unix epoch: the start of the first collection's deltas.</summary>
+    public long StartTimeUnixNano => _startTimeUnixNano;
+
     /// <summary>Polls the observable instruments, then snapshots every instrument.</summary>
     public List<BelemetryMetric> Collect()
     {
