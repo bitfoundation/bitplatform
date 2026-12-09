@@ -54,6 +54,14 @@ public partial class BitKanban<TItem> : BitComponentBase
     // does not clear the search box at its next render.
     private string? _search;
     private string? _lastSearchParameter;
+    // With ItemsPerColumn: how many cards each cell draws (its page, grown by Show more and by a drop into it), how many
+    // more it has to show, the page size they were counted for, and the card to focus once the next ones are drawn.
+    private readonly Dictionary<Cell, int> _pages = [];
+    private readonly Dictionary<Cell, int> _more = [];
+    private int? _pageSize;
+    private (string ListId, int Index)? _focusAfterRender;
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
 
 
 
@@ -135,6 +143,13 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// The callback for when a move changed <see cref="Items"/>, raised after <see cref="OnMove"/>.
     /// </summary>
     [Parameter] public EventCallback<IList<TItem>> ItemsChanged { get; set; }
+
+    /// <summary>
+    /// How many cards a column (with swimlanes, a column in a swimlane) shows at first, for a board too large to draw
+    /// whole: a button under them shows as many more each time, and a card dropped past them lands after the last one
+    /// shown. The column's count, and its WIP limit, count every card it holds. Unset, every card is shown.
+    /// </summary>
+    [Parameter] public int? ItemsPerColumn { get; set; }
 
     /// <summary>
     /// What a card shows. Defaults to its <see cref="ItemLabel"/>.
@@ -345,9 +360,28 @@ public partial class BitKanban<TItem> : BitComponentBase
             _lastSearchParameter = SearchText;
             _search = NormalizeSearch(SearchText);
         }
+        if (PageSize != _pageSize)
+        {
+            _pageSize = PageSize;
+            _pages.Clear();
+        }
         Distribute();
         SyncSelection();
         _sortableStrings = SortableStrings();
+    }
+
+
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        // The first of the cards Show more drew takes the focus, so it is not left on a button that may be gone.
+        if (_focusAfterRender is not { } focus) return;
+        _focusAfterRender = null;
+        // A read-only board's cards are no tab stops of their sortable, so the focus goes to the focus target each holds.
+        var card = FormattableString.Invariant($":scope > [data-bit-srt-item]:nth-child({focus.Index + 1})");
+        await _js.BitUtilsFocusFirstElement(focus.ListId, HasFocusTargets ? $"{card} > .bit-kbn-fcs" : card);
     }
 
 
@@ -361,7 +395,30 @@ public partial class BitKanban<TItem> : BitComponentBase
     // A read-only list (an array) can be shown, but no card of it moved.
     private bool IsReadOnly => Items is null || Items.IsReadOnly;
 
-    private RenderFragment<TItem> EffectiveItemTemplate => ItemTemplate ?? (item => builder => builder.AddContent(0, LabelOf(item)));
+    private RenderFragment<TItem> CardTemplate => ItemTemplate ?? (item => builder => builder.AddContent(0, LabelOf(item)));
+
+    // A disabled sortable makes none of its cards focusable, so on a read-only board with ItemsPerColumn each card's
+    // content sits in a target the focus can be moved to (out of the tab order, and no handle of a drag) when Show more
+    // draws it.
+    private bool HasFocusTargets => IsReadOnly && PageSize is not null;
+
+    private RenderFragment<TItem> EffectiveItemTemplate
+    {
+        get
+        {
+            var template = CardTemplate;
+            if (HasFocusTargets is false) return template;
+
+            return item => builder =>
+            {
+                builder.OpenElement(0, "div");
+                builder.AddAttribute(1, "class", "bit-kbn-fcs");
+                builder.AddAttribute(2, "tabindex", "-1");
+                builder.AddContent(3, template(item));
+                builder.CloseElement();
+            };
+        }
+    }
 
     private string LabelOf(TItem item) => ItemLabel?.Invoke(item) ?? item?.ToString() ?? "";
 
@@ -384,7 +441,24 @@ public partial class BitKanban<TItem> : BitComponentBase
 
     private int HiddenIn(Cell cell) => _hidden.TryGetValue(cell, out var n) ? n : 0;
 
-    private int ShownIn(Cell cell) => _lists.TryGetValue(cell, out var l) ? l.Count : 0;
+    // How many cards a cell draws at most (null for all), and how many it draws now.
+    private int? PageSize => ItemsPerColumn is int n ? Math.Max(1, n) : null;
+
+    private int PageOf(Cell cell) => _pages.TryGetValue(cell, out var page) ? page : PageSize ?? int.MaxValue;
+
+    private int DrawnIn(Cell cell) => _lists.TryGetValue(cell, out var l) ? l.Count : 0;
+
+    // The cards of a cell not drawn yet (ItemsPerColumn), which the filter and the search show.
+    private int MoreIn(Cell cell) => _more.TryGetValue(cell, out var n) ? n : 0;
+
+    // The cards of a cell the filter and the search show, drawn or not yet.
+    private int ShownIn(Cell cell) => DrawnIn(cell) + MoreIn(cell);
+
+    private string ShowMoreText(Cell cell)
+        => string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.ShowMore, Math.Min(PageSize ?? 0, MoreIn(cell)));
+
+    private string ShowMoreLabel(Cell cell, string label)
+        => string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.ShowMoreLabel, Math.Min(PageSize ?? 0, MoreIn(cell)), label);
 
     // The cards of a column in every lane shown, as the cells' lists hold them now; and the cards it holds, hidden ones
     // included, which its WIP limit counts.
@@ -441,7 +515,7 @@ public partial class BitKanban<TItem> : BitComponentBase
                 var cell = a.ListId is null ? null : CellOfList(a.ListId);
                 var column = cell is null ? null : _columns.FirstOrDefault(c => c.Key == cell.Value.Column);
                 if (column is null) return text;
-                var others = HiddenIn(cell!.Value) + LaneKeys.Where(l => l != cell.Value.Lane).Sum(l => ShownIn(new(l, column.Key)) + HiddenIn(new(l, column.Key)));
+                var others = HiddenIn(cell!.Value) + MoreIn(cell.Value) + LaneKeys.Where(l => l != cell.Value.Lane).Sum(l => ShownIn(new(l, column.Key)) + HiddenIn(new(l, column.Key)));
                 return IsOver(column, a.Count + others) ? $"{text} {OverLimitText(column)}" : text;
             }
         };
@@ -450,7 +524,7 @@ public partial class BitKanban<TItem> : BitComponentBase
     // The most cards a cell's sortable takes under a strict WIP limit on a board without swimlanes: the limit, less the
     // cards of the column the filter or the search hides.
     private int? MaxItemsOf(Cell cell, BitKanbanColumn column)
-        => StrictWipLimits && HasLanes is false && column.WipLimit is int limit ? Math.Max(0, limit - HiddenIn(cell)) : null;
+        => StrictWipLimits && HasLanes is false && column.WipLimit is int limit ? Math.Max(0, limit - HiddenIn(cell) - MoreIn(cell)) : null;
 
     // With swimlanes, a strict WIP limit counts the column's cards in every lane, which no one cell's MaxItems can: a card
     // from another column is taken while the column, as Items has it, still has room for every card the drag takes. A card
@@ -460,7 +534,7 @@ public partial class BitKanban<TItem> : BitComponentBase
         if (column.WipLimit is not int limit) return true;
         if (CellOfList(e.FromId) is Cell from && from.Column == column.Key) return true;
 
-        var held = LaneKeys.Sum(l => (_given.TryGetValue(new(l, column.Key), out var g) ? g.Count : 0) + HiddenIn(new(l, column.Key)));
+        var held = LaneKeys.Sum(l => (_given.TryGetValue(new(l, column.Key), out var g) ? g.Count : 0) + HiddenIn(new(l, column.Key)) + MoreIn(new(l, column.Key)));
         return held + Math.Max(1, e.Items.Count) <= limit;
     }
 
@@ -498,9 +572,12 @@ public partial class BitKanban<TItem> : BitComponentBase
     private async Task HandleSelectionAsync(Cell cell, IReadOnlyCollection<TItem> selection)
     {
         _selected[cell] = selection;
-        var all = new HashSet<TItem>(_selected.Values.SelectMany(s => s), new SameKey(ItemKey));
-        // A selected card the filter or the search hides stays selected.
-        foreach (var card in _publishedSelection ?? []) { if (Shows(card) is false) all.Add(card); }
+        var identity = new SameKey(ItemKey);
+        var all = new HashSet<TItem>(_selected.Values.SelectMany(s => s), identity);
+        // A selected card no cell draws - hidden by the filter or the search, or past its cell's page - stays selected; a
+        // drawn one is its cell's to deselect.
+        var drawn = new HashSet<TItem>(_lists.Values.SelectMany(l => l), identity);
+        foreach (var card in _publishedSelection ?? []) { if (drawn.Contains(card) is false) all.Add(card); }
         IReadOnlyCollection<TItem> ordered = Items?.Where(all.Contains).ToArray() ?? [];
         _publishedSelection = ordered;
         await SelectedItemsChanged.InvokeAsync(ordered);
@@ -590,10 +667,18 @@ public partial class BitKanban<TItem> : BitComponentBase
         }
 
         _hidden.Clear();
+        _more.Clear();
+        foreach (var cell in _pages.Keys.Where(c => cards.ContainsKey(c) is false).ToList()) _pages.Remove(cell);
         foreach (var (cell, list) in cards)
         {
             var hidden = list.RemoveAll(c => Shows(c) is false);
             if (hidden > 0) _hidden[cell] = hidden;
+
+            // Past its page, a cell draws none of its cards yet; they keep their places in Items.
+            var page = PageOf(cell);
+            if (list.Count <= page) continue;
+            _more[cell] = list.Count - page;
+            list.RemoveRange(page, list.Count - page);
         }
 
         foreach (var cell in _lists.Keys.Where(c => cards.ContainsKey(c) is false).ToList())
@@ -682,6 +767,10 @@ public partial class BitKanban<TItem> : BitComponentBase
         if (index < 0 || index > Items.Count) index = Items.Count;
         for (int i = 0; i < block.Count; i++) Items.Insert(index + i, block[i]);
 
+        // The cards the cell draws with the drop in it, taken now: a render of the page while the callbacks run refills the
+        // list from Items and the page the cell had, which would leave the dropped cards out of it again.
+        var landed = target.Count;
+
         // The card's column and lane are changed (SetColumnKey and SetSwimlaneKey, then OnMove) before the page hears that
         // Items changed, since a page that renders again from it puts every card in the cell its keys name.
         // The board is brought back to Items whatever a callback throws, so no card is left in two cells.
@@ -711,6 +800,8 @@ public partial class BitKanban<TItem> : BitComponentBase
         }
         finally
         {
+            // A cell a card was dropped into draws it, wherever in the cell it landed.
+            if (PageSize is not null) _pages[to] = Math.Max(PageOf(to), landed);
             Distribute(reconcile: true);
             StateHasChanged();
         }
@@ -748,6 +839,18 @@ public partial class BitKanban<TItem> : BitComponentBase
         if (Disabled) return;
         column.Collapsed = column.Collapsed is false;
         await OnColumnToggle.InvokeAsync(column);
+    }
+
+    // A cell's Show more button: the cell draws as many more cards as its page has.
+    private void ShowMore(Cell cell)
+    {
+        if (Disabled || PageSize is not int size || MoreIn(cell) == 0) return;
+
+        var drawn = DrawnIn(cell);
+        _pages[cell] = PageOf(cell) + size;
+        Distribute();
+        SyncSelection();
+        _focusAfterRender = (ListId(cell), drawn);
     }
 
     // The board's search box: what is typed is searched for at once, and the page hears of it.

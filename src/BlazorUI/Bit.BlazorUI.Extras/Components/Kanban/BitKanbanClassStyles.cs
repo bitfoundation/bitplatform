@@ -88,6 +88,11 @@ public class BitKanbanClassStyles
     public string? NoResults { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the button under a column's cards that shows the next of them, of the BitKanban.
+    /// </summary>
+    public string? ShowMore { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the footer of every column of the BitKanban.
     /// </summary>
     public string? Footer { get; set; }

@@ -221,27 +221,40 @@ private BitKanbanState? savedState;
 private bool ShowsCard(KanbanTask task) => onlyDocs is false || task.Tag == ""Docs"";";
 
     private readonly string example9RazorCode = @"
+<BitKanban @bind-Items=""largeTasks""
+           Columns=""columns""
+           ColumnKey=""t => t.Status""
+           SetColumnKey=""(t, status) => t.Status = status""
+           ItemLabel=""t => t.Title""
+           ItemsPerColumn=""5"" />";
+    private readonly string example9CsharpCode = TaskModel + @"
+
+private static readonly string[] statuses = [""todo"", ""doing"", ""done""];
+
+// Sixty cards, dealt to the columns in turn.
+private IList<KanbanTask> largeTasks = [.. Enumerable.Range(1, 60).Select(i => new KanbanTask { Id = i, Title = $""Task {i}"", Status = statuses[i % 3] })];";
+    private readonly string example10RazorCode = @"
 <BitKanban @bind-Items=""emptyTasks""
            Columns=""columns""
            ColumnKey=""t => t.Status""
            SetColumnKey=""(t, status) => t.Status = status""
            ItemLabel=""t => t.Title""
            EmptyText=""Drop a card here"" />";
-    private readonly string example9CsharpCode = TaskModel + @"
+    private readonly string example10CsharpCode = TaskModel + @"
 
 private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != ""doing"")];";
 
-    private readonly string example10RazorCode = @"
+    private readonly string example11RazorCode = @"
 <BitKanban Items=""disabledTasks""
            Columns=""columns""
            ColumnKey=""t => t.Status""
            ItemLabel=""t => t.Title""
            Disabled />";
-    private readonly string example10CsharpCode = TaskModel + @"
+    private readonly string example11CsharpCode = TaskModel + @"
 
 private readonly IList<KanbanTask> disabledTasks = Tasks();";
 
-    private readonly string example11RazorCode = @"
+    private readonly string example12RazorCode = @"
 <style>
     .custom-column {
         border: 1px dashed var(--bit-clr-brd-pri);
@@ -266,12 +279,12 @@ private readonly IList<KanbanTask> disabledTasks = Tasks();";
            SetColumnKey=""(t, status) => t.Status = status""
            ItemLabel=""t => t.Title""
            Classes=""@(new() { Column = ""custom-column"", Item = ""custom-card"" })"" />";
-    private readonly string example11CsharpCode = TaskModel + @"
+    private readonly string example12CsharpCode = TaskModel + @"
 
 private IList<KanbanTask> styleTasks = Tasks();
 private IList<KanbanTask> classTasks = Tasks();";
 
-    private readonly string example12RazorCode = @"
+    private readonly string example13RazorCode = @"
 <div dir=""rtl"">
     <BitKanban @bind-Items=""rtlTasks""
                Columns=""rtlColumns""
@@ -280,7 +293,7 @@ private IList<KanbanTask> classTasks = Tasks();";
                ItemLabel=""t => t.Title""
                Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example12CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 public class KanbanTask
 {
     public int Id { get; set; }

@@ -843,6 +843,154 @@ public class BitKanbanTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public async Task ItemsPerColumn_DrawsAPage_ShowMoreDrawsTheNext_AndADropPastThemLandsAfterTheLastOneShown()
+    {
+        // To do: T1 to T5. Doing: D1.
+        List<Card> cards = [new("T1", "todo"), new("T2", "todo"), new("T3", "todo"), new("T4", "todo"), new("T5", "todo"), new("D1", "doing")];
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.Id, "kbn");
+            p.Add(c => c.ItemsPerColumn, 2);
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+        });
+
+        Assert.AreEqual("T1,T2", Labels(Column(board, 0)));
+        // The count is of every card the column holds.
+        Assert.AreEqual("5", board.FindAll(".bit-kbn-cnt")[0].TextContent);
+        var more = board.Find(".bit-kbn-mor");
+        Assert.AreEqual("Show 2 more", more.TextContent);
+        Assert.AreEqual("Show 2 more in To do", more.GetAttribute("aria-label"));
+        // Doing has one card, and nothing more to show.
+        Assert.AreEqual(1, board.FindAll(".bit-kbn-mor").Count);
+
+        await more.ClickAsync(new());
+        Assert.AreEqual("T1,T2,T3,T4", Labels(Column(board, 0)));
+        Assert.AreEqual("Show 1 more", board.Find(".bit-kbn-mor").TextContent);
+        // The first of the cards drawn takes the focus.
+        var focus = JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Last();
+        Assert.AreEqual("kbn-c0", focus.Arguments[0]);
+        Assert.AreEqual(":scope > [data-bit-srt-item]:nth-child(3)", focus.Arguments[1]);
+
+        // D1, dropped after the last card shown: before T5, which is not, and drawn where it landed.
+        await DragStartAsync(Column(board, 1), "D1");
+        await DragOverAsync(Column(board, 0), 4);
+        await DropAsync(Column(board, 0));
+        Assert.AreSequenceEqual(["T1", "T2", "T3", "T4", "D1", "T5"], cards.Select(c => c.Title).ToList());
+        Assert.AreEqual("T1,T2,T3,T4,D1", Labels(Column(board, 0)));
+        Assert.AreEqual("6", board.FindAll(".bit-kbn-cnt")[0].TextContent);
+
+        await board.Find(".bit-kbn-mor").ClickAsync(new());
+        Assert.AreEqual("T1,T2,T3,T4,D1,T5", Labels(Column(board, 0)));
+        Assert.IsEmpty(board.FindAll(".bit-kbn-mor"));
+
+        // Disabled, the button is too.
+        board.Render(p => p.Add(c => c.ItemsPerColumn, 3));
+        board.Render(p => p.Add(c => c.Disabled, true));
+        var disabled = board.Find(".bit-kbn-mor");
+        Assert.IsTrue(disabled.HasAttribute("disabled"));
+        Assert.AreEqual("true", disabled.GetAttribute("aria-disabled"));
+    }
+
+    [TestMethod]
+    public async Task ItemsPerColumn_OnAReadOnlyBoard_ShowMoreFocusesAFocusTargetOfTheFirstCardDrawn()
+    {
+        Card[] cards = [new("T1", "todo"), new("T2", "todo"), new("T3", "todo")];
+        var board = Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Id, "kbn");
+            p.Add(c => c.Items, cards);
+            p.Add(c => c.Columns, Columns);
+            p.Add(c => c.ColumnKey, c => c.Status);
+            p.Add(c => c.ItemsPerColumn, 2);
+        });
+
+        // The sortable is disabled, so its cards are no tab stops: each holds a focus target out of the tab order.
+        var items = board.FindAll(".bit-kbn-lst")[0].QuerySelectorAll("[data-bit-srt-item]");
+        Assert.IsTrue(items.All(i => i.HasAttribute("tabindex") is false));
+        var targets = board.FindAll(".bit-kbn-fcs");
+        Assert.AreSequenceEqual(["T1", "T2"], targets.Select(t => t.TextContent).ToList());
+        Assert.IsTrue(targets.All(t => t.GetAttribute("tabindex") == "-1"));
+
+        // The last Show more takes its button away, and the focus goes to the card it drew.
+        await board.Find(".bit-kbn-mor").ClickAsync(new());
+        Assert.IsEmpty(board.FindAll(".bit-kbn-mor"));
+        var focus = JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Last();
+        Assert.AreEqual("kbn-c0", focus.Arguments[0]);
+        Assert.AreEqual(":scope > [data-bit-srt-item]:nth-child(3) > .bit-kbn-fcs", focus.Arguments[1]);
+
+        // A board whose cards can be moved needs none: its cards are tab stops of their own.
+        var editable = RenderBoard([new("T1", "todo")], p => p.Add(c => c.ItemsPerColumn, 2));
+        Assert.IsEmpty(editable.FindAll(".bit-kbn-fcs"));
+    }
+
+    [TestMethod]
+    public async Task ItemsPerColumn_ADropGrowsThePage_EvenWhenThePageRendersDuringOnMove()
+    {
+        List<Card> cards = [new("T1", "todo"), new("T2", "todo"), new("T3", "todo"), new("D1", "doing")];
+        IRenderedComponent<BitKanban<Card>>? board = null;
+        board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.ItemsPerColumn, 2);
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            // The page renders again before the board is done with the drop.
+            p.Add(c => c.OnMove, _ => board!.Render(q => q.Add(c => c.EmptyText, "None")));
+        });
+
+        // D1 dropped first: the render refills the column with its first two cards, but the drop drew three, and no card
+        // drawn before it falls out of view.
+        await DragStartAsync(Column(board, 1), "D1");
+        await DragOverAsync(Column(board, 0), 0);
+        await DropAsync(Column(board, 0));
+
+        Assert.AreSequenceEqual(["D1", "T1", "T2", "T3"], cards.Select(c => c.Title).ToList());
+        Assert.AreEqual("D1,T1,T2", Labels(Column(board, 0)));
+    }
+
+    [TestMethod]
+    public async Task ItemsPerColumn_ASelectedCardNotDrawnYet_StaysSelected()
+    {
+        List<Card> cards = [new("T1", "todo"), new("T2", "todo"), new("T3", "todo")];
+        IReadOnlyCollection<Card>? selected = null;
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.ItemsPerColumn, 2);
+            p.Add(c => c.MultiDrag, true);
+            p.Add(c => c.SelectedItems, [cards[2]]);
+            p.Add(c => c.SelectedItemsChanged, s => selected = s);
+        });
+
+        // T3 is past the page, and shown by the filter and the search: a click on T1 adds to the selection.
+        await ClickAsync(Column(board, 0), "T1");
+
+        Assert.IsNotNull(selected);
+        Assert.AreSequenceEqual(["T1", "T3"], selected.Select(c => c.Title).ToList());
+
+        // A drawn card is still its column's to deselect.
+        board.Render(p => p.Add(c => c.SelectedItems, selected));
+        await ClickAsync(Column(board, 0), "T1");
+        Assert.AreSequenceEqual(["T3"], selected.Select(c => c.Title).ToList());
+    }
+
+    [TestMethod]
+    public void ItemsPerColumn_AStrictWipLimit_CountsTheCardsNotShownYet()
+    {
+        List<Card> cards = [new("T1", "todo"), new("T2", "todo"), new("T3", "todo"), new("T4", "todo"), new("T5", "todo")];
+        BitKanbanColumn[] limited = [new() { Key = "todo", Title = "To do", WipLimit = 6 }];
+        var board = Render<BitKanban<Card>>(p =>
+        {
+            p.Add(c => c.Items, cards);
+            p.Add(c => c.Columns, limited);
+            p.Add(c => c.ColumnKey, c => c.Status);
+            p.Add(c => c.StrictWipLimits, true);
+            p.Add(c => c.ItemsPerColumn, 2);
+        });
+
+        // Two cards drawn, three more held: one more card fits.
+        Assert.AreEqual(3, Column(board, 0).Instance.MaxItems);
+        Assert.AreEqual("5 / 6", board.Find(".bit-kbn-cnt").TextContent);
+    }
+
+    [TestMethod]
     public void TheTemplates_DrawTheCardsHeadersFootersAndEmptyColumns()
     {
         var board = RenderBoard(Cards(), p =>
