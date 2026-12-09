@@ -285,17 +285,23 @@
             var done = style == "task" && BitBlockTypes.IsChecked(block);
             var dragged = IsDragged(block.Id);
             var shellClass = "bit-bke-blk" + (style is null ? "" : " bit-bke-" + style) + (done ? " bit-bke-don" : "") + (selected ? " bit-bke-sel" : "") + (dragged ? " bit-bke-drg" : "");
+            var image = known && kind == BitBlockKind.Atom && type!.View is null && block.Type == "image" ? ImageMarkup(block) : null;
+            var itemLabel = selecting ? ItemLabel(block, known, kind, type, image) : null;
+            var itemType = selecting ? TypeLabel(block) : null;
 
             @* An item of the document's tree while blocks are selected, and an item of its list for the pointer's drag. The
-               item is named by its own content (its text, an image's alt text; the group of its children is not part of
-               it), its type is said as what kind of item it is, and its level is written out as well as nested. A name of
-               its own would be one its visible text is not part of: the text of the blocks nested in it shows inside it. *@
+               item is named by its own content (its text; the group of its children is not part of it), its type is said
+               as what kind of item it is, and its level is written out as well as nested. A name of its own would be one
+               its visible text is not part of: the text of the blocks nested in it shows inside it. So it is given one only
+               where a browser reads none off its content (ItemLabel): an empty text, a divider, an image, an app's inert
+               view, the note of a block the editor cannot show. Where that name is its type (a divider, an empty heading), the type is not said again as its kind. *@
             <div @key="block.Id"
                  id="@(selecting ? BlockElementId(block.Id) : null)"
                  class="@shellClass @Classes?.Block @(selected ? Classes?.SelectedBlock : null) @(dragged ? Classes?.DraggedBlock : null)"
                  style="@BlockStyle(selected, dragged)"
                  role="@(selecting ? "treeitem" : null)"
-                 aria-roledescription="@(selecting ? TypeLabel(block) : null)"
+                 aria-label="@itemLabel"
+                 aria-roledescription="@(itemLabel == itemType ? null : itemType)"
                  aria-level="@(selecting ? Level(block.Id).ToString(CultureInfo.InvariantCulture) : null)"
                  aria-selected="@(selecting ? (selected ? "true" : "false") : null)"
                  data-block-id="@block.Id"
@@ -332,13 +338,14 @@
                 @if (known is false || (kind == BitBlockKind.Atom && type!.View is null && block.Type is not ("divider" or "image")))
                 {
                     @* A block the editor cannot show is kept as it is, so saving the document never drops it. *@
-                    <div class="bit-bke-unk" role="note">@string.Format(ActiveStrings.UnknownBlock, block.Type)</div>
+                    <div class="bit-bke-unk" role="note">@UnknownLabel(block)</div>
                 }
                 else if (kind == BitBlockKind.Atom)
                 {
                     @if (type!.View is { } view)
                     {
-                        @* Inert while blocks are selected: an item of the tree holds nothing focusable. *@
+                        @* Inert while blocks are selected: an item of the tree holds nothing focusable. Nothing inert names
+                           the item, so the type's Label does then (ItemLabel). *@
                         <div class="bit-bke-atm" contenteditable="false" inert="@selecting">@view(new BitBlockContext(block, locked, UpdateBlockAsync))</div>
                     }
                     else if (block.Type == "divider")
@@ -348,7 +355,6 @@
                     }
                     else
                     {
-                        var image = ImageMarkup(block);
                         var caption = block.GetProp("caption");
                         @* Named as a block while the texts are; while blocks are selected the item of the tree around it is
                            named by the image's alt text and caption. *@
