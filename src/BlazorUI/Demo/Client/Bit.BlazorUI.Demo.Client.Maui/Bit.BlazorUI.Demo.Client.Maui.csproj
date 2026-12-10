@@ -89,12 +89,12 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Bit.BlazorES2019" Version="11.1.0-pre-04" />
-        <PackageReference Include="Bit.CodeAnalyzers" Version="11.1.0-pre-04">
+        <PackageReference Include="Bit.BlazorES2019" Version="11.1.0" />
+        <PackageReference Include="Bit.CodeAnalyzers" Version="11.1.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="11.1.0-pre-04">
+        <PackageReference Include="Bit.SourceGenerators" Version="11.1.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
