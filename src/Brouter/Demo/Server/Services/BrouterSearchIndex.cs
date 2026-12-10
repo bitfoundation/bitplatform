@@ -77,13 +77,15 @@ public static class BrouterSearchIndex
 
     /// <summary>
     /// The words a caller uses for a constraint before they know its token: "a parameter that must
-    /// be a number" is int, long, decimal or a numeric bound, and none of those rows says "number".
+    /// be a number" is int, long, decimal, double, float or a numeric bound, and none of those rows says "number".
     /// </summary>
     private static readonly Dictionary<string, string> _constraintSynonyms = new(StringComparer.OrdinalIgnoreCase)
     {
         ["int"] = "number numeric integer",
         ["long"] = "number numeric integer",
         ["decimal"] = "number numeric",
+        ["double"] = "number numeric floating point fraction",
+        ["float"] = "number numeric floating point fraction",
         ["min"] = "number numeric",
         ["max"] = "number numeric",
         ["range"] = "number numeric",

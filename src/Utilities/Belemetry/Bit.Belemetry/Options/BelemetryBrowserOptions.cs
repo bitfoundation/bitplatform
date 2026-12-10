@@ -113,11 +113,30 @@ public sealed class BelemetryBrowserOptions
     public TimeSpan SessionMaxDuration { get; set; } = TimeSpan.FromHours(24);
 
     /// <summary>
-    /// The fraction of sessions whose browser telemetry is recorded (decided once per session). Each record of a kept
-    /// session counts for the ones dropped (<see cref="BelemetryLogRecord.SamplingRatio"/>); Application Insights counts an
-    /// item in whole numbers, so <c>1 / N</c> (0.5, 0.25, 0.1, ...) keeps its counts exact. Defaults to 1.0.
+    /// The fraction of sessions whose browser telemetry is recorded (decided once per session), errors included. Each
+    /// record of a kept session counts for the ones dropped (<see cref="BelemetryLogRecord.SamplingRatio"/>); Application
+    /// Insights counts an item in whole numbers, so <c>1 / N</c> (0.5, 0.25, 0.1, ...) keeps its counts exact. To keep
+    /// every error while sampling the rest, use <see cref="RecordSampleRatio"/> instead. Defaults to 1.0.
     /// </summary>
     public double SessionSampleRatio { get; set; } = 1.0;
+
+    /// <summary>
+    /// The fraction of the browser records of a kept session that are recorded, besides those always kept: errors,
+    /// failed spans (error status, or an exception on them), spans lasting <see cref="SlowSpanThreshold"/> or longer,
+    /// and poor web vitals. A record with a trace id is decided on it, as <see cref="BelemetrySampler.ShouldSample(string, double)"/>
+    /// decides, so the page keeps whole traces, and a service sampling at the same ratio with <see cref="BelemetrySampler"/>
+    /// keeps its part of the same requests; one without (page views, clicks, web vitals, events) is decided on its
+    /// session id, so a session keeps all of them or none. Each record kept counts for the ones dropped, as with
+    /// <see cref="SessionSampleRatio"/>; the two combine. The script's <c>setSampler</c> can override the decision per
+    /// record. Defaults to 1.0.
+    /// </summary>
+    public double RecordSampleRatio { get; set; } = 1.0;
+
+    /// <summary>
+    /// With <see cref="RecordSampleRatio"/> below 1, a browser span (a fetch or XHR call, the document load, ...) lasting this
+    /// long or longer is always recorded. <see cref="TimeSpan.Zero"/> turns the rule off. Defaults to 3 seconds.
+    /// </summary>
+    public TimeSpan SlowSpanThreshold { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>The maximum number of records the script holds; the oldest are dropped past it. Defaults to 1024.</summary>
     public int MaxQueueSize { get; set; } = 1024;

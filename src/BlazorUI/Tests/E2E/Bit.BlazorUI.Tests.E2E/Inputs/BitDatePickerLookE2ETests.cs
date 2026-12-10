@@ -226,6 +226,10 @@ public class BitDatePickerLookE2ETests : BitDatePickersE2ETestBase
         await callout.Locator(".bit-dtp-mwp .bit-dtp-ptb").ClickAsync();
         await Expect(callout.Locator(".bit-dtp-nbt[title='Previous year range 2011 - 2022'] i")).ToHaveClassAsync(HasClass("e2e-prev-range"));
         await Expect(callout.Locator(".bit-dtp-nbt[title='Next year range 2035 - 2046'] i")).ToHaveClassAsync(HasClass("e2e-next-range"));
+        // Escape closes the callout only from a keydown inside the callout or on the input, and here the focus has
+        // left both: the clicked title gives way to the year grid, and the picker focuses that grid's year cell only
+        // after the render (a round trip later on Blazor Server); until then the focus is on the body.
+        await Expect(YearCell(pid, 2024)).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
 
         var time = await OpenPickerAsync("dp-time-icons");

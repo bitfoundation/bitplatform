@@ -44,12 +44,12 @@ jobs:
       with:
         global-json-file: src/global.json
 
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
 
     - name: Install wasm-tools
-      run: cd src && dotnet workload install wasm-tools wasm-tools-net10
+      run: cd src && dotnet workload install wasm-tools
 
     # The tests drive the demo published the way cd.blazedb.demo.yml publishes it, not a build output: only a publish
     # trims the WebAssembly client, and what the trimming breaks - a type or a member something reads by reflection -
@@ -123,14 +123,12 @@ jobs:
       with:
         global-json-file: src/global.json
 
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
 
-    # wasm-tools AOT-compiles the sample (net11.0); wasm-tools-net10 is for the demo, which targets net10.0 and is built
-    # below, as in the e2e job.
     - name: Install wasm-tools
-      run: cd src && dotnet workload install wasm-tools wasm-tools-net10
+      run: cd src && dotnet workload install wasm-tools
 
     # Every test opens the session the suite shares, which starts the demo before anything else. These tests do not
     # drive it, so its build output is enough here.

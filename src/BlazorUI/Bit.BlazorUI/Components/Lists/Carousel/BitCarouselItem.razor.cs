@@ -39,9 +39,16 @@ public partial class BitCarouselItem : BitComponentBase
 
             index = value;
             ClassBuilder.Reset();
+            _renderPending = true;
         }
     }
     private int index;
+
+    // Set by every change the carousel makes to this item (its index, its layout, its current state), and cleared
+    // by the carousel's next render, which renders the item along with it (RenderPendingState). An item whose
+    // parameters Blazor sees as unchanged (one without a ChildContent, for one) is not rendered again by a render
+    // of the carousel on its own, so without it such a change would never reach the page.
+    private bool _renderPending;
 
 
 
@@ -55,6 +62,7 @@ public partial class BitCarouselItem : BitComponentBase
 
             internalStyle = value;
             StyleBuilder.Reset();
+            _renderPending = true;
         }
     }
 
@@ -68,6 +76,7 @@ public partial class BitCarouselItem : BitComponentBase
 
             internalTransformStyle = value;
             StyleBuilder.Reset();
+            _renderPending = true;
         }
     }
 
@@ -81,6 +90,7 @@ public partial class BitCarouselItem : BitComponentBase
 
             internalTransitionStyle = value;
             StyleBuilder.Reset();
+            _renderPending = true;
         }
     }
 
@@ -96,13 +106,17 @@ public partial class BitCarouselItem : BitComponentBase
 
             internalFadeStyle = value;
             StyleBuilder.Reset();
+            _renderPending = true;
         }
     }
 
     // Whether the slide is one of the ones currently on screen. It drives the inert/aria-hidden
     // state, so the slides that are scrolled out of the view are not reachable with the keyboard
     // and are not read out by screen readers, and it is also what the current item class and style
-    // of the carousel hang on.
+    // of the carousel hang on. A change is rendered with the carousel's next render (RenderPendingState),
+    // never on its own: see BitCarousel.RenderItemsCurrentState. It starts out true so the slides rendered
+    // before the first layout are not inert; a slide added after it is given its state as it registers
+    // (BitCarousel.RegisterItem).
     private bool internalIsCurrent = true;
     internal bool InternalIsCurrent
     {
@@ -114,15 +128,26 @@ public partial class BitCarouselItem : BitComponentBase
             internalIsCurrent = value;
             ClassBuilder.Reset();
             StyleBuilder.Reset();
-            StateHasChanged();
+            _renderPending = true;
         }
     }
 
+    internal void RenderPendingState()
+    {
+        if (_renderPending is false) return;
+
+        _renderPending = false;
+
+        StateHasChanged();
+    }
+
     // The accessible name a slide falls back to counts the slides around it, so the carousel asks its
-    // items to render again when it gains or loses one of them.
+    // items to render again when it gains or loses one of them. It is asked in the same re-layout that
+    // moves the current slides, so it is rendered with the carousel's next render too: a slide rendered
+    // on its own there would hand the page its new current state ahead of the others'.
     internal void Refresh()
     {
-        StateHasChanged();
+        _renderPending = true;
     }
 
     // The item and current item parts of the carousel's Classes and Styles are part of this item's own strings.

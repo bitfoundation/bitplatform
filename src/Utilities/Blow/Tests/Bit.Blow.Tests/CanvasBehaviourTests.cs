@@ -330,6 +330,88 @@ public class CanvasBehaviourTests : BunitContext
     }
 
     [TestMethod]
+    public void ALargerLabelFontGetsAPlateSizedToIt()
+    {
+        const string label = "Reads the logs";
+        var cut = Render(TwoNodes(),
+            [new() { Id = "e", Source = "a", Target = "b", Label = label, LabelStyle = "fill:#111; font-size: 30px" }]);
+
+        var plate = cut.Find(".bit-blow-edge-label-bg");
+        var width = double.Parse(plate.GetAttribute("width")!, System.Globalization.CultureInfo.InvariantCulture);
+        var height = double.Parse(plate.GetAttribute("height")!, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.AreEqual(BlowTextMetrics.EstimateWidth(label, 30) + 2 * 4, width, 1e-3);
+        Assert.AreEqual(30 + 2 * 2 + 4, height, 1e-3);
+    }
+
+    [TestMethod]
+    public void ALabelFontSizeIsReadFromTheLastDeclarationThatSetsOne()
+    {
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle(null));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("fill:red;font-weight:600"));
+        Assert.AreEqual(30, BlowTextMetrics.FontSizeFromStyle("font-size: 30px"));
+        Assert.AreEqual(16, BlowTextMetrics.FontSizeFromStyle("FONT-SIZE:12pt !important")!.Value, 1e-6);
+        Assert.AreEqual(24, BlowTextMetrics.FontSizeFromStyle("font: italic 600 24px/1.2 'Segoe UI', sans-serif"));
+        Assert.AreEqual(18, BlowTextMetrics.FontSizeFromStyle("font: 24px sans-serif; font-size: 18px"));
+        Assert.AreEqual(18, BlowTextMetrics.FontSizeFromStyle("font-size: large"));
+        Assert.AreEqual(0, BlowTextMetrics.FontSizeFromStyle("font-size: 0"));
+    }
+
+    [TestMethod]
+    public void ARelativeLabelFontSizeIsResolvedAgainstThePageFont()
+    {
+        Assert.AreEqual(32, BlowTextMetrics.FontSizeFromStyle("font-size: 14px; font-size: 2em"));
+        Assert.AreEqual(24, BlowTextMetrics.FontSizeFromStyle("font-size: 1.5rem"));
+        Assert.AreEqual(12, BlowTextMetrics.FontSizeFromStyle("font-size: 75%"));
+        Assert.AreEqual(16, BlowTextMetrics.FontSizeFromStyle("font-size: 30px; font-size: inherit"));
+        Assert.AreEqual(16, BlowTextMetrics.FontSizeFromStyle("font-size:30px; font: bold 1em serif"));
+    }
+
+    [TestMethod]
+    public void AValidLabelFontSizeThatCannotBeResolvedFallsBackToTheDefault()
+    {
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font-size: calc(1em + 2px)"));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font-size: var(--size)"));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font-size: 3vw"));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font-size: revert"));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font: caption"));
+    }
+
+    [TestMethod]
+    public void AnInvalidLabelFontDeclarationIsSkippedLikeTheBrowserSkipsIt()
+    {
+        Assert.AreEqual(20, BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font-size: banana"));
+        Assert.AreEqual(20, BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font-size: -4px"));
+        Assert.AreEqual(20, BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font: 24px"));
+        Assert.AreEqual(20, BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font: bold 24px/1.2"));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("font-size: 1e400px"));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("font-size: Infinitypx"));
+        Assert.IsNull(BlowTextMetrics.FontSizeFromStyle("font-size: NaNpx"));
+    }
+
+    [TestMethod]
+    public void TheFontShorthandsSizeIsNeverItsLineHeight()
+    {
+        Assert.AreEqual(19.2, BlowTextMetrics.FontSizeFromStyle("font: 1.2em / 30px sans-serif")!.Value, 1e-6);
+        Assert.AreEqual(19.2, BlowTextMetrics.FontSizeFromStyle("font: 1.2em/30px sans-serif")!.Value, 1e-6);
+        Assert.AreEqual(18, BlowTextMetrics.FontSizeFromStyle("font: oblique 10deg 600 18px / 2 serif"));
+        Assert.AreEqual(20, BlowTextMetrics.FontSizeFromStyle("font-size: 20px; font: bold / 30px serif"));
+    }
+
+    [TestMethod]
+    public void AHugeLabelFontSizeKeepsThePlateFinite()
+    {
+        Assert.AreEqual(10_000, BlowTextMetrics.FontSizeFromStyle("font-size: 1e300px"));
+
+        var cut = Render(TwoNodes(),
+            [new() { Id = "e", Source = "a", Target = "b", Label = "x", LabelStyle = "font-size: 1e300px" }]);
+        var width = double.Parse(cut.Find(".bit-blow-edge-label-bg").GetAttribute("width")!,
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.IsTrue(double.IsFinite(width));
+    }
+
+    [TestMethod]
     public void CloningAnEdgeCarriesItsLabelStyling()
     {
         var edge = new BlowEdge

@@ -123,7 +123,7 @@ builder.Services.AddBitBelemetryServices(options =>
     "Traces": { "Sources": [ "MyApp.*" ], "IgnoredActivityNames": [ "Microsoft.AspNetCore.Components.HandleEvent" ] },
     "Server": { "CollectDotnetTelemetry": true, "IgnoredRequestPaths": [ "/health", "/alive" ] },
     "OtlpExporters": [ { "Endpoint": "https://otel.example.com", "Protocol": "HttpProtobuf", "Headers": { "x-api-key": "..." } } ],
-    "AzureMonitorExporters": [ { "ConnectionString": "InstrumentationKey=...", "MinimumLogLevel": "Warning" } ],
+    "AzureMonitorExporters": [ { "ConnectionString": "InstrumentationKey=...", "MinimumLogLevel": "Warning", "MetricsExportInterval": "00:05:00" } ],
     "SentryExporters": [ { "Dsn": "https://<public key>@<org>.ingest.sentry.io/<project id>" } ]
   }
 }
@@ -285,6 +285,7 @@ options.AddOtlpExporter(o =>
     o.BrowserEndpoint = new Uri("https://otel.example.com");    // public, CORS-enabled route for the browser (may be relative: "/otlp")
     o.Signals = BelemetrySignals.All;                           // honored by the browser too (it sends traces and logs)
     o.MinimumLogLevel = LogLevel.Warning;                       // this exporter gets warnings and up; others get everything
+    // o.MetricsExportInterval = TimeSpan.FromMinutes(5);       // metrics less often than they are collected, merged (see Metrics)
     // o.TracesEndpoint / LogsEndpoint / MetricsEndpoint: full per-signal URLs, used verbatim
 });
 ```
@@ -304,6 +305,11 @@ Application Insights can receive warnings and errors only while an OTLP backend 
 pipeline. It applies to the plain log records of the .NET pipeline (its own and the browser's relayed ones); events -
 page views, interactions, web vitals, custom events, exceptions - are not logs to a log level and always pass, as do
 spans and metrics.
+
+**One metrics interval per backend.** `MetricsExportInterval` sends this exporter's metrics less often than
+`Metrics.ExportInterval` collects them, the collections in between merged into one point per series, so a backend that
+stores every point can get fewer while a dashboard keeps every collection. Null (the default) sends every collection;
+see [Metrics](#metrics).
 
 The browser posts to the collector from the page origin, so the receiver must allow it. For the OpenTelemetry
 Collector:
@@ -348,6 +354,7 @@ options.AddAzureMonitorExporter("InstrumentationKey=...;IngestionEndpoint=https:
     o.Signals = BelemetrySignals.All;    // honored by the browser too
     o.EnableLiveMetrics = true;          // Live Metrics stream (not in the browser)
     o.MinimumLogLevel = LogLevel.Warning;    // Application Insights gets warnings and up (spans and metrics unaffected)
+    o.MetricsExportInterval = TimeSpan.FromMinutes(5);   // metrics every 5 minutes, merged (see Metrics); null: every collection
     o.AccessTokenProvider = async ct =>  // Entra ID auth, for resources with local auth disabled
         (await credential.GetTokenAsync(new(["https://monitor.azure.com//.default"]), ct)).Token;
 });
@@ -355,6 +362,12 @@ options.AddAzureMonitorExporter("InstrumentationKey=...;IngestionEndpoint=https:
 
 Belemetry takes no dependency on Azure.Identity - the token provider is a plain delegate. An exporter with a token
 provider is never handed to the browser script.
+
+Application Insights stores every metric point it receives as a row of `customMetrics`, and bills by the data it
+ingests: at the default `Metrics.ExportInterval` of a minute, every gauge and every other series that changed is a row
+a minute. `MetricsExportInterval` sends this exporter's metrics less often - every 5 minutes stores as few as a fifth of
+the rows - with the collections in between merged, so the counts, sums, minimums and maximums still cover every
+measurement, while an OTLP exporter to a dashboard keeps every collection (see [Metrics](#metrics)).
 
 > Live Metrics follows the Application Insights QuickPulse protocol (API version `2024-04-01-preview`); treat it as a
 > preview feature. In a Hybrid app it streams only while the user grants `Metrics`, and it follows the service's
@@ -707,7 +720,7 @@ OTLP tells the backend the same ratio (the OTLP exporters, .NET and browser, add
   dropping members from the end to make room for the `ot` entry. Only the exported copy changes: the propagated `tracestate` stays
   `belemetry=sr:<ratio>`.
 - **A log record** has no trace state, so it carries the ratio as the double attribute `belemetry.sampling.ratio`. So
-  does a span kept by its browser session (the browser's own, and relayed ones: the session id decided, not the trace id)
+  does a browser span (the browser's own, and relayed ones: its session id decided too, not only its trace id)
   a span whose trace state already has another `rv` (its trace's randomness came from elsewhere, and this decision did
   not use it), and a span whose trace id `BelemetrySampler` would not keep at its ratio (a caller's `belemetry=sr:` entry
   raised it, or a processor sampled at random: a threshold would contradict the `rv`). A record that already has the attribute (a processor set it) keeps its value.
@@ -730,13 +743,20 @@ Sampling at the end of a span (keep every failure and every slow span, a fractio
 [processor](#processors). `BelemetrySampler` makes the same deterministic, trace-wide decision the ratio sampler
 makes, so the kept fraction is whole traces, not scattered spans. The decisions nest: a trace kept at 0.05 is kept at
 every larger ratio, `Traces.SamplingRatio` included. So the trace was kept at the smaller of the two ratios, not at
-their product, and the processor sets `SamplingRatio` to it:
+their product, and the processor sets `SamplingRatio` to it.
+
+That holds for a .NET span only. A span relayed from the browser (it carries `session.id`) was kept by its session
+too, decided on the session id, independently of the trace id: the smaller ratio would make it count for too little.
+Leave relayed records to the page, which samples them on the same trace id with `Browser.RecordSampleRatio` (see
+[Sampling browser telemetry](#sampling-browser-telemetry)):
 
 ```csharp
 public sealed class TailSampler : IBelemetryProcessor
 {
     public bool OnSpan(BelemetrySpan span)
     {
+        // Relayed from the browser: the page sampled it (Browser.RecordSampleRatio = 0.05).
+        if (span.Attributes.Contains(BelemetrySemanticConventions.SessionId)) return true;
         if (span.Status == BelemetryStatusCode.Error || span.Duration > TimeSpan.FromSeconds(1)) return true;
         if (BelemetrySampler.ShouldSample(span.TraceId, 0.05) is false) return false;
 
@@ -765,6 +785,47 @@ options.Metrics.Meters.Add("MyApp");
 options.Metrics.HistogramBoundaries = [0, 10, 50, 100, 500, 1000];   // empty (the default) means BelemetryMetricsOptions.DefaultHistogramBoundaries
 ```
 
+**An interval per exporter.** `Metrics.ExportInterval` is how often metrics are collected, and every exporter gets each
+collection. An OTLP or Azure Monitor exporter can send them less often with a `MetricsExportInterval` of its own: a
+backend billed per stored point, such as Application Insights, every 5 minutes, while the Aspire dashboard keeps its
+minute:
+
+```csharp
+options.Metrics.ExportInterval = TimeSpan.FromMinutes(1);   // the collections, and what the OTLP exporter gets
+options.AddOtlpExporter();                                  // the Aspire dashboard (OTEL_EXPORTER_OTLP_ENDPOINT)
+options.AddAzureMonitorExporter("InstrumentationKey=...", o => o.MetricsExportInterval = TimeSpan.FromMinutes(5));
+```
+
+```json
+"Metrics": { "ExportInterval": "00:01:00" },
+"AzureMonitorExporters": [ { "ConnectionString": "InstrumentationKey=...", "MetricsExportInterval": "00:05:00" } ]
+```
+
+The collections are still made, and run through privacy and processors, once per `Metrics.ExportInterval`; such an
+exporter merges them, one point per series (a metric and an attribute set), and sends that point at the first
+collection once its interval has passed since its last send:
+
+- the deltas add up, from the start of the oldest collection: sums, histogram counts, sums and buckets, and the smallest
+  and largest measurement of the whole interval;
+- the cumulative values (a sum's total, a histogram's count, sum, min, max and buckets) and a gauge's value are the
+  newest collection's;
+- a series measured early in the interval only is still sent.
+
+So a delta backend (Azure Monitor always is) and a cumulative one both get complete counts and sums, one point per
+series per interval instead of one per collection. A gauge's values between its sends are not sent: it reports the
+newest one. Only collections made under the user's consent to `Metrics` are merged, and revoking it (or `UserTracking`)
+drops what is pending. A flush - `IBelemetry.FlushAsync`, the pipeline's disposal as the app stops, the page's unload
+drain in WebAssembly - sends what is pending whatever the interval, and the next interval starts there. The WebAssembly
+drain also runs whenever the page is hidden (another tab, a minimized window), so such an exporter sends then too. An
+interval no longer than `Metrics.ExportInterval` sends every collection, and the console and custom exporters always
+get every collection.
+
+What is pending lives in memory only: a process that ends without a flush - killed by the OS, as a mobile app in the
+background often is, or crashed - loses up to the exporter's whole interval of metrics, where it would lose at most one
+`Metrics.ExportInterval` without one. A histogram that a processor gives other bucket bounds keeps its count, sum,
+minimum and maximum exact; its older measurements are moved into the new buckets by the middle of their old bucket's range (narrowed to the
+smallest and largest measurement).
+
 **Belemetry's own health.** Add the `Bit.Belemetry` meter to watch for data loss on a dashboard instead of finding
 out from a gap:
 
@@ -775,7 +836,7 @@ options.Metrics.Meters.Add("Bit.Belemetry");
 | Instrument | Attributes | Counts |
 | --- | --- | --- |
 | `belemetry.records.dropped` | `belemetry.reason`, `belemetry.signal` (`traces`/`logs`) | records dropped before export: `queue_full`, `pending_full` (the hold before a consent decision), `not_consented`, `consent_revoked`, `error_limit`, `relay_limit`, `sampled_out` (a relayed record of a session the ratio does not keep), `filtered` (a processor returned false) |
-| `belemetry.records.exported` | `belemetry.exporter`, `belemetry.outcome` | records handed to an exporter - for Azure Monitor the items it sends, so a span event sent as an item of its own counts and a metric point with nothing new does not: `delivered`, `rejected` (refused for good - the items a partial success refused included), `stored` (kept for a retry; `delivered` again when the retry succeeds), `failed` (lost), `withdrawn` (consent for a feature of its records was revoked after it left the queue: neither sent again nor stored) |
+| `belemetry.records.exported` | `belemetry.exporter`, `belemetry.outcome` | records handed to an exporter - for Azure Monitor the items it sends, so a span event sent as an item of its own counts; a sum or histogram point with nothing new does not count for Azure Monitor, nor for OTLP under delta temporality, which leaves it out: `delivered`, `rejected` (refused for good - the items a partial success refused included), `stored` (kept for a retry; `delivered` again when the retry succeeds), `failed` (lost), `withdrawn` (consent for a feature of its records was revoked after it left the queue: neither sent again nor stored) |
 
 In the browser, `BitBelemetry.getStats()` gives the script's counterpart: `{ dropped: { <reason>: n }, requests:
 { delivered, rejected, kept, dropped, withdrawn }, queued, pending }` since the page loaded (with `sampled_out` among the
@@ -867,11 +928,69 @@ services.AddHangfire(configuration => configuration
 | `IgnoreErrorMessages` | `ResizeObserver loop`, `^Script error\.?$` | regexes of errors never recorded (the second is a cross-origin script's error without CORS: no message, no stack, nothing to act on) |
 | `CaptureConsole` / `ConsoleLevels` | `false` / `error`, `warn` | console capture |
 | `SessionInactivityTimeout` / `SessionMaxDuration` | 30 min / 24 h | session rotation |
-| `SessionSampleRatio` | `1.0` | fraction of sessions recorded, whole; Azure Monitor sends it as every browser item's `sampleRate` (`1 / N` keeps the counts exact), OTLP as its `belemetry.sampling.ratio` attribute |
+| `SessionSampleRatio` | `1.0` | fraction of sessions recorded, whole - errors included. Each browser item carries the ratio it was kept at: this one alone at `RecordSampleRatio` 1 and for a record its keep rules keep whole, else combined with `RecordSampleRatio` (see [how the ratios combine](#sampling-browser-telemetry)). Azure Monitor sends it as the item's `sampleRate` (`1 / N` keeps the counts exact), OTLP as its `belemetry.sampling.ratio` attribute |
+| `RecordSampleRatio` | `1.0` | fraction of a kept session's records recorded, besides errors, failed and slow spans and poor web vitals, which are always kept (see [Sampling browser telemetry](#sampling-browser-telemetry)) |
+| `SlowSpanThreshold` | 3 s | with `RecordSampleRatio` below 1, a span lasting this long or longer is always kept; `TimeSpan.Zero` turns the rule off |
 | `FlushInterval`, `MaxBatchSize`, `MaxQueueSize` | 5 s, 100, 1024 | batching |
 | `MaxRelayedPerMinute` | 3000 | records one circuit may relay per minute on Blazor Server (see [Transport](#transport-direct-and-relay)) |
 | `MaxRelayMessageBytes` | 16384 | bytes of JSON one relay call may carry on Blazor Server: a larger batch goes in parts (see [Transport](#transport-direct-and-relay)) |
 | `Debug` | `false` | the script's own diagnostics in `console.debug` |
+
+### Sampling browser telemetry
+
+Two ratios sample what the page sends, and they combine:
+
+- **`SessionSampleRatio`** keeps or drops whole sessions, decided on the session id: a session it drops sends
+  nothing, its errors included.
+- **`RecordSampleRatio`** samples the records of a kept session, and always keeps the ones worth most:
+  - errors: JS errors, unhandled rejections, `trackException`, a console error;
+  - failed spans: a fetch or XHR call that failed (4xx, 5xx, a network error or a timeout), a span with an exception
+    on it;
+  - slow spans: any span lasting `SlowSpanThreshold` (3 s) or longer;
+  - web vitals rated `poor`.
+
+  The rest is decided on the record's trace id when it has one - a fetch or XHR span, and a log inside one - with the
+  decision `BelemetrySampler.ShouldSample` makes, so the page keeps a call whole, and a server that samples at the
+  same ratio with `BelemetrySampler` (a tail processor such as the one in [Traces](#traces)) keeps its side of the same
+  requests. Records without one (page views, clicks, web vitals, custom events) are decided on the session id, so a
+  session keeps all of them or none, and a page view keeps its clicks.
+
+  The page decides when a call ends, so it still sends every `traceparent` as sampled: a server records its side of
+  every call, and of a failed or slow one the page keeps whatever the ratio. A server that records all its requests
+  then exports server spans whose browser parent the page dropped (a missing parent in the trace view). To keep only
+  the requests whose browser span the page keeps, sample the server on the trace id at the same ratio, with a
+  `BelemetrySampler` tail processor (as in [Traces](#traces)).
+
+```csharp
+// Every error, failed call and slow call, and a tenth of everything else - as the server's tail sampler keeps it.
+options.Browser.RecordSampleRatio = 0.1;
+```
+
+Each record kept counts for those dropped: it carries the ratio it was kept at (Azure Monitor's `sampleRate`, OTLP's
+`belemetry.sampling.ratio`). A record the trace id decided is kept at both ratios independently (`session * record`); one
+the session id decided by both, which nest, at the smaller. A record a keep rule keeps counts at its session's ratio.
+
+The script's `setSampler` overrides the decision per record. It runs on every record of a kept session, after privacy,
+with the ratio the built-in decision keeps it at (0 when it drops it):
+
+```js
+BitBelemetry.setSampler((record, ratio) => {
+    // Every checkout page view, whole.
+    if (record.eventName === 'browser.page_view' && record.attributes['url.path'] === '/checkout') return true;
+    // Search calls: one trace in a hundred, decided as BelemetrySampler.ShouldSample decides; each kept one counts 100 times.
+    if (record.traceId && String(record.attributes['url.full']).includes('/api/search')) {
+        return BitBelemetry.shouldSample(record.traceId, 0.01) ? 0.01 : false;
+    }
+    // Nothing (undefined) leaves the built-in decision.
+});
+```
+
+It returns `true` to keep the record whole, `false` (or 0) to drop it, a ratio up to 1 to keep it counted at that ratio
+(the app sampled it, independently of the session), or nothing - or the ratio it was given - to leave the built-in
+decision; one that throws leaves it too. It must be fast and synchronous; `setSampler(null)` removes it, and it may be set before the script starts.
+With the Relay transport on a server the page is untrusted: a relayed record never counts for more than
+`1 / (SessionSampleRatio * RecordSampleRatio)` of the server's configuration, so a page sampler's smaller ratios
+count less than they stand for unless the server samples too.
 
 ### Page route templates
 
@@ -1505,7 +1624,7 @@ Resource: `service.name`, `service.version`, `service.namespace`, `service.insta
 | `browser.page_visit_time` | `customEvents` as `PageVisitTime` with the `PageVisitTime` measurement and `PageName` (the page view's name)/`PageUrl` properties - the Application Insights JS SDK's shape |
 | Other events | `customEvents` |
 | Other logs | `traces` |
-| Metrics | `customMetrics` (deltas; histograms with count, min, max) |
+| Metrics | `customMetrics` (deltas; histograms with count, min, max) - over the exporter's `MetricsExportInterval` when it has one, the collections in between merged |
 
 Tags: `ai.cloud.role` (`[service.namespace]/service.name`, or `service.name` alone - as the Azure Monitor
 OpenTelemetry exporter writes it), `ai.cloud.roleInstance`, `ai.application.ver` (`service.version`), `ai.user.agent`
@@ -1519,17 +1638,20 @@ times (`itemCount`).
 
 - The rate is `100 / N`, N being `1 / ratio` rounded to a whole number, as Application Insights counts items only in
   whole numbers. Live Metrics counts the same N. A `1 / N` ratio (0.5, 0.25, 0.1) keeps the counts exact.
-- A browser item takes the ratio the page sampled its session at (`Browser.SessionSampleRatio`). A relayed one takes
-  the ratio the page says it sampled at: an Auto app's page keeps the configuration of the side that started it first.
-  On a server a page is untrusted, so the ratio is never below the server's `Browser.SessionSampleRatio`, and a record
-  whose `session.id` that ratio does not keep is dropped (`sampled_out`): the page did not sample it. A record without
-  a `session.id` (`BlockedAttributes`) is taken as it is.
+- A browser item takes the ratio the page kept it at: its session's (`Browser.SessionSampleRatio`) with its own
+  record sampling (`Browser.RecordSampleRatio`, or the script's `setSampler`; see
+  [Sampling browser telemetry](#sampling-browser-telemetry)). A relayed one takes the ratio the page says it kept it at:
+  an Auto app's page keeps the configuration of the side that started it first. On a server a page is untrusted, so
+  the session ratio is never below the server's `Browser.SessionSampleRatio`, a record's ratio never below its
+  `SessionSampleRatio * RecordSampleRatio`, and a record whose `session.id` the session ratio does not keep is dropped
+  (`sampled_out`): the page did not sample it. A record without a `session.id` (`BlockedAttributes`) is taken as it is.
 - A span takes `BelemetrySpan.SamplingRatio`, and so do its exception and event items: the ratio its trace was kept at
   (see [Traces](#traces)).
 - .NET logs (`BelemetryLogRecord.SamplingRatio`) and metrics are not sampled, so they take 100.
 - A .NET [processor](#processors) that samples sets `BelemetrySpan.SamplingRatio` or `BelemetryLogRecord.SamplingRatio`
   of what it keeps. A browser processor (`addProcessor`) has no ratio to set: what it drops is not counted. Sample
-  browser telemetry with `SessionSampleRatio`, or, with the Relay transport, in a .NET processor.
+  browser telemetry with `SessionSampleRatio`, `RecordSampleRatio` or the script's `setSampler`, or, with the Relay
+  transport, in a .NET processor.
 
 Retried statuses: 408, 429, 439, 500, 502, 503 and 504, and, in a 206 partial success, only the items rejected with
 one of them.
@@ -1708,4 +1830,5 @@ The reasons are recorded in [`Belemetry-Improvement-Plan.md`](Belemetry-Improvem
 `BelemetryPrivacyOptions.RedactedAttributes`, `BelemetryBrowserOptions.TrackRageClicks`, the `Bit.Belemetry` meter, and
 in the script `addProcessor`, `setAttributes` and `getStats`. Since: `BelemetryOptions.AddSentryExporter`
 (`BelemetrySentryExporterOptions`, `BelemetryOptions.SentryExporters`), `BelemetrySpan.SamplingRatio` and
-`BelemetryLogRecord.SamplingRatio`.
+`BelemetryLogRecord.SamplingRatio`, `BelemetryBrowserOptions.RecordSampleRatio` and `SlowSpanThreshold`, and in the
+script `setSampler` and `shouldSample`.

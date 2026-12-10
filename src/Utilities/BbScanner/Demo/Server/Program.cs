@@ -10,6 +10,7 @@ using Bit.BbScanner.Demo.Server.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using ModelContextProtocol.Protocol;
 using System.Text.Json.Serialization;
+using ModelContextProtocol;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -43,7 +44,8 @@ builder.Services.AddMcpServer(options =>
     options.ServerInstructions = BbScannerServerInstructions.Text;
 })
     .WithHttpTransport()
-    .WithToolsFromAssembly()
+    // A member with nothing in it is left out of a tool's answer: the SDK's default options would write it as null.
+    .WithToolsFromAssembly(serializerOptions: new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly()
     // Every key this server takes - a guide heading, a type name, a symbology, a source path - comes

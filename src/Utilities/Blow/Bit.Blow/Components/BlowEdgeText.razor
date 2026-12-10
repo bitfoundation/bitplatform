@@ -6,8 +6,8 @@
     @if (ShowBg)
     {
         <rect class="bit-blow-edge-label-bg"
-              x="@Inv(-HalfWidth)" y="@Inv(-HalfHeight)"
-              width="@Inv(HalfWidth * 2)" height="@Inv(HalfHeight * 2)"
+              x="@Inv(-_halfWidth)" y="@Inv(-_halfHeight)"
+              width="@Inv(_halfWidth * 2)" height="@Inv(_halfHeight * 2)"
               rx="@Inv(BorderRadius)"
               style="@BgStyle" />
     }
@@ -42,8 +42,17 @@
     [Parameter] public string? Class { get; set; }
 
     // The plate is sized from an estimate; see BlowTextMetrics for why it cannot be measured here.
-    private double HalfWidth => Math.Max(6, BlowTextMetrics.EstimateWidth(Label) / 2 + PaddingX);
-    private double HalfHeight => BlowTextMetrics.DefaultLabelFontSize / 2 + PaddingY + 2;
+    // A font size the label's Style sets scales the plate with the text. Worked out once per
+    // parameter change rather than on every read, since a large graph renders many labels.
+    private double _halfWidth;
+    private double _halfHeight;
+
+    protected override void OnParametersSet()
+    {
+        var fontSize = BlowTextMetrics.FontSizeFromStyle(Style) ?? BlowTextMetrics.DefaultLabelFontSize;
+        _halfWidth = Math.Max(6, BlowTextMetrics.EstimateWidth(Label, fontSize) / 2 + PaddingX);
+        _halfHeight = fontSize / 2 + PaddingY + 2;
+    }
 
     private string Transform => string.Create(CultureInfo.InvariantCulture, $"translate({X},{Y})");
     private static string Inv(double v) => v.ToString(CultureInfo.InvariantCulture);

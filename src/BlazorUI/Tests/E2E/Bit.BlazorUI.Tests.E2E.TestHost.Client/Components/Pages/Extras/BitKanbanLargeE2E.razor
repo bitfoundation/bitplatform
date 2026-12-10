@@ -1,0 +1,49 @@
+﻿@page "/e2e/kanban/large"
+
+@* A board of a thousand cards, two hundred in each of five columns, with a search box: a page of 25 cards a column, or
+   with ?all=1 every card drawn. Its cards (the first and the moved ones) are written out. *@
+
+<PageTitle>BitKanban large E2E</PageTitle>
+
+<h1>BitKanban: a thousand cards</h1>
+
+<E2ESection Id="large" Title="A board of a thousand cards">
+    <BitKanban Id="big"
+               TItem="Card"
+               @bind-Items="_cards"
+               Columns="_columns"
+               ColumnKey="c => c.Status"
+               SetColumnKey="(c, status) => c.Status = status"
+               ItemKey="c => c.Id"
+               ItemLabel="c => c.Title"
+               ItemsPerColumn="@(All == 1 ? null : 25)"
+               ShowSearchBox />
+    <div>Moved: <span id="big-moved">@string.Join(",", _cards.Where(c => c.Status != c.First).Select(c => $"{c.Title}:{c.Status}"))</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    [SupplyParameterFromQuery] public int? All { get; set; }
+
+    private sealed class Card
+    {
+        public int Id { get; init; }
+        public string Title { get; init; } = "";
+        public string Status { get; set; } = "";
+        public string First { get; init; } = "";
+    }
+
+    private static readonly string[] Keys = ["c1", "c2", "c3", "c4", "c5"];
+
+    private readonly BitKanbanColumn[] _columns = [.. Keys.Select((k, i) => new BitKanbanColumn { Key = k, Title = $"Column {i + 1}" })];
+
+    // Card 0001 to Card 1000, dealt to the columns in turn: Card 0001 to Column 1, Card 0002 to Column 2, ...
+    private IList<Card> _cards = [.. Enumerable.Range(1, 1000).Select(i => new Card
+    {
+        Id = i,
+        Title = FormattableString.Invariant($"Card {i:0000}"),
+        Status = Keys[(i - 1) % 5],
+        First = Keys[(i - 1) % 5],
+    })];
+}

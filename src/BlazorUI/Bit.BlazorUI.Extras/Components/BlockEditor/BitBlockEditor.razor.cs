@@ -756,6 +756,56 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
             : string.Format(ActiveStrings.BlockPosition, TypeLabel(block), position, _positions.Count);
     }
 
+    // The name of a block's item of the tree while blocks are selected, where nothing it shows would name it: a text with
+    // none is named by the placeholder it shows, or as empty; a divider by its type; an image (its markup, or null for one
+    // with no address) by its alternative text (or the button an image with no address shows) and its caption, or by its
+    // type with neither; an app's view, which is inert then, by its type's Label, or by its type; a block the editor cannot
+    // show by what its note says (a browser reads no name off a note inside an item).
+    private string? ItemLabel(BitBlock block, bool known, BitBlockKind kind, BitBlockType? type, string? image)
+    {
+        if (known is false) return UnknownLabel(block);
+
+        if (kind == BitBlockKind.Atom)
+        {
+            if (type!.View is not null)
+            {
+                var label = type.Label?.Invoke(block);
+                return string.IsNullOrWhiteSpace(label) ? TypeLabel(block) : label;
+            }
+
+            if (block.Type == "divider") return TypeLabel(block);
+
+            if (block.Type != "image") return UnknownLabel(block);
+
+            var shown = image is not null
+                ? block.GetProp("alt")
+                : Editable && IsBuiltInImage(block) ? ActiveStrings.AddImage : null;
+            var name = string.Join(" ", new[] { shown, block.GetProp("caption") }.Where(p => string.IsNullOrWhiteSpace(p) is false));
+            return name.Length > 0 ? name : TypeLabel(block);
+        }
+
+        if (ShowsText(block, kind)) return null;
+
+        // A blank placeholder names nothing, so the item is named as empty.
+        var placeholder = PlaceholderOf(block);
+        return string.IsNullOrWhiteSpace(placeholder) ? ActiveStrings.EmptyBlock : placeholder;
+    }
+
+    // What the note of a block the editor cannot show says.
+    private string UnknownLabel(BitBlock block) => string.Format(ActiveStrings.UnknownBlock, block.Type);
+
+    // Whether a text block shows any text. Code, and text with no tag or entity, is its own plain text; only the rest is
+    // parsed, since markup alone (an empty bold, a lone line break) may show nothing.
+    private static bool ShowsText(BitBlock block, BitBlockKind kind)
+    {
+        var text = block.Text;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+
+        if (kind == BitBlockKind.Code || text.AsSpan().IndexOfAny('<', '&') < 0) return true;
+
+        return string.IsNullOrWhiteSpace(BitBlockInline.PlainText(BitBlockInline.Parse(text))) is false;
+    }
+
     // The class of a text host, by its type: what the stylesheet draws a heading, a quote or code with.
     private static string HostClass(BitBlock block) => block.Type switch
     {

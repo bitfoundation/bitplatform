@@ -222,8 +222,12 @@
                                a tag opens the same keyboard as adding one: an email field that offered the
                                "@@" while a tag was added and a plain alphabet while the very same tag was
                                corrected would be two fields in one. *@
+                            @* A binding rather than value + @oninput: only a binding has the renderer take the text each key's event carries,
+                               so on Blazor Server a render answering an earlier key never writes its older text over the keys typed since. *@
                             <input @ref="_editInputRef"
-                                   @oninput="HandleOnEditInput"
+                                   @bind-value:get="_editText"
+                                   @bind-value:set="HandleOnEditInput"
+                                   @bind-value:event="oninput"
                                    @onkeydown="HandleOnEditKeyDown"
                                    @onkeydown:stopPropagation="true"
                                    @onfocusout="HandleOnEditFocusOut"
@@ -234,7 +238,6 @@
                                    autocorrect="off"
                                    autocomplete="off"
                                    autocapitalize="none"
-                                   value="@_editText"
                                    size="@GetEditSize()"
                                    inputmode="@_inputMode"
                                    enterkeyhint="@_enterKeyHint"

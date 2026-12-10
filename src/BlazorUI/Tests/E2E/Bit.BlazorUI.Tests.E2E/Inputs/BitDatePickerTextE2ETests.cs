@@ -59,6 +59,20 @@ public class BitDatePickerTextE2ETests : BitDatePickersE2ETestBase
     }
 
     [TestMethod]
+    public async Task TextInput_TypingFastOverASlowConnection_KeepsEveryKey()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Route);
+
+        var input = Input("dp-text");
+        await input.FocusAsync();
+        await TypeFastAsync(input, "15/08/2025");
+
+        await Expect(input).ToHaveValueAsync("15/08/2025");
+        await Expect(Page.Locator("#text-value")).ToHaveTextAsync("2025-08-15 00:00");
+    }
+
+    [TestMethod]
     public async Task TextInput_EnterIsLeftToTheTextAndArrowDownOpensIntoTheGrid()
     {
         await OpenAsync(Route);

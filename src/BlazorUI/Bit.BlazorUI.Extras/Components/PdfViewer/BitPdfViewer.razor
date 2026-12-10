@@ -519,13 +519,15 @@
                     </div>
                     <div class="bit-pdv-dialog-body">
                         @* The prompt describes both the dialog and the box, so a rejected password is
-                           read out with the box it is retyped into. *@
+                           read out with the box it is retyped into.
+                           A binding rather than value + @oninput: only a binding has the renderer take the text each key's event carries,
+                           so on Blazor Server a render answering an earlier key never writes its older text over the keys typed since. *@
                         <div id="@PasswordPromptId" class="@(_passwordRejected ? "bit-pdv-password-error" : null)">
                             @(_passwordRejected ? ActiveStrings.PasswordRejected : ActiveStrings.PasswordPrompt)
                         </div>
                         <input class="bit-pdv-password-input" type="password" autocomplete="current-password" @ref="_passwordInputRef"
                                aria-label="@ActiveStrings.PasswordTitle" aria-describedby="@PasswordPromptId" aria-invalid="@AriaBool(_passwordRejected)"
-                               value="@_passwordInput" @oninput="OnPasswordInput"
+                               @bind-value:get="_passwordInput" @bind-value:set="OnPasswordInput" @bind-value:event="oninput"
                                @onkeydown="OnPasswordKeyDown" @onkeydown:stopPropagation="true" />
                         <div class="bit-pdv-dialog-actions">
                             <button type="button" class="bit-pdv-dialog-btn" @onclick="CancelPassword">@ActiveStrings.Cancel</button>

@@ -4,7 +4,7 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 
 /// <summary>
 /// How BitDateRangePicker looks in a real browser (/e2e/date-range-picker/look): every BitColor (the class on the
-/// root and the callout, the role's color on the ends of the range and its lighter body between them), every BitSize,
+/// root and the callout, the role's color on the ends of the range and a wash of it between them), every BitSize,
 /// DropDirection (flipping above and going beside the field), Underlined, HasBorder, IconPlacement, every icon by
 /// Icon and by IconName, the public --bit-DateRangePicker-* variables set on an ancestor, on Style and on
 /// Styles.Callout (and Color and Size winning over them), Style/Class and Styles/Classes on their parts, Dir="Rtl" and
@@ -16,27 +16,28 @@ public class BitDateRangePickerLookE2ETests : BitDatePickersE2ETestBase
 {
     private const string Route = "/e2e/date-range-picker/look";
 
-    // BitColor, in the enum's order, with the class suffix BitCssClasses.Color gives it, the token of its role and,
-    // for the accent roles, the token of the lighter body the days between the ends are painted with.
-    private static readonly (string Name, string Suffix, string Token, string? Light)[] Colors =
+    // BitColor, in the enum's order, with the class suffix BitCssClasses.Color gives it, the token of its role and the
+    // token whose 25% wash the days between the ends are painted with: the role itself for an accent role, its fg for a
+    // surface one (role-wash).
+    private static readonly (string Name, string Suffix, string Token, string Wash)[] Colors =
     [
-        ("Primary", "pri", "--bit-clr-pri", "--bit-clr-pri-light"),
-        ("Secondary", "sec", "--bit-clr-sec", "--bit-clr-sec-light"),
-        ("Tertiary", "ter", "--bit-clr-ter", "--bit-clr-ter-light"),
-        ("Info", "inf", "--bit-clr-inf", "--bit-clr-inf-light"),
-        ("Success", "suc", "--bit-clr-suc", "--bit-clr-suc-light"),
-        ("Warning", "wrn", "--bit-clr-wrn", "--bit-clr-wrn-light"),
-        ("SevereWarning", "swr", "--bit-clr-swr", "--bit-clr-swr-light"),
-        ("Error", "err", "--bit-clr-err", "--bit-clr-err-light"),
-        ("PrimaryBackground", "pbg", "--bit-clr-bg-pri", null),
-        ("SecondaryBackground", "sbg", "--bit-clr-bg-sec", null),
-        ("TertiaryBackground", "tbg", "--bit-clr-bg-ter", null),
-        ("PrimaryForeground", "pfg", "--bit-clr-fg-pri", null),
-        ("SecondaryForeground", "sfg", "--bit-clr-fg-sec", null),
-        ("TertiaryForeground", "tfg", "--bit-clr-fg-ter", null),
-        ("PrimaryBorder", "pbr", "--bit-clr-brd-pri", null),
-        ("SecondaryBorder", "sbr", "--bit-clr-brd-sec", null),
-        ("TertiaryBorder", "tbr", "--bit-clr-brd-ter", null),
+        ("Primary", "pri", "--bit-clr-pri", "--bit-clr-pri"),
+        ("Secondary", "sec", "--bit-clr-sec", "--bit-clr-sec"),
+        ("Tertiary", "ter", "--bit-clr-ter", "--bit-clr-ter"),
+        ("Info", "inf", "--bit-clr-inf", "--bit-clr-inf"),
+        ("Success", "suc", "--bit-clr-suc", "--bit-clr-suc"),
+        ("Warning", "wrn", "--bit-clr-wrn", "--bit-clr-wrn"),
+        ("SevereWarning", "swr", "--bit-clr-swr", "--bit-clr-swr"),
+        ("Error", "err", "--bit-clr-err", "--bit-clr-err"),
+        ("PrimaryBackground", "pbg", "--bit-clr-bg-pri", "--bit-clr-fg-pri"),
+        ("SecondaryBackground", "sbg", "--bit-clr-bg-sec", "--bit-clr-fg-pri"),
+        ("TertiaryBackground", "tbg", "--bit-clr-bg-ter", "--bit-clr-fg-pri"),
+        ("PrimaryForeground", "pfg", "--bit-clr-fg-pri", "--bit-clr-fg-pri"),
+        ("SecondaryForeground", "sfg", "--bit-clr-fg-sec", "--bit-clr-fg-sec"),
+        ("TertiaryForeground", "tfg", "--bit-clr-fg-ter", "--bit-clr-fg-ter"),
+        ("PrimaryBorder", "pbr", "--bit-clr-brd-pri", "--bit-clr-fg-pri"),
+        ("SecondaryBorder", "sbr", "--bit-clr-brd-sec", "--bit-clr-fg-pri"),
+        ("TertiaryBorder", "tbr", "--bit-clr-brd-ter", "--bit-clr-fg-pri"),
     ];
 
     private ILocator Input(string rootId) => Page.Locator($"#{rootId} .bit-dtrp-inp");
@@ -64,7 +65,7 @@ public class BitDateRangePickerLookE2ETests : BitDatePickersE2ETestBase
         var unset = await PickerIdAsync("drp-color-none");
         await Expect(Day(unset, 2024, 6, 10)).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-pri)"));
 
-        foreach (var (name, suffix, token, light) in Colors)
+        foreach (var (name, suffix, token, wash) in Colors)
         {
             var rootId = $"drp-color-{name}";
             var pid = await PickerIdAsync(rootId);
@@ -73,11 +74,7 @@ public class BitDateRangePickerLookE2ETests : BitDatePickersE2ETestBase
             await Expect(Callout(pid)).ToHaveClassAsync(HasClass($"bit-dtrp-{suffix}"));
             await Expect(Day(pid, 2024, 6, 10)).ToHaveCSSAsync("background-color", await ResolveColorAsync($"var({token})"));
             await Expect(Day(pid, 2024, 6, 14)).ToHaveCSSAsync("background-color", await ResolveColorAsync($"var({token})"));
-
-            if (light is not null)
-            {
-                await Expect(Day(pid, 2024, 6, 11)).ToHaveCSSAsync("background-color", await ResolveColorAsync($"var({light})"));
-            }
+            await Expect(Day(pid, 2024, 6, 11)).ToHaveCSSAsync("background-color", await ResolveColorAsync($"color-mix(in srgb, var({wash}) 25%, transparent)"));
         }
 
         var classes = await Page.Locator("#drp-color-none").GetAttributeAsync("class");
@@ -267,6 +264,13 @@ public class BitDateRangePickerLookE2ETests : BitDatePickersE2ETestBase
         var style = await OpenPickerAsync("drp-vars-style");
         await Page.Mouse.MoveAsync(1, 1);
         await Expect(Day(style, 2024, 6, 11)).ToHaveCSSAsync("background-color", "rgb(1, 100, 1)");
+        await Page.Keyboard.PressAsync("Escape");
+
+        // The accent variable alone recolors the days between the ends too, with no range-background beside it.
+        var accent = await OpenPickerAsync("drp-vars-accent");
+        await Page.Mouse.MoveAsync(1, 1);
+        await Expect(Day(accent, 2024, 6, 10)).ToHaveCSSAsync("background-color", "rgb(0, 128, 0)");
+        await Expect(Day(accent, 2024, 6, 11)).ToHaveCSSAsync("background-color", await ResolveColorAsync("color-mix(in srgb, rgb(0, 128, 0) 25%, transparent)"));
         await Page.Keyboard.PressAsync("Escape");
 
         var roomy = await OpenPickerAsync("drp-vars-callout");

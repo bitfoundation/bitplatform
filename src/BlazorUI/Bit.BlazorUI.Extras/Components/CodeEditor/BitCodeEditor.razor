@@ -1,0 +1,211 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitInputBase<string?>
+
+<div @ref="RootElement"
+     @attributes="DisabledAwareHtmlAttributes"
+     id="@_Id"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir?.ToString().ToLower()">
+
+    @if (Label is not null)
+    {
+        <label for="@InputId"
+               class="bit-cde-lbl @Classes?.Label"
+               style="@Styles?.Label">@Label</label>
+    }
+
+    @* Code reads left to right in every language of the page, so the box of it does too: its gutter stays on the left. *@
+    <div class="bit-cde-bdy @Classes?.Body"
+         style="@Styles?.Body"
+         dir="ltr">
+
+        @if (SearchPanelShown)
+        {
+            @* The search panel (BL-50 §8). Its parts are the script's once it runs: whether it is open, the replace row,
+               the toggles and the count are set on the elements themselves, and this renders the closed panel the same way
+               every time, so a render never takes them back. data-bit-esc claims the Escape that closes it (see
+               Utils.claimEscape), so a dialog around the editor waits for the next press. *@
+            <div id="@SearchPanelId"
+                 class="bit-cde-srp @Classes?.SearchPanel"
+                 style="@Styles?.SearchPanel"
+                 role="search"
+                 aria-label="@ActiveStrings.Search"
+                 data-bit-esc="claim"
+                 hidden>
+                <div class="bit-cde-srw">
+                    @if (Editable)
+                    {
+                        <button type="button"
+                                class="bit-cde-sbt bit-cde-stg"
+                                data-action="toggle"
+                                aria-expanded="false"
+                                aria-controls="@ReplaceRowId"
+                                aria-label="@ActiveStrings.ToggleReplace"
+                                title="@ActiveStrings.ToggleReplace"></button>
+                    }
+                    <input type="text"
+                           class="bit-cde-sfi"
+                           aria-label="@ActiveStrings.Find"
+                           placeholder="@ActiveStrings.Find"
+                           autocomplete="off"
+                           spellcheck="false" />
+                    <button type="button"
+                            class="bit-cde-sbt bit-cde-sop"
+                            data-option="matchCase"
+                            aria-pressed="false"
+                            aria-label="@ActiveStrings.MatchCase"
+                            title="@ActiveStrings.MatchCase"></button>
+                    <button type="button"
+                            class="bit-cde-sbt bit-cde-sop"
+                            data-option="wholeWord"
+                            aria-pressed="false"
+                            aria-label="@ActiveStrings.WholeWord"
+                            title="@ActiveStrings.WholeWord"></button>
+                    <button type="button"
+                            class="bit-cde-sbt bit-cde-sop"
+                            data-option="regex"
+                            aria-pressed="false"
+                            aria-label="@ActiveStrings.RegularExpression"
+                            title="@ActiveStrings.RegularExpression"></button>
+                    <span class="bit-cde-scn"
+                          aria-live="polite"
+                          data-format="@ActiveStrings.MatchCount"
+                          data-none="@ActiveStrings.NoMatches"
+                          data-invalid="@ActiveStrings.InvalidPattern"></span>
+                    <button type="button"
+                            class="bit-cde-sbt"
+                            data-action="previous"
+                            aria-label="@ActiveStrings.PreviousMatch"
+                            title="@ActiveStrings.PreviousMatch"></button>
+                    <button type="button"
+                            class="bit-cde-sbt"
+                            data-action="next"
+                            aria-label="@ActiveStrings.NextMatch"
+                            title="@ActiveStrings.NextMatch"></button>
+                    <button type="button"
+                            class="bit-cde-sbt"
+                            data-action="close"
+                            aria-label="@ActiveStrings.CloseSearch"
+                            title="@ActiveStrings.CloseSearch"></button>
+                </div>
+                @if (Editable)
+                {
+                    <div id="@ReplaceRowId" class="bit-cde-srw bit-cde-srr" hidden>
+                        <input type="text"
+                               class="bit-cde-sri"
+                               aria-label="@ActiveStrings.Replace"
+                               placeholder="@ActiveStrings.Replace"
+                               autocomplete="off"
+                               spellcheck="false" />
+                        <button type="button"
+                                class="bit-cde-sbt bit-cde-stx"
+                                data-action="replace">@ActiveStrings.ReplaceOne</button>
+                        <button type="button"
+                                class="bit-cde-sbt bit-cde-stx"
+                                data-action="replaceAll">@ActiveStrings.ReplaceAll</button>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (DiagnosticsShown)
+        {
+            @* The message of a diagnostic, under the pointer or after F8 (BL-50 §10), filled and placed by the script. Screen
+               readers hear the same message through the description and the live region, so it is hidden from them. *@
+            <div class="bit-cde-dtp @Classes?.Tooltip"
+                 style="@Styles?.Tooltip"
+                 aria-hidden="true"
+                 hidden></div>
+        }
+
+        @if (CompletionsShown)
+        {
+            @* The completions (BL-50 §11), filled and placed at the caret by the script, which keeps the focus in the text
+               area and points its aria-activedescendant at the active option. The note under the list says the active
+               suggestion's documentation, which is that option's description. *@
+            <div class="bit-cde-cmp @Classes?.Completions"
+                 style="@Styles?.Completions"
+                 hidden>
+                <div id="@CompletionListId"
+                     class="bit-cde-cml"
+                     role="listbox"
+                     aria-label="@ActiveStrings.Suggestions"></div>
+                <div id="@($"{_Id}-cdc")" class="bit-cde-cdc" hidden></div>
+            </div>
+        }
+
+        @if (LineNumbers)
+        {
+            @* The line numbers are drawn by the script, one per line. A screen reader has its own reading of the lines. *@
+            <div class="bit-cde-gut @Classes?.Gutter"
+                 style="@Styles?.Gutter"
+                 aria-hidden="true">
+                <div class="bit-cde-gin"></div>
+            </div>
+        }
+
+        <div class="bit-cde-scr">
+            @* The highlighted layer: the script draws the textarea's text in it, one div per line, under the textarea. *@
+            <div class="bit-cde-lay" aria-hidden="true"></div>
+
+            @* The editor itself. Its text is transparent over the layer, and its value is the script's once it runs. *@
+            <textarea @ref="InputElement"
+                      @attributes="InputHtmlAttributes"
+                      value="@_seed"
+                      id="@InputId"
+                      name="@Name"
+                      class="bit-cde-inp @Classes?.Input"
+                      style="@Styles?.Input"
+                      placeholder="@Placeholder"
+                      aria-label="@InputAriaLabel"
+                      aria-describedby="@InputDescribedBy"
+                      aria-autocomplete="@(CompletionsShown ? "list" : null)"
+                      readonly="@(ReadOnly || Disabled)"
+                      disabled="@Disabled"
+                      aria-disabled="@GetInputAriaDisabled(Disabled)"
+                      required="@Required"
+                      aria-required="@(Required ? "true" : null)"
+                      wrap="@(WordWrap ? "soft" : "off")"
+                      spellcheck="false"
+                      autocomplete="off"
+                      autocapitalize="off"
+                      autocorrect="off"></textarea>
+        </div>
+    </div>
+
+    @if (Description is not null)
+    {
+        <span id="@DescriptionId" class="bit-cde-des" hidden>@Description</span>
+    }
+
+    @if (DiagnosticsShown)
+    {
+        @* The diagnostic at the caret and the counts, written by the script from these words. *@
+        <span id="@DiagnosticsId"
+              class="bit-cde-des bit-cde-dgd"
+              data-error="@ActiveStrings.Error"
+              data-warning="@ActiveStrings.Warning"
+              data-info="@ActiveStrings.Info"
+              data-hint="@ActiveStrings.Hint"
+              data-format="@ActiveStrings.DiagnosticAnnouncement"
+              data-error-one="@ActiveStrings.OneError"
+              data-errors="@ActiveStrings.ErrorCount"
+              data-warning-one="@ActiveStrings.OneWarning"
+              data-warnings="@ActiveStrings.WarningCount"
+              hidden></span>
+    }
+
+    @if (TabTaken)
+    {
+        <span id="@TabHintId" class="bit-cde-des" hidden>@ActiveStrings.TabHint</span>
+    }
+
+    @* The editor's live region: what the text does not show, such as the diagnostic F8 went to, said by the script. *@
+    <span class="bit-cde-ann"
+          role="status"
+          data-folded="@ActiveStrings.Folded"
+          data-unfolded="@ActiveStrings.Unfolded"
+          data-caret="@ActiveStrings.OneCaret"
+          data-carets="@ActiveStrings.CaretCount"></span>
+</div>

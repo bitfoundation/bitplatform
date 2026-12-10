@@ -12,8 +12,11 @@
 
     <ItemGroup>
         <Compile Include="$(MSBuildThisFileDirectory)AppTelemetry*.cs" LinkBase="Telemetry" />
+        <!-- The sites' health probe rule, so AppTelemetrySampler drops the same probes as SiteTelemetrySampler, and the
+             sites' tests cover both. -->
+        <Compile Include="$(MSBuildThisFileDirectory)..\..\..\..\Websites\Telemetry\SiteTelemetryHealthProbe.cs" Link="Telemetry\SiteTelemetryHealthProbe.cs" />
         <EmbeddedResource Include="$(MSBuildThisFileDirectory)AppTelemetry.json" LogicalName="Bit.BlazorUI.Demo.Client.Telemetry.AppTelemetry.json" Link="Telemetry\AppTelemetry.json" />
-        <PackageReference Include="Bit.Belemetry" Version="11.0.0" />
+        <PackageReference Include="Bit.Belemetry" Version="11.1.0" />
     </ItemGroup>
 
 </Project>

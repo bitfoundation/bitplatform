@@ -1074,6 +1074,18 @@ public class BitPaginationTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitPaginationGoToPageShouldBeBoundToTheBrowsersText()
+    {
+        var comp = RenderComponent<BitPagination>(parameters =>
+        {
+            parameters.Add(p => p.Count, 12);
+            parameters.Add(p => p.ShowGoToPage, true);
+        });
+
+        comp.AssertBoundToTheBrowsersText(Renderer, "bit-pgn-gti");
+    }
+
+    [TestMethod]
     public void BitPaginationShouldDropTheGoToPageLabelWhenItIsEmpty()
     {
         var comp = RenderComponent<BitPagination>(parameters =>

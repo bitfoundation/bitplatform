@@ -4,11 +4,14 @@
         // The zoom the canvases of a container are to be rasterized at: the latest one .NET named, through a paint
         // or a re-zoom, which a paint still waiting on its fonts reads once it gets to draw (see paintCanvasPages).
         private static _canvasScales = new WeakMap<HTMLElement, number>();
-        // The controls that opened the currently trapped dialogs, innermost last, so
-        // closing one hands focus back to whatever the reader was on when it opened.
+        // The currently trapped dialogs of every viewer on the page, innermost last, each with the control that opened
+        // it, so closing one hands focus back to whatever the reader was on when it opened. The viewers' dialogs open
+        // and close independently of each other - two documents asking for their passwords as they load, say - so the
+        // one released is the dialog of that viewer that left the DOM, not whichever was trapped last.
         // `ifLost` marks a dialog that left the focus where it was (see trapFocus): its opener only gets the focus
         // back once the reader went into the dialog on their own (`entered`) and its closing dropped them onto <body>.
-        private static readonly _focusReturn: ({ opener: HTMLElement; ifLost: boolean; entered: boolean } | null)[] = [];
+        // `watching` marks the listener waiting for the reader to go into such a dialog.
+        private static readonly _focusReturn: { root: Element | null; dialog: HTMLElement; opener: HTMLElement | null; ifLost: boolean; entered: boolean; watching: boolean }[] = [];
         private static readonly _CAPS: CanvasLineCap[] = ["butt", "round", "square"];
         private static readonly _JOINS: CanvasLineJoin[] = ["miter", "round", "bevel"];
 
@@ -943,7 +946,9 @@
             if (!root) {
                 return;
             }
-            PdfViewer.disposeFocusTracker(root);
+            // The listeners alone: the viewer's trapped dialogs stay. A dialog may open before the viewer's first render
+            // gets this far - a pass of a later render awaits nothing of this one - and its record is still needed.
+            PdfViewer.removeFocusListeners(root);
             const r = root as any;
             const onFocusIn = (e: FocusEvent) => {
                 r.__bitPdvPanelFocus = !!(e.target as Element)?.closest?.(PdfViewer.panelSelector);
@@ -961,6 +966,12 @@
         }
 
         public static disposeFocusTracker(root: HTMLElement) {
+            // A disposed viewer is off the page by now, which leaves its root unreachable (null) from here.
+            PdfViewer.dropDialogs(root ?? undefined);
+            PdfViewer.removeFocusListeners(root);
+        }
+
+        private static removeFocusListeners(root: HTMLElement) {
             if (!root) {
                 return;
             }
@@ -1049,22 +1060,36 @@
             // Focus left where it is is remembered too, but only handed back when the reader went into the dialog
             // on their own and its closing lost them the focus.
             // The record of focus left where it is stays inactive until the reader goes into the dialog.
-            const record = opener && opener !== dialog && !dialog.contains(opener)
-                ? { opener, ifLost: !takeFocus, entered: takeFocus }
-                : null;
-            PdfViewer._focusReturn.push(record);
+            const outside = opener && opener !== dialog && !dialog.contains(opener) ? opener : null;
+            // A dialog trapped again while it is still open (a new password request taking the place of the one on
+            // screen) keeps its one record and its one Tab handler. A second record would name no opener while the
+            // reader is in the dialog, and would hide the first one, whose opener would then never get the focus back.
+            // Only a reader who has gone somewhere else meanwhile starts the record over, from where they are now.
+            let record = PdfViewer._focusReturn.find(r => r.dialog === dialog);
+            const retrapped = !!record;
+            if (!record) {
+                record = { root, dialog, opener: outside, ifLost: !takeFocus, entered: takeFocus, watching: false };
+                PdfViewer._focusReturn.push(record);
+            } else if (outside) {
+                record.opener = outside;
+                record.ifLost = !takeFocus;
+                record.entered = takeFocus;
+            }
 
             // A dialog that leaves the focus on another control of the page is not modal to assistive tech until
             // the reader goes into it: aria-modal would hide the rest of the page, the focused control included,
             // from a screen reader. Blazor only re-emits an attribute whose value changed, so a render keeps this.
-            if (!takeFocus) {
+            if (!record.entered) {
+                const entering = record;
                 dialog.setAttribute("aria-modal", "false");
-                dialog.addEventListener("focusin", () => {
-                    dialog.setAttribute("aria-modal", "true");
-                    if (record) {
-                        record.entered = true;
-                    }
-                }, { once: true });
+                if (!entering.watching) {
+                    entering.watching = true;
+                    dialog.addEventListener("focusin", () => {
+                        dialog.setAttribute("aria-modal", "true");
+                        entering.entered = true;
+                        entering.watching = false;
+                    }, { once: true });
+                }
             }
 
             const focusables = () => Utils.getFocusables(dialog);
@@ -1085,6 +1110,10 @@
                         box.scrollTo({ top, left, behavior: "instant" as ScrollBehavior });
                     }
                 }
+            }
+
+            if (retrapped) {
+                return;
             }
 
             const onKeyDown = (e: KeyboardEvent) => {
@@ -1125,21 +1154,38 @@
             return positions;
         }
 
-        // The other half of trapFocus: called once the dialog has left the DOM, it
+        // The other half of trapFocus: called once a dialog of the viewer has left the DOM, it
         // returns focus to the control that opened it.
-        public static releaseFocus() {
-            const entry = PdfViewer._focusReturn.pop();
-            if (!entry) {
+        public static releaseFocus(root: HTMLElement) {
+            const records = PdfViewer._focusReturn;
+            PdfViewer.dropDialogs();
+            let index = records.length - 1;
+            while (index >= 0 && (records[index].root !== root || records[index].dialog.isConnected)) {
+                index--;
+            }
+            if (index < 0) {
                 return;
             }
-            const { opener, ifLost, entered } = entry;
-            if (!entered) {
+            const { opener, ifLost, entered } = records.splice(index, 1)[0];
+            if (!opener || !entered) {
                 return;
             }
             const active = document.activeElement;
             const lost = !active || active === document.body || active === document.documentElement;
-            if ((!ifLost || lost) && opener.isConnected && opener.focus) {
+            // A reader who went on to a control outside the viewer - another viewer's dialog, say - keeps it.
+            if ((lost || (!ifLost && root.contains(active))) && opener.isConnected && opener.focus) {
                 opener.focus();
+            }
+        }
+
+        // A viewer disposed or taken off the page while one of its dialogs was open never released that dialog: its
+        // record goes without handing the focus anywhere, so it holds none of the viewer's elements.
+        private static dropDialogs(root?: Element) {
+            const records = PdfViewer._focusReturn;
+            for (let i = records.length - 1; i >= 0; i--) {
+                if (records[i].root === root || records[i].root?.isConnected === false) {
+                    records.splice(i, 1);
+                }
             }
         }
 

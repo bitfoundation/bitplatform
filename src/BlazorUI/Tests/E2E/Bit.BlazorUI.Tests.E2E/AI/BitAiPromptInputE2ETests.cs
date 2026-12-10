@@ -1234,6 +1234,26 @@ public class BitAiPromptInputE2ETests : E2ETestBase
         Assert.AreEqual(root.Right, menu.Right, 1.5, "The menu is aligned with the right edge of the composer.");
     }
 
+    // #15595: what is typed reads in its own direction whatever the direction of the composer - Arabic right to left in a
+    // left-to-right composer, English left to right in a right-to-left one - and nothing of the stylesheet turns it back.
+    // An emptied field has no text to read one from, so it follows the composer's - and so does the placeholder it shows,
+    // which inherits the direction of the field (getComputedStyle does not read ::placeholder in every engine).
+    [TestMethod,
+        DataRow("pi-dir-rtl-text", "rtl", "ltr"),
+        DataRow("pi-dir-ltr-text", "ltr", "rtl")]
+    public async Task Rtl_TheTextReadsInItsOwnDirection_AndAnEmptyFieldInTheComposers(string id, string textDirection, string composerDirection)
+    {
+        await OpenAsync(Route);
+
+        await Expect(Root(id)).ToHaveCSSAsync("direction", composerDirection);
+        await Expect(Input(id)).ToHaveCSSAsync("direction", textDirection);
+
+        await Input(id).FillAsync(string.Empty);
+
+        await Expect(Input(id)).ToHaveCSSAsync("direction", composerDirection);
+        await Expect(Input(id)).ToHaveAttributeAsync("placeholder", new Regex(".+"));
+    }
+
     // ---------- helpers ----------
 
     // The listeners of a composer are registered again after the render that enabled it, in a round trip of their own:

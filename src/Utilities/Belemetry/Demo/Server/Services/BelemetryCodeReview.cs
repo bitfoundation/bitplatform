@@ -343,7 +343,7 @@ public static partial class BelemetryCodeReview
     [GeneratedRegex(@"(?:StripFragment|ScrubPatterns)\s*=\s*false|RedactQueryParameters\.Clear\s*\(\s*\)|MaskIp\s*=\s*false")]
     private static partial Regex PrivacyOffRegex();
 
-    [GeneratedRegex(@"(?<name>SessionSampleRatio|SamplingRatio)\s*=\s*(?<value>-?[0-9]+(?:\.[0-9]+)?)")]
+    [GeneratedRegex(@"(?<name>SessionSampleRatio|RecordSampleRatio|SamplingRatio)\s*=\s*(?<value>-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)")]
     private static partial Regex RatioRegex();
 
     [GeneratedRegex(@"\.(?:FlushAsync|SetAsync|GrantAsync|RevokeAsync|RefreshAsync|SetUserAsync)\s*\([^()]*\)\s*(?:\.Result\b|\.Wait\s*\(|\.GetAwaiter\s*\(\s*\)\s*\.GetResult\s*\()")]

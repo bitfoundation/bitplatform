@@ -367,17 +367,20 @@
                 {
                     <label for="@($"{_Id}-gtp")" style="@Styles?.GoToPageLabel" class="bit-pgn-gtl @Classes?.GoToPageLabel">@GoToPageText</label>
                 }
+                @* A binding rather than value + @oninput: only a binding has the renderer take the text each key's event carries,
+                   so on Blazor Server a render answering an earlier key never writes its older text over the keys typed since. *@
                 <input @ref="_goToPageInputRef"
                        id="@($"{_Id}-gtp")"
                        min="1"
                        max="@_Count"
                        type="number"
-                       value="@_goToPageText"
+                       @bind-value:get="_goToPageText"
+                       @bind-value:set="HandleGoToPageInput"
+                       @bind-value:event="oninput"
                        autocomplete="off"
                        disabled="@(Disabled)"
                        aria-disabled="@(Disabled ? "true" : null)"
                        aria-label="@(GoToPageText.HasValue() ? null : GoToPageAriaLabel)"
-                       @oninput="HandleGoToPageInput"
                        @onchange="HandleGoToPageChange"
                        @onkeydown="HandleGoToPageKeyDown"
                        style="@Styles?.GoToPageInput"

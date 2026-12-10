@@ -104,9 +104,7 @@ public class BitBhNumberFieldScrubArea : BitBhComponentBase, IAsyncDisposable
                 field.SetScrubbing(true);
                 break;
             case "move":
-                var size = large ? BitBhStepSize.Large : BitBhStepSize.Normal;
-                for (var i = 0; i < Math.Abs(steps); i++)
-                    await field.StepAsync(Math.Sign(steps), size, commit: false);
+                await field.StepAsync(steps, large ? BitBhStepSize.Large : BitBhStepSize.Normal, commit: false);
                 break;
             default:
                 field.SetScrubbing(false);

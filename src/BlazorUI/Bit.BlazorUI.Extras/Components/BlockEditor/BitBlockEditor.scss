@@ -18,7 +18,8 @@
 //   --bit-BlockEditor-divider-color       line of a divider                            (default: $clr-brd-sec)
 //   --bit-BlockEditor-label-color         text of the label                            (default: --bit-BlockEditor-color)
 //   --bit-BlockEditor-highlight-background highlighted text                            (default: $clr-wrn-light)
-//   --bit-BlockEditor-selection-background a selected block                            (default: $clr-pri-light)
+//   --bit-BlockEditor-selection-background a selected block                            (default: $clr-pri-tint)
+//   --bit-BlockEditor-selection-outline-color outline of a selected block              (default: $clr-pri)
 //   --bit-BlockEditor-drag-outline-color  outline of the block the pointer drags       (default: $clr-pri)
 //   --bit-BlockEditor-preview-opacity     the picture of it that follows the pointer   (default: 0.92)
 //   --bit-BlockEditor-preview-shadow      that picture's shadow                        (default: $box-shadow-popup)
@@ -85,9 +86,14 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
     gap: var(--bit-BlockEditor-block-gap, #{spacing(0.5)});
 }
 
+// A selected block keeps every color its text has: the tint is a wash of the primary color over the document's
+// background, which the muted text (a caption, a list marker, a placeholder) still reads on in both schemes, and the
+// outline is what tells the block apart, as it does where forced colors drop the tint.
 .bit-bke-sel {
     border-radius: $shp-radius-sm;
-    background: var(--bit-BlockEditor-selection-background, #{$clr-pri-light});
+    background: var(--bit-BlockEditor-selection-background, #{$clr-pri-tint});
+    outline: $shp-border-width $shp-border-style var(--bit-BlockEditor-selection-outline-color, #{$clr-pri});
+    outline-offset: calc(-1 * #{$shp-border-width});
 }
 
 // The grip beside a block, in the document's padding: shown while the block is under the pointer (not its parent's,
@@ -150,7 +156,7 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
 // of it follows the pointer. Its text is not faded: it is still read, and has to keep its contrast.
 .bit-bke-drg {
     border-radius: $shp-radius-sm;
-    background: var(--bit-BlockEditor-selection-background, #{$clr-pri-light});
+    background: var(--bit-BlockEditor-selection-background, #{$clr-pri-tint});
     outline: $shp-border-width-thick dashed var(--bit-BlockEditor-drag-outline-color, #{$clr-pri});
     outline-offset: calc(-1 * #{$shp-border-width-thick});
 }

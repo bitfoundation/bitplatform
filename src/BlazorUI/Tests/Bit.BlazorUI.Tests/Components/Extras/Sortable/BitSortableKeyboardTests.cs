@@ -141,6 +141,20 @@ public class BitSortableKeyboardTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public void ALockedItemIsDescribedAsLocked()
+    {
+        var list = RenderList(["A", "Locked"], "L1", p => p
+            .Add(c => c.Filter, i => i == "Locked")
+            .Add(c => c.Strings, new BitSortableStrings { LockedState = "Gesperrt." }));
+
+        var items = list.FindAll("[data-bit-srt-item]");
+        Assert.AreSequenceEqual(["L1-ins", "L1-lck L1-ins"], items.Select(i => i.GetAttribute("aria-describedby")).ToList());
+        Assert.AreEqual("Gesperrt.", list.Find("#L1-lck").TextContent);
+        // A list with no Filter has nothing to say about it.
+        Assert.IsEmpty(RenderList(["A"], "L2").FindAll("#L2-lck"));
+    }
+
+    [TestMethod]
     public async Task ItemsAreNamedByItemLabel()
     {
         var list = RenderList(new List<Card> { new("1", "Write the spec") }, c => c.Id, extra: p => p.Add(c => c.ItemLabel, c => c.Title));

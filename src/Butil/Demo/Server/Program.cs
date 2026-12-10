@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.RateLimiting;
+using ModelContextProtocol;
+using System.Text.Json.Serialization;
 
 // The CORS policy the two MCP routes opt into, defined here and named on the controller so the
 // GET mirror carries it as endpoint metadata rather than inheriting it from MapControllers().
@@ -45,7 +47,8 @@ builder.Services.AddMcpServer(options =>
     options.ServerInstructions = ButilMcpInstructions.Text;
 })
     .WithHttpTransport()
-    .WithToolsFromAssembly()
+    // A member with nothing in it is left out of a tool's answer: the SDK's default options would write it as null.
+    .WithToolsFromAssembly(serializerOptions: new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly()
     // Argument autocompletion for the prompts and the resource templates. Their arguments are all

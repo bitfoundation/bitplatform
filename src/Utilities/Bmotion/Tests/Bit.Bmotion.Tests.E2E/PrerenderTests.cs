@@ -210,10 +210,7 @@ public sealed class StrictOptionsTests : BmotionPageTest
     [TestMethod]
     public async Task GlobalReducedMotionUser_FollowsTheOsOutsideAnyConfig()
     {
-        await ClickAsync("go");
-        // Long enough for the click to reach a Blazor Server circuit and the change to land: Snapped wants the last frame at
-        // the target, and on a busy CI runner that round trip alone took longer than 400 ms.
-        var samples = await SampleAsync("#unconfigured", 1500);
+        var samples = await SampleFromChangeAsync("#unconfigured", 400, () => ClickAsync("go"));
 
         Assert.IsTrue(Snapped(samples, 100), $"ReducedMotion=User ignored the OS preference. x per frame: {string.Join(", ", samples.Select(s => Math.Round(s.X)))}");
     }

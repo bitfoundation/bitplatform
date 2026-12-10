@@ -168,6 +168,9 @@
     <button id="screen-metrics" @onclick="ScreenMetrics">screen metrics</button>
     <button id="screen-orientation-watch" @onclick="ScreenOrientationWatch">orientation change</button>
     <button id="notification-missing" @onclick="NotificationMissing">notification permission without the API</button>
+    <button id="notification-tracked-click" @onclick="() => NotificationTrackedClick(focusOnClick: true)">tracked notification click</button>
+    <button id="notification-tracked-click-nofocus" @onclick="() => NotificationTrackedClick(focusOnClick: false)">tracked notification click without focus</button>
+    <button id="notification-show" @onclick="NotificationShow">plain notification</button>
     <button id="platform-extras" @onclick="PlatformExtras">platform extras</button>
 </section>
 
@@ -1092,6 +1095,30 @@
         var current = await notification.GetPermission();
         var requested = await notification.RequestPermission();
         Set($"notification:missing:{supported}/{current}/{requested}");
+    }
+
+    // The test replaces window.Notification with a fake it can click, since a headless browser shows
+    // no toast to click. It checks whether the tab was focused inside the click handler; this reports
+    // that the click still reached the C# callback.
+    private async Task NotificationTrackedClick(bool focusOnClick)
+    {
+        var clicked = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var handle = await notification.ShowTracked("tracked",
+                                                                new() { FocusOnClick = focusOnClick },
+                                                                onClick: () => clicked.TrySetResult("clicked"));
+
+        Set("notification:tracked-shown");
+
+        var result = await WaitForValue(clicked, 10_000);
+        Set($"notification:tracked-click:{(result.Length > 0 ? result : "none")}");
+    }
+
+    // Show has no C# callback; the test clicks the fake notification itself and checks the focus call.
+    private async Task NotificationShow()
+    {
+        await notification.Show("plain");
+        Set("notification:shown");
     }
 
     // ─── Identity & commerce ─────────────────────────────────────────────────────

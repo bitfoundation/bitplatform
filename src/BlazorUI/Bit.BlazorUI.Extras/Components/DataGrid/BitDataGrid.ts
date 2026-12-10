@@ -13,8 +13,13 @@
             // Guards against firing OnInfiniteScrollNearEndAsync again while a prior invocation is still
             // in flight, which would otherwise overlap loads and duplicate interop on rapid scrolling.
             let pending = false;
+            // Set by check(), which is only ever called once a batch has reached the page: the next report the observer
+            // delivers is measured on every row the grid holds, so .NET need not ask the page again before it loads.
+            let afterLoad = false;
+            // The one-shot observers of endInReach still waiting for their frame, each with the resolve of its promise.
+            const answers = new Map<IntersectionObserver, (inReach: boolean) => void>();
 
-            const load = () => {
+            const load = (measuredAfterLoad: boolean) => {
                 if (disposed || pending || sentinel.hasAttribute('data-bit-dtg-end')) return;
                 pending = true;
                 // The circuit may disconnect (navigation, refresh) between the disposed check and
@@ -22,17 +27,37 @@
                 // Only re-check once the load settles if the .NET callback reports more data was
                 // appended and remains; otherwise stop, so end-of-data (a no-op load) doesn't spin
                 // a load()->invoke->check() loop forever.
-                Utils.invokeDotNet<boolean>(dotNetRef, 'OnInfiniteScrollNearEndAsync')
+                Utils.invokeDotNet<boolean>(dotNetRef, 'OnInfiniteScrollNearEndMeasuredAsync', measuredAfterLoad)
                     .then(
                         (more) => { pending = false; if (more) check(); },
                         () => { pending = false; }
                     );
             };
 
+            const inReach: IntersectionObserverInit = { root: viewport, rootMargin: `0px 0px ${distance}px 0px` };
+
             const observer = new IntersectionObserver(entries => {
+                const measuredAfterLoad = afterLoad;
+                afterLoad = false;
                 // Only the latest state counts: a batch may carry both the leave and the re-enter of the sentinel.
-                if (entries[entries.length - 1].isIntersecting) load();
-            }, { root: viewport, rootMargin: `0px 0px ${distance}px 0px` });
+                if (entries[entries.length - 1].isIntersecting) load(measuredAfterLoad);
+            }, inReach);
+
+            const answer = (once: IntersectionObserver, inReach: boolean) => {
+                const resolve = answers.get(once);
+                if (!resolve) return;
+                answers.delete(once);
+                once.disconnect();
+                if (answers.size === 0) document.removeEventListener('visibilitychange', onHidden);
+                resolve(inReach);
+            };
+
+            // A hidden page runs no frames, so an observer waiting for one would hold .NET's question - and with it every
+            // report - until the page is shown again. Answering "out of reach" has the watcher look again instead, and its
+            // observer reports once the page is shown.
+            const onHidden = () => {
+                if (document.hidden) [...answers.keys()].forEach(once => answer(once, false));
+            };
 
             // An observer reports only a change, so a sentinel still in reach after a batch landed (one too short to
             // fill the viewport) would go unreported. Observing it afresh delivers where it is now, measured once the
@@ -40,6 +65,7 @@
             // pushed it out, nor while the grid is hidden. Entries still queued from before are stale and dropped.
             const check = () => {
                 if (disposed) return;
+                afterLoad = true;
                 observer.takeRecords();
                 observer.unobserve(sentinel);
                 observer.observe(sentinel);
@@ -51,8 +77,26 @@
 
             return {
                 check: () => check(),
+                // Whether the end is in reach now, measured the way the watcher measures it, at the next frame. .NET asks
+                // before it loads a batch, behind the render of every row it holds, so the answer counts them all - which
+                // a report measured before the last batch reached the page does not (see OnInfiniteScrollNearEndAsync).
+                // A watcher disposed, or a page hidden, answers "out of reach" rather than leave the question waiting.
+                endInReach: () => new Promise<boolean>(resolve => {
+                    if (disposed || document.hidden) {
+                        resolve(false);
+                        return;
+                    }
+                    const once = new IntersectionObserver(entries => answer(once, entries[entries.length - 1].isIntersecting), inReach);
+                    if (answers.size === 0) document.addEventListener('visibilitychange', onHidden);
+                    answers.set(once, resolve);
+                    once.observe(sentinel);
+                }),
                 scrollToTop: () => { if (viewport) viewport.scrollTop = 0; },
-                dispose: () => { disposed = true; observer.disconnect(); }
+                dispose: () => {
+                    disposed = true;
+                    observer.disconnect();
+                    [...answers.keys()].forEach(once => answer(once, false));
+                }
             };
         }
 

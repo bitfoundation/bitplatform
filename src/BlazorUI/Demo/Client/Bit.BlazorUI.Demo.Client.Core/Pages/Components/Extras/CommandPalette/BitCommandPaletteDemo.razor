@@ -251,7 +251,9 @@
                     to Alt+K and every trigger here changes) and its words are that palette's <b>Strings</b>.
                     <ul>
                         <li><b>Label</b> is its text; the default is "Search", and an empty one shows the icon alone. Its accessible name starts
-                            with the label it shows and goes on to say what it does - "Search the docs…, Open command palette" - so someone who
+                            with the text it shows - the label, then the key caps of the hint - and goes on to say what it does - "Search the
+                            docs… Ctrl K, Open command palette", with the keys of the toggle shortcut in force and a symbol's key named in words
+                            ("Command K" for ⌘ K) - so someone who
                             says "click Search the docs" with voice control reaches it (WCAG 2.5.3, label in name). The words come from
                             <b>BitCommandPaletteStrings.OpenPalette</b> and <b>TriggerNameSeparator</b>; a label that already says it all is
                             the whole name, and an <b>AriaLabel</b> overrides both.</li>
@@ -2475,7 +2477,7 @@
                         <li><b>Matched characters</b> keep the text's own color on their tint: a muted color on the tint would fall below 4.5:1.
                             Keep that when restyling <code>[data-bit-cpl="mark"]</code>.</li>
                         <li><b>The buttons</b> (back, breadcrumbs, close, retry) are at least 24px, and their names hold what they show: the close
-                            button is "Close, Esc", and the trigger's name starts with its visible label (WCAG 2.5.3, label in name).</li>
+                            button is "Close, Esc", and the trigger's name starts with its visible label and key caps (WCAG 2.5.3, label in name).</li>
                     </ul>
                 </div>
                 <br />
@@ -2528,7 +2530,7 @@
                         <li>Disabled commands are aria-disabled and say why, and group headings are not read as options.</li>
                         <li>Clicking a row leaves the focus in the input.</li>
                         <li>Pointer hover moves the selection only once the pointer actually moves, so a list scrolling under a resting mouse does not steal the keyboard's selection; DisablePointerSelection turns hover off completely.</li>
-                        <li>The close button's accessible name holds its visible "Esc", and the trigger's name starts with its visible label (WCAG 2.5.3, label in name), as the Trigger section shows; the buttons are at least 24 pixels.</li>
+                        <li>The close button's accessible name holds its visible "Esc", and the trigger's name starts with its visible label and key caps (WCAG 2.5.3, label in name), as the Trigger section shows; the buttons are at least 24 pixels.</li>
                         <li>Animations follow BlazorUI's motion tokens, which collapse under prefers-reduced-motion.</li>
                     </ul>
                 </div>

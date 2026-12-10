@@ -1354,6 +1354,25 @@ public class BitRichTextEditorE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Source_TypingFastOverASlowConnection_KeepsEveryKey()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Route);
+
+        var toggle = Btn("rte-policy", "HTML source view");
+        await toggle.ClickAsync();
+        var source = Page.Locator("#rte-policy textarea.bit-rte-src");
+        await Expect(source).ToBeVisibleAsync();
+        await source.FillAsync("");
+
+        await TypeFastAsync(source, "<p>abcdefghij</p>");
+
+        await Expect(source).ToHaveValueAsync("<p>abcdefghij</p>");
+        await toggle.ClickAsync();
+        await Expect(Surface("rte-policy")).ToHaveTextAsync("abcdefghij");
+    }
+
+    [TestMethod]
     public async Task Typing_MarkdownInputRules_TurnMarkersIntoBlocksAndMarks()
     {
         await OpenAsync(Route);

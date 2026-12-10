@@ -1,0 +1,900 @@
+﻿@import '../../../Bit.BlazorUI/Styles/functions.scss';
+
+// Public CSS variables, read with a fallback and never declared here, so a value set on :root (or on an ancestor)
+// re-tunes every editor under it, and one set on the Style of an instance that one alone:
+//   --bit-CodeEditor-color                    text of the code                             (default: $clr-fg-pri)
+//   --bit-CodeEditor-background               background of the code                      (default: $clr-bg-pri)
+//   --bit-CodeEditor-border-color             outer border                                 (default: $clr-brd-pri)
+//   --bit-CodeEditor-border-width             outer border width                           (default: $shp-border-width)
+//   --bit-CodeEditor-border-radius            outer corner radius                          (default: $shp-radius-control)
+//   --bit-CodeEditor-height                   height of the box of code                    (default: 20rem)
+//   --bit-CodeEditor-padding                  space around the code                        (default: spacing(1) spacing(1.5))
+//   --bit-CodeEditor-font-family              font of the code                             (default: $tg-font-family-mono)
+//   --bit-CodeEditor-font-size                text size of the code                        (default: $tg-fs-sm)
+//   --bit-CodeEditor-line-height              height of a line, as a length                (default: 1.5em)
+//   --bit-CodeEditor-tab-size                 width of a tab, in spaces                    (default: 4); TabSize wins over it
+//   --bit-CodeEditor-focus-color              ring around the box while it has focus       (default: $clr-pri-focus)
+//   --bit-CodeEditor-caret-color              the caret                                    (default: --bit-CodeEditor-color)
+//   --bit-CodeEditor-selection-background     selected text, over the colored code         (default: 30% of $clr-pri)
+//   --bit-CodeEditor-placeholder-color        placeholder of an empty editor               (default: $clr-fg-sec)
+//   --bit-CodeEditor-current-line-background  the line of the caret                        (default: 4% of $clr-fg-pri)
+//   --bit-CodeEditor-gutter-background        the gutter of line numbers                   (default: $clr-bg-sec)
+//   --bit-CodeEditor-line-number-color        a line number                                (default: $clr-fg-ter)
+//   --bit-CodeEditor-current-line-number-color the number of the caret's line              (default: $clr-fg-pri)
+//   --bit-CodeEditor-label-color              text of the label                            (default: --bit-CodeEditor-color)
+//   --bit-CodeEditor-bracket-match-background a bracket and its partner at the caret        (default: 12% of $clr-pri)
+//   --bit-CodeEditor-bracket-match-border-color the outline around each of them            (default: 60% of $clr-pri)
+//   --bit-CodeEditor-search-match-background  a match of the search                        (default: 25% of $clr-wrn)
+//   --bit-CodeEditor-search-current-match-background the selected match                    (default: 45% of $clr-wrn)
+//   --bit-CodeEditor-search-current-match-border-color the outline around the selected match (default: $clr-wrn)
+//   --bit-CodeEditor-error-color              underline and marker of an error             (default: $clr-err)
+//   --bit-CodeEditor-warning-color            underline and marker of a warning            (default: $clr-wrn)
+//   --bit-CodeEditor-info-color               underline and marker of an info              (default: $clr-inf)
+//   --bit-CodeEditor-hint-color               dotted underline of a hint                   (default: $clr-fg-ter)
+//   --bit-CodeEditor-fold-marker-color        the fold markers of the gutter               (default: $clr-fg-sec)
+//   --bit-CodeEditor-fold-placeholder-background the placeholder of a fold                 (default: 12% of $clr-fg-pri)
+//
+// The syntax colors are the AI code view's: each kind of token a theme role's "-fg" color, legible on the page in the
+// light and in the dark scheme alike, or one of the neutral text colors, the quietest with a little of the text color
+// mixed in. Set any of them to restyle that kind of token alone:
+//   --bit-CodeEditor-keyword-color            keywords                                     (default: $clr-pri-fg)
+//   --bit-CodeEditor-type-color               type names                                   (default: $clr-suc-fg)
+//   --bit-CodeEditor-string-color             string and character literals                (default: $clr-swr-fg)
+//   --bit-CodeEditor-number-color             numeric literals                             (default: $clr-sec-fg)
+//   --bit-CodeEditor-comment-color            comments                                     (default: $clr-fg-ter with 15% of $clr-fg-pri)
+//   --bit-CodeEditor-function-color           function and command names                   (default: $clr-wrn-fg with 15% of $clr-fg-pri)
+//   --bit-CodeEditor-operator-color           operators                                    (default: $clr-fg-sec)
+//   --bit-CodeEditor-punctuation-color        punctuation                                  (default: $clr-fg-sec)
+//   --bit-CodeEditor-property-color           keys and properties (JSON, YAML, CSS)        (default: $clr-pri-fg)
+//   --bit-CodeEditor-tag-color                markup tags                                  (default: $clr-err-fg)
+//   --bit-CodeEditor-attribute-color          markup attributes, annotations, link targets (default: $clr-sec-fg)
+//   --bit-CodeEditor-constant-color           true, false, null and other constants        (default: $clr-sec-fg)
+//   --bit-CodeEditor-inserted-color           lines a diff adds                            (default: $clr-suc-fg)
+//   --bit-CodeEditor-deleted-color            lines a diff removes                         (default: $clr-err-fg)
+//   --bit-CodeEditor-meta-color               preprocessor lines, diff headers, fences     (default: $clr-fg-ter with 15% of $clr-fg-pri)
+//   --bit-CodeEditor-variable-color           variables written with a sigil ($name)       (default: the property color)
+//
+// The text area and the layer under it must lay every glyph out alike, so they share one font, size, line height, tab
+// size and padding, and neither ever sets a letter spacing, a ligature or a font style of its own: a token is told apart
+// by its color alone.
+
+$cde-color: var(--bit-CodeEditor-color, #{$clr-fg-pri});
+$cde-font: var(--bit-CodeEditor-font-family, #{$tg-font-family-mono});
+$cde-font-size: var(--bit-CodeEditor-font-size, #{$tg-fs-sm});
+$cde-line-height: var(--bit-CodeEditor-line-height, 1.5em);
+$cde-padding: var(--bit-CodeEditor-padding, #{spacing(1) spacing(1.5)});
+$cde-quiet: color-mix(in srgb, #{$clr-fg-ter}, #{$clr-fg-pri} 15%);
+$cde-error: var(--bit-CodeEditor-error-color, #{$clr-err});
+$cde-warning: var(--bit-CodeEditor-warning-color, #{$clr-wrn});
+$cde-info: var(--bit-CodeEditor-info-color, #{$clr-inf});
+$cde-hint: var(--bit-CodeEditor-hint-color, #{$clr-fg-ter});
+
+// The private variables written on the root: the number of digits of the last line number, which sizes the gutter (by the
+// script), and the TabSize parameter (by the component).
+$cde-private-properties: dig, tbs;
+
+@mixin cde-metrics {
+    margin: 0;
+    border: none;
+    tab-size: var(--bit-cde-tbs, var(--bit-CodeEditor-tab-size, 4));
+    -moz-tab-size: var(--bit-cde-tbs, var(--bit-CodeEditor-tab-size, 4));
+    font-family: $cde-font;
+    font-size: $cde-font-size;
+    font-weight: $tg-fw-regular;
+    font-style: normal;
+    line-height: $cde-line-height;
+    letter-spacing: normal;
+    word-spacing: normal;
+    font-kerning: none;
+    font-variant-ligatures: none;
+    font-feature-settings: normal;
+    text-transform: none;
+    text-indent: 0;
+    text-align: start;
+    white-space: pre;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+.bit-cde {
+    @each $name in $cde-private-properties {
+        --bit-cde-#{$name}: initial;
+    }
+
+    width: 100%;
+    display: flex;
+    box-sizing: border-box;
+    flex-direction: column;
+    gap: spacing(0.5);
+    color: $cde-color;
+    font-family: $tg-font-family;
+    font-weight: $tg-fw-regular;
+    font-size: $tg-fs-md;
+
+    &.bit-dis {
+        color: $clr-fg-dis;
+    }
+}
+
+.bit-cde-lbl {
+    font-size: $tg-fs-sm;
+    color: var(--bit-CodeEditor-label-color, #{$cde-color});
+    font-weight: $tg-field-label-font-weight;
+}
+
+.bit-cde-bdy {
+    display: flex;
+    overflow: hidden;
+    position: relative;
+    box-sizing: border-box;
+    height: var(--bit-CodeEditor-height, 20rem);
+    background: var(--bit-CodeEditor-background, #{$clr-bg-pri});
+    border-radius: var(--bit-CodeEditor-border-radius, #{$shp-radius-control});
+    border: var(--bit-CodeEditor-border-width, #{$shp-border-width}) $shp-border-style var(--bit-CodeEditor-border-color, #{$clr-brd-pri});
+
+    &:focus-within {
+        @include focus-ring-own(var(--bit-CodeEditor-focus-color));
+    }
+}
+
+.bit-cde-gut {
+    flex: none;
+    overflow: hidden;
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    background: var(--bit-CodeEditor-gutter-background, #{$clr-bg-sec});
+}
+
+.bit-cde-gin {
+    @include cde-metrics;
+    box-sizing: border-box;
+    padding-block: $cde-padding;
+    padding-inline: 0;
+    text-align: end;
+    color: var(--bit-CodeEditor-line-number-color, #{$clr-fg-ter});
+    min-width: calc(var(--bit-cde-dig, 2) * 1ch + #{spacing(3)});
+}
+
+.bit-cde-lno {
+    box-sizing: border-box;
+    padding-inline: spacing(1.5);
+    min-height: $cde-line-height;
+}
+
+.bit-cde-scr {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    position: relative;
+}
+
+.bit-cde-lay {
+    @include cde-metrics;
+    top: 0;
+    left: 0;
+    min-width: 100%;
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    padding: $cde-padding;
+    color: $cde-color;
+}
+
+.bit-cde-ln {
+    min-height: $cde-line-height;
+}
+
+.bit-cde-cur {
+    background: var(--bit-CodeEditor-current-line-background, #{translucent($clr-fg-pri, 4%)});
+}
+
+// A bracket at the caret and its partner. An outline takes no room, so the glyph stays where the text area lays it out.
+.bit-cde-brk {
+    border-radius: $shp-radius-xs;
+    background: var(--bit-CodeEditor-bracket-match-background, #{translucent($clr-pri, 12%)});
+    outline: $shp-border-width solid var(--bit-CodeEditor-bracket-match-border-color, #{translucent($clr-pri, 60%)});
+}
+
+// The matches of a search, and the selected one, which an outline tells apart without its color too.
+.bit-cde-smt {
+    border-radius: $shp-radius-xs;
+    background: var(--bit-CodeEditor-search-match-background, #{translucent($clr-wrn, 25%)});
+}
+
+.bit-cde-scm {
+    background: var(--bit-CodeEditor-search-current-match-background, #{translucent($clr-wrn, 45%)});
+    outline: $shp-border-width solid var(--bit-CodeEditor-search-current-match-border-color, #{$clr-wrn});
+}
+
+// The stretches of a diagnostic: a wavy underline in its severity's color, a hint's dotted. A decoration takes no room,
+// and its color is its own, so it shows under plain text too, whose layer draws its text transparent.
+.bit-cde-dgn {
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-skip-ink: none;
+    text-decoration-thickness: from-font;
+}
+
+.bit-cde-dge {
+    text-decoration-color: $cde-error;
+}
+
+.bit-cde-dgw {
+    text-decoration-color: $cde-warning;
+}
+
+.bit-cde-dgi {
+    text-decoration-color: $cde-info;
+}
+
+.bit-cde-dgh {
+    text-decoration-style: dotted;
+    text-decoration-color: $cde-hint;
+}
+
+.bit-cde-lno.bit-cde-cur {
+    background: none;
+    color: var(--bit-CodeEditor-current-line-number-color, #{$clr-fg-pri});
+}
+
+// The marker of the most severe diagnostic starting on a line, before its number: a dot for an error, a diamond for a
+// warning and a ring for an info, so the shape tells them apart without the color.
+.bit-cde-lno[data-diagnostic] {
+    position: relative;
+
+    &::before {
+        content: "";
+        position: absolute;
+        box-sizing: border-box;
+        width: 0.5em;
+        height: 0.5em;
+        inset-inline-start: spacing(0.375);
+        top: calc((#{$cde-line-height} - 0.5em) / 2);
+        border-radius: 50%;
+        background: $cde-error;
+    }
+}
+
+.bit-cde-lno[data-diagnostic="warning"]::before {
+    border-radius: $shp-radius-xs;
+    transform: rotate(45deg) scale(0.9);
+    background: $cde-warning;
+}
+
+.bit-cde-lno[data-diagnostic="info"]::before {
+    background: none;
+    border: $shp-border-width-thick solid $cde-info;
+}
+
+// The message of a diagnostic, under its start. The pointer can rest on it (WCAG 1.4.13), so it takes the pointer.
+.bit-cde-dtp {
+    top: 0;
+    left: 0;
+    z-index: 3;
+    position: absolute;
+    box-sizing: border-box;
+    max-width: min(calc(100% - #{spacing(1)}), 40rem);
+    padding: spacing(0.5) spacing(1);
+    color: $clr-fg-pri;
+    font-size: $tg-fs-sm;
+    font-family: $tg-font-family;
+    font-weight: $tg-fw-regular;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: $clr-bg-pri;
+    box-shadow: $box-shadow-tooltip;
+    border-radius: $shp-radius-popup;
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+    border-inline-start: spacing(0.375) solid $cde-error;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.bit-cde-dtp[data-severity="warning"] {
+    border-inline-start-color: $cde-warning;
+}
+
+.bit-cde-dtp[data-severity="info"] {
+    border-inline-start-color: $cde-info;
+}
+
+.bit-cde-dtp[data-severity="hint"] {
+    border-inline-start-color: $cde-hint;
+}
+
+// The list of completions, placed at the caret by the script in the page's coordinates (fixed), so no box of the editor
+// clips it; the note under it says the active suggestion's documentation.
+.bit-cde-cmp {
+    top: 0;
+    left: 0;
+    display: flex;
+    position: fixed;
+    overflow: hidden;
+    box-sizing: border-box;
+    flex-direction: column;
+    z-index: $zindex-callout;
+    min-width: spacing(24);
+    max-width: min(calc(100vw - #{spacing(2)}), 32rem);
+    color: $clr-fg-pri;
+    font-size: $tg-fs-sm;
+    font-family: $tg-font-family;
+    font-weight: $tg-fw-regular;
+    background: $clr-bg-pri;
+    box-shadow: $box-shadow-popup;
+    border-radius: $shp-radius-popup;
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.bit-cde-cml {
+    overflow-y: auto;
+    max-height: spacing(30);
+    padding: spacing(0.25) 0;
+}
+
+.bit-cde-cop {
+    display: flex;
+    cursor: pointer;
+    gap: spacing(0.75);
+    align-items: center;
+    white-space: nowrap;
+    box-sizing: border-box;
+    min-height: spacing(3);
+    padding: 0 spacing(1);
+
+    &[aria-selected="true"] {
+        background: translucent($clr-pri, 15%);
+    }
+}
+
+.bit-cde-clb {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-family: $cde-font;
+    text-overflow: ellipsis;
+}
+
+.bit-cde-cmh {
+    color: $clr-pri-fg;
+    font-weight: $tg-fw-semibold;
+}
+
+.bit-cde-cdt {
+    flex: none;
+    overflow: hidden;
+    max-width: 50%;
+    color: $clr-fg-sec;
+    font-size: $tg-fs-xs;
+    text-overflow: ellipsis;
+}
+
+.bit-cde-cdc {
+    overflow-y: auto;
+    white-space: pre-wrap;
+    max-height: spacing(12);
+    color: $clr-fg-sec;
+    font-size: $tg-fs-xs;
+    padding: spacing(0.5) spacing(1);
+    border-top: $shp-border-width $shp-border-style $clr-brd-pri;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+// The icon of a suggestion's kind: a letter in the color of the tokens of that kind.
+.bit-cde-cki {
+    flex: none;
+    width: 1.25em;
+    text-align: center;
+    font-family: $cde-font;
+    font-size: $tg-fs-xs;
+    font-weight: $tg-fw-semibold;
+    color: $clr-fg-ter;
+
+    &::before {
+        content: "a";
+    }
+}
+
+[data-kind="keyword"].bit-cde-cki {
+    color: $clr-pri-fg;
+
+    &::before {
+        content: "K";
+    }
+}
+
+[data-kind="type"].bit-cde-cki,
+[data-kind="class"].bit-cde-cki,
+[data-kind="interface"].bit-cde-cki,
+[data-kind="enum"].bit-cde-cki {
+    color: $clr-suc-fg;
+}
+
+[data-kind="type"].bit-cde-cki::before {
+    content: "T";
+}
+
+[data-kind="class"].bit-cde-cki::before {
+    content: "C";
+}
+
+[data-kind="interface"].bit-cde-cki::before {
+    content: "I";
+}
+
+[data-kind="enum"].bit-cde-cki::before {
+    content: "E";
+}
+
+[data-kind="function"].bit-cde-cki,
+[data-kind="method"].bit-cde-cki {
+    color: color-mix(in srgb, #{$clr-wrn-fg}, #{$clr-fg-pri} 15%);
+}
+
+[data-kind="function"].bit-cde-cki::before {
+    content: "f";
+}
+
+[data-kind="method"].bit-cde-cki::before {
+    content: "M";
+}
+
+[data-kind="property"].bit-cde-cki,
+[data-kind="field"].bit-cde-cki,
+[data-kind="variable"].bit-cde-cki,
+[data-kind="constant"].bit-cde-cki,
+[data-kind="value"].bit-cde-cki {
+    color: $clr-sec-fg;
+}
+
+[data-kind="property"].bit-cde-cki::before {
+    content: "P";
+}
+
+[data-kind="field"].bit-cde-cki::before {
+    content: "F";
+}
+
+[data-kind="variable"].bit-cde-cki::before {
+    content: "V";
+}
+
+[data-kind="constant"].bit-cde-cki::before {
+    content: "c";
+}
+
+[data-kind="value"].bit-cde-cki::before {
+    content: "=";
+}
+
+[data-kind="module"].bit-cde-cki::before {
+    content: "{}";
+}
+
+[data-kind="snippet"].bit-cde-cki::before {
+    content: "\2026";
+}
+
+// The placeholder of a fold, standing for the lines it hides; a click on it unfolds it.
+.bit-cde-fph {
+    border-radius: $shp-radius-xs;
+    background: var(--bit-CodeEditor-fold-placeholder-background, #{translucent($clr-fg-pri, 12%)});
+}
+
+// The fold markers, after a line's number: a range that can be folded shows its marker while the pointer is over the
+// gutter, a fold always. A click on one folds or unfolds.
+.bit-cde-lno[data-fold] {
+    cursor: pointer;
+    position: relative;
+
+    &::after {
+        position: absolute;
+        text-align: center;
+        width: spacing(1.5);
+        inset-inline-end: 0;
+        color: var(--bit-CodeEditor-fold-marker-color, #{$clr-fg-sec});
+    }
+}
+
+.bit-cde-lno[data-fold="open"]::after {
+    content: "\25BE";
+    opacity: 0;
+    transition: opacity $mot-duration-short $mot-easing;
+}
+
+.bit-cde-gut:hover .bit-cde-lno[data-fold="open"]::after {
+    opacity: 1;
+}
+
+// A primary pointer that cannot hover (a touch screen) never reveals them, so they are shown all the time.
+@media (hover: none) {
+    .bit-cde-lno[data-fold="open"]::after {
+        opacity: 1;
+    }
+}
+
+.bit-cde-lno[data-fold="closed"]::after {
+    content: "\25B8";
+}
+
+// The extra selections of several carets, under the text as the text area's own selection is, and their carets: a bar in
+// the caret's color on an empty span, which takes no room.
+.bit-cde-xsl {
+    background: var(--bit-CodeEditor-selection-background, #{translucent($clr-pri, 30%)});
+}
+
+.bit-cde-xcr {
+    position: relative;
+
+    &::before {
+        top: 0;
+        bottom: 0;
+        content: "";
+        position: absolute;
+        inset-inline-start: 0;
+        width: $shp-border-width;
+        background: var(--bit-CodeEditor-caret-color, #{$cde-color});
+    }
+}
+
+// The editor's live region: heard, not seen.
+.bit-cde-ann {
+    @include visually-hidden;
+}
+
+.bit-cde-inp {
+    @include cde-metrics;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    resize: none;
+    outline: none;
+    overflow: auto;
+    position: absolute;
+    box-sizing: border-box;
+    border-radius: 0;
+    padding: $cde-padding;
+    background: transparent;
+    color: transparent;
+    caret-color: var(--bit-CodeEditor-caret-color, #{$cde-color});
+
+    &::selection {
+        color: transparent;
+        background: var(--bit-CodeEditor-selection-background, #{translucent($clr-pri, 30%)});
+    }
+
+    @include input-placeholder(var(--bit-CodeEditor-placeholder-color, #{$clr-fg-sec}));
+
+    &:disabled {
+        cursor: default;
+    }
+}
+
+// Wrapped, a line breaks at the edge of the text area, and the layer breaks it at the same place: as wide as the text
+// area's text (the script sets its width) and breaking the way a text area does.
+.bit-cde-wrp {
+    .bit-cde-lay,
+    .bit-cde-inp {
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+    }
+
+    .bit-cde-lay {
+        min-width: 0;
+    }
+}
+
+.bit-cde.bit-dis .bit-cde-inp {
+    @include input-placeholder(#{$clr-fg-dis});
+}
+
+.bit-cde.bit-dis .bit-cde-lay {
+    color: $clr-fg-dis;
+
+    span {
+        color: inherit;
+    }
+}
+
+// Plain text (no language, or code past MaxHighlightLength): the text area shows its own text, and the layer draws none
+// of it - only the line of the caret and the matches of a search under it, and the lines the gutter is measured from.
+.bit-cde.bit-cde-pln {
+    .bit-cde-inp {
+        color: inherit;
+    }
+
+    .bit-cde-lay {
+        color: transparent;
+    }
+}
+
+// The search panel, over the top corner of the code (clear of the text area's scroll bar). Its parts are shown and hidden
+// by the script through the hidden attribute, which the display of a row would otherwise outrank.
+.bit-cde-srp {
+    top: spacing(0.5);
+    z-index: 2;
+    display: flex;
+    position: absolute;
+    gap: spacing(0.5);
+    box-sizing: border-box;
+    flex-direction: column;
+    padding: spacing(0.5);
+    inset-inline-end: spacing(2.5);
+    max-width: calc(100% - #{spacing(3)});
+    color: $clr-fg-pri;
+    font-size: $tg-fs-sm;
+    font-family: $tg-font-family;
+    background: $clr-bg-pri;
+    box-shadow: $box-shadow-popup;
+    border-radius: $shp-radius-popup;
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.bit-cde-srw {
+    display: flex;
+    flex-wrap: wrap;
+    gap: spacing(0.5);
+    align-items: center;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+// The replace box sits under the find box, past the toggle that shows it.
+.bit-cde-srr {
+    padding-inline-start: spacing(3.5);
+}
+
+.bit-cde-sfi,
+.bit-cde-sri {
+    min-width: 0;
+    margin: 0;
+    width: spacing(22);
+    flex: 1 1 spacing(16);
+    box-sizing: border-box;
+    min-height: spacing(3);
+    padding: 0 spacing(0.75);
+    color: $clr-fg-pri;
+    font-family: $cde-font;
+    font-size: $tg-fs-sm;
+    background: $clr-bg-pri;
+    border-radius: $shp-radius-control;
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+    @include input-placeholder($clr-fg-sec);
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &[aria-invalid="true"] {
+        border-color: $clr-err;
+    }
+}
+
+// A button of the panel. WCAG 2.5.8: a pointer target is at least 24px square.
+.bit-cde-sbt {
+    --bit-cde-sbg: initial;
+    flex: none;
+    margin: 0;
+    line-height: 1;
+    cursor: pointer;
+    color: inherit;
+    font-family: inherit;
+    box-sizing: border-box;
+    font-size: $tg-fs-sm;
+    min-width: spacing(3);
+    min-height: spacing(3);
+    padding: 0 spacing(0.5);
+    letter-spacing: $tg-ctrl-letter-spacing;
+    border-radius: $shp-radius-control;
+    background: var(--bit-cde-sbg, transparent);
+    border: $shp-border-width $shp-border-style transparent;
+    transition: background-color $mot-duration-short $mot-easing, transform $mot-duration-short $mot-easing;
+
+    &:hover {
+        --bit-cde-sbg: #{$clr-bg-sec-hover};
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &[aria-pressed="true"] {
+        border-color: $clr-pri;
+        background: var(--bit-cde-sbg, #{translucent($clr-pri, 12%)});
+    }
+}
+
+// The glyph of each icon button, drawn by the stylesheet rather than written as text: the button is named by its
+// aria-label alone, and a glyph in the markup would be visible text missing from that name (WCAG 2.5.3).
+.bit-cde-sbt::before {
+    display: inline-block;
+}
+
+[data-option="matchCase"].bit-cde-sbt::before {
+    content: "Aa";
+}
+
+[data-option="wholeWord"].bit-cde-sbt::before {
+    content: "ab";
+    text-decoration: underline;
+}
+
+[data-option="regex"].bit-cde-sbt::before {
+    content: ".*";
+}
+
+[data-action="toggle"].bit-cde-sbt::before {
+    content: "\203A";
+}
+
+[data-action="previous"].bit-cde-sbt::before {
+    content: "\2191";
+}
+
+[data-action="next"].bit-cde-sbt::before {
+    content: "\2193";
+}
+
+[data-action="close"].bit-cde-sbt::before {
+    content: "\00D7";
+}
+
+.bit-cde-stx {
+    padding: 0 spacing(1);
+    border-color: $clr-brd-pri;
+}
+
+.bit-cde-stg[aria-expanded="true"] {
+    transform: rotate(90deg);
+}
+
+.bit-cde-scn {
+    flex: none;
+    white-space: nowrap;
+    color: $clr-fg-sec;
+    font-size: $tg-fs-xs;
+    min-width: spacing(8);
+}
+
+.bit-cde-kwd {
+    color: var(--bit-CodeEditor-keyword-color, #{$clr-pri-fg});
+}
+
+.bit-cde-typ {
+    color: var(--bit-CodeEditor-type-color, #{$clr-suc-fg});
+}
+
+.bit-cde-str {
+    color: var(--bit-CodeEditor-string-color, #{$clr-swr-fg});
+}
+
+.bit-cde-num {
+    color: var(--bit-CodeEditor-number-color, #{$clr-sec-fg});
+}
+
+.bit-cde-cmt {
+    color: var(--bit-CodeEditor-comment-color, #{$cde-quiet});
+}
+
+.bit-cde-fnc {
+    color: var(--bit-CodeEditor-function-color, color-mix(in srgb, #{$clr-wrn-fg}, #{$clr-fg-pri} 15%));
+}
+
+.bit-cde-opr {
+    color: var(--bit-CodeEditor-operator-color, #{$clr-fg-sec});
+}
+
+.bit-cde-pnc {
+    color: var(--bit-CodeEditor-punctuation-color, #{$clr-fg-sec});
+}
+
+.bit-cde-prp {
+    color: var(--bit-CodeEditor-property-color, #{$clr-pri-fg});
+}
+
+.bit-cde-tag {
+    color: var(--bit-CodeEditor-tag-color, #{$clr-err-fg});
+}
+
+.bit-cde-atr {
+    color: var(--bit-CodeEditor-attribute-color, #{$clr-sec-fg});
+}
+
+.bit-cde-cst {
+    color: var(--bit-CodeEditor-constant-color, #{$clr-sec-fg});
+}
+
+.bit-cde-ins {
+    color: var(--bit-CodeEditor-inserted-color, #{$clr-suc-fg});
+}
+
+.bit-cde-del {
+    color: var(--bit-CodeEditor-deleted-color, #{$clr-err-fg});
+}
+
+.bit-cde-met {
+    color: var(--bit-CodeEditor-meta-color, #{$cde-quiet});
+}
+
+.bit-cde-lab {
+    color: var(--bit-CodeEditor-type-color, #{$clr-suc-fg});
+}
+
+.bit-cde-vrb {
+    color: var(--bit-CodeEditor-variable-color, var(--bit-CodeEditor-property-color, #{$clr-pri-fg}));
+}
+
+// The system's colors draw no layer: the text area shows its own text in them.
+@media (forced-colors: active) {
+    .bit-cde-inp {
+        color: CanvasText;
+
+        &::selection {
+            color: HighlightText;
+            background: Highlight;
+        }
+    }
+
+    .bit-cde-lay {
+        visibility: hidden;
+    }
+
+    // The extra selections and carets are the layer's, shown in the system's colors all the same: the text area draws
+    // the text over them, in CanvasText, so an extra selection keeps the Canvas under it and is outlined in Highlight -
+    // a Highlight fill is only legible under HighlightText, which the text area's glyphs are not.
+    .bit-cde-xsl,
+    .bit-cde-xcr::before {
+        visibility: visible;
+        forced-color-adjust: none;
+    }
+
+    .bit-cde-xsl {
+        color: transparent;
+        background: Canvas;
+        outline: $shp-border-width-thick solid Highlight;
+    }
+
+    .bit-cde-xcr::before {
+        background: CanvasText;
+    }
+
+    .bit-cde-sbt[aria-pressed="true"] {
+        border-color: Highlight;
+    }
+
+    .bit-cde-lno[data-fold]::after {
+        color: CanvasText;
+    }
+
+    .bit-cde-cop[aria-selected="true"] {
+        color: HighlightText;
+        background: Highlight;
+    }
+
+    // The markers keep their shapes in the system's text color.
+    .bit-cde-lno[data-diagnostic]::before {
+        background: CanvasText;
+    }
+
+    .bit-cde-lno[data-diagnostic="info"]::before {
+        background: none;
+        border-color: CanvasText;
+    }
+}

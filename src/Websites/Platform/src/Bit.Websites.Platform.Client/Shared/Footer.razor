@@ -5,24 +5,27 @@
         <div class="footer-col">
             <div class="bit-logo"></div>
             <BitText Typography="BitTypography.Body1">
-                A platform that simplifies the development process through its comprehensive toolset.
+                The team behind bit Fabric, in the Netherlands. Build with AI. Own everything.
             </BitText>
         </div>
         <div class="footer-links-container">
-            <div class="footer-col footer-products">
+            <div class="footer-col">
                 <BitText Typography="BitTypography.Inherit" Element="h3" Class="footer-col-title" Color="BitColor.PrimaryForeground">Products</BitText>
-                <div class="footer-product-links">
-                    @foreach (var product in ProductCatalog.All)
-                    {
-                        <BitLink Class="footer-link" Href="@product.Url" NoColor NoUnderline>@product.Title</BitLink>
-                    }
-                </div>
+                <BitLink Class="footer-link" Href="@Urls.BitFabric" Target="_blank" NoColor NoUnderline>bit Fabric</BitLink>
+                <BitLink Class="footer-link" Href="@Urls.WorkbenchPages" Target="_blank" NoColor NoUnderline>Workbench</BitLink>
+                <BitLink Class="footer-link" Href="@Urls.BlazorUI" Target="_blank" NoColor NoUnderline>BlazorUI</BitLink>
+                <BitLink Class="footer-link" Href="@Urls.Demos" NoColor NoUnderline>Demos</BitLink>
+            </div>
+
+            <div class="footer-col">
+                <BitText Typography="BitTypography.Inherit" Element="h3" Class="footer-col-title" Color="BitColor.PrimaryForeground">Company</BitText>
+                <BitLink Class="footer-link" Href="@Urls.AboutUs" NoColor NoUnderline>About us</BitLink>
+                <BitLink Class="footer-link" Href="@Urls.ContactUs" NoColor NoUnderline>Contact us</BitLink>
+                <BitLink Class="footer-link" Href="@Urls.BitFabricTrust" Target="_blank" NoColor NoUnderline>Trust</BitLink>
             </div>
 
             <div class="footer-col">
                 <BitText Typography="BitTypography.Inherit" Element="h3" Class="footer-col-title" Color="BitColor.PrimaryForeground">Community</BitText>
-                <BitLink Class="footer-link" Href="@Urls.AboutUs" NoColor NoUnderline>About us</BitLink>
-                <BitLink Class="footer-link" Href="@Urls.ContactUs" NoColor NoUnderline>Contact us</BitLink>
                 <BitLink Class="footer-link" Href="@Urls.GithubIssues" Target="_blank" NoColor NoUnderline>Issues</BitLink>
                 <BitLink Class="footer-link" Href="@Urls.GithubOrg" Target="_blank" NoColor NoUnderline>GitHub org</BitLink>
                 <BitLink Class="footer-link" Href="@Urls.GithubRepo" Target="_blank" NoColor NoUnderline>GitHub repo</BitLink>

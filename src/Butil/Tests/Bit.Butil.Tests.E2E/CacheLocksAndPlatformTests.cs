@@ -1,4 +1,5 @@
 ﻿using Bit.Butil.Tests.E2E.Infrastructure;
+using Microsoft.Playwright;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.Butil.Tests.E2E;
@@ -77,6 +78,98 @@ public class CacheLocksAndPlatformTests : ButilObserversPageTest
 
         await ClickAndExpectAsync("notification-missing", "notification:missing:False/Denied/Denied");
     }
+
+    /// <summary>
+    /// Desktop Chrome brings a page's tab to the front on a notification click only when the page calls
+    /// <c>window.focus()</c> inside the click handler; the .NET callback runs too late for that. A fake
+    /// <c>Notification</c> stands in for the toast so the test can click it and check the focus call
+    /// happened synchronously in the handler, before the click was dispatched to C#.
+    /// </summary>
+    [TestMethod]
+    public async Task Notification_ShowTracked_Click_Focuses_The_Tab_Before_Calling_DotNet()
+    {
+        await InstallFakeNotificationAsync();
+
+        await ClickAndExpectAsync("notification-tracked-click", "notification:tracked-shown");
+
+        Assert.AreEqual("focus,dispatch:InvokeNotificationClick", await ClickFakeNotificationAsync());
+        await AssertFocusOnClickNotHandedToTheBrowserAsync();
+        await Assertions.Expect(Page.Locator("#status")).ToContainTextAsync("notification:tracked-click:clicked");
+    }
+
+    /// <summary>
+    /// <c>FocusOnClick = false</c> leaves the tab where it is but still delivers the click to C#, and the
+    /// Butil-only option is not handed to the browser's <c>Notification</c> constructor.
+    /// </summary>
+    [TestMethod]
+    public async Task Notification_ShowTracked_Click_Without_FocusOnClick_Does_Not_Focus_The_Tab()
+    {
+        await InstallFakeNotificationAsync();
+
+        await ClickAndExpectAsync("notification-tracked-click-nofocus", "notification:tracked-shown");
+
+        Assert.AreEqual("dispatch:InvokeNotificationClick", await ClickFakeNotificationAsync());
+        await AssertFocusOnClickNotHandedToTheBrowserAsync();
+        await Assertions.Expect(Page.Locator("#status")).ToContainTextAsync("notification:tracked-click:clicked");
+    }
+
+    /// <summary>A plain <c>Show</c> notification focuses the tab on a click too, the same way a tracked one does.</summary>
+    [TestMethod]
+    public async Task Notification_Show_Click_Focuses_The_Tab()
+    {
+        await InstallFakeNotificationAsync();
+
+        await ClickAndExpectAsync("notification-show", "notification:shown");
+
+        Assert.AreEqual("focus", await ClickFakeNotificationAsync());
+    }
+
+    // The constructor saw the rest of the options (requireInteraction is always sent) but not Butil's own one.
+    private async Task AssertFocusOnClickNotHandedToTheBrowserAsync()
+    {
+        var keys = (await Page.EvaluateAsync<string>("() => window.__butilNotificationOptionKeys")).Split(',');
+        CollectionAssert.Contains(keys, "requireInteraction");
+        CollectionAssert.DoesNotContain(keys, "focusOnClick");
+    }
+
+    // Replaces window.Notification with a fake the test can click (a headless browser shows no toast) and
+    // window.focus with a recorder, so the order of the focus call and the .NET dispatch can be asserted.
+    private Task InstallFakeNotificationAsync() => Page.EvaluateAsync("""
+        () => {
+            window.__butilNotifications = [];
+            window.__butilNotificationOptionKeys = '';
+            window.__butilClickOrder = [];
+            window.focus = () => { window.__butilClickOrder.push('focus'); };
+            window.Notification = class {
+                static permission = 'granted';
+                constructor(title, options) {
+                    this.title = title;
+                    window.__butilNotificationOptionKeys = Object.keys(options ?? {}).join(',');
+                    window.__butilNotifications.push(this);
+                }
+                close() { this.onclose?.(); }
+            };
+        }
+        """);
+
+    // Wraps the .NET dispatch just before the click so it lands in the same order list as focus, then
+    // clicks the last fake notification and returns what happened inside its handler, in order.
+    private Task<string> ClickFakeNotificationAsync() => Page.EvaluateAsync<string>("""
+        () => {
+            const utils = window.BitButil.utils;
+            const dispatch = utils.dispatch;
+            utils.dispatch = (ref, method, ...args) => {
+                window.__butilClickOrder.push('dispatch:' + method);
+                return dispatch(ref, method, ...args);
+            };
+            try {
+                window.__butilNotifications.at(-1).onclick?.();
+            } finally {
+                utils.dispatch = dispatch;
+            }
+            return window.__butilClickOrder.join(',');
+        }
+        """);
 
     /// <summary>
     /// An engine rejects an action name it does not know, so registering each newer action succeeding is

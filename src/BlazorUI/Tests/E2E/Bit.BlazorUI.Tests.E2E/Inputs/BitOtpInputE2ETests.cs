@@ -196,6 +196,22 @@ public class BitOtpInputE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Typing_ACodeFastOverASlowConnection_KeepsEveryCharacterInItsBox()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Url);
+
+        await StartTypingAsync("otp-basic");
+        await TypeFastAsync(Box("otp-basic", 0), "12345");
+
+        await Expect(Text("basic-value")).ToHaveTextAsync("[12345]");
+        for (var i = 0; i < 5; i++)
+        {
+            await Expect(Box("otp-basic", i)).ToHaveValueAsync($"{i + 1}");
+        }
+    }
+
+    [TestMethod]
     public async Task Backspace_ClearsTheBoxItIsPressedIn_OnAnEmptyBoxTheOneBeforeIt()
     {
         await OpenAsync(Url);
@@ -587,6 +603,26 @@ public class BitOtpInputE2ETests : E2ETestBase
         await Expect(Box("otp-upper-strict", 0)).ToHaveValueAsync("");
         await Page.Keyboard.TypeAsync("A");
         await Expect(Text("upper-strict-value")).ToHaveTextAsync("[A]");
+    }
+
+    [TestMethod]
+    public async Task Pattern_ARefusedKeyOverAFilledCodeOverASlowConnection_LeavesTheFocusOnItsBox()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Url);
+
+        await StartTypingAsync("otp-hex");
+        await TypeCodeAsync("otp-hex", "123456");
+        await Expect(Text("hex-value")).ToHaveTextAsync("[123456]");
+
+        // The script moves the focus on to the filled box after it as the key is typed, before .NET refuses it.
+        await StartTypingAsync("otp-hex");
+        await Page.Keyboard.TypeAsync("g");
+        await Expect(Text("hex-invalid")).ToHaveTextAsync("[g@0]");
+        await Expect(Box("otp-hex", 0)).ToBeFocusedAsync();
+
+        await Page.Keyboard.TypeAsync("a");
+        await Expect(Text("hex-value")).ToHaveTextAsync("[a23456]");
     }
 
     [TestMethod]

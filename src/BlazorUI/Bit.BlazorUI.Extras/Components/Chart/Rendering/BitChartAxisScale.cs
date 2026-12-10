@@ -18,8 +18,18 @@ public sealed class BitChartAxisScale
     /// <summary>When set, fixes the value range exactly (used by zoom/pan).</summary>
     public (double Min, double Max)? Forced { get; set; }
 
-    /// <summary>Computed label rotation in degrees (auto-fit for category axes).</summary>
-    public double LabelRotation { get; set; }
+    /// <summary>
+    /// The rotation in degrees the tick labels are drawn with (auto-fit for category axes). It reads 0 until it is
+    /// set - by the renderer, once it has measured a category axis' labels, or by a caller - and until then a
+    /// horizontal category axis thins its labels for the steepest slant <see cref="BitChartTickOptions.MaxRotation"/>
+    /// still allows them, since the renderer may yet slant them that far. Setting it, 0 included, fixes the rotation
+    /// the labels are thinned for on the next <see cref="SetPixelRange"/>.
+    /// </summary>
+    public double LabelRotation
+    {
+        get => _labelRotation ?? 0;
+        set => _labelRotation = value;
+    }
 
     /// <summary>Culture used to format tick labels. Defaults to the invariant culture.</summary>
     public CultureInfo Culture { get; set; } = CultureInfo.InvariantCulture;
@@ -31,7 +41,17 @@ public sealed class BitChartAxisScale
 
     private double _pixelStart;
     private double _pixelEnd;
+    // Null until the renderer has decided the rotation the labels are drawn with.
+    private double? _labelRotation;
     private readonly List<string>? _categories;
+    // The widest category label, measured once per scale for the font it was measured at.
+    private (double FontSize, string Weight, double Widest)? _widestCategory;
+
+    /// <summary>
+    /// Whether the chart places each category in the middle of its band (beside bars) whatever <c>Offset</c> says -
+    /// the <c>centered</c> its index axis is drawn with, so the labels are spaced for where they are drawn.
+    /// </summary>
+    internal bool IndexCentered { get; init; }
 
     public BitChartAxisScale(BitChartScaleOptions options, bool horizontal, List<string>? categories = null)
     {
@@ -124,6 +144,67 @@ public sealed class BitChartAxisScale
         return Math.Clamp(fits, 2, requested);
     }
 
+    /// <summary>
+    /// The fewest categories between two labels of a category axis for neither to run into the other, from the
+    /// distance between neighbouring categories and the room a label takes along the axis. Like the tick limit it is
+    /// floored at keeping the first and the last label.
+    /// </summary>
+    private int FitCategorySkip(int start, int end, double widest)
+    {
+        if (!Options.AutoSkipTicks || end <= start) return 1;
+        double length = Math.Abs(_pixelEnd - _pixelStart);
+        double span = Max - Min;
+        // The same spacing PixelForIndex places the categories at where the axis draws them: in the middle of their
+        // bands under Offset, and beside bars too.
+        double step = Options.Offset || IndexCentered ? length / (span + 1) : span > 0 ? length / span : 0;
+        if (step <= 0) return 1;
+        double room = Horizontal ? CategoryLabelRoom(widest) : Options.Ticks.Font.LineHeightPx * 1.6;
+        int skip = (int)Math.Ceiling(room / step - 1e-9);
+        return Math.Clamp(skip, 1, end - start);
+    }
+
+    /// <summary>
+    /// The widest label of the whole category list as <see cref="BitChartTextMeasure"/> measures it - what the
+    /// rotation step measures too - or 0 where the labels are not the categories themselves (a callback writes them)
+    /// or are not drawn (hidden labels do not collide). The whole list rather than the visible range, so the labels
+    /// keep their cadence while a zoomed axis pans; measured once per scale, and once per list while its labels stay
+    /// the same (<see cref="BitChartCategoryWidths"/>), so a pan that re-renders every frame measures nothing again.
+    /// </summary>
+    private double WidestCategory()
+    {
+        var tk = Options.Ticks;
+        if (!Horizontal || !tk.Display || tk.Callback is not null || _categories is null) return 0;
+        if (_widestCategory is { } w && w.FontSize == tk.Font.Size && w.Weight == tk.Font.Weight) return w.Widest;
+        double widest = BitChartCategoryWidths.Widest(_categories, tk.Font.Size, tk.Font.Weight);
+        _widestCategory = (tk.Font.Size, tk.Font.Weight, widest);
+        return widest;
+    }
+
+    /// <summary>
+    /// The distance two labels of a horizontal category axis need between their ticks: the widest label at the
+    /// rotation the labels are drawn with, plus a small gap. Never less than the room a short numeric label is given.
+    /// </summary>
+    private double CategoryLabelRoom(double widest)
+    {
+        var tk = Options.Ticks;
+        double room = Math.Max(24, tk.Font.Size * 3.2);   // room for a short numeric label
+        if (!tk.Display || widest <= 0) return room;
+
+        // An explicit rotation is the one drawn. Without one, the renderer slants the labels by up to MaxRotation once
+        // it has seen them, and until it has, they are given the room of the steepest slant they may still take.
+        double rotation = Math.Abs(tk.Rotation) > 1e-3 ? tk.Rotation
+            : tk.MaxRotation <= 0 ? 0
+            : _labelRotation ?? tk.MaxRotation;
+        double rad = Math.Abs(rotation) * Math.PI / 180;
+        double cos = Math.Abs(Math.Cos(rad)), sin = Math.Abs(Math.Sin(rad));
+        // Two labels slanted alike clear each other once they are a label's width apart along the text, or a line's
+        // height apart across it.
+        double along = cos > 1e-6 ? widest / cos : double.PositiveInfinity;
+        double across = sin > 1e-6 ? tk.Font.Size / sin : double.PositiveInfinity;
+        double gap = tk.Font.Size * 0.5;
+        return Math.Max(room, Math.Min(along, across) + gap);
+    }
+
     public double PixelFor(double value)
     {
         double t = NormalizedPosition(value);
@@ -205,20 +286,43 @@ public sealed class BitChartAxisScale
         int end = Math.Min(n - 1, (int)Math.Floor(Max + 1e-9));
         if (end < start) return;
         int visible = end - start + 1;
-        int maxLabels = FitTickLimit(Options.Ticks.MaxTicksLimit ?? visible);
-        if (Options.Ticks.AutoSkip is false || visible <= maxLabels)
+        if (Options.Ticks.AutoSkip is false)
         {
             for (int i = start; i <= end; i++)
                 AddCategoryTick(i);
             return;
         }
+        // Labels need at least `skip` categories between them: as many as the tick limit asks for, and as many as it
+        // takes for neighbouring labels not to collide.
+        int maxLabels = Options.Ticks.MaxTicksLimit ?? visible;
+        int limitSkip = (int)Math.Ceiling((double)visible / Math.Max(1, maxLabels));
+        int skip = Math.Max(limitSkip, FitCategorySkip(start, end, WidestCategory()));
+        AddCategoryTicks(start, end, skip);
 
-        // Labels need at least `skip` categories between them. Every skip-th label is kept from the first one, so the
-        // labels fall on a regular cadence and stay where they are while the end of the range moves (a zoom from the
-        // left edge, say). The last label is kept too, and when it would land closer than `skip` to the stride label
-        // before it - whenever the span is not a multiple of skip - that stride label gives way rather than being drawn
-        // over. A limit of one label keeps the first label only: there is no room for the last one `skip` away from it.
-        int skip = (int)Math.Ceiling((double)visible / Math.Max(1, maxLabels));
+        // Labels a callback writes are known only once it has written them, each in its turn, so they are measured as
+        // drawn: while the widest of them needs more room than they were given, they are thinned again. The skip only
+        // grows, so this ends, and usually after one more pass.
+        if (!Horizontal || !Options.Ticks.Display || Options.Ticks.Callback is null) return;
+        while (true)
+        {
+            double widest = 0;
+            foreach (var t in Ticks)
+                widest = Math.Max(widest, BitChartTextMeasure.Width(t.Label, Options.Ticks.Font.Size, Options.Ticks.Font.Weight));
+            int fit = FitCategorySkip(start, end, widest);
+            if (fit <= skip) return;
+            skip = fit;
+            Ticks.Clear();
+            AddCategoryTicks(start, end, skip);
+        }
+    }
+
+    private void AddCategoryTicks(int start, int end, int skip)
+    {
+        // Every skip-th label is kept from the first one, so the labels fall on a regular cadence and stay where they
+        // are while the end of the range moves (a zoom from the left edge, say). The last label is kept too, and when it
+        // would land closer than `skip` to the stride label before it - whenever the span is not a multiple of skip -
+        // that stride label gives way rather than being drawn over. A limit of one label keeps the first label only:
+        // there is no room for the last one `skip` away from it.
         int lastStride = start + (end - start) / skip * skip;
         for (int i = start; i <= lastStride; i += skip)
         {

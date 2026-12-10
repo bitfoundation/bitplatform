@@ -69,7 +69,7 @@ public sealed partial class BitChartRenderer
             BitChartAxisScale xs;
             if (id == "x" && indexIsCategory)
             {
-                xs = new BitChartAxisScale(so, horizontal: IsVertical, categories: _data.Labels) { Culture = Culture };
+                xs = new BitChartAxisScale(so, horizontal: IsVertical, categories: _data.Labels) { Culture = Culture, IndexCentered = centered };
                 dataExtents[id] = (0, Math.Max(0, _data.Labels.Count - 1));
                 xs.SetDataRange(0, Math.Max(0, _data.Labels.Count - 1));
                 if (_state.AxisRanges.TryGetValue("x", out var cov))
@@ -116,19 +116,40 @@ public sealed partial class BitChartRenderer
 
             // Auto-rotate category labels on the bottom (x) axis when they don't fit.
             if (indexIsCategory && ScaleVisible(indexScaleOpts) && indexScaleOpts.Ticks.Display)
-                indexScale.LabelRotation = ComputeIndexLabelRotation(indexScale, area.Width - leftReserve - rightReserve);
+            {
+                // The labels were thinned for the steepest slant they might take. Once the rotation is decided they
+                // are thinned again for it, over the plot's final width, so the height reserved below is measured on
+                // the very labels drawn. Thinned harder, the ones left may lie flatter, or flat: the rotation is
+                // decided again on them until it stops dropping.
+                double avail = area.Width - leftReserve - rightReserve;
+                double rotation = ComputeIndexLabelRotation(indexScale, avail);
+                for (int pass = 0; ; pass++)
+                {
+                    indexScale.LabelRotation = rotation;
+                    indexScale.SetPixelRange(area.Left + leftReserve, area.Right - rightReserve);
+                    if (pass == 3) break;
+                    double flatter = ComputeIndexLabelRotation(indexScale, avail);
+                    if (flatter >= rotation - 1e-3) break;
+                    rotation = flatter;
+                }
+            }
 
             bottomReserve = bottomXAxes.Sum(ReserveAxisHeight);
             topReserve = topXAxes.Sum(ReserveAxisHeight);
         }
         else
         {
-            leftReserve = ReserveAxisWidth(indexScale);
-            rightReserve = 0;
             // "left"/"right" name the near/far edge, which here is the bottom and the top, so each
             // stack reserves height on its own side.
             bottomReserve = leftAxes.Sum(ReserveAxisHeight);
             topReserve = rightAxes.Sum(ReserveAxisHeight);
+            rightReserve = 0;
+
+            // The category labels are thinned over the plot's final height before their width is reserved, so the
+            // width is measured on the very labels drawn: thinned over the full height instead, a stride the shorter
+            // plot changes could draw a label the reservation never measured.
+            indexScale.SetPixelRange(area.Top + topReserve, area.Bottom - bottomReserve);
+            leftReserve = ReserveAxisWidth(indexScale);
         }
 
         var plot = new BitChartArea(area.Left + leftReserve, area.Top + topReserve, area.Right - rightReserve, area.Bottom - bottomReserve);

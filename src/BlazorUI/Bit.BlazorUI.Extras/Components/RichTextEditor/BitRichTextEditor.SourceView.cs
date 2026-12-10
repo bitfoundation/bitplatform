@@ -96,6 +96,6 @@ public partial class BitRichTextEditor
         await OnChange.InvokeAsync(sanitized);
     }
 
-    private void OnSourceTextChanged(ChangeEventArgs e)
-        => _sourceText = e.Value?.ToString() ?? "";
+    private void OnSourceTextChanged(string? text)
+        => _sourceText = text ?? "";
 }

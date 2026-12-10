@@ -76,6 +76,24 @@ public class BitCommandPaletteOpenAndCloseE2ETests : BitCommandPaletteE2ETestBas
     }
 
     [TestMethod]
+    public async Task Escape_WithNothingToGiveTheFocusBackTo_TakesItOutOfTheDialog_SoCtrlKReopensItAtOnce()
+    {
+        // Opened from the page itself, the body had the focus, and it takes none back. WebKit left it on the input of the
+        // closed dialog, whose own keydown took the next Ctrl+K for a Vim "up" rather than the toggle (#15628).
+        await OpenPageAsync();
+
+        for (var i = 0; i < 5; i++)
+        {
+            await OpenPaletteAsync();
+            await Page.Keyboard.PressAsync("Escape");
+            await ExpectClosedAsync();
+            Assert.IsFalse(await Dialog.EvaluateAsync<bool>("d => d.contains(document.activeElement)"), $"Cycle #{i + 1} left the focus in the closed dialog");
+        }
+
+        await OpenPaletteAsync();
+    }
+
+    [TestMethod]
     public async Task TheTrigger_OpensIt_AndGetsTheFocusBackWhenItCloses()
     {
         await OpenPageAsync();

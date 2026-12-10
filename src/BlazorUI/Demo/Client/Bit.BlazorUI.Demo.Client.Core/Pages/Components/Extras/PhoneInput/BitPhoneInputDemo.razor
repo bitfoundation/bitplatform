@@ -181,6 +181,12 @@
                     the text in the field, separators included.
                 </div>
                 <br />
+                <div>
+                    Persian, Arabic and other non-ASCII decimal digits are read as the ASCII digits they stand for, with or
+                    without <b>Strict</b>: the field rewrites them to ASCII as they are typed or pasted (۰۹۱۲ becomes 0912),
+                    so a number entered in the field always gives an E.164 Value in ASCII digits.
+                </div>
+                <br />
                 <div class="example-box">
                     <div>Strict (try letters or symbols):</div>
                     <BitPhoneInput Strict DefaultCountry="BitCountries.Netherlands" Placeholder="Digits only" />

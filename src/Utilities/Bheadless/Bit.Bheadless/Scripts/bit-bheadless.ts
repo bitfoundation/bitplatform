@@ -27,7 +27,7 @@
 //   carousel    - carousel swipes
 //   area        - two-dimensional pointer areas (color area)
 //   resizer     - column resize handles
-//   landmarks   - F6 / Shift+F6 navigation between page landmarks
+//   (landmarks) - F6 / Shift+F6 navigation between page landmarks ([data-bit-bh-landmarks])
 //   scrollSpy   - which sections of a table of contents are in view
 //   navigationMenu - viewport sizing and Tab order ([data-bit-bh-tab-into|out]) of navigation menus
 //   drawer      - swipe-to-dismiss of drawers
@@ -398,7 +398,7 @@ function createRuntime() {
     }
 
     function onHoverPointerMove(e: PointerEvent) {
-        if (e.pointerType === 'touch') return;
+        if (e.pointerType === 'touch' || replayingPress) return;
         const moved = e.clientX !== hoverX || e.clientY !== hoverY;
         hoverX = e.clientX;
         hoverY = e.clientY;
@@ -417,6 +417,7 @@ function createRuntime() {
     }
 
     function clearActive() {
+        if (replayingPress) return;
         for (const el of Array.from(document.querySelectorAll('[data-bit-bh-interactive][data-active]'))) el.removeAttribute('data-active');
     }
 
@@ -471,10 +472,19 @@ function createRuntime() {
         document.addEventListener('pointerup', onLayerPressEnd, true);
         document.addEventListener('pointercancel', onLayerPressEnd, true);
         document.addEventListener('pointerdown', recordPress, true);
+        document.addEventListener('pointerdown', onHeldPressDown, true);
+        document.addEventListener('pointermove', onHeldPressMove, { capture: true, passive: true });
+        document.addEventListener('pointerup', onHeldPressEnd, true);
+        document.addEventListener('pointercancel', onHeldPressEnd, true);
         document.addEventListener('click', onLayerClick, true);
         document.addEventListener('focusin', onLayerFocusIn, true);
         document.addEventListener('keydown', onTabBetween, false);
         document.addEventListener('keydown', onGridKeyDown, true);
+        document.addEventListener('keydown', onHotkeyKeyDown, true);
+        // On window: it runs after every listener on document, Blazor's delegated one among them (added only once a
+        // component asks for keydown, often after this), so an F6 a component claimed (preventDefault) stays its own.
+        window.addEventListener('keydown', onLandmarkKeyDown, false);
+        document.addEventListener('focusin', onLandmarkFocusIn, true);
 
         document.addEventListener('pointerover', onPointerOverInteractive, true);
         document.addEventListener('pointerout', onPointerOutInteractive, true);
@@ -1027,6 +1037,7 @@ function createRuntime() {
     let pressTarget: EventTarget | null = null;
 
     function onLayerPressEnd() {
+        if (replayingPress) return;
         pressTarget = null;
     }
 
@@ -1849,11 +1860,21 @@ function createRuntime() {
     // ─── hotkeys ─────────────────────────────────────────────────────────────────
     //
     // Global keyboard shortcuts ("mod+k", "shift+?", "ctrl+alt+p"). "mod" is Cmd
-    // on Apple platforms and Ctrl elsewhere. Shortcuts are ignored while typing in
-    // editable fields unless allowInInputs is set.
+    // on Apple platforms and Ctrl elsewhere. A BitBhHotkey renders an empty marker
+    // that lists its shortcuts:
+    //
+    //     <template data-bit-bh-hotkey="mod+k, /" data-bit-bh-hotkey-inputs>
+    //
+    // The runtime listens from startup and sends a matching key press to every
+    // marker on the page as a 'bitbhhotkey' event, so a shortcut works from the
+    // render that shows it. (Registered over interop from OnAfterRenderAsync, it
+    // worked only a round trip or two later on Blazor Server, and a key pressed
+    // meanwhile went nowhere.) Shortcuts without Ctrl / Meta are ignored while
+    // typing in editable fields unless the marker has data-bit-bh-hotkey-inputs.
 
-    const hotkeyHandles = new Map<number, (e: KeyboardEvent) => void>();
-    let hotkeySeq = 0;
+    const HOTKEY = 'data-bit-bh-hotkey';
+    const HOTKEY_INPUTS = 'data-bit-bh-hotkey-inputs';
+    const hotkeyCombos = new Map<string, ReturnType<typeof parseHotkey>[]>();
     const isApple = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
     function parseHotkey(combo: string) {
@@ -1877,32 +1898,30 @@ function createRuntime() {
         return isElement(el) && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
     }
 
-    const hotkeys = {
-        register(dotnet: DotNetRef, combos: string | string[], options?: { allowInInputs?: boolean }) {
-            const id = ++hotkeySeq;
-            const parsed = (Array.isArray(combos) ? combos : [combos]).map(parseHotkey);
-            const allowInInputs = !!options?.allowInInputs;
-            const handler = (e: KeyboardEvent) => {
-                if (isComposing(e)) return;
-                // While typing, only combos with Ctrl/Meta fire: each combo is judged on its
-                // own, so a bare "/" next to "mod+k" never swallows a typed character.
-                const typing = !allowInInputs && isEditable(e.target);
-                if (parsed.some((h) => (!typing || h.mods.has('ctrl') || h.mods.has('meta')) && hotkeyMatches(e, h))) {
-                    e.preventDefault();
-                    dotnet.invokeMethodAsync('OnHotkey').catch(() => { });
-                }
-            };
-            document.addEventListener('keydown', handler, true);
-            hotkeyHandles.set(id, handler);
-            return id;
-        },
-        unregister(handle: number) {
-            const handler = hotkeyHandles.get(handle);
-            if (!handler) return;
-            hotkeyHandles.delete(handle);
-            document.removeEventListener('keydown', handler, true);
-        },
-    };
+    function hotkeyCombosOf(marker: Element) {
+        const spec = marker.getAttribute(HOTKEY) || '';
+        let combos = hotkeyCombos.get(spec);
+        if (!combos) {
+            combos = spec.split(',').map((c) => c.trim()).filter(Boolean).map(parseHotkey);
+            hotkeyCombos.set(spec, combos);
+        }
+        return combos;
+    }
+
+    function onHotkeyKeyDown(e: KeyboardEvent) {
+        if (isComposing(e)) return;
+        const markers = document.querySelectorAll(`[${HOTKEY}]`);
+        if (markers.length === 0) return;
+        const editable = isEditable(e.target);
+        for (const marker of Array.from(markers)) {
+            // While typing, only combos with Ctrl/Meta fire: each combo is judged on its
+            // own, so a bare "/" next to "mod+k" never swallows a typed character.
+            const typing = editable && !marker.hasAttribute(HOTKEY_INPUTS);
+            if (!hotkeyCombosOf(marker).some((h) => (!typing || h.mods.has('ctrl') || h.mods.has('meta')) && hotkeyMatches(e, h))) continue;
+            e.preventDefault();
+            marker.dispatchEvent(new CustomEvent('bitbhhotkey', { bubbles: true }));
+        }
+    }
 
     // ─── collection ──────────────────────────────────────────────────────────────
 
@@ -2463,6 +2482,113 @@ function createRuntime() {
         },
     };
 
+    // ─── held press ──────────────────────────────────────────────────────────────
+    //
+    // The pointer modules below (sortable, slider, scrub, carousel, area, resizer, splitter) are attached from
+    // .NET after the render that shows their element - a round trip or two later on Blazor Server - and a press
+    // made on it meanwhile reached no listener. The runtime keeps the latest press from startup, and a module that
+    // attaches takes it up (takeUpPress) when it began on its element in the last PRESS_TAKE_UP ms: started where it
+    // began, moved to where the pointer is now and released if it already was, as if the listener had been there.
+    //
+    // The move and release are replayed for the module alone: the page already had the real ones. They are sent from
+    // where the press began and stopped at the module's element, so they reach the listeners the module put on it or
+    // inside it (or on document, in the capture phase) but no ancestor's, and not Blazor's delegated handlers; the
+    // runtime's own capture listeners skip them (replayingPress). A replayed event's timeStamp is when it was sent; a
+    // module that times the press reads pressTime instead, which gives the time the real one happened.
+
+    const PRESS_TAKE_UP = 3000;
+
+    interface HeldPress {
+        down: PointerEvent;
+        time: number;
+        /** Where the pointer is now (or let go), and the timeStamp of the move that took it there. */
+        x: number;
+        y: number;
+        moveTime: number;
+        /** The pointerup that ended it; null while held. */
+        up: PointerEvent | null;
+        cancelled: boolean;
+        /** The elements whose module took it up: once each. */
+        takenBy: WeakSet<Element>;
+    }
+
+    let heldPress: HeldPress | null = null;
+    /** Whether takeUpPress is sending a replayed move or release. */
+    let replayingPress = false;
+    /** The timeStamp of the real event each replayed one stands for. */
+    const replayedTimes = new WeakMap<Event, number>();
+
+    /** When a pointer event happened: a replayed one's real time (see above), otherwise its timeStamp. */
+    function pressTime(e: Event) {
+        return replayedTimes.get(e) ?? e.timeStamp;
+    }
+
+    function onHeldPressDown(e: PointerEvent) {
+        if (!e.isTrusted) return;
+        heldPress = { down: e, time: performance.now(), x: e.clientX, y: e.clientY, moveTime: e.timeStamp, up: null, cancelled: false, takenBy: new WeakSet() };
+    }
+
+    function onHeldPressMove(e: PointerEvent) {
+        const press = heldPress;
+        if (!e.isTrusted || !press || press.up || press.cancelled || e.pointerId !== press.down.pointerId) return;
+        press.x = e.clientX;
+        press.y = e.clientY;
+        press.moveTime = e.timeStamp;
+    }
+
+    function onHeldPressEnd(e: PointerEvent) {
+        const press = heldPress;
+        if (!e.isTrusted || !press || press.up || press.cancelled || e.pointerId !== press.down.pointerId) return;
+        if (e.type === 'pointercancel') { press.cancelled = true; return; }
+        press.up = e;
+        press.x = e.clientX;
+        press.y = e.clientY;
+    }
+
+    function heldPressEvent(press: HeldPress, type: string) {
+        const down = press.down;
+        const up = type === 'pointerup';
+        // The one replayed move covers the whole way from the down.
+        const dx = up ? 0 : press.x - down.clientX;
+        const dy = up ? 0 : press.y - down.clientY;
+        const ev = new PointerEvent(type, {
+            bubbles: true, cancelable: true, composed: true,
+            pointerId: down.pointerId, pointerType: down.pointerType, isPrimary: down.isPrimary,
+            clientX: press.x, clientY: press.y,
+            screenX: down.screenX + press.x - down.clientX, screenY: down.screenY + press.y - down.clientY,
+            movementX: dx, movementY: dy,
+            ctrlKey: down.ctrlKey, shiftKey: down.shiftKey, altKey: down.altKey, metaKey: down.metaKey,
+            button: up ? down.button : -1, buttons: up ? 0 : down.buttons,
+        });
+        replayedTimes.set(ev, up ? press.up.timeStamp : press.moveTime);
+        return ev;
+    }
+
+    /** Hands a press made on `el` before its module attached to the module's pointerdown listener (see above). */
+    function takeUpPress(el: Element, onPointerDown: (e: PointerEvent) => void) {
+        const press = heldPress;
+        if (!press || press.cancelled || press.takenBy.has(el) || performance.now() - press.time > PRESS_TAKE_UP) return;
+        const target = press.down.target;
+        if (!isElement(target) || !target.isConnected || !el.contains(target)) return;
+        press.takenBy.add(el);
+        onPointerDown(press.down);
+        const moved = press.x !== press.down.clientX || press.y !== press.down.clientY;
+        if (!moved && !press.up) return;
+        // Sent to where the press began and stopped at `el` (see above).
+        const stop = (ev: Event) => ev.stopPropagation();
+        el.addEventListener('pointermove', stop);
+        el.addEventListener('pointerup', stop);
+        replayingPress = true;
+        try {
+            if (moved) target.dispatchEvent(heldPressEvent(press, 'pointermove'));
+            if (press.up) target.dispatchEvent(heldPressEvent(press, 'pointerup'));
+        } finally {
+            replayingPress = false;
+            el.removeEventListener('pointermove', stop);
+            el.removeEventListener('pointerup', stop);
+        }
+    }
+
     // ─── sortable ────────────────────────────────────────────────────────────────
     //
     // Pointer-driven reordering. While dragging, siblings are shifted with CSS
@@ -2710,6 +2836,7 @@ function createRuntime() {
                 startSortDrag(state, item, e);
             };
             container.addEventListener('pointerdown', state.onPointerDown);
+            takeUpPress(container, state.onPointerDown);
             sortables.set(id, state);
             return id;
         },
@@ -2805,6 +2932,7 @@ function createRuntime() {
                 root.addEventListener('pointercancel', up);
             };
             root.addEventListener('pointerdown', state.onPointerDown);
+            takeUpPress(root, state.onPointerDown);
             sliders.set(id, state);
             return id;
         },
@@ -2845,6 +2973,10 @@ function createRuntime() {
                 if (e.button !== 0 || el.hasAttribute('data-disabled')) return;
                 e.preventDefault();
                 const sensitivity = Math.max(1, state.options.sensitivity || 2);
+                // Measured from the coordinates, not movementX / movementY, so a replayed move (takeUpPress) counts in
+                // every browser, whether or not its constructor takes the movement fields.
+                let lastX = e.clientX;
+                let lastY = e.clientY;
                 let carry = 0;
                 let pending = 0;
                 let large = false;
@@ -2862,7 +2994,11 @@ function createRuntime() {
                     });
                 };
                 const move = (ev: PointerEvent) => {
-                    carry += state.options.vertical ? -ev.movementY : (isRtl(el) ? -ev.movementX : ev.movementX);
+                    const dx = ev.clientX - lastX;
+                    const dy = ev.clientY - lastY;
+                    lastX = ev.clientX;
+                    lastY = ev.clientY;
+                    carry += state.options.vertical ? -dy : (isRtl(el) ? -dx : dx);
                     large = ev.shiftKey;
                     const steps = Math.trunc(carry / sensitivity);
                     if (steps === 0) return;
@@ -2886,6 +3022,7 @@ function createRuntime() {
                 el.addEventListener('pointercancel', up);
             };
             el.addEventListener('pointerdown', state.onPointerDown);
+            takeUpPress(el, state.onPointerDown);
             scrubs.set(handle, state);
             return handle;
         },
@@ -3023,7 +3160,8 @@ function createRuntime() {
                 if (e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-bit-bh-swipe-ignore]')) return;
                 const start = vertical ? e.clientY : e.clientX;
                 const across0 = vertical ? e.clientX : e.clientY;
-                const time = performance.now();
+                // Event times, not now: a press taken up late (takeUpPress) is replayed all at once.
+                const time = pressTime(e);
                 let moved = false;
                 let delta = 0;
                 const move = (ev: PointerEvent) => {
@@ -3047,7 +3185,7 @@ function createRuntime() {
                     const suppress = (c: Event) => { c.preventDefault(); c.stopPropagation(); };
                     el.addEventListener('click', suppress, { capture: true, once: true });
                     setTimeout(() => el.removeEventListener('click', suppress, { capture: true }), 0);
-                    const velocity = Math.abs(delta) / Math.max(1, performance.now() - time);
+                    const velocity = Math.abs(delta) / Math.max(1, pressTime(ev) - time);
                     if (Math.abs(delta) < Math.min(80, el.clientWidth / 4) && velocity < 0.3) return;
                     // Dragging toward the start shows what comes next; mirrored right to left.
                     let direction = delta < 0 ? 1 : -1;
@@ -3060,6 +3198,7 @@ function createRuntime() {
                 el.addEventListener('pointercancel', cancel);
             };
             el.addEventListener('pointerdown', onPointerDown);
+            takeUpPress(el, onPointerDown);
             carousels.set(handle, { el, onPointerDown });
             return handle;
         },
@@ -3314,6 +3453,7 @@ function createRuntime() {
                 el.addEventListener('pointercancel', up);
             };
             el.addEventListener('pointerdown', onPointerDown);
+            takeUpPress(el, onPointerDown);
             areas.set(handle, { el, onPointerDown });
             return handle;
         },
@@ -3384,6 +3524,7 @@ function createRuntime() {
                 el.addEventListener('pointercancel', up);
             };
             el.addEventListener('pointerdown', onPointerDown);
+            takeUpPress(el, onPointerDown);
             resizers.set(handle, { el, onPointerDown });
             return handle;
         },
@@ -3400,7 +3541,12 @@ function createRuntime() {
     // F6 / Shift+F6 move the focus from landmark to landmark (header, nav, main, aside, footer, a
     // named region or form, search), as React Aria's useLandmark and desktop apps do. A landmark gets
     // back the element that last had the focus in it; one never visited is focused itself.
+    //
+    // On while the page holds a BitBhLandmarkNavigation's marker (<template data-bit-bh-landmarks>): the runtime
+    // listens from startup, so F6 works from the render that shows the marker, not a round trip or two later. The
+    // keydown listener is on window, so it sees an F6 a component's handler on document already claimed.
 
+    const LANDMARKS_MARKER = '[data-bit-bh-landmarks]';
     const LANDMARKS = [
         'main', '[role="main"]', 'nav', '[role="navigation"]', 'aside', '[role="complementary"]',
         'body > header', '[role="banner"]', 'body > footer', '[role="contentinfo"]', '[role="search"]', 'search',
@@ -3408,7 +3554,6 @@ function createRuntime() {
         'form[aria-label]', 'form[aria-labelledby]',
     ].join(',');
 
-    let landmarkUsers = 0;
     const lastFocusedIn = new WeakMap<Element, Element>();
 
     function landmarkList() {
@@ -3417,7 +3562,7 @@ function createRuntime() {
     }
 
     function onLandmarkFocusIn(e: FocusEvent) {
-        if (!isElement(e.target)) return;
+        if (!isElement(e.target) || !document.querySelector(LANDMARKS_MARKER)) return;
         for (let el = e.target.parentElement; el; el = el.parentElement) {
             if (el.matches(LANDMARKS)) { lastFocusedIn.set(el, e.target); return; }
         }
@@ -3425,6 +3570,7 @@ function createRuntime() {
 
     function onLandmarkKeyDown(e: KeyboardEvent) {
         if (e.key !== 'F6' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+        if (!document.querySelector(LANDMARKS_MARKER)) return;
         const list = landmarkList();
         if (list.length === 0) return;
         const active = document.activeElement;
@@ -3446,19 +3592,6 @@ function createRuntime() {
         }
         next.focus();
     }
-
-    const landmarks = {
-        enable() {
-            if (landmarkUsers++ > 0) return;
-            document.addEventListener('keydown', onLandmarkKeyDown, false);
-            document.addEventListener('focusin', onLandmarkFocusIn, true);
-        },
-        disable() {
-            if (landmarkUsers === 0 || --landmarkUsers > 0) return;
-            document.removeEventListener('keydown', onLandmarkKeyDown, false);
-            document.removeEventListener('focusin', onLandmarkFocusIn, true);
-        },
-    };
 
     // ─── scroll spy ──────────────────────────────────────────────────────────────
     //
@@ -3561,6 +3694,12 @@ function createRuntime() {
             const listeners: [string, EventListener][] = [['pointermove', move as EventListener], ['pointerleave', leave], ['click', click as EventListener]];
             for (const [name, fn] of listeners) el.addEventListener(name, fn);
             ratings.set(handle, { el, listeners });
+            // A pointer already resting on the items sends no move: previewed from where the runtime last saw it. (The
+            // rating is attached after its first interactive render, a round trip or two later on Blazor Server.)
+            if (!isNaN(hoverX) && el.matches(':hover')) {
+                const under = document.elementFromPoint(hoverX, hoverY);
+                if (under && el.contains(under)) move({ pointerType: 'mouse', target: under, clientX: hoverX, clientY: hoverY } as unknown as PointerEvent);
+            }
             return handle;
         },
         detach(handle: number) {
@@ -4188,6 +4327,7 @@ function createRuntime() {
                 document.addEventListener('keydown', esc, true);
             };
             root.addEventListener('pointerdown', state.onPointerDown);
+            takeUpPress(root, state.onPointerDown);
             splitters.set(id, state);
             return id;
         },
@@ -4293,6 +4433,60 @@ function createRuntime() {
     //                                                     Tab on its last one to what follows the trigger
     //
     // Where the panel does follow its trigger this is what the browser does anyway.
+    //
+    // A trigger already marked open (aria-expanded="true") whose panel is not shown yet - .NET shows it with a call
+    // that comes after the render marking the trigger open, a round trip later on Blazor Server - waits for it: Tab
+    // then moves into the panel once it shows, or on to what follows the trigger if it never does (TAB_INTO_WAIT).
+    // Only a show still pending is waited for - the panel not rendered yet, or [hidden] until the runtime reveals it;
+    // a panel the page's CSS hides (display: none at a breakpoint) never shows, and Tab goes on at once.
+
+    const TAB_INTO_WAIT = 3000;
+    let tabIntoWait: (() => void) | null = null;
+
+    /** Whether the panel of an open trigger is still to be shown (see above). */
+    function tabIntoPending(panel: HTMLElement | null) {
+        return !panel || !!panel.closest('[hidden]');
+    }
+
+    /** The tabbable element after `el` in the page's Tab order, outside `skip`. */
+    function nextTabbable(el: HTMLElement, skip: Element | null) {
+        const all = tabbables(document.body).filter((t) => t === el || !skip?.contains(t));
+        const index = all.indexOf(el);
+        return index >= 0 ? all[index + 1] ?? null : null;
+    }
+
+    function waitToTabInto(trigger: HTMLElement, panelId: string) {
+        tabIntoWait?.();
+        let observer: MutationObserver | null = null;
+        let timer = 0;
+        const stop = () => {
+            observer?.disconnect();
+            clearTimeout(timer);
+            document.removeEventListener('pointerdown', stop, true);
+            document.removeEventListener('keydown', stop, true);
+            if (tabIntoWait === stop) tabIntoWait = null;
+        };
+        // Done when the panel has something to focus, or when the trigger closed or the panel showed with nothing in
+        // it to focus: the Tab then goes where the browser would have taken it.
+        const check = (timedOut: boolean) => {
+            if (document.activeElement !== trigger) { stop(); return; }
+            const panel = byId(panelId);
+            const first = tabbables(panel)[0];
+            if (first) { stop(); focusElement(first); return; }
+            const open = trigger.getAttribute('aria-expanded') === 'true';
+            if (!timedOut && open && tabIntoPending(panel)) return;
+            stop();
+            const next = nextTabbable(trigger, panel);
+            if (next) focusElement(next);
+        };
+        tabIntoWait = stop;
+        observer = new MutationObserver(() => check(false));
+        observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'aria-expanded', 'style', 'class', 'inert'] });
+        timer = window.setTimeout(() => check(true), TAB_INTO_WAIT);
+        // Whatever the user does next decides instead.
+        document.addEventListener('pointerdown', stop, true);
+        document.addEventListener('keydown', stop, true);
+    }
 
     function onTabBetween(e: KeyboardEvent) {
         if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || isComposing(e)) return;
@@ -4301,8 +4495,13 @@ function createRuntime() {
 
         const into = e.shiftKey ? null : target.getAttribute('data-bit-bh-tab-into');
         if (into) {
-            const first = tabbables(byId(into))[0];
-            if (first) { e.preventDefault(); focusElement(first); }
+            const panel = byId(into);
+            const first = tabbables(panel)[0];
+            if (first) { e.preventDefault(); focusElement(first); return; }
+            if (target.getAttribute('aria-expanded') === 'true' && tabIntoPending(panel)) {
+                e.preventDefault();
+                waitToTabInto(target, into);
+            }
             return;
         }
 
@@ -4852,8 +5051,8 @@ function createRuntime() {
     // wrapped in place, so their calls to one another go through it too - a no-op once nothing is pending.
     const namespaces = {
         keys, interaction, anchor, layers, focus, modal, portal, presence, floating,
-        hotkeys, collection, dom, announcer, transition, sortable, slider, scrub, rating, toasts, indicator, carousel,
-        landmarks, scrollSpy, area, resizer, scrollArea, splitter,
+        collection, dom, announcer, transition, sortable, slider, scrub, rating, toasts, indicator, carousel,
+        scrollSpy, area, resizer, scrollArea, splitter,
         navigationMenu, drawer,
     };
     for (const ns of Object.values(namespaces) as unknown as Record<string, unknown>[]) {
@@ -4877,8 +5076,8 @@ const runtime: Runtime = ((globalThis as { __bitBheadless?: Runtime }).__bitBhea
 export const {
     install, onEnhancedLoad, styles,
     keys, interaction, anchor, layers, focus, modal, portal, presence, floating,
-    hotkeys, collection, dom, announcer, transition, sortable, slider, scrub, rating, toasts, indicator, carousel,
-    landmarks, scrollSpy, area, resizer, scrollArea, splitter,
+    collection, dom, announcer, transition, sortable, slider, scrub, rating, toasts, indicator, carousel,
+    scrollSpy, area, resizer, scrollArea, splitter,
     navigationMenu, drawer,
 } = runtime;
 

@@ -406,8 +406,16 @@
     }
 }
 
+// On a short screen, such as a laptop's, the list scrolls instead of running past the bottom. The flyouts are positioned
+// against the popup, not this list, so its scrolling never clips them.
 .col {
+    overflow-x: hidden;
+    overflow-y: auto;
     padding: rem2(8px) 0;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+    max-height: calc(100dvh - #{rem2(100px)});
+    scrollbar-color: $bit-color-border-primary transparent;
 }
 
 ::deep .menu-item {
@@ -470,22 +478,33 @@
     }
 }
 
-// The Utilities entry closes the main list in both the desktop popup and the mobile nav, and the
-// All products entry closes the whole menu, each behind a hairline.
-.menu-sub,
-.header-nav-sub,
-.menu-all,
-.header-nav-all {
+// The Workbench's three parts and the tech behind bit Fabric each sit under a label of their own, behind a hairline.
+.menu-group,
+.menu-tech-label {
     margin-top: rem2(4px);
     padding-top: rem2(4px);
     border-top: 1px solid $bit-color-border-secondary;
 }
 
-.menu-sub + .menu-sub,
-.header-nav-sub + .header-nav-sub {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: none;
+.menu-group {
+    ::deep .menu-item {
+        padding-left: rem2(28px);
+    }
+}
+
+::deep .menu-group-title {
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    font-size: rem2(12px);
+    text-transform: uppercase;
+    padding: rem2(8px) rem2(16px) rem2(2px);
+    color: $bit-color-foreground-secondary;
+}
+
+::deep .menu-tech-desc {
+    font-size: rem2(13px);
+    padding: 0 rem2(16px) rem2(4px);
+    color: $bit-color-foreground-tertiary;
 }
 
 ::deep .menu-sub-trigger,

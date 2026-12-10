@@ -1136,7 +1136,9 @@ sets how far out it goes. Such an edge can always be put in the list; the user c
 `LabelStyle` styles the SVG text (`"fill:#111;font-weight:600"`), `LabelShowBg = false` drops the plate,
 `LabelBgStyle` styles it (`"fill:#fef3c7"`), and the padding and radius properties shape it. SVG cannot size a
 rectangle to its text, and measuring every label would cost a browser round trip per edge per render, so the plate
-is sized from an estimate (`BlowTextMetrics.EstimateWidth`); for an unusual font, tune `LabelBgPaddingX`. For a label
+is sized from an estimate (`BlowTextMetrics.EstimateWidth`) at the font size `LabelStyle` sets (`"font-size:30px"`,
+or the `font` shorthand; `em`, `rem`, `%` and the size keywords are taken against a 16px page font; 11px when it sets
+none, or one such as `calc()` that only the browser can resolve); for an unusual font, tune `LabelBgPaddingX`. For a label
 that stays a constant size, or that needs HTML, use [HTML labels](#html-labels-and-edge-toolbars). Demo:
 `/examples/edge-label-styling`.
 

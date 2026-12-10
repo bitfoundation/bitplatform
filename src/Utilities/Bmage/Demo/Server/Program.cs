@@ -3,6 +3,7 @@ using Bit.Bmage.Demo.Server.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using ModelContextProtocol.Protocol;
 using System.Text.Json.Serialization;
+using ModelContextProtocol;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -42,7 +43,8 @@ builder.Services.AddMcpServer(options =>
     options.ServerInstructions = BmageServerInstructions.Text;
 })
     .WithHttpTransport()
-    .WithToolsFromAssembly()
+    // A member with nothing in it is left out of a tool's answer: the SDK's default options would write it as null.
+    .WithToolsFromAssembly(serializerOptions: new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly()
     // Every argument a prompt or resource template takes here is a key into a closed set - a guide

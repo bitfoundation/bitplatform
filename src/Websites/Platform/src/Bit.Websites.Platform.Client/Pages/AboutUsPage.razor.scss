@@ -55,9 +55,16 @@
         }
 
         .vision-title {
+            max-width: rem2(900px);
+
             @include lt-md {
                 font-size: 2rem;
             }
+        }
+
+        .vision-text {
+            max-width: rem2(760px);
+            line-height: 1.6;
         }
     }
 }
@@ -91,10 +98,24 @@
 
 .download-section {
     margin: 5rem 0;
-    padding: 7rem 0;
+    padding: 5rem 0;
     text-align: center;
     border-block: 1px solid var(--app-hairline);
     background-color: $bit-color-background-secondary;
+
+    .number-list {
+        gap: 2rem 4rem;
+        display: flex;
+        flex-flow: row wrap;
+        justify-content: center;
+    }
+
+    .number-item {
+        gap: 0.25rem;
+        display: flex;
+        align-items: center;
+        flex-flow: column nowrap;
+    }
 }
 
 .team-section {
@@ -166,8 +187,83 @@
             background-image: url('/images/about-us/github-icon.webp');
         }
 
-        .twitter {
-            background-image: url('/images/about-us/twitter-icon.webp');
+        // The icon is white, so it is drawn as a mask in the text color, which follows the theme.
+        .linkedin {
+            mask: url('/images/footer/linkedin-icon.svg') center / rem2(18px) no-repeat;
+            -webkit-mask: url('/images/footer/linkedin-icon.svg') center / rem2(18px) no-repeat;
+            background-color: $bit-color-foreground-primary;
+
+            &:hover {
+                background-color: $bit-color-primary;
+            }
         }
+    }
+}
+
+.trust-section {
+    padding-top: 2rem;
+    padding-bottom: 6rem;
+
+    .page-section-content {
+        text-align: center;
+    }
+
+    ::deep .trust-lead {
+        max-width: rem2(760px);
+        line-height: 1.6;
+    }
+
+    .trust-card-list {
+        gap: 1rem;
+        width: 100%;
+        display: grid;
+        margin: 1rem 0;
+        text-align: left;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+
+        @include lt-md {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    .trust-card {
+        padding: rem2(24px);
+        @include SurfaceCard(true);
+    }
+
+    .trust-facts {
+        margin: 0;
+        display: grid;
+        gap: rem2(10px);
+
+        div {
+            gap: 1rem;
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--app-hairline);
+            padding-bottom: rem2(8px);
+        }
+
+        dt {
+            color: $bit-color-foreground-secondary;
+        }
+
+        dd {
+            margin: 0;
+            text-align: right;
+        }
+    }
+
+    .trust-never {
+        margin: 0;
+        display: grid;
+        gap: rem2(10px);
+        line-height: 1.5;
+        padding-left: 1.25rem;
+    }
+
+    ::deep .trust-btn {
+        @include GradientCtaButton;
+        margin-top: 1rem;
     }
 }

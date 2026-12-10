@@ -67,6 +67,27 @@ public class BelemetrySamplerTests
     }
 
     [TestMethod]
+    // The same cases as shouldSample's in Tests/bit-belemetry-js/sampling.test.js: the script decides as this does.
+    [DataRow("00000000000000010000000000000000", 1e-18, true)]
+    [DataRow("ffffffffffffffff0000000000000000", 0.5, true)]
+    [DataRow("7fffffffffffffff0000000000000000", 0.999999, false)]
+    [DataRow("80000000000000000000000000000000", 0.999999, false)]
+    [DataRow("3fffffffffffffff0000000000000000", 0.5, true)]
+    [DataRow("40000000000000000000000000000000", 0.5, false)]
+    [DataRow("c0000000000000010000000000000000", 0.5, true)]
+    [DataRow("c0000000000000000000000000000000", 0.5, false)]
+    [DataRow("bfffffffffffffff0000000000000000", 0.5, false)]
+    [DataRow("C0000000000000010000000000000000", 0.5, true)]
+    [DataRow("0123456789abcdef0123456789abcdef", 0.0089, true)]
+    [DataRow("0123456789abcdef0123456789abcdef", 0.0088, false)]
+    [DataRow("not-a-trace-id", 0.01, true)]
+    [DataRow("7fffffffffffffff0000000000000000", double.NaN, true)]
+    public void ShouldSample_MatchesTheScript(string traceId, double ratio, bool expected)
+    {
+        Assert.AreEqual(expected, BelemetrySampler.ShouldSample(traceId, ratio));
+    }
+
+    [TestMethod]
     [DataRow(0.1)]
     [DataRow(0.5)]
     [DataRow(0.9)]

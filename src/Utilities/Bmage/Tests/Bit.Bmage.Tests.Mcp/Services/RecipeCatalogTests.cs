@@ -83,6 +83,20 @@ public class RecipeCatalogTests
         }
     }
 
+    /// <summary>
+    /// MaxSize bounds the pixels, not the bytes. The recipe for shrinking an upload sends a byte limit to the export
+    /// option an app sets for it and the recipe that shows it - RunBmagePipeline only measures one on a test image.
+    /// </summary>
+    [TestMethod]
+    public void UploadOptimise_SendsAByteLimitToMaxFileSize()
+    {
+        var notes = BmageRecipeCatalog.Find("upload-optimise")!.Notes!;
+
+        StringAssert.Contains(notes, "MaxFileSize");
+        StringAssert.Contains(notes, "size-budget");
+        Assert.IsNotNull(BmageRecipeCatalog.Find("size-budget"));
+    }
+
     [TestMethod]
     public void Find_IgnoresCase_AndAnswersNullForTheUnknown()
     {

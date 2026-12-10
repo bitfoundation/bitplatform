@@ -1,5 +1,5 @@
 ﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockFetch, span } from './helpers.js';
+import { log, mockFetch, span } from './helpers.js';
 
 
 let api;
@@ -364,6 +364,171 @@ describe('public API', () => {
         const relays = dotnet.calls.filter(c => c[0] === 'Belemetry.Relay').map(c => c[1]);
         expect(relays.length).toBeGreaterThan(0);
         expect(relays.map(r => r.sessionRatio)).toEqual(relays.map(() => 0.1));
+    });
+
+    describe('record sampling', () => {
+        const azure = { type: 'azureMonitor', connectionString: 'InstrumentationKey=ikey-1;IngestionEndpoint=https://dc.test' };
+
+        // A session whose id starts with `prefix`: its first 32 bits, as a fraction of 2^32, decide it.
+        function session(prefix) {
+            const now = Date.now();
+            sessionStorage.setItem('bit-belemetry-session', JSON.stringify({ id: prefix + 'a'.repeat(24), start: now, last: now }));
+        }
+
+        async function sent(fetch) {
+            await api.flush();
+            await api._getState().transport.idle();
+            const items = fetch.calls.flatMap(c => JSON.parse(new TextDecoder().decode(c.init.body)));
+            fetch.calls.length = 0;
+            return items;
+        }
+
+        it('keeps every error and samples the rest, each item counted at the ratio it was kept at', async () => {
+            const fetch = mockFetch(200);
+            vi.stubGlobal('fetch', fetch);
+            // 0: kept by the session ratio and the record ratio alike.
+            session('00000000');
+            await load();
+            api.start({ ...relayConfig({ transport: 'direct' }), consent: { default: 4095 }, sampling: { sessionRatio: 0.5, recordRatio: 0.25 }, exporters: [azure] });
+            api.trackEvent('checkout');
+            api.trackException('TypeError', 'boom');
+            const items = await sent(fetch);
+            expect(items.map(e => e.name)).toEqual(['Microsoft.ApplicationInsights.PageView', 'Microsoft.ApplicationInsights.Event', 'Microsoft.ApplicationInsights.Exception']);
+            // Decided on the session id at both ratios, which nest: kept at the smaller. The error is kept whole, in a session kept at 0.5.
+            expect(items.map(e => e.sampleRate)).toEqual([25, 25, 50]);
+        });
+
+        it('drops the records of a kept session the record ratio does not keep, but not its errors', async () => {
+            const fetch = mockFetch(200);
+            vi.stubGlobal('fetch', fetch);
+            // 0.375: inside the session ratio (0.5), outside the record ratio (0.25).
+            session('60000000');
+            await load();
+            api.start({ ...relayConfig({ transport: 'direct' }), consent: { default: 4095 }, sampling: { sessionRatio: 0.5, recordRatio: 0.25 }, exporters: [azure] });
+            api.trackEvent('checkout');
+            api.trackException('TypeError', 'boom');
+            const items = await sent(fetch);
+            expect(items.map(e => e.name)).toEqual(['Microsoft.ApplicationInsights.Exception']);
+            expect(items[0].sampleRate).toBe(50);
+            expect(api.getStats().dropped.sampled_out).toBe(2);
+        });
+
+        it('keeps a failed or slow call whatever the ratio, and samples a successful one on its trace id', async () => {
+            const fetch = mockFetch(200);
+            vi.stubGlobal('fetch', fetch);
+            session('00000000');
+            await load();
+            api.start({ ...relayConfig({ transport: 'direct' }), consent: { default: 4095 }, sampling: { recordRatio: 0.5 }, exporters: [azure] });
+            const pipeline = api._getState().pipeline;
+            pipeline.emit(span({ traceId: '40000000000000000000000000000000', name: 'dropped' }));
+            pipeline.emit(span({ traceId: '3fffffffffffffff0000000000000000', name: 'kept' }));
+            pipeline.emit(span({ traceId: '40000000000000000000000000000000', name: 'failed', status: { code: 2 } }));
+            pipeline.emit(span({ traceId: '40000000000000000000000000000000', name: 'slow', startTime: 0, endTime: 3000 }));
+            const items = (await sent(fetch)).filter(e => e.name === 'Microsoft.ApplicationInsights.RemoteDependency');
+            expect(items.map(e => [e.data.baseData.name, e.sampleRate])).toEqual([['kept', 50], ['failed', 100], ['slow', 100]]);
+        });
+
+        it('lets the app sampler override the decision, with the built-in one to go by', async () => {
+            const fetch = mockFetch(200);
+            vi.stubGlobal('fetch', fetch);
+            session('60000000');
+            await load();
+            const seen = [];
+            api.setSampler((record, ratio) => {
+                seen.push([record.eventName, ratio]);
+                if (record.eventName === 'checkout') return true;
+                if (record.eventName === 'search') return 0.1;
+                if (record.eventName === 'browser.page_view') return undefined;
+                if (record.eventName === 'exception') return null;
+                throw new Error('a broken sampler leaves the built-in decision');
+            });
+            api.start({ ...relayConfig({ transport: 'direct' }), consent: { default: 4095 }, sampling: { sessionRatio: 0.5, recordRatio: 0.25 }, exporters: [azure] });
+            api.trackEvent('checkout');
+            api.trackEvent('search');
+            api.trackEvent('other');
+            api.trackException('TypeError', 'boom');
+            const items = await sent(fetch);
+            expect(seen).toEqual([['browser.page_view', 0], ['checkout', 0], ['search', 0], ['other', 0], ['exception', 1]]);
+            expect(items.map(e => [e.data.baseData.name || e.name, e.sampleRate])).toEqual([
+                ['checkout', 50],
+                // Its own decision, independent of the session's: 0.5 * 0.1.
+                ['search', 5],
+                ['Microsoft.ApplicationInsights.Exception', 50],
+            ]);
+            api.setSampler(null);
+            api.trackEvent('checkout');
+            expect(await sent(fetch), 'Removed: the built-in decision drops it.').toEqual([]);
+        });
+
+        it('leaves the built-in decision to an app sampler that hands back the ratio it was given', async () => {
+            const fetch = mockFetch(200);
+            vi.stubGlobal('fetch', fetch);
+            session('10000000');
+            await load();
+            api.setSampler((record, ratio) => (record.eventName === 'x' ? true : ratio));
+            api.start({ ...relayConfig({ transport: 'direct' }), consent: { default: 4095 }, sampling: { sessionRatio: 0.5, recordRatio: 0.25 }, exporters: [azure] });
+            api.trackEvent('checkout');
+            const items = await sent(fetch);
+            // Decided on the session id at both ratios, which nest: min(0.5, 0.25), not 0.5 * 0.25.
+            expect(items.map(e => [e.name, e.sampleRate])).toEqual([
+                ['Microsoft.ApplicationInsights.PageView', 25],
+                ['Microsoft.ApplicationInsights.Event', 25],
+            ]);
+            api.setSampler(null);
+        });
+
+        it('keeps a poor web vital whose rating privacy blocks', async () => {
+            const fetch = mockFetch(200);
+            vi.stubGlobal('fetch', fetch);
+            // 0.375: outside the record ratio.
+            session('60000000');
+            await load();
+            api.start({
+                ...relayConfig({ transport: 'direct' }), consent: { default: 4095 }, sampling: { recordRatio: 0.25 },
+                privacy: { blockedAttributes: ['web_vital.rating'] }, exporters: [azure],
+            });
+            api._getState().pipeline.emit(log({
+                eventName: 'browser.web_vital', feature: 8, scope: 'bit.belemetry.web_vitals',
+                attributes: { 'web_vital.name': 'LCP', 'web_vital.value': 9000, 'web_vital.rating': 'poor' },
+            }));
+            const metrics = (await sent(fetch)).filter(e => e.name === 'Microsoft.ApplicationInsights.Metric');
+            expect(metrics).toHaveLength(1);
+            expect(metrics[0].sampleRate).toBe(100);
+            expect(JSON.stringify(metrics[0]), 'Blocked all the same.').not.toContain('poor');
+        });
+
+        it('writes each OTLP record\'s own ratio as belemetry.sampling.ratio', async () => {
+            const fetch = mockFetch(200);
+            vi.stubGlobal('fetch', fetch);
+            session('00000000');
+            await load();
+            api.start({
+                ...relayConfig({ transport: 'direct' }), consent: { default: 4095 }, sampling: { recordRatio: 0.25 },
+                exporters: [{ type: 'otlp', endpoint: 'https://otlp.test', protocol: 'http/json' }],
+            });
+            api.trackEvent('checkout');
+            api.trackException('TypeError', 'boom');
+            await api.flush();
+            await api._getState().transport.idle();
+            const records = fetch.calls
+                .map(c => JSON.parse(new TextDecoder().decode(c.init.body)))
+                .flatMap(b => (b.resourceLogs || []).flatMap(r => r.scopeLogs.flatMap(s => s.logRecords)));
+            const ratioOf = r => (r.attributes.find(a => a.key === 'belemetry.sampling.ratio') || { value: {} }).value.doubleValue;
+            expect(records.map(r => [r.eventName, ratioOf(r)])).toEqual([['browser.page_view', 0.25], ['checkout', 0.25], ['exception', undefined]]);
+        });
+
+        it('relays each record\'s ratio with it', async () => {
+            session('00000000');
+            await load();
+            api.start({ ...relayConfig(), consent: { default: 4095 }, sampling: { recordRatio: 0.25 } });
+            const dotnet = fakeDotNet();
+            api.attachDotNet(dotnet, { relay: true });
+            api.trackEvent('checkout');
+            api.trackException('TypeError', 'boom');
+            await api.flush();
+            const logs = dotnet.calls.filter(c => c[0] === 'Belemetry.Relay').flatMap(c => c[1].logs);
+            expect(logs.map(l => [l.eventName, l.samplingRatio])).toEqual([['browser.page_view', 0.25], ['checkout', 0.25], ['exception', undefined]]);
+        });
     });
 
     it('sends .NET requests through the transport', async () => {

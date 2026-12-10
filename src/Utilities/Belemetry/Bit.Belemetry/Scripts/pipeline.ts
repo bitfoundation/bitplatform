@@ -5,6 +5,7 @@ import { ErrorLimiter, limitRecord } from './limits';
 import { debug } from './log';
 import { hasException, isExceptionEvent, isSpan, type Attributes, type RecordBatch, type SpanRecord, type TelemetryRecord } from './model';
 import { applyPrivacy, isBlocked } from './privacy';
+import { exportRatio, isAlwaysKept, recordRatio, type Sampler } from './sampling';
 import { isSessionSampled, type SessionManager } from './session';
 import { countDropped } from './stats';
 
@@ -21,7 +22,8 @@ export type Sink = (batch: RecordBatch, unload: boolean, mark: ConsentMark) => P
 export type Processor = (record: TelemetryRecord) => boolean | void;
 
 /**
- * consent check -> error limits -> privacy -> value length limit -> enrichment -> bounded queue -> batches. Records of
+ * session sampling -> consent check -> error limits -> privacy -> value length limit -> enrichment -> record sampling ->
+ * bounded queue -> batches. Records of
  * features the user has not decided on yet are held by the consent manager; records the user (or the configuration)
  * does not allow are dropped.
  */
@@ -31,12 +33,16 @@ export class Pipeline {
     private soon = false;
     private errors: ErrorLimiter;
     private failedProcessors: Processor[] = [];
+    private failedSampler: Sampler | null = null;
 
     /** Null holds the queue (relay transport before .NET attached). */
     sink: Sink | null = null;
 
     /** The app's processors, in order (shared with the module, so they can be added before start). */
     processors: Processor[] = [];
+
+    /** The app's sampler (`setSampler`; read from the module, so it can be set before start), or null. */
+    sampler: () => Sampler | null = () => null;
 
     /** Attributes the app set for every record (`setAttributes`); a record's own attributes win. */
     attributes: Attributes = {};
@@ -82,23 +88,63 @@ export class Pipeline {
             for (const key of Object.keys(this.attributes)) {
                 if (!(key in record.attributes)) record.attributes[key] = this.attributes[key];
             }
+            // Before privacy and the length limit: a blocked or cut `web_vital.rating` or exception attribute must not
+            // turn off a keep rule (the exported record still goes without what they removed or cut).
+            const alwaysKept = sampled && isAlwaysKept(record, this.config.sampling.slowSpanMs);
             applyPrivacy(record, this.config.privacy);
             // After privacy, so a cut never hides an e-mail address from the scrubber.
             limitRecord(record, this.config.maxValueLength);
             this.setId(record, 'session.id', sessionId);
-            if (!sampled) {
+            // After privacy and the length limit, as the app's sampler sees the record; the keep rules, which may read
+            // values those changed, were read from the record as emitted.
+            const ratio = sampled ? this.sample(record, sessionId, alwaysKept) : 0;
+            if (!ratio) {
                 // Never exported, so never processed at export: the app's processors run now, as the timeline's records
                 // must have been through them (one that drops the record keeps it off the timeline too).
                 if (this.onRecord && this.process(record)) this.onRecord(record);
                 countDropped('sampled_out');
                 return;
             }
+            if (ratio < 1) record.samplingRatio = ratio;
             if (this.onRecord) this.onRecord(record);
             if (this.consent.isGranted(record.feature)) this.enqueue(record);
             else this.consent.hold(record);
         } catch (e) {
             debug('emit failed', e);
         }
+    }
+
+    /**
+     * The ratio a record of a kept session is exported at, or 0 to drop it: the built-in record decision
+     * (`sampling.recordRatio` and the keep rules), which the app's sampler may override.
+     */
+    private sample(record: TelemetryRecord, sessionId: string, alwaysKept: boolean): number {
+        const sampling = this.config.sampling;
+        let decided = recordRatio(record, sessionId, sampling, alwaysKept);
+        let byApp = false;
+        const sampler = this.sampler();
+        if (sampler) {
+            try {
+                const answer = sampler(record, decided);
+                // An answer equal to the built-in decision (the ratio handed back) leaves it: it is not the app's own.
+                if (answer === true) {
+                    byApp = decided !== 1;
+                    decided = 1;
+                } else if (answer === false) {
+                    decided = 0;
+                } else if (typeof answer === 'number' && !isNaN(answer) && answer !== decided) {
+                    decided = answer;
+                    byApp = true;
+                }
+            } catch (e) {
+                // The built-in decision stands; said once per sampler.
+                if (this.failedSampler !== sampler) {
+                    this.failedSampler = sampler;
+                    debug('sampler failed', e);
+                }
+            }
+        }
+        return exportRatio(record, sampling.sessionRatio, decided, byApp);
     }
 
     /** Queues an allowed record (also used for the records released by a consent decision). */

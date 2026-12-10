@@ -1,0 +1,326 @@
+﻿@page "/components/codeeditor"
+@page "/components/code-editor"
+
+<PageOutlet Url="components/codeeditor"
+            Title="CodeEditor"
+            Description="BitCodeEditor edits source code in a native text area with syntax highlighting, line numbers and an undo history of its own, bound to a string." />
+
+<DemoPage Name="CodeEditor"
+          SecondaryNames="@(["SourceEditor", "SyntaxEditor"])"
+          Description="BitCodeEditor edits source code in a native text area with the code highlighted under it and line numbers beside it. The browser keeps typing, IME, the caret, the selection and the clipboard, so the editor reads and works as a multi-line text field does - with no Monaco and nothing loaded from a CDN. The highlighting runs in the browser a line at a time, so typing never waits on the server, and the value is a string bound like a text field's. C#, JavaScript and TypeScript, JSON, HTML, XML and Razor, CSS and SCSS, SQL, Bash, PowerShell, YAML, Markdown and diffs are built in, and an app describes languages of its own as data."
+          Parameters="componentParameters"
+          PublicMembers="componentPublicMembers"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          SubEnums="componentSubEnums"
+          GitHubExtrasUrl="CodeEditor/BitCodeEditor.razor"
+          GitHubDemoUrl="Extras/CodeEditor/BitCodeEditorDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            The highlighting is lexical: it colors keywords, types, strings, numbers, comments and the like as they are
+            typed, and copes with code that is half written, but it does not parse or check the code.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                Bind <b>Value</b> to a string and name the <b>Language</b> to highlight it as. Ctrl+Z and Ctrl+Y (Cmd on a
+                Mac) undo and redo, over an undo history of the editor's own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="basicCode" Language="csharp" />
+                <div>Characters: @(basicCode?.Length ?? 0)</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Languages" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
+            <div>
+                <b>Language</b> takes a language's name or one of its aliases: csharp (cs), javascript (js), typescript
+                (ts), json, html, xml, razor, css, scss, sql, bash (sh), powershell (ps1), yaml (yml), markdown (md) and
+                diff. A name no language has shows plain text. Changing it highlights the code again, and keeps the code
+                and its history.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    @foreach (var sample in samples)
+                    {
+                        <BitButton Variant="@(sample.Language == sampleLanguage ? BitVariant.Fill : BitVariant.Outline)"
+                                   OnClick="() => PickSample(sample)">@sample.Name</BitButton>
+                    }
+                </div>
+                <BitCodeEditor @bind-Value="sampleCode" Language="@sampleLanguage" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Label and placeholder" RazorCode="@example3RazorCode" Id="example3">
+            <div>
+                A <b>Label</b> names the editor above it; without one, screen readers hear it named "Code editor". The
+                <b>Placeholder</b> shows while it is empty.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Label="Query" Language="sql" Placeholder="SELECT * FROM ..." />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Line numbers and wrapping" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                <b>LineNumbers</b> (on by default) shows the gutter of line numbers. <b>WordWrap</b> breaks a long line at
+                the edge of the editor rather than scrolling sideways, and a wrapped line keeps one number.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@wrapCode" Language="markdown" LineNumbers="false" />
+                <BitCodeEditor Value="@wrapCode" Language="markdown" WordWrap />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Undo and redo" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                <b>UndoAsync</b> and <b>RedoAsync</b> run the editor's history from outside, and <b>CanUndo</b> and
+                <b>CanRedo</b> say whether there is a step to run.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton OnClick="() => commandsEditor.UndoAsync()" Disabled="@(commandsEditor?.CanUndo is not true)" Variant="BitVariant.Outline">Undo</BitButton>
+                    <BitButton OnClick="() => commandsEditor.RedoAsync()" Disabled="@(commandsEditor?.CanRedo is not true)" Variant="BitVariant.Outline">Redo</BitButton>
+                </div>
+                <BitCodeEditor @ref="commandsEditor" @bind-Value="commandsCode" Language="json" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="A language of your own" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                <b>Languages</b> adds languages described as data: a <b>BitCodeEditorLanguage</b> names its keywords,
+                types and constants, its comments and its strings. One named as a built-in replaces it in that editor.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@customCode" Language="log" Languages="customLanguages" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="ReadOnly and Disabled" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                <b>ReadOnly</b> lets the code be read, selected and copied but not changed; <b>Disabled</b> takes it out of
+                the tab order too.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@lockedCode" Language="yaml" ReadOnly />
+                <BitCodeEditor Value="@lockedCode" Language="yaml" Disabled />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Indentation and brackets" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                Tab and Shift+Tab indent and outdent the selected lines (Ctrl+] and Ctrl+[ too), Enter keeps the line's
+                indentation and adds a level after an opening bracket, a colon in YAML or an opened tag, and a closing bracket
+                typed first on its line takes a level off. Typing a bracket or a quote closes it, typing the closer steps over
+                it, and Backspace between an empty pair takes both away. The bracket at the caret and its partner are marked,
+                and Ctrl+Shift+\ goes to the partner. Alt+Up and Alt+Down move the selected lines, Shift+Alt+Up and Down copy
+                them, and Ctrl+/ comments them out or back in. Press Escape, then Tab, to move on from the editor.
+            </div>
+            <br />
+            <div>
+                <b>TabSize</b> sets the width of a level (the --bit-CodeEditor-tab-size variable when unset, 4 by default),
+                <b>InsertSpaces</b> writes it as spaces or as a tab, <b>TabIndents</b> leaves Tab to move the focus, and
+                <b>AutoClosePairs</b> turns the closing of pairs off.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@indentCode" Language="csharp" />
+                <BitCodeEditor Value="@yamlCode" Language="yaml" TabSize="2" />
+                <BitCodeEditor Value="@tabsCode" Language="javascript" InsertSpaces="false" TabIndents="false" AutoClosePairs="false" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Search and replace" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                Ctrl+F (Cmd+F on a Mac) opens the editor's search panel over the code, filled with the selected text, and
+                Ctrl+H opens it with its replace box. The matches are marked as you type - match case, whole words or a
+                regular expression - and Enter and Shift+Enter (or F3 and Shift+F3) go from one to the next. Replace takes
+                the selected match, Replace all takes every one as a single undo step, and Escape closes the panel.
+            </div>
+            <br />
+            <div>
+                With <b>ShowSearchPanel</b> off, those keys are the browser's again, and <b>FindAsync</b>,
+                <b>ReplaceAsync</b> and <b>ReplaceAllAsync</b> drive the same search from a panel of your own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@searchCode" Language="csharp" />
+                <div class="buttons">
+                    <BitTextField @bind-Value="searchQuery" Placeholder="Find" />
+                    <BitTextField @bind-Value="searchReplacement" Placeholder="Replace with" />
+                    <BitCheckbox @bind-Value="searchMatchCase" Label="Match case" />
+                </div>
+                <div class="buttons">
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => FindMatch(backwards: true)">Previous</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => FindMatch(backwards: false)">Next</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="ReplaceMatch">Replace</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="ReplaceAllMatches">Replace all</BitButton>
+                    <span>@searchStatus</span>
+                </div>
+                <BitCodeEditor @ref="searchEditor" @bind-Value="ownSearchCode" Language="csharp" ShowSearchPanel="false" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Diagnostics" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                <b>Diagnostics</b> takes the problems your own analysis finds - an error, a warning, an info or a hint, by
+                line and column from 1 - and the editor underlines each one, marks its line in the gutter and shows its
+                message under the pointer. F8 and Shift+F8 go to the next and the previous one and read it out, and the one
+                at the caret is part of what screen readers hear of the editor, with the number of errors and warnings.
+            </div>
+            <br />
+            <div>
+                Hand a new list whenever the analysis runs, as this JSON check does after every change. Until then the
+                editor moves each diagnostic with the edits made after it, and drops one whose text is deleted.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="jsonCode" @bind-Value:after="CheckJson" Language="json" Diagnostics="jsonDiagnostics" />
+                @if (jsonDiagnostics.Count == 0)
+                {
+                    <div>No problems.</div>
+                }
+                @foreach (var problem in jsonDiagnostics)
+                {
+                    <div>Line @problem.Line, column @problem.Column: @problem.Message</div>
+                }
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Completions" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                Typing a word offers the language's keywords and the words the code already holds, filtered as you type, and
+                Ctrl+Space offers them anywhere. Up and Down move in the list, Enter or Tab puts the suggestion in, and Escape
+                closes it. <b>ShowCompletions</b> turns them off.
+            </div>
+            <br />
+            <div>
+                A <b>CompletionProvider</b> offers suggestions of your own instead: the editor asks it a moment
+                (<b>CompletionDelay</b>) after a letter is typed, at once after one of the <b>CompletionTriggers</b>, or on
+                Ctrl+Space, and drops an answer that typing has moved past. This one knows the tables of a database, and
+                their columns after a dot.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="completionCode" Language="csharp" />
+                <BitCodeEditor @bind-Value="sqlCode" Language="sql" CompletionProvider="SuggestSql" CompletionTriggers="." />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Folding" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+            <div>
+                A range of lines folds to its first line and a placeholder: click the marker after its line number (shown
+                while the pointer is over the gutter), or press Ctrl+Shift+[ at the caret and Ctrl+Shift+] to unfold. The editor
+                finds the ranges between a bracket and its partner on a later line, under an indented line in YAML and the
+                markup languages, and under a Markdown heading; <b>FoldRanges</b> adds ranges of your own, and <b>Folding</b>
+                turns it off.
+            </div>
+            <br />
+            <div>
+                The value never changes: the line numbers skip the folded lines, a copy across a fold carries the lines it
+                hides, and a search match or a diagnostic inside a fold unfolds it. <b>FoldAllAsync</b> and
+                <b>UnfoldAllAsync</b> fold and unfold everything at once.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => foldingEditor.FoldAllAsync()">Fold all</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => foldingEditor.UnfoldAllAsync()">Unfold all</BitButton>
+                </div>
+                <BitCodeEditor @ref="foldingEditor" @bind-Value="foldingCode" Language="csharp" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Multiple carets" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+            <div>
+                Edit in several places at once. Ctrl+D selects the word at the caret, and pressed again selects its next
+                occurrence too; Alt+Click adds a caret where it lands (and takes one away); Ctrl+Alt+Up and Ctrl+Alt+Down add
+                one on the line above or below. Cmd stands for Ctrl on a Mac.
+            </div>
+            <br />
+            <div>
+                Typing, Backspace, Delete, Enter, Tab, a paste (one line per caret when it has as many lines) and the arrow
+                keys act at every caret, as one step of undo. Escape, a click, or any other command goes back to one caret,
+                and screen readers hear how many carets there are as that changes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="caretsCode" Language="csharp" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Key bindings" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+            <div>
+                Every shortcut of the editor is a command (<b>BitCodeEditorCommand</b>) that <b>KeyBindings</b> binds to other
+                keys, or to none. Here Ctrl+K comments in place of Ctrl+/, Ctrl+Shift+K moves the lines up in place of Alt+Up,
+                and F8 does nothing - the other commands keep their keys. Press F8, then Shift+F8: only the second goes to
+                the warning on line 2.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor @bind-Value="keysCode" Language="csharp" KeyBindings="keyBindings" Diagnostics="keysDiagnostics" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Large files" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+            <div>
+                A large file stays quick to edit and to scroll: only the lines in view, and a screen around them, are drawn,
+                and the code is highlighted a slice at a time after the first screen. Past <b>MaxHighlightLength</b>
+                characters (2 MB by default) it is shown as plain text.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="buttons">
+                    <BitButton Variant="BitVariant.Outline" OnClick="LoadLargeFile">Load 100,000 lines</BitButton>
+                </div>
+                <BitCodeEditor @bind-Value="largeCode" Language="csharp" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+            <div>
+                Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
+                <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCodeEditor Value="@styleCode" Language="javascript"
+                               Style="--bit-CodeEditor-height: 8rem; --bit-CodeEditor-keyword-color: #c026d3; --bit-CodeEditor-font-size: 0.9375rem;" />
+                <BitCodeEditor Value="@styleCode" Language="javascript"
+                               Class="custom-editor"
+                               Classes="@(new() { Gutter = "custom-gutter" })" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+            <div>
+                Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
+                gutter on the left, as code does in every language.
+            </div>
+            <br />
+            <div dir="rtl" class="example-content">
+                <BitCodeEditor Dir="BitDir.Rtl" Label="کد" Value="@rtlCode" Language="csharp" />
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>

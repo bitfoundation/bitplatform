@@ -1025,6 +1025,25 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
         _autoCloseCts = null;
     }
 
+    // What was typed into the field while it left the value alone: a time that does not parse yet, or one NoValidate
+    // does not reject. The field shows it over the text of the value until the value moves, as CurrentValueAsString
+    // alone does not under NoValidate, so the render that follows a key never takes back what was typed.
+    private string? _typedText;
+
+    private string? InputText => _typedText ?? CurrentValueAsString;
+
+    private async Task HandleOnInputText(string? text)
+    {
+        var value = CurrentValue;
+
+        var change = HandleOnChange(new ChangeEventArgs { Value = text });
+
+        // Read before the change is awaited, since the render the event is followed by runs as it awaits.
+        _typedText = value == CurrentValue ? text : null;
+
+        await change;
+    }
+
     private async Task HandleOnChange(ChangeEventArgs e)
     {
         if (Disabled || ReadOnly || InvalidValueBinding()) return;
@@ -1556,6 +1575,7 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     {
         if (IsInteractive is false) return;
 
+        _typedText = null;
         _hour = null;
         _minute = null;
         _second = null;
@@ -1607,6 +1627,8 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
 
     private void HandleOnValueChanged(object? sender, EventArgs args)
     {
+        _typedText = null;
+
         ReadPartsFromValue();
     }
 

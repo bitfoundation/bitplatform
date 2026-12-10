@@ -2,7 +2,7 @@
 // enums as integers, 64-bit integers as decimal strings.
 
 import type { AttributeValue, Attributes, LogRecord, SpanRecord } from '../model';
-import { groupByScope, isInt, msToNanosString, SAMPLING_RATIO_ATTRIBUTE, samplingRatioOf } from './otlp-common';
+import { groupByScope, isInt, msToNanosString, ratioOf, SAMPLING_RATIO_ATTRIBUTE, samplingRatioOf } from './otlp-common';
 
 type Json = Record<string, unknown>;
 
@@ -44,7 +44,7 @@ function spanJson(span: SpanRecord, samplingRatio?: number): Json {
     json.kind = span.kind;
     json.startTimeUnixNano = msToNanosString(span.startTime);
     json.endTimeUnixNano = msToNanosString(span.endTime);
-    json.attributes = toKeyValues(span.attributes, samplingRatio);
+    json.attributes = toKeyValues(span.attributes, ratioOf(span, samplingRatio));
     if (span.events && span.events.length) {
         json.events = span.events.map(e => ({ timeUnixNano: msToNanosString(e.time), name: e.name, attributes: toKeyValues(e.attributes) }));
     }
@@ -62,7 +62,7 @@ function logJson(log: LogRecord, samplingRatio?: number): Json {
         severityNumber: log.severityNumber,
         severityText: log.severityText,
         body: toAnyValue(log.body),
-        attributes: toKeyValues(log.attributes, samplingRatio),
+        attributes: toKeyValues(log.attributes, ratioOf(log, samplingRatio)),
     };
     if (log.traceId) {
         json.flags = 1;
@@ -73,7 +73,7 @@ function logJson(log: LogRecord, samplingRatio?: number): Json {
     return json;
 }
 
-/** Builds an ExportTraceServiceRequest JSON object; `samplingRatio` is the ratio the page keeps its sessions at. */
+/** Builds an ExportTraceServiceRequest JSON object; `samplingRatio` is the ratio the page keeps its sessions at, under a record's own. */
 export function tracesToJson(resource: Attributes, spans: SpanRecord[], scopeVersion?: string, samplingRatio?: number): Json {
     return {
         resourceSpans: [{
@@ -83,7 +83,7 @@ export function tracesToJson(resource: Attributes, spans: SpanRecord[], scopeVer
     };
 }
 
-/** Builds an ExportLogsServiceRequest JSON object; `samplingRatio` is the ratio the page keeps its sessions at. */
+/** Builds an ExportLogsServiceRequest JSON object; `samplingRatio` is the ratio the page keeps its sessions at, under a record's own. */
 export function logsToJson(resource: Attributes, logs: LogRecord[], scopeVersion?: string, samplingRatio?: number): Json {
     return {
         resourceLogs: [{

@@ -5,7 +5,10 @@
     var chords = Shortcut.DisplayTokens(MacKeys);
     var then = Then;
     @* Key caps read left to right in every language, as on the keys themselves; screen readers get the words instead
-       of the caps (an aria-label on a span is ignored by most of them). *@
+       of the caps (an aria-label on a span is ignored by most of them). A space separates the caps: the flex row lays
+       none of them out (the .bit-cpl-shortcut-keys rule keeps it a flex container for that), but the text the caps show
+       reads "Ctrl K" rather than "CtrlK", as the trigger's name says it (WCAG 2.5.3, label in name) and as a copy of it
+       pastes. *@
     <span class="bit-cpl-shortcut @Class" style="@Style" data-bit-cpl="shortcut" dir="ltr">
         <span class="bit-cpl-vhd">@Shortcut.ToDisplayString(MacKeys, then)</span>
         <span class="bit-cpl-shortcut-keys" aria-hidden="true">
@@ -13,11 +16,16 @@
             {
                 if (c > 0)
                 {
+                    @(" ")
                     <span class="bit-cpl-shortcut-then">@then</span>
                 }
-                foreach (var token in chords[c])
+                for (var t = 0; t < chords[c].Count; t++)
                 {
-                    <kbd class="bit-cpl-kbd">@token</kbd>
+                    if (c > 0 || t > 0)
+                    {
+                        @(" ")
+                    }
+                    <kbd class="bit-cpl-kbd">@chords[c][t]</kbd>
                 }
             }
         </span>

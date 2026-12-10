@@ -186,6 +186,19 @@ public class BitSortableSelectionTests : BitSortableTestContext
         Assert.IsTrue(SentOptions(list)!.MultiDrag);
     }
 
+    [TestMethod]
+    public void ASelectedItemIsDescribedAsSelected()
+    {
+        var list = RenderSelectable(["A", "B", "C"], [], selected: ["B"]);
+
+        var items = list.FindAll("[data-bit-srt-item]");
+        // A list item takes no aria-selected: the state is read before the instructions.
+        Assert.AreSequenceEqual(["L1-ins", "L1-sel L1-ins", "L1-ins"], items.Select(i => i.GetAttribute("aria-describedby")).ToList());
+        var state = list.Find("#L1-sel");
+        Assert.IsTrue(state.HasAttribute("hidden"));
+        Assert.AreEqual("Selected.", state.TextContent);
+    }
+
     // ---- IsolateItems ----
 
     [TestMethod]

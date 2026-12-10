@@ -1079,6 +1079,8 @@ public partial class BitSwiper : BitComponentBase
                 {
                     item.Refresh();
                 }
+
+                StateHasChanged();
             }
 
             if (_needsRefresh)
@@ -1186,11 +1188,25 @@ public partial class BitSwiper : BitComponentBase
         _prevButtonStyle = (_scrollable is false || (_atStart && Rewind is false)) ? "display:none;" : string.Empty;
     }
 
+    // Every caller renders the swiper after it, which is where the items whose state changed are rendered
+    // (RenderItemsCurrentState).
     private void UpdateItemsCurrentState()
     {
         for (int i = 0; i < _allItems.Count; i++)
         {
             _allItems[i].InternalIsCurrent = i == _index;
+        }
+    }
+
+    // The items whose current state (or accessible name, BitSwiperItem.Refresh) changed are rendered from the
+    // swiper's own render, which puts them all in one render batch with it. Rendered one by one, outside of an event
+    // handler (an auto play tick), each item would be a batch of its own, and on Blazor Server each batch reaches the
+    // browser as a message of its own: between two of them the page showed two current items, or none.
+    private void RenderItemsCurrentState()
+    {
+        foreach (var item in _allItems)
+        {
+            item.RenderPendingState();
         }
     }
 

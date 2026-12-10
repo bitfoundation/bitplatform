@@ -825,6 +825,14 @@ public partial class BitCarousel : BitComponentBase
 
         _allItems.Add(item);
 
+        // A slide that arrives after the first render is only laid out once the measurement lands, so until then it is
+        // given the state the current indices give it, rather than the default that would mark it as one more current
+        // slide (reachable with the keyboard and read out) beside the ones actually on screen.
+        if (_afterFirstRender)
+        {
+            item.InternalIsCurrent = Array.IndexOf(_currentIndices, item.Index) >= 0;
+        }
+
         _needsReset = true;
 
         _layoutPending = true;
@@ -922,8 +930,10 @@ public partial class BitCarousel : BitComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        // The items are rendered under a fixed cascade, so a render of the carousel does not render them again,
-        // and they build their strings out of these: compared by value, so a ClassStyles changed in place counts.
+        // The items are rendered under a fixed cascade, so a change here does not reach them through it (and an item
+        // without a parameter Blazor treats as changed, such as a ChildContent, is not rendered again by a render of
+        // the carousel either), and they build their strings out of these: compared by value, so a ClassStyles
+        // changed in place counts.
         var itemClassStyles = (Classes?.Item, Classes?.CurrentItem, Styles?.Item, Styles?.CurrentItem);
 
         if (_lastItemClassStyles != itemClassStyles)
@@ -1455,11 +1465,29 @@ public partial class BitCarousel : BitComponentBase
         }
     }
 
+    // Every caller renders the carousel after it (or runs in its render), which is where the slides whose state
+    // changed are rendered (RenderItemsCurrentState).
     private void UpdateItemsCurrentState()
     {
         for (int i = 0; i < _allItems.Count; i++)
         {
             _allItems[i].InternalIsCurrent = Array.IndexOf(_currentIndices, i) >= 0;
+        }
+    }
+
+    // The slides whose current state, layout or accessible name (BitCarouselItem.Refresh) changed are rendered from the
+    // carousel's own render, which puts them all in one render batch with it. A slide with a ChildContent is rendered
+    // with the carousel anyway (Blazor treats a RenderFragment parameter as always changed), but one without any such
+    // parameter is rendered from here alone. Rendered one by one, outside of an event
+    // handler (an auto play tick, or the end of an animated move), each slide would be a batch of its own, and on Blazor
+    // Server each batch reaches the browser as a message of its own: between two of them a move showed two current
+    // slides (the one coming in marked before the one going out was unmarked) or none, inert and hidden from assistive
+    // technology alike.
+    private void RenderItemsCurrentState()
+    {
+        foreach (var item in _allItems)
+        {
+            item.RenderPendingState();
         }
     }
 

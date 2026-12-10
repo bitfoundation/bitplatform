@@ -34,7 +34,7 @@ var granted = await notification.RequestPermission(); // shows the browser promp
 
     <DemoSection Title="Show a notification"
                  Api="Show"
-                 Description="Displays a fire-and-forget system notification. NotificationOptions maps the full option surface of the Notification constructor: Body, Icon, Image, Badge, Tag, Lang, Dir, Renotify, RequireInteraction, Silent, Timestamp, Vibrate and arbitrary Data. Reusing the same Tag replaces the previous toast instead of stacking a new one."
+                 Description="Displays a fire-and-forget system notification. NotificationOptions maps the full option surface of the Notification constructor: Body, Icon, Image, Badge, Tag, Lang, Dir, Renotify, RequireInteraction, Silent, Timestamp, Vibrate and arbitrary Data. Reusing the same Tag replaces the previous toast instead of stacking a new one. Clicking the toast brings this tab to the front; set FocusOnClick = false to leave the tab where it is."
                  Code=@("""
 await notification.Show("Deploy finished", new()
 {
@@ -43,6 +43,7 @@ await notification.Show("Deploy finished", new()
     Tag = "deploy-status",       // same tag replaces the previous toast
     RequireInteraction = false,  // auto-dismiss per OS rules
     Silent = false,
+    FocusOnClick = true,         // a click brings this tab to the front (Butil option)
 });
 """)>
         <div class="field-row">
@@ -66,6 +67,7 @@ await notification.Show("Deploy finished", new()
         <div class="controls">
             <label><input type="checkbox" @bind="requireInteraction" /> RequireInteraction</label>
             <label><input type="checkbox" @bind="silent" /> Silent</label>
+            <label><input type="checkbox" @bind="focusOnClick" /> FocusOnClick</label>
         </div>
         <div class="controls">
             <button @onclick="Show">Show notification</button>
@@ -75,11 +77,11 @@ await notification.Show("Deploy finished", new()
 
     <DemoSection Title="Tracked notifications with callbacks"
                  Api="ShowTracked"
-                 Description="ShowTracked returns a NotificationHandle and wires C# callbacks to the notification's click, show, close and error events. The handle lets you close the toast programmatically; disposing it detaches the listeners. Tracked notifications stay on screen until dismissed or closed."
+                 Description="ShowTracked returns a NotificationHandle and wires C# callbacks to the notification's click, show, close and error events. The handle lets you close the toast programmatically; disposing it detaches the listeners. Tracked notifications stay on screen until dismissed or closed. A click focuses this tab before onClick runs (unless FocusOnClick is false); where the browser shows the toast through the service worker instead, the page gets no click."
                  Code=@("""
 var handle = await notification.ShowTracked("Incoming call",
     new() { Body = "Click to answer." },
-    onClick: () => { /* focus the call UI */ },
+    onClick: () => { /* the tab is already in front: show the call UI */ },
     onShow: () => { /* start the ringtone */ },
     onClose: () => { /* stop the ringtone */ },
     onError: () => { /* fall back to in-app banner */ });
@@ -131,6 +133,7 @@ await handle.DisposeAsync();
     private string notifIcon = "";
     private bool requireInteraction;
     private bool silent;
+    private bool focusOnClick = true;
     private string permissionStatus = "unknown";
     private NotificationHandle? trackedHandle;
 
@@ -189,6 +192,7 @@ await handle.DisposeAsync();
                 Icon = string.IsNullOrWhiteSpace(notifIcon) ? null : notifIcon,
                 RequireInteraction = requireInteraction,
                 Silent = silent ? true : null,
+                FocusOnClick = focusOnClick,
             });
 
             await showOutput.Log("Show →", $"\"{notifTitle}\"");

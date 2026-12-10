@@ -35,20 +35,6 @@
                 radial-gradient(ellipse 16rem 14rem at 75% 12rem, var(--hero-glow-accent), transparent 70%);
         }
     }
-
-    ::deep .hero-image {
-        width: 100%;
-        height: auto;
-        margin: auto;
-        padding: 1rem;
-        max-width: rem2(800px);
-        filter: drop-shadow(0 24px 48px rgba(24, 120, 253, 0.18));
-
-        img {
-            width: 100%;
-            height: auto;
-        }
-    }
 }
 
 :root[bit-theme="dark"] .page-container {
@@ -345,132 +331,16 @@
     }
 }
 
-.products-section {
-    padding-top: 0;
-    scroll-margin: 5rem;
-
-    &:focus {
-        outline: none;
-    }
-
-    // The home page lists only the core products; the rest live on the products page.
-    .products-more {
-        display: flex;
-        margin-top: 2.5rem;
-        justify-content: center;
-    }
-
-    ::deep .products-more-btn {
-        gap: 0.5rem;
-        display: inline-flex;
-        align-items: center;
-        @include GradientCtaButton;
-
-        .products-more-arrow {
-            transition: transform 0.2s $MotionEase;
-        }
-
-        &:hover .products-more-arrow {
-            transform: translateX(3px);
-        }
-    }
-}
-
-// Three points on how an agent works with the libraries beside the config that connects one.
-.ai-section {
-    .ai-grid {
-        gap: 1.5rem;
-        display: grid;
-        margin-top: 3rem;
-        align-items: stretch;
-        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-
-        @include lt-lg {
-            margin-top: 2rem;
-            grid-template-columns: minmax(0, 1fr);
-        }
-    }
-
-    .ai-points {
-        gap: 1rem;
-        display: flex;
-        flex-flow: column nowrap;
-    }
-
-    .ai-point {
-        gap: 1rem;
-        display: flex;
-        padding: 1.5rem;
-        align-items: flex-start;
-        @include SurfaceCard;
-    }
-
-    .ai-point-icon {
-        flex: none;
-        color: #fff;
-        width: 2.75rem;
-        height: 2.75rem;
-        display: grid;
-        place-items: center;
-        border-radius: var(--app-radius-md);
-        background-image: linear-gradient(96deg, #524add 10%, #0D71BF 90%);
-        box-shadow: 0 8px 20px -10px rgba(82, 74, 221, 0.7);
-    }
-
-    // The code panel sits on the same glow as the closing call to action, so it reads as the thing to try.
-    .ai-code {
-        gap: 1rem;
-        display: flex;
-        padding: 1.75rem;
-        flex-flow: column nowrap;
-        justify-content: center;
-        @include SurfaceCard($shadow: null, $background: null);
-        background: radial-gradient(ellipse 80% 60% at 100% 0%, var(--hero-glow), transparent 70%),
-            color-mix(in srgb, $bit-color-background-secondary 70%, transparent);
-
-        @include lt-md {
-            padding: 1.25rem;
-        }
-
-        // A config line fits the panel on a laptop instead of scrolling sideways.
-        ::deep .code-box-content {
-            font-size: 0.8125rem;
-        }
-    }
-
-    ::deep {
-        .ai-point-title,
-        .ai-code-title {
-            margin: 0 0 0.5rem;
-            font-weight: 600;
-            font-size: 1.25rem;
-            line-height: 1.3;
-            font-family: $FontDisplay;
-            color: $bit-color-foreground-primary;
-        }
-
-        .ai-code-title {
-            margin: 0;
-        }
-
-        .ai-point-text,
-        .ai-code-note {
-            margin: 0;
-            line-height: 1.6;
-            text-wrap: pretty;
-            color: $bit-color-foreground-secondary;
-
-            code {
-                word-break: break-word;
-            }
-        }
-    }
-}
-
-// What the libraries build: the three that lead get the brand accent, the rest a plain tile, and each
-// names the libraries behind it as links to their sites.
+// The Workbench's three parts, each with the way to its demo.
 .capabilities-section {
     scroll-margin: 5rem;
+
+    ::deep .capability-note {
+        margin: 2rem 0 0;
+        line-height: 1.6;
+        text-align: center;
+        text-wrap: pretty;
+    }
 
     .capability-grid {
         gap: 1rem;
@@ -561,7 +431,7 @@
     }
 }
 
-// bit Fabric, which builds whole apps on these libraries: one panel with the way there.
+// BlazorUI on one panel, with the way to its site and its app.
 .fabric-section {
     padding-top: 0;
 
@@ -628,89 +498,6 @@
     }
 }
 
-.tech-section {
-    margin: 2rem 0;
-    padding: 5rem 0;
-    text-align: center;
-
-    @include lt-md {
-        margin: 0;
-    }
-
-    .tech-list {
-        width: 100%;
-        display: flex;
-        flex-flow: row wrap;
-        align-items: center;
-        justify-content: center;
-    }
-
-    ::deep {
-        .tech-subtitle {
-            @include lt-md {
-                font-size: 1.25rem;
-            }
-
-            @include lt-sm {
-                font-size: 1rem;
-            }
-        }
-
-        .tech-item {
-            width: rem2(70px);
-            height: rem2(70px);
-            margin: rem2(20px);
-            border-radius: 0.5rem;
-            background-size: contain;
-            background-position: center;
-            background-repeat: no-repeat;
-            // A quiet, monochrome logo wall that comes to color under the pointer or keyboard focus.
-            opacity: 0.75;
-            filter: grayscale(1);
-            transition: transform 0.2s $MotionEase, filter 0.2s $MotionEase, opacity 0.2s $MotionEase;
-
-            &:hover,
-            &:focus-visible {
-                opacity: 1;
-                transform: translateY(-6px) scale(1.08);
-                filter: grayscale(0) drop-shadow(0 10px 16px rgba(82, 74, 221, 0.35));
-            }
-
-            &:focus-visible {
-                outline: 2px solid $bit-color-primary;
-                outline-offset: 4px;
-                --bit-focus-ring-own: none;
-            }
-        }
-
-        .blazor-item {
-            background-image: url('/images/home/tech/blazor-logo.webp');
-        }
-
-        .csharp-item {
-            background-image: url('/images/home/tech/csharp-logo.webp');
-        }
-
-        .sass-item {
-            background-image: url('/images/home/tech/sass-logo.webp');
-        }
-
-        .vs-item {
-            background-image: url('/images/home/tech/visual-studio-logo.webp');
-        }
-
-        .git-item {
-            background-image: url('/images/home/tech/git-logo.webp');
-        }
-
-        .github-item {
-            svg path {
-                fill: $bit-color-foreground-primary;
-            }
-        }
-    }
-}
-
 // animate-intro is off on the render that replaces the prerendered markup: that DOM already played the
 // intro, so replaying it there would show the whole hero fade in twice (see HomePage.razor.cs).
 @media (prefers-reduced-motion: no-preference) {
@@ -740,7 +527,6 @@
 // Scroll-driven reveals ignore animation-duration, so the reduced-motion opt-out has to be explicit.
 @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
-        .page-container ::deep .hero-image,
         .page-section:not(.hero-section) .page-section-content {
             animation: section-reveal linear both;
             animation-timeline: view();

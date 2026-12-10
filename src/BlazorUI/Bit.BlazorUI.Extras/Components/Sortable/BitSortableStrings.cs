@@ -33,6 +33,15 @@ public class BitSortableStrings
     /// <summary>What an item is called in place of "list item" (<c>aria-roledescription</c>).</summary>
     public string RoleDescription { get; set; } = "sortable item";
 
+    /// <summary>
+    /// What an item of a MultiDrag selection is described by, before the instructions: its look shows the selection, and a
+    /// list item has no selected state of its own.
+    /// </summary>
+    public string SelectedState { get; set; } = "Selected.";
+
+    /// <summary>What an item <see cref="BitSortable{TItem}.Filter"/> locks is described by, before the instructions.</summary>
+    public string LockedState { get; set; } = "Locked: it cannot be moved.";
+
     /// <summary>An item was picked up.</summary>
     public Func<BitSortableAnnouncement, string> PickedUp { get; set; } =
         a => $"Picked up {a.Item}. It is at position {a.Position} of {a.Count}{In(a.List)}.";

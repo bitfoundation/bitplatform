@@ -49,8 +49,7 @@ public sealed class ConfigTests : BmotionPageTest
     [TestMethod]
     public async Task ReduceMotionTrue_SnapsTransforms_ButStillFadesOpacity()
     {
-        await ClickAsync("go");
-        var samples = await SampleAsync("#reduced", 600);
+        var samples = await SampleFromChangeAsync("#reduced", 600, () => ClickAsync("go"));
 
         Assert.IsTrue(Snapped(samples, 100), "The transform animated under reduced motion.");
         // The fade keeps its transition and plays in the browser - on Blazor Server too.
@@ -116,10 +115,7 @@ public sealed class ConfigWithReducedMotionPreferenceTests : BmotionPageTest
     [TestMethod]
     public async Task AConfigWithoutReduceMotion_FollowsTheOsPreference()
     {
-        await ClickAsync("go");
-        // Long enough for the click to reach a Blazor Server circuit and the change to land (See
-        // StrictOptionsTests.GlobalReducedMotionUser_FollowsTheOsOutsideAnyConfig).
-        var samples = await SampleAsync("#os-config", 1500);
+        var samples = await SampleFromChangeAsync("#os-config", 400, () => ClickAsync("go"));
 
         Assert.IsTrue(Snapped(samples, 100), $"The OS preference was ignored inside a BmotionConfig. x per frame: {string.Join(", ", samples.Select(s => Math.Round(s.X)))}");
     }

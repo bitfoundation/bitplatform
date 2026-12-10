@@ -93,6 +93,16 @@
     }
 }
 
+// Each line of a message reads in the direction it was typed in, rather than all of them in the direction of the first.
+.bit-aicms-btx[dir="auto"] {
+    unicode-bidi: plaintext;
+}
+
+// The same for the text being edited.
+.bit-aicms-edt textarea[dir="auto"] {
+    unicode-bidi: plaintext;
+}
+
 .bit-aicms-bdy {
     min-width: 0;
     display: flex;

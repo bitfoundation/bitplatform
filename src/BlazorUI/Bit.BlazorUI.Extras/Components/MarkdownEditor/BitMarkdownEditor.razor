@@ -119,7 +119,9 @@
     {
         @* data-bit-esc on the find and the replace box claims the Escape that closes the panel (OnFindKeyDown,
            OnReplaceKeyDown, see Utils.claimEscape), so a dialog around the editor does not close on that same press.
-           The boxes are only rendered while the panel is open, which is when their handlers act on the key. *@
+           The boxes are only rendered while the panel is open, which is when their handlers act on the key.
+           A binding rather than value + @oninput: only a binding has the renderer take the text each key's event carries,
+           so on Blazor Server a render answering an earlier key never writes its older text over the keys typed since. *@
         <div class="bit-mde-fnd" role="region" aria-label="@ActiveStrings.FindReplaceTitle">
             <input @ref="_findRef"
                    type="search"
@@ -128,8 +130,9 @@
                    class="bit-mde-fni"
                    placeholder="@ActiveStrings.FindPlaceholder"
                    aria-label="@ActiveStrings.FindPlaceholder"
-                   value="@_findText"
-                   @oninput="e => OnFindTextChanged(e.Value?.ToString() ?? string.Empty)"
+                   @bind-value:get="_findText"
+                   @bind-value:set="OnFindTextChanged"
+                   @bind-value:event="oninput"
                    @onkeydown="OnFindKeyDown"
                    data-bit-esc="claim" />
             <input class="bit-mde-fni"
@@ -138,8 +141,9 @@
                    spellcheck="false"
                    placeholder="@ActiveStrings.ReplacePlaceholder"
                    aria-label="@ActiveStrings.ReplacePlaceholder"
-                   value="@_replaceText"
-                   @oninput="e => _replaceText = e.Value?.ToString() ?? string.Empty"
+                   @bind-value:get="_replaceText"
+                   @bind-value:set="OnReplaceTextChanged"
+                   @bind-value:event="oninput"
                    @onkeydown="OnReplaceKeyDown"
                    data-bit-esc="claim" />
             <button type="button"

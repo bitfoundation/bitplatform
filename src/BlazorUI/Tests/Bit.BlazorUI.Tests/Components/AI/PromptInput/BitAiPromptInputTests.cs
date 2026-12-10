@@ -52,6 +52,37 @@ public class BitAiPromptInputTests : BitAiTestBase
         Assert.IsNotNull(component.Find(".bit-aipri > .bit-aipri-bdy > textarea.bit-aipri-inp"));
     }
 
+    // #15595: what is typed reads in its own direction while the Dir of the composer leaves the direction open, and an
+    // empty field, with no text to read one from, in the composer's.
+    [TestMethod,
+        DataRow(null),
+        DataRow(BitDir.Auto)]
+    public void BitAiPromptInputShouldLetItsTextReadInItsOwnDirection(BitDir? dir)
+    {
+        var component = RenderComponent<BitAiPromptInput>(parameters => parameters
+            .Add(p => p.Dir, dir)
+            .Add(p => p.Value, "سلام"));
+
+        Assert.AreEqual("auto", component.Find("textarea.bit-aipri-inp").GetAttribute("dir"));
+
+        component.Find("textarea.bit-aipri-inp").Input(string.Empty);
+
+        Assert.IsFalse(component.Find("textarea.bit-aipri-inp").HasAttribute("dir"));
+    }
+
+    // An explicit Dir wins over the direction of what is typed.
+    [TestMethod,
+        DataRow(BitDir.Ltr),
+        DataRow(BitDir.Rtl)]
+    public void BitAiPromptInputShouldLetAnExplicitDirWinOverTheDirectionOfItsText(BitDir dir)
+    {
+        var component = RenderComponent<BitAiPromptInput>(parameters => parameters
+            .Add(p => p.Dir, dir)
+            .Add(p => p.Value, "سلام"));
+
+        Assert.IsFalse(component.Find("textarea.bit-aipri-inp").HasAttribute("dir"));
+    }
+
     [TestMethod]
     public void BitAiPromptInputShouldRespectClassStyleIdAndDir()
     {

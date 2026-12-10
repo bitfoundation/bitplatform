@@ -48,4 +48,10 @@ internal interface IBelemetryHttpExporter
 
     /// <summary>The least severe log record this exporter receives; null sends every record.</summary>
     BelemetrySeverity? MinimumSeverity { get; }
+
+    /// <summary>
+    /// How often this exporter sends metrics, when it sends any and was given an interval of its own (an
+    /// exporter's <c>MetricsExportInterval</c>); null sends them at every collection.
+    /// </summary>
+    TimeSpan? MetricsExportInterval { get; }
 }

@@ -1,0 +1,193 @@
+﻿@page "/e2e/code-editor"
+
+<PageTitle>BitCodeEditor E2E</PageTitle>
+
+<h1>BitCodeEditor</h1>
+
+<E2ESection Id="basic" Title="Basic: C#, bound">
+    <BitCodeEditor Id="cde-basic" @ref="_basicEditor" @bind-Value="_basic" Language="csharp" Label="Code" OnChange="() => _basicChanges++" />
+    <div>Length: <span id="cde-basic-length">@(_basic?.Length ?? 0)</span></div>
+    <div>Changes: <span id="cde-basic-changes">@_basicChanges</span></div>
+    <pre id="cde-basic-value">@_basic</pre>
+    <BitButton Id="cde-basic-set" OnClick="@(() => _basic = "set\nfrom outside")">Set from outside</BitButton>
+    <BitButton Id="cde-basic-undo" OnClick="() => _basicEditor.UndoAsync()">Undo</BitButton>
+    <span id="cde-basic-canundo">@(_basicEditor?.CanUndo == true ? "yes" : "no")</span>
+</E2ESection>
+
+<E2ESection Id="language" Title="Switching the language">
+    <BitButton Id="cde-lang-json" OnClick="@(() => _language = "json")">JSON</BitButton>
+    <BitButton Id="cde-lang-none" OnClick="@(() => _language = null)">None</BitButton>
+    <BitCodeEditor Id="cde-lang" Value="@LanguageCode" Language="@_language" />
+</E2ESection>
+
+<E2ESection Id="wrap" Title="Wrapping">
+    <BitCodeEditor Id="cde-wrap" Value="@WrapCode" WordWrap Style="--bit-CodeEditor-height: 10rem; width: 20rem;" />
+</E2ESection>
+
+<E2ESection Id="custom" Title="An app's language">
+    <BitCodeEditor Id="cde-custom" Value="@CustomCode" Language="log" Languages="_languages" />
+</E2ESection>
+
+<E2ESection Id="plain" Title="Past MaxHighlightLength">
+    <BitCodeEditor Id="cde-plain" Value="var x = 1;" Language="csharp" MaxHighlightLength="5" />
+</E2ESection>
+
+<E2ESection Id="locked" Title="ReadOnly and Disabled">
+    <BitCodeEditor Id="cde-readonly" Value="@LockedCode" Language="yaml" ReadOnly />
+    <BitCodeEditor Id="cde-disabled" Value="@LockedCode" Language="yaml" Disabled />
+</E2ESection>
+
+<E2ESection Id="indent" Title="Indentation, brackets, line moves and comments">
+    <BitCodeEditor Id="cde-ind" @bind-Value="_indent" Language="csharp" />
+    <pre id="cde-ind-value">@_indent</pre>
+    <BitButton Id="cde-ind-after">After the editor</BitButton>
+    <BitCodeEditor Id="cde-yaml" Language="yaml" TabSize="2" />
+    <BitCodeEditor Id="cde-html" Language="html" />
+    <BitCodeEditor Id="cde-notab" Language="javascript" TabIndents="false" AutoClosePairs="false" InsertSpaces="false" />
+    <BitButton Id="cde-notab-after">After the plain one</BitButton>
+</E2ESection>
+
+<E2ESection Id="search" Title="Search and replace">
+    <BitCodeEditor Id="cde-srch" @bind-Value="_search" Language="csharp" />
+    <pre id="cde-srch-value">@_search</pre>
+    <BitCodeEditor Id="cde-srch-ro" Value="@SearchCode" Language="csharp" ReadOnly />
+    <BitCodeEditor Id="cde-own" @ref="_ownEditor" @bind-Value="_own" Language="csharp" ShowSearchPanel="false" />
+    <pre id="cde-own-value">@_own</pre>
+    <BitButton Id="cde-own-next" OnClick="@(() => Search(() => _ownEditor.FindAsync("item")))">Next</BitButton>
+    <BitButton Id="cde-own-prev" OnClick="@(() => Search(() => _ownEditor.FindAsync("item", null, true)))">Previous</BitButton>
+    <BitButton Id="cde-own-word" OnClick="@(() => Search(() => _ownEditor.FindAsync("item", new() { WholeWord = true })))">Whole word</BitButton>
+    <BitButton Id="cde-own-invalid" OnClick="@(() => Search(() => _ownEditor.FindAsync("(", new() { Regex = true })))">Invalid</BitButton>
+    <BitButton Id="cde-own-clear" OnClick="@(() => Search(() => _ownEditor.FindAsync("")))">Clear</BitButton>
+    <BitButton Id="cde-own-replace" OnClick="@(() => Search(() => _ownEditor.ReplaceAsync("item", "x")))">Replace</BitButton>
+    <BitButton Id="cde-own-all" OnClick="@(async () => _ownStatus = $"replaced {await _ownEditor.ReplaceAllAsync("(\\w+)\\.Count", "$1.Length", new() { Regex = true })}")">Replace all</BitButton>
+    <span id="cde-own-status">@_ownStatus</span>
+</E2ESection>
+
+<E2ESection Id="diagnostics" Title="Diagnostics">
+    <BitCodeEditor Id="cde-dgn" @bind-Value="_diag" Language="csharp" Diagnostics="_diagnostics" />
+    <pre id="cde-dgn-value">@_diag</pre>
+    <BitButton Id="cde-dgn-set" OnClick="@(() => _diagnostics = DiagnosticsOf())">Analyze again</BitButton>
+    <BitButton Id="cde-dgn-clear" OnClick="@(() => _diagnostics = [])">Clear</BitButton>
+    <BitCodeEditor Id="cde-dgn-ro" Value="@DiagCode" Language="csharp" ReadOnly Diagnostics="_readOnlyDiagnostics" />
+</E2ESection>
+
+<E2ESection Id="completions" Title="Completions">
+    <BitCodeEditor Id="cde-cmp" @bind-Value="_completion" Language="csharp" />
+    <pre id="cde-cmp-value">@_completion</pre>
+    <BitCodeEditor Id="cde-cmp-sql" @bind-Value="_completionSql" Language="sql" CompletionProvider="SuggestSql" CompletionTriggers="." />
+    <BitCodeEditor Id="cde-cmp-slow" Language="csharp" CompletionProvider="SuggestSlowly" CompletionDelay="0" />
+    <BitCodeEditor Id="cde-cmp-off" Language="csharp" ShowCompletions="false" />
+</E2ESection>
+
+<E2ESection Id="folding" Title="Folding">
+    <BitCodeEditor Id="cde-fold" @ref="_foldEditor" @bind-Value="_fold" Language="csharp" />
+    <pre id="cde-fold-value">@_fold</pre>
+    <BitButton Id="cde-fold-all" OnClick="() => _foldEditor.FoldAllAsync()">Fold all</BitButton>
+    <BitButton Id="cde-unfold-all" OnClick="() => _foldEditor.UnfoldAllAsync()">Unfold all</BitButton>
+    <BitCodeEditor Id="cde-fold-yaml" Value="@FoldYaml" Language="yaml" />
+    <BitCodeEditor Id="cde-fold-md" @ref="_foldMarkdown" Value="@FoldMarkdown" Language="markdown" />
+    <BitButton Id="cde-fold-md-all" OnClick="() => _foldMarkdown.FoldAllAsync()">Fold all Markdown</BitButton>
+    <BitCodeEditor Id="cde-fold-app" Value="@FoldLetters" FoldRanges="_foldRanges" />
+    <BitCodeEditor Id="cde-fold-off" Value="@FoldCode" Language="csharp" Folding="false" />
+</E2ESection>
+
+<E2ESection Id="carets" Title="Multiple carets">
+    <BitCodeEditor Id="cde-crt" @bind-Value="_carets" Language="csharp" />
+    <pre id="cde-crt-value">@_carets</pre>
+    <BitCodeEditor Id="cde-crt-ro" Value="@CaretsCode" Language="csharp" ReadOnly />
+</E2ESection>
+
+<E2ESection Id="keys" Title="Key bindings">
+    <BitCodeEditor Id="cde-keys" @bind-Value="_keys" Language="csharp" KeyBindings="_keyBindings" />
+    <pre id="cde-keys-value">@_keys</pre>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private const string LanguageCode = "{ \"a\": true, \"n\": 12 }";
+    private const string WrapCode = "short\na long line that runs well past the edge of the editor so that it has to wrap onto more lines\nend";
+    private const string CustomCode = "10:42 INFO started\n# note";
+    private const string LockedCode = "port: 8080";
+
+    private BitCodeEditor _basicEditor = default!;
+    private string? _basic = "";
+    private int _basicChanges;
+    private string? _language = "csharp";
+    private string? _indent = "";
+    private const string SearchCode = "var item = items[0];\nforeach (var item in items) Use(item);\nvar itemCount = items.Count;";
+    private string? _search = SearchCode;
+    private BitCodeEditor _ownEditor = default!;
+    private string? _own = SearchCode;
+    private string? _ownStatus;
+
+    private async Task Search(Func<Task<BitCodeEditorSearchResult>> run)
+    {
+        var r = await run();
+        _ownStatus = $"{r.Index}/{r.Count} at {r.Start}+{r.Length}{(r.InvalidPattern ? " invalid" : "")}";
+    }
+
+    // Line 1 "var a = 1;" at 0, line 2 "var b = c;" at 11, line 3 "Console.WriteLine(a);" at 22, line 4 "// TODO" at 44.
+    private const string DiagCode = "var a = 1;\nvar b = c;\nConsole.WriteLine(a);\n// TODO";
+    private string? _diag = DiagCode;
+    private List<BitCodeEditorDiagnostic> _diagnostics = DiagnosticsOf();
+    private readonly List<BitCodeEditorDiagnostic> _readOnlyDiagnostics = DiagnosticsOf();
+
+    private static List<BitCodeEditorDiagnostic> DiagnosticsOf() =>
+    [
+        new() { Line = 2, Column = 9, Message = "The name 'c' does not exist", Code = "CS0103" },
+        new() { Line = 1, Column = 5, Severity = BitCodeEditorDiagnosticSeverity.Warning, Message = "Make it const" },
+        new() { Line = 3, Column = 1, EndColumn = 18, Severity = BitCodeEditorDiagnosticSeverity.Info, Message = "Logs to the console" },
+        new() { Line = 4, Column = 4, Severity = BitCodeEditorDiagnosticSeverity.Hint, Message = "A note to do" },
+    ];
+
+    private string? _completion = "var message = 1;\nvar messageLength = 2;\n";
+    private string? _completionSql = "SELECT *\nFROM ";
+
+    // The tables, and the columns of one after "table.".
+    private Task<IEnumerable<BitCodeEditorCompletionItem>?> SuggestSql(BitCodeEditorCompletionContext context)
+    {
+        var start = context.Position - context.Word.Length;
+        var afterTable = start > 6 && context.Text[..start].EndsWith("orders.");
+        IEnumerable<BitCodeEditorCompletionItem> items = afterTable
+            ? new[] { "id", "customer_id", "total" }.Select(c => new BitCodeEditorCompletionItem { Label = c, Kind = BitCodeEditorCompletionKind.Field, Detail = "orders" })
+            : new[] { "orders", "customers" }.Select(t => new BitCodeEditorCompletionItem { Label = t, Kind = BitCodeEditorCompletionKind.Class, Documentation = $"The {t} table." });
+        return Task.FromResult<IEnumerable<BitCodeEditorCompletionItem>?>(items);
+    }
+
+    // An answer that takes a while.
+    private async Task<IEnumerable<BitCodeEditorCompletionItem>?> SuggestSlowly(BitCodeEditorCompletionContext context)
+    {
+        await Task.Delay(600);
+        return [new() { Label = "abc" }, new() { Label = "abd" }, new() { Label = "cdx" }, new() { Label = "cdy" }];
+    }
+
+    // The braces of line 2 (1-based) close on line 7, and those of line 4 on line 6.
+    private const string FoldCode = "class A\n{\n    void F()\n    {\n        var x = 1;\n    }\n}\nend";
+    private const string FoldYaml = "a:\n  b: 1\n  c: 2\nd: 3";
+    private const string FoldMarkdown = "# One\ntext\n## Two\nmore\n# Three";
+    private const string FoldLetters = "a\nb\nc\nd\ne";
+    private BitCodeEditor _foldEditor = default!;
+    private BitCodeEditor _foldMarkdown = default!;
+    private string? _fold = FoldCode;
+    private readonly BitCodeEditorFoldRange[] _foldRanges = [new() { StartLine = 2, EndLine = 4 }];
+
+    // "person" starts at 11 on line 1 (at 0), at 36 on line 2 (at 24) and at 62 on line 3 (at 50).
+    private const string CaretsCode = "var name = person.Name;\nvar email = person.Email;\nvar phone = person.Phone;";
+    private string? _carets = CaretsCode;
+
+    // Ctrl+K comments in place of Ctrl+/, no key undoes, and Alt+J and F9 both add the next occurrence in place of Ctrl+D.
+    private string? _keys = "var name = person.Name;\nvar email = person.Email;";
+    private readonly BitCodeEditorKeyBinding[] _keyBindings =
+    [
+        new() { Command = BitCodeEditorCommand.ToggleComment, Keys = "Ctrl+K" },
+        new() { Command = BitCodeEditorCommand.Undo, Keys = null },
+        new() { Command = BitCodeEditorCommand.AddNextOccurrence, Keys = "Alt+J" },
+        new() { Command = BitCodeEditorCommand.AddNextOccurrence, Keys = "F9" },
+    ];
+
+    private readonly BitCodeEditorLanguage[] _languages =
+    [
+        new() { Name = "log", Keywords = ["INFO", "WARN"], LineComments = ["#"] }
+    ];
+}

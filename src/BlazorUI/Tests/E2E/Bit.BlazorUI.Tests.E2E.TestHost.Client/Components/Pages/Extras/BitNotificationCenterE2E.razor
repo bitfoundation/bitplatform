@@ -12,6 +12,18 @@
     <BitNotificationCenter Id="ntc" />
     <button id="btn-info" @onclick="@(() => SnackBarService.Info("New comment", "Sara replied to your review."))">Info</button>
     <button id="btn-error" @onclick="@(() => SnackBarService.Error("Upload failed", "The server did not answer."))">Error</button>
+    @* Enough notifications at once for the list to outgrow the room the viewport leaves the panel. *@
+    <button id="btn-many" @onclick="AddMany">Many</button>
 </E2ESection>
 
 <E2EStatus />
+
+@code {
+    private void AddMany()
+    {
+        for (var i = 1; i <= 12; i++)
+        {
+            SnackBarService.Info($"Notification {i}", "Sara replied to your review.");
+        }
+    }
+}

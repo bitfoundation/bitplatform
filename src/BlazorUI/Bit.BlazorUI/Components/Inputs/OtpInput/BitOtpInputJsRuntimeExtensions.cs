@@ -17,6 +17,11 @@ internal static class BitOtpInputJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.OtpInput.focusAfterArrow", input);
     }
 
+    internal static ValueTask BitOtpInputFocusAfterInput(this IJSRuntime jsRuntime, ElementReference to, ElementReference from)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.OtpInput.focusAfterInput", to, from);
+    }
+
     internal static ValueTask BitOtpInputSubmit(this IJSRuntime jsRuntime, ElementReference root)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.OtpInput.submit", root);

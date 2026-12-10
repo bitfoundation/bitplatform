@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -314,6 +315,27 @@ public class BitNotificationCenterTests : BunitTestContext
         item = center.Find(".bit-ntc-itm");
         Assert.IsTrue(item.ClassList.Contains("c-new"));
         Assert.AreEqual("padding:1px;padding:2px", item.GetAttribute("style"));
+    }
+
+    // The frame around the panel is what the drop menu caps to the room the viewport leaves, so the callout is neither
+    // capped nor scrolling on its own around the list; a MaxHeight cascaded to every drop menu, which caps the callout,
+    // is kept off it, or the callout would scroll around the list again.
+    [TestMethod]
+    public void BitNotificationCenterShouldCapItsFrameRatherThanTheCallout()
+    {
+        RegisterService();
+        var root = RenderComponent<BitParams>(parameters =>
+        {
+            parameters.Add(p => p.Parameters, new List<IBitComponentParams> { new BitDropMenuParams { MaxHeight = "50%" } });
+            parameters.AddChildContent<BitNotificationCenter>(p => p.Add(c => c.Id, "ntc"));
+        });
+
+        var callout = root.Find(".bit-drm-cal");
+        Assert.IsFalse(callout.ClassList.Contains("bit-drm-mxh"), "a cascaded MaxHeight caps the callout");
+        Assert.IsFalse(callout.ClassList.Contains("bit-drm-fit"), "the callout is capped to the viewport");
+        Assert.IsFalse((callout.GetAttribute("style") ?? "").Contains("--bit-DropMenu-callout-max-height"));
+        Assert.AreEqual("ntc-frm", root.Find(".bit-ntc-frm").GetAttribute("id"));
+        Assert.IsNotNull(root.Find(".bit-ntc-frm > .bit-ntc-pnl"));
     }
 
     // The service outlives the center (a scoped or singleton service, a center on one page), so the center stops
