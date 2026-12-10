@@ -218,7 +218,7 @@ public class BelemetryComponentsTests
                 continue;
             }
 
-            var routes = pageViews.GetProperty("routes").EnumerateArray().Select(e => e.GetString()).ToArray();
+            var routes = pageViews.GetProperty("routes").EnumerateArray().Select(e => "/" + string.Join('/', e.EnumerateArray().Select(s => s.GetString()))).ToArray();
             CollectionAssert.AreEqual(started ? new[] { "/orders/{id:int}" } : context.Services.GetRequiredService<BelemetrySettings>().PageRoutes.ToArray(), routes,
                                       started ? "A started script has its page's discovered routes (a server rendered it, Auto): only the configured ones are added."
                                               : "A script started here needs the discovered routes too.");
