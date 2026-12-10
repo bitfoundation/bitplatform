@@ -159,9 +159,17 @@ stands only on evidence: a rule above, or a recorded build or test failure or a 
 skips the one version that failed, named with its error, and the next version is tried again. Check each one again on
 every run; when its evidence is gone — the oldest supported SDK moved — lift it, move the pin, and say so in the report.
 
+**A version comes in once it is a week old** (the maintainer, 2026-12-10, #15737). One published from a maintainer's
+stolen token or machine is mostly found and removed within days, so a version published less than seven days ago waits
+for a later run, on every surface: packages, actions, images and tools. Its date is NuGet's registration `published`
+(where `listed: false` marks one never to take), `npm view <pkg> time` or a release's `published_at`. Every npm folder's
+`.npmrc` sets `min-release-age=7`, so `npm install` and `npm audit fix` pick the same, and `ignore-scripts=true`, so no
+package runs code while it installs. bit platform's own packages and a security fix don't wait.
+
 **A vulnerable version is always moved past.** A version NuGet audit reports (NU1901 to NU1904, on a direct or a
-transitive package) or `npm audit` reports moves to the lowest version it doesn't report, even where a rule above
-would keep it, and the report lists it as a security fix (the maintainer, 2026-12-01).
+transitive package) or `npm audit` reports moves to the lowest version it doesn't report, even where a rule above or
+the week would keep it, and the report lists it as a security fix (the maintainer, 2026-12-01). An npm one too new for
+the `.npmrc` installs with `--min-release-age=0` on that command.
 
 ## Finding what is behind
 
