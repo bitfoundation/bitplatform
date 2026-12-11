@@ -14,8 +14,8 @@ namespace Bit.CodeAnalyzers.SystemAnalyzers;
 /// JS interop serializes with reflection-based System.Text.Json, which builds the converter of an enum, a struct or a
 /// collection of value types, and the converter of a class whose constructor takes a value type, with MakeGenericType. A
 /// Native AOT app has no code for that unless something else references it, so the call throws at runtime. This reports
-/// such a type wherever JS interop serializes it: an argument of a call to JS or a property of one, the value JS returns,
-/// and a parameter or the result of a [JSInvokable] method.
+/// such a type wherever JS interop serializes it: an argument of a call to JS, a value set on JS, or a property of one,
+/// the value JS returns, and a parameter or the result of a [JSInvokable] method.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
@@ -105,12 +105,7 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
 
                 var properties = ImmutableDictionary<string, string?>.Empty;
 
-                if (found.Path is null && GetEnumUnderlyingKeyword(value.Type) is { } underlyingType)
-                {
-                    properties = properties.Add(UnderlyingTypeProperty, underlyingType);
-                }
-
-                context.ReportDiagnostic(Diagnostic.Create(Rule, value.Syntax.GetLocation(), properties, Describe("this argument", found.Path), Display(found.Type), Advise(found.Kind)));
+                context.ReportDiagnostic(Diagnostic.Create(Rule, value.Syntax.GetLocation(), CastProperties(value.Type, found), Describe("this argument", found.Path), Display(found.Type), Advise(found)));
             }
         }
 
@@ -122,19 +117,45 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
         for (var i = 0; i < definition.TypeParameters.Length; i++)
         {
             var typeArgument = method.TypeArguments[i];
+            var typeParameter = definition.TypeParameters[i];
 
-            if (typeArgument is ITypeParameterSymbol || Mentions(definition.ReturnType, definition.TypeParameters[i]) is false)
+            if (typeArgument is ITypeParameterSymbol)
                 continue;
 
-            // A JsonTypeInfo of the type, generated at compile time, reads it without reflection.
-            if (definition.Parameters.Any(parameter => IsJsonTypeInfoOf(parameter.Type, definition.TypeParameters[i], jsonTypeInfo)))
-                continue;
+            if (Mentions(definition.ReturnType, typeParameter))
+            {
+                // A JsonTypeInfo of the type, generated at compile time, or a reader of the JsonElement JS returns, reads it without reflection.
+                if (definition.Parameters.Any(parameter => IsJsonTypeInfoOf(parameter.Type, typeParameter, jsonTypeInfo) || IsJsonElementReaderOf(parameter.Type, typeParameter)))
+                    continue;
 
-            if (types.FindUnsafe(typeArgument) is not { } found)
-                continue;
+                if (types.FindUnsafe(typeArgument) is not { } found)
+                    continue;
 
-            context.ReportDiagnostic(Diagnostic.Create(Rule, GetNameLocation(invocation.Syntax), Describe("the value JS returns", found.Path), Display(found.Type), Advise(found.Kind)));
+                context.ReportDiagnostic(Diagnostic.Create(Rule, GetNameLocation(invocation.Syntax), Describe("the value JS returns", found.Path), Display(found.Type), Advise(found)));
+            }
+            // A value of the type that goes to JS, such as the one SetValueAsync<TValue> sets.
+            else if (definition.Parameters.FirstOrDefault(parameter => SymbolEqualityComparer.Default.Equals(parameter.Type, typeParameter)) is { } valueParameter
+                     && invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == valueParameter.Ordinal) is { } argument
+                     && types.FindUnsafe(typeArgument) is { } found)
+            {
+                var value = Unwrap(argument.Value);
+
+                context.ReportDiagnostic(Diagnostic.Create(Rule, value.Syntax.GetLocation(), CastProperties(typeArgument, found), Describe("this argument", found.Path), Display(found.Type), Advise(found)));
+            }
         }
+    }
+
+    /// <summary>What the code fix needs to cast an argument that is itself an enum JS interop writes as its number.</summary>
+    private static ImmutableDictionary<string, string?> CastProperties(ITypeSymbol type, (string? Path, ITypeSymbol Type, UnsafeKind Kind) found)
+    {
+        var properties = ImmutableDictionary<string, string?>.Empty;
+
+        if (found.Path is null && found.Kind is UnsafeKind.Enum && GetEnumUnderlyingKeyword(type) is { } underlyingType)
+        {
+            properties = properties.Add(UnderlyingTypeProperty, underlyingType);
+        }
+
+        return properties;
     }
 
     private static void AnalyzeJSInvokable(SymbolAnalysisContext context, INamedTypeSymbol jsInvokable, JsonTypes types)
@@ -149,20 +170,21 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
             if (types.FindUnsafe(parameter.Type) is not { } found)
                 continue;
 
-            context.ReportDiagnostic(Diagnostic.Create(Rule, parameter.Locations.FirstOrDefault(), Describe($"parameter '{parameter.Name}' of this [JSInvokable] method", found.Path), Display(found.Type), Advise(found.Kind)));
+            context.ReportDiagnostic(Diagnostic.Create(Rule, parameter.Locations.FirstOrDefault(), Describe($"parameter '{parameter.Name}' of this [JSInvokable] method", found.Path), Display(found.Type), Advise(found)));
         }
 
         if (GetResultType(method.ReturnType) is { } resultType && types.FindUnsafe(resultType) is { } result)
         {
-            context.ReportDiagnostic(Diagnostic.Create(Rule, method.Locations.FirstOrDefault(), Describe("the value this [JSInvokable] method returns", result.Path), Display(result.Type), Advise(result.Kind)));
+            context.ReportDiagnostic(Diagnostic.Create(Rule, method.Locations.FirstOrDefault(), Describe("the value this [JSInvokable] method returns", result.Path), Display(result.Type), Advise(result)));
         }
     }
 
-    private static string Advise(UnsafeKind kind)
+    private static string Advise((string? Path, ITypeSymbol Type, UnsafeKind Kind) found)
     {
-        return kind switch
+        return found.Kind switch
         {
             UnsafeKind.Enum => "Pass it as a number or a string, or give the enum a JsonConverter.",
+            UnsafeKind.StringEnum => $"Its JsonStringEnumConverter builds the enum's converter at runtime: name JsonStringEnumConverter<{Display(found.Type)}> instead.",
             UnsafeKind.Collection => "Pass its items as objects, or read it as a JsonElement.",
             UnsafeKind.Constructor => "Its constructor takes a value type: give it a public parameterless constructor, or use a class that has one.",
             _ => "Make it a class, give it a JsonConverter, or read it as a JsonElement."
@@ -183,14 +205,26 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
             || type.AllInterfaces.Any(@interface => SymbolEqualityComparer.Default.Equals(@interface, receiver)));
     }
 
+    /// <summary>
+    /// The value JS interop serializes: an implicit conversion, or an explicit cast to object such as one that keeps an
+    /// array from becoming the params array, still sends the value it converts. A cast to another type, such as an enum's
+    /// to int, changes what is sent.
+    /// </summary>
     private static IOperation Unwrap(IOperation operation)
     {
-        while (operation is IConversionOperation { IsImplicit: true } conversion)
+        while (operation is IConversionOperation conversion && (conversion.IsImplicit || conversion.Type?.SpecialType is SpecialType.System_Object))
         {
             operation = conversion.Operand;
         }
 
         return operation;
+    }
+
+    private static bool IsJsonElementReaderOf(ITypeSymbol type, ITypeParameterSymbol typeParameter)
+    {
+        return type is INamedTypeSymbol { TypeKind: TypeKind.Delegate, DelegateInvokeMethod: { } invoke }
+            && Mentions(invoke.ReturnType, typeParameter)
+            && invoke.Parameters.Any(parameter => parameter.Type.ToDisplayString() == "System.Text.Json.JsonElement");
     }
 
     private static bool IsJsonTypeInfoOf(ITypeSymbol type, ITypeParameterSymbol typeParameter, INamedTypeSymbol? jsonTypeInfo)
@@ -250,7 +284,7 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
         return type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
     }
 
-    private enum UnsafeKind { Enum, Struct, Collection, Constructor }
+    private enum UnsafeKind { Enum, StringEnum, Struct, Collection, Constructor }
 
     /// <summary>
     /// Tells which types reflection-based System.Text.Json serializes without building a generic type over a value type that
@@ -291,7 +325,7 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
                 return null;
 
             if (type.IsValueType)
-                return (path, type, type.TypeKind is TypeKind.Enum ? UnsafeKind.Enum : UnsafeKind.Struct);
+                return (path, type, type.TypeKind is not TypeKind.Enum ? UnsafeKind.Struct : HasConverter(type) ? UnsafeKind.StringEnum : UnsafeKind.Enum);
 
             if (visited.Add(type) is false)
                 return null;
@@ -327,8 +361,9 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
 
         private (string? Path, ITypeSymbol Type, UnsafeKind Kind)? FindUnsafeElement(ITypeSymbol collection, ITypeSymbol elementType, string? path, HashSet<ITypeSymbol> visited, int depth)
         {
-            // A collection's converter is generic over its element, so over a value type nothing else has its code.
-            if (elementType.IsValueType && elementType.SpecialType is not SpecialType.System_Byte && HasSafeConverter(elementType) is false)
+            // A collection's converter is generic over its element, so over a value type nothing else has its code, whatever
+            // converter the element has. Only byte[] has a converter of its own, which writes it as base64.
+            if (elementType.IsValueType && (collection is IArrayTypeSymbol && elementType.SpecialType is SpecialType.System_Byte) is false)
                 return (path, collection, UnsafeKind.Collection);
 
             return FindUnsafe(elementType, path, visited, depth + 1);
@@ -406,12 +441,17 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
             return type.IsValueType && SafeValueTypes.Contains(type.ToDisplayString());
         }
 
+        private bool HasConverter(ITypeSymbol type) => GetConverter(type) is not null;
+
+        private AttributeData? GetConverter(ITypeSymbol type)
+        {
+            return type.GetAttributes()
+                .FirstOrDefault(attribute => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, jsonConverterAttribute));
+        }
+
         private bool HasSafeConverter(ITypeSymbol type)
         {
-            var converter = type.GetAttributes()
-                .FirstOrDefault(attribute => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, jsonConverterAttribute));
-
-            if (converter is null)
+            if (GetConverter(type) is not { } converter)
                 return false;
 
             // The non-generic JsonStringEnumConverter builds its converter with MakeGenericType too; the generic one does not.

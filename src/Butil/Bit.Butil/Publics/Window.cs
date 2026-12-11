@@ -554,7 +554,7 @@ public class Window(IJSRuntime js) : IAsyncDisposable
     /// </remarks>
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ComposedRange))]
     public async Task<ComposedRange[]> GetComposedRanges(params ElementReference[] shadowHosts)
-        => await js.Invoke<ComposedRange[]>("BitButil.windowSelection.getComposedRanges", (object)shadowHosts);
+        => await js.Invoke<ComposedRange[]>("BitButil.windowSelection.getComposedRanges", (object)Array.ConvertAll(shadowHosts, host => (object)host));
 
     /// <summary>
     /// Selects every text node inside <paramref name="element"/>. Works on form-control inputs

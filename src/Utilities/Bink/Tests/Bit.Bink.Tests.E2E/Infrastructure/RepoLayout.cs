@@ -18,7 +18,7 @@ public static class RepoLayout
     /// <summary>
     /// Every file a publish of the demo is made from: the library and both demo projects (less what their builds
     /// write, the library's wwwroot among it: tsc and esbuild generate all of it from Scripts), Bink's README the
-    /// server embeds, and the build settings and SDK pin above them.
+    /// server embeds, the build settings and SDK pin above them, and the analyzers Bit.Build.props runs on the build.
     /// </summary>
     public static IEnumerable<string> DemoInputs()
     {
@@ -30,10 +30,15 @@ public static class RepoLayout
 
         yield return Path.Combine(bink, "README.md");
 
-        string[] settings = ["Bit.Build.props", "global.json", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "NuGet.config"];
+        string[] settings = ["Bit.Build.props", "Bit.CodeAnalyzers.globalconfig", "global.json", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "NuGet.config"];
         for (var directory = new DirectoryInfo(bink); directory is not null; directory = directory.Parent)
+        {
             foreach (var name in settings)
                 if (File.Exists(Path.Combine(directory.FullName, name))) yield return Path.Combine(directory.FullName, name);
+
+            foreach (var file in SourceFiles(new DirectoryInfo(Path.Combine(directory.FullName, "Toolings", "CodeAnalyzers", "Bit.CodeAnalyzers"))))
+                yield return file;
+        }
     }
 
     private static IEnumerable<string> SourceFiles(DirectoryInfo directory)

@@ -65,6 +65,20 @@ internal static class AnalyzerTestHarness
         return await ApplyAndVerify(document, action, analyzer);
     }
 
+    public static async Task<int> CountCodeFixes(DiagnosticAnalyzer analyzer, CodeFixProvider codeFixProvider, string source)
+    {
+        var document = CreateDocument(source);
+        var diagnostics = await RunAnalyzer(document, analyzer);
+
+        Assert.HasCount(1, diagnostics, "The source must have exactly one diagnostic to fix.");
+
+        var actions = new List<CodeAction>();
+
+        await codeFixProvider.RegisterCodeFixesAsync(new CodeFixContext(document, diagnostics[0], (action, _) => actions.Add(action), CancellationToken.None));
+
+        return actions.Count;
+    }
+
     public static async Task<string> ApplyFixAll(DiagnosticAnalyzer analyzer, CodeFixProvider codeFixProvider, string source)
     {
         var document = CreateDocument(source);

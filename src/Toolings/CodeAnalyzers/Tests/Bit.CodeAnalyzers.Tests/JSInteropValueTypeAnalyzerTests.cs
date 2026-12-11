@@ -90,6 +90,9 @@ public class JSInteropValueTypeAnalyzerTests
 
             public static async ValueTask<T?> InvokeJson<T>(this IJSRuntime js, string identifier, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo, params object?[]? args)
                 => System.Text.Json.JsonSerializer.Deserialize(await js.InvokeAsync<System.Text.Json.JsonElement>(identifier, args), typeInfo);
+
+            public static async ValueTask<TItem[]> InvokeArray<TItem>(this IJSRuntime js, string identifier, Func<System.Text.Json.JsonElement, TItem> read, params object?[]? args)
+                => [.. System.Linq.Enumerable.Select((await js.InvokeAsync<System.Text.Json.JsonElement>(identifier, args)).EnumerateArray(), read)];
         }
         """;
 
@@ -127,6 +130,43 @@ public class JSInteropValueTypeAnalyzerTests
     }
 
     [TestMethod]
+    public async Task ReportsAValueCastToObjectButNotToItsNumber()
+    {
+        var diagnostics = await Analyze("""
+            public class Component(IJSRuntime js)
+            {
+                public async Task Run(Orientation orientation, int[] numbers, string[] names)
+                {
+                    await js.InvokeVoidAsync("a", (object)orientation);
+                    await js.InvokeVoidAsync("b", (object)numbers);
+                    await js.InvokeVoidAsync("c", (int)orientation, (object)names);
+                }
+            }
+            """);
+
+        AssertDiagnostics(diagnostics, Reported("orientation"), Reported("numbers"));
+    }
+
+    [TestMethod]
+    public async Task ReportsAValueSetOnJS()
+    {
+        var diagnostics = await Analyze("""
+            public class Component(IJSRuntime js, IJSObjectReference module)
+            {
+                public async Task Run(Orientation orientation, Options options)
+                {
+                    await js.SetValueAsync("settings.orientation", orientation);
+                    await module.SetValueAsync("settings.options", options);
+                    await js.SetValueAsync("settings.name", "name");
+                    var read = await js.GetValueAsync<Orientation>("settings.orientation");
+                }
+            }
+            """);
+
+        AssertDiagnostics(diagnostics, Reported("orientation"), Reported("options"), Reported("GetValueAsync<Orientation>"));
+    }
+
+    [TestMethod]
     public async Task AcceptsTypesJsonHasConvertersFor()
     {
         var diagnostics = await Analyze("""
@@ -157,6 +197,15 @@ public class JSInteropValueTypeAnalyzerTests
             """);
 
         AssertDiagnostics(diagnostics, Reported("mode"));
+
+        var message = await GetMessage("""
+            public class Component(IJSRuntime js)
+            {
+                public ValueTask Run(LegacyMode mode) => js.InvokeVoidAsync("a", mode);
+            }
+            """);
+
+        Assert.AreEqual("This argument is LegacyMode, which JS interop can't serialize in a Native AOT app. Its JsonStringEnumConverter builds the enum's converter at runtime: name JsonStringEnumConverter<LegacyMode> instead.", message);
     }
 
     [TestMethod]
@@ -213,18 +262,20 @@ public class JSInteropValueTypeAnalyzerTests
         var diagnostics = await Analyze("""
             public class Component(IJSRuntime js)
             {
-                public async Task Run(int[] numbers, List<double> values, Dictionary<string, int> counts, Item item, List<string> names)
+                public async Task Run(int[] numbers, List<double> values, Dictionary<string, int> counts, Item item, List<string> names, List<byte> bytes, Mode[] modes)
                 {
                     await js.InvokeVoidAsync("a", numbers);
                     await js.InvokeVoidAsync("b", values);
                     await js.InvokeVoidAsync("c", counts);
                     await js.InvokeVoidAsync("d", item);
                     await js.InvokeVoidAsync("e", names);
+                    await js.InvokeVoidAsync("f", bytes);
+                    await js.InvokeVoidAsync("g", modes);
                 }
             }
             """);
 
-        AssertDiagnostics(diagnostics, Reported("numbers"), Reported("values"), Reported("counts"), Reported("item"));
+        AssertDiagnostics(diagnostics, Reported("numbers"), Reported("values"), Reported("counts"), Reported("item"), Reported("bytes"), Reported("modes"));
     }
 
     [TestMethod]
@@ -271,6 +322,8 @@ public class JSInteropValueTypeAnalyzerTests
                 public ValueTask<T> Get<T>() => js.InvokeAsync<T>("d");
 
                 public async Task Read(System.Text.Json.Serialization.Metadata.JsonTypeInfo<Inner> typeInfo) => await js.InvokeJson("e", typeInfo);
+
+                public async Task ReadEach() => await js.InvokeArray("f", item => (Orientation)item.GetInt32());
             }
             """);
 
@@ -329,6 +382,21 @@ public class JSInteropValueTypeAnalyzerTests
             """;
 
         Assert.IsTrue(actual.ReplaceLineEndings().EndsWith(expected.ReplaceLineEndings(), StringComparison.Ordinal), actual);
+    }
+
+    [TestMethod]
+    public async Task OffersNoCastForAnEnumWrittenAsItsName()
+    {
+        // A number would reach JS in place of the name it expects.
+        var fixes = await CountCodeFixes(new JSInteropValueTypeAnalyzer(), new JSInteropValueTypeCodeFixProvider(), Model + """
+
+            public class Component(IJSRuntime js)
+            {
+                public ValueTask Run(LegacyMode mode) => js.InvokeVoidAsync("a", mode);
+            }
+            """);
+
+        Assert.AreEqual(0, fixes);
     }
 
     private static async Task<string> GetMessage(string source)
