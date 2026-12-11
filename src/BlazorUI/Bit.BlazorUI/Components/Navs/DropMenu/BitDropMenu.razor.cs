@@ -1,6 +1,26 @@
 ﻿
 namespace Bit.BlazorUI;
 
+// Who the open callout answers to. The pointer owns one it opened by hovering until the keyboard asks for it
+// (see TakeOverFromPointer); the keyboard owns one it opened or took over, and the pointer leaving that one
+// does not close it. A callout opened any other way - a click, the Open method, the IsOpen parameter - is the
+// default one. Closing the callout resets it (see OnSetIsOpen).
+internal enum BitDropMenuCalloutOwner
+{
+    Default,
+    Pointer,
+    Keyboard
+}
+
+// The keyboard handling registered for the open callout (see SetupKeyboard): the focus going into it watched
+// for, the focus trapped in it, or it put into the tab order after the button.
+internal enum BitDropMenuCalloutKeyboard
+{
+    FocusIn,
+    FocusTrap,
+    TabOut
+}
+
 /// <summary>
 /// DropMenu component is a versatile dropdown menu used in Blazor applications. It allows you to create a button that,
 /// when clicked, opens a callout hosting any content: an action list, a form, a filter panel, or a navigation menu.
@@ -20,10 +40,10 @@ public partial class BitDropMenu : BitComponentBase
     private bool _contentRendered;
     private bool _selfDrivenIsOpen;
     private bool _focusCalloutOnClick;
-    private CalloutKeyboard? _keyboard;
+    private BitDropMenuCalloutKeyboard? _keyboard;
     private bool _hoverInside;
     private bool _iconOnly;
-    private CalloutOwner _owner;
+    private BitDropMenuCalloutOwner _owner;
     private bool? _isHoverDevice;
     private string? _swipesKey;
     private CancellationTokenSource? _hoverCts;
@@ -693,7 +713,7 @@ public partial class BitDropMenu : BitComponentBase
         {
             await OpenCallout(focusCallout);
         }
-        else if (focusCallout && _owner is CalloutOwner.Pointer)
+        else if (focusCallout && _owner is BitDropMenuCalloutOwner.Pointer)
         {
             await TakeOverFromPointer(focusCallout: true);
         }
@@ -710,7 +730,7 @@ public partial class BitDropMenu : BitComponentBase
         // keyboard and the AutoFocus and TrapFocus modes each ask for - except on a callout the pointer
         // opened, which those two modes leave the focus out of (see ShouldFocusCallout). The button was just
         // clicked, so it is not scrolled to.
-        if (IsDisposed is false && focusCallout is false && ((AutoFocus || TrapFocus) is false || _owner is CalloutOwner.Pointer))
+        if (IsDisposed is false && focusCallout is false && ((AutoFocus || TrapFocus) is false || _owner is BitDropMenuCalloutOwner.Pointer))
         {
             await _buttonRef.FocusClickedSafelyAsync();
         }
@@ -733,11 +753,11 @@ public partial class BitDropMenu : BitComponentBase
         {
             if (IsOpen is false) return;
 
-            if (e.Key is "Tab" && e.ShiftKey is false && _keyboard is CalloutKeyboard.TabOut) return;
+            if (e.Key is "Tab" && e.ShiftKey is false && _keyboard is BitDropMenuCalloutKeyboard.TabOut) return;
 
             // A callout the pointer opened is the pointer's to close, by leaving it, so a Tab passing through the
             // button leaves it showing for as long as the pointer is on it (WCAG 1.4.13). Escape still dismisses it.
-            if (e.Key is "Tab" && _owner is CalloutOwner.Pointer) return;
+            if (e.Key is "Tab" && _owner is BitDropMenuCalloutOwner.Pointer) return;
 
             await CloseCallout();
             StateHasChanged();
@@ -751,7 +771,7 @@ public partial class BitDropMenu : BitComponentBase
             // asking for it, and the click hands it over rather than closing it (see HandleOnClick).
             if (IsOpen)
             {
-                _focusCalloutOnClick = _owner is CalloutOwner.Pointer;
+                _focusCalloutOnClick = _owner is BitDropMenuCalloutOwner.Pointer;
                 return;
             }
 
@@ -814,7 +834,7 @@ public partial class BitDropMenu : BitComponentBase
 
         // A callout the keyboard is in is the keyboard's to close: the pointer only drifting off the button must
         // not take it away from under the focus.
-        if (Disabled || IsOpen is false || _owner is CalloutOwner.Keyboard) return;
+        if (Disabled || IsOpen is false || _owner is BitDropMenuCalloutOwner.Keyboard) return;
 
         if (await DelayHover(HoverCloseDelay) is false) return;
 
@@ -846,7 +866,7 @@ public partial class BitDropMenu : BitComponentBase
             _selfDrivenIsOpen = false;
         }
 
-        _owner = byHover ? CalloutOwner.Pointer : focusCallout ? CalloutOwner.Keyboard : CalloutOwner.Default;
+        _owner = byHover ? BitDropMenuCalloutOwner.Pointer : focusCallout ? BitDropMenuCalloutOwner.Keyboard : BitDropMenuCalloutOwner.Default;
 
         // A lazy callout opened for the first time has no content yet, and its placement is measured against
         // its content, so the opening is finished by the render that puts the content in it.
@@ -976,7 +996,7 @@ public partial class BitDropMenu : BitComponentBase
         // a callout nobody owns: whatever opens it names its owner (see OpenCallout).
         if (IsOpen is false)
         {
-            _owner = CalloutOwner.Default;
+            _owner = BitDropMenuCalloutOwner.Default;
         }
 
         // The open/close path of the component toggles the callout itself, right after the assignment.
@@ -1001,7 +1021,7 @@ public partial class BitDropMenu : BitComponentBase
     {
         if (IsOpen)
         {
-            _owner = CalloutOwner.Default;
+            _owner = BitDropMenuCalloutOwner.Default;
 
             await ToggleCallout();
 
@@ -1041,7 +1061,7 @@ public partial class BitDropMenu : BitComponentBase
 
         // One the pointer opened was not asked for from the keyboard, and the pointer only passing over the
         // button must not pull the focus out of whatever the user is typing into (WCAG 3.2.1).
-        return _owner is not CalloutOwner.Pointer;
+        return _owner is not BitDropMenuCalloutOwner.Pointer;
     }
 
     private async Task FocusButton()
@@ -1149,14 +1169,14 @@ public partial class BitDropMenu : BitComponentBase
     {
         if (IsDisposed || IsOpen is false || _dotnetObj is null) return;
 
-        var keyboard = _owner is CalloutOwner.Pointer ? CalloutKeyboard.FocusIn
-                     : TrapFocus ? CalloutKeyboard.FocusTrap
-                     : CalloutKeyboard.TabOut;
+        var keyboard = _owner is BitDropMenuCalloutOwner.Pointer ? BitDropMenuCalloutKeyboard.FocusIn
+                     : TrapFocus ? BitDropMenuCalloutKeyboard.FocusTrap
+                     : BitDropMenuCalloutKeyboard.TabOut;
 
         var mode = keyboard == _keyboard ? null : keyboard switch
         {
-            CalloutKeyboard.FocusIn => "focusIn",
-            CalloutKeyboard.FocusTrap => "focusTrap",
+            BitDropMenuCalloutKeyboard.FocusIn => "focusIn",
+            BitDropMenuCalloutKeyboard.FocusTrap => "focusTrap",
             _ => "tabOut"
         };
         var focusFirst = ShouldFocusCallout(focus);
@@ -1183,9 +1203,9 @@ public partial class BitDropMenu : BitComponentBase
     {
         if (IsOpen is false) return;
 
-        if (_owner is CalloutOwner.Pointer)
+        if (_owner is BitDropMenuCalloutOwner.Pointer)
         {
-            _owner = CalloutOwner.Keyboard;
+            _owner = BitDropMenuCalloutOwner.Keyboard;
 
             CancelHover();
         }
@@ -1404,27 +1424,5 @@ public partial class BitDropMenu : BitComponentBase
         await DisposeSwipes();
 
         _dotnetObj?.Dispose();
-    }
-
-
-
-    // Who the open callout answers to. The pointer owns one it opened by hovering until the keyboard asks for it
-    // (see TakeOverFromPointer); the keyboard owns one it opened or took over, and the pointer leaving that one
-    // does not close it. A callout opened any other way - a click, the Open method, the IsOpen parameter - is the
-    // default one. Closing the callout resets it (see OnSetIsOpen).
-    private enum CalloutOwner
-    {
-        Default,
-        Pointer,
-        Keyboard
-    }
-
-    // The keyboard handling registered for the open callout (see SetupKeyboard): the focus going into it watched
-    // for, the focus trapped in it, or it put into the tab order after the button.
-    private enum CalloutKeyboard
-    {
-        FocusIn,
-        FocusTrap,
-        TabOut
     }
 }

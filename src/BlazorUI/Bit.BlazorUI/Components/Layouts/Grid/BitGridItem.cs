@@ -3,6 +3,10 @@ using Microsoft.AspNetCore.Components.CompilerServices;
 
 namespace Bit.BlazorUI;
 
+// The three ways an item can take up the room of its row: the width of its own content, whatever is left
+// over, and a counted number of the columns of its grid.
+internal enum BitGridItemSizing { Auto, Grow, Span }
+
 /// <summary>
 /// BitGridItem is a cell of a <see cref="BitGrid"/>, holding the content of one area of the layout and stating how
 /// many columns of the grid that area covers.
@@ -715,10 +719,6 @@ public partial class BitGridItem : BitComponentBase
 
 
 
-    // The three ways an item can take up the room of its row: the width of its own content, whatever is left
-    // over, and a counted number of the columns of its grid.
-    private enum _Sizing { Auto, Grow, Span }
-
     private bool _HasResponsiveSizing => AutoXs.HasValue || AutoSm.HasValue || AutoMd.HasValue
                                       || AutoLg.HasValue || AutoXl.HasValue || AutoXxl.HasValue
                                       || GrowXs.HasValue || GrowSm.HasValue || GrowMd.HasValue
@@ -733,7 +733,7 @@ public partial class BitGridItem : BitComponentBase
     // How the item takes up room, and how many columns it asks for, at each of the six breakpoints: both of
     // them carried up from the breakpoint below until a value of its own replaces it. The span is left null
     // where the item never named one, since what it falls back to then belongs to the grid rather than here.
-    private (string Breakpoint, _Sizing Sizing, int? Span)[] _Breakpoints
+    private (string Breakpoint, BitGridItemSizing Sizing, int? Span)[] _Breakpoints
     {
         get
         {
@@ -747,8 +747,8 @@ public partial class BitGridItem : BitComponentBase
                 ("xxl", AutoXxl, GrowXxl, Xxl)
             ];
 
-            var result = new (string, _Sizing, int?)[breakpoints.Length];
-            var sizing = Auto ? _Sizing.Auto : (Grow ? _Sizing.Grow : _Sizing.Span);
+            var result = new (string, BitGridItemSizing, int?)[breakpoints.Length];
+            var sizing = Auto ? BitGridItemSizing.Auto : (Grow ? BitGridItemSizing.Grow : BitGridItemSizing.Span);
             var span = ColumnSpan;
 
             for (var i = 0; i < breakpoints.Length; i++)
@@ -757,9 +757,9 @@ public partial class BitGridItem : BitComponentBase
 
                 // A breakpoint that was told nothing keeps what the one below it was doing, and one that was told
                 // to stop doing something falls back to the columns rather than to the other way of leaving them.
-                sizing = (auto ?? (sizing is _Sizing.Auto))
-                            ? _Sizing.Auto
-                            : ((grow ?? (sizing is _Sizing.Grow)) ? _Sizing.Grow : _Sizing.Span);
+                sizing = (auto ?? (sizing is BitGridItemSizing.Auto))
+                            ? BitGridItemSizing.Auto
+                            : ((grow ?? (sizing is BitGridItemSizing.Grow)) ? BitGridItemSizing.Grow : BitGridItemSizing.Span);
 
                 span = ownSpan ?? span;
 
@@ -777,8 +777,8 @@ public partial class BitGridItem : BitComponentBase
         {
             return string.Join(' ', _Breakpoints.Select(b => b.Sizing switch
             {
-                _Sizing.Auto => $"bit-grd-itm-atc-{b.Breakpoint}",
-                _Sizing.Grow => $"bit-grd-itm-grw-{b.Breakpoint}",
+                BitGridItemSizing.Auto => $"bit-grd-itm-atc-{b.Breakpoint}",
+                BitGridItemSizing.Grow => $"bit-grd-itm-grw-{b.Breakpoint}",
                 _ => $"bit-grd-itm-spn-{b.Breakpoint}"
             }));
         }
@@ -812,7 +812,7 @@ public partial class BitGridItem : BitComponentBase
 
                 hidden = hiddens[i] ?? hidden;
 
-                if (hidden || (sizing is _Sizing.Span && span <= 0))
+                if (hidden || (sizing is BitGridItemSizing.Span && span <= 0))
                 {
                     classes.Add($"bit-grd-itm-non-{breakpoint}");
                 }

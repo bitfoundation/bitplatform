@@ -30,21 +30,31 @@ internal sealed class BitDataGridPropertyAccessor<[DynamicallyAccessedMembers(Dy
     /// form) so in-memory queryables don't throw on rows with a null intermediate; relational
     /// providers translate the conditional to equivalent CASE/NULL semantics.
     /// </summary>
-    public LambdaExpression PropertyLambda { get; }
+    public LambdaExpression PropertyLambda
+    {
+        [RequiresDynamicCode(BitDataGridQueryableProcessor.RequiresDynamicCodeMessage)]
+        get => _propertyLambda ??= BuildPropertyLambda();
+    }
 
     private readonly Func<TItem, object?> _getter;
     private readonly Action<TItem, object?>? _setter;
+    private readonly ParameterExpression _param;
+    private readonly Expression _body;
+    private readonly Expression? _nullGuard;
+    private LambdaExpression? _propertyLambda;
 
-    private BitDataGridPropertyAccessor(string path, Type propertyType, bool canWrite,
-        Func<TItem, object?> getter, Action<TItem, object?>? setter, LambdaExpression propertyLambda)
+    private BitDataGridPropertyAccessor(string path, bool canWrite, Func<TItem, object?> getter, Action<TItem, object?>? setter,
+        ParameterExpression param, Expression body, Expression? nullGuard)
     {
         Path = path;
-        PropertyType = propertyType;
-        UnderlyingType = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
+        PropertyType = body.Type;
+        UnderlyingType = Nullable.GetUnderlyingType(PropertyType) ?? PropertyType;
         CanWrite = canWrite;
         _getter = getter;
         _setter = setter;
-        PropertyLambda = propertyLambda;
+        _param = param;
+        _body = body;
+        _nullGuard = nullGuard;
     }
 
     public object? GetValue(TItem item) => _getter(item);
@@ -272,23 +282,28 @@ internal sealed class BitDataGridPropertyAccessor<[DynamicallyAccessedMembers(Dy
             setter = Expression.Lambda<Action<TItem, object?>>(assign, param, valueParam).Compile();
         }
 
+        return new BitDataGridPropertyAccessor<TItem>(path, canWrite, getter, setter, param, body, nullGuard);
+    }
+
+    [RequiresDynamicCode(BitDataGridQueryableProcessor.RequiresDynamicCodeMessage)]
+    private LambdaExpression BuildPropertyLambda()
+    {
         // The queryable-translation lambda mirrors the getter's null handling for nested paths: a
         // null intermediate yields null instead of dereferencing, so sorting/filtering an in-memory
         // IQueryable (LINQ to Objects evaluates member chains eagerly, unlike SQL) can't throw a
         // NullReferenceException. A non-nullable value-type leaf is lifted to its nullable form so
         // the conditional's null branch is representable; single-segment paths stay untouched.
-        Expression lambdaBody = body;
-        if (nullGuard is not null)
+        Expression lambdaBody = _body;
+        if (_nullGuard is not null)
         {
-            var liftedType = CanBeNull(propertyType) ? propertyType : typeof(Nullable<>).MakeGenericType(propertyType);
+            var liftedType = CanBeNull(PropertyType) ? PropertyType : typeof(Nullable<>).MakeGenericType(PropertyType);
             lambdaBody = Expression.Condition(
-                nullGuard,
+                _nullGuard,
                 Expression.Constant(null, liftedType),
-                liftedType == propertyType ? body : Expression.Convert(body, liftedType));
+                liftedType == PropertyType ? _body : Expression.Convert(_body, liftedType));
         }
 
-        return new BitDataGridPropertyAccessor<TItem>(path, propertyType, canWrite, getter, setter,
-            Expression.Lambda(lambdaBody, param));
+        return Expression.Lambda(lambdaBody, _param);
     }
 
     private static bool CanBeNull(Type type)

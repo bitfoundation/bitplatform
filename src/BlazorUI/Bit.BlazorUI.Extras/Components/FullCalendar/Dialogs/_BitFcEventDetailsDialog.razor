@@ -142,9 +142,9 @@
     </div>
 </div>
 
-@if (_pendingScopeAction is not ScopeAction.None)
+@if (_pendingScopeAction is not BitFullCalendarScopeAction.None)
 {
-    <_BitFcRecurrenceScopeDialog Title="@(_pendingScopeAction is ScopeAction.Edit ? Strings.RecurringEditTitle : Strings.RecurringDeleteTitle)"
+    <_BitFcRecurrenceScopeDialog Title="@(_pendingScopeAction is BitFullCalendarScopeAction.Edit ? Strings.RecurringEditTitle : Strings.RecurringDeleteTitle)"
                                 OnConfirm="OnScopeConfirmed" OnConfirmFollowing="OnScopeFollowingConfirmed" OnCancel="OnScopeCancelled" />
 }
 

@@ -4,6 +4,8 @@ using Microsoft.JSInterop;
 
 namespace Bit.BlazorUI;
 
+internal enum BitFullCalendarRepeatEnd { Never, OnDate, AfterCount }
+
 /// <summary>
 /// A part of <see cref="BitFullCalendar"/>, rendered by the calendar alone: it is not meant to be used on its own.
 /// </summary>
@@ -142,7 +144,7 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
     private int _interval = 1;
     private HashSet<DayOfWeek> _repeatDays = [];
     private BitFullCalendarWeekOfMonth? _weekOfMonth;
-    private RepeatEnd _repeatEnd;
+    private BitFullCalendarRepeatEnd _repeatEnd;
     private bool _repeatEndTouched;
     private DateTime _until;
     private int _count = 10;
@@ -159,8 +161,6 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
     private int? _lastStartMinute;
     private int? _lastDurationMinutes;
     private string? _lastResource;
-
-    private enum RepeatEnd { Never, OnDate, AfterCount }
 
     protected override void OnInitialized() => State.OnStateChanged += HandleStateChanged;
 
@@ -292,9 +292,9 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
         // A rule carrying both an end date and a count shows its count; the end date is kept on save
         // unless the user changes how the series ends (see BuildRecurrence).
-        _repeatEnd = rule?.Count is not null ? RepeatEnd.AfterCount
-                   : rule?.Until is not null ? RepeatEnd.OnDate
-                   : RepeatEnd.Never;
+        _repeatEnd = rule?.Count is not null ? BitFullCalendarRepeatEnd.AfterCount
+                   : rule?.Until is not null ? BitFullCalendarRepeatEnd.OnDate
+                   : BitFullCalendarRepeatEnd.Never;
         _repeatEndTouched = false;
         _count = rule?.Count is { } count && count > 0 ? count : 10;
         _until = rule?.Until?.Date ?? _startDate.Date.AddMonths(3);
@@ -344,7 +344,7 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     private void OnRepeatEndChanged(ChangeEventArgs e)
     {
-        if (Enum.TryParse<RepeatEnd>(e.Value?.ToString(), out var end) && Enum.IsDefined(end))
+        if (Enum.TryParse<BitFullCalendarRepeatEnd>(e.Value?.ToString(), out var end) && Enum.IsDefined(end))
         {
             _repeatEnd = end;
             _repeatEndTouched = true;
@@ -414,11 +414,11 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
             Interval = _interval,
             DaysOfWeek = usesDays ? [.. _repeatDays.OrderBy(d => (int)d)] : null,
             WeekOfMonth = weekOfMonth,
-            Count = _repeatEnd is RepeatEnd.AfterCount ? _count : null,
+            Count = _repeatEnd is BitFullCalendarRepeatEnd.AfterCount ? _count : null,
             // The form shows one way of ending a series; a rule that had both keeps its end date
             // until the user picks how the series ends.
-            Until = _repeatEnd is RepeatEnd.OnDate ? _until.Date
-                  : _repeatEnd is RepeatEnd.AfterCount && _repeatEndTouched is false ? _originalRule?.Until
+            Until = _repeatEnd is BitFullCalendarRepeatEnd.OnDate ? _until.Date
+                  : _repeatEnd is BitFullCalendarRepeatEnd.AfterCount && _repeatEndTouched is false ? _originalRule?.Until
                   : null,
             ExceptionDates = _exceptionDates.Count > 0 ? [.. _exceptionDates] : null,
             AdditionalDates = _additionalDates.Count > 0 ? [.. _additionalDates] : null
@@ -582,9 +582,9 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
         {
             if (_interval < 1)
                 _errors["interval"] = Strings.ValidationRepeatAtLeastOne;
-            if (_repeatEnd is RepeatEnd.AfterCount && _count < 1)
+            if (_repeatEnd is BitFullCalendarRepeatEnd.AfterCount && _count < 1)
                 _errors["count"] = Strings.ValidationRepeatAtLeastOne;
-            if (_repeatEnd is RepeatEnd.OnDate && _until.Date < _startDate.Date)
+            if (_repeatEnd is BitFullCalendarRepeatEnd.OnDate && _until.Date < _startDate.Date)
                 _errors["until"] = Strings.ValidationUntilBeforeStart;
         }
 

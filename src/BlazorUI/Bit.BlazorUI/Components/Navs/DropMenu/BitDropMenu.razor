@@ -109,7 +109,7 @@
      style="@GetCalloutStyles()"
      class="@GetCalloutCssClasses()"
      aria-labelledby="@_buttonId"
-     aria-modal="@(TrapFocus && _owner is not CalloutOwner.Pointer ? "true" : null)"
+     aria-modal="@(TrapFocus && _owner is not BitDropMenuCalloutOwner.Pointer ? "true" : null)"
      dir="@Dir?.ToString().ToLower()">
     @if (ContentRendered)
     {
