@@ -18,11 +18,14 @@ public sealed partial class NativeAotTrimmingTests
     {
         var publish = Publisher.Publish(NativeAot);
 
-        // ILC reports its warnings before the platform's linker runs, which a machine may not have.
-        if (publish.Output.Contains("Platform linker", StringComparison.OrdinalIgnoreCase) is false)
+        // Native AOT checks for the platform's linker (MSVC on Windows, clang on Linux) before ILC runs, so without it no
+        // warning would be read at all.
+        if (publish.ExitCode != 0 && publish.Output.Contains("Platform linker", StringComparison.OrdinalIgnoreCase))
         {
-            publish.AssertSucceeded();
+            Assert.Inconclusive("Native AOT needs the platform linker, which this machine does not have.");
         }
+
+        publish.AssertSucceeded();
 
         var warnings = publish.Output.Split('\n')
             .Select(line => Warning().Match(line.Trim()))

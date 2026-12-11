@@ -4418,7 +4418,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         && !IsTreeMode
         && !IsServerMode
         && !IsInfiniteMode
-        && !IsQueryableMode;
+        // Items rather than IsQueryableMode, which is off without dynamic code: a query still has no list to move a row in.
+        && Items is not IQueryable<TItem>;
 
     internal void StartRowDrag(TItem row)
     {

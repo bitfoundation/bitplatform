@@ -35,7 +35,7 @@ warning from the packages. The native AOT one is inconclusive on a machine witho
 `NativeAotTrimmingTests` publishes `Bit.BlazorUI.Tests.Trimming.NativeAot`, a console app compiled as native AOT that
 roots `Bit.BlazorUI`, `Bit.BlazorUI.Extras` and `Bit.BlazorUI.AI` and renders the components a native AOT app keeps the
 most of, and checks that neither ILC nor the analyzers of the packages' own build raise a trim or AOT warning about
-their code. ILC prints its warnings before the platform linker runs, so a machine without that linker checks them too.
+their code. It is inconclusive on a machine without the platform linker, which Native AOT looks for before ILC runs.
 
 `LazyAiTrimmingTests` publishes `Bit.BlazorUI.Tests.Trimming.LazyAi`, a trimmed Blazor WebAssembly app with the lazy
 scripts whose chat is lazy-loaded the way the Trimming page's "Lazy-loading the AI package" section sets it up:
