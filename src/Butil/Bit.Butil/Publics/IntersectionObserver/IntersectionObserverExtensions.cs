@@ -34,7 +34,7 @@ public static class IntersectionObserverExtensions
             host.DotNetRef,
             listenerId,
             element,
-            options,
+            options.ToJs(IntersectionObserverJsonContext.Default.IntersectionObserverOptions),
             options?.MinInterval?.TotalMilliseconds ?? 0);
 
         return new ButilSubscription(listenerId, async () =>

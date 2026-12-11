@@ -17,7 +17,7 @@ namespace Bit.Butil;
 /// </remarks>
 internal sealed class PerformanceEntriesPage
 {
-    public JsonElement[] Entries { get; set; } = [];
+    public JsonElement Entries { get; set; }
 
     /// <summary>The token for <c>BitButil.performance.nextEntries</c>, or null on the last page.</summary>
     public string? Next { get; set; }

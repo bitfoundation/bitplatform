@@ -1,6 +1,8 @@
 ﻿using System.Linq;
+using System.Text.Json;
 using Bunit;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.AccordionList;
 
@@ -52,8 +54,8 @@ public class BitAccordionListOptionsOrderTests : BunitTestContext
         // already there sit out the render that adds the third one between them. The document holds the
         // markup order either way - here the middle option is the last to register and the second to render.
         Context.JSInterop
-               .Setup<int[]?>("BitBlazorUI.Extras.getElementsOrder", inv => inv.Identifier == "BitBlazorUI.Extras.getElementsOrder")
-               .SetResult([0, 2, 1]);
+               .Setup<JsonElement>("BitBlazorUI.Extras.getElementsOrder", inv => inv.Identifier == "BitBlazorUI.Extras.getElementsOrder")
+               .SetResult(Json<int[]>([0, 2, 1]));
 
         var component = RenderComponent<BitAccordionListPlainOptionsOrderTest>(parameters => parameters.Add(p => p.ShowMiddle, false));
 

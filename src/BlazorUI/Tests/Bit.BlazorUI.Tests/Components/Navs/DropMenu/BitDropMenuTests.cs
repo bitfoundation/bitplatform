@@ -652,7 +652,7 @@ public class BitDropMenuTests : BunitTestContext
         // resolved to the default end before it does.
         Assert.AreEqual(component.Find(".bit-drm-cal").Id, setup.Arguments[0]);
         Assert.AreEqual(edge, setup.Arguments[2]);
-        Assert.AreEqual(expected, setup.Arguments[4]);
+        Assert.AreEqual((int)expected, setup.Arguments[4]);
     }
 
     [TestMethod]
@@ -2318,8 +2318,8 @@ public class BitDropMenuTests : BunitTestContext
         Assert.AreEqual(component.Find(".bit-drm-cal").Id, toggle.Arguments[3]);
         Assert.AreEqual(component.Find(".bit-drm-ovl").Id, toggle.Arguments[5]);
         Assert.AreEqual(true, toggle.Arguments[6]);
-        Assert.AreEqual(BitResponsiveMode.Panel, toggle.Arguments[7]);
-        Assert.AreEqual(BitDropDirection.All, toggle.Arguments[8]);
+        Assert.AreEqual((int)BitResponsiveMode.Panel, toggle.Arguments[7]);
+        Assert.AreEqual((int)BitDropDirection.All, toggle.Arguments[8]);
         Assert.AreEqual(true, toggle.Arguments[9]);
         // MatchWidth is applied after the callout is measured, which is what makes it win over Width.
         Assert.AreEqual(true, toggle.Arguments[14]);

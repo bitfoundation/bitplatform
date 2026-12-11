@@ -425,7 +425,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
             }
             else
             {
-                Ui.Picking = await _module.InvokeAsync<bool>("startPick", target, new { includeHidden = Ui.ShowHiddenComponents, tellPanel = true });
+                Ui.Picking = await _module.InvokeAsync<bool>("startPick", target, new Dictionary<string, object> { ["includeHidden"] = Ui.ShowHiddenComponents, ["tellPanel"] = true });
                 Ui.Notify(Ui.Picking ? "Click a component in the page · Esc cancels" : "Components cannot be mapped to this page: its Blazor renderer exposes no logical element tree.");
             }
         }
@@ -460,7 +460,9 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
             }
             else
             {
-                var result = await _module.InvokeAsync<BevToolsHighlightResult>("highlight", target, location, new { scroll = explicitRequest, durationMs = explicitRequest ? 2500 : 0 });
+                var result = await _module.InvokeAsync<BevToolsHighlightResult>("highlight", target,
+                    JsonSerializer.SerializeToElement(location, BevToolsPanelJsonContext.Default.BevToolsDomLocation),
+                    new Dictionary<string, object> { ["scroll"] = explicitRequest, ["durationMs"] = explicitRequest ? 2500 : 0 });
                 error = result is { Ok: false } ? result.Error : result is { Visible: false } ? record.DisplayName + " renders nothing visible right now." : null;
             }
         }
@@ -1052,7 +1054,8 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
             var previews = Session.ValueAccess != BevToolsValueAccess.None;
             Session.Browser.LocalStorage = await _module.InvokeAsync<BevToolsStorageEntry[]>("getStorage", "local", patterns, previews);
             Session.Browser.SessionStorage = await _module.InvokeAsync<BevToolsStorageEntry[]>("getStorage", "session", patterns, previews);
-            Session.Browser.AppStorage = Clean(await _module.InvokeAsync<BevToolsAppStorage>("getAppStorage"));
+            var appStorage = await _module.InvokeAsync<JsonElement>("getAppStorage");
+            Session.Browser.AppStorage = Clean(appStorage.ValueKind is JsonValueKind.Object ? appStorage.Deserialize(BevToolsPanelJsonContext.Default.BevToolsAppStorage) : null);
             Session.Browser.StorageReadAt = DateTimeOffset.UtcNow;
             Session.Browser.StorageError = null;
             ApplySnapshot(await _module.InvokeAsync<BevToolsBrowserSnapshot>("refresh"));
@@ -1110,7 +1113,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
         try
         {
-            Session.Browser.Accessibility = await _module.InvokeAsync<BevToolsA11yFinding[]>("auditPage", new { includeBevTools });
+            Session.Browser.Accessibility = await _module.InvokeAsync<BevToolsA11yFinding[]>("auditPage", new Dictionary<string, object> { ["includeBevTools"] = includeBevTools });
             Session.Browser.AccessibilityCheckedAt = DateTimeOffset.UtcNow;
             Session.Browser.AccessibilityError = null;
         }

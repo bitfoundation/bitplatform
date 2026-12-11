@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 
 namespace Bit.BlazorUI;
 
@@ -490,8 +491,10 @@ public partial class BitRichTextEditor : BitComponentBase
     // property setters) their deserialization in release builds.
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitRichTextEditorContentFacts))]
     [JSInvokable("OnContentChanged")]
-    public async Task _OnContentChanged(string html, BitRichTextEditorContentFacts facts)
+    public async Task _OnContentChanged(string html, JsonElement factsJson)
     {
+        var facts = factsJson.Read(BitRichTextEditorJsonContext.Default.BitRichTextEditorContentFacts);
+
         // The bridge goes on reporting until the teardown reaches it (a blur flushing a pending notify, for one), by
         // which time the editor is going away and already untracked from its form, so no callback from JS acts on it.
         if (IsDisposing) return;
@@ -515,8 +518,10 @@ public partial class BitRichTextEditor : BitComponentBase
     /// </summary>
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitRichTextEditorContentFacts))]
     [JSInvokable("OnFactsChanged")]
-    public void _OnFactsChanged(BitRichTextEditorContentFacts facts)
+    public void _OnFactsChanged(JsonElement factsJson)
     {
+        var facts = factsJson.Read(BitRichTextEditorJsonContext.Default.BitRichTextEditorContentFacts);
+
         if (IsDisposing) return;
 
         _facts = facts;

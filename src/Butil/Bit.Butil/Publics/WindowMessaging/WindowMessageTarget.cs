@@ -90,6 +90,6 @@ public sealed class WindowMessageTarget
         ArgumentNullException.ThrowIfNull(ports);
         return _js.Invoke<bool>("BitButil.windowMessaging.postWithPorts",
             _kind, _element, _windowId, targetOrigin, JsonSerializer.Serialize(value, options),
-            Array.ConvertAll(ports, p => p.Id));
+            Array.ConvertAll(ports, p => p.Id).ToJsList());
     }
 }

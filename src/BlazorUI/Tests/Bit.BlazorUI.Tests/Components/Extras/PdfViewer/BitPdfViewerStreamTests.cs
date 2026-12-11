@@ -8,6 +8,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.PdfViewer;
 
@@ -560,8 +561,8 @@ public partial class BitPdfViewerStreamTests : BunitTestContext
             reference = (DotNetStreamReference)planned.Invocations.Single().Arguments[1]!;
         }
         else await input.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var pages = component.InvokeAsync(() => component.Instance.EnsurePagesRendered([2]));
-        var thumbs = component.InvokeAsync(() => component.Instance.EnsureThumbsRendered([3]));
+        var pages = component.InvokeAsync(() => component.Instance.EnsurePagesRendered(Json<int[]>([2])));
+        var thumbs = component.InvokeAsync(() => component.Instance.EnsureThumbsRendered(Json<int[]>([3])));
         try
         {
             // Downloads also wait while JS has not yet requested its first bytes:

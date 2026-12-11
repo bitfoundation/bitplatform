@@ -1,4 +1,5 @@
-﻿
+﻿using System.Text.Json;
+
 namespace Bit.BlazorUI;
 
 /// <summary>
@@ -721,11 +722,11 @@ public partial class BitPivot : BitComponentBase
 
 
     [JSInvokable("OnSetOverflowItems")]
-    public void OnSetOverflowItems(int[] indexes)
+    public void OnSetOverflowItems(JsonElement indexes)
     {
         if (IsDisposing) return;
 
-        ApplyOverflowItems(indexes);
+        ApplyOverflowItems(indexes.ReadArray(index => index.GetInt32()));
     }
 
     [JSInvokable("OnSetSlideState")]

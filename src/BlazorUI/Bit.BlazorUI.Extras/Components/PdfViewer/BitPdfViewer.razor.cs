@@ -1,6 +1,7 @@
 ﻿using System.Net.Http;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Components.Forms;
+using System.Text.Json;
 
 namespace Bit.BlazorUI;
 
@@ -1955,8 +1956,10 @@ public partial class BitPdfViewer : BitComponentBase
     /// up as freezes while scrolling through the document.
     /// </summary>
     [JSInvokable]
-    public async Task EnsurePagesRendered(int[] pageNumbers)
+    public async Task EnsurePagesRendered(JsonElement pages)
     {
+        var pageNumbers = pages.ReadArray(page => page.GetInt32());
+
         if (IsDisposing || _document is null || pageNumbers is null) return;
 
         // Insert this batch ahead of older pending work (preserving its own order):
@@ -2045,8 +2048,10 @@ public partial class BitPdfViewer : BitComponentBase
     /// renders only the handful of thumbnails on screen.
     /// </summary>
     [JSInvokable]
-    public async Task EnsureThumbsRendered(int[] pageNumbers)
+    public async Task EnsureThumbsRendered(JsonElement pages)
     {
+        var pageNumbers = pages.ReadArray(page => page.GetInt32());
+
         if (IsDisposing || _document is null || pageNumbers is null) return;
 
         // Newest sidebar batch first, promoting already-queued thumbnails, mirroring

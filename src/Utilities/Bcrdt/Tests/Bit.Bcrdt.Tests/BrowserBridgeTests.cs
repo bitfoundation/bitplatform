@@ -649,7 +649,7 @@ public class BrowserBridgeTests
                 "import" => this,
                 "idbAppend" => AppendFromModule((string)args[1]!, (byte[])args[2]!),
                 "idbLoad" => Load((string)args[1]!),
-                "idbReplace" => Replace((string)args[1]!, (double[])args[2]!, (byte[])args[3]!),
+                "idbReplace" => Replace((string)args[1]!, [.. ((IEnumerable<object>)args[2]!).Cast<double>()], (byte[])args[3]!),
                 "idbDelete" => Delete((string)args[1]!),
                 "idbList" => List(),
                 _ => throw new InvalidOperationException($"Unexpected call to '{identifier}'."),

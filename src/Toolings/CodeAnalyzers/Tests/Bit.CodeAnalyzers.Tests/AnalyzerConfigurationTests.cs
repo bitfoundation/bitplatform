@@ -28,6 +28,7 @@ public class AnalyzerConfigurationTests
             AsyncVoidMethodAnalyzer1 | Avoid using 'async void' | Either change the return type to 'Task' or use try/catch to handle the exceptions. | System | Error | True
             AsyncVoidMethodAnalyzer2 | Avoid using 'async void' | The try/catch block must contain whole body to capable of handling error | System | Error | True
             ClassWithoutModifierAnalyzer | Add modifier to your class. | Your class must have at least one modifier. (Public, internal, etc) | System | Error | True
+            JSInteropValueTypeAnalyzer | JS interop can't serialize this type in a Native AOT app | {0} is {1}, which JS interop can't serialize in a Native AOT app. {2} | NativeAot | Warning | True
             NonAsyncEFCoreMethodsUsageAnalyzer | Use EF Core async methods rather than sync methods. | Use EF Core async methods rather than sync methods. | System | Warning | True
             PropertyAccessorsInternalModifierAnalyzer | Remove internal from modifiers of your property's accessors | Property's accessors may not be internal | System | Error | True
             """.ReplaceLineEndings(), string.Join(Environment.NewLine, descriptors));

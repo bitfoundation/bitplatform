@@ -47,11 +47,11 @@ public class WindowMessaging(IJSRuntime js, MessageChannel messageChannel) : IAs
     /// <see cref="DotNetObjectReference{T}"/>.
     /// </summary>
     [JSInvokable(MessageMethodName)]
-    public void InvokeWindowMessage(Guid listenerId, string origin, bool isBinary, string? json, byte[]? data, Guid[] portIds)
+    public void InvokeWindowMessage(Guid listenerId, string origin, bool isBinary, string? json, byte[]? data, string[] portIds)
     {
         if (_handlers.TryGetValue(listenerId, out var handler) is false) return;
 
-        var ports = Array.ConvertAll(portIds ?? [], id => new MessagePortHandle(js, messageChannel, id));
+        var ports = Array.ConvertAll(portIds ?? [], id => new MessagePortHandle(js, messageChannel, Guid.Parse(id)));
         handler(new WindowMessage(origin, isBinary, json, data, ports));
     }
 

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static Bit.BlazorUI.Tests.Components.Extras.ResourceTimeline.BitResourceTimelineTestInterop;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.ResourceTimeline;
 
@@ -163,7 +164,7 @@ public class BitResourceTimelineParamsTests : BunitTestContext
 
         // The engine starts with what the cascade set, and is not configured a second time for it.
         var setup = Calls(SetupFn).Single();
-        Assert.AreSame(options, setup.Arguments[3]);
+        Assert.AreEqual(JsonText(options), Sent(setup.Arguments[3]));
         Assert.AreSame(strings, setup.Arguments[4]);
         Assert.AreEqual(true, setup.Arguments[5]);
         Assert.AreEqual(0, Calls(SetOptionsFn).Count);
@@ -239,7 +240,7 @@ public class BitResourceTimelineParamsTests : BunitTestContext
         Assert.AreEqual("Own", viewport.GetAttribute("aria-label"));
 
         var setup = Calls(SetupFn).Single();
-        Assert.AreSame(ownOptions, setup.Arguments[3]);
+        Assert.AreEqual(JsonText(ownOptions), Sent(setup.Arguments[3]));
         Assert.AreSame(ownStrings, setup.Arguments[4]);
 
         // An explicit 0 sends everything in one call, whatever the cascade says.

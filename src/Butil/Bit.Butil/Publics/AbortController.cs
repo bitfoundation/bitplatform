@@ -126,7 +126,7 @@ public class AbortController(IJSRuntime js) : IAsyncDisposable
         if (Array.Exists(signals, s => s is null)) return null;
 
         var id = Guid.NewGuid();
-        var created = await js.Invoke<bool>("BitButil.abortController.any", id, Array.ConvertAll(signals, s => s.Id));
+        var created = await js.Invoke<bool>("BitButil.abortController.any", id, Array.ConvertAll(signals, s => s.Id).ToJsList());
 
         return created ? new ButilAbortSignal(js, this, id) : null;
     }

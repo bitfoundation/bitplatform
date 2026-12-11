@@ -23,7 +23,7 @@ internal static class BitPivotJsRuntimeExtensions
 
     internal static ValueTask<int[]?> BitPivotRefresh(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.Invoke<int[]?>("BitBlazorUI.Pivot.refresh", id);
+        return jsRuntime.InvokeArray("BitBlazorUI.Pivot.refresh", index => index.GetInt32(), id);
     }
 
     internal static ValueTask BitPivotSetupKeys(this IJSRuntime jsRuntime, string headerId, string[] keys)

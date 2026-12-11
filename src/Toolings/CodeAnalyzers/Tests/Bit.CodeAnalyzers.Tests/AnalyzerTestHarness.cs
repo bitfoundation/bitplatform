@@ -36,6 +36,18 @@ internal static class AnalyzerTestHarness
         return [.. diagnostics.Select(Describe)];
     }
 
+    public static async Task<string[]> GetMessages(DiagnosticAnalyzer analyzer, (string Path, string Source)[] sources)
+    {
+        var compilation = CSharpCompilation.Create("Test",
+            sources.Select(source => CSharpSyntaxTree.ParseText(source.Source, ParseOptions, source.Path)),
+            References.Value,
+            CreateCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var diagnostics = await RunAnalyzer(compilation, analyzer);
+
+        return [.. diagnostics.Select(diagnostic => diagnostic.GetMessage())];
+    }
+
     public static void AssertDiagnostics(string[] actual, params string[] expected)
     {
         Assert.AreEqual(string.Join(Environment.NewLine, expected), string.Join(Environment.NewLine, actual));

@@ -593,7 +593,7 @@ public class Window(IJSRuntime js) : IAsyncDisposable
         var listenerId = Guid.NewGuid();
         var mediaQueries = MediaQueries;
         mediaQueries.Add(listenerId, handler);
-        _matchMediaTeardown ??= ids => js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", ids);
+        _matchMediaTeardown ??= ids => js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", ids.ToJsList());
 
         await js.InvokeVoid("BitButil.windowMediaQuery.subscribeMatchMedia", mediaQueries.DotNetRef, listenerId, query);
 
@@ -617,7 +617,7 @@ public class Window(IJSRuntime js) : IAsyncDisposable
     public async ValueTask UnsubscribeMatchMedia(Guid id)
     {
         _mediaQueries?.Remove(id);
-        await js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", new[] { id });
+        await js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", new[] { id }.ToJsList());
     }
 
     /// <summary>
@@ -628,7 +628,7 @@ public class Window(IJSRuntime js) : IAsyncDisposable
         var ids = _mediaQueries?.RemoveAll(handler) ?? [];
         if (ids.Length == 0) return ids;
 
-        await js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", ids);
+        await js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", ids.ToJsList());
 
         return ids;
     }

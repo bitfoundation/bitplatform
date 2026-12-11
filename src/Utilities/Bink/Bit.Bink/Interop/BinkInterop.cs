@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -363,10 +364,18 @@ internal sealed class BinkInterop : IAsyncDisposable
     {
         /// <summary>Receives one batch of pointer samples per animation frame.</summary>
         [JSInvokable]
-        public void OnPointerSamples(double[] data, int count)
+        public void OnPointerSamples(JsonElement data, int count)
         {
-            if (data is null || count <= 0) return;
-            client.OnSamples(data.AsSpan(0, Math.Min(data.Length, count * BinkInputSample.PackedSize)), count);
+            if (data.ValueKind != JsonValueKind.Array || count <= 0) return;
+
+            var samples = new double[Math.Min(data.GetArrayLength(), count * BinkInputSample.PackedSize)];
+            var index = 0;
+            foreach (var value in data.EnumerateArray())
+            {
+                if (index == samples.Length) break;
+                samples[index++] = value.GetDouble();
+            }
+            client.OnSamples(samples, count);
         }
 
         /// <summary>Reports a size or device pixel ratio change.</summary>

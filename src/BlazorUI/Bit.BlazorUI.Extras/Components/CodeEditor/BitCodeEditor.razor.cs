@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Bit.BlazorUI;
@@ -308,14 +309,14 @@ public partial class BitCodeEditor : BitInputBase<string?>
     /// state of the history.
     /// </summary>
     [JSInvokable("OnEdits")]
-    public async Task _OnEdits(int epoch, int batch, int[] ranges, string[] texts, int length, bool canUndo, bool canRedo)
+    public async Task _OnEdits(int epoch, int batch, JsonElement ranges, string[] texts, int length, bool canUndo, bool canRedo)
     {
         if (IsDisposing || epoch != _epoch) return;
 
         _canUndo = canUndo;
         _canRedo = canRedo;
 
-        var text = Apply(_text, ranges, texts);
+        var text = Apply(_text, ranges.ReadArray(range => range.GetInt32()) ?? [], texts);
         if (text is null || text.Length != length)
         {
             // The edits do not add up to what the script holds: .NET's copy has drifted, so the whole text is read again.
