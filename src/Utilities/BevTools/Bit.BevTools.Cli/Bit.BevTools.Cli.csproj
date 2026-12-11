@@ -9,8 +9,7 @@
         <RootNamespace>Bit.BevTools</RootNamespace>
         <AssemblyName>bevtools</AssemblyName>
         <ImplicitUsings>enable</ImplicitUsings>
-        <!-- It reads exports with Bit.BevTools, which is not AOT compatible (see its project file). -->
-        <IsAotCompatible>false</IsAotCompatible>
+        <IsAotCompatible>true</IsAotCompatible>
         <GenerateDocumentationFile>false</GenerateDocumentationFile>
         <DocumentationFile></DocumentationFile>
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

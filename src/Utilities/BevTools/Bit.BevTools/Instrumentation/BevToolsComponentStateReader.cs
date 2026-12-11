@@ -1,10 +1,13 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.AspNetCore.Components;
 
 namespace Bit.BevTools;
 
 /// <summary>Reads a component's own fields (state) excluding parameters, injected services and framework plumbing, and its parameters.</summary>
+[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Trimming keeps a component type whole: RenderTreeBuilder.OpenComponent requires all its members.")]
+[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Trimming keeps a component type whole: RenderTreeBuilder.OpenComponent requires all its members.")]
 internal static class BevToolsComponentStateReader
 {
     private static readonly ConcurrentDictionary<Type, (FieldInfo Field, string Name, MemberInfo Member)[]> Cache = new();

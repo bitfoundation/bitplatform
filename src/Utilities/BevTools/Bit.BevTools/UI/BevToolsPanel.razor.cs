@@ -12,7 +12,6 @@ namespace Bit.BevTools;
 /// </summary>
 public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAsyncDisposable
 {
-    private static readonly JsonSerializerOptions PrefsJson = new(JsonSerializerDefaults.Web);
     private readonly CancellationTokenSource _cts = new();
     private IJSObjectReference? _module;
     private DotNetObjectReference<BevToolsJsBridge>? _bridgeRef;
@@ -329,6 +328,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
     /// Reads the memory counters at most once a second (<see cref="BevToolsMemoryTrend"/>), and on WebAssembly the linear
     /// memory, through the in-process module - a synchronous call into the same thread, not a round trip.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The call returns a number, which needs nothing trimming could remove.")]
     private void SampleMemory()
     {
         if (_memorySamplingFailed)
@@ -716,7 +716,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
         try
         {
-            var prefs = JsonSerializer.Deserialize<Prefs>(json, PrefsJson);
+            var prefs = JsonSerializer.Deserialize(json, BevToolsJsonContext.Default.Prefs);
             if (prefs is null)
             {
                 return;
@@ -798,14 +798,14 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         try
         {
             var prefs = new Prefs { Open = Ui.IsOpen, Dock = Ui.Dock.ToString(), Theme = Ui.Theme.ToString(), Size = Ui.Size.ToString(), Panel = Ui.ActivePanelId, Live = Ui.LiveUpdates, Flash = Ui.FlashRenders };
-            await _module.InvokeVoidAsync("savePrefs", JsonSerializer.Serialize(prefs, PrefsJson));
+            await _module.InvokeVoidAsync("savePrefs", JsonSerializer.Serialize(prefs, BevToolsJsonContext.Default.Prefs));
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
         {
         }
     }
 
-    private sealed class Prefs
+    internal sealed class Prefs
     {
         public bool? Open { get; set; }
 
@@ -821,6 +821,13 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
         public bool? Flash { get; set; }
     }
+
+    // What DynamicComponent does, without its Type parameter: Blazor sets that by reflection, which trimming warns about.
+    private static RenderFragment RenderPanel(BevToolsPanelDescriptor panel) => builder =>
+    {
+        builder.OpenComponent(0, panel.ComponentType);
+        builder.CloseComponent();
+    };
 
     // ----- IBevToolsCommandContext -----
 

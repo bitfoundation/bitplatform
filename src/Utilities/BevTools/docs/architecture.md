@@ -129,7 +129,7 @@ Ownership is decided in two steps, because one is not enough:
   `Bit.BevTools.Something` stays application code), and the component type of any panel an extension contributed
   (which lives in the extension's own assembly).
 * **By position, once the hierarchy resolves**: a record whose parent is BevTools-owned becomes BevTools-owned.
-  The panels render `Virtualize`, `CascadingValue` and `DynamicComponent`, which an application renders too, so their
+  The panels render `Virtualize` and `CascadingValue`, which an application renders too, so their
   type says nothing about whose they are — only the tree does. The parent is unknown at activation (the instance is not
   attached to the renderer yet), and known by the first render, which is early enough: `BevToolsRenderTracker` resolves the
   renderer and hierarchy before it decides to sample a render or to wrap the component's `IJSRuntime`.
@@ -216,7 +216,7 @@ panel is shown, usually after the burst a developer opened it to look at.
 as the `IBevToolsCommandContext` to panels, hosts the refresh loop and the browser bridge, and persists preferences in
 `localStorage`. Panels are plain Blazor components reading the session directly; lists use `Virtualize`; the tree and
 command palette are keyboard-navigable; theme follows `prefers-color-scheme` unless overridden. Extension panels are
-rendered with `DynamicComponent` and can be restricted to a platform (`RequiredPlatform = "Server"`); an application adds
+rendered by their type, as `DynamicComponent` would, and can be restricted to a platform (`RequiredPlatform = "Server"`); an application adds
 one without an extension class through `BevToolsOptions.AddPanel<T>`, which wraps it in an internal one-panel extension.
 A panel whose id is a built-in panel's is refused, since the host would show the built-in panel for it: `AddPanel` throws,
 and an extension's such panel is left out with an extension error in About while the rest of its contributions stay. Two

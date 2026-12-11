@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
@@ -14,8 +15,12 @@ namespace Bit.BevTools;
 /// the lambda (or its async state machine) calls exactly one method of application code - framework calls and
 /// property or event accessors aside - and it is a method of the component's own types. A second application call (a
 /// service, a local function, a base class elsewhere), none, a compiled name that more than one lambda of the type and
-/// its base types carries, or IL that cannot be read: null, and the caller keeps "lambda in Orders.BuildRenderTree".
+/// its base types carries, or IL that cannot be read (Native AOT has none): null, and the caller keeps "lambda in
+/// Orders.BuildRenderTree".
 /// </summary>
+[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Reads the IL and metadata of methods that run, which trimming keeps; Native AOT, which keeps neither, never gets here.")]
+[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Reads the IL and metadata of methods that run, which trimming keeps; Native AOT, which keeps neither, never gets here.")]
+[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reads the IL and metadata of methods that run, which trimming keeps; Native AOT, which keeps neither, never gets here.")]
 internal static class BevToolsLambdaTargets
 {
     private const int MaxCached = 2000;
@@ -42,7 +47,7 @@ internal static class BevToolsLambdaTargets
     public static MethodInfo? CalledMethod(MethodInfo lambda)
     {
         // Only compiled lambdas: a method group is already its own name.
-        if (!lambda.Name.StartsWith('<'))
+        if (!lambda.Name.StartsWith('<') || BevToolsNativeAot.IsRunning)
         {
             return null;
         }
@@ -91,7 +96,7 @@ internal static class BevToolsLambdaTargets
         string title = "lambda in " + BevToolsActivityObserver.Shorten(componentTypeName) + "." + outer;
         try
         {
-            if (FindType(componentTypeName) is { } type)
+            if (!BevToolsNativeAot.IsRunning && FindType(componentTypeName) is { } type)
             {
                 var shortType = BevToolsTypeNames.Short(type);
                 var lambda = FindLambda(type, methodName);
