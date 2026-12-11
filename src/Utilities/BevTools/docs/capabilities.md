@@ -244,8 +244,9 @@ entries the loader's `AutoStart` captured.
 ## Native AOT
 
 An app compiled with Native AOT (a Blazor Hybrid app's Android build) keeps no IL, and no metadata for what it doesn't
-reflect on. BevTools tells it apart at startup (no dynamic code and no method bodies; Mono's AOT on iOS keeps both) and
-reports what that removes; everything else above works as listed.
+reflect on. BevTools tells it apart at startup by two checks: no dynamic code, and no method bodies. Mono's AOT on
+iOS has no dynamic code either, but keeps the method bodies. BevTools then reports what Native AOT removes; everything
+else above works as listed.
 
 | Information | Status | How / why |
 |---|---|---|
