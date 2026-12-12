@@ -1,4 +1,4 @@
-// bit version: 11.1.0
+// bit version: 11.2.0-pre-01
 
 self.assetsInclude = [];
 // The client's scoped-css bundle is in this app's asset manifest but is never served: in a
