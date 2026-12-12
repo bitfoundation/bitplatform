@@ -1631,7 +1631,7 @@ export function setCallbacks(id: string, callbacks: BinkSurfaceCallbacks | null)
     if (surface) surface.callback = callbacks;
 }
 
-// Wires the surface to a .NET object reference. Sample batches are sent as a plain array once per animation
+// Wires the surface to a .NET object reference. Sample batches are sent as raw bytes once per animation
 // frame, never per pointer event.
 export function setDotNetCallbacks(id: string, reference: DotNetObjectReference): void {
     const surface = surfaces.get(id);
@@ -1643,12 +1643,16 @@ export function setDotNetCallbacks(id: string, reference: DotNetObjectReference)
     const dotNet = (globalThis as { DotNet?: DotNetGlobal }).DotNet;
     surface.callback = {
         samples: (buffer: Float64Array, count: number) => {
-            // A sample costs about 95 bytes as JSON. A frame normally holds a handful, but a long main-thread stall
-            // with a fast pen or a 1000 Hz mouse queues hundreds, so the batch goes in chunks, which arrive in order.
+            // The samples cross as their raw bytes: JS interop sends a Uint8Array as binary rather than as JSON, and .NET
+            // reads the doubles straight out of the byte[] it arrives as - no JSON to parse once a frame, and a byte[]
+            // is a type JS interop can deserialize in a Native AOT app, where a double[] is not. A sample is 96 bytes.
+            // A frame normally holds a handful, but a long main-thread stall with a fast pen or a 1000 Hz mouse queues
+            // hundreds, so the batch goes in chunks, which arrive in order. Each chunk is a copy (slice), since the
+            // buffer is reused for the next frame before an asynchronous send may have read it.
             for (let start = 0; start < count; start += SAMPLES_PER_MESSAGE) {
                 const n = Math.min(SAMPLES_PER_MESSAGE, count - start);
-                const view = buffer.subarray(start * SAMPLE_SIZE, (start + n) * SAMPLE_SIZE);
-                reference.invokeMethodAsync('OnPointerSamples', Array.from(view), n).catch(report('pointer input'));
+                const chunk = buffer.slice(start * SAMPLE_SIZE, (start + n) * SAMPLE_SIZE);
+                reference.invokeMethodAsync('OnPointerSamples', new Uint8Array(chunk.buffer), n).catch(report('pointer input'));
             }
         },
         resized: (width: number, height: number, dpr: number) => reference.invokeMethodAsync('OnResized', width, height, dpr).catch(report('resize')),

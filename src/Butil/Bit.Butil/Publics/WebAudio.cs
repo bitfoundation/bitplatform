@@ -465,7 +465,6 @@ public class WebAudio(IJSRuntime js) : IAsyncDisposable
     /// (<see cref="AudioNodeHandle.SetParam"/>, sample-accurate) and messages
     /// (<see cref="AudioWorkletNodeHandle.PostMessage"/>, whenever the thread gets to them).
     /// </remarks>
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(AudioWorkletNodeOptions))]
     public async ValueTask<AudioWorkletNodeHandle?> CreateWorkletNode(string processorName,
                                                                       AudioWorkletNodeOptions? options = null,
                                                                       Action<string>? onMessage = null)

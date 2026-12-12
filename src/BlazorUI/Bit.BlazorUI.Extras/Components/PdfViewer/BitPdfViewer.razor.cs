@@ -2499,7 +2499,6 @@ public partial class BitPdfViewer : BitComponentBase
     }
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitPdfViewerCanvasPage))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitPdfViewerViewport))]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         int rangeRenderVersion = _loadVersion;

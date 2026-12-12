@@ -81,7 +81,9 @@
 
     <!-- Bit.CodeAnalyzers' NativeAot rules run on every package's own code, as errors: JSInteropValueTypeAnalyzer stops a value
          that JS interop can't serialize in a Native AOT app, which would otherwise throw only at runtime in an app
-         published that way. Its System rules are for apps (Bit.CodeAnalyzers.globalconfig). -->
+         published that way. It reports only where the SDK runs its own AOT analyzer - IsAotCompatible, set above, so a
+         package that sets it back to false (BevTools, Borm) isn't checked. Its System rules are for apps
+         (Bit.CodeAnalyzers.globalconfig). -->
     <PropertyGroup>
         <WarningsAsErrors>$(WarningsAsErrors);JSInteropValueTypeAnalyzer</WarningsAsErrors>
     </PropertyGroup>

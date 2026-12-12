@@ -454,7 +454,6 @@ internal static class UtilsJsRuntimeExtensions
     }
 
 
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitOverflowMetrics))]
     internal static ValueTask<BitOverflowMetrics?> BitUtilsGetOverflowMetrics(this IJSRuntime jsRuntime, string containerId, string childSelector)
     {
         return jsRuntime.InvokeJson("BitBlazorUI.Utils.getOverflowMetrics", BitOverflowMetricsJsonContext.Default.BitOverflowMetrics, containerId, childSelector);

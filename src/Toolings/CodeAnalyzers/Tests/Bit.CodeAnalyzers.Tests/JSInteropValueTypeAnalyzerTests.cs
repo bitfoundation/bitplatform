@@ -130,6 +130,28 @@ public class JSInteropValueTypeAnalyzerTests
     }
 
     [TestMethod]
+    public async Task ReportsNothingInAnAppThatIsNotNativeAot()
+    {
+        // Blazor Server, WebAssembly and a Hybrid app on CoreCLR make these converters at runtime: only a project the SDK
+        // runs its AOT analyzer in (PublishAot or IsAotCompatible) is told about them.
+        var diagnostics = await GetDiagnostics(new JSInteropValueTypeAnalyzer(), [("Model.cs", Model), ("Test.cs", """
+            public class Component(IJSRuntime js)
+            {
+                public async Task Run(Orientation orientation, Point point, int[] numbers)
+                {
+                    await js.InvokeVoidAsync("a", orientation, point, (object)numbers);
+                    await js.InvokeAsync<Orientation>("b");
+                }
+
+                [JSInvokable]
+                public Orientation Callback(int[] numbers) => Orientation.Vertical;
+            }
+            """)], aotAnalysis: false);
+
+        AssertDiagnostics(diagnostics);
+    }
+
+    [TestMethod]
     public async Task ReportsAValueCastToObjectButNotToItsNumber()
     {
         var diagnostics = await Analyze("""

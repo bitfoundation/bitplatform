@@ -1,6 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -362,20 +362,18 @@ internal sealed class BinkInterop : IAsyncDisposable
     /// <summary>The object JavaScript calls back into. Kept separate so the public surface stays small.</summary>
     internal sealed class InteropCallbacks(IBinkInteropClient client)
     {
-        /// <summary>Receives one batch of pointer samples per animation frame.</summary>
+        /// <summary>
+        /// Receives one batch of pointer samples per animation frame, as the bytes of the script's Float64Array: JS
+        /// interop carries a byte array as binary, so nothing is parsed, and the doubles are read in place. Both ends
+        /// are little-endian on every platform Blazor runs on.
+        /// </summary>
         [JSInvokable]
-        public void OnPointerSamples(JsonElement data, int count)
+        public void OnPointerSamples(byte[] data, int count)
         {
-            if (data.ValueKind != JsonValueKind.Array || count <= 0) return;
+            if (data is null || count <= 0) return;
 
-            var samples = new double[Math.Min(data.GetArrayLength(), count * BinkInputSample.PackedSize)];
-            var index = 0;
-            foreach (var value in data.EnumerateArray())
-            {
-                if (index == samples.Length) break;
-                samples[index++] = value.GetDouble();
-            }
-            client.OnSamples(samples, count);
+            var samples = MemoryMarshal.Cast<byte, double>(data);
+            client.OnSamples(samples[..Math.Min(samples.Length, count * BinkInputSample.PackedSize)], count);
         }
 
         /// <summary>Reports a size or device pixel ratio change.</summary>

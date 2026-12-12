@@ -98,9 +98,6 @@ public sealed class XrSessionHandle : IAsyncDisposable
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
     /// </remarks>
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrPose))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrView))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrRigidTransform))]
     public ValueTask<XrPose?> GetViewerPose() => _js.InvokeJson("BitButil.webXr.viewerPose", WebXrJsonContext.Default.XrPose, _id);
 
     /// <summary>
