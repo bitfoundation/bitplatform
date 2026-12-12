@@ -1,9 +1,14 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="TargetFrameworks">
 
     <Import Project="../../../Bit.Build.props" />
 
     <PropertyGroup>
         <TargetFramework>netstandard2.0</TargetFramework>
+        <!-- Always single-targeted, whatever a build passes down: every package references this analyzer (Bit.Build.props),
+             so a publish that narrows every project with -p:TargetFrameworks=net11.0 (the libraries' publish gates do)
+             would otherwise restore it for net11.0 and then build it for netstandard2.0 (NETSDK1005).
+             TreatAsLocalProperty above is what lets this win. -->
+        <TargetFrameworks></TargetFrameworks>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <IsRoslynComponent>true</IsRoslynComponent>
         <PackageTags>$(PackageTags) Code-Analyzer</PackageTags>
