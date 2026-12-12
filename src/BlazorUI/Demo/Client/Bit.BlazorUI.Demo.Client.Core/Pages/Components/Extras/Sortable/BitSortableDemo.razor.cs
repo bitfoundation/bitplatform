@@ -563,8 +563,8 @@ public partial class BitSortableDemo
         new()
         {
             Name = "--bit-Sortable-selected-background",
-            DefaultValue = "--bit-clr-pri-light",
-            Description = "Background of an item of a MultiDrag selection.",
+            DefaultValue = "--bit-clr-pri-tint",
+            Description = "The wash laid over the background of an item of a MultiDrag selection. The default is translucent, so the item keeps its own background and its text its own colors; an opaque color covers the background, and the item's text has to read on it.",
         },
         new()
         {
@@ -575,8 +575,8 @@ public partial class BitSortableDemo
         new()
         {
             Name = "--bit-Sortable-swap-background",
-            DefaultValue = "--bit-clr-pri-light",
-            Description = "Background of the item a dragged one would trade places with, in swap mode.",
+            DefaultValue = "--bit-clr-pri-tint",
+            Description = "The wash laid over the background of the item a dragged one would trade places with, in swap mode, translucent by default like the selection's.",
         },
         new()
         {
