@@ -6,7 +6,9 @@ namespace Bit.BlazorUI;
 public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 {
     private BitDir? _dir;
-    private readonly string _uniqueId = BitShortId.NewId();
+    // Created the first time it is read rather than with the component: a component that is never asked for an id of
+    // its own, or is given one by the page, never makes one.
+    private string? _uniqueId;
     private readonly HashSet<string> _assignedParameters = [];
     private readonly Dictionary<string, object> _htmlAttributes = [];
 
@@ -31,14 +33,15 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
 
 
-    internal string _Id => Id ?? _uniqueId;
+    internal string _Id => Id ?? UniqueId;
 
 
 
     /// <summary>
-    /// The readonly unique id of the root element. it will be assigned to a new Guid at component instance construction.
+    /// The readonly unique id of the root element, created the first time it is read and the same for the life of the
+    /// component.
     /// </summary>
-    public string UniqueId => _uniqueId;
+    public string UniqueId => _uniqueId ??= BitShortId.NewId();
 
     /// <summary>
     /// Gets the reference to the root HTML element associated with this component.

@@ -6,34 +6,75 @@ public class BitShortId
     private static readonly int _length = _chars.Length;
     private static readonly int _lettersLength = 26;
 
+    // Drawn once a process, after _chars, which it reads (static fields are initialized in the order they are written).
+    private static readonly string _processPrefix = NewProcessPrefix();
+
+    private static long _count;
+
     /// <summary>
     /// A new short id, always starting with a letter.
     /// </summary>
     /// <remarks>
     /// These ids end up as DOM ids, which are read back by CSS selectors - a scoped rule, a querySelector, an
     /// :is() list - as well as by the aria-* attributes that point at them. An id is allowed to start with a
-    /// digit in HTML, but a selector is not, so one that did could only be matched escaped. The leading
-    /// character is therefore drawn from the letters alone and the rest from the full alphabet; the whole
-    /// 32 bits of the source value are still spent, the leading letter carrying the low ones.
+    /// digit in HTML, but a selector is not, so one that did could only be matched escaped. So an id starts with
+    /// a prefix whose first character is a letter.
+    /// <br />
+    /// The prefix is drawn at random once a process, and a count that every id takes the next of follows it. Every
+    /// component asks for one as it is created, and the random value an id once was cost a Guid each, which in the
+    /// browser is a call out of WebAssembly for crypto randomness. A count also never repeats in the process, where
+    /// a random value could, and the random prefix keeps the ids of one process apart from another's - the server
+    /// that prerendered a page and the browser that took it over.
     /// </remarks>
     public static string NewId()
     {
-        // read unsigned: Math.Abs(int.MinValue) is the one value of the four billion that would throw.
-        var value = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray());
+        var count = (ulong)Interlocked.Increment(ref _count);
 
-        return _chars[(int)(value % _lettersLength)] + ToString((int)(value / _lettersLength));
+        // The base-36 digits of a ulong, at most 13 of them, written from the end.
+        Span<char> digits = stackalloc char[13];
+        var position = digits.Length;
+
+        do
+        {
+            digits[--position] = _chars[(int)(count % (ulong)_length)];
+            count /= (ulong)_length;
+        } while (count > 0);
+
+        return string.Concat(_processPrefix.AsSpan(), digits[position..]);
     }
 
     public static string ToString(int value)
     {
-        var result = string.Empty;
+        // The base-36 digits of an int, at most 6 of them, written from the end rather than each put in front of a new
+        // string. A negative value has none of its own, and is read as the unsigned value it holds.
+        var remaining = (uint)value;
+        Span<char> digits = stackalloc char[7];
+        var position = digits.Length;
 
         do
         {
-            result = _chars[value % _length] + result;
-            value /= _length;
-        } while (value > 0);
+            digits[--position] = _chars[(int)(remaining % (uint)_length)];
+            remaining /= (uint)_length;
+        } while (remaining > 0);
 
-        return result;
+        return new string(digits[position..]);
+    }
+
+    // A letter, so the ids start with one, and three characters more: some 1.2 million prefixes.
+    private static string NewProcessPrefix()
+    {
+        var value = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray());
+
+        Span<char> prefix = stackalloc char[4];
+        prefix[0] = _chars[(int)(value % (uint)_lettersLength)];
+        value /= (uint)_lettersLength;
+
+        for (var i = 1; i < prefix.Length; i++)
+        {
+            prefix[i] = _chars[(int)(value % (uint)_length)];
+            value /= (uint)_length;
+        }
+
+        return new string(prefix);
     }
 }

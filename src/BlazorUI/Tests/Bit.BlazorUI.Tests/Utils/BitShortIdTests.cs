@@ -1,5 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Utils;
@@ -42,8 +44,37 @@ public sealed class BitShortIdTests
             ids.Add(BitShortId.NewId());
         }
 
-        // a birthday collision over 10k draws of a 32-bit value is possible but vanishingly rare
-        Assert.IsTrue(ids.Count >= 9_999, $"{10_000 - ids.Count} ids collided.");
+        // A count follows the prefix of the process, so no id of a process ever comes twice.
+        Assert.HasCount(10_000, ids);
+    }
+
+    [TestMethod]
+    public void BitShortIdShouldNotRepeatItselfAcrossThreads()
+    {
+        // Blazor Server creates the components of every circuit of a process on threads of their own.
+        var ids = new ConcurrentBag<string>();
+
+        Parallel.For(0, 8, _ =>
+        {
+            for (var i = 0; i < 5_000; i++)
+            {
+                ids.Add(BitShortId.NewId());
+            }
+        });
+
+        Assert.HasCount(40_000, ids.Distinct().ToArray());
+    }
+
+    [TestMethod]
+    public void AComponentsUniqueIdShouldStayTheSame()
+    {
+        var text = new BitText();
+
+        var id = text.UniqueId;
+
+        Assert.IsTrue(char.IsAsciiLetterLower(id[0]));
+        Assert.AreSame(id, text.UniqueId);
+        Assert.AreNotEqual(id, new BitText().UniqueId);
     }
 
     [TestMethod]
