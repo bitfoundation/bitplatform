@@ -1,0 +1,29 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- MSTest runner on Microsoft.Testing.Platform, which src/global.json selects for dotnet test. -->
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Bit.Bsync.Tests.SqlServer</RootNamespace>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Description>Tests of the SQL Server authority. Requires BSYNC_SQLSERVER, a connection string to a server where the user may create databases (LocalDB, a container or Azure SQL).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+    <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bit.Bsync.Server.SqlServer\Bit.Bsync.Server.SqlServer.csproj" />
+    <ProjectReference Include="..\Bit.Bsync.Tests\Bit.Bsync.Tests.csproj" />
+    <ProjectReference Include="..\..\Samples\Tasks\Bit.Bsync.Samples.Tasks.Server\Bit.Bsync.Samples.Tasks.Server.csproj" />
+    <ProjectReference Include="..\..\Samples\Tasks\Bit.Bsync.Samples.Tasks.Console\Bit.Bsync.Samples.Tasks.Console.csproj" />
+  </ItemGroup>
+
+</Project>

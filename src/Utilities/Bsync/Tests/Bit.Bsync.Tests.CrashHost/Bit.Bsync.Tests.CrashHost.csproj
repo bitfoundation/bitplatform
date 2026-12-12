@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.Tests.CrashHost</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <Description>Test helper: writes to a SQLite, Bsqlite or BlazeDb replica until it is killed, so tests can check durability after real process termination.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.BlazeDb\Bit.Bsync.Storage.BlazeDb.csproj" />
+    <!-- The stores leave the native SQLite build to the application. 2.1.13 on net10.0: Bit.Bsqlite compiles against that
+         SQLitePCLRaw.core, and an older bundle's provider cannot implement its ISQLite3Provider. -->
+    <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
+    <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+  </ItemGroup>
+
+  <ItemGroup><ProjectReference Include="..\..\Bit.Bsync.Server.SqlServer\Bit.Bsync.Server.SqlServer.csproj" /></ItemGroup>
+
+  <!-- The host runs from Bit.Bsync.Tests' output, which takes Microsoft.Extensions.* (Bit.Bsqlite's logging abstractions)
+       from the ASP.NET Core shared framework rather than copying them, so the host runs on that framework too. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

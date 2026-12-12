@@ -1,0 +1,239 @@
+@page "/extending"
+
+<PageTitle>Extending Bsync · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Extending Bsync</h1>
+    <p class="bb-subtitle">
+        Every place where Bsync touches the outside world is a public contract you can implement: the local database a client
+        keeps its replicas in, the wire it replicates over, the database the server keeps its feed in, the object store behind
+        attachments, how conflicts are settled, how native background work is scheduled and where local keys come from. This
+        page lists each extension point, when to implement it, the smallest shape of an implementation, the tests that prove it
+        and the mistakes that are easy to make.
+    </p>
+</div>
+
+<div class="bb-card" id="extension-points">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Extension points</h3>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Extension point</th><th>Implement</th><th>Register with</th><th>Proven by</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><a href="extending#client-replica-storage">Client replica storage</a></td><td><code>BsyncReplicaStorage</code> + <code>IBsyncReplicaStore&lt;T&gt;</code></td><td><code>bsync.UseStorage(...)</code></td><td><code>BsyncLocalStoreConformance</code>, <code>BsyncLocalStoreIndexConformance</code></td></tr>
+                <tr><td class="bb-table-key"><a href="extending#client-storage-low-level">Client storage, low level</a></td><td><code>IBsyncClientStorage</code></td><td><code>bsync.UseStorage(...)</code></td><td>as above</td></tr>
+                <tr><td class="bb-table-key"><a href="extending#client-transport">Client transport</a></td><td><code>IBsyncClientTransport</code> + <code>IBsyncTransport&lt;T&gt;</code></td><td><code>bsync.UseTransport(...)</code></td><td>the authority conformance over your wire</td></tr>
+                <tr><td class="bb-table-key"><a href="extending#server-authority-storage">Server authority storage</a></td><td><code>IBsyncServerStorage</code> + <code>IBsyncAuthority&lt;T&gt;</code></td><td>server <code>bsync.UseStorage(...)</code></td><td><code>BsyncAuthorityConformance</code></td></tr>
+                <tr><td class="bb-table-key"><a href="extending#server-blob-store">Server blob store</a></td><td><code>BsyncStagedBlobStore</code> (or <code>IBsyncBlobStore</code>)</td><td><code>MapBitBsyncBlobs(...)</code></td><td>the blob routes against your store</td></tr>
+                <tr><td class="bb-table-key"><a href="extending#conflict-handlers">Conflict handlers</a></td><td><code>IBsyncConflictHandler&lt;T&gt;</code></td><td><code>configure: o =&gt; o with { ConflictHandler = ... }</code></td><td>unit tests of <code>Resolve</code></td></tr>
+                <tr><td class="bb-table-key"><a href="extending#background-schedulers">Background schedulers</a></td><td><code>IBsyncBackgroundWorkScheduler</code></td><td>the background runtime</td><td>device runs</td></tr>
+                <tr><td class="bb-table-key"><a href="extending#local-key-providers">Local key providers</a></td><td><code>IBsyncLocalKeyProvider</code></td><td><code>BsyncAccountComposition</code> and the encrypted stores</td><td>unit tests, locked-device runs</td></tr>
+                <tr><td class="bb-table-key"><a href="extending#client-blob-caches">Client blob caches</a></td><td><code>IBsyncBlobCache</code></td><td><code>BsyncAttachments</code>, <code>BsyncManagedBlobCache</code></td><td>the behaviour the built-in caches are tested for</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        Every type is in the <code>Bit.Bsync</code> namespace. The conformance suites are in the <code>Bit.Bsync.Testing</code> package; they
+        depend on no test framework, so wrap each case in your framework's test.
+    </p>
+</div>
+
+<div class="bb-card" id="client-replica-storage">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Client replica storage</h3>
+    <p class="bb-card-desc">
+        <strong>What it is.</strong> Where a client keeps each account's replica of each collection: its records, cursor, clock high-water
+        mark, index entries and identity. Bsync ships IndexedDB (<code>UseIndexedDb</code>), SQLite (<code>UseSqlite</code>), the application's
+        Bit.Bsqlite database (<code>UseBsqlite</code>) and Bit.BlazeDb (<code>UseBlazeDb</code>), all built on the base class below.
+        <strong>When to implement it:</strong> to keep replicas in a local database Bsync does not ship a store for.
+    </p>
+    <p class="bb-card-desc">
+        <strong>The shape.</strong> The store implements <code>IBsyncReplicaStore&lt;TDocument&gt;</code>: the whole
+        <code>IBsyncLocalStore&lt;TDocument&gt;</code> contract plus <code>GetReplicaIdentityAsync</code>. The storage derives from
+        <code>BsyncReplicaStorage</code> and opens one store per account and collection; the base class reads the identity, uses its
+        incarnation as the replica's HLC node id, wires deletion and reports the host, so you never touch <code>BsyncSessionOptions</code>:
+    </p>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> MyStorage(<span class="k">string</span> directory) : BsyncReplicaStorage
+{
+    <span class="k">protected</span> <span class="k">override</span> <span class="k">string</span> Host =&gt; <span class="s">"native"</span>;                 <span class="c">// BsyncCapabilities.Host</span>
+
+    <span class="k">protected</span> <span class="k">override</span> <span class="k">async</span> Task&lt;IBsyncReplicaStore&lt;TDocument&gt;&gt; OpenStoreAsync&lt;TDocument&gt;(
+        IServiceProvider services, <span class="k">string</span> account, BsyncCollection&lt;TDocument&gt; collection, CancellationToken cancellationToken) =&gt;
+        <span class="k">await</span> MyStore&lt;TDocument&gt;.OpenAsync(Path.Combine(directory, account), collection.Name,
+            collection.DocumentType, collection.Indexes, cancellationToken);
+
+    <span class="c">// Optional: account deletion (session.DeleteReplicaAsync, BsyncCoordinator.DeleteAccountAsync).</span>
+    <span class="k">protected</span> <span class="k">override</span> <span class="k">bool</span> CanDeleteReplica =&gt; <span class="k">true</span>;
+
+    <span class="k">protected</span> <span class="k">override</span> Task DeleteReplicaAsync&lt;TDocument&gt;(
+        IServiceProvider services, <span class="k">string</span> account, BsyncCollection&lt;TDocument&gt; collection, CancellationToken cancellationToken) =&gt;
+        MyStore&lt;TDocument&gt;.DeleteAsync(Path.Combine(directory, account), collection.Name, cancellationToken);
+}
+
+builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseHttp(server)
+    .UseStorage(<span class="k">new</span> MyStorage(dataDirectory))
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));</pre>
+    <p class="bb-card-desc">
+        Two more hooks are optional. <code>CreateReplicaAsync</code> builds the replica from the store and its identity; override it to
+        report <code>PersistentStorage</code>, <code>EstimateStorage</code> or <code>RequestPersistence</code>, as the browser stores do.
+        <code>ConfigureSession</code> adds what a host needs beyond the replica: when several instances (tabs, processes) can open the same
+        replica, a replication lease (<code>AcquireLease</code>), a peer channel (<code>OpenPeerChannel</code>) and platform wake-ups
+        (<code>AttachLifecycle</code>), as the IndexedDB storage sets them. Start the store from the in-memory reference store
+        (<code>BsyncInMemoryLocalStore&lt;T&gt;</code>) and the interface's default implementations, and override those your database
+        can answer directly.
+    </p>
+    <h4 id="client-replica-storage-what-to-run">What to run</h4>
+    <pre class="bb-code"><span class="k">foreach</span> (<span class="k">var</span> conformanceCase <span class="k">in</span> BsyncLocalStoreConformance.Cases)
+    <span class="k">await</span> conformanceCase.RunAsync(() =&gt; OpenEmptyStoreAsync());
+<span class="k">foreach</span> (<span class="k">var</span> conformanceCase <span class="k">in</span> BsyncLocalStoreIndexConformance.Cases)
+    <span class="k">await</span> conformanceCase.RunAsync(() =&gt; OpenEmptyStoreAsync(BsyncLocalStoreIndexConformance.Indexes));</pre>
+    <p class="bb-card-desc">
+        In every runtime and backend the store runs in. Then prove durability yourself: the built-in stores run a writer in a child
+        process, kill it at an arbitrary point, reopen the replica and check that every write the writer reported as committed is there
+        and every page was all-or-nothing.
+    </p>
+    <h4 id="client-replica-storage-pitfalls">Pitfalls</h4>
+    <ul class="bb-detail-list">
+        <li><strong>Acknowledge only what is durable.</strong> <code>UpdateAsync</code> returning means the change survives a crash. A store with a write-behind cache must wait for its flush, and take the change back if the flush fails: <code>BsyncLocalStoreUnavailableException</code> means nothing was committed.</li>
+        <li><strong>One transaction per <code>UpdateAsync</code>.</strong> Every record and the cursor change together or not at all; a transform that throws commits nothing. Transforms may run more than once.</li>
+        <li><strong>Independent copies.</strong> Never hand out a document or record the store keeps.</li>
+        <li><strong>No reflection.</strong> Serialize with <code>BsyncCollection&lt;T&gt;.DocumentType</code>, a source-generated <code>JsonTypeInfo&lt;T&gt;</code>.</li>
+        <li><strong>Identity.</strong> Created with the replica and deleted with it: a replica created again must get a new incarnation. Change it when the storage may be a copy.</li>
+        <li><strong>Ordinal everything.</strong> Ids, index keys and paging compare by UTF-16 code unit.</li>
+        <li><strong>Accounts stay apart.</strong> Never read another account's rows; deleting one account's replica never touches another's.</li>
+        <li><strong>Say why it failed.</strong> <code>quota</code>, <code>blocked</code>, <code>outdated</code>, <code>closed</code> or <code>error</code>; refuse a layout a newer version wrote without changing it.</li>
+        <li><strong>Several instances.</strong> Serialize their writes, or give one of them the replica and refuse the others, and set a lease when only one may replicate.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="client-storage-low-level">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Client storage, low level</h3>
+    <p class="bb-card-desc">
+        <code>IBsyncClientStorage</code> is the contract <code>BsyncReplicaStorage</code> implements: one method that completes a collection's
+        <code>BsyncSessionOptions&lt;T&gt;</code>. Implement it directly only when the base class's shape does not fit, for example to reuse a
+        store with no replica identity. <code>UseInMemory()</code> is such a storage.
+    </p>
+</div>
+
+<div class="bb-card" id="client-transport">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Client transport</h3>
+    <p class="bb-card-desc">
+        <strong>What it is.</strong> How a client reaches the server: <code>UseHttp</code>, or an <code>IBsyncClientTransport</code> registered with
+        <code>UseTransport</code> that creates each collection's <code>IBsyncTransport&lt;T&gt;</code>. <strong>When:</strong> the server is in the same
+        process (a desktop app with an embedded authority, tests), or the wire is your own (SignalR, gRPC, a message bus).
+    </p>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> InProcessTransport(IServiceProvider server) : IBsyncClientTransport
+{
+    <span class="k">public</span> IBsyncTransport&lt;TDocument&gt; Create&lt;TDocument&gt;(IServiceProvider services, BsyncCollection&lt;TDocument&gt; collection, <span class="k">string</span> account, <span class="k">string</span> schemaId)
+        <span class="k">where</span> TDocument : <span class="k">class</span>, IBsyncEntity =&gt;
+        <span class="k">new</span> BsyncInProcessTransport&lt;TDocument&gt;(server.GetRequiredService&lt;IBsyncAuthority&lt;TDocument&gt;&gt;(), <span class="k">new</span> BsyncCallContext(<span class="k">new</span>(), account));
+}
+
+builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseTransport(<span class="k">new</span> InProcessTransport(serverServices))
+    .UseSqlite(dataDirectory)
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));</pre>
+    <p class="bb-card-desc">
+        The builder wraps each transport in a <code>BsyncSubscriptionTransport&lt;T&gt;</code>, so sync-rule subscriptions work over it. For one
+        collection only, keep <code>UseHttp</code> and set <code>configure: o =&gt; o with { CreateTransport = ... }</code>. Run
+        <code>BsyncAuthorityConformance</code> through your wire, as <code>BsyncHttpAuthorityDriver</code> does over HTTP.
+        <strong>Pitfalls:</strong> a push that throws after it may have reached the server has an unknown outcome and is resent with the same
+        operation ids; map errors to <code>BsyncTransportException</code> with Bsync's error codes; documents in results belong to the caller;
+        send the schema id if your server checks it.
+    </p>
+</div>
+
+<div class="bb-card" id="server-authority-storage">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Server authority storage</h3>
+    <p class="bb-card-desc">
+        <strong>What it is.</strong> The database behind a server's feed: <code>IBsyncServerStorage</code> creates an <code>IBsyncAuthority&lt;T&gt;</code>
+        per collection. Bsync ships PostgreSQL, SQL Server, EF Core (any relational provider) and in-memory. <strong>When:</strong> rarely, for a
+        database none of those reach; prefer the EF Core authority for any relational database first.
+    </p>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> MyServerStorage(<span class="k">string</span> connectionString) : IBsyncServerStorage
+{
+    <span class="k">public</span> <span class="k">async</span> Task&lt;IBsyncAuthority&lt;TDocument&gt;&gt; CreateAuthorityAsync&lt;TDocument&gt;(IServiceProvider services,
+        BsyncServerCollection&lt;TDocument&gt; collection, CancellationToken cancellationToken)
+        <span class="k">where</span> TDocument : <span class="k">class</span>, IBsyncEntity =&gt;
+        <span class="k">await</span> MyAuthority&lt;TDocument&gt;.OpenAsync(connectionString, collection, cancellationToken);
+}</pre>
+    <p class="bb-card-desc">
+        The authority honours everything <code>BsyncServerCollection&lt;T&gt;</code> carries (<code>CanRead</code>, <code>CanWrite</code>,
+        <code>Validator</code>, <code>Readers</code>, <code>Rules</code>, <code>WriteHandler</code>) and the scope of each call. Run
+        <code>BsyncAuthorityConformance.CasesFor(driver.Capabilities)</code> with a driver that creates an empty authority per case, then the
+        same cases through <code>BsyncHttpAuthorityDriver</code>, and add drills the suite cannot run (several processes, a crash mid-commit,
+        a restore). <strong>Pitfalls:</strong> versions and receipts are atomic with the write under concurrent pushes; a repeated operation id
+        returns the first outcome; versions never go back, also after a restore; never trust the client's scope.
+    </p>
+</div>
+
+<div class="bb-card" id="server-blob-store">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Server blob store</h3>
+    <p class="bb-card-desc">
+        <strong>What it is.</strong> Where the server keeps attachment content (<code>IBsyncBlobStore</code>). <strong>When:</strong> to keep it in an
+        object store. Derive from <code>BsyncStagedBlobStore</code>, which stages uploads locally and writes each verified object once; you
+        implement five object operations:
+    </p>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> MyObjectStore(BsyncFileSystemBlobStore staging, IMyBucket bucket) : BsyncStagedBlobStore(staging)
+{
+    <span class="k">protected</span> <span class="k">override</span> Task WriteAsync(<span class="k">string</span> sha256, Stream content, CancellationToken ct) =&gt; bucket.PutAsync(ObjectKey(sha256), content, ct);
+    <span class="k">public</span> <span class="k">override</span> Task&lt;<span class="k">bool</span>&gt; ExistsAsync(<span class="k">string</span> sha256, CancellationToken ct = <span class="k">default</span>) =&gt; bucket.ExistsAsync(ObjectKey(sha256), ct);
+    <span class="k">public</span> <span class="k">override</span> Task&lt;Stream?&gt; OpenReadAsync(<span class="k">string</span> sha256, CancellationToken ct = <span class="k">default</span>) =&gt; bucket.OpenReadAsync(ObjectKey(sha256), ct);
+    <span class="k">public</span> <span class="k">override</span> IAsyncEnumerable&lt;(<span class="k">string</span> Sha256, DateTimeOffset Stored)&gt; ListAsync(CancellationToken ct = <span class="k">default</span>) =&gt; bucket.ListAsync(ct);
+    <span class="k">public</span> <span class="k">override</span> Task DeleteAsync(<span class="k">string</span> sha256, CancellationToken ct = <span class="k">default</span>) =&gt; bucket.DeleteAsync(ObjectKey(sha256), ct);
+}</pre>
+    <p class="bb-card-desc">
+        The Attachments sample does this over any FluentStorage store. <strong>Pitfalls:</strong> return a seekable stream when you can (only then
+        can a proxied download resume); name objects with <code>ObjectKey</code> only; a failed write leaves the upload staged so the next finish
+        writes it once.
+    </p>
+</div>
+
+<div class="bb-card" id="conflict-handlers">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Conflict handlers</h3>
+    <p class="bb-card-desc">
+        <code>IBsyncConflictHandler&lt;T&gt;.Resolve</code> settles a conflict: keep it (the default), take the server's (<code>AcceptMaster</code>),
+        keep the local one (<code>KeepFork</code>), or return a merged document (<code>Resolve</code>). Bsync ships last-write-wins, client-wins,
+        server-wins, three-way merge and a delegate handler.
+    </p>
+    <pre class="bb-code">bsync.AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, json, configure: o =&gt; o <span class="k">with</span>
+{
+    ConflictHandler = <span class="k">new</span> BsyncDelegateConflictHandler&lt;Note&gt;(c =&gt;
+        BsyncConflictResolution&lt;Note&gt;.Resolve(c.Fork <span class="k">with</span> { Tags = [.. c.RealMaster.Tags.Union(c.Fork.Tags)] })),
+});</pre>
+    <p class="bb-card-desc">
+        Test <code>Resolve</code> over the three states (<code>RealMaster</code>, <code>AssumedMaster</code>, <code>Fork</code>). It must be deterministic
+        and fast, and must not call the store or the network; the three documents are copies it may change.
+    </p>
+</div>
+
+<div class="bb-card" id="background-schedulers">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Background schedulers</h3>
+    <p class="bb-card-desc">
+        <code>IBsyncBackgroundWorkScheduler</code> (<code>Bit.Bsync.Offline</code>) runs sync while the app is in the background: Android WorkManager
+        and iOS/Mac Catalyst BGTaskScheduler ship in <code>Bit.Bsync.Maui</code>. Implement it for another platform: report what it can do
+        (<code>Capabilities</code>) and schedule a <code>BsyncBackgroundWorkRequest</code>. Prove it on the device (scheduling, the app killed,
+        offline, backoff, account deletion). Never assume the work runs; keep it unique per account.
+    </p>
+</div>
+
+<div class="bb-card" id="local-key-providers">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Local key providers</h3>
+    <p class="bb-card-desc">
+        <code>IBsyncLocalKeyProvider.AcquireAsync</code> returns an account's local key <code>Available</code>, <code>Locked</code> or
+        <code>Unavailable</code>; <code>BsyncSecureStorageLocalKeys</code> (MAUI) keeps keys in secure storage. Implement it to take keys from a KMS,
+        a hardware token or your server after sign-in. Return <code>Locked</code> rather than throwing when the key exists but cannot be read now,
+        never a different key for the same reference, and dispose the returned access to clear the key.
+    </p>
+</div>
+
+<div class="bb-card" id="client-blob-caches">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Client blob caches</h3>
+    <p class="bb-card-desc">
+        <code>IBsyncBlobCache</code> (<code>Bit.Bsync.Attachments</code>) keeps attachment content on a device, addressed by SHA-256 with resumable
+        partial downloads: file, IndexedDB, encrypted and chunked-encrypted caches ship, and <code>BsyncManagedBlobCache</code> adds quotas, pins
+        and eviction. Wrap an existing cache when you only transform content. <code>CompletePartialAsync</code> verifies the hash before the
+        content becomes visible, a partial survives a crash, and a stream is never handed out over content still being written.
+    </p>
+</div>

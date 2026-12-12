@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.ChunkBenchmark</RootNamespace>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' Or '$(PublishSingleFile)' == 'true'">
+    <DefineConstants>$(DefineConstants);BSYNC_EMBEDDED_ASSEMBLIES</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(BsyncPackageVersion)' != ''">
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)../../PackageConsumers/nuget.config</RestoreConfigFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" Condition="'$(BsyncPackageVersion)' == ''" />
+    <PackageReference Include="Bit.Bsync.Storage.Sqlite" Version="$(BsyncPackageVersion)" Condition="'$(BsyncPackageVersion)' != ''" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,122 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Serves the client's _framework payload and enables WebAssembly debugging from this host. -->
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.0" />
+        <!-- The live page's feed: the EF Core authority on a SQLite file in App_Data. -->
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+        <!-- The MCP server (see Controllers/McpController.cs), mapped at /mcp. -->
+        <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
+        <!-- The server-connected IBsyncCollection<T> that prerenders the live page. -->
+        <ProjectReference Include="..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+        <!-- MapBitBsync: the sync routes and the hint stream the browser replicates through. -->
+        <ProjectReference Include="..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" />
+        <!-- UseEntityFrameworkCore and AddBitBsync: the authority on this server's own DbContext. -->
+        <ProjectReference Include="..\..\Bit.Bsync.Server.EntityFrameworkCore\Bit.Bsync.Server.EntityFrameworkCore.csproj" />
+        <!-- Nothing here runs these: they are referenced so the MCP server's API reference reflects every package.
+             Bit.Bsync.Maui is left out - its Android, iOS and Mac Catalyst targets need the MAUI workloads, which a
+             web host's build should not - and the MCP server describes it from the docs instead. -->
+        <ProjectReference Include="..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Storage.BlazeDb\Bit.Bsync.Storage.BlazeDb.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Server.PostgreSql\Bit.Bsync.Server.PostgreSql.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Server.SqlServer\Bit.Bsync.Server.SqlServer.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Testing\Bit.Bsync.Testing.csproj" />
+        <ProjectReference Include="..\Client\Bit.Bsync.Demo.Client.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Bit.Bsync" />
+        <Using Include="Microsoft.AspNetCore.Mvc" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- The MCP tests boot this very app: WebApplicationFactory needs its entry point type, which
+             top-level statements declare as internal. -->
+        <InternalsVisibleTo Include="Bit.Bsync.Tests.Mcp" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- The ranking SearchBsync answers with, which every utility's MCP server that searches this way shares. -->
+        <Compile Include="..\..\..\Shared\Mcp\*.cs" LinkBase="Services\Shared" />
+    </ItemGroup>
+
+    <!-- Text the MCP server hands out. It is embedded rather than read from disk so the tools keep
+         working from a published deployment, where none of these files exist next to the app.
+         LogicalName is set explicitly because the resource name IS the path an MCP client asks for. -->
+    <ItemGroup>
+        <EmbeddedResource Include="..\..\README.md" LogicalName="BsyncDocs/README.md" />
+
+        <!-- The user guides, one document per subject. docs\engineering (the port plan, the architecture records, the
+             history of the 0.x releases) is the maintainers' record, not a guide, and is left out. -->
+        <EmbeddedResource Include="..\..\docs\*.md">
+            <LogicalName>BsyncDocs/docs/%(Filename)%(Extension)</LogicalName>
+        </EmbeddedResource>
+
+        <!-- Every demo page - each one runs the real engine - plus the devices, connections and components they share
+             and the client half of the hosting. The MCP page describes this server rather than the library, and the
+             not-found page teaches nothing about replication. Nor does the site chrome: Layout\ and the DocsCatalog.cs
+             that drives it are the header, docs shell, search and footer every Utilities demo shares. The docs pages
+             are left out too: they are the guides in docs\, which the server hands out as they are written. -->
+        <EmbeddedResource Include="..\Client\**\*.razor;..\Client\**\*.cs"
+                          Exclude="..\Client\bin\**;..\Client\obj\**;..\Client\Layout\**;..\Client\DocsCatalog.cs;..\Client\Pages\McpServer.razor;..\Client\Pages\NotFound.razor;..\Client\Pages\GettingStarted.razor;..\Client\Pages\Concepts.razor;..\Client\Pages\Guide.razor;..\Client\Pages\Protocol.razor;..\Client\Pages\MigratingFromDatasync.razor">
+            <LogicalName>BsyncSource/Demo/Client/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+        </EmbeddedResource>
+
+        <!-- The host: how a Blazor Web App is wired up around Bsync, and the DbContext that holds the feed. -->
+        <EmbeddedResource Include="Program.cs" LogicalName="BsyncSource/Demo/Server/Program.cs" />
+
+        <EmbeddedResource Include="Data\**\*.cs">
+            <LogicalName>BsyncSource/Demo/Server/Data/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+        </EmbeddedResource>
+
+        <!-- The Components\ prefix is written out: %(RecursiveDir) only captures what the '**' matched.
+             Error.razor is the template's own error page and says nothing about replication. -->
+        <EmbeddedResource Include="Components\**\*.razor" Exclude="Components\Pages\Error.razor">
+            <LogicalName>BsyncSource/Demo/Server/Components/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+        </EmbeddedResource>
+    </ItemGroup>
+
+    <!-- BsyncServerInstructions.BsyncVersion is a hand-written copy of ReleaseVersion: the version the packages
+         ship as, which no assembly carries (a Debug build stamps 1.0.0, a Release build 1.2.0.03 for 1.2.0-pre-03).
+         This project ships no package and does not import Bit.Build.props, so ReleaseVersion is read out of it
+         here, and the build fails as Bit.Build.props's VerifyReleaseVersionLiterals does when the copy goes stale. -->
+    <ItemGroup>
+        <ReleaseVersionLiteral Include="Services\BsyncServerInstructions.cs" />
+    </ItemGroup>
+
+    <Target Name="VerifyBsyncReleaseVersionLiteral" BeforeTargets="BeforeBuild">
+        <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)..\..\..\..\Bit.Build.props" Query="/Project/PropertyGroup/ReleaseVersion/text()">
+            <Output TaskParameter="Result" PropertyName="_BsyncReleaseVersion" />
+        </XmlPeek>
+        <PropertyGroup>
+            <_BsyncReleaseVersionPattern>['"]$([System.Text.RegularExpressions.Regex]::Escape('$(_BsyncReleaseVersion)'))['"]</_BsyncReleaseVersionPattern>
+        </PropertyGroup>
+        <ItemGroup>
+            <_BsyncStaleReleaseVersionLiteral Include="@(ReleaseVersionLiteral)"
+                                              Condition=" !$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(FullPath)')), '$(_BsyncReleaseVersionPattern)')) " />
+        </ItemGroup>
+        <Error Condition=" '$(_BsyncReleaseVersion)' == '' " Text="ReleaseVersion could not be read from Bit.Build.props." />
+        <Error Condition=" '@(_BsyncStaleReleaseVersionLiteral)' != '' "
+               File="%(_BsyncStaleReleaseVersionLiteral.FullPath)"
+               Text="%(_BsyncStaleReleaseVersionLiteral.Identity) does not declare the release version '$(_BsyncReleaseVersion)' (see ReleaseVersion in Bit.Build.props). Update its version literal." />
+    </Target>
+
+    <!-- bitplatform's own telemetry, which the deployed site sends to Application Insights. -->
+    <Import Project="..\..\..\..\Websites\Telemetry\Bit.Websites.Telemetry.targets" />
+
+</Project>

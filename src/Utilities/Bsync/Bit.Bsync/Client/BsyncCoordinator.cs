@@ -1,0 +1,478 @@
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Bit.Bsync;
+
+/// <summary>
+/// Schedules and observes the sync sessions of many collections (task C3). It is a thin layer over the sessions: each
+/// keeps its own engine, store and loop; the coordinator decides when a session may run (a concurrency limit, priorities,
+/// parents before children, a shared backoff when the server is unreachable), listens to one multiplexed hint stream
+/// for all of them, and reports one aggregate status. Join a session with <see cref="BsyncSessionOptions{TDocument}.Coordination"/>.
+/// </summary>
+public sealed partial class BsyncCoordinator : IAsyncDisposable
+{
+    private static readonly BsyncState[] Severity =
+    [
+        BsyncState.AttentionRequired, BsyncState.Offline, BsyncState.Syncing, BsyncState.Starting, BsyncState.Paused,
+        BsyncState.Follower, BsyncState.Synced, BsyncState.Stopped,
+    ];
+
+    private readonly BsyncCoordinatorOptions _options;
+    private readonly ILogger _logger;
+    private readonly object _gate = new();
+    private readonly Dictionary<string, Member> _members = new(StringComparer.Ordinal);
+    private readonly List<(int Priority, long Order, TaskCompletionSource Ready)> _waiting = [];
+    private readonly CancellationTokenSource _stopping = new();
+    private int _running;
+    private long _order;
+    private DateTimeOffset _unreachableUntil;
+    private string? _hintAccount;
+    private Task? _hints;
+    private CancellationTokenSource? _hintsStopping;
+    private bool _hintsFallback;
+    private BsyncCoordinatorStatus _status = BsyncCoordinatorStatus.Empty;
+
+    /// <summary>Creates a coordinator.</summary>
+    public BsyncCoordinator(BsyncCoordinatorOptions? options = null)
+    {
+        _options = options ?? new BsyncCoordinatorOptions();
+        ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxConcurrency, 1, nameof(options));
+        _logger = _options.Logger ?? NullLogger.Instance;
+    }
+
+    /// <summary>Raised when the aggregate <see cref="Status"/> changes (not for timestamp-only updates).</summary>
+    public event Action? Changed;
+
+    /// <summary>The worst state of all collections, summed counts, and each collection's status.</summary>
+    public BsyncCoordinatorStatus Status => _status;
+
+    /// <summary>The names of the coordinated collections.</summary>
+    public IReadOnlyCollection<string> Collections
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _members.Keys];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Host bridge: asks <paramref name="collection"/> to sync soon, for example when the application's own real-time hub
+    /// announces a change. Unknown names are ignored. Hints only speed things up; sessions still reconcile on their
+    /// interval (I13).
+    /// </summary>
+    public void Hint(string collection)
+    {
+        ArgumentNullException.ThrowIfNull(collection);
+        Member? member;
+        lock (_gate)
+        {
+            _members.TryGetValue(collection, out member);
+        }
+
+        member?.Session.RequestSync();
+    }
+
+    /// <summary>
+    /// Waits until <paramref name="goal"/> is reached in every collection named in <paramref name="collections"/> (all when
+    /// <see langword="null"/>) or <paramref name="budget"/> runs out (task C4). Each collection's replica must be open.
+    /// </summary>
+    public async Task<BsyncGoalResult> SyncAsync(BsyncGoal goal, TimeSpan budget, IReadOnlyCollection<string>? collections = null, IProgress<BsyncProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(goal);
+        var members = Snapshot().Where(m => collections is null || collections.Contains(m.Coordination.Name)).ToList();
+        var results = await Task.WhenAll(members.Select(m => m.Session.SyncActiveAsync(goal, budget, progress, cancellationToken))).ConfigureAwait(false);
+        return BsyncGoalResult.Combine(results);
+    }
+
+    /// <summary>
+    /// Deletes <paramref name="account"/>'s replicas of every coordinated collection (task G3): first every collection's
+    /// replica of that account is closed, so none still has a shared database open, then each collection's
+    /// <see cref="BsyncSessionOptions{TDocument}.DeleteReplica"/> runs. Collections without it are only closed.
+    /// </summary>
+    public async Task DeleteReplicasAsync(string account, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(account);
+        var members = Snapshot();
+        foreach (var member in members)
+        {
+            await member.Session.CloseAsync(account).ConfigureAwait(false);
+        }
+
+        foreach (var member in members.Where(m => m.Session.CanDeleteReplica))
+        {
+            await member.Session.DeleteReplicaAsync(account, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Asks every collection to sync soon (for example when the network returns).</summary>
+    public void RequestSync()
+    {
+        foreach (var member in Snapshot())
+        {
+            member.Session.RequestSync();
+        }
+    }
+
+    /// <summary>Pauses every collection after its current sync.</summary>
+    public void Pause()
+    {
+        foreach (var member in Snapshot())
+        {
+            member.Session.Pause();
+        }
+    }
+
+    /// <summary>Resumes every collection and syncs at once.</summary>
+    public void Resume()
+    {
+        foreach (var member in Snapshot())
+        {
+            member.Session.Resume();
+        }
+    }
+
+    /// <summary>Stops the shared hint listener. The sessions are disposed by their owners.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_account is not null) await CloseAccountAsync().ConfigureAwait(false);
+        await _stopping.CancelAsync().ConfigureAwait(false);
+        await StopHintsAsync().ConfigureAwait(false);
+    }
+
+    private async Task StopHintsAsync()
+    {
+        Task? hints;
+        CancellationTokenSource? stopping;
+        lock (_gate)
+        {
+            hints = _hints;
+            stopping = _hintsStopping;
+            stopping?.Cancel();
+        }
+
+        try
+        {
+            if (hints is not null) await hints.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_hints, hints))
+                {
+                    _hints = null;
+                    _hintsStopping = null;
+                    _hintAccount = null;
+                    stopping?.Dispose();
+                }
+                // A replacement owns this source and disposes it after joining its predecessor.
+            }
+        }
+    }
+
+    /// <summary>Whether the coordinator listens to hints for its sessions (so they must not open their own streams).</summary>
+    internal bool MultiplexesHints
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _options.Hints is not null && !_hintsFallback;
+            }
+        }
+    }
+
+    internal void Attach(IBsyncCoordinatedSession session, BsyncCoordination coordination)
+    {
+        lock (_gate)
+        {
+            if (_members.ContainsKey(coordination.Name))
+            {
+                throw new ArgumentException($"A collection named '{coordination.Name}' is already coordinated.", nameof(coordination));
+            }
+
+            foreach (var parent in coordination.DependsOn ?? [])
+            {
+                if (!_members.ContainsKey(parent))
+                {
+                    throw new ArgumentException($"'{coordination.Name}' depends on '{parent}', which must be coordinated first.", nameof(coordination));
+                }
+            }
+
+            _members[coordination.Name] = new Member(coordination, session);
+        }
+
+        session.Changed += Recompute;
+        Recompute();
+    }
+
+    /// <summary>A coordinated session's replica opened for <paramref name="account"/>: start (or move) the shared hint listener.</summary>
+    internal void OnActive(string account)
+    {
+        if (_options.Hints is not { } hints)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_stopping.IsCancellationRequested || _hintsFallback || (_hints is not null && _hintAccount == account))
+            {
+                return;
+            }
+
+            var previous = _hints;
+            var previousStopping = _hintsStopping;
+            previousStopping?.Cancel();
+            _hintsStopping = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+            _hintAccount = account;
+            var stopping = _hintsStopping.Token;
+            // Keep ownership of retired listeners. A replacement cannot overlap a provider that ignores cancellation,
+            // and awaiting the current task on shutdown also joins every predecessor.
+            _hints = Task.Run(async () =>
+            {
+                using var cause = BsyncCooperativeDeadline.TrackLinkedToken(stopping, _stopping.Token);
+                try
+                {
+                    try { if (previous is not null) await previous.ConfigureAwait(false); }
+                    finally
+                    {
+                        previous = null;
+                        previousStopping?.Dispose();
+                        previousStopping = null;
+                    }
+                    _stopping.Token.ThrowIfCancellationRequested();
+                    stopping.ThrowIfCancellationRequested();
+                    await ListenAsync(hints, account, stopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stopping.IsCancellationRequested || _stopping.IsCancellationRequested) { }
+                finally
+                {
+                    // Root CancelAsync can be observed before its linked-token callback has run.
+                    BsyncCooperativeDeadline.RecordStop("coordinator_hints", _stopping.IsCancellationRequested ? _stopping.Token : stopping, false, false);
+                }
+            }, CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// Runs one sync of <paramref name="name"/> when a slot is free (highest priority first), after the collections it
+    /// depends on uploaded their pending changes, unless another collection just found the server unreachable.
+    /// </summary>
+    internal async Task<BsyncResult> RunAsync(string name, Func<CancellationToken, Task<BsyncResult>> sync, CancellationToken cancellationToken)
+    {
+        Member member;
+        lock (_gate)
+        {
+            member = _members[name];
+        }
+
+        if (_options.TimeProvider.GetUtcNow() < _unreachableUntil)
+        {
+            // Shared backoff: fifteen collections must not each discover that the server is down.
+            throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The server was unreachable a moment ago; waiting before trying again.", isTransient: true);
+        }
+
+        await EnterAsync(member.Coordination.Priority, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            foreach (var parent in Ancestors(name))
+            {
+                // Parents push before children (C3): a child created before its parent never reaches the server first.
+                if (parent.Session.Status.Pending > 0)
+                {
+                    try
+                    {
+                        await parent.Session.SyncNowAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                    {
+                        // The parent's own loop reports and retries its failure; the child goes on.
+                        _logger.LogDebug(error, "Syncing {Parent} before {Child} failed.", parent.Coordination.Name, name);
+                    }
+                }
+            }
+
+            return await sync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (BsyncTransportException error) when (error.IsTransient)
+        {
+            _unreachableUntil = _options.TimeProvider.GetUtcNow() + (error.RetryAfter ?? _options.SharedBackoff);
+            throw;
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    private Member[] Snapshot()
+    {
+        lock (_gate)
+        {
+            return [.. _members.Values];
+        }
+    }
+
+    /// <summary>Every collection <paramref name="name"/> depends on, directly or not, parents before their children.</summary>
+    private List<Member> Ancestors(string name)
+    {
+        var ordered = new List<Member>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            Visit(name);
+        }
+
+        return ordered;
+
+        void Visit(string current)
+        {
+            foreach (var parent in _members[current].Coordination.DependsOn ?? [])
+            {
+                if (seen.Add(parent))
+                {
+                    Visit(parent);
+                    ordered.Add(_members[parent]);
+                }
+            }
+        }
+    }
+
+    private Task EnterAsync(int priority, CancellationToken cancellationToken)
+    {
+        TaskCompletionSource ready;
+        lock (_gate)
+        {
+            if (_running < _options.MaxConcurrency && _waiting.Count == 0)
+            {
+                _running++;
+                return Task.CompletedTask;
+            }
+
+            ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _waiting.Add((priority, _order++, ready));
+        }
+
+        cancellationToken.Register(() =>
+        {
+            lock (_gate)
+            {
+                _waiting.RemoveAll(w => w.Ready == ready);
+            }
+
+            ready.TrySetCanceled(cancellationToken);
+        });
+        return ready.Task;
+    }
+
+    private void Leave()
+    {
+        lock (_gate)
+        {
+            if (_waiting.Count == 0)
+            {
+                _running--;
+                return;
+            }
+
+            // The slot passes to the highest-priority waiter, oldest first.
+            var next = _waiting.OrderByDescending(w => w.Priority).ThenBy(w => w.Order).First();
+            _waiting.Remove(next);
+            next.Ready.TrySetResult();
+        }
+    }
+
+    private async Task ListenAsync(Func<string, IReadOnlyList<string>, CancellationToken, IAsyncEnumerable<string>> hints, string account, CancellationToken stopping)
+    {
+        var failures = 0;
+        while (!stopping.IsCancellationRequested)
+        {
+            try
+            {
+                await foreach (var collection in hints(account, [.. Collections], stopping).ConfigureAwait(false))
+                {
+                    stopping.ThrowIfCancellationRequested();
+                    failures = 0;
+                    Hint(collection);
+                }
+
+                stopping.ThrowIfCancellationRequested();
+                failures++;
+            }
+            catch (NotSupportedException)
+            {
+                // An older server has no multiplexed stream: every session listens on its own, as before.
+                lock (_gate)
+                {
+                    // A superseded stream cannot change the new account's capabilities or start fallback listeners.
+                    if (stopping.IsCancellationRequested) return;
+                    _hintsFallback = true;
+                }
+
+                foreach (var member in Snapshot())
+                {
+                    if (stopping.IsCancellationRequested) return;
+                    member.Session.ListenOnOwn();
+                }
+
+                return;
+            }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception error)
+            {
+                failures++;
+                _logger.LogDebug(error, "The multiplexed hint stream failed.");
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(30_000, 250 * Math.Pow(2, Math.Min(failures, 8)))), _options.TimeProvider, stopping).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private void Recompute()
+    {
+        var members = Snapshot();
+        var collections = members.ToDictionary(m => m.Coordination.Name, m => m.Session.Status, StringComparer.Ordinal);
+        var state = collections.Count == 0
+            ? BsyncState.Starting
+            : collections.Values.Select(s => s.State).OrderBy(s => Array.IndexOf(Severity, s)).First();
+        var detail = state is BsyncState.AttentionRequired or BsyncState.Offline
+            ? string.Join("; ", collections.Where(kv => kv.Value.State == state).Select(kv => $"{kv.Key}: {kv.Value.Detail ?? state.ToString()}"))
+            : null;
+        var next = new BsyncCoordinatorStatus(
+            state,
+            collections.Values.Sum(s => s.Pending),
+            collections.Values.Sum(s => s.Conflicts),
+            collections.Values.Sum(s => s.Rejected),
+            detail,
+            collections);
+
+        bool changed;
+        lock (_gate)
+        {
+            changed = !_status.SameAs(next);
+            _status = next;
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    private sealed record Member(BsyncCoordination Coordination, IBsyncCoordinatedSession Session);
+}

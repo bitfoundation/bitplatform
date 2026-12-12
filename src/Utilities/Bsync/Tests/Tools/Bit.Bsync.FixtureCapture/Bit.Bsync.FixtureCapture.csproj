@@ -1,0 +1,4 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><RootNamespace>Bit.Bsync.FixtureCapture</RootNamespace><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup><PackageReference Include="Microsoft.Playwright" Version="1.63.0" /></ItemGroup>
+</Project>

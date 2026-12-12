@@ -1,0 +1,8 @@
+{
+  "name": "bit-bsync-js-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node lock-release.test.mjs"
+  }
+}

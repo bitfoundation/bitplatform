@@ -1,0 +1,1309 @@
+﻿@page "/guide"
+
+<PageTitle>Guide · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Guide</h1>
+    <p class="bb-subtitle">
+        This guide is for developers who build on Bsync and for the people who operate it. Part 1 covers the building blocks
+        beyond ordinary synced collections, Part 2 is the operations runbook, and Part 3 covers upgrades, supported targets
+        and measured performance.
+    </p>
+</div>
+
+<div class="bb-card">
+    <p class="bb-card-desc">
+        Start with the <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/README.md" target="_blank" rel="noopener noreferrer">README</a> for installation, collections, stores, authorities and conflicts. Design
+        decisions and invariants are in <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md" target="_blank" rel="noopener noreferrer">architecture</a>, the wire format in <a href="protocol">protocol</a>, and open
+        work in the <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/implementation-plan.md" target="_blank" rel="noopener noreferrer">implementation plan</a> (ids such as <code>B4</code> refer to its items).
+    </p>
+</div>
+
+<h2 id="part-1--building-apps">Part 1 — Building apps</h2>
+
+<div class="bb-card" id="ground-rules-for-offline-orchestration">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Ground rules for offline orchestration</h3>
+    <p class="bb-card-desc">
+        These rules apply to every API in Part 1 that takes an account, a budget or a cursor.
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong>One account scope per account.</strong> Use one <code>BsyncAccountScope</code>, orchestration store (<code>BsyncSqliteOrchestrationStore</code> or <code>BsyncIndexedDbOrchestrationStore</code>), blob store and physical lock namespace per application, environment, account and organization. Never derive server authorization from this local identity.</li>
+        <li><strong>Keep the account catalog outside deletable storage</strong>, so deletion and background relaunch can always read it.</li>
+        <li><strong>Budgets are cooperative.</strong> A budget expiry returns a resumable result (<code>false</code>, <code>RemainingWork</code>, a cursor); caller cancellation throws. Persist cursors, schedule another bounded pass later, never retry in a tight loop.</li>
+        <li><strong>Dispose with <code>await using</code>.</strong> Synchronous disposal keeps a conservative pin or lock until the process or tab ends.</li>
+        <li><strong>Durable state is the truth.</strong> Progress events are UI hints; persisted job states, offsets and checkpoints win.</li>
+        <li><strong>No distributed rollback.</strong> Bsync records progress so work can resume; it never undoes remote effects.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="local-reads-and-read-models">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Local reads and read models</h3>
+    <p class="bb-card-desc">
+        Use collection queries for editable data, and a <code>BsyncLocalReadModel</code> for derived data (summaries, search projections,
+        dashboards) that can always be regenerated from the authoritative local documents.
+    </p>
+    <h4 id="collection-queries">Collection queries</h4>
+    <ul class="bb-detail-list">
+        <li>The ID path and declared-index paths read keyset pages of 200 and stop after the requested number of matches; a residual <code>Where</code> or a large <code>Skip</code> can still visit the whole range. A custom <code>Order</code> reads and sorts everything.</li>
+        <li>Pages are not a snapshot across calls. For a stable revision use a read model or an offline package snapshot.</li>
+        <li><code>bsync.query.materialized</code> / <code>bsync.query.returned</code> (tag <code>bsync.query.mode</code>) expose scan-heavy UI queries.</li>
+    </ul>
+    <h4 id="rebuildable-read-models">Rebuildable read models</h4>
+    <p class="bb-card-desc">
+        <code>BsyncLocalReadModel</code> provides durable staging, all-or-nothing activation of a complete generation, and immutable readers.
+        First capture a <strong>stable input</strong>: either copy values and the source epoch/version under a gate that every source
+        writer and replication applier also takes, or keep a real source snapshot transaction open while enumerating. Live
+        <code>Skip</code>/<code>Take</code> pages are not a substitute; without a boundary, present the projection as provisional instead.
+    </p>
+    <pre class="bb-code"><span class="c">// metadata belongs to exactly one BsyncAccountScope; captured was copied under the host's source write gate.</span>
+<span class="k">var</span> model = <span class="k">new</span> BsyncLocalReadModel(metadata, <span class="s">"work-summary"</span>);
+<span class="k">async</span> IAsyncEnumerable&lt;BsyncReadModelRow&gt; Project()
+{
+    <span class="k">foreach</span> (<span class="k">var</span> item <span class="k">in</span> captured.Items)
+        <span class="k">yield</span> <span class="k">return</span> <span class="k">new</span>(item.Id, JsonSerializer.Serialize(item, AppJson.Default.Summary));
+    <span class="k">await</span> Task.CompletedTask;
+}
+<span class="k">var</span> activated = <span class="k">await</span> model.RebuildAsync(<span class="s">"summary-v2"</span>, captured.EpochAndVersion,
+    Project(), TimeSpan.FromSeconds(20), cancellationToken);
+<span class="k">await</span> <span class="k">using</span> <span class="k">var</span> snapshot = <span class="k">await</span> model.OpenActiveAsync(cancellationToken);
+<span class="k">if</span> (snapshot <span class="k">is</span> not <span class="k">null</span>)
+{
+    <span class="c">// Interpret payloads with snapshot.Generation.SchemaVersion; compare SourceVersion with the source,</span>
+    <span class="c">// or show freshness as unknown. Continue with page.Continuation on this same snapshot.</span>
+    <span class="k">var</span> page = <span class="k">await</span> snapshot.ReadPageAsync(100, cancellationToken: cancellationToken);
+}</pre>
+    <ul class="bb-detail-list">
+        <li><code>false</code> means another builder owns the work, the budget expired or ownership was lost; the previous generation stays readable and <code>GetStatusAsync</code> reports unfinished work. Restart with a freshly captured input.</li>
+        <li>Rebuild on startup and resume even if no observer fired; full replacement handles removals, epoch resets and schema changes. Decide explicitly how conflicted documents contribute; a read model never resolves a conflict.</li>
+        <li><strong>Retention:</strong> the legacy constructor keeps retired generations until account deletion. For bounded retention use <code>new BsyncLocalReadModel(metadata, name, account, generationLocks, retention: options)</code> with a lock provider shared by every process and tab, and call <code>CollectRetiredAsync</code> with its cursor. Default ceilings (64 generations, 1 million rows, 128 MiB of payload) refuse a rebuild rather than evict readers; <code>GetStorageStatusAsync</code> reports usage.</li>
+        <li><strong>Erasure and protection:</strong> old snapshots may hold data the user lost access to; stop readers and delete derived storage when policy requires. In the browser, protecting orchestration payloads needs <code>BsyncProtectedOrchestrationStore</code>; encrypted blobs do not encrypt read models.</li>
+    </ul>
+    <p class="bb-card-desc">
+        Design: ADR-023 and ADR-027 in <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md" target="_blank" rel="noopener noreferrer">architecture</a>.
+    </p>
+</div>
+
+<div class="bb-card" id="attachments-and-managed-content">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Attachments and managed content</h3>
+    <p class="bb-card-desc">
+        Use attachments when documents need files. Use offline packages when a set of files must switch to a new revision all
+        at once and stay usable offline.
+    </p>
+    <h4 id="how-attachments-work">How attachments work</h4>
+    <p class="bb-card-desc">
+        Documents replicate as JSON; files travel beside them as <strong>content-addressed blobs</strong>. A document carries one
+        <code>BsyncBlobReference</code> per file (<code>{ id, sha256, size, contentType, fileName }</code>); stores are keyed by SHA-256, so identical
+        content is stored once and a hash check proves bytes are complete.
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Piece</th><th>Package</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>BsyncBlobReference</code>, <code>IBsyncBlobCache</code>, <code>BsyncFileBlobCache</code>, resumable <code>BsyncHttpBlobTransfer</code>, <code>BsyncManagedBlobCache</code>, <code>BsyncBlobTransferManager</code>, <code>BsyncOfflinePackageManager</code>, <code>BsyncEncryptedBlobCache</code></td><td><code>Bsync</code></td></tr>
+                <tr><td class="bb-table-key"><code>BsyncBrowserBlobStore</code> (IndexedDB <code>IBsyncBlobCache</code>)</td><td><code>Bit.Bsync.Blazor</code></td></tr>
+                <tr><td class="bb-table-key"><code>MapBitBsyncBlobs</code>, <code>IBsyncBlobStore</code>, <code>BsyncFileSystemBlobStore</code>, <code>BsyncStagedBlobStore</code>, <code>IBsyncBlobAccess</code>, <code>BsyncBlobCollector</code></td><td><code>Bit.Bsync.Server.AspNetCore</code></td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        The Tasks sample is the worked example: access rules and the GC job in
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Server/TasksBlobs.cs" target="_blank" rel="noopener noreferrer"><code>TasksBlobs.cs</code></a>, reference checks in
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Server/TaskWriteHandler.cs" target="_blank" rel="noopener noreferrer"><code>TaskWriteHandler.cs</code></a>, the device side in
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Console/LocalBlobStore.cs" target="_blank" rel="noopener noreferrer"><code>LocalBlobStore.cs</code></a> and
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Console/TasksClient.cs" target="_blank" rel="noopener noreferrer"><code>TasksClient.cs</code></a>, the browser UI in
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Client/TaskAttachments.cs" target="_blank" rel="noopener noreferrer"><code>TaskAttachments.cs</code></a>.
+    </p>
+    <p class="bb-card-desc">
+        <strong>Ordering rules</strong>
+    </p>
+    <ol class="bb-detail-list">
+        <li><strong>Bytes before the save.</strong> Import into the device store first (<code>IBsyncBlobCache.ImportAsync</code> hashes and writes durably), then save the document with the reference.</li>
+        <li><strong>Upload before the document.</strong> <code>BsyncOptions&lt;T&gt;.ReadyToPush</code> holds back a pending document (and its dependency group) while content it names is not on the server; held documents count as <code>Deferred</code>. The server write handler checks again and answers <code>retry-later</code> (<code>dependency-missing</code>) for content the tenant has not uploaded.</li>
+        <li><strong>Finishing is idempotent.</strong> The "finish" request verifies the hash and records that the caller's scope holds the content (<code>IBsyncBlobAccess.RecordAsync</code>); repeating it changes nothing.</li>
+    </ol>
+    <p class="bb-card-desc">
+        A document whose content is not yet on the device stays readable; show the attachment as unavailable.
+    </p>
+    <h4 id="device-setup-d7">Device setup (D7)</h4>
+    <p class="bb-card-desc">
+        <code>BsyncAttachments</code> is the whole device side in one object; open it per signed-in account and dispose it at sign-out:
+    </p>
+    <pre class="bb-code"><span class="k">var</span> files = <span class="k">await</span> BsyncBrowserAttachments.OpenAsync(js, account, authenticatedHttpClient);        <span class="c">// browser</span>
+<span class="c">// var files = await BsyncSqliteAttachments.OpenAsync(folder, account, authenticatedHttpClient); // native</span>
+
+<span class="k">var</span> photo = <span class="k">await</span> files.ImportAsync(stream, <span class="s">"photo.jpg"</span>, <span class="s">"image/jpeg"</span>);   <span class="c">// verified, pinned</span>
+<span class="k">await</span> notes.SaveAsync(note <span class="k">with</span> { BsyncAttachments = [photo] });
+
+<span class="c">// In the collection's options: a note is pushed only once the server holds its files.</span>
+options <span class="k">with</span> { EngineOptions = <span class="k">new</span> BsyncOptions&lt;Note&gt; { ReadyToPush = files.ReadyToPush&lt;Note&gt;(n =&gt; n.Attachments) } }
+
+<span class="k">await</span> files.EnsureLocalAsync(photo);                <span class="c">// on another device: download (resumes)</span>
+<span class="k">await</span> <span class="k">using</span> <span class="k">var</span> bytes = <span class="k">await</span> files.OpenAsync(photo);
+<span class="k">await</span> files.ReleaseAcceptedAsync(note.Attachments, <span class="k">await</span> notes.GetItemStatusAsync(note.Id));   <span class="c">// after acceptance</span>
+<span class="k">await</span> files.RunMaintenanceAsync(TimeSpan.FromSeconds(10));                                      <span class="c">// now and then</span></pre>
+    <p class="bb-card-desc">
+        The pieces below (<code>BsyncManagedBlobCache</code>, <code>BsyncBlobTransferManager</code>, <code>BsyncHttpBlobTransfer</code>) stay available for custom hosts.
+    </p>
+    <h4 id="server-setup">Server setup</h4>
+    <pre class="bb-code">IBsyncBlobStore store = <span class="k">new</span> BsyncFileSystemBlobStore(Path.Combine(contentRoot, <span class="s">"blobs"</span>));
+app.MapBitBsyncBlobs(store, <span class="k">new</span> MyBlobAccess(connectionString), syncOptions).RequireAuthorization();</pre>
+    <ul class="bb-detail-list">
+        <li><code>syncOptions</code> is your sync routes' <code>BsyncEndpointOptions</code>; the scope comes from its required <code>ResolveScope</code>. Anonymous callers get 401 unless <code>AllowAnonymous</code> is set; add your own policy with <code>.RequireAuthorization(...)</code>.</li>
+        <li>Your <code>IBsyncBlobAccess</code> tracks which scope uploaded what (<code>HoldsAsync</code>, <code>RecordAsync</code>) and decides reads (<code>CanReadAsync</code>). Unauthorized reads get 404, so a hash does not reveal existence. Storage is deduplicated, uploads are not: each scope uploads content itself before it counts as holding it.</li>
+        <li><code>BsyncBlobEndpointOptions.MaxSize</code> defaults to 200 MiB. Routes are in <a href="protocol">protocol</a>, section 8.</li>
+        <li>Per-tenant quotas: <code>BsyncBlobEndpointOptions.AuthorizeUploadAsync</code> returns whether the caller's scope may store <code>size</code> more bytes (<code>413 blob-quota-exceeded</code> otherwise). Several server processes may share one <code>BsyncFileSystemBlobStore</code> directory.</li>
+        <li>With cookie authentication, set <code>BsyncBlobEndpointOptions.RequireProtocolHeader = true</code> once every client is 0.6.0 or later, and use <code>BsyncHttpBlobTransferOptions.DownloadTickets</code>: every blob request then carries <code>Bsync-Protocol</code>, so browsers preflight it and other sites cannot use the user's cookies on these routes.</li>
+        <li>A custom <code>IBsyncBlobStore</code> should implement <code>GetCompletedSizeAsync</code> and <code>ForgetCompletedAsync</code> (as <code>BsyncFileSystemBlobStore</code> and <code>BsyncStagedBlobStore</code> do) so a finish repeated after a fault needs no new upload; without them such a finish restarts the upload. For an object store, derive from <code>BsyncStagedBlobStore</code> (see <a href="#attachments-on-fluentstorage-s3-azure-blob-local">Attachments on FluentStorage</a>).</li>
+    </ul>
+    <h4 id="transfers-and-object-storage">Transfers and object storage</h4>
+    <ul class="bb-detail-list">
+        <li>Uploads go in 4 MiB chunks; the server keeps every byte that arrived and tells a restarted client where to continue. Downloads resume with range requests and are hashed before they become readable (a mismatch throws <code>BsyncBlobCorruptedException</code> and the next attempt starts over).</li>
+        <li><code>BsyncHttpBlobTransfer.Progress</code> reports offset, length and a separate <code>Verified</code> flag; the offset can go backwards after a repair. Never put hashes from these events into metric tags.</li>
+        <li>The <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Server/S3BlobStore.cs" target="_blank" rel="noopener noreferrer"><code>S3BlobStore</code></a> recipe (copy it; reference <code>AWSSDK.S3</code>) stores verified content under <code>objects/ab/&lt;sha256&gt;</code> and redirects downloads to presigned URLs. Uploads go through the server by default; with <code>PresignUploads = true</code> the client PUTs directly to the bucket and the server verifies a private disk copy on finish (<code>MaximumStagedBytes</code> 512 MiB; provision protected temp disk). Interrupted presigned uploads restart from zero (B3).</li>
+        <li>Browsers need bucket CORS for the app's origin (<code>GET</code>, plus <code>PUT</code> for presigned uploads). Use a <code>DirectClient</code> without sync credentials for bucket requests.</li>
+        <li><strong>Download tickets</strong> (<code>BsyncHttpBlobTransferOptions.DownloadTickets = true</code>, off by default): the client asks <code>GET {prefix}/{sha256}/download</code> for a short-lived presigned URL, never caches it, and refreshes once on 401/403. An opted-in client fails against a server without tickets instead of falling back to credentialed redirects. After sign-in, call <code>ResumeCredentialWaitAsync(hash, direction)</code> once for jobs waiting on credentials.</li>
+        <li>Qualify a real bucket with the <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Tests/Tools/Bit.Bsync.ObjectStoreQualification/README.md" target="_blank" rel="noopener noreferrer">object-store qualification runner</a>; real-service evidence is still open (R6).</li>
+    </ul>
+    <h4 id="attachments-on-fluentstorage-s3-azure-blob-local">Attachments on FluentStorage (S3, Azure Blob, local)</h4>
+    <p class="bb-card-desc">
+        An application that keeps its files in a FluentStorage <code>IStore</code> (as Boilerplate does for profile, product and chat
+        images) can keep attachments there too, on whichever provider it configured. Object stores cannot append to an object,
+        so uploads in progress stay on the server's disk: derive from <code>BsyncStagedBlobStore</code> and implement <code>WriteAsync</code>,
+        <code>ExistsAsync</code>, <code>OpenReadAsync</code>, <code>ListAsync</code> and <code>DeleteAsync</code> over the store. The Attachments sample's
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Attachments/FluentStorageBlobStore.cs" target="_blank" rel="noopener noreferrer"><code>FluentStorageBlobStore</code></a> is that adapter, about 35 lines of code: copy it
+        and reference <code>FluentStorage</code> 8.x.
+    </p>
+    <pre class="bb-code">IStore files = StorageFactory.Disk(Path.Combine(contentRoot, <span class="s">"files"</span>));   <span class="c">// or the app's S3 or Azure Blob IStore</span>
+IBsyncBlobStore store = <span class="k">new</span> FluentStorageBlobStore(files,
+    <span class="k">new</span> BsyncFileSystemBlobStore(Path.Combine(contentRoot, <span class="s">"blob-staging"</span>)), prefix: <span class="s">"bsync/"</span>);
+app.MapBitBsyncBlobs(store, <span class="k">new</span> MyBlobAccess(connectionString), syncOptions).RequireAuthorization();</pre>
+    <ul class="bb-detail-list">
+        <li>Content is stored once at <code>{prefix}objects/ab/&lt;sha256&gt;</code>. It is written after its hash is verified, under the upload's lock, from a read no concurrent request can change. A finish repeated after a fault needs no new upload (A13); when the write to the store fails, the upload stays staged and the next finish writes it.</li>
+        <li>Keep the staging directory on a disk every process of the server shares, as for <code>BsyncFileSystemBlobStore</code>. <code>BsyncBlobCollector</code> lists and deletes objects in the store and purges abandoned uploads in the staging directory.</li>
+        <li>Downloads go through the server (FluentStorage has no presigned URLs on every provider) and resume with range requests, because the adapter returns a seekable stream (<code>OpenSeekable</code> for a provider whose reads cannot seek). Override <code>PresignReadAsync</code> and <code>PresignWriteAsync</code> for direct transfers, as the S3 recipe does.</li>
+        <li>Object names come from <code>ObjectKey</code>, which accepts only a lowercase hexadecimal SHA-256: FluentStorage's disk store does not itself keep paths inside its folder.</li>
+        <li>The adapter deletes with <code>DeleteObjects</code>: Azure Blob Storage's provider implements only the plural.</li>
+        <li>Tested on FluentStorage's local-disk store (<code>FluentStorageBlobStoreTests</code>); the S3 and Azure Blob providers are not qualified yet.</li>
+    </ul>
+    <h4 id="garbage-collection-and-the-browser-store">Garbage collection and the browser store</h4>
+    <ul class="bb-detail-list">
+        <li><code>BsyncBlobCollector.CollectAsync(store, referenced, minimumAge)</code> deletes unreferenced objects and abandoned partial uploads older than <code>minimumAge</code> (the grace period covers content uploaded for a document not yet written). Run it on a schedule with every hash any document or package names, and remove the scopes' upload records for collected content, as the sample's <code>BlobJanitor</code> does.</li>
+        <li><code>BsyncBrowserBlobStore</code> keeps verified content in IndexedDB (<code>bsync-blobs-&lt;name&gt;</code>); quota errors surface as <code>BsyncLocalStoreUnavailableException</code>. Open one per account and call <code>DeleteAllAsync</code> on sign-out. A service worker must not proxy blob routes. Private WebKit sessions limit objects to 16 MiB (ADR-036).</li>
+    </ul>
+    <h4 id="managed-cache-and-transfer-jobs">Managed cache and transfer jobs</h4>
+    <p class="bb-card-desc">
+        For many files, budgets and eviction, wrap the raw store in <code>BsyncManagedBlobCache</code> and drive transfers through
+        <code>BsyncBlobTransferManager</code>:
+    </p>
+    <pre class="bb-code"><span class="k">var</span> account = <span class="k">new</span> BsyncAccountScope(<span class="s">"catalog"</span>, <span class="s">"production"</span>, authenticatedAccountId);
+<span class="k">await</span> <span class="k">using</span> <span class="k">var</span> metadata = <span class="k">await</span> BsyncSqliteOrchestrationStore.OpenAsync(metadataPath, account);
+<span class="k">var</span> locks = <span class="k">new</span> BsyncFileBlobCacheLock(accountLockDirectory);
+<span class="k">var</span> cache = <span class="k">new</span> BsyncManagedBlobCache(<span class="k">new</span> BsyncFileBlobCache(accountBlobDirectory), metadata, locks,
+    softBudgetBytes: 256L * 1024 * 1024, hardBudgetBytes: 512L * 1024 * 1024);
+<span class="k">await</span> cache.ReconcileAsync();
+<span class="k">var</span> jobs = <span class="k">new</span> BsyncBlobTransferManager(metadata, cache, <span class="k">new</span> BsyncHttpBlobTransfer(accountHttpClient));
+<span class="k">var</span> released = <span class="k">await</span> jobs.ReconcileReleasedAsync(limit: 100);   <span class="c">// run again if released == 100</span>
+<span class="k">var</span> packages = <span class="k">new</span> BsyncOfflinePackageManager(metadata, cache, jobs, locks, AuthorizeLocalPackageAsync);</pre>
+    <p class="bb-card-desc">
+        In the browser use <code>BsyncIndexedDbOrchestrationStore.OpenAsync(js, account)</code>, <code>BsyncBrowserBlobStore.OpenAsync(js,
+        account.StorageKey)</code> and <code>BsyncBrowserBlobCacheLock.OpenAsync(js, account)</code>. Browsers can still evict storage, so report
+        missing prepared content.
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong>Pending attachment:</strong> <code>ImportPinnedAsync(seekableStream, stableWorkOwner)</code> before saving the reference, then <code>EnqueueAsync(hash, size, Upload)</code>, and gate the document with <code>ReadyToPush</code>.</li>
+        <li><strong>Jobs:</strong> <code>DrainAsync(budget, ct)</code> runs bounded attempts. Paused, credential-blocked and failed jobs need a host decision; requeue with <code>SetStateAsync(..., BsyncBlobTransferState.Queued)</code> after fixing the cause.</li>
+        <li><strong>Capacity accounting:</strong> over <code>BsyncFileBlobCache</code> or <code>BsyncBrowserBlobStore</code>, a write reads a running total and evicts the least recently used unpinned content through an index, so its cost does not grow with the cache. Bytes no entry records (legacy files, staging) are measured every <code>MeasurementInterval</code> (init property, default five minutes) and before any capacity refusal; between measurements, content dropped into the directory by other means is not seen. Over an encrypted or chunked cache, every reservation still measures every entry.</li>
+        <li><strong>Downloaded content:</strong> a finished download releases its pin, so the content stays only until capacity needs the space. Pass <code>keepOffline: true</code> to <code>EnqueueAsync</code> for content the user asked to keep, or pin it under your own owner. Drains remove complete and canceled jobs older than <code>BsyncBlobTransferManagerOptions.TerminalJobRetention</code> (default seven days; removing a job never deletes content).</li>
+        <li><strong>Large uploads:</strong> content above <code>BsyncHttpBlobTransferOptions.MaxDirectUploadBytes</code> (default 8 MiB) goes in resumable chunks through the server even when the store offers a presigned URL, because a direct upload restarts from zero after any interruption.</li>
+        <li><strong>Pins:</strong> <code>MaintainOwnersAsync</code> resolves only explicitly named <code>app/</code> pins; your resolver returns Live, Released, Unknown or Unavailable, and only permanent Released allows removal. Never reuse owner ids or expire pins by age.</li>
+        <li><strong>Bounded maintenance:</strong> prefer <code>ReconcilePageAsync</code> and <code>CollectRetiredPageAsync</code> with persisted cursors over the full-list <code>ReconcileAsync</code>/<code>ListAsync</code>. Unknown files and abandoned partials are kept and count against capacity.</li>
+        <li><strong>Recovery:</strong> a locked key defers a job and retries it; after renewing credentials call <code>ResumeCredentialWaitsAsync()</code>; <code>ListAsync(state)</code> shows what waits or failed.</li>
+    </ul>
+    <p class="bb-card-desc">
+        The Tasks sample releases a task's attachment pins once the server accepted the task. A simpler
+        attachments facade is planned (D7).
+    </p>
+    <h4 id="offline-packages-and-package-sets">Offline packages and package sets</h4>
+    <p class="bb-card-desc">
+        The publisher supplies an authorized <code>BsyncOfflinePackageManifest</code> of immutable documents and files. The device keeps
+        "latest known" separate from "in use": readers see the old or the new revision, never a mix, and the old one stays
+        usable while the new one downloads.
+    </p>
+    <pre class="bb-code"><span class="k">await</span> packages.StageAsync(manifest, ct);                         <span class="c">// local and durable, no network</span>
+<span class="k">var</span> status = <span class="k">await</span> packages.PrepareAsync(manifest.PackageId, TimeSpan.FromSeconds(20), ct);
+<span class="c">// Later, including after a cold offline restart:</span>
+<span class="k">await</span> <span class="k">using</span> <span class="k">var</span> snapshot = <span class="k">await</span> packages.OpenActiveAsync(manifest.PackageId, ct);
+<span class="k">await</span> <span class="k">using</span> <span class="k">var</span> content = <span class="k">await</span> snapshot.OpenAsync(<span class="s">"document"</span>, ct);</pre>
+    <ul class="bb-detail-list">
+        <li><code>PrepareAsync</code> resumes staging, drains downloads, verifies and activates within one budget, keeping the prior revision if required content is missing. <code>TryActivateAsync</code> activates content imported by another trusted path.</li>
+        <li><code>GetPreparationAsync</code> reports what the latest candidate still misses; <code>GetStatusAsync</code> verifies the active revision. For frequent UI refreshes use <code>GetLastVerificationAsync</code> and show the age of <code>VerifiedUtc</code>. Opening snapshots and items always verifies content.</li>
+        <li><strong>Package sets</strong> (root schema 2): mark optional children <code>Optional = true</code>; their absence does not block required children. Read <code>OptionalFailures</code> and the snapshot's <code>UnavailableOptionalChildren</code> (ADR-039).</li>
+        <li>Retire old revisions explicitly after replacing their active and latest pointers.</li>
+    </ul>
+    <p class="bb-card-desc">
+        The Tasks sample's server-published bundles (<a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Shared/Bundles.cs" target="_blank" rel="noopener noreferrer"><code>Bundles.cs</code></a>,
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Server/BundleEndpoints.cs" target="_blank" rel="noopener noreferrer"><code>BundleEndpoints.cs</code></a>: a pull-only collection plus
+        <code>UpdateBundlesAsync</code>, <code>GetActiveBundle</code>, <code>GetBundleStateAsync</code>) show the same idea with a server; old bundle revisions
+        are not garbage-collected server-side. The Notes apps' <code>ContentLibraryPanel</code> demonstrates prepare, interrupt, restart
+        and switch.
+    </p>
+    <h4 id="integrity-repair-and-encryption">Integrity, repair and encryption</h4>
+    <ul class="bb-detail-list">
+        <li><strong>Repair:</strong> re-import known-good bytes with <code>BsyncManagedBlobCache.ImportAsync</code>; the replacement is verified and promoted atomically, keeping pins (capacity must hold both copies). Package preparation also schedules repairs for providers implementing <code>IBsyncBlobCacheReplacement</code>; read the outcome with <code>jobs.GetRepairAsync(hash)</code>. Reopen after a repair.</li>
+        <li><strong>Verification:</strong> <code>BsyncBlobVerification.VerifyAsync(cache, hash, size, budget:, maximumContentBytes:, ...)</code> needs both a time and a byte allowance; only <code>Verified</code> proves the hash and length.</li>
+        <li><strong>Encrypted cache (v1):</strong> <code>BsyncEncryptedBlobCache</code> wraps a dedicated <code>BsyncFileBlobCache</code> or <code>BsyncBrowserBlobStore</code> with an <code>IBsyncLocalKeyProvider</code>, a versioned <code>BsyncLocalKeyReference</code> and <code>BsyncPlatformBlobEncryption</code> or <code>BsyncBrowserBlobEncryption.OpenAsync(js)</code>; wrap it in <code>BsyncManagedBlobCache</code>. Objects are limited to 16 MiB. Rotate with <code>RotateEncryptionAsync(hash)</code> and keep old key versions until every object has rotated (ADR-025).</li>
+        <li><strong>Chunked encryption (v2) is experimental.</strong> <code>BsyncChunkedEncryptedBlobCache</code> adds bounded chunks, authenticated ranges, resumable rotation, bounded scrubbing (<code>ScrubAsync</code>) and quarantine (<code>RecoverAsync</code>). Its manifest does not yet bind completeness and final length (A9) and it has had no independent cryptography review (R5). Read ADR-028 first.</li>
+        <li><strong>Retiring a key:</strong> under exclusive account maintenance ownership, scan <code>GetKeyRetentionPageAsync</code> to the last page and keep every referenced key; also account for v1 objects, protected orchestration and backups (ADR-035).</li>
+    </ul>
+    <h4 id="external-file-services">External file services</h4>
+    <p class="bb-card-desc">
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Server/VersionedFileBlobStore.cs" target="_blank" rel="noopener noreferrer"><code>VersionedFileBlobStore</code></a> is a reference
+        <code>IBsyncBlobStore</code> that bridges the blob routes to an external file service. Implement <code>IVersionedFileService</code> only if the
+        service offers immutable versions, a trustworthy SHA-256 and length, idempotent completion under a supplied operation
+        id, and completion lookup. The adapter persists the operation id before <code>PutAsync</code> and calls <code>FindCompletionAsync</code> on
+        retry, so a lost reply reuses the same version. Derive authority from domain ownership (a file id or hash is not a
+        token), acquire service credentials per call, and keep operation ids for your replay horizon.
+        <code>VersionedFileBridgeTests</code> is the contract to adapt.
+    </p>
+</div>
+
+<div class="bb-card" id="intents-and-recoverable-work">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Intents and recoverable work</h3>
+    <p class="bb-card-desc">
+        Use an intent when an offline edit is an <strong>action</strong> ("complete", "approve", "send invoice") that must run exactly once
+        on the server. Use <code>BsyncRecoverableWorkflow</code> when local work spans several independently idempotent steps.
+    </p>
+    <h4 id="modelling-actions-as-intents">Modelling actions as intents</h4>
+    <p class="bb-card-desc">
+        An intent is a document in its own collection; replaying state is harmless, replaying an action is not.
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Member</th><th>Set by</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>Id</code></td><td>client</td><td>New per intent (GUID v7), never reused, so intents never coalesce.</td></tr>
+                <tr><td class="bb-table-key"><code>Kind</code>, target id, payload</td><td>client</td><td>What to do, to what.</td></tr>
+                <tr><td class="bb-table-key"><code>TaskRevision</code></td><td>client</td><td>Target revision the user saw; <code>null</code> means "whatever it is now".</td></tr>
+                <tr><td class="bb-table-key"><code>State</code>, <code>Code</code>, <code>ExecutedBy</code></td><td><strong>server</strong></td><td><code>pending</code>, <code>executed</code> or <code>rejected</code>, a stable code, who executed it.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <ol class="bb-detail-list">
+        <li><strong>Create, never edit.</strong> Later writes to an intent are rejected (<code>intent-immutable</code>).</li>
+        <li><strong>Execute in the accepting transaction.</strong> The intents write handler changes the application tables and publishes the changed target (<code>IBsyncPublisher.UpsertAsync(scope, document, transaction)</code>) in one transaction (ADR-014).</li>
+        <li><strong>Record command identity with the domain change</strong>, not only in transport receipts, so a new operation id cannot repeat a command; never purge those identities with receipts.</li>
+        <li><strong>Acceptance is not execution.</strong> An intent that cannot run is still accepted, with <code>State = rejected</code> and a code.</li>
+        <li><strong>Take identity from <code>BsyncWriteContext.Caller</code></strong>, never from the payload.</li>
+        <li><strong>Wait for missing targets</strong> with <code>BsyncWriteDecision.RetryLater(BsyncPushErrorCodes.DependencyMissing)</code>.</li>
+        <li><strong>Sync targets first</strong>: with a <code>BsyncCoordinator</code>, declare the intents collection <code>DependsOn</code> the targets.</li>
+    </ol>
+    <p class="bb-card-desc">
+        Show both the sync status (<code>GetItemStatusAsync</code>) and the execution state on the document. Reference:
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Shared/TaskIntent.cs" target="_blank" rel="noopener noreferrer"><code>TaskIntent</code></a> and
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Tasks/Bit.Bsync.Samples.Tasks.Server/IntentWriteHandler.cs" target="_blank" rel="noopener noreferrer"><code>IntentWriteHandler</code></a>.
+    </p>
+    <p class="bb-card-desc">
+        <code>BsyncIntentRequest</code> and <code>BsyncIntentDefinition&lt;TPayload&gt;</code> give you a reusable, versioned request shape (JSON object payloads up
+        to 64 KiB, at most 64 prerequisite references):
+    </p>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> AcknowledgePayload(<span class="k">string</span> Revision);
+[JsonSerializable(<span class="k">typeof</span>(AcknowledgePayload))]
+[JsonSerializable(<span class="k">typeof</span>(BsyncIntentRequest))]
+<span class="k">public</span> <span class="k">partial</span> <span class="k">class</span> ActionJson : JsonSerializerContext;
+
+<span class="k">var</span> acknowledge = <span class="k">new</span> BsyncIntentDefinition&lt;AcknowledgePayload&gt;(
+    <span class="s">"acknowledge-revision"</span>, 1, ActionJson.Default.AcknowledgePayload);
+<span class="k">var</span> request = acknowledge.Create(Guid.CreateVersion7().ToString(), <span class="s">"document-7"</span>, <span class="s">"r5"</span>, <span class="k">new</span>(<span class="s">"r5"</span>));
+<span class="c">// Embed request in your replicated action document (Id = request.CommandId) and save it once.</span>
+<span class="c">// Server: match a registered definition, derive actor and scope from the authenticated context,</span>
+<span class="c">// and recheck permissions and the target revision inside the execution transaction.</span></pre>
+    <p class="bb-card-desc">
+        Delivery uses the ordinary pending-operation queue. <code>BsyncIntentExecutionResult</code> is server-owned (overwrite submitted
+        results); <code>BsyncIntentStatus</code> keeps transport status and execution result separate, and a null result means unknown. To
+        cancel, send another command referencing the original. The contracts do not deduplicate execution; that is your
+        server's command ledger (a generic one is planned, C7).
+    </p>
+    <h4 id="external-effects-the-outbox-recipe">External effects: the outbox recipe</h4>
+    <p class="bb-card-desc">
+        When an accepted command must call an external service, use the optional SQL Server
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Bit.Bsync.Server.SqlServer/Workflows/BsyncExternalEffectOutbox.cs" target="_blank" rel="noopener noreferrer"><code>BsyncExternalEffectOutbox</code></a>:
+    </p>
+    <ul class="bb-detail-list">
+        <li><code>EnqueueAsync</code> in the same transaction as the domain change, command identity and queued result. Include your environment namespace in the scope so environments never share receiver idempotency keys.</li>
+        <li><code>DrainAsync</code> claims a bounded batch and calls the receiver with a stable idempotency key outside any transaction. Without receiver deduplication, delivery is at least once. The sender must recheck current permissions and take the actor from the command ledger.</li>
+        <li>Claims last 30 seconds; five failures quarantine a row until you requeue it explicitly. Never delete completed identities. Install the table with <code>InitializeAsync</code> and register your own host worker.</li>
+    </ul>
+    <p class="bb-card-desc">
+        The <code>DrainAsync(IBsyncExternalEffectReceiver, ...)</code> overload (<code>BsyncExternalEffectDelivery</code>) takes declared receiver
+        capabilities and decides on replay:
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Receiver observation</th><th>Next action</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">Confirmed success or rejection</td><td>Publish that result and acknowledge</td></tr>
+                <tr><td class="bb-table-key">Pending</td><td>Keep; look up again later</td></tr>
+                <tr><td class="bb-table-key">Definitively not executed</td><td>Send again after current authorization</td></tr>
+                <tr><td class="bb-table-key">Unknown, receiver deduplicates</td><td>Retry under the same key</td></tr>
+                <tr><td class="bb-table-key">Unknown, no deduplication</td><td><code>ReconciliationRequired</code>; never resent automatically</td></tr>
+                <tr><td class="bb-table-key">Credentials unavailable</td><td>Keep queued without using the poison-attempt budget</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <h4 id="recoverable-multi-step-work">Recoverable multi-step work</h4>
+    <p class="bb-card-desc">
+        Prefer one aggregate document when an edit needs one atomic local commit. For work spanning collections and blobs,
+        <code>BsyncRecoverableWorkflow</code> records a versioned step definition and progress before each step:
+    </p>
+    <pre class="bb-code"><span class="k">var</span> workflow = <span class="k">new</span> BsyncRecoverableWorkflow(accountMetadata, account);
+<span class="k">await</span> workflow.RunAsync(workId, <span class="s">"attachment-publication/1"</span>, steps,
+    TimeSpan.FromSeconds(20), cancellationToken);</pre>
+    <ul class="bb-detail-list">
+        <li>Each step gets a stable operation id and must deduplicate it: a crash after the effect, or a step returning after its deadline, repeats the step. Completed steps are skipped; permanent failures wait for <code>RetryFailedAsync</code>. There is no automatic compensation.</li>
+        <li>Keep old definitions registered until their work completes; changing an existing workflow's version or step order is refused. Store step inputs in durable documents keyed by workflow id.</li>
+        <li>Do not use it as a document outbox or a server command ledger.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="accounts-local-unlock-and-maintenance">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Accounts, local unlock and maintenance</h3>
+    <p class="bb-card-desc">
+        Use this when your app supports several accounts, encrypts local data with keys that may be unavailable, or needs
+        periodic cleanup of caches and pins.
+    </p>
+    <h4 id="account-composition-and-local-keys">Account composition and local keys</h4>
+    <p class="bb-card-desc">
+        <code>BsyncAccountComposition</code> registers an account's resources and opens fresh foreground or headless scopes over the durable
+        catalog and physical locks; register data resources before keys. Deletion takes exclusive ownership: register cache,
+        orchestration, scheduler and key callbacks with the coordinator, remove keys last, and make every callback safe to
+        replay. Lock and upgrade contracts: ADR-027.
+    </p>
+    <p class="bb-card-desc">
+        <code>IBsyncLocalKeyProvider.AcquireAsync</code> retrieves an existing <code>BsyncLocalKeyReference</code> (account, key id, version) and returns
+        <code>Available</code>, <code>Locked</code> or <code>Unavailable</code>; it never provisions or replaces a key.
+    </p>
+    <ul class="bb-detail-list">
+        <li>In an <code>OpenReplica</code> factory, acquire the exact reference stored with the resource, use <code>access.Key</code> only to open, then dispose. A locked key throws <code>BsyncReplicaKeyUnavailableException</code>, which the coordinator reports without deleting data.</li>
+        <li>Network credentials are separate (<code>BsyncCredentialRenewal</code>). The server enforces revocation on reconnect; it cannot erase content already available offline.</li>
+        <li><strong>Provision</strong> in the foreground under exclusive setup ownership: generate 32 random bytes, durably record the key reference, then store the key. Never overwrite an entry; a missing key is not permission to create a new database.</li>
+    </ul>
+    <p class="bb-card-desc">
+        <strong>MAUI:</strong> <code>Bit.Bsync.Maui</code>'s <code>BsyncSecureStorageLocalKeys(SecureStorage.Default.GetAsync, SecureStorage.Default.SetAsync)</code> reads an
+        exact key from secure storage (stored under <code>BsyncSecureStorageLocalKeys.StorageName(reference)</code>, the name the 0.5 sample
+        used) and <code>ProvisionAsync(reference)</code> creates one in the foreground; a locked device reads as unavailable, which defers
+        background work instead of failing it. Do not use the older
+        <code>SecureReplicaKeys.GetOrCreateAsync</code> to reopen existing encrypted storage. Locked-device behavior is unverified.
+    </p>
+    <p class="bb-card-desc">
+        <strong>Browser:</strong> the Notes PWA's <em>Offline unlock example</em> opens an encrypted notebook with a user-held 32-byte recovery
+        key; a wrong key keeps the existing database. Encryption covers persisted document payloads only (ids, timestamps,
+        indexes, orchestration metadata and blobs stay readable), and code running in the origin can read whatever is
+        unlocked. An encrypted IndexedDB store refuses plain values (A8); pass the key with the <code>encryptionKey</code> parameter of
+        <code>AddBrowserSyncCollection</code>, and change it with <code>BsyncIndexedDbEncryption.RotateKeyAsync</code> (keep both keys until it returns;
+        an interrupted rotation resumes when called again). Closed-tab sync
+        is unsupported (E5).
+    </p>
+    <p class="bb-card-desc">
+        <strong>Several tabs:</strong> one tab holds the replication lease (Web Locks); the others are followers that read and write the same
+        replica. Tabs announce committed changes to each other over a BroadcastChannel, so a follower's views refresh as soon
+        as another tab changes data, and <code>NotifyLocalWriteAsync</code> in a follower makes the lease holder push at once. A lost
+        message only delays the refresh to the follower's next lease attempt (<code>FollowerRefresh</code>) or the push to the holder's
+        next interval. Other hosts can pass their own <code>IBsyncPeerChannel</code> through <code>BsyncSessionOptions.OpenPeerChannel</code>. The lease
+        stays with the tab that took it, even while that tab is hidden and throttled.
+    </p>
+    <h4 id="account-maintenance">Account maintenance</h4>
+    <p class="bb-card-desc">
+        <code>BsyncAccountMaintenance</code> runs short, exclusive windows after foreground and background scopes are closed, yielding to
+        urgent work and checkpointing replay-safe pages:
+    </p>
+    <pre class="bb-code"><span class="k">var</span> runner = <span class="k">new</span> BsyncAccountMaintenance(accounts, externalCatalog, timeProvider);
+BsyncAccountMaintenanceStep[] steps =
+[
+    <span class="k">new</span>(<span class="s">"package-pins"</span>, <span class="s">"1"</span>, (scope, page, ct) =&gt; packages.ReconcilePinsAsync(scope, page, ct)),
+    <span class="k">new</span>(<span class="s">"transfer-pins"</span>, <span class="s">"1"</span>, (scope, page, ct) =&gt; transfers.ReconcilePinsAsync(scope, page, ct)),
+    <span class="k">new</span>(<span class="s">"cache-owners"</span>, <span class="s">"1"</span>, <span class="k">async</span> (scope, page, ct) =&gt;
+        (<span class="k">await</span> cache.ReconcileBuiltInOwnersAsync(scope, page, ct)).Progress),
+];
+<span class="k">var</span> result = <span class="k">await</span> runner.MaintainAsync(account, <span class="s">"cache-maintenance-v1"</span>, steps,
+    TimeSpan.FromSeconds(2), hasUrgentWork,
+    maximumItems: 64, maximumBytes: 64L * 1024 * 1024,
+    dryRun: <span class="k">false</span>, cancellationToken: stopping);</pre>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Outcome</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>Completed</code> / <code>RemainingWork</code></td><td>Finished / call again later (progress is checkpointed).</td></tr>
+                <tr><td class="bb-table-key"><code>Busy</code></td><td>A live account user owns resources.</td></tr>
+                <tr><td class="bb-table-key"><code>UrgentWork</code></td><td><code>hasUrgentWork</code> asked to defer (base it on durable work).</td></tr>
+                <tr><td class="bb-table-key"><code>RequiresLargerBudget</code></td><td>The next unit needs larger item/byte allowances; more time will not help.</td></tr>
+                <tr><td class="bb-table-key"><code>BudgetExpired</code> / <code>Failed</code></td><td>Work preserved / a step failed. Caller cancellation throws.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        <code>dryRun: true</code> inspects a page without changing anything. Custom steps must be idempotent and honor the limits;
+        never register an unbounded legacy API or a network operation as a step. Changing step versions or order needs a new
+        plan name. Monitor <code>bsync.maintenance.runs{bsync.outcome}</code>. Design: ADR-029.
+    </p>
+</div>
+
+<div class="bb-card" id="maui-and-native-background">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> MAUI and native background</h3>
+    <p class="bb-card-desc">
+        Use the MAUI recipe for lifecycle-aware sync in a MAUI app, and the <code>Bit.Bsync.Maui</code> package (E4) when sync or transfers
+        must continue in the background. <strong>Qualification state:</strong> WorkManager background sync is qualified on the Android
+        emulator (API 36, x86_64) with the <a href="https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bsync/Samples/Maui" target="_blank" rel="noopener noreferrer">MAUI sample</a>
+        (scenarios under <a href="#qualifying-on-devices">Qualifying on devices</a>). Physical Android devices, iOS and Mac Catalyst
+        (BGTaskScheduler, background URLSession) and locked-device key access are <strong>not qualified</strong>: those targets build,
+        but no run has been recorded (E6, R7).
+    </p>
+    <h4 id="net-maui-recipe">.NET MAUI recipe</h4>
+    <p class="bb-card-desc">
+        Copy <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Maui/MauiSync.cs" target="_blank" rel="noopener noreferrer"><code>MauiSync.cs</code></a> into your app for the foreground
+        lifecycle; background work comes from the <code>Bit.Bsync.Maui</code> package (next section).
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Piece</th><th>What it does</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>UseMauiLifecycle()</code> / <code>MauiSync.AttachAsync(session)</code></td><td>Sync when internet returns, pause when windows stop, resume and sync when they return.</td></tr>
+                <tr><td class="bb-table-key"><code>MauiSync.RunInBackgroundAsync(session, account, budget)</code></td><td>One budgeted sync of a session the background run opened itself (never the UI's); a session created with <code>StartReplication = false</code> needs <code>SetReplicationEnabledAsync(true)</code> first.</td></tr>
+                <tr><td class="bb-table-key"><code>BsyncSecureStorageLocalKeys.AcquireAsync(reference)</code> (<code>Bit.Bsync.Maui</code>)</td><td>Reads an existing versioned key (see above).</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <pre class="bb-code">builder.Services.AddLocalSyncCollection&lt;Note&gt;(_ =&gt; <span class="k">new</span> BsyncSessionOptions&lt;Note&gt; { <span class="c">/* ... */</span> }.UseMauiLifecycle());
+<span class="k">using</span> <span class="k">var</span> key = <span class="k">await</span> <span class="k">new</span> BsyncSecureStorageLocalKeys(SecureStorage.Default.GetAsync).AcquireAsync(keyReference);</pre>
+    <p class="bb-card-desc">
+        Connectivity is a hint; the session still reconciles on its interval. A paused session starts no sync run, so while the
+        app is in the background its pending writes are uploaded by background runs.
+    </p>
+    <h4 id="background-sync-in-an-existing-maui-app">Background sync in an existing MAUI app</h4>
+    <p class="bb-card-desc">
+        The <a href="https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bsync/Samples/Maui" target="_blank" rel="noopener noreferrer">MAUI sample</a> is the reference: a MAUI Blazor Hybrid app for
+        Android, iOS, Mac Catalyst and Windows whose own startup (<code>MainApplication</code>, <code>AppDelegate</code>, <code>App</code>) wires the
+        pieces below; the background part is
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Maui/NotesBackgroundSync.cs" target="_blank" rel="noopener noreferrer"><code>NotesBackgroundSync.cs</code></a>.
+        The steps for an app that already has its own startup:
+    </p>
+    <ol class="bb-detail-list">
+        <li><strong>Package.</strong> Reference <code>Bit.Bsync.Maui</code> (it brings <code>Bit.Bsync.Offline</code>). Its Android, iOS and Mac Catalyst frameworks carry <code>BsyncWorkManagerScheduler</code>, <code>BsyncSyncWorker</code> and <code>BsyncProcessingTaskScheduler</code>; the plain <code>net10.0</code>/<code>net11.0</code> frameworks carry the runtime only. On <code>net10.0-android</code> it uses WorkManager 2.10.3, whose AndroidX Lifecycle line (2.9.2) is the one .NET MAUI 10 pins; <code>net11.0-android</code> uses WorkManager 2.11.2.1 (MAUI 11, Lifecycle 2.11).</li>
+        <li><strong>A durable account catalog</strong> outside any replica you may delete (the sample: a <code>BsyncSqliteOrchestrationStore</code>, <code>background.db</code>, next to the replicas). The foreground registers an account in it when it opens the account's replica; a background run only reads it.</li>
+        <li><strong>Runtime configuration at bootstrap</strong>, on every process launch, before the OS can deliver work: <code>BsyncBackgroundSyncRuntime.Current = new(openAccount, pendingAccounts)</code>. Android: override <code>OnCreate</code> of your <code>MauiApplication</code>, call <code>base.OnCreate()</code> (it builds the MAUI app and its services; WorkManager starts the process this way without an activity), then create <code>new BsyncWorkManagerScheduler(this)</code> and configure the runtime from <code>IPlatformApplication.Current.Services</code>. iOS and Mac Catalyst: override <code>FinishedLaunching</code> of your <code>MauiUIApplicationDelegate</code> (the services exist once <code>WillFinishLaunching</code> has run), configure the runtime and call <code>new BsyncProcessingTaskScheduler(identifier).Register()</code> before <code>base.FinishedLaunching</code> returns: registration after launch completes is refused.</li>
+        <li><strong>The account resolver</strong> (<code>openAccount(storageKey, token)</code>) resolves the storage key only through the catalog and returns null (deferred) for an unknown account, an account being deleted or one whose resource lock is taken. It takes the account's lock shared, opens a <strong>fresh</strong> session of its own (never the UI's singleton, never a UI scope or access token), acquires existing keys only (never provisions one headlessly; a locked key surfaces as <code>KeyUnavailable</code> and the work is retried), and returns an <code>IBsyncBackgroundAccountScope</code> whose <code>ExecuteAsync</code> syncs within the token's budget. Check the replica's pending writes there and request work for them: that is how writes committed just before a crash are found. <code>pendingAccounts</code> returns at most 100 storage keys from the catalog.</li>
+        <li><strong>Android manifest.</strong> Declare <code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code>; keep WorkManager's default initializer (<code>androidx.startup</code>): <code>BsyncSyncWorker</code> needs no <code>WorkerFactory</code>, and a custom configuration must not initialize WorkManager twice. For long-running work set <code>BsyncWorkManagerScheduler.ForegroundNotification</code> (a notification on a channel you create) and declare <code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_DATA_SYNC</code>, <code>POST_NOTIFICATIONS</code> (requested at run time on Android 13 and later) and WorkManager's <code>SystemForegroundService</code> with <code>android:foregroundServiceType="dataSync"</code> and <code>tools:node="merge"</code>.</li>
+        <li><strong>iOS and Mac Catalyst Info.plist.</strong> List the identifier in <code>BGTaskSchedulerPermittedIdentifiers</code> and add <code>processing</code> to <code>UIBackgroundModes</code>.</li>
+        <li><strong>Request work after the write is durable.</strong> Local writes are committed to the replica before they return. When the app leaves the foreground with pending writes (the window's <code>Stopped</code>), call <code>new BsyncBackgroundWorkDispatcher(catalog).RequestAsync(new(account, priority, new(RequiresNetwork: true)), scheduler)</code>: it persists the request before it calls the OS. <code>Scheduled</code> means the OS accepted it, not that it ran.</li>
+        <li><strong>Reconcile on launch and resume</strong>: <code>BsyncBackgroundSyncRuntime.Current.ReconcileAsync(TimeSpan.FromSeconds(25), token)</code> from the window's <code>Created</code> and <code>Resumed</code>. OS delivery is never guaranteed; this is the dependable path.</li>
+        <li><strong>Account deletion</strong>: write a deletion fence to the catalog first (the resolver then refuses the account, also across a crash), cancel the OS work (<code>BsyncWorkManagerScheduler.CancelAsync(account)</code>, which cancels the unique work <code>bsync/{Account.StorageKey}</code>), take the account's lock exclusively (a run in progress holds it shared), delete the replica (<code>BsyncSession.DeleteReplicaAsync</code>), then remove the registration and the fence.</li>
+    </ol>
+    <p class="bb-card-desc">
+        What is guaranteed: a write committed locally stays pending until the server acknowledges it; a background run never
+        acknowledges a request it did not finish (an execution lease and generation fence stop overlapping or stale runs);
+        every unfinished run (server unreachable, budget expiry, locked key, missing runtime, an error) asks WorkManager to retry
+        with exponential backoff (30 seconds, doubling); a deleted account is never reopened by a background run. What is not
+        guaranteed: when, or whether, the OS runs the work (constraints, Doze, App Standby buckets, battery saver, a force-stop
+        until the next launch); a foreground service for long-running work, which Android 12 and later start only while the app
+        is visible or has just left the foreground (otherwise the run continues as ordinary work with the 25-second budget); and
+        anything on iOS or Mac Catalyst, where <code>EarliestBeginDate</code> is a hint and the system decides.
+    </p>
+    <h4 id="background-dispatch">Background dispatch</h4>
+    <p class="bb-card-desc">
+        <code>BsyncBackgroundWorkDispatcher.RequestAsync</code> persists a request before calling an <code>IBsyncBackgroundWorkScheduler</code>; <code>Scheduled</code>
+        means a host accepted it, not that it ran. OS workers and the foreground fallback both call
+        <code>RunAsync(account, budget, execute)</code>, whose callback opens a fresh account scope, gets keys and credentials and does
+        bounded work. An execution lease and generation fence stop competing or stale runners.
+    </p>
+    <p class="bb-card-desc">
+        The <code>Bit.Bsync.Maui</code> package holds the runtime, schedulers and downloads; it builds its Android, iOS and Mac Catalyst targets
+        by default on a host with the MAUI workloads (Android only on Linux; <code>-p:BsyncMauiPlatforms=false</code> builds the
+        platform-neutral frameworks alone). Besides the MAUI sample, the headless samples
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Native" target="_blank" rel="noopener noreferrer"><code>Bit.Bsync.Samples.Background.Native</code></a>,
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Android" target="_blank" rel="noopener noreferrer"><code>Bit.Bsync.Samples.Background.Android</code></a> and
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Apple" target="_blank" rel="noopener noreferrer"><code>Bit.Bsync.Samples.Background.Apple</code></a> use it and build with
+        <code>-p:NativeBackgroundTarget=net10.0-android</code> or <code>net10.0-ios</code> on an equipped host, or via the manually dispatched
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/.github/workflows/ci.bsync.e2e.yml" target="_blank" rel="noopener noreferrer">CI Bsync E2E</a> workflow (<code>qualification: native-background</code>). At bootstrap, including headless relaunch, configure
+        <code>BsyncBackgroundSyncRuntime.Current</code> with:
+    </p>
+    <ul class="bb-detail-list">
+        <li>an account resolver that reads the durable catalog, refuses deleted or signed-out accounts, takes the account lifetime lock and opens a <strong>fresh</strong> scope with existing keys (never create a key headlessly);</li>
+        <li>a bounded enumeration (at most 100) of pending accounts from durable state.</li>
+    </ul>
+    <p class="bb-card-desc">
+        Persist work before requesting the dispatcher, and call <code>runtime.ReconcileAsync(TimeSpan.FromSeconds(25), stopToken)</code>
+        on every foreground/resume: OS delivery is never guaranteed.
+    </p>
+    <p class="bb-card-desc">
+        <strong>Android:</strong> <code>BsyncWorkManagerScheduler(applicationContext)</code> schedules unique work <code>bsync/{Account.StorageKey}</code>
+        (policy <code>KEEP</code>) with a network constraint and exponential backoff from 30 seconds, run by <code>BsyncSyncWorker</code> (Java name
+        <code>dev.bsync.maui.BsyncSyncWorker</code>, stable across versions; the 0.5 sample's <code>com.bsync.samples.background.AccountSyncWorker</code>
+        jobs are not picked up) with a 25-second budget. Configure the runtime in
+        <code>Application.OnCreate</code>, allow the WorkManager initializer (never initialize twice), declare <code>INTERNET</code> and
+        <code>ACCESS_NETWORK_STATE</code>, and call <code>scheduler.CancelAsync(account)</code> during account deletion. A locked key or any
+        unfinished run is retried with backoff; the worker never fails the work. For long transfers set <code>BsyncWorkManagerScheduler.ForegroundNotification</code>: requests
+        with priority 1 or more then run as long-running work in a <code>dataSync</code> foreground service (declare <code>FOREGROUND_SERVICE</code>,
+        <code>FOREGROUND_SERVICE_DATA_SYNC</code>, <code>POST_NOTIFICATIONS</code> and WorkManager's <code>SystemForegroundService</code> with
+        <code>foregroundServiceType="dataSync"</code>) with <code>ForegroundBudget</code> (nine minutes) per run, when Android lets the service
+        start (see the guarantees above).
+    </p>
+    <p class="bb-card-desc">
+        <strong>iOS/iPadOS:</strong> list your identifier in <code>BGTaskSchedulerPermittedIdentifiers</code>, add <code>processing</code> to
+        <code>UIBackgroundModes</code>, and register one <code>BsyncProcessingTaskScheduler(identifier)</code> before launch completes (including headless
+        launches; Mac Catalyst the same). <code>EarliestBeginDate</code> is a hint. Locked-key availability depends on your keychain policy; return
+        KeyUnavailable and keep work, never prompt headlessly.
+    </p>
+    <h4 id="ios-background-downloads-opt-in">iOS background downloads (opt-in)</h4>
+    <p class="bb-card-desc">
+        <code>BsyncUrlSessionBackgroundDownloads</code> with a per-account <code>BsyncBackgroundDownloadInbox</code> downloads large files through a background
+        URLSession. Background uploads are not supported.
+    </p>
+    <ol class="bb-detail-list">
+        <li>On <strong>every</strong> launch, construct one inbox and one <code>BsyncUrlSessionBackgroundDownloads</code> per active account from the durable catalog.</li>
+        <li><code>inbox.PrepareAsync(hash, size, pinOwner)</code>, get a presigned GET ticket from the server, then <code>downloads.ResumeAsync(id, ticket)</code>. Never give the OS session bearer tokens or cookies.</li>
+        <li>In <code>HandleEventsForBackgroundUrl</code>, route the exact identifier and call <code>downloads.HandleEvents(completionHandler)</code>.</li>
+        <li>On launch or resume, <code>inbox.DrainAsync(openFreshAccount, token)</code> verifies and imports; failures keep the spool.</li>
+        <li>Retry pending receipts from <code>inbox.ListAsync()</code> with fresh tickets; <code>ForgetAsync</code> completed ones.</li>
+        <li>Before deleting an account, await <code>downloads.InvalidateAsync()</code>, then delete its catalog entry, spool, cache and keys.</li>
+    </ol>
+    <p class="bb-card-desc">
+        <strong>The spool holds plaintext.</strong> Set file protection and backup exclusion for spool and catalog, and do not enable this
+        where plaintext OS temporary files are forbidden.
+    </p>
+    <h4 id="qualifying-on-devices">Qualifying on devices</h4>
+    <p class="bb-card-desc">
+        Before claiming device support, run OS-delivered jobs, kill and relaunch, expiry mid-upload, foreground overlap,
+        locked keys, revoked credentials, connectivity changes and long postponement, asserting that work stays pending after
+        every deferral; record simulator and hardware results separately. <code>dotnet build Bit.Bsync.Maui -f net10.0-android</code>
+        (or <code>-ios</code>, <code>-maccatalyst</code>) only compiles the package for the platform.
+    </p>
+    <p class="bb-card-desc">
+        <strong>Recorded: Android emulator, API 36</strong> (<code>pixel_9_pro_-_api_36</code>, Google APIs Play Store x86_64 image, headless), 2026-12-08,
+        with the MAUI sample's Release build for <code>android-x64</code> against the Wasm sample's server on the development machine
+        (reached at <code>10.0.2.2:5000</code>). Evidence: the sample's logcat lines (tag <code>BsyncNotes</code>, and <code>Bsync</code> for the sessions),
+        WorkManager's own log tags (<code>WM-*</code>), <code>adb shell dumpsys jobscheduler</code>, WorkManager's diagnostics
+        (<code>adb shell am broadcast -a androidx.work.diagnostics.REQUEST_DIAGNOSTICS -p com.bsync.samples.notes</code>, tag
+        <code>WM-DiagnosticsWrkr</code>), the server's request log and a pull from the server. The sample's Android automation hooks write
+        a note (<code>adb shell am start -n com.bsync.samples.notes/com.bsync.samples.notes.MainActivity --es bsync.note TEXT</code>), set the
+        request priority (<code>--ei bsync.priority 1</code>) and delete the account's data (<code>--ez bsync.delete true</code>); <code>adb shell input
+        keyevent KEYCODE_HOME</code> sends the app to the background.
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Scenario</th><th>Result</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">A write made while the server is unreachable, then the app sent to the background</td><td>Passed. The window's <code>Stopped</code> requested the work (<code>Scheduled</code>); WorkManager ran <code>BsyncSyncWorker</code> at once, the run hit its 25-second budget (an unreachable host on the emulator's NAT does not refuse connections) and asked for a retry; retries followed the exponential backoff (30 s, then 60 s); after the server came back the next retry uploaded the note (<code>pushed 1</code>, a <code>push</code> in the server log, the note in a pull) while the launcher was the resumed activity.</td></tr>
+                <tr><td class="bb-table-key">Forcing the job (<code>adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler com.bsync.samples.notes &lt;job id&gt;</code>, the id from <code>dumpsys jobscheduler</code>)</td><td>Passed once the backoff had elapsed (the job was ready but not yet started): the forced run uploaded at once. During the backoff WorkManager declines the forced start ("Delaying execution ... because it is being executed before schedule") and keeps its schedule. On API 34 and later the job namespace (<code>-n</code>) is required.</td></tr>
+                <tr><td class="bb-table-key">Process killed in the background (<code>adb shell am kill</code>) with a retry pending</td><td>Passed. When the backoff ended, the system started the process for WorkManager's <code>SystemJobService</code> (no activity), <code>MainApplication.OnCreate</code> configured the runtime, and the worker uploaded the note.</td></tr>
+                <tr><td class="bb-table-key"><code>adb shell am force-stop</code> with a retry pending</td><td>Passed, as Android defines it: force-stop removes the app's jobs, so nothing runs until the user opens the app again; on that launch WorkManager logged "Application was force-stopped, rescheduling" and the job was back before the app made a new request. The foreground reconciliation found the lease of the killed run still held (30 s) and left the work to the rescheduled job, which uploaded once the lease expired and the server was back.</td></tr>
+                <tr><td class="bb-table-key">Offline (<code>adb shell svc wifi disable</code> and <code>svc data disable</code>)</td><td>Passed. The request was accepted while offline; the job stayed waiting on its <code>CONNECTIVITY</code> constraint and did not run for the 55 seconds the device stayed offline; one second after <code>svc wifi enable</code> WorkManager ran it unforced and it uploaded the note.</td></tr>
+                <tr><td class="bb-table-key">Account deletion (<code>--ez bsync.delete true</code>) with a retry pending</td><td>Passed. The deletion fenced the account, waited for the foreground reconciliation that held the account's lock (until its budget ended), canceled the work: WorkManager's diagnostics went from <code>ENQUEUED</code> to <code>CANCELLED</code> for the unique name <code>bsync/{StorageKey}</code> and the job left <code>dumpsys jobscheduler</code>; the replica was deleted and, with the server back, no push arrived and the note never reached the server. A note written afterwards (a new, empty replica) uploaded normally.</td></tr>
+                <tr><td class="bb-table-key">Long-running work (priority 1, <code>ForegroundNotification</code> set, <code>POST_NOTIFICATIONS</code> granted)</td><td>Passed while the app had just left the foreground: the work ran in WorkManager's <code>SystemForegroundService</code> (<code>isForeground=true</code>, type <code>dataSync</code>, the sample's notification) with the nine-minute budget and uploaded after 30 seconds, past the ordinary budget. A retry after the backoff found Android refusing the foreground service (<code>Background started FGS: Disallowed</code>); the worker threw and WorkManager marked the unique work <code>FAILED</code>, never to retry it. Fixed in 0.6.0: the run continues as ordinary work with the 25-second budget, ends in <code>RETRY</code>, and a later retry uploaded the note.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        A run right after the server restarted sometimes failed on a connection the Android HTTP stack had kept from before the
+        restart (<code>Socket closed</code>); like every failure it ended in a retry, and the retry uploaded.
+    </p>
+    <p class="bb-card-desc">
+        Not qualified: physical Android devices, Doze and App Standby restrictions over hours, battery saver, reboot
+        (<code>RECEIVE_BOOT_COMPLETED</code> rescheduling), locked-device key access, and everything on iOS and Mac Catalyst
+        (BGTaskScheduler, background URLSession), which needs a Mac.
+    </p>
+</div>
+
+<h2 id="part-2--operating-bsync">Part 2 — Operating Bsync</h2>
+
+<div class="bb-card" id="observability">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Observability</h3>
+    <p class="bb-card-desc">
+        Use this to wire Bsync's traces, metrics and logs into your monitoring, choose alerts, and collect a redacted
+        diagnostic report from a device.
+    </p>
+    <p class="bb-card-desc">
+        Bsync uses <code>ActivitySource</code> and <code>Meter</code>; the Blazor session and ASP.NET Core endpoints log through <code>ILogger</code>. No tag
+        carries document contents, document or account ids, hashes or endpoints.
+    </p>
+    <pre class="bb-code">builder.Services.AddOpenTelemetry()
+    .WithTracing(t =&gt; t.AddSource(BsyncDiagnostics.SourceName))                         <span class="c">// "Bsync"</span>
+    .WithMetrics(m =&gt; m.AddMeter(BsyncDiagnostics.SourceName, BsyncEndpoints.MeterName)); <span class="c">// + "Bsync.Server"</span></pre>
+    <p class="bb-card-desc">
+        Name each engine with <code>BsyncOptions&lt;T&gt;.DiagnosticsName</code> (low cardinality). In-process OpenTelemetry export is tested;
+        export to a networked OTLP collector and browser-side export are not verified.
+    </p>
+    <h4 id="client-bsync-meter">Client (<code>Bsync</code> meter)</h4>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Instrument</th><th>Tags</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>bsync.push.operations</code></td><td><code>bsync.name</code>, <code>bsync.outcome</code> (<code>accepted</code>, <code>conflict</code>, <code>rejected</code>, <code>retry-later</code>, <code>missing</code>), <code>bsync.duplicate</code>, <code>error.type</code></td><td>Operations sent and the answer.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.pull.changes</code></td><td><code>bsync.name</code></td><td>Server changes applied.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.conflicts</code></td><td><code>bsync.name</code>, <code>bsync.decision</code> (<code>use-master</code>, <code>use-resolved</code>, <code>keep-fork</code>, <code>defer</code>)</td><td>Conflict decisions.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.resets</code></td><td><code>bsync.name</code>, <code>bsync.reason</code> (<code>epoch</code>, <code>scope-changed</code>, <code>expired</code>)</td><td>Replica resets.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.run.duration</code> (s)</td><td><code>bsync.name</code>, <code>bsync.operation</code>, <code>bsync.result</code>, <code>error.type</code></td><td>Replication run duration.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.queue.depth</code>, <code>bsync.queue.oldest_age</code> (s)</td><td><code>bsync.name</code></td><td>Unconfirmed local changes and the oldest one's age.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.issues</code></td><td><code>bsync.name</code>, <code>bsync.issue</code> (<code>conflict</code>, <code>rejected</code>, <code>blocked</code>)</td><td>Documents waiting for a person.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.blob.bytes</code>, <code>bsync.blob.transfers</code></td><td><code>bsync.direction</code>, <code>bsync.result</code> (<code>complete</code>, <code>failed</code>, <code>corrupt</code>)</td><td>Attachment traffic; <code>corrupt</code> = hash mismatch.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.query.materialized</code>, <code>bsync.query.returned</code></td><td><code>bsync.query.mode</code></td><td>Local query cost.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        Spans <code>bsync.sync</code>, <code>bsync.pull</code> and <code>bsync.push</code> carry counts and <code>result</code>; failures set error status and
+        <code>error.type</code>, and resets add a <code>bsync.reset</code> event. Session logs (category <code>Bsync.SyncSession</code>): <code>SyncStateChanged</code>
+        (1), <code>SyncProtocolError</code> (2) and <code>SyncUnexpectedError</code> (3; the session reports <code>AttentionRequired</code>, keeps work and
+        retries). Override the logger with <code>BsyncSessionOptions.Logger</code>.
+    </p>
+    <h4 id="server-bsyncserver-meter-and-log-category">Server (<code>Bsync.Server</code> meter and log category)</h4>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Instrument</th><th>Tags</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>bsync.server.requests</code></td><td><code>bsync.collection</code>, <code>bsync.endpoint</code> (<code>pull</code>, <code>push</code>, <code>hints</code>), <code>bsync.result</code></td><td>Every protocol request.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.server.push.operations</code></td><td><code>bsync.collection</code>, <code>bsync.outcome</code>, <code>bsync.duplicate</code></td><td>Operations decided.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.server.request.duration</code> (s, histogram)</td><td><code>bsync.collection</code>, <code>bsync.endpoint</code> (<code>pull</code>, <code>push</code>, <code>pull-batch</code>, <code>push-batch</code>, <code>stream</code>), <code>bsync.result</code></td><td>Latency of each request and of each batch part (<code>canceled</code> when the client went away).</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.server.hints.subscribers</code> (up-down)</td><td><code>bsync.collection</code> (<code>*</code> for a group's multiplexed stream)</td><td>Open hint streams.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.server.blob.bytes</code>, <code>bsync.server.blob.requests</code></td><td><code>bsync.direction</code>, <code>bsync.endpoint</code>, <code>bsync.result</code></td><td>Blob traffic through the server (presigned traffic excluded).</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.server.push.repeated_unavailable</code></td><td><code>bsync.collection</code></td><td>A push answered 503 again for the same operations: a replica stuck resending it; logged as <code>SyncPushRepeatedlyUnavailable</code> at the third failure.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.authority.push.lock_wait</code> (s, histogram; meter <code>Bsync</code>)</td><td><code>db.system</code> (<code>postgresql</code>, <code>mssql</code>)</td><td>Time to take the feed lock and load a push's rows: feed contention.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.authority.pull.versions_behind</code> (histogram; meter <code>Bsync</code>)</td><td><code>db.system</code></td><td>Versions of its feed a caller still had to pull after a page: replication lag.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.authority.operation_failures</code> (meter <code>Bsync</code>)</td><td><code>error.type</code> (<code>server-error</code>, <code>invalid-document</code>)</td><td>Operations rejected because application code or a stored document failed (A3): poison operations.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        Logs: <code>SyncRequestRefused</code> (1; Information for 4xx, Warning for 5xx) and <code>SyncAuthorityFailed</code> (2, Error; the client
+        gets a retryable <code>503 unavailable</code>).
+    </p>
+    <p class="bb-card-desc">
+        Tracing: the <code>Bsync.Server</code> activity source (<code>BsyncEndpoints.ActivitySourceName</code>) starts one activity per pull, push,
+        pull batch and batch part (<code>bsync pull</code>, <code>bsync push</code>, <code>bsync pull-batch</code>), tagged like the metrics, with an error status
+        for any result other than <code>ok</code>. Add the source to your OpenTelemetry tracer (<code>AddSource("Bsync.Server")</code>) and the meter
+        (<code>AddMeter("Bsync.Server")</code>). Feed-lock wait and replication lag per scope are not measured yet (O1).
+    </p>
+    <h4 id="offline-metrics">Offline metrics</h4>
+    <p class="bb-card-desc">
+        Create one <code>BsyncOfflineMetrics</code> per account metadata store per process, call <code>RefreshAsync</code> periodically with a record
+        limit, and dispose on account close. Callbacks read cached aggregates only.
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Metric</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>bsync.transfer.backlog</code>, <code>bsync.transfer.pending_expected_bytes</code></td><td>Non-terminal jobs (including ones needing intervention) and their full sizes.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.transfer.oldest_known_age</code>, <code>bsync.transfer.unknown_age</code></td><td>Oldest pending job; count without a timestamp.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.cache.reserved_bytes</code>, <code>bsync.cache.pinned_reserved_bytes</code>, <code>bsync.cache.capacity_refusals</code></td><td>Reservations and hard-budget refusals.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.blob.verified_bytes</code>, <code>bsync.blob.repair_queued</code>, <code>bsync.blob.repairs</code></td><td>Verification and repair activity.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.package.last_verified{bsync.readiness}</code></td><td>Last persisted package verifications.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.background.pending</code>, <code>bsync.background.last_outcome</code></td><td>Durable background requests.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.offline.snapshot.oldest_age</code>, <code>bsync.offline.snapshot.partial</code></td><td>Staleness and truncation of the snapshot itself.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync.maintenance.runs{bsync.outcome}</code></td><td>Account maintenance outcomes.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        Collect snapshot age/partial with the backlog metrics; counts are approximate. Never sum page histograms
+        (<code>bsync.cache.protected_page_bytes</code>) as cache size. <code>bsync.execution.stops{bsync.reason,bsync.operation}</code> counts
+        cancellation (<code>caller_canceled</code>), deadline (<code>budget_expired</code>) and <code>lease_lost</code> signals per budgeted operation; they nest,
+        so filter by operation and never sum them (ADR-030 to ADR-034).
+    </p>
+    <h4 id="replica-audit-and-diagnostic-export">Replica audit and diagnostic export</h4>
+    <ul class="bb-detail-list">
+        <li>With <code>BsyncEndpointOptions.ReplicaAudit</code> (<code>BsyncInMemorySyncReplicaAudit</code> or <code>BsyncSqlServerReplicaAudit</code>, table <code>bsync.replica_acknowledgements</code>), the server records which checkpoint each replica reached; <code>GetAsync(replica)</code> proves what a device held and when. Purge by age.</li>
+        <li><code>await BsyncOfflineDiagnosticExport.ExportJsonAsync(accountMetadata, recordLimit: 1000)</code> returns allowlisted aggregate counts only (transfers, workflows, background, cache, read models), never identities, endpoints, payloads or error text. The scan is bounded (1–10,000 records, <code>Truncated</code> when partial) and live, not a snapshot. Aggregate volumes are still application data.</li>
+    </ul>
+    <h4 id="what-to-alert-on">What to alert on</h4>
+    <ul class="bb-detail-list">
+        <li><code>bsync.queue.oldest_age</code> growing: uploads are not getting through.</li>
+        <li><code>bsync.push.operations{outcome="rejected"}</code> by <code>error.type</code> (validation, permission, <code>clock-skew</code>).</li>
+        <li><code>bsync.conflicts{decision="defer"}</code> and <code>bsync.issues</code>: decisions waiting for users.</li>
+        <li><code>bsync.resets</code> by reason: expected after a restore or permission change, suspicious otherwise.</li>
+        <li><code>bsync.server.requests{result="unavailable"}</code> with <code>SyncAuthorityFailed</code> logs, and <code>bsync.server.push.repeated_unavailable</code> for replicas stuck behind them.</li>
+        <li><code>bsync.authority.push.lock_wait</code> p95 rising: writers of one feed (tenant) contend; <code>bsync.authority.operation_failures</code> above zero: a hook, handler or stored document is broken.</li>
+        <li><code>bsync.blob.transfers{result="corrupt"}</code> or <code>bsync.server.blob.requests{result="blob-hash-mismatch"}</code>.</li>
+        <li><code>bsync.transfer.backlog</code> and <code>bsync.cache.capacity_refusals</code> rising (caches filling, B4).</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="disaster-recovery-and-stuck-replicas">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Disaster recovery and stuck replicas</h3>
+    <p class="bb-card-desc">
+        Use this runbook when a server database is restored, retention needs planning, a device store is damaged, or changes
+        do not reach the server. Design: ADR-013 in <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md" target="_blank" rel="noopener noreferrer">architecture</a>.
+    </p>
+    <h4 id="1-restoring-the-server-from-a-backup">1. Restoring the server from a backup</h4>
+    <p class="bb-card-desc">
+        The authority must start a new <strong>epoch</strong> (older checkpoints get <code>reset-required</code>, reason <code>epoch</code>), never reuse a
+        version (continue above a <strong>version floor</strong>), and keep the receipts in the backup. Record each feed head
+        (<code>GetHighestVersionAsync(scope)</code>, or <code>bsync.feeds.sequence</code> on SQL Server) at least as often as you take backups.
+    </p>
+    <ol class="bb-detail-list">
+        <li>Stop the server processes (or enter maintenance mode).</li>
+        <li>Restore the application database (<code>RESTORE DATABASE</code>, <code>pg_restore</code> or point-in-time); the <code>bsync</code> schema and your tables return to the same point.</li>
+        <li>Before serving requests, call once <code>await authority.BeginNewEpochAsync(floor);</code> with <code>floor</code> above every recorded version plus a margin. (The in-memory authority takes <code>RestoreFrom</code> and <code>VersionFloor</code> options.)</li>
+        <li>Start the processes. Replicas reset on their next sync and upload their pending work again.</li>
+        <li>Watch <code>bsync.resets{reason="epoch"}</code> and <code>bsync.server.push.operations{outcome="Conflict"}</code> for a few hours.</li>
+    </ol>
+    <p class="bb-card-desc">
+        Replicas keep unsynchronized edits and kept conflicts; a replayed upload is answered from its receipt. Clean copies of
+        documents created after the backup are hidden as <code>MissingAfterReset</code>, not deleted. The floor also applies to feeds
+        first created after the restore (on PostgreSQL from 0.6.0, stored as <code>version_floor</code> in <code>bs_meta</code>; earlier PostgreSQL
+        versions restarted such feeds at version 1).
+    </p>
+    <p class="bb-card-desc">
+        The drills <code>PostgreSqlRestoreDrillTests</code> (with <code>pg_dump -Fc</code> and <code>pg_restore</code> into a new database) and
+        <code>SqlServerRestoreDrillTests</code> (<code>BACKUP DATABASE … COPY_ONLY</code> and <code>RESTORE … WITH REPLACE</code> through the server's own
+        backup folder) run this procedure end to end in CI (O6): a write after the backup is lost, a replica that saw it resets
+        and hides it, an offline edit made before the restore is uploaded and accepted, and its version is above the floor.
+        Use them as the script for your own drill: replace the test database with a copy of production.
+    </p>
+    <h4 id="2-retention-of-tombstones-and-receipts">2. Retention of tombstones and receipts</h4>
+    <ul class="bb-detail-list">
+        <li><code>PurgeTombstones(throughVersion)</code> raises the retention horizon; older replicas reset (<code>expired</code>), and edits based on purged documents are rejected with <code>base-expired</code>.</li>
+        <li><code>PurgeReceipts(throughVersion)</code>: keep receipts longer than the longest offline period with unsent work, otherwise a resend that had succeeded comes back as a conflict.</li>
+        <li><code>AddSyncRetention</code> purges on a schedule (<code>MaxOfflineHorizon</code> default 45 days; <code>ReceiptHorizon</code> never shorter). Its samples live in memory, so after a restart nothing is purged for one horizon; run it in one process (P4, C10). Without it, schedule <code>PurgeTombstonesAsync</code>/<code>PurgeReceiptsAsync</code> per scope yourself.</li>
+    </ul>
+    <h4 id="3-access-changes">3. Access changes</h4>
+    <p class="bb-card-desc">
+        When a user's visible set changes, <code>ScopeFingerprint</code> changes and the next pull resets with <code>scope-changed</code>; the
+        replica removes documents it may no longer see from the device only. Records with local changes or kept conflicts are
+        never removed. With read membership (ADR-015), removals arrive as ordinary changes.
+    </p>
+    <h4 id="4-a-damaged-sqlite-database">4. A damaged SQLite database</h4>
+    <p class="bb-card-desc">
+        Symptoms: <code>SqliteException</code> 11 (<code>SQLITE_CORRUPT</code>) or 26 (<code>SQLITE_NOTADB</code>).
+    </p>
+    <ol class="bb-detail-list">
+        <li>Stop the engine and dispose the store.</li>
+        <li><code>var problems = await BsyncSqliteStoreRecovery.CheckAsync(path);</code> (empty means sound).</li>
+        <li><code>var report = await BsyncSqliteStoreRecovery.RebuildAsync(path);</code> (<code>DamagedCopy</code>, <code>SalvagedRecords</code>, <code>DiscardedRecords</code>, <code>ReadError</code>, <code>Complete</code>).</li>
+        <li>Reopen (a new replica id, so derive the clock node from the new incarnation) and sync.</li>
+    </ol>
+    <p class="bb-card-desc">
+        The rebuild keeps readable records with local work and their operation ids, kept conflicts, rejections and the clock
+        high-water mark; clean data is pulled again. Rows on unreadable pages are lost and cannot be counted. The damaged copy
+        holds user data: protect it and delete it when support is done.
+    </p>
+    <h4 id="5-lost-browser-storage">5. Lost browser storage</h4>
+    <p class="bb-card-desc">
+        If the browser evicts IndexedDB or the user clears site data, the replica repopulates from the server, but
+        <strong>unsynchronized work is lost</strong>. The browser registration asks for persistent storage when it opens a replica and, after
+        a refusal, again every <code>PersistenceRetryInterval</code> (one hour), because browsers grant it later (Chromium once the site is
+        installed or used often; Firefox asks the user). <code>BsyncStatus.PersistentStorage</code> reports the answer, <code>BsyncStatus.Storage</code>
+        the browser's estimate of use and quota, and <code>BsyncStatus.StorageNearlyFull</code> turns on at <code>StorageWarningFraction</code> (80 %)
+        of the quota (E3). Show them, and sync and free space before the quota runs out.
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong>Safari and other WebKit browsers</strong> delete all script-writable storage of a site the user has not interacted with for seven days of browser use, unless the site is installed to the home screen (a web app). A replica left alone that long loses whatever it had not pushed. Ask iOS and macOS users to install the app, and keep work small and pushed.</li>
+        <li><strong>Private windows</strong> discard storage when they close; quotas there are small.</li>
+        <li><strong>Sync is foreground-only in browsers</strong> (E5). Timers are throttled or frozen in background tabs and nothing runs once every tab is closed. The session syncs again when a tab becomes visible or the network returns. Background Sync (<code>SyncManager</code>) exists only in Chromium and runs a service worker, not the .NET runtime, so Bsync does not use it; a service worker could at most wake an open tab. Native hosts schedule background work instead (<code>Bit.Bsync.Maui</code>, E4).</li>
+    </ul>
+    <h4 id="6-a-stuck-queue">6. A stuck queue</h4>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Situation</th><th>How to see it</th><th>What to do</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">Rejected change</td><td><code>GetRejectedAsync</code>, <code>BsyncItemState.Rejected</code></td><td>Fix the cause, then <code>RetryRejectedAsync</code> / <code>RetryAsync</code>, or <code>RevertAsync</code>.</td></tr>
+                <tr><td class="bb-table-key">Kept conflict</td><td><code>GetConflictsAsync</code>, <code>BsyncItemState.Conflicted</code></td><td><code>ResolveConflictAsync</code> (e.g. <code>BsyncThreeWayMerge</code>) or <code>DiscardConflictAsync</code>.</td></tr>
+                <tr><td class="bb-table-key">Transient failures</td><td><code>BsyncStatus.State</code> <code>Offline</code></td><td>Nothing; the session backs off and honors <code>Retry-After</code>.</td></tr>
+                <tr><td class="bb-table-key"><code>upgrade-required</code></td><td><code>BsyncStatus.State</code> <code>AttentionRequired</code></td><td>Ship the app update; local work is kept.</td></tr>
+                <tr><td class="bb-table-key">Held by <code>ReadyToPush</code></td><td>Item stays <code>Pending</code></td><td>Check transfer jobs and credentials.</td></tr>
+                <tr><td class="bb-table-key">Moving work to a new store</td><td><code>ExportLocalChangesAsync</code></td><td><code>ImportLocalChangesAsync</code>, then sync.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        A deterministic server failure (such as a throwing validator) currently repeats as a retryable 503; look for
+        repeated <code>SyncAuthorityFailed</code> logs (A3).
+    </p>
+    <h4 id="7-schema-roll-outs">7. Schema roll-outs</h4>
+    <ul class="bb-detail-list">
+        <li><strong>Store schema</strong> upgrades in place on first open and keeps pending work; a database from a newer app is refused untouched (<code>BsyncSqliteStoreSchemaException</code>, IndexedDB <code>outdated</code>). Never share one database between app versions.</li>
+        <li><strong>Domain schema:</strong> deploy a server with <code>SupportedSchemas = { "notes-v1", "notes-v2" }</code>, ship the app with <code>SchemaId = "notes-v2"</code>, and drop <code>notes-v1</code> when old clients are gone (they stop with <code>upgrade-required</code>).</li>
+        <li>Keep documents JSON-compatible (<code>[JsonPropertyName]</code>, <code>[JsonExtensionData]</code>, <code>BsyncDocumentUpgrade.TryTake</code> in <code>IJsonOnDeserialized</code>) and drain upload queues before changing a shape.</li>
+        <li><strong>Schema histories (C5):</strong> describe each shape change once and let the server serve every client in its own shape:
+            <pre class="bb-code"><span class="k">var</span> notes = <span class="k">new</span> BsyncSchemaMigrations(<span class="s">"notes-v2"</span>,
+[
+    BsyncSchemaMigration.KeepingUnknown(<span class="s">"notes-v1"</span>, <span class="s">"notes-v2"</span>,
+        up: d =&gt; { d[<span class="s">"Heading"</span>] = d[<span class="s">"Title"</span>]?.DeepClone(); d.Remove(<span class="s">"Title"</span>); },
+        down: d =&gt; { d[<span class="s">"Title"</span>] = d[<span class="s">"Heading"</span>]?.DeepClone(); d.Remove(<span class="s">"Heading"</span>); d.Remove(<span class="s">"Done"</span>); }),
+]);
+app.MapBitBsync(schemas =&gt; <span class="k">new</span> BsyncEndpointOptions { SupportedSchemas = schemas, Migrations = [notes], ResolveScope = … });</pre>
+            <p>Stored documents stay in the current shape; a version 1 client's edit keeps <code>Done</code>, which it does not know. On the
+                device, <code>BsyncOptions.Upgrade</code> converts what an older app stored on read and before push, and
+                <code>engine.UpgradeStoredAsync(after)</code> rewrites the replica in pages when convenient.</p>
+        </li>
+    </ul>
+    <h4 id="8-capacity-sql-server">8. Capacity (SQL Server)</h4>
+    <p class="bb-card-desc">
+        Writes to one feed (usually a tenant) are serialized by the feed lock (ADR-005), so plan for the busiest feed; pulls
+        take no feed lock. Storage is one row per document, a receipt per accepted operation and tombstones until purged, plus
+        one <code>bsync.document_access</code> row per principal per document with read membership. Watch page latch waits on
+        <code>bsync.feeds</code> when one feed takes most writes. Measured figures are in the benchmark section of this guide.
+    </p>
+    <h4 id="operator-api-o2">Operator API (O2)</h4>
+    <p class="bb-card-desc">
+        <code>app.MapBitBsyncAdmin(replicaAudit).RequireAuthorization("operators")</code> maps, under <code>sync/admin</code>:
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Route</th><th>Answer</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>GET collections</code></td><td>Per collection: epoch, and per scope the head version, the retention horizon and the kept receipts (accepted, conflicts, rejections). Rejections per scope rising point at a validator or handler refusing a client.</td></tr>
+                <tr><td class="bb-table-key"><code>POST epoch</code> <code>{ "versionFloor": n }</code></td><td>Starts a new epoch on every collection's authority (the restore procedure above).</td></tr>
+                <tr><td class="bb-table-key"><code>GET replicas/{replica}</code></td><td>That replica's acknowledged checkpoints.</td></tr>
+                <tr><td class="bb-table-key"><code>GET replicas?quietSince=2026-11-01T00:00:00Z</code></td><td>Replicas whose last acknowledgement is older: devices that stopped syncing.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        It reaches every tenant: never map it without an operator policy.
+    </p>
+    <h4 id="9-rate-limits-and-quotas-o4">9. Rate limits and quotas (O4)</h4>
+    <p class="bb-card-desc">
+        The route group that <code>MapBitBsyncCollection</code> or <code>MapBitBsyncCollections</code> returns takes ASP.NET Core's rate limiter. Partition by
+        what you want to protect: the scope (a tenant's share of the database) and the principal (one device or user that
+        misbehaves). Push and pull are cheap to retry, so answer limits with <code>429</code> and a <code>Retry-After</code>; the replica backs off
+        and resends the same operation ids, so nothing is lost or applied twice.
+    </p>
+    <pre class="bb-code">builder.Services.AddRateLimiter(limits =&gt;
+{
+    limits.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    limits.OnRejected = (context, _) =&gt;
+    {
+        context.HttpContext.Response.Headers.RetryAfter = <span class="s">"5"</span>;
+        <span class="k">return</span> ValueTask.CompletedTask;
+    };
+
+    <span class="c">// Per tenant: 600 requests a minute shared by all of a tenant's devices.</span>
+    limits.AddPolicy(<span class="s">"bsync-tenant"</span>, http =&gt; RateLimitPartition.GetSlidingWindowLimiter(
+        http.User.FindFirst(<span class="s">"tenant"</span>)?.Value ?? <span class="s">"anonymous"</span>,
+        _ =&gt; <span class="k">new</span> SlidingWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6 }));
+
+    <span class="c">// Per user: 10 requests a second, bursts of 40.</span>
+    limits.AddPolicy(<span class="s">"bsync-user"</span>, http =&gt; RateLimitPartition.GetTokenBucketLimiter(
+        http.User.Identity?.Name ?? http.Connection.RemoteIpAddress?.ToString() ?? <span class="s">"unknown"</span>,
+        _ =&gt; <span class="k">new</span> TokenBucketRateLimiterOptions { TokenLimit = 40, TokensPerPeriod = 10, ReplenishmentPeriod = TimeSpan.FromSeconds(1) }));
+});
+
+app.UseRateLimiter();
+app.MapBitBsyncCollections(options, group =&gt; group.Add(<span class="s">"notes"</span>, authority, json))
+   .RequireRateLimiting(<span class="s">"bsync-tenant"</span>)
+   .RequireRateLimiting(<span class="s">"bsync-user"</span>);</pre>
+    <ul class="bb-detail-list">
+        <li>Hint streams (<code>/hints</code>) are long-lived: limit how many a principal may hold open with a concurrency limiter on that route, and keep <code>MaxHintStreamLifetime</code> so each reconnect is authorized again.</li>
+        <li>Quotas on size come from the protocol limits: <code>MaxOperationsPerPush</code>, <code>MaxRequestBodyBytes</code>, <code>MaxDocumentBytes</code> and <code>MaxPageBytes</code> (P2). A quota on the number of documents per tenant belongs in a <code>Validator</code> or <code>CanWrite</code> hook that rejects with your own error code (the replica parks the write and shows it).</li>
+        <li>Watch <code>bsync.server.requests{result="rate-limited"}</code>, if your rejection handler writes a problem body with that code, or the rate limiter's own metrics (<code>aspnetcore.rate_limiting.*</code>).</li>
+    </ul>
+    <h4 id="10-production-checklist">10. Production checklist</h4>
+    <ul class="bb-detail-list">
+        <li>A database authority (PostgreSQL or SQL Server). <code>BsyncInMemorySyncServer</code> and <code>BsyncScopedAuthority</code> are for tests, samples and in-process hosting: they keep everything in memory forever and sort whole collections under one lock (P8).</li>
+        <li>Backups and a <strong>tested</strong> restore that starts a new epoch with a version floor.</li>
+        <li>Receipt retention longer than the longest offline period; a tombstone retention users understand.</li>
+        <li>Alerts on rejections, conflicts and <code>bsync.server.requests{result="unavailable"}</code>.</li>
+        <li>Scopes resolved from authenticated claims, <code>AllowAnonymous</code> off and no <code>SharedScope</code> warning in the startup log (A1).</li>
+        <li>A scheduled blob garbage-collection job if you use attachments.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="release-process">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Release process</h3>
+    <p class="bb-card-desc">
+        Bit.Bsync ships with the rest of bitplatform's packages and takes their version (<code>ReleaseVersion</code> in
+        <code>src/Bit.Build.props</code>). There is no separate Bsync release:
+    </p>
+    <ol class="bb-detail-list">
+        <li>Breaking changes and data or wire compatibility notes go into the pull request description, from which the bitplatform release notes are written; record lasting compatibility decisions in <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md" target="_blank" rel="noopener noreferrer">the architecture decisions</a>.</li>
+        <li><a href="https://github.com/bitfoundation/bitplatform/blob/develop/.github/workflows/ci.bsync.yml" target="_blank" rel="noopener noreferrer">CI Bsync</a> builds, tests and packs every package on each pull request. Before a release, run <a href="https://github.com/bitfoundation/bitplatform/blob/develop/.github/workflows/ci.bsync.e2e.yml" target="_blank" rel="noopener noreferrer">CI Bsync E2E</a> (also part of <em>All Utilities E2E CI</em>): browsers, PostgreSQL, SQL Server, package consumers and, on demand, the qualification jobs.</li>
+        <li><code>cd.nuget.packages.yml</code> (releases) and <code>cd.prerelease.nuget.packages.yml</code> (prereleases) pack and publish the packages with the other bitplatform packages.</li>
+    </ol>
+    <p class="bb-card-desc">
+        The ten-consecutive-green-runs gate on Windows, Linux and macOS is not yet met (R1).
+    </p>
+    <h4 id="validating-packages-locally">Validating packages locally</h4>
+    <p class="bb-card-desc">
+        Use an empty <code>artifacts/packages</code> feed (under <code>src/Utilities/Bsync</code>); a NuGet cache keeps a version once restored, so
+        clear <code>~/.nuget/packages/bit.bsync*</code> between packs of the same version.
+    </p>
+    <pre class="bb-code">for p in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite \
+         Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
+  dotnet build $p -c Release -p:GeneratePackageOnBuild=false
+  dotnet pack $p -c Release -o artifacts/packages; done
+version=$(ls artifacts/packages/Bit.Bsync.Storage.Sqlite.*.nupkg | sed -E 's|.*/Bit\.Bsync\.Storage\.Sqlite\.(.*)\.nupkg|\1|')
+dotnet test --project Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Tests -c Release -p:BsyncPackageVersion=$version -p:BsyncCapabilitiesTests=true
+dotnet publish Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Web -c Release -p:BsyncPackageVersion=$version -o artifacts/consumer-web
+dotnet artifacts/consumer-web/Bit.Bsync.PackageConsumer.Web.dll --smoke</pre>
+    <p class="bb-card-desc">
+        For a package-only browser run, publish <code>Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Browser</code> with the same
+        version, set <code>BSYNC_BROWSER_HOST</code> to its <code>wwwroot</code>, and run <code>Tests/Bit.Bsync.Tests.Browser</code> with
+        <code>--no-build --filter FullyQualifiedName~IndexedDbBrowserTests</code>. HTTP compatibility with published 0.x servers and
+        clients is checked by the wire fixtures in <code>Tests/Bit.Bsync.Tests</code> (old-binary process fixtures are open, R3).
+    </p>
+    <h4 id="dependency-policy">Dependency policy</h4>
+    <ul class="bb-detail-list">
+        <li>Each package references its dependencies with a range per target framework (<code>[10.0.12,11.0.0)</code> on <code>net10.0</code>, <code>[11.0.0,12.0.0)</code> on <code>net11.0</code> for Microsoft packages), so an application takes patches without a Bsync release.</li>
+        <li>Minimums: Microsoft DI/logging, Blazor/JS interop and SQLite Core 10.0.12; SQL Client 7.1.1; <code>System.Security.Cryptography.Pkcs</code> 9.0.21 for <code>Bit.Bsync.Server.SqlServer</code> (GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7).</li>
+        <li>Plain SQLite and SQLCipher bundles are mutually exclusive in a process; qualifying a maintained distribution per native target is open (R4).</li>
+    </ul>
+</div>
+
+<h2 id="part-3--versions-support-and-performance">Part 3 — Versions, support and performance</h2>
+
+<div class="bb-card" id="upgrading-between-versions">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Upgrading between versions</h3>
+    <p class="bb-card-desc">
+        Published versions are 0.1.0, 0.2.0, 0.4.0 and 0.5.0 (six packages each on NuGet). No 0.3.0 was released, only
+        previews, so go from 0.2.0 straight to 0.4.0. The source targets unreleased 0.6.0. Before 1.0, a minor release can break
+        the API, behaviour, store schemas or optional wire features; a patch release never does. Full change lists:
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/history.md" target="_blank" rel="noopener noreferrer">CHANGELOG.md</a>. Item ids such as R3 or P1 refer to the <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/implementation-plan.md" target="_blank" rel="noopener noreferrer">implementation plan</a>.
+    </p>
+    <p class="bb-card-desc">
+        <strong>General rules for every upgrade</strong>
+    </p>
+    <ul class="bb-detail-list">
+        <li>Store schema upgrades only go forward. They run in place on first open and keep pending work; afterwards older binaries refuse the store (SQLite throws a schema exception, IndexedDB reports <code>outdated</code>, authorities refuse the newer schema). Upgrade every process, tab and server instance sharing a database together. Never downgrade versions by hand.</li>
+        <li>Protocol additions are optional members advertised through <code>features</code>. Older peers ignore them and newer replicas fall back when a server lacks a feature, so an older client keeps working against a newer server. Exceptions are noted below.</li>
+        <li>CI runs fixtures captured from the published 0.1.0 and 0.2.0 releases: SQLite and IndexedDB databases, plus 0.2.0 client/server HTTP processes. 0.5.0 added upgrade/downgrade fixtures from published 0.4.0. Old-binary fixtures for 0.5.0 → 0.6.0 are still missing (R3).</li>
+    </ul>
+    <h4 id="store-and-wire-versions-at-a-glance">Store and wire versions at a glance</h4>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Store</th><th>0.1.0</th><th>0.2.0</th><th>0.4.0</th><th>0.5.0</th><th>0.6.0 (unreleased)</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">SQLite document schema</td><td>3</td><td>5 (from 3 in place)</td><td>5</td><td>5</td><td>5</td></tr>
+                <tr><td class="bb-table-key">IndexedDB document schema</td><td>3</td><td>4 (from 3 in place)</td><td>4</td><td>4</td><td>5 (from 3 or 4 in place)</td></tr>
+                <tr><td class="bb-table-key">Orchestration metadata (SQLite/IndexedDB)</td><td>–</td><td>–</td><td>schema 1 (separate from the document schema)</td><td>feature header 2, set explicitly when protected payloads or v2 blobs are enabled</td><td>feature version 3, set on first use of package sets</td></tr>
+                <tr><td class="bb-table-key">Browser blob database</td><td>–</td><td>1 or 2</td><td>1 or 2</td><td>1 or 2</td><td>3 (from 1 or 2 in place)</td></tr>
+                <tr><td class="bb-table-key">PostgreSQL authority</td><td>1</td><td>2 (from 1 in place)</td><td>2</td><td>2</td><td>3 (from 1 or 2 in place; tables re-keyed by feed id)</td></tr>
+                <tr><td class="bb-table-key">SQL Server authority</td><td>–</td><td>3 (new; dev schemas 1/2 upgrade)</td><td>3</td><td>3</td><td>4 (from 1–3 in place); Change Tracking capture migrates to 2</td></tr>
+                <tr><td class="bb-table-key">Sync wire protocol</td><td>v1</td><td>v1 + optional features</td><td>v1 + opt-in download tickets</td><td>v1</td><td>v1 + optional multipart blob routes</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <h4 id="010--020">0.1.0 → 0.2.0</h4>
+    <p class="bb-card-desc">
+        The published 0.2.0 archives name an earlier commit than the source baseline, so their exact contents are unproven (R2).
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong><code>Bit.Bsync.Testing</code> merged into <code>Bsync</code>.</strong> No 0.2.0 <code>Bit.Bsync.Testing</code> package exists. Replace the package reference with <code>Bsync</code>. The <code>Bit.Bsync.Testing</code> namespace and its types are unchanged.</li>
+        <li><strong><code>Bit.Bsync.Storage.Sqlite</code> no longer ships a native SQLite library</strong> (it depends on <code>Microsoft.Data.Sqlite.Core</code>). Add exactly one of <code>SQLitePCLRaw.bundle_e_sqlite3</code> (plain) or <code>SQLitePCLRaw.bundle_e_sqlcipher</code> (encrypted); without one, opening a store throws <code>InvalidOperationException</code>. EF Core SQLite or <code>Microsoft.Data.Sqlite</code> already bring the plain one.</li>
+        <li><strong>Validators take the caller first.</strong> <code>InMemorySyncServerOptions&lt;T&gt;.Validator</code> and <code>PostgreSqlSyncAuthorityOptions&lt;T&gt;.Validator</code> change from <code>(op, current) =&gt; ...</code> to <code>(caller, op, current) =&gt; ...</code>.</li>
+        <li><strong><code>RenewCredentials</code> returns <code>Task&lt;CredentialRenewal&gt;</code>.</strong> Map <code>true</code> to <code>Renewed</code>. Map <code>false</code> to <code>SignInRequired</code> when the user must act, or to <code>Offline</code> when the identity provider was unreachable. An exception counts as <code>Offline</code>.</li>
+        <li><strong>Status:</strong> a session reports <code>AttentionRequired</code>, never <code>Synced</code>, while kept conflicts or parked rejections exist, including after a restart. UIs that waited for <code>Synced</code> should read <code>Conflicts</code>/<code>Rejected</code> instead.</li>
+        <li><strong>Behaviour:</strong> oversized pushes are split; a document or group too large on its own is parked with <code>payload-too-large</code>. <code>retry-later</code> backs off exponentially. <code>Changed</code>/<code>Subscribe</code> no longer fire for timestamp-only status updates.</li>
+        <li><strong>Custom stores/transports:</strong> <code>UpdateAsync</code> may receive an accepted document the engine did not copy (copy what you keep); a transport must not keep or change documents after returning them in a push result. <code>AddBrowserSyncCollection</code> gained an optional <code>indexes</code> parameter (recompile).</li>
+        <li><strong>Schemas:</strong> SQLite 3 → 5, IndexedDB 3 → 4 and PostgreSQL 1 → 2 upgrade in place; 0.1.0 then refuses them. Reload old browser tabs (closed as <code>outdated</code>). New <code>Bit.Bsync.Server.SqlServer</code> creates a <code>bsync</code> schema at version 3.</li>
+        <li><strong>Wire.</strong> All new protocol members are optional: <code>limits</code>, <code>server-time</code>, <code>retention</code>, <code>removals</code>, <code>hints-multiplex</code>, <code>pull-batch</code>, rejection <code>arguments</code>, replica id. Older replicas get <code>reset-required</code> (<code>scope-changed</code>) where a removal would be needed, as before. Checkpoint encoding is unchanged.</li>
+        <li><strong>Clock re-stamping:</strong> writes rejected with <code>clock-skew</code> are re-stamped from server time. If you stored the <code>UpdatedAt</code> of a not-yet-uploaded document, set <code>RestampSkewedWrites = false</code> or reread it after upload.</li>
+        <li>Firefox may ask for persistent storage when the browser recipe opens a replica. <code>S3BlobStore</code> and <code>MauiSync</code> are sample recipes to copy, not packages (S3 needs <code>AWSSDK.S3</code>).</li>
+    </ul>
+    <h4 id="020--040">0.2.0 → 0.4.0</h4>
+    <p class="bb-card-desc">
+        Mostly additive (accounts, orchestration stores, transfer/cache/package managers, workflows, read models, intents).
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong>SQL Server packages</strong> need <code>System.Security.Cryptography.Pkcs</code> 9.0.21 or later (security advisories).</li>
+        <li><strong>Direct reads now enforce reader membership.</strong> In all three authorities, <code>GetAsync</code>/<code>ListAsync</code> apply persisted membership whenever <code>PrincipalKey</code> is set. Upgrade the server if you use reader membership. Leaving out <code>CanRead</code> does not bypass membership.</li>
+        <li><strong>Orchestration tables</strong> have their own schema 1; the document <code>user_version</code> is unchanged. Handle the new account outcomes <code>CredentialsRequired</code> and <code>Migrating</code>. <code>StartReplication=false</code> delays creating the transport.</li>
+        <li><strong>Account resource locks (opt-in).</strong> Every coordinator and worker must share the same lock namespace. Resources without <code>InspectPendingAsync</code> now count as unknown pending work, and default deletion refuses them. Configure inspection, or choose explicit export or discard.</li>
+        <li><strong>Blob providers:</strong> reimport repairs by verified atomic replacement (needs capacity for both copies); custom providers must support verified promotion or refuse repair. Custom <code>IBlobCacheLock</code> implementations must accept <code>lifetime-</code> lock names and implement the probe for dead-owner reclamation. Do not let an older app evict managed content.</li>
+        <li><strong>Encrypted blob caches</strong> (optional) migrate explicitly into a separate cache: copy and verify every object, keep the source until the host switches, keep old keys until all objects rotate. <strong>Download tickets</strong> are opt-in; an opted-in client refuses an older server instead of falling back.</li>
+        <li><strong>Tasks sample and intent recipes.</strong> The sample now scopes stores by server, tenant and user. Old user-only databases are not adopted automatically: export pending work under the old account and import it into the verified target. Adopting the command-ledger, outbox or external-effect recipes needs your own migrations, a worker and a replay/backfill policy.</li>
+        <li><strong>Downgrade:</strong> keep new metadata and cache bytes; there is no automatic downgrade.</li>
+    </ul>
+    <h4 id="040--050">0.4.0 → 0.5.0</h4>
+    <p class="bb-card-desc">
+        No document wire or schema change; new APIs are additive. Behaviour changes to check:
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong>Stop causes.</strong> Nested operations now report <code>budget_expired</code> or <code>lease_lost</code> where they used to report <code>caller_canceled</code>. Diagnostics consumers should accept the new values.</li>
+        <li><strong>Goal waits.</strong> Budgets now include account resolution and opening. A zero budget does no I/O. Check the new <code>SyncGoalResult.HasObservation</code> before trusting <code>Pending = 0</code>; when it is false, the count is unknown.</li>
+        <li><strong><code>SyncForAsync</code></strong> takes its budget clock from <code>SyncOptions.TimeProvider</code>. Cancellation that is not a budget expiry now propagates as an exception.</li>
+        <li><strong><code>PrepareAsync</code>/<code>EnsureUploadsAsync</code></strong> apply the budget to the whole operation and can throw <code>OperationCanceledException</code> before activation. Durable jobs stay resumable.</li>
+        <li>Workflow budget expiry returns the last observed (possibly stale) progress; call <code>GetAsync</code> for current state. Browser <code>OpenReadAsync</code> holds a stable snapshot until disposed. Unsupported encrypted schemas throw <code>LocalStoreUnavailableException("outdated")</code> instead of <code>InvalidDataException</code>.</li>
+        <li><strong>Paged cleanup.</strong> If you reopen between passes, persist the continuation from <code>CollectRetiredPageAsync</code>. Diagnostics consumers must accept new aggregate names.</li>
+        <li><strong>Scrub and key journals.</strong> If you use an explicit payload policy, register the <code>encrypted-scrub/v1/</code> and <code>encrypted-generation-key/v1/</code> namespaces. A legacy generation has no key journal, so keep every key it may have used.</li>
+        <li><strong>Account maintenance:</strong> all participants must share the physical lock namespace; use a new plan identity when cursor meaning changes.</li>
+        <li><strong>Protected payloads and chunked v2 blobs (both experimental).</strong> Before enabling either, stop <strong>all</strong> older processes and tabs, then call <code>AccountComposition.UpgradeFeatureStoreAsync</code> under exclusive ownership. If accounts share one database, stop all of them first. Published 0.4.0 refuses feature header 2 on reopen. Third-party stores must implement <code>IOrchestrationFeatureStore</code> to host these formats.</li>
+        <li><strong>Owned read models.</strong> With the new constructor, dispose snapshots asynchronously before cleanup can reclaim them. The legacy namespace keeps its old no-cleanup behaviour. Chunk readers need asynchronous reads and disposal.</li>
+        <li><strong>Downgrade to 0.4.0.</strong> 0.4.0 ignores the new repair and cleanup journals and cannot finish their work. Keep those records and bytes for a later upgrade, and never run old and new managers on one cache at the same time.</li>
+    </ul>
+    <h4 id="050--060-unreleased">0.5.0 → 0.6.0 (unreleased)</h4>
+    <p class="bb-card-desc">
+        Apart from the fail-closed endpoints below, the public APIs add to 0.5.0. Everything new is experimental.
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong>Sync and blob routes fail closed (A1).</strong> <code>BsyncEndpointOptions.ResolveScope</code> is now required, so code that relied on the old <code>"default"</code> scope stops compiling. Resolve the scope from a tenant or user claim, or, only when every caller may share one data set, use <code>ResolveScope = BsyncEndpointOptions.SharedScope()</code> (mapping then logs a warning). Anonymous callers now get <code>401 unauthorized</code> on every route even without <code>.RequireAuthorization()</code>; set <code>AllowAnonymous = true</code> for public data, demos and tests.</li>
+        <li><strong>Packages split (D1, breaking).</strong> Blob caches, transfers, encryption, the <code>BsyncAttachments</code> facade and account maintenance moved to <code>Bit.Bsync.Attachments</code>; offline packages, workflows, read models, background dispatch and the diagnostics export moved to <code>Bit.Bsync.Offline</code>. Namespaces did not change. If a project uses those types and references only <code>Bsync</code>, add the package (<code>Bit.Bsync.Offline</code> brings <code>Bit.Bsync.Attachments</code>); <code>Bit.Bsync.Blazor</code>, <code>Bit.Bsync.Storage.Sqlite</code> and <code>Bit.Bsync.Server.AspNetCore</code> already depend on <code>Bit.Bsync.Attachments</code>. Replace <code>OfflineDiagnosticExport.ReadJson</code> with <code>BsyncOfflineDiagnosticReport.ReadJson</code>.</li>
+        <li><strong>Sync rules (C1).</strong> Instead of <code>Readers</code> and <code>PrincipalKey</code>, a collection can replicate by rules that replicas subscribe to on demand:
+            <pre class="bb-code"><span class="k">var</span> rules = <span class="k">new</span> BsyncRules&lt;TaskItem&gt;()
+    .Add(<span class="s">"project"</span>, t =&gt; t.ProjectId, (caller, projectId) =&gt; caller.Principal.HasClaim(<span class="s">"project"</span>, projectId))
+    .AddForCaller(<span class="s">"mine"</span>, t =&gt; t.AssigneeId, caller =&gt; caller.Principal.FindFirst(<span class="s">"sub"</span>)?.Value);
+bsync.AddCollection&lt;TaskItem&gt;(<span class="s">"tasks"</span>, json, configure: c =&gt; c <span class="k">with</span> { Rules = rules });
+
+<span class="c">// Client: inject BsyncSubscriptions&lt;TaskItem&gt;.</span>
+subscriptions.Subscribe(<span class="s">"mine"</span>);
+subscriptions.Subscribe(<span class="s">"project"</span>, projectId);   <span class="c">// downloads that project's tasks</span>
+subscriptions.Unsubscribe(<span class="s">"project"</span>, projectId); <span class="c">// evicts those no other subscription holds</span></pre>
+            <p>Upload local changes before unsubscribing (<code>BsyncSession.SyncAsync</code>), since an evicted document with pending changes is
+                parked as <code>forbidden</code>. Rule values longer than an id or with control characters are hashed: they replicate, but cannot
+                authorize writes on their own.</p>
+        </li>
+        <li><strong>EF Core (D9).</strong> If the application already keeps its data in EF Core, add <code>Bit.Bsync.Server.EntityFrameworkCore</code> and map the entity set instead of writing a handler and publisher by hand:
+            <pre class="bb-code"><span class="k">var</span> orders = <span class="k">new</span> BsyncEntitySet&lt;OrderDocument, Order&gt; { ScopeOf = o =&gt; o.TenantId, AssignScope = (o, scope) =&gt; o.TenantId = scope };
+bsync.UsePostgreSql(dataSource).AddCollection&lt;OrderDocument&gt;(<span class="s">"orders"</span>, json,
+    configure: c =&gt; c.WithEntityFramework(connection =&gt; <span class="k">new</span> AppDb(<span class="k">new</span> DbContextOptionsBuilder&lt;AppDb&gt;().UseNpgsql(connection).Options), orders));
+<span class="c">// Elsewhere in the application:</span>
+<span class="k">await</span> db.SaveChangesAndPublishAsync(BsyncProjection.For(orders, authority));   <span class="c">// authority: IBsyncPublisher&lt;OrderDocument&gt;</span></pre>
+            <p>Rows are keyed by their primary key alone, so the same id cannot live in two scopes; to move a row between scopes,
+                delete and add it. With a retrying execution strategy, wrap the save in <code>CreateExecutionStrategy().ExecuteAsync</code>.</p>
+        </li>
+        <li><strong>Live pages on one connection (C2).</strong> A group of collections now also offers <code>POST {prefix}/stream</code>. Clients registered with <code>AddBitBsyncServices</code> and more than one collection (or transports sharing one <code>BsyncHttpPullBatch</code>) open one stream per account instead of a hint stream per collection; it carries the changed pages themselves, so a change reaches a live client without a pull request. Count the connection in your load-balancer timeouts and limits like a hint stream (<code>MaxHintStreamLifetime</code> applies). <code>BsyncHttpPullBatch.StreamRequests</code> and <code>StreamedPages</code> show it working.</li>
+        <li><strong><code>BsyncServerSyncCollection</code> notifications are asynchronous</strong> (P15): a subscriber is called once per burst of commits, about 50 ms later (<code>ChangeNotificationDelay</code>), on a thread-pool thread, not inside the committing call. Components already dispatch with <code>InvokeAsync</code>; code that read a counter right after a write must wait for it.</li>
+        <li><strong>Encrypted blobs and protected metadata use per-context subkeys</strong> (B12). Data written by 0.6.0 cannot be read by 0.5.0 (it would fail authentication, never return wrong bytes); 0.6.0 reads everything older. Upgrade every process and tab sharing encrypted caches together. Remove <code>BsyncBudgetedBlobEncryption</code> and its ledger when convenient; it still works but is obsolete, and its ledger records can be deleted once no older process uses the key.</li>
+        <li><strong>Authority schemas: PostgreSQL 2 → 3, SQL Server 3 → 4</strong> (P1–P5). Both upgrade in place under a lock on first start. PostgreSQL 3 rebuilds <code>bs_documents</code>, <code>bs_receipts</code> and <code>bs_document_access</code> keyed by an integer feed id, so the first start after the upgrade copies those tables once: plan a maintenance window for large databases. SQL Server 4 adds table types, a <code>rowversion</code> column on <code>feeds</code>, a receipt timestamp and a head-sample table. Stop every older server instance first; they refuse the new schema.</li>
+        <li><strong>Accepted receipts without a document copy</strong> (P5): a replay of an accepted operation is answered from the request itself. A 0.5.0 server reading a receipt written by 0.6.0 would answer an accepted outcome without a document, so do not run both versions against one database.</li>
+        <li><strong>Document and page size limits</strong> (P2): the database authorities reject documents above 4 MiB of JSON with <code>payload-too-large</code> and end pull pages at 16 MiB. Raise <code>MaxDocumentBytes</code> (and <code>MaxPageBytes</code>) if you store larger documents.</li>
+        <li><strong>Lock timeout</strong> (P1): a push that waits more than <code>LockTimeout</code> (10 s) for its feed is answered <code>unavailable</code> and retried by the replica. Set <code>TimeSpan.Zero</code> to wait as before.</li>
+        <li><strong>Retention runs on one instance</strong> (P4): with PostgreSQL or SQL Server, <code>BsyncRetention</code> keeps its samples in the database and purges receipts of every kind by age (<code>ReceiptHorizon</code>, default <code>MaxOfflineHorizon</code>), measured by the database's clock. After the upgrade, nothing is purged until one horizon has passed, as after any restart before.</li>
+        <li><strong>Write handlers see feed rows at the end</strong> (D8): SQL Server and PostgreSQL now write their own feed rows after all handlers of a request ran. A handler that read <code>bsync.documents</code> for an earlier operation of the same request must read its own tables instead.</li>
+        <li><strong>Writes to unreadable documents skip application hooks</strong> (A5): with read membership, a caller that may not read an existing document is answered <code>forbidden</code> before <code>CanWrite</code> and <code>Validator</code> run. In-memory and PostgreSQL used to call <code>CanWrite</code> (in-memory also <code>Validator</code>) first. To restrict who may grant or revoke read access, set <code>CanChangeReaders</code>; without it, every current reader may change a document's readers.</li>
+        <li><strong>Throwing hooks reject one operation</strong> (A3): a <code>Validator</code>, <code>CanWrite</code> or write handler that throws now rejects its operation with <code>server-error</code> instead of failing the request with 503. To make the replica retry, throw a database or I/O exception or return <code>BsyncWriteDecision.RetryLater</code>.</li>
+        <li><strong>Custom <code>IBsyncLocalStore</code> implementations</strong> get three members with default implementations: <code>CountLiveAsync</code> (pages through the documents), <code>GetStaleAsync(generation, limit, afterId)</code> (reads every stale record) and <code>PrepareIndexAsync</code> (false: no stored index keys). Override them with a database count, a keyset continuation and, for a store with index keys, a check (and rebuild) of those keys; the shared conformance cases check the first two.</li>
+        <li><strong>SQL Server workflow classes</strong> moved from the Tasks sample into <code>Bit.Bsync.Server.SqlServer.Workflows</code>. Update the namespace and give each receiver a stable <code>Identity</code>.</li>
+        <li><strong>IndexedDB replica 4 → 5</strong> (P10): a base, pending payload or observed copy equal to the current document is flagged instead of stored again. No data is rewritten; records written by 0.6.0 are smaller. The version change closes tabs still running an older application ("outdated", reload them), which would read a flagged base as missing.</li>
+        <li><strong>Browser blob database 1/2 → 3</strong> (builds a capacity ledger first). Older modules refuse it, so close older tabs first. Existing content stays readable. Where a session refuses Blob persistence, objects above 16 MiB cannot complete (partials are kept).</li>
+        <li><strong>Package sets:</strong> first use raises the orchestration feature version to 3, which 0.5.0 refuses. Stop older processes and tabs first; never drop child-reference records. Schema-2 set roots (optional children) are refused by older readers.</li>
+        <li><strong>Multipart upload routes</strong> are additive. A 501 at initiation falls back to normal uploads; authentication errors, 404s and conflicting sessions do not. Keep resume metadata across retries. S3 stays a sample recipe, not a package.</li>
+        <li><strong>SQL workflow migrations</strong> run explicitly. Change Tracking capture migrates to version 2. Stop all old capture workers first, because old runtimes refuse version 2. Change Tracking needs same-database publication and an external restore epoch.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="support-matrix">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Support matrix</h3>
+    <p class="bb-card-desc">
+        <strong>Tiers.</strong> <strong>Verified</strong>: tests or a recorded run executed on that target. <strong>Build-only</strong>: compiles or publishes but
+        was never run. <strong>Unverified</strong>: source may exist, but it was neither built nor run. Unless noted, runs used one
+        Windows x64 machine with .NET 10 and Playwright 1.63, which bundles Chromium, Firefox and WebKit builds.
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Target / host</th><th>Tier</th><th>Note</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">Windows x64 .NET 10 (engine, HTTP)</td><td>Verified</td><td>Full core suite, repeated green runs; native AOT and trimmed checks.</td></tr>
+                <tr><td class="bb-table-key">Linux / macOS .NET 10</td><td>Verified in CI only</td><td>Unit-test jobs passed in several runs; CI not yet reliably green (R1).</td></tr>
+                <tr><td class="bb-table-key">SQLite on Windows</td><td>Verified</td><td>Conformance, process-kill, recovery, migration from published 0.1.0. No power-loss test.</td></tr>
+                <tr><td class="bb-table-key">SQLCipher on Windows</td><td>Verified</td><td><code>SQLitePCLRaw.bundle_e_sqlcipher</code> 2.1.11 (community build).</td></tr>
+                <tr><td class="bb-table-key">SQLite on the Android emulator (API 36)</td><td>Verified (sample)</td><td>The MAUI sample's replica (<code>SQLitePCLRaw.bundle_e_sqlite3</code>) in the background-sync runs; the conformance suite was not run there.</td></tr>
+                <tr><td class="bb-table-key">SQLite / SQLCipher on Linux, macOS, Android devices, iOS; SQLCipher on Android</td><td>Unverified</td><td>E6, R4.</td></tr>
+                <tr><td class="bb-table-key">Blazor WASM + IndexedDB: Chromium, Firefox</td><td>Verified</td><td>Playwright: conformance, multi-tab, encryption, migrations, AOT harness.</td></tr>
+                <tr><td class="bb-table-key">Blazor WASM + IndexedDB: WebKit (Playwright)</td><td>Verified with gaps</td><td>PWA offline reload unverified (Playwright limitation); encrypted blobs to 256 MiB (others 1 GiB).</td></tr>
+                <tr><td class="bb-table-key">Native Safari, mobile browsers</td><td>Unverified</td><td>Never run.</td></tr>
+                <tr><td class="bb-table-key">Standalone WASM demo</td><td>Build-only</td><td>Publishes (also AOT); not run in a browser.</td></tr>
+                <tr><td class="bb-table-key">Blazor Web App (Server, WASM, Auto, static SSR)</td><td>Verified</td><td>Published sample in all three engines.</td></tr>
+                <tr><td class="bb-table-key">WPF Blazor Hybrid</td><td>Verified</td><td>UI write, offline restart, upload (WebView2).</td></tr>
+                <tr><td class="bb-table-key">MAUI Blazor Hybrid, Windows</td><td>Verified</td><td>UI write reaches the server; background requests wait for the foreground reconciliation (no OS scheduler).</td></tr>
+                <tr><td class="bb-table-key">MAUI Android, emulator (API 36, x86_64)</td><td>Verified</td><td>The sample's Release build: writes, foreground sync, WorkManager background sync (<a href="#qualifying-on-devices">recorded runs</a>).</td></tr>
+                <tr><td class="bb-table-key">MAUI Android, devices</td><td>Unverified</td><td>Never run on hardware.</td></tr>
+                <tr><td class="bb-table-key">MAUI iOS</td><td>Build-only</td><td>The sample compiles for <code>net10.0-ios</code> (on Windows, without a Mac); no simulator or device run.</td></tr>
+                <tr><td class="bb-table-key">MAUI Mac Catalyst</td><td>Build-only</td><td>The sample compiles for <code>net10.0-maccatalyst</code> (on Windows); never run.</td></tr>
+                <tr><td class="bb-table-key">Native background, Android WorkManager (emulator)</td><td>Verified</td><td>Background upload, backoff, <code>am kill</code> and <code>am force-stop</code>, offline, account deletion, <code>dataSync</code> foreground service (E4).</td></tr>
+                <tr><td class="bb-table-key">Native background, BGTaskScheduler and background URLSession; WorkManager on devices</td><td>Unverified</td><td>No OS-delivered run (E4, R7).</td></tr>
+                <tr><td class="bb-table-key">PostgreSQL authority</td><td>Verified</td><td>17.6 and 18.1 on Windows, 17 on Linux CI. Cloud PostgreSQL not run.</td></tr>
+                <tr><td class="bb-table-key">SQL Server authority</td><td>Verified</td><td>2025 LocalDB on Windows, 2022 Linux container in CI. Azure SQL not run.</td></tr>
+                <tr><td class="bb-table-key">SQL Server workflows / Change Tracking</td><td>Verified (experimental)</td><td>LocalDB, same database, restore and process-kill drills.</td></tr>
+                <tr><td class="bb-table-key">S3-compatible storage (sample recipe)</td><td>Verified locally</td><td>SeaweedFS 4.48 on loopback: expiry, refresh, multipart, CORS in three engines.</td></tr>
+                <tr><td class="bb-table-key">Amazon S3, MinIO, external TLS/IAM</td><td>Unverified</td><td>R6.</td></tr>
+                <tr><td class="bb-table-key">ASP.NET Core endpoints / HTTP transport</td><td>Verified</td><td><code>TestServer</code> and Kestrel on loopback; no real network.</td></tr>
+                <tr><td class="bb-table-key">OpenTelemetry export</td><td>Verified in-process</td><td>No OTLP collector over a network.</td></tr>
+                <tr><td class="bb-table-key">Published packages</td><td>Verified (consumers)</td><td>Package-only consumers pass; clean tagged provenance open (R2).</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        <strong>Never run:</strong>
+    </p>
+    <ul class="bb-detail-list">
+        <li>Any physical Android, iOS or Mac Catalyst device, any iOS simulator or Mac Catalyst run, OS-delivered background work outside the Android emulator, and locked-device key access.</li>
+        <li>Native Safari, mobile browsers and real browser quota pressure; power-loss durability.</li>
+        <li>Amazon S3, MinIO, Azure SQL, cloud PostgreSQL, a real network, an OTLP collector.</li>
+        <li>Ten consecutive green CI runs (R1) and an independent cryptography review (R5).</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="benchmarks">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Benchmarks</h3>
+    <p class="bb-card-desc">
+        The benchmarks live in <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks" target="_blank" rel="noopener noreferrer"><code>src/Tests/Bit.Bsync.Benchmarks</code></a> and use BenchmarkDotNet plus a
+        few custom modes. The results come from one development machine in short runs. Use them as orders of magnitude and as
+        a regression baseline, not as device claims.
+    </p>
+    <p class="bb-card-desc">
+        <strong>Workloads</strong>
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong>Local:</strong> durable write, read by id, full query; 50-item ordered, filtered and indexed pages (10k/50k documents).</li>
+        <li><strong>Replication:</strong> reconnect with 10,000 queued writes; a new replica pulling 10,000 and 100,000 documents; three-way merge.</li>
+        <li><strong>Allocations:</strong> bytes per pushed document (client plus in-process server).</li>
+        <li><strong>Authority throughput:</strong> concurrent sessions pushing then pulling on SQL Server or PostgreSQL, shared or separate feeds.</li>
+        <li><strong>Offline probe:</strong> p50/p95/p99, allocations and peak memory for staging, indexed pages, packages, encrypted range reads and reconnect (seed 1729).</li>
+    </ul>
+    <p class="bb-card-desc">
+        <strong>How to run</strong> (from the repository root; build in Release first for the <code>.dll</code> modes)
+    </p>
+    <pre class="bb-code">dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter <span class="s">"*LocalWrite*"</span> <span class="s">"*LocalRead*"</span> <span class="s">"*Merge*"</span> --job short
+dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter <span class="s">"*Reconnect*"</span>
+dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter <span class="s">"*InitialPull*"</span>
+dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter <span class="s">"*ScalePull*"</span>
+dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter <span class="s">"*LocalQuery*"</span> --job short
+dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- push-alloc memory        <span class="c"># or sqlite-full</span>
+dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- offline-probe &lt;absolute-report.json&gt;
+dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll peak &lt;file.db&gt; 50000
+dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll throughput sqlserver <span class="s">"&lt;connection to master&gt;"</span> 16 500
+dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll throughput postgres <span class="s">"&lt;connection to postgres&gt;"</span> 16 500
+dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll server-alloc postgres <span class="s">"&lt;connection to postgres&gt;"</span>
+dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll hints 10000</pre>
+    <p class="bb-card-desc">
+        The throughput mode creates a temporary database and drops it afterwards. For release evidence, run on an idle machine
+        and keep the JSON report, the exact command, the commit, the device and drive, and the runtime version.
+    </p>
+    <p class="bb-card-desc">
+        <strong>Latest recorded numbers.</strong> Measured on Windows 10 22H2 with an Intel Core Ultra 7 255H, .NET 10.0.12 (x64) and
+        BenchmarkDotNet 0.15.8. The storage device was not recorded. Documents were about 1 KiB. The authority was in-process,
+        so no network was involved. SQLite used <code>synchronous=FULL</code> unless noted. Numbers from September and October 2026.
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Workload</th><th>In-memory</th><th>SQLite</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>WriteAsync</code> (commit + queue), mean</td><td>9.3 µs</td><td>850 µs (258 µs with <code>NORMAL</code>)</td></tr>
+                <tr><td class="bb-table-key"><code>GetAsync</code> by id, 10,000 docs</td><td>0.88 µs</td><td>29.6 µs</td></tr>
+                <tr><td class="bb-table-key"><code>QueryAsync</code> of all 10,000 docs</td><td>38.8 ms</td><td>57.2 ms</td></tr>
+                <tr><td class="bb-table-key">Ordered 50-item page, no index, 10k / 50k docs (p95)</td><td>32 ms / 318 ms</td><td>61 ms / 365 ms</td></tr>
+                <tr><td class="bb-table-key">Same page with a declared index, 10k / 50k docs (p95)</td><td>0.22 ms / 0.35 ms</td><td>0.37 ms / 0.47 ms</td></tr>
+                <tr><td class="bb-table-key">Reconnect, 10,000 queued writes</td><td>824 ms (643 MB alloc.)</td><td>2.36 s (900 MB alloc.)</td></tr>
+                <tr><td class="bb-table-key">New replica pulls 10,000 docs</td><td>243 ms</td><td>1.00 s</td></tr>
+                <tr><td class="bb-table-key">New replica pulls 100,000 docs</td><td>6.8 s (2.43 GB alloc.)</td><td>14.3 s (3.57 GB alloc.)</td></tr>
+                <tr><td class="bb-table-key">Allocated per pushed document</td><td>14.5 KB</td><td>47.2 KB (23.6 KB in 0.6.0, same benchmark, <code>push-alloc sqlite-full</code>)</td></tr>
+                <tr><td class="bb-table-key">SQLite file size, 10,000 clean docs</td><td>–</td><td>14.5 MB (1,445 B/doc)</td></tr>
+                <tr><td class="bb-table-key">Peak working set, open SQLite replica and read one page, 10k / 50k docs</td><td>–</td><td>63.6 MiB / 154.9 MiB</td></tr>
+                <tr><td class="bb-table-key"><code>BsyncThreeWayMerge.Merge</code>, ~1 KiB doc</td><td>12.6 µs</td><td>–</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Authority throughput, 16 sessions × 500 docs</th><th>Push, shared feed</th><th>Push, feed per session</th><th>Pull, feed per session</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">SQL Server 2025 LocalDB, 0.5.0</td><td>~1,300 ops/s</td><td>~5,300 ops/s</td><td>~33,000 changes/s</td></tr>
+                <tr><td class="bb-table-key">PostgreSQL 17.6 (default config, same disk), 0.5.0</td><td>813 ops/s</td><td>10,101 ops/s</td><td>41,528 changes/s</td></tr>
+                <tr><td class="bb-table-key">SQL Server (local default instance), 0.6.0 set-based push</td><td>1,891 ops/s</td><td>3,694 ops/s</td><td>64,295 changes/s</td></tr>
+                <tr><td class="bb-table-key">PostgreSQL 18.1 (default config), 0.6.0 set-based push</td><td>10,974 ops/s</td><td>9,853 ops/s</td><td>78,803 changes/s</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        A feed's writes are serialized by its lock, so a shared feed slows as sessions compete; separate feeds (tenants)
+        commit in parallel and pulls take no lock. Since 0.6.0 (P1) a push holds the lock for a fixed number of round trips,
+        so a shared PostgreSQL feed is about as fast as separate ones. The 0.6.0 SQL Server rows ran on a full local instance,
+        not LocalDB, so compare them with each other, not with the 0.5.0 rows. Measured December 2026 with
+        <code>throughput sqlserver|postgres … 16 500</code>.
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Server-side measurement (0.6.0)</th><th>SQL Server</th><th>PostgreSQL</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">Allocated by the authority per pushed document (<code>server-alloc</code>, 10,000 new documents in requests of 500)</td><td>10.6 KB</td><td>9.2 KB</td></tr>
+                <tr><td class="bb-table-key">One session pushing requests of 500</td><td>7,850 ops/s</td><td>22,521 ops/s</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Hint streams (<code>hints 10000</code>, Kestrel on loopback, one tenant, read membership, client in the same process)</th><th>Result</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">Open 10,000 SSE streams, at most 256 connecting at a time</td><td>2.4 s</td></tr>
+                <tr><td class="bb-table-key">A commit read by one principal reaches its stream</td><td>17 ms; no other stream wakes</td></tr>
+                <tr><td class="bb-table-key">A publisher commit (principals unknown) reaches all 10,000 streams</td><td>148 ms</td></tr>
+                <tr><td class="bb-table-key">Working set, server and 10,000 clients</td><td>417 MiB</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>IndexedDB replica, 100,000 documents of 2 KiB (Playwright, Windows; <code>BSYNC_BROWSER_SCAN=100000</code>)</th><th>Chromium</th><th>Firefox</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">Full scan (<code>QueryAsync</code>)</td><td>3.3 s</td><td>4.1 s</td></tr>
+                <tr><td class="bb-table-key">First page of 50 (<code>QueryPageAsync</code>)</td><td>27 ms</td><td>4 ms</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        SQLite-WASM on OPFS in a worker was measured against IndexedDB for the same access patterns and was slower in every one
+        (writes 5 to 15 times, scans 3 to 13 times; ADR-050), so the browser store stays IndexedDB.
+    </p>
+    <p class="bb-card-desc">
+        Browser budgets (asserted by <code>ScanAndFirstPageWithinBudget</code> in Chromium and Firefox): a full scan within 0.1 ms per
+        document plus 2 s, a first page within 250 ms. Since 0.6.0 (P9) a read crosses JS interop once, as one UTF-8 JSON array of
+        the stored documents. Playwright's WebKit build on Windows needs about 0.7 s for a first page even at 100 documents, so it
+        is not representative of Safari and has no budget; native Safari runs are E6. Measured December 2026.
+    </p>
+    <p class="bb-card-desc">
+        Desktop p95 targets: local write or 50-item page 50 ms; 1 MiB package staging or a 16 MiB encrypted range read
+        250 ms; reconnecting 1,000 writes 10 s; probe peak memory 1 GiB. Writes and indexed pages meet them easily; an
+        unindexed ordered page misses at 50,000 documents (and at 10,000 with SQLite). No offline-probe results are recorded yet.
+    </p>
+    <p class="bb-card-desc">
+        <strong>Known performance gaps</strong>
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Gap</th><th>Plan item</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">IndexedDB writes still send documents as strings inside JSON; WebKit and Safari have no budgets</td><td>E6, R8</td></tr>
+                <tr><td class="bb-table-key">A filtered <code>CountAsync</code> without an index reads every document; while two writers with different index sets alternate, index queries evaluate the collection in memory</td><td>P11</td></tr>
+                <tr><td class="bb-table-key">Blazor Server streams the whole scope for a custom order or an index range (memory bounded by the page since 0.6.0, time still linear in the scope)</td><td>P15</td></tr>
+                <tr><td class="bb-table-key">v1 encrypted appends rewrite the whole partial (quadratic for large objects; use chunked v2)</td><td>ADR-025</td></tr>
+                <tr><td class="bb-table-key">No phone, tablet or network-latency measurements; per-target budgets, peak memory, write amplification and cancellation latency are not measured</td><td>R8, E6</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>

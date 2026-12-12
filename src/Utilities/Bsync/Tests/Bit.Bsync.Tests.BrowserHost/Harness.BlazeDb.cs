@@ -1,0 +1,228 @@
+﻿using System.Text.Json;
+using Bit.BlazeDb;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
+
+namespace Bit.Bsync.Tests.BrowserHost;
+
+/// <summary>Port plan O19: the BlazeDb store in the browser, on one BlazeDb backend at a time (opfs or indexeddb).</summary>
+public static partial class Harness
+{
+    // A replica this tab holds open for the multi-tab checks, until BlazeDbRelease.
+    private static ServiceProvider? _blazeDbHolder;
+
+    private static BsyncBlazeDbBackend BlazeDbBackend(string backend) => backend switch
+    {
+        "opfs" => BsyncBlazeDbBackend.Opfs,
+        "indexeddb" => BsyncBlazeDbBackend.IndexedDb,
+        _ => throw new ArgumentOutOfRangeException(nameof(backend), backend, "opfs or indexeddb"),
+    };
+
+    [System.Runtime.Versioning.SupportedOSPlatform("browser")]
+    private static async Task<IBlazeDbStorage> BlazeDbStorageAsync(string backend, string name) => backend switch
+    {
+        "opfs" => await BlazeDbOpfsStorage.CreateAsync(name),
+        "indexeddb" => await BlazeDbIndexedDbStorage.CreateAsync(name),
+        _ => throw new ArgumentOutOfRangeException(nameof(backend), backend, "opfs or indexeddb"),
+    };
+
+    /// <summary>"unavailable: ..." when the browser cannot write the backend at all (BlazeDb says why), otherwise null.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("browser")]
+    private static async Task<string?> BlazeDbUnavailableAsync(string backend)
+    {
+        if (backend == "opfs" && !await BlazeDbIndexedDbStorage.IsOpfsAvailableAsync())
+        {
+            return "unavailable: BlazeDb's IsOpfsAvailableAsync says OPFS cannot be written here.";
+        }
+
+        return null;
+    }
+
+    /// <summary>The store conformance suite, each case on a database of its own on <paramref name="backend"/>.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("browser")]
+    [JSInvokable(nameof(RunBlazeDbStoreConformance))]
+    public static async Task<string> RunBlazeDbStoreConformance(string backend, string databasePrefix, string durability)
+    {
+        if (await BlazeDbUnavailableAsync(backend) is { } unavailable)
+        {
+            return unavailable;
+        }
+
+        var results = new List<CaseResult>();
+        var n = 0;
+        foreach (var (conformanceCase, indexes) in BsyncLocalStoreConformance.Cases.Select(c => (c, (IReadOnlyList<BsyncIndex<BsyncConformanceDocument>>)[]))
+            .Concat(BsyncLocalStoreIndexConformance.Cases.Select(c => (c, BsyncLocalStoreIndexConformance.Indexes))))
+        {
+            var storage = await BlazeDbStorageAsync(backend, $"{databasePrefix}-{n++}");
+            BlazeDbDatabase? database = null;
+            try
+            {
+                database = await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage }.AddBsyncReplicaTables());
+                await conformanceCase.RunAsync(async () => await BsyncBlazeDbLocalStore<BsyncConformanceDocument>.OpenAsync(
+                    new BsyncBlazeDbLocalStoreOptions { Database = database, Collection = "conformance", Durability = Enum.Parse<BsyncBlazeDbDurability>(durability) },
+                    BsyncConformanceJsonContext.Default.BsyncConformanceDocument,
+                    indexes));
+                results.Add(new CaseResult(conformanceCase.Name, true, null));
+            }
+            catch (Exception error)
+            {
+                results.Add(new CaseResult(conformanceCase.Name, false, $"{error.GetType().Name}: {error.Message}"));
+            }
+            finally
+            {
+                if (database is not null)
+                {
+                    await database.DisposeAsync();
+                }
+
+                await BlazeDbDatabase.DeleteAsync(storage);
+                (storage as IDisposable)?.Dispose();
+            }
+        }
+
+        return JsonSerializer.Serialize(results, HarnessJson.Default.ListCaseResult);
+    }
+
+    /// <summary>
+    /// <c>UseBlazeDb</c> on <paramref name="backend"/>: a database per account, replication over HTTP, <c>DeleteReplicaAsync</c>,
+    /// a write that survives closing the database, and a second writer in the same tab refused as <c>blocked</c>.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("browser")]
+    [JSInvokable(nameof(BlazeDbReplicaChecks))]
+    public static async Task<string> BlazeDbReplicaChecks(string backend, string name)
+    {
+        try
+        {
+            if (await BlazeDbUnavailableAsync(backend) is { } unavailable)
+            {
+                return unavailable;
+            }
+
+            await using var provider = BlazeDbClient(backend);
+            var session = provider.GetRequiredService<BsyncSession<BsyncConformanceDocument>>();
+            if (session.Host != "browser") throw new Exception($"Host is {session.Host}.");
+            var alice = await session.GetEngineAsync($"{name}-alice");
+            await alice.WriteAsync(new BsyncConformanceDocument { Id = $"{name}-alice", Title = "alice's" });
+            var aliceIdentity = (await alice.QueryAsync()).Single().UpdatedAt.Node;
+
+            // Replicated over HTTP from the BlazeDb replica, then replication is off again so the checks below see only
+            // what is local.
+            await session.SetReplicationEnabledAsync(true);
+            await session.SyncAsync($"{name}-alice", BsyncGoal.Complete, TimeSpan.FromSeconds(30));
+            await session.SetReplicationEnabledAsync(false);
+            if ((await alice.GetAsync($"{name}-alice"))?.IsDirty is not false) throw new Exception("Alice's write was not pushed.");
+
+            var bob = await session.GetEngineAsync($"{name}-bob");
+            if ((await bob.QueryAsync(includeDeleted: true)).Count != 0) throw new Exception("Bob's replica shows another account's documents.");
+            await bob.WriteAsync(new BsyncConformanceDocument { Id = $"{name}-bob", Title = "bob's" });
+            if ((await bob.QueryAsync()).Single().UpdatedAt.Node == aliceIdentity) throw new Exception("Two accounts share a replica identity.");
+
+            // Bob's database is held by this session: a second writer in the same tab is refused.
+            await using (var second = BlazeDbClient(backend, TimeSpan.FromMilliseconds(300)))
+            {
+                try
+                {
+                    await second.GetRequiredService<BsyncSession<BsyncConformanceDocument>>().GetEngineAsync($"{name}-bob");
+                    throw new Exception("A second writer opened a database the first one holds.");
+                }
+                catch (BsyncLocalStoreUnavailableException error) when (error.Reason == "blocked")
+                {
+                }
+            }
+
+            await session.DeleteReplicaAsync($"{name}-alice");
+            var aliceAgain = await session.GetEngineAsync($"{name}-alice");
+            if ((await aliceAgain.QueryAsync(includeDeleted: true)).Count != 0) throw new Exception("DeleteReplicaAsync left alice's documents.");
+            var renewed = await aliceAgain.WriteAsync(new BsyncConformanceDocument { Id = $"{name}-alice-2", Title = "again" });
+            if (renewed.UpdatedAt.Node == aliceIdentity) throw new Exception("A deleted replica came back with its old identity.");
+
+            // Closing flushes and releases; reopening reads bob's write back from storage.
+            await session.StopAsync();
+            var bobAgain = await session.GetEngineAsync($"{name}-bob");
+            if ((await bobAgain.QueryAsync()).Single().Title != "bob's") throw new Exception("Bob's write did not survive closing the database.");
+
+            await session.DeleteReplicaAsync($"{name}-bob");
+            await session.DeleteReplicaAsync($"{name}-alice");
+            return "ok";
+        }
+        catch (Exception error)
+        {
+            return Error(error);
+        }
+    }
+
+    /// <summary>Multi-tab: opens <paramref name="account"/>'s replica in this tab, writes <paramref name="title"/> and keeps it open.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("browser")]
+    [JSInvokable(nameof(BlazeDbHold))]
+    public static async Task<string> BlazeDbHold(string backend, string account, string title)
+    {
+        try
+        {
+            if (await BlazeDbUnavailableAsync(backend) is { } unavailable)
+            {
+                return unavailable;
+            }
+
+            _blazeDbHolder = BlazeDbClient(backend);
+            var engine = await _blazeDbHolder.GetRequiredService<BsyncSession<BsyncConformanceDocument>>().GetEngineAsync(account);
+            await engine.WriteAsync(new BsyncConformanceDocument { Id = "held", Title = title });
+            return "ok";
+        }
+        catch (Exception error)
+        {
+            return Error(error);
+        }
+    }
+
+    /// <summary>Multi-tab: closes the replica <see cref="BlazeDbHold"/> opened, releasing its database.</summary>
+    [JSInvokable(nameof(BlazeDbRelease))]
+    public static async Task<string> BlazeDbRelease()
+    {
+        if (_blazeDbHolder is { } holder)
+        {
+            _blazeDbHolder = null;
+            await holder.DisposeAsync();
+        }
+
+        return "ok";
+    }
+
+    /// <summary>Multi-tab: opens <paramref name="account"/>'s replica and returns the held document's title, or the store's refusal.</summary>
+    [JSInvokable(nameof(BlazeDbRead))]
+    public static async Task<string> BlazeDbRead(string backend, string account, bool delete)
+    {
+        try
+        {
+            await using var provider = BlazeDbClient(backend, TimeSpan.FromSeconds(2));
+            var session = provider.GetRequiredService<BsyncSession<BsyncConformanceDocument>>();
+            var title = (await (await session.GetEngineAsync(account)).GetAsync("held"))?.Current.Title ?? "missing";
+            if (delete)
+            {
+                await session.DeleteReplicaAsync(account);
+            }
+
+            return title;
+        }
+        catch (Exception error)
+        {
+            return Error(error);
+        }
+    }
+
+    private static ServiceProvider BlazeDbClient(string backend, TimeSpan? lockTimeout = null)
+    {
+        var services = new ServiceCollection();
+        services.AddBitBsyncServices(bsync => bsync
+            .UseHttp(_baseAddress)
+            .UseBlazeDb(options =>
+            {
+                options.Backend = BlazeDbBackend(backend);
+                if (lockTimeout is { } timeout)
+                {
+                    options.LockTimeout = timeout;
+                }
+            })
+            .AddCollection<BsyncConformanceDocument>("notes", BsyncConformanceJsonContext.Default, schemaId: "notes-v1", configure: o => o with { StartReplication = false }));
+        return services.BuildServiceProvider();
+    }
+}

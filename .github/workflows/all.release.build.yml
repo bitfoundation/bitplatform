@@ -63,6 +63,8 @@ jobs:
           solution: src/Utilities/Borm/Bit.Borm.slnx
         - name: Bsqlite
           solution: src/Utilities/Bsqlite/Bit.Bsqlite.slnx
+        - name: Bsync
+          solution: src/Utilities/Bsync/Bit.Bsync.slnx
         - name: BlazorES2019
           solution: src/Toolings/BlazorES2019/Bit.BlazorES2019/Bit.BlazorES2019.csproj
           tooling: true

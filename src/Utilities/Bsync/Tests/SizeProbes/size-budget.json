@@ -1,0 +1,102 @@
+{
+  "$comment": "Port plan O13: the size budget Tests/Bit.Bsync.Tests.SizeBudget holds the Tests/SizeProbes apps to. Each budget is the measured bytes plus the headroom, rounded up to a KiB. Rewritten by BSYNC_SIZE_BUDGET_WRITE=true; update the table in src/Utilities/Bsync/README.md#trimming-and-aot with it.",
+  "headroom": 0.1,
+  "variants": {
+    "trimmed": {
+      "recorded": "2026-12-07",
+      "sdk": "11.0.100",
+      "probes": {
+        "Baseline": {
+          "_framework": { "raw": 5669649, "brotli": 1759817 },
+          "_content": { "raw": 0, "brotli": 0 },
+          "total": { "raw": 5669649, "brotli": 1759817 }
+        },
+        "IndexedDb": {
+          "_framework": { "raw": 6642176, "brotli": 2087794 },
+          "_content": { "raw": 34538, "brotli": 10729 },
+          "total": { "raw": 6676714, "brotli": 2098523 }
+        },
+        "BsqliteBaseline": {
+          "_framework": { "raw": 16162672, "brotli": 4716362 },
+          "_content": { "raw": 3057217, "brotli": 1010544 },
+          "total": { "raw": 19219889, "brotli": 5726906 }
+        },
+        "Bsqlite": {
+          "_framework": { "raw": 16791516, "brotli": 4918019 },
+          "_content": { "raw": 3057217, "brotli": 1010544 },
+          "total": { "raw": 19848733, "brotli": 5928563 }
+        }
+      },
+      "budgets": [
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "_framework", "encoding": "raw", "measured": 972527, "budget": 1070080 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "_framework", "encoding": "brotli", "measured": 327977, "budget": 361472 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "_content", "encoding": "raw", "measured": 34538, "budget": 38912 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "_content", "encoding": "brotli", "measured": 10729, "budget": 12288 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "total", "encoding": "raw", "measured": 1007065, "budget": 1107968 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "total", "encoding": "brotli", "measured": 338706, "budget": 372736 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "_framework", "encoding": "raw", "measured": 628844, "budget": 692224 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "_framework", "encoding": "brotli", "measured": 201657, "budget": 222208 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "_content", "encoding": "raw", "measured": 0, "budget": 0 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "_content", "encoding": "brotli", "measured": 0, "budget": 0 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "total", "encoding": "raw", "measured": 628844, "budget": 692224 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "total", "encoding": "brotli", "measured": 201657, "budget": 222208 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "_framework", "encoding": "raw", "measured": 11121867, "budget": 12234752 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "_framework", "encoding": "brotli", "measured": 3158202, "budget": 3474432 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "_content", "encoding": "raw", "measured": 3057217, "budget": 3363840 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "_content", "encoding": "brotli", "measured": 1010544, "budget": 1112064 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "total", "encoding": "raw", "measured": 14179084, "budget": 15597568 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "total", "encoding": "brotli", "measured": 4168746, "budget": 4586496 },
+        { "probe": "IndexedDb", "group": "total", "encoding": "brotli", "measured": 2098523, "budget": 2309120 },
+        { "probe": "Bsqlite", "group": "total", "encoding": "brotli", "measured": 5928563, "budget": 6521856 }
+      ]
+    },
+    "aot": {
+      "recorded": "2026-12-07",
+      "sdk": "11.0.100",
+      "probes": {
+        "Baseline": {
+          "_framework": { "raw": 18229681, "brotli": 4021257 },
+          "_content": { "raw": 0, "brotli": 0 },
+          "total": { "raw": 18229681, "brotli": 4021257 }
+        },
+        "IndexedDb": {
+          "_framework": { "raw": 22937081, "brotli": 4998616 },
+          "_content": { "raw": 34538, "brotli": 10729 },
+          "total": { "raw": 22971619, "brotli": 5009345 }
+        },
+        "BsqliteBaseline": {
+          "_framework": { "raw": 63861101, "brotli": 12677997 },
+          "_content": { "raw": 3057217, "brotli": 1010544 },
+          "total": { "raw": 66918318, "brotli": 13688541 }
+        },
+        "Bsqlite": {
+          "_framework": { "raw": 66718294, "brotli": 13299221 },
+          "_content": { "raw": 3057217, "brotli": 1010544 },
+          "total": { "raw": 69775511, "brotli": 14309765 }
+        }
+      },
+      "budgets": [
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "_framework", "encoding": "raw", "measured": 4707400, "budget": 5178368 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "_framework", "encoding": "brotli", "measured": 977359, "budget": 1075200 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "_content", "encoding": "raw", "measured": 34538, "budget": 38912 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "_content", "encoding": "brotli", "measured": 10729, "budget": 12288 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "total", "encoding": "raw", "measured": 4741938, "budget": 5216256 },
+        { "probe": "IndexedDb", "minus": "Baseline", "group": "total", "encoding": "brotli", "measured": 988088, "budget": 1087488 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "_framework", "encoding": "raw", "measured": 2857193, "budget": 3143680 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "_framework", "encoding": "brotli", "measured": 621224, "budget": 684032 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "_content", "encoding": "raw", "measured": 0, "budget": 0 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "_content", "encoding": "brotli", "measured": 0, "budget": 0 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "total", "encoding": "raw", "measured": 2857193, "budget": 3143680 },
+        { "probe": "Bsqlite", "minus": "BsqliteBaseline", "group": "total", "encoding": "brotli", "measured": 621224, "budget": 684032 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "_framework", "encoding": "raw", "measured": 48488613, "budget": 53338112 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "_framework", "encoding": "brotli", "measured": 9277964, "budget": 10206208 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "_content", "encoding": "raw", "measured": 3057217, "budget": 3363840 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "_content", "encoding": "brotli", "measured": 1010544, "budget": 1112064 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "total", "encoding": "raw", "measured": 51545830, "budget": 56700928 },
+        { "probe": "Bsqlite", "minus": "Baseline", "group": "total", "encoding": "brotli", "measured": 10288508, "budget": 11318272 },
+        { "probe": "IndexedDb", "group": "total", "encoding": "brotli", "measured": 5009345, "budget": 5511168 },
+        { "probe": "Bsqlite", "group": "total", "encoding": "brotli", "measured": 14309765, "budget": 15740928 }
+      ]
+    }
+  }
+}

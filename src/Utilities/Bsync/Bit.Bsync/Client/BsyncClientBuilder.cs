@@ -1,0 +1,231 @@
+﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Bit.Bsync;
+
+/// <summary>
+/// Builds a client's synchronized collections in one place (D2): the server, the storage and the collections. Each
+/// collection becomes an <see cref="IBsyncCollection{TDocument}"/> and a <see cref="BsyncSession{TDocument}"/> in the
+/// container, wired with a JSON cloner, an HTTP transport, a per-account replica and, in browsers, the tab lease and
+/// peer channel. The constructors and <c>AddLocalSyncCollection</c> remain for tests and custom hosts.
+/// </summary>
+/// <example>
+/// <code>
+/// builder.Services.AddBitBsyncServices(bsync => bsync
+///     .UseHttp(new Uri(builder.HostEnvironment.BaseAddress))
+///     .UseIndexedDb()
+///     .AddCollection&lt;Note&gt;("notes", NotesJson.Default));
+/// </code>
+/// </example>
+public sealed class BsyncClientBuilder
+{
+    private readonly List<Action> _collections = [];
+    // How many collections share each route prefix: collections under one prefix share a pull batch per account.
+    private readonly Dictionary<string, int> _collectionsPerPrefix = new(StringComparer.Ordinal);
+
+    // C3: one batcher per account, shared by its collections, so their pulls and pushes go out together.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, BsyncHttpPullBatch> _batches = new(StringComparer.Ordinal);
+    private Func<IServiceProvider, HttpClient>? _http;
+    private IBsyncClientTransport? _transport;
+    private Func<IServiceProvider, CancellationToken, Task<string>>? _account;
+
+    internal BsyncClientBuilder(IServiceCollection services) => Services = services;
+
+    /// <summary>The container the collections are registered in.</summary>
+    public IServiceCollection Services { get; }
+
+    /// <summary>The server's base address, set by <see cref="UseHttp"/> (<see langword="null"/> after <see cref="UseTransport"/>).</summary>
+    public Uri? Server { get; private set; }
+
+    /// <summary>The replica storage, set by <see cref="UseStorage"/> or an extension such as <c>UseIndexedDb</c>.</summary>
+    public IBsyncClientStorage? Storage { get; private set; }
+
+    /// <summary>
+    /// Replicates over HTTP with the server at <paramref name="server"/> (the endpoints of <c>MapBitBsync</c> or
+    /// <c>MapBitBsyncCollections</c> under <c>sync/</c>). <paramref name="client"/> supplies the HTTP client, for example one
+    /// that attaches credentials; by default one client with that base address is shared by every collection.
+    /// </summary>
+    public BsyncClientBuilder UseHttp(Uri server, Func<IServiceProvider, HttpClient>? client = null)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        Server = server;
+        HttpClient? shared = null;
+        _http = client ?? (_ => shared ??= new HttpClient { BaseAddress = server });
+        _transport = null;
+        return this;
+    }
+
+    /// <summary>
+    /// Replicates through <paramref name="transport"/> instead of HTTP: an authority in the same process
+    /// (<see cref="BsyncInProcessTransport{TDocument}"/>, for a desktop app with an embedded server or for tests) or a
+    /// protocol of your own. Replaces <see cref="UseHttp"/>; the collections' route prefixes do not apply.
+    /// </summary>
+    public BsyncClientBuilder UseTransport(IBsyncClientTransport transport)
+    {
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        Server = null;
+        _http = null;
+        return this;
+    }
+
+    /// <summary>Keeps replicas in <paramref name="storage"/>.</summary>
+    public BsyncClientBuilder UseStorage(IBsyncClientStorage storage)
+    {
+        Storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        return this;
+    }
+
+    /// <summary>Keeps replicas in memory: for tests and demos only (pending changes are lost when the process ends).</summary>
+    public BsyncClientBuilder UseInMemory() => UseStorage(new InMemoryClientStorage());
+
+    private sealed class InMemoryClientStorage : IBsyncClientStorage
+    {
+        public BsyncSessionOptions<TDocument> Configure<TDocument>(IServiceProvider services, BsyncCollection<TDocument> collection, BsyncSessionOptions<TDocument> options)
+            where TDocument : class, IBsyncEntity
+        {
+            var clone = BsyncDocumentCloner.Json(collection.DocumentType);
+            return options with
+            {
+                Host = "memory",
+                OpenReplica = (account, _) => Task.FromResult(new BsyncLocalReplica<TDocument>(new BsyncInMemoryLocalStore<TDocument>(clone), $"{account}-{Guid.NewGuid():N}")),
+            };
+        }
+    }
+
+    /// <summary>
+    /// Resolves the signed-in account; each account has its own replicas. Default: <c>"default"</c> (single-user apps).
+    /// </summary>
+    public BsyncClientBuilder UseAccount(Func<IServiceProvider, CancellationToken, Task<string>> resolveAccount)
+    {
+        _account = resolveAccount ?? throw new ArgumentNullException(nameof(resolveAccount));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a synchronized collection. <paramref name="json"/> is the app's source-generated JSON context; it must
+    /// declare <typeparamref name="TDocument"/> and the four protocol types (<c>BsyncPullRequest</c>, <c>BsyncPullResult&lt;T&gt;</c>,
+    /// <c>BsyncPushRequest&lt;T&gt;</c>, <c>BsyncPushResult&lt;T&gt;</c>). <paramref name="schemaId"/> is sent as <c>Bsync-Schema</c>
+    /// and must be one the server supports; default <c>"{name}-v1"</c>, the server builder's default too.
+    /// <paramref name="routePrefix"/> is the server route group the collection is mapped in (default <c>sync</c>, as
+    /// <c>MapBitBsync</c> maps); give collections of differently scoped groups their group's prefix, for example
+    /// <c>sync/user</c> and <c>sync/tenant</c>. Collections under one prefix share a pull batch and a live stream.
+    /// </summary>
+    public BsyncClientBuilder AddCollection<TDocument>(
+        string name,
+        JsonSerializerContext json,
+        string? schemaId = null,
+        IEnumerable<BsyncIndex<TDocument>>? indexes = null,
+        Func<BsyncSessionOptions<TDocument>, BsyncSessionOptions<TDocument>>? configure = null,
+        string routePrefix = "sync")
+        where TDocument : class, IBsyncEntity
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        return AddCollection(name, json.GetTypeInfo, json.GetType().Name, schemaId, indexes, configure, routePrefix);
+    }
+
+    /// <summary>
+    /// Adds a synchronized collection whose JSON metadata comes from the resolver chain of <paramref name="json"/>, for an
+    /// application that combines several source-generated contexts in one <see cref="System.Text.Json.JsonSerializerOptions"/>.
+    /// The resolvers must provide <typeparamref name="TDocument"/> and the four protocol types; nothing falls back to
+    /// reflection. The other parameters are those of the <see cref="JsonSerializerContext"/> overload.
+    /// </summary>
+    public BsyncClientBuilder AddCollection<TDocument>(
+        string name,
+        System.Text.Json.JsonSerializerOptions json,
+        string? schemaId = null,
+        IEnumerable<BsyncIndex<TDocument>>? indexes = null,
+        Func<BsyncSessionOptions<TDocument>, BsyncSessionOptions<TDocument>>? configure = null,
+        string routePrefix = "sync")
+        where TDocument : class, IBsyncEntity
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        return AddCollection(name, type => BsyncJsonTypes<TDocument>.Resolve(json, type), "The JSON options' resolvers", schemaId, indexes, configure, routePrefix);
+    }
+
+    private BsyncClientBuilder AddCollection<TDocument>(
+        string name,
+        Func<Type, JsonTypeInfo?> resolve,
+        string source,
+        string? schemaId,
+        IEnumerable<BsyncIndex<TDocument>>? indexes,
+        Func<BsyncSessionOptions<TDocument>, BsyncSessionOptions<TDocument>>? configure,
+        string routePrefix)
+        where TDocument : class, IBsyncEntity
+    {
+        if (!BsyncIds.IsValid(name))
+        {
+            throw new ArgumentException("The collection name must be a valid identifier.", nameof(name));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(routePrefix);
+        var prefix = routePrefix.Trim('/');
+
+        var documentType = resolve(typeof(TDocument)) as JsonTypeInfo<TDocument>
+            ?? throw new ArgumentException($"{source} has no metadata for {typeof(TDocument).Name}.", "json");
+        var types = BsyncJsonTypes<TDocument>.From(resolve, source);
+        var collection = new BsyncCollection<TDocument>(name, documentType, BsyncLocalStoreIndexing.Validate(indexes));
+        var schema = schemaId ?? DefaultSchemaId(name);
+        _collectionsPerPrefix[prefix] = _collectionsPerPrefix.GetValueOrDefault(prefix) + 1;
+        _collections.Add(() => Services.AddSingleton(sp =>
+        {
+            var subscriptions = new BsyncSubscriptions<TDocument>();
+            subscriptions.Changed += () => sp.GetService<BsyncSession<TDocument>>()?.RequestSync();
+            return subscriptions;
+        }));
+        _collections.Add(() => Services.AddLocalSyncCollection<TDocument>(
+            sp =>
+            {
+                var custom = _transport;
+                var http = custom is not null ? null : _http ?? throw new InvalidOperationException("Call UseHttp or UseTransport before AddBitBsyncServices completes.");
+                var storage = Storage ?? throw new InvalidOperationException("Choose where replicas live (UseIndexedDb, UseSqlite or UseStorage).");
+                // C1: the transport pulls per sync-rule subscription when the app subscribes; otherwise it passes through.
+                var subscriptions = sp.GetRequiredService<BsyncSubscriptions<TDocument>>();
+                var options = new BsyncSessionOptions<TDocument>
+                {
+                    Cloner = BsyncDocumentCloner.Json(documentType),
+                    CreateTransport = account => new BsyncSubscriptionTransport<TDocument>(
+                        custom is not null
+                            ? custom.Create(sp, collection, account, schema) ?? throw new InvalidOperationException($"{custom.GetType().Name}.Create returned null.")
+                            : new BsyncHttpSyncTransport<TDocument>(
+                                http!(sp),
+                                new BsyncHttpSyncTransportOptions
+                                {
+                                    Collection = name,
+                                    SchemaId = schema,
+                                    BasePath = prefix,
+                                    PullBatch = _collectionsPerPrefix[prefix] > 1 ? _batches.GetOrAdd(account + "\n" + prefix, _ => new BsyncHttpPullBatch(http!(sp), schema, prefix)) : null,
+                                },
+                                types),
+                        subscriptions),
+                    OpenReplica = static (_, _) => throw new InvalidOperationException("The storage did not set OpenReplica."),
+                    LiveHints = true,
+                };
+                options = storage.Configure(sp, collection, options);
+                return configure is null ? options : configure(options);
+            },
+            _account));
+        return this;
+    }
+
+    /// <summary>The schema id <c>AddCollection</c> uses when none is given: <c>"{name}-v1"</c>.</summary>
+    public static string DefaultSchemaId(string name) => name + "-v1";
+
+    internal void Complete()
+    {
+        if (Server is null && _transport is null)
+        {
+            throw new InvalidOperationException("Call UseHttp(server) or UseTransport(transport) in AddBitBsyncServices.");
+        }
+
+        if (Storage is null)
+        {
+            throw new InvalidOperationException("Choose where replicas live in AddBitBsyncServices: UseIndexedDb (Bit.Bsync.Blazor), UseSqlite (Bit.Bsync.Storage.Sqlite) or UseStorage.");
+        }
+
+        foreach (var register in _collections)
+        {
+            register();
+        }
+    }
+}

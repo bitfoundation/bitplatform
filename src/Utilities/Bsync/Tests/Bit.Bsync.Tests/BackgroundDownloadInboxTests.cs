@@ -1,0 +1,150 @@
+﻿using System.Security.Cryptography;
+using Bit.Bsync.Samples.Background.Native;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Bit.Bsync.Tests;
+
+[TestClass]
+public sealed class BackgroundDownloadInboxTests
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "bsync-download-inbox-" + Guid.NewGuid().ToString("N"));
+    private readonly BsyncAccountScope _account = new("sample", "test", "alice");
+    private readonly BsyncInMemoryOrchestrationStore _cacheStore = new();
+    private static readonly byte[] Bytes = "Downloaded without a live UI instance"u8.ToArray();
+    private static string Hash => Convert.ToHexStringLower(SHA256.HashData(Bytes));
+    private BsyncBackgroundDownloadInbox Inbox(IBsyncOrchestrationStore store, long budget = 1024) => new(_account, store,
+        new BsyncFileBlobCacheLock(Path.Combine(_root, "inbox-locks")), Path.Combine(_root, "spool"), budget);
+    private BsyncManagedBlobCache Cache(long budget = 1024) => new(new BsyncFileBlobCache(Path.Combine(_root, "cache")), _cacheStore,
+        new BsyncFileBlobCacheLock(Path.Combine(_root, "cache-locks")), budget, budget);
+    private Task<IBsyncBackgroundDownloadScope?> Open(string key, CancellationToken ct)
+    {
+        Assert.AreEqual(_account.StorageKey, key);
+        return Task.FromResult<IBsyncBackgroundDownloadScope?>(new Scope(_account, Cache()));
+    }
+    [TestInitialize]
+    public Task InitializeAsync() { Directory.CreateDirectory(_root); return Task.CompletedTask; }
+    [TestCleanup]
+    public async Task DisposeAsync()
+    {
+        await BsyncSqliteStorePool.DeleteDatabaseAsync(Path.Combine(_root, "receipts.db"));
+        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+    }
+    private async Task<string> Temporary(byte[]? bytes = null)
+    {
+        var path = Path.Combine(_root, Guid.NewGuid().ToString("N") + ".tmp");
+        await File.WriteAllBytesAsync(path, bytes ?? Bytes);
+        return path;
+    }
+
+    [TestMethod]
+    public async Task RelaunchUsesDurableReceiptAndImportsOnceWithoutOriginalScope()
+    {
+        string id;
+        await using (var store = await BsyncSqliteOrchestrationStore.OpenAsync(Path.Combine(_root, "receipts.db"), _account))
+        {
+            var inbox = Inbox(store);
+            id = await inbox.PrepareAsync(Hash, Bytes.Length, "package/one");
+            var temporary = await Temporary();
+            await inbox.AcceptAsync(id, temporary, 200);
+            Assert.IsFalse(File.Exists(temporary));
+        }
+        await using var reopened = await BsyncSqliteOrchestrationStore.OpenAsync(Path.Combine(_root, "receipts.db"), _account);
+        var restarted = Inbox(reopened);
+        Assert.AreEqual(id, Assert.ContainsSingle(await restarted.ListAsync()).Id);
+        Assert.AreEqual(1, await restarted.DrainAsync(Open));
+        Assert.AreEqual(0, await restarted.DrainAsync(Open));
+        Assert.IsTrue((await restarted.GetAsync(id))!.Imported);
+        Assert.IsFalse(restarted.HasStagedFile(id));
+        Assert.AreSequenceEqual(["package/one"], (await Cache().GetEntryAsync(Hash)).Owners);
+        // A duplicate callback delivered after completion cannot replace the verified bytes.
+        var late = await Temporary(new byte[Bytes.Length]);
+        await restarted.AcceptAsync(id, late, 200);
+        Assert.IsTrue(File.Exists(late));
+        Assert.IsFalse(restarted.HasStagedFile(id));
+    }
+
+    [TestMethod]
+    public async Task LockedKeysWrongAccountAndCapacityFailureRetainDownload()
+    {
+        await using var store = new BsyncInMemoryOrchestrationStore();
+        var inbox = Inbox(store);
+        var id = await inbox.PrepareAsync(Hash, Bytes.Length, "attachment/one");
+        await inbox.AcceptAsync(id, await Temporary(), 200);
+        await Assert.ThrowsExactlyAsync<BsyncReplicaKeyUnavailableException>(() => inbox.DrainAsync((_, _) => throw new BsyncReplicaKeyUnavailableException(true)));
+        Assert.AreEqual(0, await inbox.DrainAsync((_, _) => Task.FromResult<IBsyncBackgroundDownloadScope?>(null)));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => inbox.DrainAsync((_, _) => Task.FromResult<IBsyncBackgroundDownloadScope?>(new Scope(new("sample", "test", "bob"), Cache()))));
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => inbox.DrainAsync((_, _) => Task.FromResult<IBsyncBackgroundDownloadScope?>(new Scope(_account, Cache(1)))));
+        Assert.IsTrue(inbox.HasStagedFile(id));
+        Assert.IsFalse((await inbox.GetAsync(id))!.Imported);
+        Assert.IsNull(await Cache().SizeAsync(Hash));
+        Assert.AreEqual(1, await inbox.DrainAsync(Open));
+    }
+
+    [TestMethod]
+    public async Task BadStatusLengthAndHashNeverBecomeCompleteAndRequireExplicitRepair()
+    {
+        await using var store = new BsyncInMemoryOrchestrationStore();
+        var inbox = Inbox(store);
+        var id = await inbox.PrepareAsync(Hash, Bytes.Length, "package/one");
+        var denied = await Temporary(); var shortFile = await Temporary([1]);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => inbox.AcceptAsync(id, denied, 403));
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => inbox.AcceptAsync(id, shortFile, 200));
+        await inbox.AcceptAsync(id, await Temporary(new byte[Bytes.Length]), 200);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => inbox.DrainAsync(Open));
+        Assert.IsNull(await Cache().SizeAsync(Hash));
+        Assert.IsTrue(inbox.HasStagedFile(id));
+        await inbox.ForgetAsync(id);
+        Assert.IsNull(await inbox.GetAsync(id));
+        Assert.IsFalse(inbox.HasStagedFile(id));
+        var late = await Temporary();
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => inbox.AcceptAsync(id, late, 200));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => inbox.GetAsync("../outside"));
+    }
+
+    [TestMethod]
+    public async Task ReservationsAndUnknownFilesConsumeBoundedCapacity()
+    {
+        await using var store = new BsyncInMemoryOrchestrationStore();
+        var inbox = Inbox(store, Bytes.Length);
+        var id = await inbox.PrepareAsync(Hash, Bytes.Length, "package/one");
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => inbox.PrepareAsync(Hash, 1, "package/two"));
+        await inbox.ForgetAsync(id);
+        await File.WriteAllBytesAsync(Path.Combine(_root, "spool", "unknown"), Bytes);
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => inbox.PrepareAsync(Hash, 1, "package/two"));
+        Assert.IsTrue(File.Exists(Path.Combine(_root, "spool", "unknown")));
+    }
+
+    [TestMethod]
+    public async Task CrashAfterImportBeforeReceiptCommitReplaysWithTheSamePin()
+    {
+        await using var store = new BsyncInMemoryOrchestrationStore();
+        var crash = new FailCommit(store);
+        var inbox = Inbox(crash);
+        var id = await inbox.PrepareAsync(Hash, Bytes.Length, "package/one");
+        await inbox.AcceptAsync(id, await Temporary(), 200);
+        crash.Fail = true;
+        await Assert.ThrowsExactlyAsync<IOException>(() => inbox.DrainAsync(Open));
+        Assert.AreEqual(Bytes.Length, await Cache().SizeAsync(Hash));
+        Assert.IsTrue(inbox.HasStagedFile(id));
+        Assert.IsFalse((await inbox.GetAsync(id))!.Imported);
+        Assert.AreEqual(1, await Inbox(store).DrainAsync(Open));
+        Assert.AreSequenceEqual(["package/one"], (await Cache().GetEntryAsync(Hash)).Owners);
+    }
+
+    private sealed class Scope(BsyncAccountScope account, BsyncManagedBlobCache cache) : IBsyncBackgroundDownloadScope
+    {
+        public BsyncAccountScope Account => account;
+        public BsyncManagedBlobCache Cache => cache;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+    private sealed class FailCommit(IBsyncOrchestrationStore inner) : IBsyncOrchestrationStore
+    {
+        public bool Fail { get; set; }
+        public Task<BsyncOrchestrationRecord?> ReadAsync(string key, CancellationToken ct = default) => inner.ReadAsync(key, ct);
+        public Task<IReadOnlyList<BsyncOrchestrationRecord>> ReadPageAsync(string prefix, string? afterKey, int limit, CancellationToken ct = default) => inner.ReadPageAsync(prefix, afterKey, limit, ct);
+        public Task<bool> TryWriteAsync(IReadOnlyList<BsyncOrchestrationMutation> mutations, BsyncOrchestrationFence? fence = null, CancellationToken cancellationToken = default) =>
+            Fail ? throw new IOException("Injected receipt commit failure after cache import.") : inner.TryWriteAsync(mutations, fence, cancellationToken);
+        public Task DeleteAllAsync(CancellationToken ct = default) => inner.DeleteAllAsync(ct);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}

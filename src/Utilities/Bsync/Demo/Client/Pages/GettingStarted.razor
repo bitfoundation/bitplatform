@@ -1,0 +1,634 @@
+﻿@page "/getting-started"
+
+<PageTitle>Getting started · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Getting started</h1>
+    <p class="bb-subtitle">
+        Each host needs about twenty lines: a document type with a source-generated JSON context, one <code>AddBitBsyncServices</code> call in the
+        client and one <code>AddBitBsyncServerServices</code> plus <code>MapBitBsync</code> in the server (D2, D3). The sections after the quick starts show the
+        same pieces without the builders, for custom hosts and tests.
+    </p>
+</div>
+
+<div class="bb-card" id="the-document-and-its-json">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> The document and its JSON</h3>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> Note : IBsyncEntity
+{
+    <span class="k">public</span> <span class="k">string</span> Id { <span class="k">get</span>; <span class="k">set</span>; } = Guid.CreateVersion7().ToString();
+    <span class="k">public</span> BsyncHlcTimestamp UpdatedAt { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">public</span> <span class="k">bool</span> Deleted { <span class="k">get</span>; <span class="k">set</span>; }
+
+    <span class="k">public</span> <span class="k">string</span> Title { <span class="k">get</span>; <span class="k">set</span>; } = <span class="k">string</span>.Empty;
+}
+
+<span class="c">// The document and the four protocol messages, source-generated (trim and AOT safe).</span>
+[JsonSerializable(<span class="k">typeof</span>(Note))]
+[JsonSerializable(<span class="k">typeof</span>(BsyncPullRequest))]
+[JsonSerializable(<span class="k">typeof</span>(BsyncPullResult&lt;Note&gt;))]
+[JsonSerializable(<span class="k">typeof</span>(BsyncPushRequest&lt;Note&gt;))]
+[JsonSerializable(<span class="k">typeof</span>(BsyncPushResult&lt;Note&gt;))]
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">partial</span> <span class="k">class</span> NotesJson : JsonSerializerContext;</pre>
+    <h4 id="or-let-the-generator-write-the-plumbing">Or let the generator write the plumbing</h4>
+    <p class="bb-card-desc">
+        The <code>Bit.Bsync</code> package includes a source generator (D4). Mark a <code>partial</code> class with <code>[BsyncDocument]</code>, derive it from
+        <code>BsyncEntity</code> (or declare <code>Id</code>, <code>UpdatedAt</code> and <code>Deleted</code> yourself), and keep the one JSON context above:
+    </p>
+    <pre class="bb-code">[BsyncDocument(<span class="s">"notes"</span>)]
+<span class="k">public</span> <span class="k">partial</span> <span class="k">class</span> Note : BsyncEntity
+{
+    [BsyncIndexed] <span class="k">public</span> <span class="k">string</span> Title { <span class="k">get</span>; <span class="k">set</span>; } = <span class="k">string</span>.Empty;   <span class="c">// a local index: Note.SyncIndexes.Title</span>
+    [BsyncMergeAsSet] <span class="k">public</span> List&lt;<span class="k">string</span>&gt; Tags { <span class="k">get</span>; <span class="k">set</span>; } = [];      <span class="c">// merged as a set: Note.SyncMergeOptions</span>
+}</pre>
+    <p class="bb-card-desc">
+        The generator adds <code>Note.SyncClone</code> (a copy without reflection or JSON), <code>Note.SyncIndexes.All</code>,
+        <code>Note.SyncMergeOptions</code> and the registrations <code>bsync.AddNote()</code> (client, with the context, indexes and cloner) and
+        <code>bsync.AddNote()</code> (server). It cannot write the JSON context: one generator's output is invisible to another, so
+        System.Text.Json's generator would not see it. It warns (<code>BSYNC001</code>) when no context serializes the class, and
+        explains why it skipped the cloner (<code>BSYNC003</code>) when a member has a type it does not know how to copy.
+    </p>
+</div>
+
+<div class="bb-card" id="server-aspnet-core">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Server (ASP.NET Core)</h3>
+    <pre class="bb-code"><span class="k">var</span> builder = WebApplication.CreateBuilder(args);
+builder.Services.AddBitBsyncServerServices(bsync =&gt; bsync
+    .UsePostgreSql(NpgsqlDataSource.Create(builder.Configuration[<span class="s">"Bsync:PostgreSql"</span>]!))   <span class="c">// or .UseSqlServer(connectionString)</span>
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));
+builder.Services.AddAuthentication().AddJwtBearer();
+builder.Services.AddAuthorization();
+
+<span class="k">var</span> app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapBitBsync(http =&gt; http.User.FindFirst(<span class="s">"tenant"</span>)?.Value);   <span class="c">// the caller's scope; anonymous callers get 401</span>
+app.Run();</pre>
+    <p class="bb-card-desc">
+        <code>AddCollection</code> takes the application hooks (<code>CanWrite</code>, <code>Validator</code>, <code>Readers</code>, <code>WriteHandler</code>, …) in its
+        <code>configure</code> callback. <code>UseInMemory()</code> keeps everything in memory for demos.
+    </p>
+</div>
+
+<div class="bb-card" id="blazor-webassembly">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Blazor WebAssembly</h3>
+    <pre class="bb-code">builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseHttp(<span class="k">new</span> Uri(builder.HostEnvironment.BaseAddress))
+    .UseIndexedDb()
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));</pre>
+    <p class="bb-card-desc">
+        Components inject <code>IBsyncCollection&lt;Note&gt;</code> to read and write and <code>BsyncSession&lt;Note&gt;</code> for the status. One tab replicates
+        for all tabs of the browser profile; the others follow and hand over when shown.
+    </p>
+</div>
+
+<div class="bb-card" id="on-this-site">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> On this site</h3>
+    <p class="bb-card-desc">
+        This site's <a href="live">live page</a> is the Blazor WebAssembly setup above, running: the browser registers
+        <code>AddBitBsyncServices(bsync =&gt; bsync.UseHttp(...).UseIndexedDb().AddCollection&lt;LiveNote&gt;(...))</code>, and
+        the demo server keeps the feed with the EF Core authority -
+        <code>UseEntityFrameworkCore&lt;BsyncDemoDbContext&gt;()</code>, its tables added by
+        <code>modelBuilder.AddBitBsync()</code> - in a SQLite file. The server also registers the server-connected
+        collection, so the page is prerendered from the same feed before the browser's replica takes over.
+    </p>
+    <pre class="bb-code"><span class="c">// Demo/Server/Program.cs</span>
+builder.Services.AddDbContextFactory&lt;BsyncDemoDbContext&gt;(options =&gt; options.UseSqlite(connectionString));
+builder.Services.AddBitBsyncServerServices(bsync =&gt; bsync
+    .UseEntityFrameworkCore&lt;BsyncDemoDbContext&gt;()
+    .AddCollection&lt;LiveNote&gt;(<span class="s">"notes"</span>, LiveNotesJson.Default));
+<span class="c">// ...</span>
+app.MapBitBsync(BsyncEndpointOptions.SharedScope(), allowAnonymous: <span class="k">true</span>);   <span class="c">// a public demo: one shared scope</span>
+
+<span class="c">// Demo/Client/Program.cs</span>
+builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseHttp(<span class="k">new</span> Uri(builder.HostEnvironment.BaseAddress))
+    .UseIndexedDb()
+    .AddCollection&lt;LiveNote&gt;(<span class="s">"notes"</span>, LiveNotesJson.Default));</pre>
+</div>
+
+<div class="bb-card" id="net-maui-blazor-hybrid-and-wpf-winforms-avalonia-console">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> .NET MAUI (Blazor Hybrid) and WPF, WinForms, Avalonia, console</h3>
+    <pre class="bb-code">builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseHttp(<span class="k">new</span> Uri(<span class="s">"https://example.com/"</span>), _ =&gt; authenticatedHttpClient)
+    .UseSqlite(FileSystem.AppDataDirectory)          <span class="c">// WPF: Environment.GetFolderPath(SpecialFolder.LocalApplicationData)</span>
+    .UseAccount((services, _) =&gt; Task.FromResult(signedInUserId))
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));</pre>
+    <p class="bb-card-desc">
+        Add <code>SQLitePCLRaw.bundle_e_sqlite3</code> (or <code>bundle_e_sqlcipher</code> for encrypted replicas) to the app. MAUI apps add the
+        lifecycle and background recipes from the <a href="guide#maui-and-native-background">guide</a>.
+    </p>
+</div>
+
+<div class="bb-card" id="blazor-server-and-the-auto-render-mode">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Blazor Server and the Auto render mode</h3>
+    <p class="bb-card-desc">
+        The server project registers a server-connected collection that reads and writes the authority as the signed-in user;
+        the WebAssembly project registers the local one with <code>AddBitBsyncServices</code> as above. Components are the same in every render
+        mode:
+    </p>
+    <pre class="bb-code">builder.Services.AddBitBsyncServerServices(bsync =&gt; bsync.UsePostgreSql(dataSource).AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));
+builder.Services.AddServerSyncCollection&lt;Note&gt;(
+    sp =&gt; sp.GetRequiredService&lt;IBsyncAuthority&lt;Note&gt;&gt;(),
+    BsyncDocumentCloner.Json(NotesJson.Default.Note),
+    user =&gt; user.FindFirst(<span class="s">"tenant"</span>)?.Value);</pre>
+</div>
+
+<div class="bb-card" id="next-steps">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Next steps</h3>
+    <ul class="bb-detail-list">
+        <li><a href="concepts">Concepts</a>: local writes, push, pull, conflicts, groups and what is guaranteed.</li>
+        <li><a href="guide">Guide</a>: attachments, recovery, observability, upgrades, benchmarks and the support matrix.</li>
+        <li><a href="extending">Extending Bsync</a>: your own local store, transport, server storage, blob store, conflict policy, background scheduler or key provider.</li>
+        <li><a href="protocol">Protocol</a>, <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md" target="_blank" rel="noopener noreferrer">architecture</a> and the <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/implementation-plan.md" target="_blank" rel="noopener noreferrer">implementation plan</a>.</li>
+    </ul>
+    <p class="bb-card-desc">
+        The rest of this page shows the same pieces one by one.
+    </p>
+</div>
+
+<div class="bb-card" id="without-dependency-injection">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Without dependency injection</h3>
+    <pre class="bb-code"><span class="k">using</span> Bit.Bsync;
+<span class="c">// 1. A clock with a stable, persisted, per-replica node id ([A-Za-z0-9._~-], up to 64 chars).</span>
+<span class="k">var</span> clock = <span class="k">new</span> BsyncHybridLogicalClock(node: <span class="s">"device-a"</span>);
+
+<span class="c">// 2. Local store + a transport to the server (in-memory reference implementations).</span>
+<span class="k">var</span> store = <span class="k">new</span> BsyncInMemoryLocalStore&lt;Note&gt;();
+<span class="k">var</span> server = <span class="k">new</span> BsyncInMemorySyncServer&lt;Note&gt;();
+<span class="k">var</span> transport = <span class="k">new</span> BsyncInProcessTransport&lt;Note&gt;(server);
+
+<span class="c">// 3. The engine.</span>
+<span class="k">var</span> engine = <span class="k">new</span> BsyncEngine&lt;Note&gt;(store, transport, clock,
+    conflictHandler: <span class="k">new</span> BsyncLastWriteWinsConflictHandler&lt;Note&gt;());
+
+<span class="c">// 4. Local-first writes (committed locally, queued for upload).</span>
+BsyncLocalWriteReceipt receipt = <span class="k">await</span> engine.WriteAsync(<span class="k">new</span> Note { Title = <span class="s">"Hello"</span>, Body = <span class="s">"world"</span> });
+
+<span class="c">// 5. Sync when connectivity allows, and check whether everything was done.</span>
+BsyncResult result = <span class="k">await</span> engine.SyncAsync();
+<span class="k">if</span> (!result.IsComplete) { <span class="c">/* work remains: deferred, rejected or over budget */</span> }
+
+<span class="c">// 6. Read what the app sees.</span>
+IReadOnlyList&lt;Note&gt; notes = <span class="k">await</span> engine.QueryAsync();</pre>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> Note : IBsyncEntity
+{
+    <span class="k">public</span> <span class="k">string</span> Id { <span class="k">get</span>; <span class="k">set</span>; } = Guid.CreateVersion7().ToString();
+    <span class="k">public</span> BsyncHlcTimestamp UpdatedAt { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">public</span> <span class="k">bool</span> Deleted { <span class="k">get</span>; <span class="k">set</span>; }
+
+    <span class="k">public</span> <span class="k">string</span> Title { <span class="k">get</span>; <span class="k">set</span>; } = <span class="k">string</span>.Empty;
+    <span class="k">public</span> <span class="k">string</span> Body { <span class="k">get</span>; <span class="k">set</span>; } = <span class="k">string</span>.Empty;
+}</pre>
+</div>
+
+<div class="bb-card" id="trimming-and-aot-blazor-webassembly">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Trimming and AOT (Blazor WebAssembly)</h3>
+    <p class="bb-card-desc">
+        The library is marked <code>IsAotCompatible</code>. Constructors that fall back to reflection-based JSON
+        (<code>BsyncEngine</code> without a cloner, <code>new BsyncInMemoryLocalStore&lt;T&gt;()</code>, <code>new BsyncInMemorySyncServer&lt;T&gt;()</code>) are annotated
+        with <code>[RequiresUnreferencedCode]</code>, so the trimming analyzer flags them. In trimmed or AOT builds use the
+        overloads that take delegates, for example with source-generated JSON:
+    </p>
+    <pre class="bb-code">[JsonSerializable(<span class="k">typeof</span>(Note))]
+<span class="k">partial</span> <span class="k">class</span> AppJsonContext : JsonSerializerContext;
+
+<span class="k">var</span> clone = BsyncDocumentCloner.Json(AppJsonContext.Default.Note);   <span class="c">// or a hand-written n =&gt; n.Clone()</span>
+<span class="k">var</span> store = <span class="k">new</span> BsyncInMemoryLocalStore&lt;Note&gt;(clone);
+<span class="k">var</span> engine = <span class="k">new</span> BsyncEngine&lt;Note&gt;(store, transport, clock, clone);
+
+<span class="k">var</span> server = <span class="k">new</span> BsyncInMemorySyncServer&lt;Note&gt;(<span class="k">new</span> BsyncInMemorySyncServerOptions&lt;Note&gt;
+{
+    Cloner = clone,
+    Fingerprint = BsyncDocumentCloner.JsonFingerprint(AppJsonContext.Default.Note),
+});</pre>
+</div>
+
+<div class="bb-card" id="durable-storage-on-native-hosts-sqlite">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Durable storage on native hosts (SQLite)</h3>
+    <p class="bb-card-desc">
+        <code>Bit.Bsync.Storage.Sqlite</code> does not bring a native SQLite library, so plain and encrypted replicas share one package.
+        Add <code>SQLitePCLRaw.bundle_e_sqlite3</code> to the application (apps that use EF Core SQLite or <code>Microsoft.Data.Sqlite</code>
+        already have it), or <code>SQLitePCLRaw.bundle_e_sqlcipher</code> for <a href="getting-started#encryption-at-rest">encryption at rest</a>; never both.
+        Without either, opening a store throws an <code>InvalidOperationException</code> that names them.
+    </p>
+    <pre class="bb-code"><span class="k">var</span> store = <span class="k">await</span> BsyncSqliteLocalStore&lt;Note&gt;.OpenAsync(
+    <span class="k">new</span> BsyncSqliteLocalStoreOptions { DataSource = Path.Combine(appData, <span class="s">"replica.db"</span>), Collection = <span class="s">"notes"</span> },
+    AppJsonContext.Default.Note);
+
+<span class="k">var</span> identity = <span class="k">await</span> store.GetReplicaIdentityAsync();          <span class="c">// stable replica id + incarnation</span>
+<span class="k">var</span> clock = <span class="k">new</span> BsyncHybridLogicalClock(identity.Incarnation);      <span class="c">// a copied database gets a new incarnation</span>
+<span class="k">var</span> engine = <span class="k">new</span> BsyncEngine&lt;Note&gt;(store, transport, clock, BsyncDocumentCloner.Json(AppJsonContext.Default.Note));</pre>
+    <p class="bb-card-desc">
+        Every store update is one SQLite transaction (WAL, <code>synchronous=FULL</code> by default). Acknowledged local
+        writes survive process termination (tested by killing a writer process); power loss is not tested. Call
+        <code>BeginNewIncarnationAsync</code> when a database file may have been copied or restored from a device backup.
+        Not for Blazor WebAssembly; use the IndexedDB store there. Store schemas are versioned and upgrade in place on
+        first open (pending work is kept); a database written by a newer version of the app is refused, not
+        modified.
+    </p>
+</div>
+
+<div class="bb-card" id="blazor-one-component-every-render-mode">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Blazor: one component, every render mode</h3>
+    <p class="bb-card-desc">
+        Components inject <code>IBsyncCollection&lt;T&gt;</code> and never depend on the render mode:
+    </p>
+    <pre class="bb-code"><span class="k">@@inject</span> IBsyncCollection&lt;Note&gt; Notes
+...
+<span class="k">var</span> result = <span class="k">await</span> Notes.SaveAsync(note);   <span class="c">// SavedLocally (WebAssembly/native) or AcceptedByServer (server)</span>
+<span class="k">using</span> <span class="k">var</span> subscription = Notes.Subscribe(() =&gt; InvokeAsync(ReloadAsync));</pre>
+    <p class="bb-card-desc">
+        Each runtime registers the implementation that fits it:
+    </p>
+    <pre class="bb-code"><span class="c">// Server project (Interactive Server, prerendering, static SSR): calls the authority in-process as the user.</span>
+builder.Services.AddServerSyncCollection&lt;Note&gt;(_ =&gt; authority, BsyncDocumentCloner.Json(AppJson.Default.Note),
+    user =&gt; user.FindFirst(<span class="s">"tenant"</span>)?.Value);
+
+<span class="c">// WebAssembly client project: an IndexedDB replica per account, synced over HTTP by one tab.</span>
+builder.Services.AddBrowserSyncCollection&lt;Note&gt;(<span class="s">"notes"</span>, AppJson.Default.Note,
+    (sp, account) =&gt; <span class="k">new</span> BsyncHttpSyncTransport&lt;Note&gt;(http, transportOptions, BsyncJsonTypes&lt;Note&gt;.From(AppJson.Default)),
+    resolveAccount: (sp, ct) =&gt; <span class="c">/* signed-in user id */</span>);</pre>
+    <p class="bb-card-desc">
+        <code>Capabilities</code> says what the host can do (offline writes, server-confirmed writes, live updates),
+        <code>Status</code> reports <code>Synced</code>, <code>Syncing</code>, <code>Offline</code>, <code>Follower</code>, <code>Paused</code>, <code>AttentionRequired</code> and so on, and
+        <code>GetItemStatusAsync(id)</code> tells whether one document is still pending, rejected or conflicted.
+        <code>GetConflictsAsync</code>, <code>ResolveConflictAsync</code> and <code>DiscardConflictAsync</code> expose kept conflicts to components
+        (the samples' <code>NotesPanel</code> offers "Keep mine" / "Keep theirs"). See <code>Samples/Auto</code> for all
+        four render modes side by side.
+    </p>
+    <p class="bb-card-desc">
+        Apps with many collections give each session a <code>Coordination</code> on one <code>BsyncCoordinator</code>: it limits how many sync at
+        once, syncs parents before children (<code>DependsOn</code>), shares one hint stream (<code>BsyncHttpSyncHints.Multiplexed</code>, served by
+        <code>MapBitBsyncCollections</code>), and reports one aggregate <code>Status</code>. To wait for sync, call <code>SyncAsync</code> with a goal:
+    </p>
+    <pre class="bb-code"><span class="k">var</span> result = <span class="k">await</span> notes.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(10));    <span class="c">// everything uploaded and pulled</span>
+<span class="k">var</span> receipt = <span class="k">await</span> engine.WriteAsync(order);
+<span class="k">await</span> coordinator.SyncAsync(BsyncGoal.Accepted(order.Id, receipt.LocalRevision), TimeSpan.FromSeconds(5), [<span class="s">"orders"</span>]);
+hub.On&lt;<span class="k">string</span>&gt;(<span class="s">"changed"</span>, coordinator.Hint);                                        <span class="c">// your own real-time hub as hints</span></pre>
+    <p class="bb-card-desc">
+        Browser sessions sync after each local write, when the browser comes back online or the tab becomes visible,
+        when the server announces a change over its Server-Sent Events hint stream, and on an interval as a safety
+        net. Hints only make things faster: losing them never loses data. If your app has a service worker, do not
+        let it proxy <code>/sync/</code> requests; a proxied hint stream blocks service-worker updates.
+    </p>
+</div>
+
+<div class="bb-card" id="durable-storage-in-the-browser-indexeddb">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Durable storage in the browser (IndexedDB)</h3>
+    <pre class="bb-code"><span class="k">var</span> store = <span class="k">await</span> BsyncIndexedDbLocalStore&lt;Note&gt;.OpenAsync(jsRuntime,
+    <span class="k">new</span> BsyncIndexedDbStoreOptions { DatabaseName = <span class="s">$"bsync-{userId}"</span>, Collection = <span class="s">"notes"</span> },
+    AppJsonContext.Default.Note);
+
+<span class="c">// Only one tab should run the sync loop; others read and write locally.</span>
+<span class="k">await</span> <span class="k">using</span> <span class="k">var</span> lease = <span class="k">await</span> BsyncIndexedDbReplicaLease.TryAcquireAsync(jsRuntime, <span class="s">$"bsync-{userId}"</span>);</pre>
+    <p class="bb-card-desc">
+        Open it only once the WebAssembly runtime is interactive (never during prerendering). Writes from several
+        tabs are safe: every update commits in one IndexedDB transaction and only if no other tab changed the same
+        records first. Failures (IndexedDB missing, quota, an upgrade from another tab) surface as
+        <code>BsyncLocalStoreUnavailableException</code>. See <code>Samples/Wasm</code> for a complete offline PWA.
+    </p>
+    <p class="bb-card-desc">
+        The browser recipe asks for persistent storage when it opens a replica and reports the answer in
+        <code>BsyncStatus.PersistentStorage</code>; without it, a browser may delete the replica under storage pressure.
+    </p>
+    <h4 id="signing-out-on-a-shared-device">Signing out on a shared device</h4>
+    <pre class="bb-code"><span class="k">if</span> (session.Status.Pending &gt; 0) { <span class="c">/* warn: unsynced changes will be lost */</span> }
+<span class="k">await</span> coordinator.DeleteReplicasAsync(account);   <span class="c">// or session.DeleteReplicaAsync(account) for one collection</span></pre>
+    <p class="bb-card-desc">
+        Replication of the account stops, its replicas are closed, and <code>BsyncSessionOptions.DeleteReplica</code> removes the files
+        (the browser recipe deletes the account's IndexedDB database; native apps call <code>BsyncSqliteStorePool.DeleteDatabaseAsync</code>
+        and delete their own blob files). Nothing is deleted on the server.
+    </p>
+    <h4 id="encryption-at-rest">Encryption at rest</h4>
+    <p class="bb-card-desc">
+        Native apps reference <code>SQLitePCLRaw.bundle_e_sqlcipher</code> instead of <code>SQLitePCLRaw.bundle_e_sqlite3</code> (never both) next
+        to <code>Bit.Bsync.Storage.Sqlite</code> and pass a 32-byte key kept in the platform's protected store; browser apps pass a key to <code>BsyncIndexedDbStoreOptions.EncryptionKey</code>:
+    </p>
+    <pre class="bb-code"><span class="k">var</span> store = <span class="k">await</span> BsyncSqliteLocalStore&lt;Note&gt;.OpenAsync(<span class="k">new</span> BsyncSqliteLocalStoreOptions
+{
+    DataSource = path, Collection = <span class="s">"notes"</span>, EncryptionKey = keyFromSecureStorage,   <span class="c">// BsyncSqliteEncryption.NewKey() once</span>
+}, AppJson.Default.Note);</pre>
+    <p class="bb-card-desc">
+        A wrong or missing key fails explicitly; it never opens an empty replica. See
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md#adr-016-encryption-at-rest-and-replica-wipe" target="_blank" rel="noopener noreferrer">ADR-016</a> for the threat model and what stays readable.
+    </p>
+</div>
+
+<div class="bb-card" id="durable-storage-on-bitblazedb">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Durable storage on Bit.BlazeDb</h3>
+    <p class="bb-card-desc">
+        <code>Bit.Bsync.Storage.BlazeDb</code> keeps the replicas in <a href="https://blazedb.bitplatform.dev" target="_blank" rel="noopener noreferrer">Bit.BlazeDb</a>,
+        a memory-first database: the whole replica lives in managed memory and every write is journaled to OPFS or IndexedDB in the browser,
+        or to files in Blazor Hybrid, MAUI, WPF, WinForms and console hosts:
+    </p>
+    <pre class="bb-code">builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseHttp(<span class="k">new</span> Uri(builder.HostEnvironment.BaseAddress))
+    .UseBlazeDb()                                    <span class="c">// OPFS, or IndexedDB where OPFS cannot be written</span>
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));
+
+<span class="c">// Blazor Hybrid and desktop: files, optionally encrypted at rest.</span>
+bsync.UseBlazeDb(o =&gt;
+{
+    o.Directory = Path.Combine(FileSystem.AppDataDirectory, <span class="s">"replicas"</span>);
+    o.EncryptionKey = (services, account, ct) =&gt; LoadKeyAsync(account, ct);   <span class="c">// 32 bytes, or null</span>
+});</pre>
+    <ul class="bb-detail-list">
+        <li><strong>A database per account</strong>, holding every collection of that account in Bsync's tables (<code>bsync_records</code>, <code>bsync_index</code>, <code>bsync_meta</code>); <code>DeleteReplicaAsync</code> deletes the collection's rows, and the database once nothing is left.</li>
+        <li><strong>Durable when acknowledged.</strong> The store waits for BlazeDb's flush before a write returns; a write whose flush fails is taken back and throws (<code>quota</code> or <code>error</code>). <code>BsyncBlazeDbDurability.Background</code> acknowledges at the in-memory commit instead.</li>
+        <li><strong>One tab at a time.</strong> BlazeDb lets one writer hold a database, so one tab or process holds an account's replica and replicates it; another tab waits up to <code>LockTimeout</code> and then gets <code>BsyncLocalStoreUnavailableException</code> (<code>blocked</code>) until the first one closes it. Apps whose users work in several tabs at once should use IndexedDB or Bsqlite.</li>
+        <li><strong>Your own database.</strong> <code>AddBsyncReplicaTables()</code> and <code>BsyncBlazeDbLocalStore&lt;T&gt;.OpenAsync</code> keep replicas in a BlazeDb database the app opens itself.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="a-durable-server-postgresql">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> A durable server: PostgreSQL</h3>
+    <pre class="bb-code"><span class="k">var</span> dataSource = NpgsqlDataSource.Create(connectionString);
+<span class="k">var</span> authority = <span class="k">await</span> BsyncPostgreSqlSyncAuthority&lt;Note&gt;.CreateAsync(<span class="k">new</span>()
+{
+    DataSource = dataSource, DocumentType = AppJson.Default.Note, Collection = <span class="s">"notes"</span>,
+});
+app.MapBitBsyncCollection(<span class="s">"notes"</span>, authority, json, endpointOptions).RequireAuthorization();</pre>
+    <ul class="bb-detail-list">
+        <li>One instance serves every tenant: the caller's scope selects its feed.</li>
+        <li>Any number of server processes may share the database; commit hints reach clients of every process through <code>LISTEN</code>/<code>NOTIFY</code>.</li>
+        <li>After restoring a backup, call <code>BeginNewEpochAsync(versionFloor)</code>. For retention, use <code>PurgeTombstonesAsync</code> and <code>PurgeReceiptsAsync</code>.</li>
+        <li>Tests: <code>BSYNC_POSTGRES="Host=...;Username=...;Password=..." dotnet test src/Tests/Bit.Bsync.Tests.PostgreSql</code>.</li>
+    </ul>
+</div>
+
+<div class="bb-card" id="a-durable-server-on-your-sql-server-database">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> A durable server on your SQL Server database</h3>
+    <p class="bb-card-desc">
+        The authority keeps its tables in a <code>bsync</code> schema of the application's own database, so the application's tables
+        and the replication feed commit together (ADR-014):
+    </p>
+    <pre class="bb-code"><span class="k">var</span> authority = <span class="k">await</span> BsyncSqlServerSyncAuthority&lt;Note&gt;.CreateAsync(<span class="k">new</span>()
+{
+    ConnectionString = connectionString, DocumentType = AppJson.Default.Note, Collection = <span class="s">"notes"</span>,
+    WriteHandler = <span class="k">new</span> NoteRules(),            <span class="c">// optional: runs in the authority's transaction</span>
+});
+app.MapBitBsyncCollection(<span class="s">"notes"</span>, authority, json, endpointOptions).RequireAuthorization();</pre>
+    <p class="bb-card-desc">
+        A write handler sees each replicated write that would be accepted, with the open connection and transaction. It
+        can write the application's tables, return a canonical document (for example with a server-computed field), or
+        answer conflict, reject (a stable error code the replica keeps) or retry later:
+    </p>
+    <pre class="bb-code"><span class="k">sealed</span> <span class="k">class</span> NoteRules : IBsyncWriteHandler&lt;Note&gt;
+{
+    <span class="k">public</span> <span class="k">async</span> ValueTask&lt;BsyncWriteDecision&lt;Note&gt;&gt; HandleAsync(BsyncWriteContext&lt;Note&gt; write, CancellationToken ct)
+    {
+        <span class="k">if</span> (write.Submitted.Title.Length &gt; 200) <span class="k">return</span> BsyncWriteDecision&lt;Note&gt;.Reject(<span class="s">"title-too-long"</span>);
+        <span class="k">await</span> SaveToDomainTableAsync((SqlConnection)write.Connection!, (SqlTransaction)write.Transaction!, write.Submitted, ct);
+        write.Submitted.WordCount = Count(write.Submitted.Body);   <span class="c">// reaches every replica</span>
+        <span class="k">return</span> BsyncWriteDecision&lt;Note&gt;.Accept(write.Submitted);
+    }
+}</pre>
+    <p class="bb-card-desc">
+        Server-originated changes go through the publisher, optionally in the application's transaction (EF Core shown):
+    </p>
+    <pre class="bb-code"><span class="k">await</span> <span class="k">using</span> <span class="k">var</span> transaction = <span class="k">await</span> db.Database.BeginTransactionAsync();
+db.Prices.Add(price);
+<span class="k">await</span> db.SaveChangesAsync();
+<span class="k">await</span> authority.UpsertAsync(tenant, <span class="k">new</span> PriceDocument { Id = price.Id, Amount = price.Amount }, transaction.GetDbTransaction());
+<span class="k">await</span> transaction.CommitAsync();
+authority.NotifyCommitted(<span class="k">new</span> BsyncAuthorityCommit(tenant, [price.Id]));   <span class="c">// optional: prompt hint</span></pre>
+    <p class="bb-card-desc">
+        <code>ReplaceScopeAsync(scope, documents)</code> rebuilds a projection: unchanged documents keep their version (a rebuild of
+        10,000 unchanged documents adds no feed entry) and documents no longer listed become tombstones. Commits by other
+        server processes are announced by polling the feed heads (<code>CommitPollInterval</code>, default 5 s) or by calling
+        <code>NotifyCommitted</code> from your own message bus. After a restore call <code>BeginNewEpochAsync(versionFloor)</code>.
+        A complete example with EF Core, bearer tokens and two kinds of clients: <code>Samples/Tasks</code>.
+        Actions that must run exactly once (complete, approve, send) are modeled as immutable intents executed by a write
+        handler; see <a href="guide#intents-and-recoverable-work">the intents pattern</a>, which the Tasks sample implements. Files attached to
+        documents are uploaded before the document and transferred resumably; see <a href="guide#attachments-and-managed-content">the attachments pattern</a>.
+        Sets of files that must switch version together are <a href="guide#attachments-and-managed-content">bundles</a>.
+        Tests: <code>BSYNC_SQLSERVER="Server=(localdb)\MSSQLLocalDB;Integrated Security=true" dotnet test src/Tests/Bit.Bsync.Tests.SqlServer</code>.
+    </p>
+</div>
+
+<div class="bb-card" id="native-apps-wpf-net-maui">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Native apps (WPF, .NET MAUI)</h3>
+    <p class="bb-card-desc">
+        <code>Samples/Wpf</code> and <code>Samples/Maui</code> host the same <code>NotesPanel</code> in a
+        <code>BlazorWebView</code>, with a SQLite replica registered through <code>AddLocalSyncCollection</code>. Sync pauses while the window
+        is minimized or the app is in the background. Both have a <code>--smoke</code> mode that the tests use to drive the real UI.
+    </p>
+    <p class="bb-card-desc">
+        MAUI apps can copy the <code>MauiSync</code> recipe from the MAUI sample
+        (<a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/Samples/Maui/MauiSync.cs" target="_blank" rel="noopener noreferrer"><code>MauiSync.cs</code></a>, see <a href="guide#maui-and-native-background">guide.md#maui-and-native-background</a>);
+        it uses only public <code>Bsync</code> API:
+    </p>
+    <pre class="bb-code">builder.Services.AddLocalSyncCollection&lt;Note&gt;(_ =&gt; <span class="k">new</span> BsyncSessionOptions&lt;Note&gt; { <span class="c">/* ... */</span> }.UseMauiLifecycle());
+<span class="k">var</span> key = <span class="k">await</span> SecureReplicaKeys.GetOrCreateAsync(account);          <span class="c">// for an encrypted SQLite replica</span>
+<span class="k">var</span> result = <span class="k">await</span> MauiSync.RunInBackgroundAsync(session, account, TimeSpan.FromSeconds(25));   <span class="c">// inside a background run</span></pre>
+    <p class="bb-card-desc">
+        <code>UseMauiLifecycle</code> syncs when internet access returns and pauses and resumes with the app's window. Background sync
+        (WorkManager on Android, BGTaskScheduler on iOS and Mac Catalyst) comes from <code>Bit.Bsync.Maui</code>; the MAUI sample wires it
+        into its own startup (<code>NotesBackgroundSync</code>, <code>MainApplication.OnCreate</code>, <code>AppDelegate.FinishedLaunching</code>), following
+        <a href="guide#background-sync-in-an-existing-maui-app">Background sync in an existing MAUI app</a>. It is qualified on the
+        Android emulator; devices, iOS and Mac Catalyst are not.
+    </p>
+</div>
+
+<div class="bb-card" id="serving-and-calling-over-http">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Serving and calling over HTTP</h3>
+    <p class="bb-card-desc">
+        Server (ASP.NET Core):
+    </p>
+    <pre class="bb-code"><span class="k">var</span> json = BsyncJsonTypes&lt;Note&gt;.From(AppJsonContext.Default);   <span class="c">// context declares the 4 protocol types</span>
+<span class="k">var</span> authority = <span class="k">new</span> BsyncScopedAuthority&lt;Note&gt;(
+    scope =&gt; <span class="k">new</span> BsyncInMemorySyncServer&lt;Note&gt;(serverOptions),         <span class="c">// one isolated authority per tenant</span>
+    <span class="k">new</span> BsyncAuthorityLimits(MaxOperationsPerPush: 1000, MaxPageSize: 1000));
+
+app.MapBitBsyncCollection(<span class="s">"notes"</span>, authority, json, <span class="k">new</span> BsyncEndpointOptions
+{
+    SupportedSchemas = <span class="k">new</span> HashSet&lt;<span class="k">string</span>&gt; { <span class="s">"notes-v1"</span> },
+    ResolveScope = http =&gt; http.User.FindFirst(<span class="s">"tenant"</span>)?.Value, <span class="c">// from authenticated claims only</span>
+}).RequireAuthorization();</pre>
+    <p class="bb-card-desc">
+        Client (WebAssembly or native):
+    </p>
+    <pre class="bb-code"><span class="k">var</span> transport = <span class="k">new</span> BsyncHttpSyncTransport&lt;Note&gt;(httpClient,
+    <span class="k">new</span> BsyncHttpSyncTransportOptions { Collection = <span class="s">"notes"</span>, SchemaId = <span class="s">"notes-v1"</span> }, json);</pre>
+    <p class="bb-card-desc">
+        Errors surface as <code>BsyncResetRequiredException</code> (handled by the engine), <code>BsyncProtocolException</code>, or
+        <code>BsyncTransportException</code> with <code>ErrorCode</code>, <code>IsTransient</code> and <code>RetryAfter</code>. Server-rendered code calls the
+        same authority in-process with <code>new BsyncInProcessTransport&lt;Note&gt;(authority, new BsyncCallContext(user, scope))</code>,
+        so authorization is identical. <code>CanRead</code>/<code>CanWrite</code> hooks on the reference authority filter and authorize
+        per document. For a durable authority see <a href="getting-started#a-durable-server-postgresql">A durable server: PostgreSQL</a>.
+    </p>
+</div>
+
+<div class="bb-card" id="when-something-goes-wrong">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> When something goes wrong</h3>
+    <ul class="bb-detail-list">
+        <li>A rejected change stays parked: list it with <code>GetRejectedAsync</code>, fix the cause, then <code>RetryRejectedAsync</code> (a new operation), or <code>RevertAsync</code> to go back to the server state. Components use <code>IBsyncCollection.RetryAsync</code>/<code>RevertAsync</code>.</li>
+        <li><code>ExportLocalChangesAsync</code>/<code>ImportLocalChangesAsync</code> move unsynchronized work, with its operation ids, to another store.</li>
+        <li>A damaged SQLite file: <code>BsyncSqliteStoreRecovery.CheckAsync(path)</code>, then <code>RebuildAsync(path)</code>. The rebuild moves the file aside (never deletes it), keeps every readable record with local work, and resyncs the rest.</li>
+    </ul>
+    <p class="bb-card-desc">
+        See <a href="guide#disaster-recovery-and-stuck-replicas">guide.md#disaster-recovery-and-stuck-replicas</a> for server restores,
+        retention, schema roll-outs and the full runbook.
+    </p>
+</div>
+
+<div class="bb-card" id="observability">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Observability</h3>
+    <p class="bb-card-desc">
+        Traces and metrics use the .NET built-ins: <code>ActivitySource</code>/<code>Meter</code> named <code>Bsync</code> (client engine) and the
+        <code>Bsync.Server</code> meter (endpoints). The session and endpoints log through <code>ILogger</code>. Nothing records document
+        contents or ids.
+    </p>
+    <pre class="bb-code">builder.Services.AddOpenTelemetry()
+    .WithTracing(t =&gt; t.AddSource(BsyncDiagnostics.SourceName))
+    .WithMetrics(m =&gt; m.AddMeter(BsyncDiagnostics.SourceName, BsyncEndpoints.MeterName));</pre>
+    <p class="bb-card-desc">
+        Instruments, tags and alert suggestions: <a href="guide#observability">guide.md#observability</a>.
+        Benchmark results: <a href="guide#benchmarks">guide.md#benchmarks</a>.
+    </p>
+</div>
+
+<div class="bb-card" id="testing-your-own-store-or-authority">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Testing your own store or authority</h3>
+    <p class="bb-card-desc">
+        The <code>Bit.Bsync.Testing</code> package carries the conformance suites that every provider in this repository passes. They have
+        no test-framework dependency; wrap each case in your framework's test:
+    </p>
+    <pre class="bb-code"><span class="c">// An authority: implement IBsyncAuthorityConformanceDriver (create an empty authority from BsyncAuthorityConformanceOptions,</span>
+<span class="c">// and optionally purge/new-epoch operations), then run every case its capabilities allow.</span>
+<span class="k">foreach</span> (<span class="k">var</span> conformanceCase <span class="k">in</span> BsyncAuthorityConformance.CasesFor(driver.Capabilities))
+    <span class="k">await</span> conformanceCase.RunAsync(driver);
+
+<span class="c">// The same cases over HTTP: serve each authority with MapBitBsyncCollection and let the driver connect to it.</span>
+<span class="k">var</span> overHttp = <span class="k">new</span> BsyncHttpAuthorityDriver(driver, (authority, ct) =&gt; StartMyServerAsync(authority, ct));
+
+<span class="c">// A local store.</span>
+<span class="k">foreach</span> (<span class="k">var</span> conformanceCase <span class="k">in</span> BsyncLocalStoreConformance.Cases)
+    <span class="k">await</span> conformanceCase.RunAsync(() =&gt; OpenEmptyStoreAsync());</pre>
+    <p class="bb-card-desc">
+        <a href="extending">Extending Bsync</a> describes each extension point, the suite that proves it and its pitfalls.
+        <code>BsyncInMemoryAuthorityDriver</code> is the reference driver. Provider-specific drills (delayed commits, several processes,
+        crashes, restores from a real backup) are not part of the public suites; see <code>Tests/Bit.Bsync.Tests.PostgreSql</code> for
+        the PostgreSQL ones.
+    </p>
+</div>
+
+<div class="bb-card" id="the-demo">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> The demo</h3>
+    <p class="bb-card-desc">
+        This site is the demo. The <a href="playground">sync playground</a> simulates several devices in one browser tab, each with its
+        own engine and clock, talking to one in-process server; nothing is persisted. The <a href="conflicts">conflict lab</a> forces
+        concurrent edits and compares conflict strategies, and the <a href="clock">clock explorer</a> visualizes HLC timestamp generation.
+        The <a href="live">live page</a> is a real replica in this browser's IndexedDB, replicating over HTTP to the demo server.
+    </p>
+    <pre class="bb-code">dotnet run --project src/Utilities/Bsync/Demo/Server</pre>
+</div>
+
+<div class="bb-card" id="building-and-testing">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Building and testing</h3>
+    <p class="bb-card-desc">
+        Paths are relative to <code>src/Utilities/Bsync</code>. The tests run on Microsoft.Testing.Platform, which <code>src/global.json</code>
+        selects for everything under <code>src</code>.
+    </p>
+    <pre class="bb-code">dotnet build Bit.Bsync.slnx                                         <span class="c"># -p:BsyncMauiPlatforms=false without the MAUI workloads</span>
+dotnet test --project Tests/Bit.Bsync.Tests                      <span class="c"># unit, conformance, HTTP, Blazor, recovery (net10.0 and net11.0)</span>
+dotnet test --project Tests/Bit.Bsync.Tests.SqliteEncrypted      <span class="c"># encrypted SQLite</span>
+npm test --prefix Tests/bit-bsync-js                             <span class="c"># Web Locks release</span>
+BSYNC_POSTGRES=<span class="s">"Host=localhost;Username=postgres;Password=..."</span> dotnet test --project Tests/Bit.Bsync.Tests.PostgreSql
+BSYNC_SQLSERVER=<span class="s">"Server=(localdb)\MSSQLLocalDB;Integrated Security=true"</span> dotnet test --project Tests/Bit.Bsync.Tests.SqlServer
+dotnet publish Demo/Server -c Release                                    <span class="c"># optional: the demo website</span></pre>
+    <p class="bb-card-desc">
+        Browser and desktop tests (download Playwright's Chromium, Firefox and WebKit on first run, about 500 MB). They also run
+        the WPF sample on Windows, the MAUI sample with <code>-p:BuildMauiSample=true</code>, and the multi-process PostgreSQL test when
+        <code>BSYNC_POSTGRES</code> is set:
+    </p>
+    <pre class="bb-code">dotnet test --project Tests/Bit.Bsync.Tests.Browser -c Release
+dotnet test --project Tests/Bit.Bsync.Tests.Browser -c Release -p:BrowserHostAot=true   <span class="c"># same tests, WebAssembly AOT build</span></pre>
+    <p class="bb-card-desc">
+        A change to a package's public API fails <code>PublicApiTests</code> until the baseline in <code>Tests/api</code> is regenerated on purpose
+        (<code>BSYNC_UPDATE_API=1 dotnet test --project Tests/Bit.Bsync.Tests --filter "FullyQualifiedName~PublicApiTests"</code>) and
+        reviewed.
+    </p>
+    <p class="bb-card-desc">
+        CI: <a href="https://github.com/bitfoundation/bitplatform/blob/develop/.github/workflows/ci.bsync.yml" target="_blank" rel="noopener noreferrer">CI Bsync</a> builds, runs
+        the unit and encrypted-SQLite tests and packs every package on each pull request;
+        <a href="https://github.com/bitfoundation/bitplatform/blob/develop/.github/workflows/ci.bsync.e2e.yml" target="_blank" rel="noopener noreferrer">CI Bsync E2E</a> runs the
+        browser, PostgreSQL, SQL Server and package-consumer suites on demand. The packages are published with the rest of
+        bitplatform's packages.
+    </p>
+    <p class="bb-card-desc">
+        Consume the packages exactly as a NuGet user would (no project references; <code>Tests/PackageConsumers/nuget.config</code> takes
+        <code>Bit.Bsync*</code> only from <code>artifacts/packages</code>):
+    </p>
+    <pre class="bb-code">for p in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite \
+         Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
+  dotnet build $p -c Release -p:GeneratePackageOnBuild=false
+  dotnet pack $p -c Release -o artifacts/packages; done
+version=$(ls artifacts/packages/Bit.Bsync.Storage.Sqlite.*.nupkg | sed -E 's|.*/Bit\.Bsync\.Storage\.Sqlite\.(.*)\.nupkg|\1|')
+dotnet test --project Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Tests -c Release -p:BsyncPackageVersion=$version</pre>
+    <p class="bb-card-desc">
+        Run the notes sample: <code>dotnet run --project Samples/Wasm/Bit.Bsync.Samples.Wasm</code> (the offline service worker is
+        active only in a published build).
+    </p>
+    <p class="bb-card-desc">
+        Test display names carry invariant (<code>I04</code>) and catalogue (<code>T11</code>) ids, for example:
+    </p>
+    <pre class="bb-code">dotnet test --project Tests/Bit.Bsync.Tests --filter <span class="s">"DisplayName~I04"</span></pre>
+</div>
+
+<div class="bb-card" id="project-layout">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Project layout</h3>
+    <pre class="bb-code">Bit.Bsync.slnx                          Solution
+Bit.Bsync/                              Core: engine, clock, conflicts, storage and transport contracts, the in-memory
+                                        reference store and authority, the HTTP client transport, the client session
+                                        and IBsyncCollection for Blazor WebAssembly/Hybrid, MAUI, WPF, WinForms,
+                                        Avalonia and console hosts; packs the source generator
+Bit.Bsync.Generators/                   Source generator for [BsyncDocument] classes (BSYNC001-BSYNC005)
+Bit.Bsync.Attachments/                  Blob caches, transfers, encryption and pins
+Bit.Bsync.Offline/                      Offline packages, workflows, read models, diagnostics
+Bit.Bsync.Blazor/                       IndexedDB store with a multi-tab replication lease (AddBrowserSyncCollection),
+                                        the server-connected collection (AddServerSyncCollection), and the browser
+                                        modules (TypeScript in Scripts/)
+Bit.Bsync.Storage.Sqlite/               Durable SQLite store for native hosts, plain or encrypted (SQLCipher)
+Bit.Bsync.Maui/                         Background sync on Android, iOS and Mac Catalyst
+Bit.Bsync.Server.AspNetCore/            ASP.NET Core endpoints over any IBsyncAuthority, workers and operator API
+Bit.Bsync.Server.PostgreSql/            Durable PostgreSQL authority (Npgsql)
+Bit.Bsync.Server.SqlServer/             Durable SQL Server authority on the application's database
+Bit.Bsync.Server.EntityFrameworkCore/   EF Core entity sets as collections, write handler and publisher
+Bit.Bsync.Testing/                      Public conformance suites for stores and authorities, with in-memory and HTTP
+                                        authority drivers (framework-free; store cases also run in browsers)
+Samples/Core/                           Razor class library: the Note model and the NotesPanel component every notes
+                                        host renders
+Samples/Wasm/                           Offline-capable notes PWA: ASP.NET Core server (Bit.Bsync.Samples.Wasm) and
+                                        WebAssembly client (Bit.Bsync.Samples.Wasm.Client)
+Samples/Auto/                           Blazor Web App: one component in static SSR, Server, WebAssembly and Auto
+Samples/Server/                         Interactive Server app on the server-connected collection
+Samples/Wpf/                            WPF Blazor Hybrid app: SQLite replica, same NotesPanel
+Samples/Maui/                           .NET MAUI Blazor Hybrid app for Android, iOS, Mac Catalyst and Windows with
+                                        background sync wired into its startup (needs the MAUI workloads;
+                                        not in Bit.Bsync.slnx)
+Samples/Tasks/                          Relational system of record: EF Core on SQL Server, write handler, publisher,
+                                        bearer tokens; console (SQLite) and WebAssembly (IndexedDB) clients
+Samples/Background/                     Native background sync: the headless runtime (Background.Native) and its
+                                        Android and Apple hosts (built by the native-background qualification job)
+Samples/Attachments/                    Blob routes over FluentStorage (local folder, S3, Azure Blob): the
+                                        FluentStorageBlobStore adapter
+Demo/Server/                           The demo website (bsync.bitplatform.dev) and its MCP server
+Demo/Client/                            The demo website's WebAssembly pages, including the multi-device playground
+Tests/Bit.Bsync.Tests/                  MSTest tests: unit, regression, provider conformance, wire fixtures, fault
+                                        injection, process kill, seeded randomized convergence
+Tests/Bit.Bsync.Tests.SqliteEncrypted/  Encrypted SQLite tests (SQLCipher bundle)
+Tests/Bit.Bsync.Tests.PostgreSql/       Authority conformance and PostgreSQL-specific tests (needs BSYNC_POSTGRES)
+Tests/Bit.Bsync.Tests.SqlServer/        Authority conformance and SQL Server-specific tests (needs BSYNC_SQLSERVER)
+Tests/Bit.Bsync.Tests.Browser/          Playwright tests (Chromium, Firefox, WebKit) and the WPF/MAUI desktop tests
+Tests/Bit.Bsync.Tests.BrowserHost/      The WebAssembly harness the browser tests drive
+Tests/Bit.Bsync.Tests.*CrashHost/       Helper processes the tests kill mid-write
+Tests/Bit.Bsync.Benchmarks/             BenchmarkDotNet workloads (guide.md#benchmarks)
+Tests/Fixtures/                         Projects built against published 0.x packages to capture compatibility fixtures
+Tests/Tools/                            Qualification and fixture-capture tools
+Tests/api/                              Public API baselines checked by PublicApiTests
+Tests/PackageConsumers/                 Projects that use only the packed packages
+Tests/bit-bsync-js/                     Node tests of the browser modules
+docs/                                   Getting started, concepts, guide, protocol; docs/engineering holds the
+                                        architecture decisions, plans and history</pre>
+</div>

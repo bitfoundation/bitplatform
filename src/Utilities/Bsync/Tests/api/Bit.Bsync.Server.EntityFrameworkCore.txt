@@ -1,0 +1,128 @@
+static class Bit.Bsync.BitBsyncServerEntityFrameworkCore
+  static Bit.Bsync.BsyncServerBuilder UseEntityFrameworkCore<TContext>(Bit.Bsync.BsyncServerBuilder builder, System.Func<System.IServiceProvider, System.Func<TContext>> createContext = null, System.Func<System.Object, System.Object> configure = null) where TContext : Microsoft.EntityFrameworkCore.DbContext
+  static Microsoft.EntityFrameworkCore.ModelBuilder AddBitBsync(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder)
+static class Bit.Bsync.BsyncDbContextExtensions
+  static System.Threading.Tasks.Task<System.Int32> SaveChangesAndPublishAsync(Microsoft.EntityFrameworkCore.DbContext context, Bit.Bsync.BsyncProjection projection, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<System.Int32> SaveChangesAndPublishAsync(Microsoft.EntityFrameworkCore.DbContext context, System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncProjection> projections, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncDocumentAccessRow
+  System.Boolean Granted { get; set; }
+  System.Int32 FeedId { get; set; }
+  System.Int64 Version { get; set; }
+  System.String Id { get; set; }
+  System.String PrincipalKey { get; set; }
+  ctor()
+sealed class Bit.Bsync.BsyncDocumentRow
+  System.Boolean Deleted { get; set; }
+  System.Int32 FeedId { get; set; }
+  System.Int64 Version { get; set; }
+  System.String Document { get; set; }
+  System.String Id { get; set; }
+  System.String IdKey { get; set; }
+  ctor()
+static class Bit.Bsync.BsyncEntityFrameworkCollectionExtensions
+  static Bit.Bsync.BsyncServerCollection<TDocument> WithEntityFramework<TDocument, TEntity, TContext>(Bit.Bsync.BsyncServerCollection<TDocument> collection, System.Func<System.Data.Common.DbConnection, TContext> createContext, Bit.Bsync.BsyncEntitySet<TDocument, TEntity> set) where TDocument : class, Bit.Bsync.IBsyncEntity where TEntity : class where TContext : Microsoft.EntityFrameworkCore.DbContext
+sealed class Bit.Bsync.BsyncEntityFrameworkSchemaException : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
+  ctor(System.String message, System.Exception innerException = null)
+sealed class Bit.Bsync.BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext> where TDocument : class, Bit.Bsync.IBsyncEntity where TContext : Microsoft.EntityFrameworkCore.DbContext
+  Bit.Bsync.BsyncRules<TDocument> Rules { get; init; }
+  Bit.Bsync.IBsyncPhysicalClock PhysicalClock { get; init; }
+  Bit.Bsync.IBsyncWriteHandler<TDocument> WriteHandler { get; init; }
+  Microsoft.Extensions.Logging.ILogger Logger { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument, System.Boolean> CanWrite { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument, System.String> Validator { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncReaderChange<TDocument>, System.Boolean> CanChangeReaders { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, System.String> PrincipalKey { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, System.String> ScopeFingerprint { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, TDocument, System.Boolean> CanRead { get; init; }
+  System.Func<TContext> CreateContext { get; init; }
+  System.Func<TDocument, System.Collections.Generic.IEnumerable<System.String>> Readers { get; init; }
+  System.Int32 MaxDocumentBytes { get; init; }
+  System.Int32 MaxOperationsPerPush { get; init; }
+  System.Int32 MaxPageBytes { get; init; }
+  System.Int32 MaxPageSize { get; init; }
+  System.String Collection { get; init; }
+  System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument> DocumentType { get; init; }
+  System.TimeSpan CommitPollInterval { get; init; }
+  System.TimeSpan MaxClockSkew { get; init; }
+  System.TimeSpan RetentionLeaseDuration { get; init; }
+  System.TimeSpan? CommandTimeout { get; init; }
+  ctor()
+sealed class Bit.Bsync.BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : Bit.Bsync.IBsyncAdministration, Bit.Bsync.IBsyncAuthority<TDocument>, Bit.Bsync.IBsyncCommitNotifier, Bit.Bsync.IBsyncDocumentReader<TDocument>, Bit.Bsync.IBsyncPublisher<TDocument>, Bit.Bsync.IBsyncRetentionState, Bit.Bsync.IBsyncRetentionTarget, System.IAsyncDisposable where TDocument : class, Bit.Bsync.IBsyncEntity where TContext : Microsoft.EntityFrameworkCore.DbContext
+  Bit.Bsync.BsyncAuthorityLimits Limits { get; }
+  System.String Epoch { get; }
+  System.String HintPrincipal(Bit.Bsync.BsyncCallContext caller)
+  System.Threading.Tasks.Task AcquirePublicationLockAsync(System.String scope, System.Data.Common.DbTransaction transaction, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task BeginNewEpochAsync(System.Int64 versionFloor, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task PruneHeadSamplesAsync(System.DateTimeOffset before, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RecordHeadsAsync(System.DateTimeOffset at, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPublishResult> DeleteAsync(System.String scope, System.String id, System.Data.Common.DbTransaction transaction = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPublishResult> PublishAsync(TDocument document, System.Collections.Generic.IEnumerable<System.String> scopes, System.Data.Common.DbTransaction transaction = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPublishResult> ReplaceScopeAsync(System.String scope, System.Collections.Generic.IEnumerable<TDocument> documents, System.Data.Common.DbTransaction transaction = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPublishResult> UpsertAsync(System.String scope, TDocument document, System.Data.Common.DbTransaction transaction = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPullResult<TDocument>> PullAsync(Bit.Bsync.BsyncCallContext context, Bit.Bsync.BsyncPullRequest request, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPushResult<TDocument>> PushAsync(Bit.Bsync.BsyncCallContext context, Bit.Bsync.BsyncPushRequest<TDocument> request, System.Data.Common.DbTransaction transaction, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncPushResult<TDocument>> PushAsync(Bit.Bsync.BsyncCallContext context, Bit.Bsync.BsyncPushRequest<TDocument> request, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncStoredDocument<TDocument>> GetAsync(Bit.Bsync.BsyncCallContext context, System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<System.String, System.Int64>> GetFeedHeadsAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<System.String, System.Int64>> GetHeadsAtAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncFeedState>> GetFeedStatesAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncStoredDocument<TDocument>>> ListAsync(Bit.Bsync.BsyncCallContext context, System.Int32 limit, System.String afterId = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.IAsyncDisposable> TryAcquireRetentionLeaseAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> PurgeReceiptsAsync(System.String scope, System.Int64 throughVersion, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> PurgeReceiptsOlderThanAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> PurgeTombstonesAsync(System.String scope, System.Int64 throughVersion, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> GetHighestVersionAsync(System.String scope, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  System.Void NotifyCommitted(Bit.Bsync.BsyncAuthorityCommit commit)
+  public event System.Action<Bit.Bsync.BsyncAuthorityCommit> Committed
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncEntityFrameworkSyncAuthority<TDocument, TContext>> CreateAsync(Bit.Bsync.BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext> options, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncEntityFrameworkWriteHandler<TDocument, TEntity, TContext> : Bit.Bsync.IBsyncWriteHandler<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity where TEntity : class where TContext : Microsoft.EntityFrameworkCore.DbContext
+  System.Threading.Tasks.ValueTask<Bit.Bsync.BsyncWriteDecision<TDocument>> HandleAsync(Bit.Bsync.BsyncWriteContext<TDocument> write, System.Threading.CancellationToken cancellationToken)
+  ctor(System.Func<System.Data.Common.DbConnection, TContext> createContext, Bit.Bsync.BsyncEntitySet<TDocument, TEntity> set)
+sealed class Bit.Bsync.BsyncEntitySet<TDocument, TEntity> where TDocument : class, Bit.Bsync.IBsyncEntity where TEntity : class
+  System.Action<TDocument, TEntity> Apply { get; init; }
+  System.Action<TEntity, System.String> AssignScope { get; init; }
+  System.Collections.Generic.IReadOnlySet<System.String> IgnoredMembers { get; init; }
+  System.Func<TEntity, System.String> ScopeOf { get; init; }
+  System.Func<TEntity, TDocument> ToDocument { get; init; }
+  System.String GuidFormat { get; init; }
+  TDocument Document(Microsoft.EntityFrameworkCore.DbContext context, TEntity entity)
+  ctor()
+sealed class Bit.Bsync.BsyncFeedRow
+  System.Int32 FeedId { get; set; }
+  System.Int64 PurgedThrough { get; set; }
+  System.Int64 Sequence { get; set; }
+  System.String Collection { get; set; }
+  System.String Scope { get; set; }
+  ctor()
+sealed class Bit.Bsync.BsyncHeadSampleRow
+  System.Int32 FeedId { get; set; }
+  System.Int64 RecordedAt { get; set; }
+  System.Int64 Version { get; set; }
+  ctor()
+sealed class Bit.Bsync.BsyncMetaRow
+  System.String Key { get; set; }
+  System.String Value { get; set; }
+  ctor()
+abstract class Bit.Bsync.BsyncProjection
+  static Bit.Bsync.BsyncProjection For<TDocument, TEntity>(Bit.Bsync.BsyncEntitySet<TDocument, TEntity> set, Bit.Bsync.IBsyncPublisher<TDocument> publisher) where TDocument : class, Bit.Bsync.IBsyncEntity where TEntity : class
+sealed class Bit.Bsync.BsyncPublishingInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.ISaveChangesInterceptor
+  ctor(System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncProjection> projections)
+  ctor(System.Func<System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncProjection>> projections)
+  virtual Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Int32> SavingChanges(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Int32> result)
+  virtual System.Threading.Tasks.Task SaveChangesCanceledAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, System.Threading.CancellationToken cancellationToken = default)
+  virtual System.Threading.Tasks.Task SaveChangesFailedAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextErrorEventData eventData, System.Threading.CancellationToken cancellationToken = default)
+  virtual System.Threading.Tasks.ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Int32>> SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Int32> result, System.Threading.CancellationToken cancellationToken = default)
+  virtual System.Threading.Tasks.ValueTask<System.Int32> SavedChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesCompletedEventData eventData, System.Int32 result, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncReceiptRow
+  System.Int16 Kind { get; set; }
+  System.Int32 FeedId { get; set; }
+  System.Int64 CreatedAt { get; set; }
+  System.Int64? Version { get; set; }
+  System.String Arguments { get; set; }
+  System.String Document { get; set; }
+  System.String ErrorCode { get; set; }
+  System.String Fingerprint { get; set; }
+  System.String Message { get; set; }
+  System.String OperationId { get; set; }
+  ctor()

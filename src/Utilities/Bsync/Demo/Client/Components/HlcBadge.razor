@@ -1,0 +1,12 @@
+﻿@* A hybrid logical clock timestamp as a small badge, marked with the colour of the node that made it. The full
+   encoded timestamp - wall time, counter and node - is in the tooltip. *@
+<span class="hlc-badge" style="--node-color:@DisplayHelpers.ColorFor(Timestamp.Node)" title="@Timestamp.Encode()">
+    <span class="hlc-dot" aria-hidden="true"></span>
+    @DisplayHelpers.FormatHlc(Timestamp)
+</span>
+
+@code {
+    /// <summary>The timestamp to render.</summary>
+    [Parameter, EditorRequired]
+    public BsyncHlcTimestamp Timestamp { get; set; }
+}

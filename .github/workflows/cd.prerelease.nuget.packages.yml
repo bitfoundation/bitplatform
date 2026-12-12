@@ -264,6 +264,78 @@ jobs:
     - name: dotnet pack Bsqlite.Testing
       run: dotnet pack src/Utilities/Bsqlite/Bit.Bsqlite.Testing/Bit.Bsqlite.Testing.csproj --output . --configuration Release
 
+    - name: dotnet build Bsync
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync/Bit.Bsync.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync/Bit.Bsync.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Testing
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Testing/Bit.Bsync.Testing.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Testing
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Testing/Bit.Bsync.Testing.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Attachments
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Attachments/Bit.Bsync.Attachments.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Attachments
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Attachments/Bit.Bsync.Attachments.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Offline
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Offline/Bit.Bsync.Offline.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Offline
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Offline/Bit.Bsync.Offline.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Blazor
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Blazor/Bit.Bsync.Blazor.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Blazor
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Blazor/Bit.Bsync.Blazor.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Storage.Sqlite
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Storage.Sqlite/Bit.Bsync.Storage.Sqlite.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Storage.Sqlite
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Storage.Sqlite/Bit.Bsync.Storage.Sqlite.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Storage.Bsqlite
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Storage.Bsqlite/Bit.Bsync.Storage.Bsqlite.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Storage.Bsqlite
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Storage.Bsqlite/Bit.Bsync.Storage.Bsqlite.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Storage.BlazeDb
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Storage.BlazeDb/Bit.Bsync.Storage.BlazeDb.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Storage.BlazeDb
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Storage.BlazeDb/Bit.Bsync.Storage.BlazeDb.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Server.AspNetCore
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Server.AspNetCore/Bit.Bsync.Server.AspNetCore.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Server.AspNetCore
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Server.AspNetCore/Bit.Bsync.Server.AspNetCore.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Server.EntityFrameworkCore
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Server.EntityFrameworkCore/Bit.Bsync.Server.EntityFrameworkCore.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Server.EntityFrameworkCore
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Server.EntityFrameworkCore/Bit.Bsync.Server.EntityFrameworkCore.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Server.PostgreSql
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Server.PostgreSql/Bit.Bsync.Server.PostgreSql.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Server.PostgreSql
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Server.PostgreSql/Bit.Bsync.Server.PostgreSql.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Server.SqlServer
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Server.SqlServer/Bit.Bsync.Server.SqlServer.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Server.SqlServer
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Server.SqlServer/Bit.Bsync.Server.SqlServer.csproj --output . --configuration Release
+
     - name: dotnet build Bink
       run: dotnet build src/Utilities/Bink/Bit.Bink/Bit.Bink.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
 
@@ -283,6 +355,15 @@ jobs:
       run: dotnet build src/Utilities/BbScanner/Bit.BbScanner.Maui/Bit.BbScanner.Maui.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
     - name: dotnet pack BbScanner.Maui
       run: dotnet pack src/Utilities/BbScanner/Bit.BbScanner.Maui/Bit.BbScanner.Maui.csproj --output . --configuration Release
+
+    - name: dotnet workload restore Bsync.Maui
+      run: cd src/Utilities/Bsync/Bit.Bsync.Maui && dotnet workload restore
+
+    - name: dotnet build Bsync.Maui
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Maui/Bit.Bsync.Maui.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Maui
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Maui/Bit.Bsync.Maui.csproj --output . --configuration Release
 
     - name: dotnet build Bdnd
       run: dotnet build src/Utilities/Bdnd/Bit.Bdnd/Bit.Bdnd.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false

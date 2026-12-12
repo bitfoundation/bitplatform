@@ -1,0 +1,39 @@
+﻿@implements IDisposable
+
+@* Everything that happens across the workspace, newest first: local writes, syncs, conflicts and connectivity. *@
+<section class="bb-demo activity">
+    <header class="bb-demo-bar">
+        <span class="bb-demo-label">Activity</span>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="Log.Clear">Clear</button>
+    </header>
+    @if (Log.Entries.Count == 0)
+    {
+        <p class="bb-soft">No activity yet.</p>
+    }
+    else
+    {
+        <ol class="bb-log activity-feed" aria-label="Activity, newest first">
+            @foreach (var entry in Log.Entries)
+            {
+                <li class="activity-row activity-@entry.Kind.ToString().ToLowerInvariant()">
+                    <span class="activity-time">@entry.Time.ToString("HH:mm:ss")</span>
+                    <span class="activity-kind">@entry.Kind</span>
+                    <span class="activity-source">@entry.Source</span>
+                    <span class="activity-message">@entry.Message</span>
+                </li>
+            }
+        </ol>
+    }
+</section>
+
+@code {
+    /// <summary>The activity log to render.</summary>
+    [Parameter, EditorRequired]
+    public ActivityLog Log { get; set; } = default!;
+
+    protected override void OnInitialized() => Log.Changed += OnChanged;
+
+    public void Dispose() => Log.Changed -= OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+}

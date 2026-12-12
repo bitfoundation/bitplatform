@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.Samples.Background.Apple</RootNamespace>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifier>ios-arm64</RuntimeIdentifier>
+    <ApplicationId>com.bsync.samples.headless</ApplicationId>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Bit.Bsync.Samples.Background.Native\*.cs" Link="Runtime/%(Filename)%(Extension)" />
+    <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
+    <!-- Restore ignores AdditionalProperties, so the platform build compiles the Bsync.Maui sources directly. -->
+    <Compile Include="..\..\..\Bit.Bsync.Maui\*.cs" Link="Maui/%(Filename)%(Extension)" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+  </ItemGroup>
+</Project>

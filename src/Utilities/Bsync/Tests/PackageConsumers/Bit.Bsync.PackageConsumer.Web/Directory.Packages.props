@@ -1,0 +1,17 @@
+<Project>
+  <!-- Exercise central package management without overriding the SQL Server package's security minimum. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Bit.Bsync" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="Bit.Bsync.Attachments" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="Bit.Bsync.Offline" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="Bit.Bsync.Blazor" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="Bit.Bsync.Server.AspNetCore" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="Bit.Bsync.Server.PostgreSql" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="Bit.Bsync.Server.SqlServer" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="Bit.Bsync.Storage.Sqlite" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+  </ItemGroup>
+</Project>

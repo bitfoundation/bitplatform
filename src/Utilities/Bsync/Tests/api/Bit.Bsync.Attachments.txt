@@ -1,0 +1,580 @@
+sealed class Bit.Bsync.BsyncAccountComposition
+  Bit.Bsync.BsyncAccountComposition Register(Bit.Bsync.BsyncAccountResource resource, System.Func<Bit.Bsync.BsyncAccountScope, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.IAsyncDisposable>> openAsync = null, System.Boolean keyResource = false)
+  Bit.Bsync.BsyncCoordinator CreateCoordinator(System.Func<Bit.Bsync.BsyncAccountScope, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Boolean>> credentials = null, System.Func<Bit.Bsync.BsyncAccountScope, System.Threading.CancellationToken, System.Threading.Tasks.Task> export = null, System.TimeProvider timeProvider = null)
+  System.Threading.Tasks.Task UpgradeFeatureStoreAsync(Bit.Bsync.BsyncAccountScope account, System.Func<Bit.Bsync.BsyncAccountScope, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.IBsyncOrchestrationFeatureStore>> openStore, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncAccountWorkScope> OpenMaintenanceAsync(Bit.Bsync.BsyncAccountScope account, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncAccountWorkScope> OpenWorkAsync(Bit.Bsync.BsyncAccountScope account, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<T> RunAsync<T>(Bit.Bsync.BsyncAccountScope account, System.TimeSpan budget, System.Func<Bit.Bsync.BsyncAccountWorkScope, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>> work, System.TimeProvider timeProvider = null, System.Threading.CancellationToken cancellationToken = default)
+  ctor(Bit.Bsync.IBsyncOrchestrationStore catalog, Bit.Bsync.IBsyncAccountResourceLock locks)
+sealed class Bit.Bsync.BsyncAccountMaintenance
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncAccountMaintenanceResult> MaintainAsync(Bit.Bsync.BsyncAccountScope account, System.String planName, System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncAccountMaintenanceStep> steps, System.TimeSpan budget, System.Func<Bit.Bsync.BsyncAccountWorkScope, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Boolean>> hasUrgentWork, System.Int32 maximumItems = 128, System.Int64 maximumBytes = 8388608, System.Boolean dryRun = false, System.Threading.CancellationToken cancellationToken = default)
+  ctor(Bit.Bsync.BsyncAccountComposition accounts, Bit.Bsync.IBsyncOrchestrationStore catalog, System.TimeProvider timeProvider = null)
+record Bit.Bsync.BsyncAccountMaintenanceResult
+  Bit.Bsync.BsyncMaintenanceOutcome Outcome { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncAccountMaintenanceResult other)
+  System.Int32 Items { get; init; }
+  System.Int32 Pages { get; init; }
+  System.Int64 Bytes { get; init; }
+  System.Void Deconstruct(out Bit.Bsync.BsyncMaintenanceOutcome Outcome, out System.Int32 Items, out System.Int64 Bytes, out System.Int32 Pages)
+  ctor(Bit.Bsync.BsyncMaintenanceOutcome Outcome, System.Int32 Items, System.Int64 Bytes, System.Int32 Pages)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncAccountMaintenanceStep
+  System.Boolean Equals(Bit.Bsync.BsyncAccountMaintenanceStep other)
+  System.Func<Bit.Bsync.BsyncAccountWorkScope, Bit.Bsync.BsyncMaintenancePageRequest, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.BsyncMaintenancePageResult>> ExecuteAsync { get; init; }
+  System.String Name { get; init; }
+  System.String Version { get; init; }
+  System.Void Deconstruct(out System.String Name, out System.String Version, out System.Func<Bit.Bsync.BsyncAccountWorkScope, Bit.Bsync.BsyncMaintenancePageRequest, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.BsyncMaintenancePageResult>> ExecuteAsync)
+  ctor(System.String Name, System.String Version, System.Func<Bit.Bsync.BsyncAccountWorkScope, Bit.Bsync.BsyncMaintenancePageRequest, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.BsyncMaintenancePageResult>> ExecuteAsync)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncAccountWorkScope : System.IAsyncDisposable
+  Bit.Bsync.BsyncAccountScope Account { get; }
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  T Get<T>(System.String name) where T : class, System.IAsyncDisposable
+sealed class Bit.Bsync.BsyncAttachmentOptions
+  Bit.Bsync.BsyncBlobTransferManagerOptions Jobs { get; init; }
+  Bit.Bsync.BsyncHttpBlobTransferOptions Transfer { get; init; }
+  System.Int64 HardBudgetBytes { get; init; }
+  System.Int64 MaxUnseekableImportBytes { get; init; }
+  System.Int64 SoftBudgetBytes { get; init; }
+  System.TimeSpan DownloadBudget { get; init; }
+  System.TimeSpan UploadBudget { get; init; }
+  ctor()
+sealed class Bit.Bsync.BsyncAttachments : System.IAsyncDisposable
+  Bit.Bsync.BsyncBlobTransferManager Jobs { get; }
+  Bit.Bsync.BsyncHttpBlobTransfer Transfer { get; }
+  Bit.Bsync.BsyncManagedBlobCache Cache { get; }
+  System.Func<TDocument, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Boolean>> ReadyToPush<TDocument>(System.Func<TDocument, System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncBlobReference>> attachments) where TDocument : class, Bit.Bsync.IBsyncEntity
+  System.Threading.Tasks.Task EnsureLocalAsync(Bit.Bsync.BsyncBlobReference attachment, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task ReleaseAcceptedAsync(System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncBlobReference> attachments, Bit.Bsync.BsyncItemStatus status, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task ReleaseAsync(System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncBlobReference> attachments, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobDrainResult> RunMaintenanceAsync(System.TimeSpan budget, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobReference> ImportAsync(System.IO.Stream content, System.String fileName, System.String contentType, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> IsLocalAsync(Bit.Bsync.BsyncBlobReference attachment, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.IO.Stream> OpenAsync(Bit.Bsync.BsyncBlobReference attachment, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  System.Threading.Tasks.ValueTask<System.Boolean> EnsureUploadedAsync(System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncBlobReference> attachments, System.Threading.CancellationToken cancellationToken = default)
+  System.Void ResetCredentials()
+  ctor(Bit.Bsync.IBsyncBlobCache bytes, Bit.Bsync.IBsyncOrchestrationStore metadata, Bit.Bsync.IBsyncBlobCacheLock locks, System.Net.Http.HttpClient http, Bit.Bsync.BsyncAttachmentOptions options = null, System.IAsyncDisposable owned = null)
+  public event System.Action Changed
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncAttachments> CreateAsync(Bit.Bsync.IBsyncBlobCache bytes, Bit.Bsync.IBsyncOrchestrationStore metadata, Bit.Bsync.IBsyncBlobCacheLock locks, System.Net.Http.HttpClient http, Bit.Bsync.BsyncAttachmentOptions options = null, System.IAsyncDisposable owned = null, System.Threading.CancellationToken cancellationToken = default)
+record Bit.Bsync.BsyncBlobBuiltInMaintenanceResult
+  Bit.Bsync.BsyncMaintenancePageResult Progress { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncBlobBuiltInMaintenanceResult other)
+  System.Int32 Conflicts { get; init; }
+  System.Int32 ReleasedOwners { get; init; }
+  System.Int32 RetainedOwners { get; init; }
+  System.Int32 UnknownOwners { get; init; }
+  System.Void Deconstruct(out Bit.Bsync.BsyncMaintenancePageResult Progress, out System.Int32 ReleasedOwners, out System.Int32 RetainedOwners, out System.Int32 UnknownOwners, out System.Int32 Conflicts)
+  ctor(Bit.Bsync.BsyncMaintenancePageResult Progress, System.Int32 ReleasedOwners, System.Int32 RetainedOwners, System.Int32 UnknownOwners, System.Int32 Conflicts)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncBlobCacheChunkStore : Bit.Bsync.IBsyncBlobChunkStore
+  System.Threading.Tasks.Task DeleteAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task WriteAsync(System.String id, System.ReadOnlyMemory<System.Byte> bytes, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Byte[]> ReadAsync(System.String id, System.Int32 expectedLength, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> GetStoredBytesAsync(System.Threading.CancellationToken cancellationToken = default)
+  ctor(Bit.Bsync.IBsyncBlobCache cache)
+record Bit.Bsync.BsyncBlobCacheEntry
+  System.Boolean Equals(Bit.Bsync.BsyncBlobCacheEntry other)
+  System.DateTimeOffset LastAccessUtc { get; init; }
+  System.Int32 SchemaVersion { get; init; }
+  System.Int64 Bytes { get; init; }
+  System.String[] Owners { get; init; }
+  System.Void Deconstruct(out System.Int32 SchemaVersion, out System.Int64 Bytes, out System.DateTimeOffset LastAccessUtc, out System.String[] Owners)
+  ctor(System.Int32 SchemaVersion, System.Int64 Bytes, System.DateTimeOffset LastAccessUtc, System.String[] Owners)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncBlobCapacityException : System.IO.IOException, System.Runtime.Serialization.ISerializable
+  ctor()
+static class Bit.Bsync.BsyncBlobCodes
+  const System.String HashMismatch = "blob-hash-mismatch"
+  const System.String TooLarge = "blob-too-large"
+sealed class Bit.Bsync.BsyncBlobCorruptedException : System.IO.IOException, System.Runtime.Serialization.ISerializable
+  ctor(System.String message)
+record Bit.Bsync.BsyncBlobDrainResult
+  System.Boolean Equals(Bit.Bsync.BsyncBlobDrainResult other)
+  System.Boolean HasRemainingWork { get; init; }
+  System.Boolean Owned { get; init; }
+  System.Int32 Completed { get; init; }
+  System.Void Deconstruct(out System.Int32 Completed, out System.Boolean HasRemainingWork, out System.Boolean Owned)
+  ctor(System.Int32 Completed, System.Boolean HasRemainingWork, System.Boolean Owned)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+abstract class Bit.Bsync.BsyncBlobEncryption
+  abstract System.Threading.Tasks.ValueTask<System.Byte[]> OpenAsync(System.ReadOnlyMemory<System.Byte> key, System.ReadOnlyMemory<System.Byte> envelope, System.ReadOnlyMemory<System.Byte> associatedData, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.ValueTask<System.Byte[]> SealAsync(System.ReadOnlyMemory<System.Byte> key, System.ReadOnlyMemory<System.Byte> plaintext, System.ReadOnlyMemory<System.Byte> associatedData, System.Threading.CancellationToken cancellationToken = default)
+  protected ctor()
+  static System.Byte[] DeriveEnvelopeKey(System.ReadOnlySpan<System.Byte> key, System.ReadOnlySpan<System.Byte> associatedData)
+record Bit.Bsync.BsyncBlobOwnerMaintenanceResult
+  System.Boolean Equals(Bit.Bsync.BsyncBlobOwnerMaintenanceResult other)
+  System.Int32 ExaminedOwners { get; init; }
+  System.Int32 ReleasedOwners { get; init; }
+  System.Int32 UnavailableOwners { get; init; }
+  System.Int32 UnknownOwners { get; init; }
+  System.Int64 ProtectedBytes { get; init; }
+  System.String Continuation { get; init; }
+  System.Void Deconstruct(out System.Int32 ExaminedOwners, out System.Int32 ReleasedOwners, out System.Int32 UnknownOwners, out System.Int32 UnavailableOwners, out System.Int64 ProtectedBytes, out System.String Continuation)
+  ctor(System.Int32 ExaminedOwners, System.Int32 ReleasedOwners, System.Int32 UnknownOwners, System.Int32 UnavailableOwners, System.Int64 ProtectedBytes, System.String Continuation)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+enum Bit.Bsync.BsyncBlobOwnerResolution
+  Live = 0
+  Released = 1
+  Unavailable = 3
+  Unknown = 2
+record Bit.Bsync.BsyncBlobReconciliationResult
+  System.Boolean Equals(Bit.Bsync.BsyncBlobReconciliationResult other)
+  System.Int32 Examined { get; init; }
+  System.Int64 AccountedBytes { get; init; }
+  System.String Continuation { get; init; }
+  System.Void Deconstruct(out System.Int32 Examined, out System.Int64 AccountedBytes, out System.String Continuation)
+  ctor(System.Int32 Examined, System.Int64 AccountedBytes, System.String Continuation)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncBlobReference
+  System.Boolean Equals(Bit.Bsync.BsyncBlobReference other)
+  System.Int64 Size { get; init; }
+  System.String ContentType { get; init; }
+  System.String FileName { get; init; }
+  System.String Id { get; init; }
+  System.String Sha256 { get; init; }
+  System.Void Deconstruct(out System.String Id, out System.String Sha256, out System.Int64 Size, out System.String ContentType, out System.String FileName)
+  ctor(System.String Id, System.String Sha256, System.Int64 Size, System.String ContentType, System.String FileName)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncBlobRepairJob
+  Bit.Bsync.BsyncBlobRepairState State { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncBlobRepairJob other)
+  System.DateTimeOffset? NextAttemptUtc { get; init; }
+  System.Int32 Attempts { get; init; }
+  System.Int32 SchemaVersion { get; init; }
+  System.Int64 Size { get; init; }
+  System.String ErrorCode { get; init; }
+  System.String Generation { get; init; }
+  System.String Sha256 { get; init; }
+  System.String SourceAuthority { get; init; }
+  System.Void Deconstruct(out System.Int32 SchemaVersion, out System.String Sha256, out System.Int64 Size, out System.String SourceAuthority, out System.String Generation, out Bit.Bsync.BsyncBlobRepairState State, out System.Int32 Attempts, out System.DateTimeOffset? NextAttemptUtc, out System.String ErrorCode)
+  ctor(System.Int32 SchemaVersion, System.String Sha256, System.Int64 Size, System.String SourceAuthority, System.String Generation, Bit.Bsync.BsyncBlobRepairState State, System.Int32 Attempts, System.DateTimeOffset? NextAttemptUtc, System.String ErrorCode)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+enum Bit.Bsync.BsyncBlobRepairState
+  Completed = 3
+  Deferred = 4
+  Downloading = 1
+  Needed = 0
+  Promoting = 2
+  RecoveryRequired = 5
+record Bit.Bsync.BsyncBlobRetiredCollectionResult
+  System.Boolean Equals(Bit.Bsync.BsyncBlobRetiredCollectionResult other)
+  System.Int32 ExaminedFiles { get; init; }
+  System.Int64 RemovedBytes { get; init; }
+  System.String Continuation { get; init; }
+  System.Void Deconstruct(out System.Int32 ExaminedFiles, out System.Int64 RemovedBytes, out System.String Continuation)
+  ctor(System.Int32 ExaminedFiles, System.Int64 RemovedBytes, System.String Continuation)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+enum Bit.Bsync.BsyncBlobTransferDirection
+  Download = 1
+  Upload = 0
+record Bit.Bsync.BsyncBlobTransferJob
+  Bit.Bsync.BsyncBlobTransferDirection Direction { get; init; }
+  Bit.Bsync.BsyncBlobTransferState State { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncBlobTransferJob other)
+  System.Boolean KeepOffline { get; init; }
+  System.DateTimeOffset? CreatedUtc { get; init; }
+  System.DateTimeOffset? FinishedUtc { get; init; }
+  System.DateTimeOffset? NextAttemptUtc { get; init; }
+  System.Int32 Attempts { get; init; }
+  System.Int32 Priority { get; init; }
+  System.Int32 SchemaVersion { get; init; }
+  System.Int64 Size { get; init; }
+  System.String ErrorCode { get; init; }
+  System.String Sha256 { get; init; }
+  System.Void Deconstruct(out System.Int32 SchemaVersion, out System.String Sha256, out System.Int64 Size, out Bit.Bsync.BsyncBlobTransferDirection Direction, out Bit.Bsync.BsyncBlobTransferState State, out System.Int32 Priority, out System.Int32 Attempts, out System.DateTimeOffset? NextAttemptUtc, out System.String ErrorCode)
+  ctor(System.Int32 SchemaVersion, System.String Sha256, System.Int64 Size, Bit.Bsync.BsyncBlobTransferDirection Direction, Bit.Bsync.BsyncBlobTransferState State, System.Int32 Priority, System.Int32 Attempts, System.DateTimeOffset? NextAttemptUtc, System.String ErrorCode)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncBlobTransferManager
+  System.Threading.Tasks.Task SetStateAsync(System.String sha256, Bit.Bsync.BsyncBlobTransferDirection direction, Bit.Bsync.BsyncBlobTransferState state, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobDrainResult> DrainAsync(System.TimeSpan budget, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobRepairJob> GetRepairAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobTransferJob> EnqueueAsync(System.String sha256, System.Int64 size, Bit.Bsync.BsyncBlobTransferDirection direction, System.Int32 priority = 0, System.Threading.CancellationToken cancellationToken = default, System.Boolean keepOffline = false)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobTransferJob> GetAsync(System.String sha256, Bit.Bsync.BsyncBlobTransferDirection direction, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncMaintenancePageResult> ReconcilePinsAsync(Bit.Bsync.BsyncAccountWorkScope scope, Bit.Bsync.BsyncMaintenancePageRequest request, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> ReleaseTerminalAsync(System.String sha256, Bit.Bsync.BsyncBlobTransferDirection direction, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> ResumeCredentialWaitAsync(System.String sha256, Bit.Bsync.BsyncBlobTransferDirection direction, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncBlobTransferJob>> ListAsync(Bit.Bsync.BsyncBlobTransferState? state = null, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> ReconcileReleasedAsync(System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> ResumeCredentialWaitsAsync(System.Int32 limit = 1000, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask<System.Boolean> EnsureUploadsAsync(System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncBlobReference> prerequisites, System.TimeSpan budget, System.Threading.CancellationToken cancellationToken = default)
+  ctor(Bit.Bsync.IBsyncOrchestrationStore store, Bit.Bsync.IBsyncBlobCache cache, Bit.Bsync.BsyncHttpBlobTransfer transfer, Bit.Bsync.BsyncBlobTransferManagerOptions options = null)
+  public event System.Action Changed
+sealed class Bit.Bsync.BsyncBlobTransferManagerOptions
+  System.Func<System.String, System.Int64, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Boolean>> AuthorizePromotionAsync { get; init; }
+  System.Int32 Concurrency { get; init; }
+  System.Int32 ScanLimit { get; init; }
+  System.TimeProvider TimeProvider { get; init; }
+  System.TimeSpan AttemptBudget { get; init; }
+  System.TimeSpan RetryDelay { get; init; }
+  System.TimeSpan TerminalJobRetention { get; init; }
+  System.TimeSpan UploadConfirmationValidity { get; init; }
+  ctor()
+record Bit.Bsync.BsyncBlobTransferProgress
+  Bit.Bsync.BsyncBlobTransferDirection Direction { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncBlobTransferProgress other)
+  System.Boolean Verified { get; init; }
+  System.Int64 AvailableBytes { get; init; }
+  System.Int64 TotalBytes { get; init; }
+  System.String Sha256 { get; init; }
+  System.Void Deconstruct(out System.String Sha256, out Bit.Bsync.BsyncBlobTransferDirection Direction, out System.Int64 AvailableBytes, out System.Int64 TotalBytes, out System.Boolean Verified)
+  ctor(System.String Sha256, Bit.Bsync.BsyncBlobTransferDirection Direction, System.Int64 AvailableBytes, System.Int64 TotalBytes, System.Boolean Verified)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+enum Bit.Bsync.BsyncBlobTransferState
+  Canceled = 7
+  Complete = 6
+  Failed = 5
+  Paused = 4
+  Queued = 0
+  Running = 1
+  WaitingForConnectivity = 2
+  WaitingForCredentials = 3
+record Bit.Bsync.BsyncBlobUploadStatus
+  System.Boolean Complete { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncBlobUploadStatus other)
+  System.Int64 Received { get; init; }
+  System.Uri UploadUrl { get; init; }
+  System.Void Deconstruct(out System.Int64 Received, out System.Boolean Complete, out System.Uri UploadUrl)
+  ctor(System.Int64 Received, System.Boolean Complete, System.Uri UploadUrl = null)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+static class Bit.Bsync.BsyncBlobVerification
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobVerificationResult> VerifyAsync(Bit.Bsync.IBsyncBlobCache cache, System.String sha256, System.Int64 size, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobVerificationResult> VerifyAsync(Bit.Bsync.IBsyncBlobCache cache, System.String sha256, System.Int64 size, System.TimeSpan budget, System.Int64 maximumContentBytes, System.TimeProvider timeProvider = null, System.Threading.CancellationToken cancellationToken = default)
+enum Bit.Bsync.BsyncBlobVerificationResult
+  AuthenticationFailed = 5
+  ContentLimitExceeded = 8
+  InvalidContent = 2
+  IoFailure = 7
+  KeyLocked = 3
+  KeyUnavailable = 4
+  Missing = 1
+  UnsupportedFormat = 6
+  Verified = 0
+sealed class Bit.Bsync.BsyncBudgetedBlobEncryption : Bit.Bsync.BsyncBlobEncryption
+  ctor(Bit.Bsync.BsyncBlobEncryption encryption, Bit.Bsync.IBsyncEncryptionUsageBudget budget)
+  virtual System.Threading.Tasks.ValueTask<System.Byte[]> OpenAsync(System.ReadOnlyMemory<System.Byte> key, System.ReadOnlyMemory<System.Byte> envelope, System.ReadOnlyMemory<System.Byte> associatedData, System.Threading.CancellationToken cancellationToken = default)
+  virtual System.Threading.Tasks.ValueTask<System.Byte[]> SealAsync(System.ReadOnlyMemory<System.Byte> key, System.ReadOnlyMemory<System.Byte> plaintext, System.ReadOnlyMemory<System.Byte> associatedData, System.Threading.CancellationToken cancellationToken = default)
+record Bit.Bsync.BsyncChunkCleanupResult
+  System.Boolean Busy { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncChunkCleanupResult other)
+  System.Int32 RemovedChunks { get; init; }
+  System.Int64 RemovedBytes { get; init; }
+  System.String Continuation { get; init; }
+  System.Void Deconstruct(out System.Int32 RemovedChunks, out System.Int64 RemovedBytes, out System.String Continuation, out System.Boolean Busy)
+  ctor(System.Int32 RemovedChunks, System.Int64 RemovedBytes, System.String Continuation, System.Boolean Busy)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncChunkKeyRetention
+  Bit.Bsync.BsyncLocalKeyReference Key { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncChunkKeyRetention other)
+  System.String Generation { get; init; }
+  System.String Sha256 { get; init; }
+  System.Void Deconstruct(out System.String Generation, out System.String Sha256, out Bit.Bsync.BsyncLocalKeyReference Key)
+  ctor(System.String Generation, System.String Sha256, Bit.Bsync.BsyncLocalKeyReference Key)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncChunkKeyRetentionPage
+  System.Boolean Equals(Bit.Bsync.BsyncChunkKeyRetentionPage other)
+  System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncChunkKeyRetention> Generations { get; init; }
+  System.String Continuation { get; init; }
+  System.Void Deconstruct(out System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncChunkKeyRetention> Generations, out System.String Continuation)
+  ctor(System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncChunkKeyRetention> Generations, System.String Continuation)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncChunkScrubResult
+  Bit.Bsync.BsyncChunkScrubStatus Status { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncChunkScrubResult other)
+  System.Int32 TotalChunks { get; init; }
+  System.Int32 VerifiedChunks { get; init; }
+  System.Int64 TotalBytes { get; init; }
+  System.Int64 VerifiedBytes { get; init; }
+  System.String Generation { get; init; }
+  System.Void Deconstruct(out Bit.Bsync.BsyncChunkScrubStatus Status, out System.String Generation, out System.Int32 VerifiedChunks, out System.Int32 TotalChunks, out System.Int64 VerifiedBytes, out System.Int64 TotalBytes)
+  ctor(Bit.Bsync.BsyncChunkScrubStatus Status, System.String Generation, System.Int32 VerifiedChunks, System.Int32 TotalChunks, System.Int64 VerifiedBytes, System.Int64 TotalBytes)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+enum Bit.Bsync.BsyncChunkScrubStatus
+  Complete = 2
+  Deferred = 1
+  Missing = 0
+record Bit.Bsync.BsyncChunkStorageObservation
+  System.Boolean Equals(Bit.Bsync.BsyncChunkStorageObservation other)
+  System.Int32 ExaminedChunks { get; init; }
+  System.Int64 QuarantinedBytes { get; init; }
+  System.Int64 ReservedBytes { get; init; }
+  System.String Continuation { get; init; }
+  System.Void Deconstruct(out System.Int32 ExaminedChunks, out System.Int64 ReservedBytes, out System.Int64 QuarantinedBytes, out System.String Continuation)
+  ctor(System.Int32 ExaminedChunks, System.Int64 ReservedBytes, System.Int64 QuarantinedBytes, System.String Continuation)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncChunkedEncryptedBlobCache : Bit.Bsync.IBsyncBlobCache, Bit.Bsync.IBsyncBlobCacheInventory
+  System.Threading.Tasks.Task AppendPartialAsync(System.String sha256, System.ReadOnlyMemory<System.Byte> bytes, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DeleteAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DiscardPartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task MigrateAsync(Bit.Bsync.BsyncEncryptedBlobCache source, System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task MigrateAsync(Bit.Bsync.BsyncEncryptedBlobCache source, System.String sha256, System.TimeSpan budget, System.TimeProvider timeProvider = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RecoverAsync(System.String sha256, System.IO.Stream verifiedSource, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RotateAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RotateAsync(System.String sha256, System.TimeSpan budget, System.TimeProvider timeProvider = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChunkCleanupResult> ReconcileChunksAsync(System.String sha256, System.Boolean partial, System.String continuation = null, System.Int32 limit = 128, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChunkKeyRetentionPage> GetKeyRetentionPageAsync(System.String continuation = null, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChunkScrubResult> ScrubAsync(System.String sha256, System.TimeSpan budget, System.Int64 maximumBytes, System.Int32 maximumChunks = 128, System.Boolean restart = false, System.TimeProvider timeProvider = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncChunkStorageObservation> ObserveStoragePageAsync(System.String continuation = null, System.Int32 limit = 128, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> CompletePartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListPageAsync(System.String afterHash = null, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.IO.Stream> OpenReadAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> GetStoredBytesAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> PartialLengthAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64?> SizeAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.String> CollectAsync(System.String continuation = null, System.Int32 chunkLimit = 128, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.ValueTuple<System.String, System.Int64>> ImportAsync(System.IO.Stream content, System.Threading.CancellationToken cancellationToken = default)
+  ctor(Bit.Bsync.IBsyncBlobChunkStore chunks, Bit.Bsync.IBsyncOrchestrationStore metadata, Bit.Bsync.IBsyncBlobCacheLock operations, Bit.Bsync.IBsyncAccountResourceLock generationLifetimes, Bit.Bsync.IBsyncLocalKeyProvider keys, Bit.Bsync.BsyncLocalKeyReference writeKey, Bit.Bsync.BsyncBlobEncryption encryption, System.Int32 chunkSize = 1048576, System.Int64 maximumBlobBytes = 1073741824, System.Int64 hardBudgetBytes = 9223372036854775807)
+sealed class Bit.Bsync.BsyncEncryptedBlobCache : Bit.Bsync.IBsyncBlobCache, Bit.Bsync.IBsyncBlobCacheInventory
+  System.Threading.Tasks.Task AppendPartialAsync(System.String sha256, System.ReadOnlyMemory<System.Byte> bytes, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DeleteAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DiscardPartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task MigrateAsync(Bit.Bsync.IBsyncBlobCache source, System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RotateAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> CompletePartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.IO.Stream> OpenReadAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> ReconcileAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> GetStoredBytesAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> PartialLengthAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64?> SizeAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.ValueTuple<System.String, System.Int64>> ImportAsync(System.IO.Stream content, System.Threading.CancellationToken cancellationToken = default)
+  ctor(Bit.Bsync.IBsyncBlobCache backing, Bit.Bsync.IBsyncOrchestrationStore metadata, Bit.Bsync.IBsyncBlobCacheLock locks, Bit.Bsync.IBsyncLocalKeyProvider keys, Bit.Bsync.BsyncLocalKeyReference writeKey, Bit.Bsync.BsyncBlobEncryption encryption, System.Int32 maximumBlobBytes = 16777216)
+sealed class Bit.Bsync.BsyncFileBlobCache : Bit.Bsync.IBsyncBlobCache, Bit.Bsync.IBsyncBlobCacheInventory, Bit.Bsync.IBsyncBlobCachePagedInventory, Bit.Bsync.IBsyncBlobCacheReplacement
+  System.Boolean SupportsVerifiedReplacement { get; }
+  System.Int64 Evict(System.Int64 maxBytes, System.Collections.Generic.IReadOnlySet<System.String> keep)
+  System.String Directory { get; }
+  System.Threading.Tasks.Task AppendPartialAsync(System.String sha256, System.ReadOnlyMemory<System.Byte> bytes, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DeleteAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DiscardPartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobRetiredCollectionResult> CollectRetiredPageAsync(System.String afterFileName = null, System.Int32 limit = 128, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> CompletePartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListCompletedPageAsync(System.String afterHash = null, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.IO.Stream> OpenReadAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> CollectAbandonedImportsAsync(System.TimeSpan minimumAge, System.Int32 limit = 128, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> CollectRetiredAsync(System.Int32 limit = 128, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> GetStoredBytesAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> PartialLengthAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64?> SizeAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.ValueTuple<System.String, System.Int64>> ImportAsync(System.IO.Stream content, System.Threading.CancellationToken cancellationToken = default)
+  ctor(System.String directory)
+sealed class Bit.Bsync.BsyncFileBlobCacheLock : Bit.Bsync.IBsyncBlobCacheLock
+  System.Threading.Tasks.ValueTask<System.IAsyncDisposable> AcquireAsync(System.String name, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask<System.IAsyncDisposable> TryAcquireAsync(System.String name, System.Threading.CancellationToken cancellationToken = default)
+  ctor(System.String directory)
+  static System.Void ValidateName(System.String name)
+sealed class Bit.Bsync.BsyncFileBlobSource : Bit.Bsync.IBsyncBlobSource
+  System.Int64 Length { get; }
+  System.Threading.Tasks.ValueTask<System.IO.Stream> OpenAsync(System.Int64 offset, System.Threading.CancellationToken cancellationToken = default)
+  ctor(System.String path)
+sealed class Bit.Bsync.BsyncHttpBlobTransfer
+  System.Threading.Tasks.Task<System.Int64> DownloadAsync(Bit.Bsync.IBsyncBlobCache cache, System.String sha256, System.Int64 size, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> UploadAsync(Bit.Bsync.IBsyncBlobCache cache, System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> UploadAsync(System.String sha256, Bit.Bsync.IBsyncBlobSource source, System.Threading.CancellationToken cancellationToken = default)
+  System.Uri Endpoint { get; }
+  ctor(System.Net.Http.HttpClient http, Bit.Bsync.BsyncHttpBlobTransferOptions options = null)
+  public event System.Action<Bit.Bsync.BsyncBlobTransferProgress> Progress
+sealed class Bit.Bsync.BsyncHttpBlobTransferOptions
+  Bit.Bsync.BsyncResumableMultipartUpload MultipartUploads { get; init; }
+  System.Boolean DirectUploads { get; init; }
+  System.Boolean DownloadTickets { get; init; }
+  System.Int32 ChunkSize { get; init; }
+  System.Int64 MaxDirectUploadBytes { get; init; }
+  System.Net.Http.HttpClient DirectClient { get; init; }
+  System.String BasePath { get; init; }
+  ctor()
+sealed class Bit.Bsync.BsyncHttpMultipartUploadProtocol : Bit.Bsync.IBsyncMultipartUploadProtocol
+  System.Threading.Tasks.Task AbortAsync(System.String sessionId, System.String sha256, System.Threading.CancellationToken cancellationToken)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncMultipartPartTicket> AuthorizePartAsync(System.String sessionId, System.String sha256, System.Int32 number, System.Threading.CancellationToken cancellationToken)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncMultipartUploadSession> CompleteAsync(System.String sessionId, System.String sha256, System.Threading.CancellationToken cancellationToken)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncMultipartUploadSession> StartAsync(System.String operationId, System.String sha256, System.Int64 size, System.Threading.CancellationToken cancellationToken)
+  System.Uri Endpoint { get; }
+  ctor(System.Net.Http.HttpClient client, System.Uri endpoint)
+enum Bit.Bsync.BsyncMaintenanceOutcome
+  BudgetExpired = 4
+  Busy = 2
+  Completed = 0
+  RemainingWork = 1
+  RequiresLargerBudget = 5
+  UrgentWork = 3
+record Bit.Bsync.BsyncMaintenancePageRequest
+  System.Boolean DryRun { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncMaintenancePageRequest other)
+  System.Int32 MaximumItems { get; init; }
+  System.Int64 MaximumBytes { get; init; }
+  System.String Continuation { get; init; }
+  System.Void Deconstruct(out System.String Continuation, out System.Int32 MaximumItems, out System.Int64 MaximumBytes, out System.Boolean DryRun)
+  ctor(System.String Continuation, System.Int32 MaximumItems, System.Int64 MaximumBytes, System.Boolean DryRun)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncMaintenancePageResult
+  System.Boolean Equals(Bit.Bsync.BsyncMaintenancePageResult other)
+  System.Boolean RequiresLargerBudget { get; init; }
+  System.Int32 Items { get; init; }
+  System.Int64 Bytes { get; init; }
+  System.String Continuation { get; init; }
+  System.Void Deconstruct(out System.Int32 Items, out System.Int64 Bytes, out System.String Continuation, out System.Boolean RequiresLargerBudget)
+  ctor(System.Int32 Items, System.Int64 Bytes, System.String Continuation, System.Boolean RequiresLargerBudget = false)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncManagedBlobCache : Bit.Bsync.IBsyncBlobCache, Bit.Bsync.IBsyncBlobCacheReplacement
+  System.Boolean SupportsVerifiedReplacement { get; }
+  System.Threading.Tasks.Task AppendPartialAsync(System.String sha256, System.ReadOnlyMemory<System.Byte> bytes, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DeleteAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DiscardPartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task PinAsync(System.String hash, System.String owner, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task ReconcileAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RotateEncryptionAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task UnpinAsync(System.String hash, System.String owner, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobBuiltInMaintenanceResult> ReconcileBuiltInOwnersAsync(Bit.Bsync.BsyncAccountWorkScope scope, Bit.Bsync.BsyncMaintenancePageRequest request, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobCacheEntry> GetEntryAsync(System.String hash, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobOwnerMaintenanceResult> MaintainOwnersAsync(Bit.Bsync.IBsyncBlobOwnerResolver resolver, System.TimeSpan budget, System.String afterHash = null, System.Int32 recordLimit = 16, System.Boolean dryRun = false, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBlobReconciliationResult> ReconcilePageAsync(System.TimeSpan budget, System.String continuation = null, System.Int32 limit = 128, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> CompletePartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.IO.Stream> OpenReadAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> PartialLengthAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64?> SizeAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.ValueTuple<System.String, System.Int64>> ImportAsync(System.IO.Stream content, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.ValueTuple<System.String, System.Int64>> ImportPinnedAsync(System.IO.Stream content, System.String owner, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask<System.IAsyncDisposable> AcquireTransferAsync(System.String hash, System.Threading.CancellationToken cancellationToken = default)
+  System.TimeSpan MeasurementInterval { get; init; }
+  ctor(Bit.Bsync.IBsyncBlobCache inner, Bit.Bsync.IBsyncOrchestrationStore store, Bit.Bsync.IBsyncBlobCacheLock locks, System.Int64 softBudgetBytes, System.Int64 hardBudgetBytes, System.TimeProvider timeProvider = null)
+  static System.TimeSpan AbandonedImportAge { get; }
+record Bit.Bsync.BsyncMultipartPartReceipt
+  System.Boolean Equals(Bit.Bsync.BsyncMultipartPartReceipt other)
+  System.Int32 Length { get; init; }
+  System.Int32 Number { get; init; }
+  System.Int64 Offset { get; init; }
+  System.String Receipt { get; init; }
+  System.Void Deconstruct(out System.Int32 Number, out System.Int64 Offset, out System.Int32 Length, out System.String Receipt)
+  ctor(System.Int32 Number, System.Int64 Offset, System.Int32 Length, System.String Receipt)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncMultipartPartTicket
+  System.Boolean Equals(Bit.Bsync.BsyncMultipartPartTicket other)
+  System.Int32 Length { get; init; }
+  System.Int32 Number { get; init; }
+  System.Int64 Offset { get; init; }
+  System.Uri Url { get; init; }
+  System.Void Deconstruct(out System.Uri Url, out System.Int32 Number, out System.Int64 Offset, out System.Int32 Length)
+  ctor(System.Uri Url, System.Int32 Number, System.Int64 Offset, System.Int32 Length)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncMultipartUploadSession
+  Bit.Bsync.BsyncMultipartPartReceipt[] Parts { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncMultipartUploadSession other)
+  System.Boolean VerifiedComplete { get; init; }
+  System.Int32 PartSize { get; init; }
+  System.Int32 SchemaVersion { get; init; }
+  System.Int64 Size { get; init; }
+  System.String SessionId { get; init; }
+  System.String Sha256 { get; init; }
+  System.Void Deconstruct(out System.Int32 SchemaVersion, out System.String SessionId, out System.String Sha256, out System.Int64 Size, out System.Int32 PartSize, out Bit.Bsync.BsyncMultipartPartReceipt[] Parts, out System.Boolean VerifiedComplete)
+  ctor(System.Int32 SchemaVersion, System.String SessionId, System.String Sha256, System.Int64 Size, System.Int32 PartSize, Bit.Bsync.BsyncMultipartPartReceipt[] Parts, System.Boolean VerifiedComplete)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncOrchestrationEncryptionUsageBudget : Bit.Bsync.IBsyncEncryptionUsageBudget
+  System.Threading.Tasks.Task ReserveAsync(System.String keyFingerprint, System.Threading.CancellationToken cancellationToken = default)
+  ctor(Bit.Bsync.IBsyncOrchestrationStore store, System.Int64 maximumInvocations)
+sealed class Bit.Bsync.BsyncOrchestrationPayloadPolicy
+  Bit.Bsync.BsyncOrchestrationPayloadPolicy Control(System.String key)
+  Bit.Bsync.BsyncOrchestrationPayloadPolicy Protect(System.String prefix, System.String kind)
+  System.Func<System.String, System.String> CreateSelector()
+  ctor()
+sealed class Bit.Bsync.BsyncPlatformBlobEncryption : Bit.Bsync.BsyncBlobEncryption
+  ctor()
+  virtual System.Threading.Tasks.ValueTask<System.Byte[]> OpenAsync(System.ReadOnlyMemory<System.Byte> key, System.ReadOnlyMemory<System.Byte> envelope, System.ReadOnlyMemory<System.Byte> associatedData, System.Threading.CancellationToken cancellationToken = default)
+  virtual System.Threading.Tasks.ValueTask<System.Byte[]> SealAsync(System.ReadOnlyMemory<System.Byte> key, System.ReadOnlyMemory<System.Byte> plaintext, System.ReadOnlyMemory<System.Byte> associatedData, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncProtectedOrchestrationStore : Bit.Bsync.IBsyncOrchestrationFeatureStore, Bit.Bsync.IBsyncOrchestrationStore, System.IAsyncDisposable
+  System.Threading.Tasks.Task DeleteAllAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RequireFeatureVersionAsync(System.Int32 version, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncOrchestrationRecord> ReadAsync(System.String key, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> TryWriteAsync(System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncOrchestrationMutation> mutations, Bit.Bsync.BsyncOrchestrationFence fence = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncOrchestrationRecord>> ReadPageAsync(System.String prefix, System.String afterKey, System.Int32 limit, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.String> ProtectPageAsync(System.String prefix, System.String afterKey, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  ctor(Bit.Bsync.IBsyncOrchestrationStore inner, Bit.Bsync.BsyncLocalKeyReference writeKey, Bit.Bsync.IBsyncLocalKeyProvider keys, Bit.Bsync.BsyncBlobEncryption encryption, System.Func<System.String, System.String> recordKind, System.Boolean leaveOpen = false)
+sealed class Bit.Bsync.BsyncResumableMultipartUpload
+  System.Threading.Tasks.Task AbortAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64?> UploadAsync(System.String sha256, Bit.Bsync.IBsyncBlobSource source, System.Action<System.Int64, System.Boolean> progress = null, System.Threading.CancellationToken cancellationToken = default)
+  ctor(Bit.Bsync.IBsyncOrchestrationStore store, Bit.Bsync.IBsyncBlobCacheLock locks, Bit.Bsync.IBsyncMultipartUploadProtocol protocol, System.Net.Http.HttpClient directClient)
+interface Bit.Bsync.IBsyncBlobCache
+  abstract System.Threading.Tasks.Task AppendPartialAsync(System.String sha256, System.ReadOnlyMemory<System.Byte> bytes, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task DeleteAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task DiscardPartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task<System.Boolean> CompletePartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListAsync(System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task<System.IO.Stream> OpenReadAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task<System.Int64> PartialLengthAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task<System.Int64?> SizeAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task<System.ValueTuple<System.String, System.Int64>> ImportAsync(System.IO.Stream content, System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncBlobCacheInventory
+  abstract System.Threading.Tasks.Task<System.Int64> GetStoredBytesAsync(System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncBlobCacheLock
+  abstract System.Threading.Tasks.ValueTask<System.IAsyncDisposable> AcquireAsync(System.String name, System.Threading.CancellationToken cancellationToken = default)
+  virtual System.Threading.Tasks.ValueTask<System.IAsyncDisposable> TryAcquireAsync(System.String name, System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncBlobCachePagedInventory
+  abstract System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListCompletedPageAsync(System.String afterHash = null, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncBlobCacheReplacement : Bit.Bsync.IBsyncBlobCache
+  System.Boolean SupportsVerifiedReplacement { get; }
+interface Bit.Bsync.IBsyncBlobChunkStore
+  abstract System.Threading.Tasks.Task DeleteAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task WriteAsync(System.String id, System.ReadOnlyMemory<System.Byte> bytes, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task<System.Byte[]> ReadAsync(System.String id, System.Int32 expectedLength, System.Threading.CancellationToken cancellationToken = default)
+  abstract System.Threading.Tasks.Task<System.Int64> GetStoredBytesAsync(System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncBlobOwnerResolver
+  abstract System.Threading.Tasks.ValueTask<Bit.Bsync.BsyncBlobOwnerResolution> ResolveAsync(System.String sha256, System.String owner, System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncBlobSource
+  System.Int64 Length { get; }
+  abstract System.Threading.Tasks.ValueTask<System.IO.Stream> OpenAsync(System.Int64 offset, System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncEncryptionUsageBudget
+  abstract System.Threading.Tasks.Task ReserveAsync(System.String keyFingerprint, System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncMultipartUploadProtocol
+  System.Uri Endpoint { get; }
+  abstract System.Threading.Tasks.Task AbortAsync(System.String sessionId, System.String sha256, System.Threading.CancellationToken cancellationToken)
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncMultipartPartTicket> AuthorizePartAsync(System.String sessionId, System.String sha256, System.Int32 number, System.Threading.CancellationToken cancellationToken)
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncMultipartUploadSession> CompleteAsync(System.String sessionId, System.String sha256, System.Threading.CancellationToken cancellationToken)
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncMultipartUploadSession> StartAsync(System.String operationId, System.String sha256, System.Int64 size, System.Threading.CancellationToken cancellationToken)

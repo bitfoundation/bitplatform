@@ -63,7 +63,7 @@ for the oldest supported SDK:
 | `Microsoft.CodeAnalysis.Analyzers` | 3.3.4 | `Bit.BlazorUI.Analyzers` (the lowest `Microsoft.CodeAnalysis.CSharp` 4.8.0 accepts) |
 | `Microsoft.CodeAnalysis.CSharp.Workspaces` | 4.3.1 | `Bit.BlazorUI.SourceGenerators`, `Bit.SourceGenerators` |
 | `Microsoft.CodeAnalysis.Workspaces.Common` | 4.3.1 | `Bit.CodeAnalyzers` |
-| `Microsoft.CodeAnalysis.CSharp` | 4.8.0 | `Bit.Brouter.Generators`, `Bit.Blex.Generators`, `Bit.BlazeDb.Generators` + their test projects, and `Bit.Blex.Demo.Server` and `Bit.BlazeDb.Demo.Server` (run their generators for their MCP servers) (must match) |
+| `Microsoft.CodeAnalysis.CSharp` | 4.8.0 | `Bit.Brouter.Generators`, `Bit.Blex.Generators`, `Bit.BlazeDb.Generators`, `Bit.Bsync.Generators` + their test projects, and `Bit.Blex.Demo.Server` and `Bit.BlazeDb.Demo.Server` (run their generators for their MCP servers) (must match) |
 | `Microsoft.CodeAnalysis.CSharp` | 4.8.0 | `Bit.BlazorUI.Analyzers` (the breaking-change analyzer the Bit.BlazorUI package ships into an app's build) |
 | `Microsoft.CodeAnalysis.CSharp` | 4.14.0 | `Bit.CodeAnalyzers` |
 | `Microsoft.Build.Utilities.Core` | 17.7.2 | `Bit.Butil.Build`, `Bit.BlazorUI.Build` |
@@ -139,9 +139,16 @@ out.
 `Type androidx.fragment.app.FragmentKt is defined multiple times`. Each newer Camera release, or a MAUI that
 brings `Fragment` 1.9.0 itself, is tried again.
 
+**`Bit.Bsync.Maui`'s `Xamarin.AndroidX.Work.Runtime` follows each MAUI band's AndroidX Lifecycle.** MAUI 10 pins
+Lifecycle `[2.9.2.1, 2.9.3)` (through `Lifecycle.ViewModelSavedState`), so the `net10.0-android` reference stays on
+Work 2.10.3, whose Lifecycle is 2.9.2.1: Work 2.10.4 needs Lifecycle 2.9.3 and 2.11 needs 2.11, and either fails a MAUI 10
+app's restore with NU1608 (an error with warnings as errors). The `net11.0-android` reference takes the newest Work
+whose Lifecycle the MAUI 11 in use brings (2.11.2.1 with MAUI 11.0.10, Lifecycle 2.11.0.1).
+
 **A shipped library's EF Core floor follows bit Boilerplate's EF Core.** bit Boilerplate, in
 [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), keeps its EF Core on the version its PostgreSQL
-provider names, so a library's EF Core floor in that band (Bsqlite's Sqlite, BlazeDb's EF Core provider) can't go
+provider names, so a library's EF Core floor in that band (Bsqlite's Sqlite, BlazeDb's EF Core provider, Bsync's
+`Bit.Bsync.Server.EntityFrameworkCore`) can't go
 above it: the generated project's restore fails with NU1605.
 
 **Linux runners are on `ubuntu-26.04`** in the GitHub workflows. It

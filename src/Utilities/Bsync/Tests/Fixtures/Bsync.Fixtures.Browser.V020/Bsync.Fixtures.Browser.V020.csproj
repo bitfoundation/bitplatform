@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <!-- Fixture generator, intentionally outside the solution and current source dependency graph. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
+    <PackageReference Include="Bsync" Version="[0.2.0]" />
+    <PackageReference Include="Bsync.Blazor" Version="[0.2.0]" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.Samples.Background.Native</RootNamespace>
+    <TargetFramework Condition="'$(NativeBackgroundTarget)' == ''">net10.0</TargetFramework>
+    <TargetFramework Condition="'$(NativeBackgroundTarget)' != ''">$(NativeBackgroundTarget)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">23</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">13.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Maui\Bit.Bsync.Maui.csproj" Condition="'$(NativeBackgroundTarget)' == ''" />
+    <!-- Restore ignores AdditionalProperties, so a platform build compiles the Bsync.Maui sources directly. -->
+    <Compile Include="..\..\..\Bit.Bsync.Maui\*.cs" Link="Maui/%(Filename)%(Extension)" Condition="'$(NativeBackgroundTarget)' != ''" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <PackageReference Include="Xamarin.AndroidX.Work.Runtime" Version="2.11.2.1" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Standalone cross-version process fixture; never reference source projects. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <BsyncFixtureVersion Condition="'$(BsyncFixtureVersion)' == ''">0.2.0</BsyncFixtureVersion>
+    <DefineConstants Condition="'$(BsyncFixtureVersion)' != '0.2.0'">$(DefineConstants);DOWNLOAD_TICKETS</DefineConstants>
+    <!-- 0.6.0 and later refuse anonymous callers unless the endpoint options opt in (plan item A1). -->
+    <DefineConstants Condition="$([MSBuild]::VersionGreaterThanOrEquals($(BsyncFixtureVersion.Split('-')[0]), '0.6.0'))">$(DefineConstants);ANONYMOUS_OPT_IN</DefineConstants>
+    <!-- 0.6.0 and later use the Bit.Bsync namespace and Bsync-prefixed type names. -->
+    <DefineConstants Condition="$([MSBuild]::VersionGreaterThanOrEquals($(BsyncFixtureVersion.Split('-')[0]), '0.6.0'))">$(DefineConstants);NEW_NAMES</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Bsync" Version="[$(BsyncFixtureVersion)]" />
+    <PackageReference Include="Bsync.Server.AspNetCore" Version="[$(BsyncFixtureVersion)]" />
+  </ItemGroup>
+</Project>
