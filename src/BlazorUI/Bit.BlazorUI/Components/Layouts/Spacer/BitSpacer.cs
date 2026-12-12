@@ -218,7 +218,7 @@ public partial class BitSpacer : BitComponentBase
         builder.AddAttribute(6, "aria-label", ariaLabel);
         builder.AddAttribute(7, "style", StyleBuilder.Value);
         builder.AddAttribute(8, "class", ClassBuilder.Value);
-        builder.AddAttribute(9, "dir", Dir?.ToString().ToLower());
+        builder.AddAttribute(9, "dir", Dir.ToHtmlDir());
         builder.AddElementReferenceCapture(10, v => RootElement = v);
         builder.CloseElement();
 

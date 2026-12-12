@@ -60,7 +60,7 @@ public partial class BitShimmer : BitComponentBase
     private string? _liveRegionLang => GetSplattedAttribute("lang");
 
     // The root's dir attribute is written after the splatted ones, so Dir is the only direction it ever carries.
-    private string? _liveRegionDir => Dir?.ToString().ToLower();
+    private string? _liveRegionDir => Dir.ToHtmlDir();
 
     private string _contentClass => _loaded ? _reveal ? "bit-smr-cnt bit-smr-rvl" : "bit-smr-cnt" : "bit-smr-cvd";
 

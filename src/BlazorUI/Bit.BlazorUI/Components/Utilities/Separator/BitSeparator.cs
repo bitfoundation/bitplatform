@@ -371,7 +371,7 @@ public partial class BitSeparator : BitComponentBase
         builder.AddAttribute(7, "aria-orientation", _ariaOrientation ?? (Decorative ? null : GetSplattedAttribute("aria-orientation")));
         builder.AddAttribute(8, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(9, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
-        builder.AddAttribute(10, "dir", Dir?.ToString().ToLower(CultureInfo.InvariantCulture) ?? GetSplattedAttribute("dir"));
+        builder.AddAttribute(10, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));
         builder.AddElementReferenceCapture(11, v => RootElement = v);
 
         if (ChildContent is not null)

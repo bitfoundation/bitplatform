@@ -356,24 +356,32 @@ public partial class BitLink : BitComponentBase
 
     protected override string RootElementClass => "bit-lnk";
 
-    protected override void RegisterCssClasses()
+    // One registrar for the class, which adds its parts in the order they always had (BitCssParts), rather than a
+    // delegate a part that every instance allocated.
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private string? BuildCssClasses()
     {
-        ClassBuilder.Register(() => NoUnderline ? "bit-lnk-nun" : string.Empty);
+        var parts = new BitCssParts(' ');
+
+        parts.Add(NoUnderline, "bit-lnk-nun");
 
         // The two underline parameters ask for opposite things, and a stylesheet can only answer with whichever
         // rule it happens to declare last. Deciding it here instead makes the answer the same wherever the link
         // is used: taking the underline off is the narrower request, so it is the one that wins.
-        ClassBuilder.Register(() => Underlined && NoUnderline is false ? "bit-lnk-und" : string.Empty);
+        parts.Add(Underlined && NoUnderline is false, "bit-lnk-und");
 
-        ClassBuilder.Register(() => NoColor ? "bit-lnk-ncl" : string.Empty);
+        parts.Add(NoColor, "bit-lnk-ncl");
 
-        ClassBuilder.Register(() => _isCurrent ? "bit-lnk-cur" : string.Empty);
+        parts.Add(_isCurrent, "bit-lnk-cur");
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Link-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-lnk"));
+        parts.Add(BitCssClasses.Size(Size, "bit-lnk"));
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-lnk"));
+        parts.Add(BitCssClasses.Color(Color, "bit-lnk"));
+
+        return parts.Build();
     }
 
     /// <summary>

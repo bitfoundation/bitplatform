@@ -26,7 +26,7 @@
          id="@_Id"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()"
+         dir="@Dir.ToHtmlDir()"
          inert="@(IsOpen is false)"
          aria-hidden="@(IsOpen ? null : "true")">
 

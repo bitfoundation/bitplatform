@@ -465,23 +465,28 @@ public partial class BitButton : BitComponentBase
 
     protected override string RootElementClass => "bit-btn";
 
-    protected override void RegisterCssClasses()
+    // One registrar each for the class and the style, which add their parts in the order they always had (BitCssParts),
+    // rather than a delegate a part that every instance allocated.
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private string? BuildCssClasses()
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        var parts = new BitCssParts(' ');
 
-        ClassBuilder.Register(() => ((PrimaryTemplate ?? ChildContent) is null &&
-                                    SecondaryText.HasNoValue() && SecondaryTemplate is null) ||
-                                    IconOnly
-                                        ? "bit-btn-ntx"
-                                        : string.Empty);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => SecondaryText.HasValue() || SecondaryTemplate is not null ? "bit-btn-hsc" : string.Empty);
+        parts.Add(((PrimaryTemplate ?? ChildContent) is null && SecondaryText.HasNoValue() && SecondaryTemplate is null) || IconOnly,
+                  "bit-btn-ntx");
 
-        ClassBuilder.Register(() => _showLoading ? "bit-btn-lda" : string.Empty);
+        parts.Add(SecondaryText.HasValue() || SecondaryTemplate is not null, "bit-btn-hsc");
 
-        ClassBuilder.Register(() => Loading && Reclickable is false ? "bit-btn-lnc" : string.Empty);
+        parts.Add(_showLoading, "bit-btn-lda");
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Loading && Reclickable is false, "bit-btn-lnc");
+
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-btn-fil",
             BitVariant.Outline => "bit-btn-otl",
@@ -491,60 +496,74 @@ public partial class BitButton : BitComponentBase
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Button-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-btn"));
+        parts.Add(BitCssClasses.Color(Color, "bit-btn"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-btn"));
+        parts.Add(BitCssClasses.Size(Size, "bit-btn"));
 
-        ClassBuilder.Register(() => IconPlacement is BitPlacement.End ? "bit-btn-eni" : string.Empty);
+        parts.Add(IconPlacement is BitPlacement.End, "bit-btn-eni");
 
-        ClassBuilder.Register(() => Rounded ? "bit-btn-rnd" : string.Empty);
+        parts.Add(Rounded, "bit-btn-rnd");
 
-        ClassBuilder.Register(() => FixedColor ? "bit-btn-fxc" : string.Empty);
+        parts.Add(FixedColor, "bit-btn-fxc");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-btn-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-btn-flw");
 
         // The class carries the layering, the border and the states of a gradient fill, while the gradient itself is
-        // the one thing about it the stylesheet cannot know and is written inline (see RegisterCssStyles).
-        ClassBuilder.Register(() => PaintsGradient ? "bit-btn-grd" : string.Empty);
+        // the one thing about it the stylesheet cannot know and is written inline (see BuildCssStyle).
+        parts.Add(PaintsGradient, "bit-btn-grd");
 
-        ClassBuilder.Register(() => NoWrap ? "bit-btn-nwr" : string.Empty);
+        parts.Add(NoWrap, "bit-btn-nwr");
 
-        ClassBuilder.Register(() => FloatAbsolute ? "bit-btn-fab"
-                                  : Float ? "bit-btn-ffx" : string.Empty);
+        parts.Add(FloatAbsolute ? "bit-btn-fab" : Float ? "bit-btn-ffx" : null);
 
         // The grab cursor is the only thing that says a floating button can be moved before anyone tries.
-        ClassBuilder.Register(() => Draggable && (Float || FloatAbsolute) ? "bit-btn-drg" : string.Empty);
+        parts.Add(Draggable && (Float || FloatAbsolute), "bit-btn-drg");
 
-        ClassBuilder.Register(() => (Float || FloatAbsolute) ? FloatPosition switch
+        if (Float || FloatAbsolute)
         {
-            BitPosition.TopLeft => "bit-btn-tlf",
-            BitPosition.TopCenter => "bit-btn-tcr",
-            BitPosition.TopRight => "bit-btn-trg",
-            BitPosition.TopStart => "bit-btn-tst",
-            BitPosition.TopEnd => "bit-btn-ten",
-            BitPosition.CenterLeft => "bit-btn-clf",
-            BitPosition.Center => "bit-btn-ctr",
-            BitPosition.CenterRight => "bit-btn-crg",
-            BitPosition.CenterStart => "bit-btn-cst",
-            BitPosition.CenterEnd => "bit-btn-cen",
-            BitPosition.BottomLeft => "bit-btn-blf",
-            BitPosition.BottomCenter => "bit-btn-bcr",
-            BitPosition.BottomRight => "bit-btn-brg",
-            BitPosition.BottomStart => "bit-btn-bst",
-            BitPosition.BottomEnd => "bit-btn-ben",
-            _ => "bit-btn-brg"
-        } : string.Empty);
+            parts.Add(FloatPosition switch
+            {
+                BitPosition.TopLeft => "bit-btn-tlf",
+                BitPosition.TopCenter => "bit-btn-tcr",
+                BitPosition.TopRight => "bit-btn-trg",
+                BitPosition.TopStart => "bit-btn-tst",
+                BitPosition.TopEnd => "bit-btn-ten",
+                BitPosition.CenterLeft => "bit-btn-clf",
+                BitPosition.Center => "bit-btn-ctr",
+                BitPosition.CenterRight => "bit-btn-crg",
+                BitPosition.CenterStart => "bit-btn-cst",
+                BitPosition.CenterEnd => "bit-btn-cen",
+                BitPosition.BottomLeft => "bit-btn-blf",
+                BitPosition.BottomCenter => "bit-btn-bcr",
+                BitPosition.BottomRight => "bit-btn-brg",
+                BitPosition.BottomStart => "bit-btn-bst",
+                BitPosition.BottomEnd => "bit-btn-ben",
+                _ => "bit-btn-brg"
+            });
+        }
+
+        return parts.Build();
     }
 
-    protected override void RegisterCssStyles()
+    private string? BuildCssStyle()
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        var parts = new BitCssParts(';');
 
-        StyleBuilder.Register(() => FloatOffset.HasValue() ? $"--bit-Button-float-offset:{NormalizeFloatOffset(FloatOffset!)}" : string.Empty);
+        parts.Add(Styles?.Root);
+
+        if (FloatOffset.HasValue())
+        {
+            parts.Add($"--bit-Button-float-offset:{NormalizeFloatOffset(FloatOffset!)}");
+        }
 
         // Published as a private variable rather than as an inline background-image, which would outrank the rules
         // that take the gradient away again - a disabled button's and the forced-colors palette's.
-        StyleBuilder.Register(() => PaintsGradient ? $"--bit-btn-grd:{Gradient}" : string.Empty);
+        if (PaintsGradient)
+        {
+            parts.Add($"--bit-btn-grd:{Gradient}");
+        }
+
+        return parts.Build();
     }
 
     // Only the Fill variant has a fill to paint the gradient into; an unset Variant is the Fill one. A value that is not

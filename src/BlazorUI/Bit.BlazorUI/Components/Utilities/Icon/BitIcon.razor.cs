@@ -326,17 +326,25 @@ public partial class BitIcon : BitComponentBase
         _icon = resolved is not null && resolved.IsEmpty is false ? resolved : BitIconInfo.Bit(IconName!);
     }
 
-    protected override void RegisterCssClasses()
+    // One registrar each for the class and the style, which add their parts in the order they always had (BitCssParts),
+    // rather than a delegate a part that every instance allocated: pages render icons by the hundred.
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private string? BuildCssClasses()
     {
+        var parts = new BitCssParts(' ');
+
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-Icon-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-ico"));
+        parts.Add(BitCssClasses.Color(Color, "bit-ico"));
 
-        ClassBuilder.Register(() => _icon?.GetCssClasses());
+        parts.Add(_icon?.GetCssClasses());
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-ico"));
+        parts.Add(BitCssClasses.Size(Size, "bit-ico"));
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-ico-fil",
             BitVariant.Outline => "bit-ico-out",
@@ -344,36 +352,36 @@ public partial class BitIcon : BitComponentBase
             _ => "bit-ico-txt"
         });
 
-        ClassBuilder.Register(() => FixedWidth ? "bit-ico-fxw" : string.Empty);
+        parts.Add(FixedWidth, "bit-ico-fxw");
 
-        ClassBuilder.Register(() => Circular ? "bit-ico-cir" : string.Empty);
+        parts.Add(Circular, "bit-ico-cir");
 
-        ClassBuilder.Register(() => Inline ? "bit-ico-inl" : string.Empty);
+        parts.Add(Inline, "bit-ico-inl");
 
-        ClassBuilder.Register(() => Rotate switch
+        parts.Add(Rotate switch
         {
             BitIconRotate.Rotate90 => "bit-ico-rt90",
             BitIconRotate.Rotate180 => "bit-ico-rt180",
             BitIconRotate.Rotate270 => "bit-ico-rt270",
-            _ => string.Empty
+            _ => null
         });
 
-        ClassBuilder.Register(() => Flip switch
+        parts.Add(Flip switch
         {
             BitIconFlip.Horizontal => "bit-ico-flh",
             BitIconFlip.Vertical => "bit-ico-flv",
             BitIconFlip.Both => "bit-ico-flb",
-            _ => string.Empty
+            _ => null
         });
 
-        ClassBuilder.Register(() => FlipRtl ? "bit-ico-frt" : string.Empty);
+        parts.Add(FlipRtl, "bit-ico-frt");
 
         // Rotation and mirroring are two halves of one transform, so the class that draws it is
-        // registered once for whichever of them is in play - two rules each setting `transform`
+        // added once for whichever of them is in play - two rules each setting `transform`
         // would leave only the later one standing.
-        ClassBuilder.Register(() => Rotate.HasValue || RotateAngle.HasValue || Flip.HasValue || FlipRtl ? "bit-ico-trn" : string.Empty);
+        parts.Add(Rotate.HasValue || RotateAngle.HasValue || Flip.HasValue || FlipRtl, "bit-ico-trn");
 
-        ClassBuilder.Register(() => Animation switch
+        parts.Add(Animation switch
         {
             BitIconAnimation.Spin => "bit-ico-spn",
             BitIconAnimation.SpinReverse => "bit-ico-spr",
@@ -383,36 +391,57 @@ public partial class BitIcon : BitComponentBase
             BitIconAnimation.Shake => "bit-ico-shk",
             BitIconAnimation.Bounce => "bit-ico-bnc",
             BitIconAnimation.BeatFade => "bit-ico-btf",
-            _ => string.Empty
+            _ => null
         });
 
         // The duration is a longhand written after every animation shorthand, so one class covers
         // whichever animation is playing - and it only exists while a duration was actually given,
         // since the rule would otherwise resolve to nothing and stop the animation altogether.
-        ClassBuilder.Register(() => AnimationDuration.HasValue() ? "bit-ico-anm" : string.Empty);
+        parts.Add(AnimationDuration.HasValue(), "bit-ico-anm");
 
-        ClassBuilder.Register(() => AnimationDelay.HasValue() ? "bit-ico-dly" : string.Empty);
+        parts.Add(AnimationDelay.HasValue(), "bit-ico-dly");
 
-        ClassBuilder.Register(() => AnimationIterationCount.HasValue ? "bit-ico-itr" : string.Empty);
+        parts.Add(AnimationIterationCount.HasValue, "bit-ico-itr");
 
-        ClassBuilder.Register(() => OnClick.HasDelegate ? "bit-ico-int" : string.Empty);
+        parts.Add(OnClick.HasDelegate, "bit-ico-int");
+
+        return parts.Build();
     }
 
-    protected override void RegisterCssStyles()
+    private string? BuildCssStyle()
     {
-        StyleBuilder.Register(() => FontSize.HasValue() ? $"font-size:{FontSize}" : string.Empty);
+        var parts = new BitCssParts(';');
+
+        if (FontSize.HasValue())
+        {
+            parts.Add($"font-size:{FontSize}");
+        }
 
         // An angle of one's own is the same custom property the quarter-turn classes set, written where
         // it wins over them: an inline style beats a class rule, so RotateAngle replaces Rotate for free.
-        StyleBuilder.Register(() => RotateAngle.HasValue ? $"--bit-ico-rotate:{RotateAngle.Value.ToString(CultureInfo.InvariantCulture)}deg" : string.Empty);
+        if (RotateAngle.HasValue)
+        {
+            parts.Add($"--bit-ico-rotate:{RotateAngle.Value.ToString(CultureInfo.InvariantCulture)}deg");
+        }
 
-        StyleBuilder.Register(() => AnimationDuration.HasValue() ? $"--bit-ico-anm-dur:{AnimationDuration}" : string.Empty);
+        if (AnimationDuration.HasValue())
+        {
+            parts.Add($"--bit-ico-anm-dur:{AnimationDuration}");
+        }
 
-        StyleBuilder.Register(() => AnimationDelay.HasValue() ? $"--bit-ico-anm-dly:{AnimationDelay}" : string.Empty);
+        if (AnimationDelay.HasValue())
+        {
+            parts.Add($"--bit-ico-anm-dly:{AnimationDelay}");
+        }
 
         // A negative count is not a count, and CSS drops the whole declaration for one - which would leave the
         // animation looping, the opposite of what was asked for - so it is read as no cycle at all.
-        StyleBuilder.Register(() => AnimationIterationCount.HasValue ? $"--bit-ico-anm-itr:{Math.Max(0, AnimationIterationCount.Value).ToString(CultureInfo.InvariantCulture)}" : string.Empty);
+        if (AnimationIterationCount.HasValue)
+        {
+            parts.Add($"--bit-ico-anm-itr:{Math.Max(0, AnimationIterationCount.Value).ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        return parts.Build();
     }
 
     protected override void OnParametersSet()

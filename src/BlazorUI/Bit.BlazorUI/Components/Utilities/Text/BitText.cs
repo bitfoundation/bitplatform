@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Collections.Concurrent;
+using System.Globalization;
 using Microsoft.AspNetCore.Components.CompilerServices;
 
 namespace Bit.BlazorUI;
@@ -566,93 +567,106 @@ public partial class BitText : BitComponentBase
 
     protected override string RootElementClass => "bit-txt";
 
-    protected override void RegisterCssClasses()
+    // One registrar each for the class and the style, which add their parts in the order they always had (BitCssParts):
+    // a page renders this component more than any other, and one delegate a part was some forty of them an instance.
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private string? BuildCssClasses()
     {
+        var parts = new BitCssParts(' ');
+
         // The extra small variant applies from no width at all, so it is drawn through the plain variant class and needs
         // no media query of its own; every wider one is a class the stylesheet only applies from its breakpoint up.
-        ClassBuilder.Register(() => $"bit-txt-{GetVariantName(TypographyXs ?? EffectiveTypography)}")
-                    .Register(() => GetBreakpointClass("sm", TypographySm))
-                    .Register(() => GetBreakpointClass("md", TypographyMd))
-                    .Register(() => GetBreakpointClass("lg", TypographyLg))
-                    .Register(() => GetBreakpointClass("xl", TypographyXl))
-                    .Register(() => GetBreakpointClass("xxl", TypographyXxl))
-                    .Register(() => NoWrap ? "bit-txt-nowrap" : string.Empty)
-                    .Register(() => Gutter ? "bit-txt-gutter" : string.Empty);
+        parts.Add(GetVariantClass(null, TypographyXs ?? EffectiveTypography));
+        parts.Add(GetBreakpointClass("sm", TypographySm));
+        parts.Add(GetBreakpointClass("md", TypographyMd));
+        parts.Add(GetBreakpointClass("lg", TypographyLg));
+        parts.Add(GetBreakpointClass("xl", TypographyXl));
+        parts.Add(GetBreakpointClass("xxl", TypographyXxl));
+        parts.Add(NoWrap, "bit-txt-nowrap");
+        parts.Add(Gutter, "bit-txt-gutter");
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-txt"));
+        parts.Add(BitCssClasses.Color(Color, "bit-txt"));
 
-        ClassBuilder.Register(() => Foreground switch
+        parts.Add(Foreground switch
         {
             BitColorKind.Primary => "bit-txt-pfg",
             BitColorKind.Secondary => "bit-txt-sfg",
             BitColorKind.Tertiary => "bit-txt-tfg",
             BitColorKind.Transparent => "bit-txt-rfg",
-            _ => string.Empty
+            _ => null
         });
 
-        // The gradient is painted into the glyphs, which only works while they are left unpainted, so the class is
-        // registered after the two color ones above and takes the fill away from whichever of them was asked for.
-        ClassBuilder.Register(() => Gradient.HasValue() ? "bit-txt-grd" : string.Empty);
+        // The gradient is painted into the glyphs, which only works while they are left unpainted, so the class comes
+        // after the two color ones above and takes the fill away from whichever of them was asked for.
+        parts.Add(Gradient.HasValue(), "bit-txt-grd");
 
-        ClassBuilder.Register(() => ForceBreak ? "bit-txt-fbr" : string.Empty);
+        parts.Add(ForceBreak, "bit-txt-fbr");
 
-        ClassBuilder.Register(() => Weight switch
+        parts.Add(Weight switch
         {
             BitFontWeight.Light => "bit-txt-fwl",
             BitFontWeight.Regular => "bit-txt-fwr",
             BitFontWeight.Medium => "bit-txt-fwm",
             BitFontWeight.Semibold => "bit-txt-fws",
             BitFontWeight.Bold => "bit-txt-fwb",
-            _ => string.Empty
+            _ => null
         });
 
-        ClassBuilder.Register(() => Transform switch
+        parts.Add(Transform switch
         {
             BitTextTransform.None => "bit-txt-trn",
             BitTextTransform.Uppercase => "bit-txt-tru",
             BitTextTransform.Lowercase => "bit-txt-trl",
             BitTextTransform.Capitalize => "bit-txt-trc",
-            _ => string.Empty
+            _ => null
         });
 
-        ClassBuilder.Register(() => Wrap switch
+        parts.Add(Wrap switch
         {
             BitTextWrap.Wrap => "bit-txt-wrp",
             BitTextWrap.NoWrap => "bit-txt-wnw",
             BitTextWrap.Balance => "bit-txt-wbl",
             BitTextWrap.Pretty => "bit-txt-wpr",
             BitTextWrap.Stable => "bit-txt-wst",
-            _ => string.Empty
+            _ => null
         });
 
-        ClassBuilder.Register(() => Trim switch
+        parts.Add(Trim switch
         {
             BitTextTrim.None => "bit-txt-tmn",
             BitTextTrim.Start => "bit-txt-tms",
             BitTextTrim.End => "bit-txt-tme",
             BitTextTrim.Both => "bit-txt-tmb",
-            _ => string.Empty
+            _ => null
         });
 
-        ClassBuilder.Register(() => Italic ? "bit-txt-itl" : string.Empty)
-                    .Register(() => Underline ? "bit-txt-und" : string.Empty)
-                    .Register(() => Strikethrough ? "bit-txt-stk" : string.Empty)
-                    .Register(() => Numeric ? "bit-txt-num" : string.Empty)
-                    .Register(() => Monospace ? "bit-txt-mno" : string.Empty)
-                    .Register(() => Code ? "bit-txt-cod" : string.Empty)
-                    .Register(() => Hyphenate ? "bit-txt-hyp" : string.Empty)
-                    .Register(() => BreakWord ? "bit-txt-brw" : string.Empty)
-                    .Register(() => PreserveWhitespace ? "bit-txt-pws" : string.Empty)
-                    .Register(() => NoSelect ? "bit-txt-nsl" : string.Empty)
-                    .Register(() => Block ? "bit-txt-blk" : string.Empty)
-                    .Register(() => LineClamp > 0 ? "bit-txt-clp" : string.Empty)
-                    .Register(() => VisuallyHidden ? "bit-txt-vhd" : string.Empty);
+        parts.Add(Italic, "bit-txt-itl");
+        parts.Add(Underline, "bit-txt-und");
+        parts.Add(Strikethrough, "bit-txt-stk");
+        parts.Add(Numeric, "bit-txt-num");
+        parts.Add(Monospace, "bit-txt-mno");
+        parts.Add(Code, "bit-txt-cod");
+        parts.Add(Hyphenate, "bit-txt-hyp");
+        parts.Add(BreakWord, "bit-txt-brw");
+        parts.Add(PreserveWhitespace, "bit-txt-pws");
+        parts.Add(NoSelect, "bit-txt-nsl");
+        parts.Add(Block, "bit-txt-blk");
+        parts.Add(LineClamp > 0, "bit-txt-clp");
+        parts.Add(VisuallyHidden, "bit-txt-vhd");
+
+        return parts.Build();
     }
 
-    protected override void RegisterCssStyles()
+    private string? BuildCssStyle()
     {
-        StyleBuilder.Register(() => Align.HasValue is false ? null :
-            $"text-align:{Align switch
+        var parts = new BitCssParts(';');
+
+        if (Align.HasValue)
+        {
+            parts.Add($"text-align:{Align switch
             {
                 BitTextAlign.Start => "start",
                 BitTextAlign.End => "end",
@@ -669,17 +683,25 @@ public partial class BitText : BitComponentBase
                 BitTextAlign.Unset => "unset",
                 _ => "start"
             }}");
+        }
 
         // The gradient itself is the one thing about it a stylesheet cannot know, so it is written inline while the
         // class carries the clip and the transparent fill that make it show through the glyphs.
-        StyleBuilder.Register(() => Gradient.HasValue() ? $"background-image:{Gradient}" : null);
+        if (Gradient.HasValue())
+        {
+            parts.Add($"background-image:{Gradient}");
+        }
 
         // The number of lines is the one thing about a clamp that is not a fixed declaration, so it is the one thing
         // written inline while the class carries the rest of it. Both the prefixed property every engine ships today
         // and the standard one they are implementing are written, so the standard one takes over of its own accord.
-        StyleBuilder.Register(() => LineClamp > 0
-                                    ? $"-webkit-line-clamp:{LineClamp!.Value.ToString(CultureInfo.InvariantCulture)};line-clamp:{LineClamp!.Value.ToString(CultureInfo.InvariantCulture)}"
-                                    : null);
+        if (LineClamp > 0)
+        {
+            var lines = LineClamp.Value.ToString(CultureInfo.InvariantCulture);
+            parts.Add($"-webkit-line-clamp:{lines};line-clamp:{lines}");
+        }
+
+        return parts.Build();
     }
 
     protected override void OnParametersSet()
@@ -710,7 +732,7 @@ public partial class BitText : BitComponentBase
         builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _Id));
         builder.AddAttribute(3, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(4, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
-        builder.AddAttribute(5, "dir", Dir?.ToString().ToLower(CultureInfo.InvariantCulture) ?? GetSplattedAttribute("dir"));
+        builder.AddAttribute(5, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));
         builder.AddAttribute(6, "lang", Lang.HasValue() ? Lang : GetSplattedAttribute("lang"));
         builder.AddAttribute(7, "aria-label", ResolveAriaLabel());
         // A run of text is not focusable of itself, so the tab index is only ever written by a page that means to
@@ -749,12 +771,20 @@ public partial class BitText : BitComponentBase
         return _VariantMapping.TryGetValue(typography, out var element) ? element : "div";
     }
 
-    private static string GetVariantName(BitTypography typography) => typography.ToString().ToLower(CultureInfo.InvariantCulture);
+    // The class of a variant at a breakpoint (none for the plain one), put together once a process rather than on every
+    // build of every instance: the variant's name is the enum's, which the runtime looked up and the build then lowered.
+    private static readonly ConcurrentDictionary<(string? Breakpoint, BitTypography Typography), string> _variantClasses = new();
 
-    private static string GetBreakpointClass(string breakpoint, BitTypography? typography)
-    {
-        return typography.HasValue ? $"bit-txt-{breakpoint}-{GetVariantName(typography.Value)}" : string.Empty;
-    }
+    private static string GetVariantClass(string? breakpoint, BitTypography typography)
+        => _variantClasses.GetOrAdd((breakpoint, typography), static key =>
+        {
+            var name = key.Typography.ToString().ToLower(CultureInfo.InvariantCulture);
+
+            return key.Breakpoint is null ? $"bit-txt-{name}" : $"bit-txt-{key.Breakpoint}-{name}";
+        });
+
+    private static string? GetBreakpointClass(string breakpoint, BitTypography? typography)
+        => typography.HasValue ? GetVariantClass(breakpoint, typography.Value) : null;
 
 
 

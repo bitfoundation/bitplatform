@@ -434,7 +434,7 @@ public abstract class BitLoadingBase : BitComponentBase
     internal string? _AriaLive => _IsDecorative ? null : (AriaLive ?? PassedThrough("aria-live") ?? (_Role is "status" ? "polite" : null));
 
     /// <summary>The writing direction of the root element, resolved the same way as <see cref="_Role"/>.</summary>
-    internal string? _Dir => Dir?.ToString().ToLower() ?? PassedThrough("dir");
+    internal string? _Dir => Dir.ToHtmlDir() ?? PassedThrough("dir");
 
     /// <summary>Whether the component shows a label of its own, which is then what is announced.</summary>
     internal bool _HasVisibleLabel => LabelTemplate is not null || Label is not null;
