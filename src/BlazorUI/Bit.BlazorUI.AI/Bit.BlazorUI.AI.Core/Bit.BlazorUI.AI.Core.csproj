@@ -36,8 +36,8 @@
     <!-- The DI and logging abstractions the builder and the session use: part of the .NET 11 base framework, a package
          (which every host of .NET 10 references anyway) before it. -->
     <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     </ItemGroup>
 
     <!-- The packages of the family are versioned and released together, and the UI one reads the session's internals
