@@ -1,0 +1,77 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitComponentBase
+
+@* A dashboard of widgets on one BitTileLayout (BL-54 §3): the grid, the moving and resizing by every input and the
+   keyboard, and the announcements are the layout's. The dashboard hands it the widgets it shows, a header per widget
+   (its title as a heading, the app's actions) and the content its kind's template draws, and lets it move and resize
+   only while it is being edited. The Disabled of the dashboard only takes the editing away: the widgets stay live, so
+   the page's handlers on it stay as they are (HtmlAttributes). *@
+<div @ref="RootElement" @attributes="HtmlAttributes"
+     id="@_Id"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir?.ToString().ToLower()">
+    @if (EditToggle)
+    {
+        <div style="@Styles?.Toolbar" class="bit-dsb-tbr @Classes?.Toolbar">
+            <BitToggleButton Checked="@Editing"
+                             CheckedChanged="SetEditingAsync"
+                             OffText="@Words.Edit"
+                             OnText="@Words.Done"
+                             Disabled="@Disabled"
+                             Class="bit-dsb-edt" />
+        </div>
+    }
+    <BitTileLayout TItem="BitDashboardWidget"
+                   Id="@LayoutId"
+                   Items="_view"
+                   ItemKey="w => w.Id"
+                   ItemLabel="TitleOf"
+                   ColumnSpan="ColumnsOf"
+                   RowSpan="RowsOf"
+                   Columns="Columns"
+                   Dense="Dense"
+                   Reorderable="CanEdit"
+                   Resizable="CanEdit"
+                   SetSpans="SetSpans"
+                   SpanLimits="LimitsOf"
+                   AriaLabel="@(AriaLabel ?? Words.Widgets)"
+                   HeaderTemplate="HeaderFragment"
+                   ItemTemplate="ContentFragment"
+                   EmptyText="@EmptyText"
+                   EmptyTemplate="EmptyTemplate"
+                   Classes="_layoutClasses"
+                   Styles="_layoutStyles"
+                   OnMove="HandleMoveAsync"
+                   OnResize="HandleResizeAsync" />
+</div>
+
+@code {
+    // A widget's header: its title as a heading of HeadingLevel (or the header template), then the app's actions.
+    private RenderFragment HeaderFragment(BitDashboardWidget widget) =>
+        @<div class="bit-dsb-hdr">
+            @if (HeaderTemplate is not null)
+            {
+                @HeaderTemplate(widget)
+            }
+            else
+            {
+                @TitleFragment(widget)
+            }
+            @if (WidgetActionsTemplate is not null)
+            {
+                <div style="@Styles?.Actions" class="bit-dsb-act @Classes?.Actions">@WidgetActionsTemplate(widget)</div>
+            }
+        </div>;
+
+    // The content of a widget: its kind's template, or the unknown template for a kind the registry does not have.
+    private RenderFragment ContentFragment(BitDashboardWidget widget) => __builder =>
+    {
+        var kind = KindOf(widget);
+        var content = kind?.Template ?? (kind is null ? UnknownTemplate : null);
+        if (content is not null)
+        {
+            @content(widget)
+        }
+    };
+}
