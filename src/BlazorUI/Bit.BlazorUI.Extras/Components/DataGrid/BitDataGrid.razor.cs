@@ -252,8 +252,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // ---------------------------------------------------------------- Data
     /// <summary>The rows. A plain collection is sorted, filtered and paged in memory; an <see cref="IQueryable{T}"/>
     /// (an EF Core <c>DbSet</c>, say) has them translated into an expression the provider runs at the source. A Native
-    /// AOT app cannot generate that code, so it enumerates the queryable and works the view out in memory, offering the
-    /// same sorting and grouping as elsewhere. That suits an in-memory queryable (<c>list.AsQueryable()</c>), but not a
+    /// AOT app cannot generate that code, so it enumerates the queryable and works the view out in memory - with the
+    /// limits a queryable source has on every runtime: it does not group or reorder rows, and only a column with a
+    /// <c>Property</c> / <c>Field</c> sorts. That suits an in-memory queryable (<c>list.AsQueryable()</c>), but not a
     /// <c>DbSet</c>: EF Core in a Native AOT app runs only the queries precompiled from the app's own code, so the
     /// grid's enumeration fails there - hand the grid <c>OnRead</c> and query the data in it instead.</summary>
     [Parameter] public IEnumerable<TItem>? Items { get; set; }
@@ -1808,14 +1809,22 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             return;
         }
 
+        // A queryable source read in memory (no dynamic code to translate it) shows what its translation would: the sorts
+        // of field-backed columns alone and no groups, so groups or a delegate sort left from a list source before it
+        // (whose header no longer offers to undo them) change nothing, on Native AOT as on any other runtime.
+        var queryableSource = IsQueryableSource;
+        var sorts = queryableSource
+            ? _sorts.Where(s => s.ColumnId is not null && _columnsById.TryGetValue(s.ColumnId, out var column) && column.Accessor is not null).ToList()
+            : _sorts;
+
         var searched = BitDataGridDataProcessor.Search(source, _search, _columns);
         var filtered = BitDataGridDataProcessor.Filter(searched, _filters, _columnsById);
-        _view = _sortCache.Sort(filtered, _sorts, _columnsById);
+        _view = _sortCache.Sort(filtered, sorts, _columnsById);
         _footerAggregates = BitDataGridDataProcessor.Aggregate(_view, _columns);
 
         ClampPage();
 
-        if (_groups.Count > 0)
+        if (_groups.Count > 0 && !queryableSource)
         {
             _viewGroups = BitDataGridDataProcessor.Group(_view, _groups, _columnsById);
             _pageItems = _view; // grouping ignores paging in this implementation
@@ -1830,7 +1839,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         // A grouped view shows its rows in group order, which is what the row numbers count by.
         RebuildRowIndexMap(_viewGroups is not null ? ViewInDisplayOrder : _pageItems,
-            _groups.Count == 0 && Pageable ? (_currentPage - 1) * _effectivePageSize : 0);
+            _viewGroups is null && Pageable ? (_currentPage - 1) * _effectivePageSize : 0);
         ReconcileEditState();
     }
 
