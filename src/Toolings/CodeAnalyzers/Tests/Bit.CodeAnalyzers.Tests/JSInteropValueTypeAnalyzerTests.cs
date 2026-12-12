@@ -129,26 +129,43 @@ public class JSInteropValueTypeAnalyzerTests
             Reported("orientation"));
     }
 
+    // Blazor Server, WebAssembly and a Hybrid app on CoreCLR make these converters at runtime, so only a project that says
+    // it is compiled ahead of time is told about them. IsAotCompatible and PublishAot are read themselves, since a repo may
+    // turn the SDK's EnableAotAnalyzer off in Debug builds for speed (Bit.Build.props does), and
+    // EnableBitJSInteropAotAnalyzer decides over all of them, both ways.
     [TestMethod]
-    public async Task ReportsNothingInAnAppThatIsNotNativeAot()
+    [DataRow("", false, DisplayName = "a JIT app")]
+    [DataRow("IsAotCompatible=true", true, DisplayName = "an AOT-compatible library")]
+    [DataRow("IsAotCompatible=true;EnableAotAnalyzer=false", true, DisplayName = "an AOT-compatible library in a local Debug build")]
+    [DataRow("PublishAot=true", true, DisplayName = "a Native AOT app")]
+    [DataRow("EnableAotAnalyzer=true", true, DisplayName = "the SDK's AOT analyzer on")]
+    [DataRow("PublishAot=false;IsAotCompatible=False", false, DisplayName = "both off")]
+    [DataRow("EnableBitJSInteropAotAnalyzer=true", true, DisplayName = "an app that opts in")]
+    [DataRow("PublishAot=true;EnableBitJSInteropAotAnalyzer=false", false, DisplayName = "an AOT app that opts out")]
+    [DataRow("IsAotCompatible=true;EnableBitJSInteropAotAnalyzer=", true, DisplayName = "an empty opt-in decides nothing")]
+    public async Task ReportsOnlyInAProjectCompiledAheadOfTime(string buildProperties, bool reports)
     {
-        // Blazor Server, WebAssembly and a Hybrid app on CoreCLR make these converters at runtime: only a project the SDK
-        // runs its AOT analyzer in (PublishAot or IsAotCompatible) is told about them.
+        var properties = buildProperties.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(property => property.Split('='))
+            .ToDictionary(pair => pair[0], pair => pair[1]);
+
         var diagnostics = await GetDiagnostics(new JSInteropValueTypeAnalyzer(), [("Model.cs", Model), ("Test.cs", """
             public class Component(IJSRuntime js)
             {
-                public async Task Run(Orientation orientation, Point point, int[] numbers)
+                public async Task Run(Orientation orientation)
                 {
-                    await js.InvokeVoidAsync("a", orientation, point, (object)numbers);
-                    await js.InvokeAsync<Orientation>("b");
+                    await js.InvokeVoidAsync("a", orientation);
                 }
 
                 [JSInvokable]
-                public Orientation Callback(int[] numbers) => Orientation.Vertical;
+                public void Callback(int[] numbers) { }
             }
-            """)], aotAnalysis: false);
+            """)], buildProperties: properties);
 
-        AssertDiagnostics(diagnostics);
+        if (reports)
+            AssertDiagnostics(diagnostics, Reported("orientation"), Reported("numbers"));
+        else
+            AssertDiagnostics(diagnostics);
     }
 
     [TestMethod]

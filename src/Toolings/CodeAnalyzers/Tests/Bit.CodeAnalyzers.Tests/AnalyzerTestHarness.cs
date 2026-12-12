@@ -23,19 +23,20 @@ internal static class AnalyzerTestHarness
         return await GetDiagnostics(analyzer, [("Test.cs", source)], outputKind, referenceEntityFrameworkCore);
     }
 
-    /// <param name="aotAnalysis">
-    /// Whether the project is one the SDK runs its AOT analyzer in (build_property.EnableAotAnalyzer, set by PublishAot or
-    /// IsAotCompatible). True by default, as for the packages of this repo.
+    /// <param name="buildProperties">
+    /// The MSBuild properties the build hands to analyzers, by name (PublishAot, not build_property.PublishAot). Null for
+    /// what the packages of this repo have: IsAotCompatible=true.
     /// </param>
     public static async Task<string[]> GetDiagnostics(DiagnosticAnalyzer analyzer, (string Path, string Source)[] sources,
-        OutputKind outputKind = OutputKind.DynamicallyLinkedLibrary, bool referenceEntityFrameworkCore = true, bool aotAnalysis = true)
+        OutputKind outputKind = OutputKind.DynamicallyLinkedLibrary, bool referenceEntityFrameworkCore = true,
+        IReadOnlyDictionary<string, string>? buildProperties = null)
     {
         var compilation = CSharpCompilation.Create("Test",
             sources.Select(source => CSharpSyntaxTree.ParseText(source.Source, ParseOptions, source.Path)),
             referenceEntityFrameworkCore ? References.Value : ReferencesWithoutEntityFrameworkCore.Value,
             CreateCompilationOptions(outputKind));
 
-        var diagnostics = await RunAnalyzer(compilation, analyzer, aotAnalysis);
+        var diagnostics = await RunAnalyzer(compilation, analyzer, buildProperties);
 
         return [.. diagnostics.Select(Describe)];
     }
@@ -167,7 +168,8 @@ internal static class AnalyzerTestHarness
         return await RunAnalyzer(await GetCompilation(document), analyzer);
     }
 
-    private static async Task<ImmutableArray<Diagnostic>> RunAnalyzer(Compilation compilation, DiagnosticAnalyzer analyzer, bool aotAnalysis = true)
+    private static async Task<ImmutableArray<Diagnostic>> RunAnalyzer(Compilation compilation, DiagnosticAnalyzer analyzer,
+        IReadOnlyDictionary<string, string>? buildProperties = null)
     {
         var errors = compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).ToArray();
 
@@ -176,9 +178,8 @@ internal static class AnalyzerTestHarness
 
         var exceptions = new ConcurrentQueue<Exception>();
 
-        var globalOptions = aotAnalysis
-            ? new Dictionary<string, string> { ["build_property.EnableAotAnalyzer"] = "true" }
-            : [];
+        var globalOptions = (buildProperties ?? new Dictionary<string, string> { ["IsAotCompatible"] = "true" })
+            .ToDictionary(property => $"build_property.{property.Key}", property => property.Value);
 
         var analyzerOptions = new AnalyzerOptions([], new GlobalOptionsProvider(globalOptions));
 

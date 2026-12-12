@@ -1644,7 +1644,7 @@ export function setDotNetCallbacks(id: string, reference: DotNetObjectReference)
     surface.callback = {
         samples: (buffer: Float64Array, count: number) => {
             // The samples cross as their raw bytes: JS interop sends a Uint8Array as binary rather than as JSON, and .NET
-            // reads the doubles straight out of the byte[] it arrives as - no JSON to parse once a frame, and a byte[]
+            // copies the doubles out of the byte[] it arrives as - no JSON to parse once a frame, and a byte[]
             // is a type JS interop can deserialize in a Native AOT app, where a double[] is not. A sample is 96 bytes.
             // A frame normally holds a handful, but a long main-thread stall with a fast pen or a 1000 Hz mouse queues
             // hundreds, so the batch goes in chunks, which arrive in order. Each chunk is a copy (slice), since the

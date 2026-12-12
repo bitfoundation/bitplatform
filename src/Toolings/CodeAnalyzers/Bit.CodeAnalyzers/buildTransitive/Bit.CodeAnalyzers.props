@@ -1,0 +1,17 @@
+﻿<Project>
+
+    <!-- JSInteropValueTypeAnalyzer reports only in a project that can be compiled ahead of time with no JIT to fall back
+         on: a Native AOT app (PublishAot) or a library that says it works in one (IsAotCompatible). It reads the two
+         properties themselves, rather than the SDK's EnableAotAnalyzer, which a repo may turn off in Debug builds for
+         speed (bit platform's Bit.Build.props does) - the rule would then be silent exactly where a mistake is made.
+
+         EnableBitJSInteropAotAnalyzer overrides both ways: true for an app the two properties don't describe (one that
+         sets PublishAot only in a publish profile or on the dotnet publish command line, or another ahead-of-time target),
+         false to silence the rule in a project that has them. -->
+    <ItemGroup>
+        <CompilerVisibleProperty Include="PublishAot" />
+        <CompilerVisibleProperty Include="IsAotCompatible" />
+        <CompilerVisibleProperty Include="EnableBitJSInteropAotAnalyzer" />
+    </ItemGroup>
+
+</Project>

@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -364,16 +363,20 @@ internal sealed class BinkInterop : IAsyncDisposable
     {
         /// <summary>
         /// Receives one batch of pointer samples per animation frame, as the bytes of the script's Float64Array: JS
-        /// interop carries a byte array as binary, so nothing is parsed, and the doubles are read in place. Both ends
-        /// are little-endian on every platform Blazor runs on.
+        /// interop carries a byte array as binary, so nothing is parsed. Both ends are little-endian on every platform
+        /// Blazor runs on. The bytes are copied into a double[] rather than read through a cast: a byte[]'s data is only
+        /// 4-byte aligned on a 32-bit runtime (armeabi-v7a in a Hybrid app), where a double read off it can be misaligned.
         /// </summary>
         [JSInvokable]
         public void OnPointerSamples(byte[] data, int count)
         {
-            if (data is null || count <= 0) return;
+            // A length that is not a whole number of doubles is not what the script sends: drop the batch rather than
+            // read a torn sample.
+            if (data is null || count <= 0 || data.Length % sizeof(double) != 0) return;
 
-            var samples = MemoryMarshal.Cast<byte, double>(data);
-            client.OnSamples(samples[..Math.Min(samples.Length, count * BinkInputSample.PackedSize)], count);
+            var samples = new double[Math.Min(data.Length / sizeof(double), count * BinkInputSample.PackedSize)];
+            Buffer.BlockCopy(data, 0, samples, 0, samples.Length * sizeof(double));
+            client.OnSamples(samples, count);
         }
 
         /// <summary>Reports a size or device pixel ratio change.</summary>

@@ -17,9 +17,12 @@ namespace Bit.CodeAnalyzers.SystemAnalyzers;
 /// such a type wherever JS interop serializes it: an argument of a call to JS, a value set on JS, or a property of one,
 /// the value JS returns, and a parameter or the result of a [JSInvokable] method.
 /// <para>
-/// It reports only in a project the SDK runs its own AOT analyzer in (<see cref="EnableAotAnalyzerProperty"/>: set by
-/// PublishAot or IsAotCompatible), since an app that runs with a JIT - Blazor Server, WebAssembly, a Hybrid app on CoreCLR -
-/// makes these converters at runtime and never fails.
+/// It reports only in a project that declares it is compiled ahead of time: PublishAot (an app) or IsAotCompatible (a
+/// library), or the SDK's EnableAotAnalyzer that either turns on. The package's buildTransitive/Bit.CodeAnalyzers.props
+/// hands the first two to analyzers, since the SDK hands over EnableAotAnalyzer alone, and a repo may turn that one off
+/// in Debug builds for speed. An app that sets none of them - Blazor Server, WebAssembly, a Hybrid app on CoreCLR, but also one
+/// that sets PublishAot only in a publish profile or on the command line, or another ahead-of-time target such as a
+/// Release iOS app on Mono - opts in with EnableBitJSInteropAotAnalyzer=true, and any project opts out with false.
 /// </para>
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -27,11 +30,15 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
 {
     public const string DiagnosticId = nameof(JSInteropValueTypeAnalyzer);
 
+    /// <summary>The MSBuild property that turns the rule on (true) or off (false) whatever the others say.</summary>
+    public const string OptInProperty = "build_property.EnableBitJSInteropAotAnalyzer";
+
     /// <summary>
-    /// The MSBuild property the SDK sets to true for a project published with Native AOT (PublishAot) or a library marked
-    /// AOT-compatible (IsAotCompatible), and hands to analyzers as a CompilerVisibleProperty, as its own AOT analyzer reads it.
+    /// The MSBuild properties any one of which, set to true, says the project is compiled ahead of time: PublishAot and
+    /// IsAotCompatible (handed over by buildTransitive/Bit.CodeAnalyzers.props) and the SDK's own EnableAotAnalyzer.
     /// </summary>
-    public const string EnableAotAnalyzerProperty = "build_property.EnableAotAnalyzer";
+    public static readonly ImmutableArray<string> AotProperties = ImmutableArray.Create(
+        "build_property.PublishAot", "build_property.IsAotCompatible", "build_property.EnableAotAnalyzer");
 
     /// <summary>
     /// On a diagnostic for an argument that is itself an enum: the C# keyword of its underlying type, with a ? when the
@@ -42,7 +49,7 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
     private const string Category = "NativeAot";
     private const string Title = "JS interop can't serialize this type in a Native AOT app";
     private const string Message = "{0} is {1}, which JS interop can't serialize in a Native AOT app. {2}.";
-    private const string Description = "JS interop serializes with reflection, which in a Native AOT app has no converter for an enum, a struct, a collection of value types or a class whose constructor takes a value type, unless something else references it. A JsonConverter on the type avoids it; one on a property, or [JsonIgnore], doesn't. Reported only where the SDK's AOT analyzer runs (PublishAot or IsAotCompatible).";
+    private const string Description = "JS interop serializes with reflection, which in a Native AOT app has no converter for an enum, a struct, a collection of value types or a class whose constructor takes a value type, unless something else references it. A JsonConverter on the type avoids it; one on a property, or [JsonIgnore], doesn't. Reported only in a project with PublishAot or IsAotCompatible, or EnableBitJSInteropAotAnalyzer set to true.";
 
     private static readonly DiagnosticDescriptor Rule = new DiagnosticDescriptor(DiagnosticId, Title, Message, Category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: Description);
 
@@ -90,8 +97,18 @@ public class JSInteropValueTypeAnalyzer : DiagnosticAnalyzer
 
     private static bool IsAotAnalysisEnabled(AnalyzerOptions options)
     {
-        return options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(EnableAotAnalyzerProperty, out var value)
-            && string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        var globalOptions = options.AnalyzerConfigOptionsProvider.GlobalOptions;
+
+        if (ReadBool(globalOptions, OptInProperty) is { } optIn)
+            return optIn;
+
+        return AotProperties.Any(property => ReadBool(globalOptions, property) is true);
+    }
+
+    /// <summary>A property's value as a bool, or null when it is unset, empty or not a bool.</summary>
+    private static bool? ReadBool(AnalyzerConfigOptions options, string key)
+    {
+        return options.TryGetValue(key, out var value) && bool.TryParse(value?.Trim(), out var result) ? result : null;
     }
 
     private static void AnalyzeInvocation(OperationAnalysisContext context, ImmutableArray<INamedTypeSymbol> jsReceivers, JsonTypes types, INamedTypeSymbol? jsonTypeInfo)
