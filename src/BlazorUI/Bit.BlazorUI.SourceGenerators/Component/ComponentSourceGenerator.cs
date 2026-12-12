@@ -200,7 +200,9 @@ namespace {namespaceName}
     public partial class {className}
     {{
 ");
-        builder.AppendLine("        private readonly HashSet<string> __assignedParameters = [];");
+        // Which of the class's parameters the markup set on the current pass, one flag a parameter at its index in the
+        // switch below, rather than their names in a set that every pass cleared and filled again (see __IsAssigned).
+        builder.AppendLine($"        private readonly bool[] __assignedParameters = new bool[{parameters.Count}];");
         if (awaitsOnSet)
         {
             builder.AppendLine("        private int __setParametersPass;");
@@ -216,7 +218,7 @@ namespace {namespaceName}
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         public override async Task SetParametersAsync(ParameterView parameters)
         {{");
-        builder.AppendLine($"            __assignedParameters.Clear();");
+        builder.AppendLine($"            global::System.Array.Clear(__assignedParameters);");
         if (awaitsOnSet)
         {
             builder.AppendLine($"            var __pass = ++__setParametersPass;");
@@ -250,13 +252,14 @@ namespace {namespaceName}
         builder.AppendLine("            {");
         builder.AppendLine("                switch (parameter.Key)");
         builder.AppendLine("                {");
-        foreach (var par in parameters)
+        for (var index = 0; index < parameters.Count; index++)
         {
+            var par = parameters[index];
             var paramName = par.PropertyName;
             var varName = $"@{paramName.ToLowerInvariant()}";
             var paramType = par.PropertyType;
             builder.AppendLine($"                    case nameof({paramName}):");
-            builder.AppendLine($"                       __assignedParameters.Add(nameof({paramName}));");
+            builder.AppendLine($"                       __assignedParameters[{index}] = true;");
             if (par.IsTwoWayBound)
             {
                 builder.AppendLine($"                       {paramName}HasBeenSet = true;");
@@ -291,7 +294,11 @@ namespace {namespaceName}
                 builder.AppendLine($"                       if (notEquals{paramName})");
                 builder.AppendLine("                       {");
                 builder.AppendLine($"                           await {par.CallOnSetAsyncMethodName}();");
-                builder.AppendLine("                           if (__pass != __setParametersPass) return;");
+                // The pass it gives up on gives back the component's dictionary of passes if it holds it, which the
+                // newer pass found taken and left alone.
+                builder.AppendLine(takesParametersDictionary
+                    ? "                           if (__pass != __setParametersPass) { ReleaseParametersDictionary(parametersDictionary); return; }"
+                    : "                           if (__pass != __setParametersPass) return;");
                 builder.AppendLine("                       }");
             }
             builder.AppendLine("                       parametersDictionary.Remove(parameter.Key);");
@@ -324,6 +331,20 @@ namespace {namespaceName}
 
         builder.AppendLine("");
 
+        // A parameter's flag is read by its name only here, which is asked far less often than a pass sets them.
+        builder.AppendLine($@"        [global::System.Diagnostics.DebuggerNonUserCode]
+        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        private bool __IsAssigned(string name) => name switch
+        {{");
+        for (var index = 0; index < parameters.Count; index++)
+        {
+            builder.AppendLine($"            nameof({parameters[index].PropertyName}) => __assignedParameters[{index}],");
+        }
+        builder.AppendLine("            _ => false");
+        builder.AppendLine("        };");
+
+        builder.AppendLine("");
+
         // HasNotBeenSet of BitComponentBase answers for the whole hierarchy through IsSetByMarkup, so a class that can
         // add its parameters to that leaves HasNotBeenSet alone, and one that cannot (outside the assemblies that see
         // the internal member) overrides HasNotBeenSet itself. Either way the answer is the same whatever the static
@@ -334,7 +355,7 @@ namespace {namespaceName}
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         private protected override bool IsSetByMarkup(string name)
         {{
-            return __assignedParameters.Contains(name) || base.IsSetByMarkup(name);
+            return __IsAssigned(name) || base.IsSetByMarkup(name);
         }}");
         }
         else if (classInfo.InheritsFromBitComponentBase)
@@ -343,7 +364,7 @@ namespace {namespaceName}
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         public override bool HasNotBeenSet(string name)
         {{
-            return __assignedParameters.Contains(name) is false && base.HasNotBeenSet(name);
+            return __IsAssigned(name) is false && base.HasNotBeenSet(name);
         }}");
         }
         else
@@ -352,7 +373,7 @@ namespace {namespaceName}
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         public bool HasNotBeenSet(string name)
         {{
-            return __assignedParameters.Contains(name) is false;
+            return __IsAssigned(name) is false;
         }}");
         }
 
