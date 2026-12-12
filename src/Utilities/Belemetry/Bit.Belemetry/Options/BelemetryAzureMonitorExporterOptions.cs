@@ -48,6 +48,21 @@ public sealed class BelemetryAzureMonitorExporterOptions
     public BelemetrySignals Signals { get; set; } = BelemetrySignals.All;
 
     /// <summary>
+    /// How often this exporter sends metrics, when it should send them less often than they are collected
+    /// (<see cref="BelemetryMetricsOptions.ExportInterval"/>). Application Insights stores every metric point it receives
+    /// as a row of <c>customMetrics</c> and bills by the data it ingests, so sending every 5 minutes instead of every
+    /// minute stores as few as a fifth of the rows, while an OTLP exporter to a dashboard stays at the collection's
+    /// interval. The collections in between are merged, one point per series (a metric and an attribute set): the sums,
+    /// histogram counts and sums add up, the smallest and largest measurement are those of the whole interval, and a
+    /// gauge keeps its newest value (the values in between are not sent) - so the counts and sums stay complete. A flush
+    /// sends what is merged so far; a process ended without one (killed, or crashed) loses what is pending, up to this
+    /// interval of metrics.
+    /// <see langword="null"/> (the default), or an interval no longer than
+    /// <see cref="BelemetryMetricsOptions.ExportInterval"/>, sends every collection.
+    /// </summary>
+    public TimeSpan? MetricsExportInterval { get; set; }
+
+    /// <summary>
     /// The least severe log level this exporter receives from the .NET pipeline (its own logs and the records the
     /// browser relays); plain log records below it are left out of this exporter's batches only. Events - page views,
     /// interactions, web vitals, custom events, exceptions - are not logs to a log level and always pass, as do spans

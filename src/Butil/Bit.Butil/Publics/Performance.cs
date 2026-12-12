@@ -154,13 +154,13 @@ public class Performance(IJSRuntime js) : IAsyncDisposable
         var page = await js.Invoke<PerformanceEntriesPage?>("BitButil.performance.getEntries", name, type, budget);
         // Prerender/SSR: there is no runtime to read from.
         if (page is null) return [];
-        if (page.Next is null) return page.Entries;
+        if (page.Next is null) return [.. page.Entries.EnumerateArray()];
 
-        var entries = new List<JsonElement>(page.Entries);
+        var entries = new List<JsonElement>(page.Entries.EnumerateArray());
         while (page?.Next is { } next)
         {
             page = await js.Invoke<PerformanceEntriesPage?>("BitButil.performance.nextEntries", next, budget);
-            if (page is not null) entries.AddRange(page.Entries);
+            if (page is not null) entries.AddRange(page.Entries.EnumerateArray());
         }
 
         return [.. entries];

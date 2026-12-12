@@ -12,7 +12,6 @@ namespace Bit.BevTools;
 /// </summary>
 public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAsyncDisposable
 {
-    private static readonly JsonSerializerOptions PrefsJson = new(JsonSerializerDefaults.Web);
     private readonly CancellationTokenSource _cts = new();
     private IJSObjectReference? _module;
     private DotNetObjectReference<BevToolsJsBridge>? _bridgeRef;
@@ -329,6 +328,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
     /// Reads the memory counters at most once a second (<see cref="BevToolsMemoryTrend"/>), and on WebAssembly the linear
     /// memory, through the in-process module - a synchronous call into the same thread, not a round trip.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The call returns a number, which needs nothing trimming could remove.")]
     private void SampleMemory()
     {
         if (_memorySamplingFailed)
@@ -425,7 +425,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
             }
             else
             {
-                Ui.Picking = await _module.InvokeAsync<bool>("startPick", target, new { includeHidden = Ui.ShowHiddenComponents, tellPanel = true });
+                Ui.Picking = await _module.InvokeAsync<bool>("startPick", target, new Dictionary<string, object> { ["includeHidden"] = Ui.ShowHiddenComponents, ["tellPanel"] = true });
                 Ui.Notify(Ui.Picking ? "Click a component in the page · Esc cancels" : "Components cannot be mapped to this page: its Blazor renderer exposes no logical element tree.");
             }
         }
@@ -460,7 +460,9 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
             }
             else
             {
-                var result = await _module.InvokeAsync<BevToolsHighlightResult>("highlight", target, location, new { scroll = explicitRequest, durationMs = explicitRequest ? 2500 : 0 });
+                var result = await _module.InvokeAsync<BevToolsHighlightResult>("highlight", target,
+                    JsonSerializer.SerializeToElement(location, BevToolsJsonContext.Default.BevToolsDomLocation),
+                    new Dictionary<string, object> { ["scroll"] = explicitRequest, ["durationMs"] = explicitRequest ? 2500 : 0 });
                 error = result is { Ok: false } ? result.Error : result is { Visible: false } ? record.DisplayName + " renders nothing visible right now." : null;
             }
         }
@@ -716,7 +718,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
         try
         {
-            var prefs = JsonSerializer.Deserialize<Prefs>(json, PrefsJson);
+            var prefs = JsonSerializer.Deserialize(json, BevToolsJsonContext.Default.Prefs);
             if (prefs is null)
             {
                 return;
@@ -798,14 +800,14 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         try
         {
             var prefs = new Prefs { Open = Ui.IsOpen, Dock = Ui.Dock.ToString(), Theme = Ui.Theme.ToString(), Size = Ui.Size.ToString(), Panel = Ui.ActivePanelId, Live = Ui.LiveUpdates, Flash = Ui.FlashRenders };
-            await _module.InvokeVoidAsync("savePrefs", JsonSerializer.Serialize(prefs, PrefsJson));
+            await _module.InvokeVoidAsync("savePrefs", JsonSerializer.Serialize(prefs, BevToolsJsonContext.Default.Prefs));
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
         {
         }
     }
 
-    private sealed class Prefs
+    internal sealed class Prefs
     {
         public bool? Open { get; set; }
 
@@ -821,6 +823,13 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
         public bool? Flash { get; set; }
     }
+
+    // What DynamicComponent does, without its Type parameter: Blazor sets that by reflection, which trimming warns about.
+    private static RenderFragment RenderPanel(BevToolsPanelDescriptor panel) => builder =>
+    {
+        builder.OpenComponent(0, panel.ComponentType);
+        builder.CloseComponent();
+    };
 
     // ----- IBevToolsCommandContext -----
 
@@ -1052,7 +1061,8 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
             var previews = Session.ValueAccess != BevToolsValueAccess.None;
             Session.Browser.LocalStorage = await _module.InvokeAsync<BevToolsStorageEntry[]>("getStorage", "local", patterns, previews);
             Session.Browser.SessionStorage = await _module.InvokeAsync<BevToolsStorageEntry[]>("getStorage", "session", patterns, previews);
-            Session.Browser.AppStorage = Clean(await _module.InvokeAsync<BevToolsAppStorage>("getAppStorage"));
+            var appStorage = await _module.InvokeAsync<JsonElement>("getAppStorage");
+            Session.Browser.AppStorage = Clean(appStorage.ValueKind is JsonValueKind.Object ? appStorage.Deserialize(BevToolsJsonContext.Default.BevToolsAppStorage) : null);
             Session.Browser.StorageReadAt = DateTimeOffset.UtcNow;
             Session.Browser.StorageError = null;
             ApplySnapshot(await _module.InvokeAsync<BevToolsBrowserSnapshot>("refresh"));
@@ -1110,7 +1120,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 
         try
         {
-            Session.Browser.Accessibility = await _module.InvokeAsync<BevToolsA11yFinding[]>("auditPage", new { includeBevTools });
+            Session.Browser.Accessibility = await _module.InvokeAsync<BevToolsA11yFinding[]>("auditPage", new Dictionary<string, object> { ["includeBevTools"] = includeBevTools });
             Session.Browser.AccessibilityCheckedAt = DateTimeOffset.UtcNow;
             Session.Browser.AccessibilityError = null;
         }

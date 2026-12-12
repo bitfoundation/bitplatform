@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
@@ -177,6 +178,7 @@ internal static partial class BevToolsHttpBodies
     [GeneratedRegex(@"(?<open><(?<name>[A-Za-z_][\w.:-]*)(?:\s[^<>]*)?>)(?:[^<]|<!\[CDATA\[[\s\S]*?\]\]>)*(?<close></\k<name>\s*>)", RegexOptions.CultureInvariant)]
     private static partial Regex XmlElements();
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "An interface trimming removed is not one the serializer enumerates the value as.")]
     private static bool IsAsyncSequence(Type type) =>
         type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>));
 

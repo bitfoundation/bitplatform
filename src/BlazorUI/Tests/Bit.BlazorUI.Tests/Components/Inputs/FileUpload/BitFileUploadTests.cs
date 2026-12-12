@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
@@ -4826,7 +4827,7 @@ public class BitFileUploadTests : BunitTestContext
 
     private void SetupFiles(BitFileInfo[] files)
     {
-        Context.JSInterop.Setup<BitFileInfo[]>("BitBlazorUI.FileUpload.setup", _ => true).SetResult(files);
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.FileUpload.setup", _ => true).SetResult(JsJson.Json(files));
     }
 
     private FakeHttpMessageHandler SetupHttpClient(HttpStatusCode statusCode)

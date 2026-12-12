@@ -8,6 +8,7 @@
           SecondaryNames="@(["TaskBoard", "Board"])"
           Description="BitKanban is a board of cards in columns that work moves through - To do, Doing, Done. It shows the app's own list of cards in the columns each card names, and a card is dragged within its column or across to another by the mouse, a finger, a pen or the keyboard: each column is a BitSortable, so a drag reads and works as the sortable's does."
           Parameters="componentParameters"
+          PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
           SubClasses="componentSubClasses"
           GitHubExtrasUrl="Kanban/BitKanban.razor"
@@ -138,7 +139,92 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Empty columns" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+        <DemoExample Title="Columns" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                With <b>ReorderColumns</b>, a column is dragged by its header, or moved from the keyboard as a card is; bind
+                <b>Columns</b> to keep the new order. With <b>Collapsible</b>, a button in each header collapses the column to a
+                narrow strip of its title and count (<b>Collapsed</b>), and expands it again.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="columnTasks"
+                           @bind-Columns="movableColumns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           ReorderColumns
+                           Collapsible />
+                <div>Order: @string.Join(", ", movableColumns.Select(c => c.Title))</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Swimlanes" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                With <b>Swimlanes</b> and <b>SwimlaneKey</b> the board is cut into rows - here one per tag - and a card sits in
+                the cell of its column and its lane. A card dragged into another lane gets that lane's key through
+                <b>SetSwimlaneKey</b> (or in <b>OnMove</b>, which names both lanes). From the keyboard, Up and Down past the
+                edge of a cell move a card into the lane beside it. With <b>Collapsible</b>, a lane collapses to its header too.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="laneTasks"
+                           Columns="laneColumns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           Swimlanes="swimlanes"
+                           SwimlaneKey="t => t.Tag"
+                           SetSwimlaneKey="(t, tag) => t.Tag = tag"
+                           ItemLabel="t => t.Title"
+                           Collapsible />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Filtering and state" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                <b>ShowSearchBox</b> puts a search box over the board, which shows only the cards whose label holds what is typed
+                (<b>SearchText</b>, bindable); <b>Filter</b> hides the cards the page's own predicate turns down - here, every
+                card but the Docs ones. A hidden card stays where it is, and a card moved among the ones shown goes before the
+                one shown after it. <b>GetState</b> takes the column order, the collapsed columns and the search as a snapshot,
+                and <b>ApplyStateAsync</b> restores it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @ref="stateBoard"
+                           @bind-Items="filterTasks"
+                           Columns="filterColumns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           Filter="ShowsCard"
+                           ShowSearchBox
+                           ReorderColumns
+                           Collapsible />
+                <br />
+                <BitCheckbox @bind-Value="onlyDocs" Label="Only the Docs cards" />
+                <br />
+                <BitButton OnClick="() => savedState = stateBoard.GetState()">Save the state</BitButton>
+                <BitButton Disabled="savedState is null" OnClick="() => stateBoard.ApplyStateAsync(savedState!)">Restore it</BitButton>
+                <div>Saved: @(savedState is null ? "nothing yet" : $"{string.Join(", ", savedState.ColumnOrder)}; search \"{savedState.SearchText}\"")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Large boards" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                For a board too large to draw whole, <b>ItemsPerColumn</b> draws the first cards of each column and a button
+                under them that draws as many more each time, handing the focus to the first of them. A column's count, and its
+                WIP limit, still count every card it holds, and a card dropped past the ones drawn lands after the last of them.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitKanban @bind-Items="largeTasks"
+                           Columns="columns"
+                           ColumnKey="t => t.Status"
+                           SetColumnKey="(t, status) => t.Status = status"
+                           ItemLabel="t => t.Title"
+                           ItemsPerColumn="5" />
+            </div>
+        </DemoExample>
+        <DemoExample Title="Empty columns" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 An empty column says so - <b>EmptyText</b>, or <b>EmptyTemplate</b> for a column of its own - and still
                 takes a card dropped into it.
@@ -154,7 +240,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Disabled" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+        <DemoExample Title="Disabled" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 A disabled board shows its cards and moves none of them; what the cards render stays live.
             </div>
@@ -168,7 +254,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="Style & Class" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 Restyle the board with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and
                 <b>Classes</b>.
@@ -192,7 +278,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="RTL" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 Use BitKanban in right-to-left (RTL): the columns run from the right, and the arrow keys move a card across
                 them the way they are laid out.

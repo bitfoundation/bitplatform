@@ -71,7 +71,7 @@ For curious developers. Each one has a site of its own, with a live demo and its
 | | Web | Android | iOS and macOS | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|
 | **bit Fabric** | [Open](https://bitfabric.co) | | | | |
-| **Admin panel** | [Open](https://adminpanel.bitfabric.co) | [Google Play](https://play.google.com/store/apps/details?id=com.bitplatform.AdminPanel.Template) | [App Store](https://apps.apple.com/app/bit-adminpanel/id6450611349) | [Download](https://windows-adminpanel.bitfabric.co/AdminPanel.Client.Windows-win-Setup.exe) | [AppImage](https://linux-adminpanel.bitfabric.co/AdminPanel.Client.Linux.AppImage) |
+| **Admin panel** | [Open](https://adminpanel.bitfabric.co/dashboard) | [Google Play](https://play.google.com/store/apps/details?id=com.bitplatform.AdminPanel.Template) | [App Store](https://apps.apple.com/app/bit-adminpanel/id6450611349) | [Download](https://windows-adminpanel.bitfabric.co/AdminPanel.Client.Windows-win-Setup.exe) | [AppImage](https://linux-adminpanel.bitfabric.co/AdminPanel.Client.Linux.AppImage) |
 | **Sales** | [Open](https://sales.bitfabric.co) | | | | |
 | **BlazorUI** | [Open](https://blazorui.bitplatform.dev) | [Google Play](https://play.google.com/store/apps/details?id=com.bitplatform.BlazorUI.Demo) | [App Store](https://apps.apple.com/app/bit-blazor-ui/id6450401404) | [Download](https://windows-components.bitplatform.dev/Bit.BlazorUI.Demo.Client.Windows-win-Setup.exe) | |
 

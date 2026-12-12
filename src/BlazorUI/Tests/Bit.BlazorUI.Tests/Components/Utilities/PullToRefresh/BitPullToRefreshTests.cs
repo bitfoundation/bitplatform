@@ -882,7 +882,7 @@ public class BitPullToRefreshTests : BunitTestContext
         });
 
         var setup = Context.JSInterop.Invocations["BitBlazorUI.PullToRefresh.setup"].Single();
-        Assert.AreEqual(BitPullToRefreshDirection.Up, setup.Arguments[12]);
+        Assert.AreEqual((int)BitPullToRefreshDirection.Up, setup.Arguments[12]);
         Assert.IsInstanceOfType<Microsoft.JSInterop.DotNetObjectReference<BitPullToRefresh>>(setup.Arguments[13]);
 
         component.Render(parameters =>
@@ -891,7 +891,7 @@ public class BitPullToRefreshTests : BunitTestContext
         });
 
         var update = Context.JSInterop.Invocations["BitBlazorUI.PullToRefresh.update"].Single();
-        Assert.AreEqual(BitPullToRefreshDirection.Down, update.Arguments[10]);
+        Assert.AreEqual((int)BitPullToRefreshDirection.Down, update.Arguments[10]);
 
         component.Render(parameters =>
         {

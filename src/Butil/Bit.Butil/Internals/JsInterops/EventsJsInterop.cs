@@ -40,6 +40,6 @@ internal static class EventsJsInterop
         => await js.InvokeVoid("BitButil.events.removeEventListener",
             elementName,
             eventName,
-            listenerIds,
+            listenerIds.ToJsList(),
             options);
 }

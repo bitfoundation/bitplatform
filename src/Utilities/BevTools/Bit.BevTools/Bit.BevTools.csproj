@@ -8,12 +8,12 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <PackageDescription>Runtime instrumentation and in-app developer tools for Blazor: component tree, render profiler, event timeline, state, network, JS interop, errors, DI inspector and diagnostics, plus the extension API (panels, state providers, diagnostic rules, commands, timeline events) libraries use to integrate with it.</PackageDescription>
         <PackageTags>$(PackageTags);Blazor;devtools;diagnostics;profiler;debugging</PackageTags>
-        <!-- BevTools reads Blazor internals (ComponentBase._renderFragment, the renderer's component state map) through
-             cached reflection accessors, each of which degrades to a reported capability gap when the member is missing.
-             That is deliberate and development-time only, so the assembly is not trim- or AOT-safe and says so rather
-             than carrying suppressions that would hide the fact from a consumer's publish. -->
-        <IsTrimmable>false</IsTrimmable>
-        <IsAotCompatible>false</IsAotCompatible>
+        <!-- The Blazor internals BevTools reads through reflection (ComponentBase._renderFragment, the renderer's
+             component state map) are kept by DynamicDependency attributes, and each degrades to a reported capability gap
+             when the member is missing. What a Native AOT app has none of (IL, stack frames' methods, assembly files)
+             is reported as a gap too. -->
+        <IsTrimmable>true</IsTrimmable>
+        <IsAotCompatible>true</IsAotCompatible>
         <!-- BL0006: RenderTree types are read on purpose, to measure render batches. -->
         <NoWarn>$(NoWarn);BL0006</NoWarn>
     </PropertyGroup>

@@ -3,6 +3,16 @@
 namespace Bit.BlazorUI;
 
 /// <summary>
+/// The control the focus is handed over to after a navigation button disabled itself by moving the
+/// selection to the end of the range it points at.
+/// </summary>
+/// <remarks>
+/// Ellipsis is a source only: a gap that jumps into the pages it hides can be replaced by the pages the
+/// jump spelled out, so it always hands the focus over, and never takes it.
+/// </remarks>
+internal enum BitPaginationFocusTarget { None, SelectedPage, First, Previous, Next, Last, Ellipsis }
+
+/// <summary>
 /// Pagination component helps users easily navigate through content, allowing swift browsing across multiple pages or sections, commonly used in lists, tables, and content-rich interfaces.
 /// </summary>
 /// <remarks>
@@ -35,16 +45,6 @@ public partial class BitPagination : BitComponentBase
     private const int DefaultBoundaryCount = 2;
 
     private static readonly int[] DefaultPageSizeOptions = [10, 25, 50, 100];
-
-    /// <summary>
-    /// The control the focus is handed over to after a navigation button disabled itself by moving the
-    /// selection to the end of the range it points at.
-    /// </summary>
-    /// <remarks>
-    /// Ellipsis is a source only: a gap that jumps into the pages it hides can be replaced by the pages the
-    /// jump spelled out, so it always hands the focus over, and never takes it.
-    /// </remarks>
-    private enum FocusTarget { None, SelectedPage, First, Previous, Next, Last, Ellipsis }
 
     // The correction that was last written back over an out of range selected page (the value the consumer was
     // holding, and the one it was answered with), which is what keeps the same correction from being made twice.
@@ -105,7 +105,7 @@ public partial class BitPagination : BitComponentBase
     // one being rendered, which is this render for a SelectedPage bound two ways and a later one for a consumer
     // that applies the page itself out of the callback.
     private int _focusPage;
-    private FocusTarget _focusTarget;
+    private BitPaginationFocusTarget _focusTarget;
 
     private ElementReference _firstButtonRef;
     private ElementReference _previousButtonRef;
@@ -957,25 +957,25 @@ public partial class BitPagination : BitComponentBase
         // A pagination that hid itself in the meantime has no control left to hand it to.
         if (_IsHidden)
         {
-            _focusTarget = FocusTarget.None;
+            _focusTarget = BitPaginationFocusTarget.None;
         }
-        else if (_focusTarget != FocusTarget.None && _SelectedPage == _focusPage)
+        else if (_focusTarget != BitPaginationFocusTarget.None && _SelectedPage == _focusPage)
         {
             var target = _focusTarget;
-            _focusTarget = FocusTarget.None;
+            _focusTarget = BitPaginationFocusTarget.None;
 
             switch (target)
             {
-                case FocusTarget.SelectedPage:
+                case BitPaginationFocusTarget.SelectedPage:
                     if (_pageRefs.TryGetValue(_SelectedPage, out var pageRef))
                     {
                         await pageRef.FocusSafelyAsync();
                     }
                     break;
-                case FocusTarget.First: await _firstButtonRef.FocusSafelyAsync(); break;
-                case FocusTarget.Previous: await _previousButtonRef.FocusSafelyAsync(); break;
-                case FocusTarget.Next: await _nextButtonRef.FocusSafelyAsync(); break;
-                case FocusTarget.Last: await _lastButtonRef.FocusSafelyAsync(); break;
+                case BitPaginationFocusTarget.First: await _firstButtonRef.FocusSafelyAsync(); break;
+                case BitPaginationFocusTarget.Previous: await _previousButtonRef.FocusSafelyAsync(); break;
+                case BitPaginationFocusTarget.Next: await _nextButtonRef.FocusSafelyAsync(); break;
+                case BitPaginationFocusTarget.Last: await _lastButtonRef.FocusSafelyAsync(); break;
             }
         }
 
@@ -1303,7 +1303,7 @@ public partial class BitPagination : BitComponentBase
         await ChangePage(page);
     }
 
-    private async Task ChangePageFromLink(MouseEventArgs e, FocusTarget source, int page)
+    private async Task ChangePageFromLink(MouseEventArgs e, BitPaginationFocusTarget source, int page)
     {
         if (IsModifiedClick(e)) return;
 
@@ -1315,7 +1315,7 @@ public partial class BitPagination : BitComponentBase
         return e.CtrlKey || e.MetaKey || e.ShiftKey || e.AltKey;
     }
 
-    private async Task ChangePageFrom(FocusTarget source, int page)
+    private async Task ChangePageFrom(BitPaginationFocusTarget source, int page)
     {
         if (Disabled) return;
 
@@ -1333,7 +1333,7 @@ public partial class BitPagination : BitComponentBase
         {
             var target = ResolveFocusTarget(source, requested);
 
-            if (target != FocusTarget.None)
+            if (target != BitPaginationFocusTarget.None)
             {
                 _focusPage = requested;
                 _focusTarget = target;
@@ -1347,38 +1347,38 @@ public partial class BitPagination : BitComponentBase
     // focus it was holding goes with it. The page the pagination settles on is the one the focus belongs to,
     // and the navigation button pointing the other way is what is left to hold it once the page buttons are
     // turned off.
-    private FocusTarget ResolveFocusTarget(FocusTarget source, int page)
+    private BitPaginationFocusTarget ResolveFocusTarget(BitPaginationFocusTarget source, int page)
     {
         var stillEnabled = source switch
         {
-            FocusTarget.First => page > 1,
-            FocusTarget.Previous => Loop ? _Count > 1 : page > 1,
-            FocusTarget.Next => Loop ? _Count > 1 : page < _Count,
-            FocusTarget.Last => page < _Count,
+            BitPaginationFocusTarget.First => page > 1,
+            BitPaginationFocusTarget.Previous => Loop ? _Count > 1 : page > 1,
+            BitPaginationFocusTarget.Next => Loop ? _Count > 1 : page < _Count,
+            BitPaginationFocusTarget.Last => page < _Count,
             // The pages a gap collapses can be spelled out by the very jump into them, which takes the gap
             // that was clicked out of the markup, so the page the jump landed on takes the focus over.
-            FocusTarget.Ellipsis => false,
+            BitPaginationFocusTarget.Ellipsis => false,
             _ => true
         };
 
-        if (stillEnabled) return FocusTarget.None;
+        if (stillEnabled) return BitPaginationFocusTarget.None;
 
-        if (ShowPageButtons) return FocusTarget.SelectedPage;
+        if (ShowPageButtons) return BitPaginationFocusTarget.SelectedPage;
 
-        var goingBack = source is FocusTarget.First or FocusTarget.Previous;
+        var goingBack = source is BitPaginationFocusTarget.First or BitPaginationFocusTarget.Previous;
 
         if (goingBack)
         {
-            if (ShowNextButton && page < _Count) return FocusTarget.Next;
-            if (ShowLastButton && page < _Count) return FocusTarget.Last;
+            if (ShowNextButton && page < _Count) return BitPaginationFocusTarget.Next;
+            if (ShowLastButton && page < _Count) return BitPaginationFocusTarget.Last;
         }
         else
         {
-            if (ShowPreviousButton && page > 1) return FocusTarget.Previous;
-            if (ShowFirstButton && page > 1) return FocusTarget.First;
+            if (ShowPreviousButton && page > 1) return BitPaginationFocusTarget.Previous;
+            if (ShowFirstButton && page > 1) return BitPaginationFocusTarget.First;
         }
 
-        return FocusTarget.None;
+        return BitPaginationFocusTarget.None;
     }
 
     private async Task HandlePageSizeChange(ChangeEventArgs e)

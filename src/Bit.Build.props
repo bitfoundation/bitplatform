@@ -27,7 +27,7 @@
         <PackageProjectUrl>https://github.com/bitfoundation/bitplatform</PackageProjectUrl>
 
         <!-- Version -->
-        <ReleaseVersion>11.1.0-pre-02</ReleaseVersion>
+        <ReleaseVersion>11.1.0</ReleaseVersion>
           <PackageVersion>$(ReleaseVersion)</PackageVersion>
         <PackageReleaseNotes>https://github.com/bitfoundation/bitplatform/releases/tag/v-$(ReleaseVersion)</PackageReleaseNotes>
         <Version Condition=" '$(Configuration)' == 'Release' ">$([System.String]::Copy($(ReleaseVersion)).Replace('-pre-', '.'))</Version>
@@ -78,6 +78,22 @@
                File="%(_StaleReleaseVersionLiteral.FullPath)"
                Text="%(_StaleReleaseVersionLiteral.Identity) does not declare the release version '$(ReleaseVersion)' (see ReleaseVersion in Bit.Build.props). Update its version literal." />
     </Target>
+
+    <!-- Bit.CodeAnalyzers' NativeAot rules run on every package's own code, as errors: JSInteropValueTypeAnalyzer stops a value
+         that JS interop can't serialize in a Native AOT app, which would otherwise throw only at runtime in an app
+         published that way. It reports only in a project with IsAotCompatible (set above) or PublishAot, read through the
+         package's own props imported below - not EnableAotAnalyzer, which local Debug builds turn off - so it runs in
+         every build, and a package that sets IsAotCompatible back to false (BevTools, Borm) isn't checked. Its System
+         rules are for apps (Bit.CodeAnalyzers.globalconfig). -->
+    <Import Project="$(MSBuildThisFileDirectory)Toolings/CodeAnalyzers/Bit.CodeAnalyzers/buildTransitive/Bit.CodeAnalyzers.props" />
+    <PropertyGroup>
+        <WarningsAsErrors>$(WarningsAsErrors);JSInteropValueTypeAnalyzer</WarningsAsErrors>
+    </PropertyGroup>
+
+    <ItemGroup Condition=" '$(IsRoslynComponent)' != 'true' And '$(MSBuildProjectName)' != 'Bit.CodeAnalyzers' ">
+        <ProjectReference Include="$(MSBuildThisFileDirectory)Toolings/CodeAnalyzers/Bit.CodeAnalyzers/Bit.CodeAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)Bit.CodeAnalyzers.globalconfig" />
+    </ItemGroup>
 
     <!-- Static web assets packed in the format every SDK reads. With net11.0 among TargetFrameworks, the .NET 11 SDK
          packs the whole package in its new format - a json manifest behind a generated build\<PackageId>.targets -

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Components;
 
 namespace Bit.BevTools;
@@ -25,7 +26,7 @@ internal sealed class BevToolsComponentActivator : IComponentActivator
         _inner = inner?.Activator;
     }
 
-    public IComponent CreateInstance(Type componentType)
+    public IComponent CreateInstance([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type componentType)
     {
         var instance = _inner is not null ? _inner.CreateInstance(componentType) : BevToolsActivatorHook.CreateDefault(_services, componentType);
         if (!_session.IsEnabled)

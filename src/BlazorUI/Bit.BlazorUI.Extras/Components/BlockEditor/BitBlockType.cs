@@ -57,4 +57,11 @@ public sealed class BitBlockType
     /// image and divider have their own.
     /// </summary>
     public RenderFragment<BitBlockContext>? View { get; init; }
+
+    /// <summary>
+    /// The name of a block of the type while blocks are selected in a <see cref="BitBlockEditor"/>, where the block is an
+    /// item of a tree and its <see cref="View"/> is inert, so nothing the view shows names it: what the block says, in a
+    /// few words (a status's value). Null, or a blank name, names the block by its type.
+    /// </summary>
+    public Func<BitBlock, string?>? Label { get; init; }
 }

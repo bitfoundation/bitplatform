@@ -57,9 +57,10 @@ internal static class BevToolsUnobservedTasks
     {
         try
         {
+            // DiagnosticMethodInfo, unlike a frame's MethodBase, is there for every frame under Native AOT too.
             var frames = new System.Diagnostics.StackTrace(exception, fNeedFileInfo: false).GetFrames();
-            var outermost = frames.Select(f => f.GetMethod()).LastOrDefault(m => m is not null && !IsTaskMachinery(m.DeclaringType?.Namespace));
-            return outermost?.Module.Assembly == typeof(BevToolsUnobservedTasks).Assembly;
+            var outermost = frames.Select(System.Diagnostics.DiagnosticMethodInfo.Create).LastOrDefault(m => m is not null && !IsTaskMachinery(m.DeclaringTypeName));
+            return outermost?.DeclaringAssemblyName is { } assembly && new System.Reflection.AssemblyName(assembly).Name == typeof(BevToolsUnobservedTasks).Assembly.GetName().Name;
         }
         catch
         {
@@ -67,6 +68,6 @@ internal static class BevToolsUnobservedTasks
         }
     }
 
-    private static bool IsTaskMachinery(string? ns) =>
-        ns is not null && (ns.StartsWith("System.Threading", StringComparison.Ordinal) || ns.StartsWith("System.Runtime.CompilerServices", StringComparison.Ordinal) || ns.StartsWith("System.Runtime.ExceptionServices", StringComparison.Ordinal));
+    private static bool IsTaskMachinery(string? typeName) =>
+        typeName is not null && (typeName.StartsWith("System.Threading.", StringComparison.Ordinal) || typeName.StartsWith("System.Runtime.CompilerServices.", StringComparison.Ordinal) || typeName.StartsWith("System.Runtime.ExceptionServices.", StringComparison.Ordinal));
 }

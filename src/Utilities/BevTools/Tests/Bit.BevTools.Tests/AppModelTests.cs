@@ -157,7 +157,8 @@ public class AppModelTests : BunitContext
         Render<BevToolsPanel>();
         state.TriggerOnPersisting();
 
-        Assert.IsTrue(state.TryTake<BevToolsPrerenderSummary>(BevToolsPrerenderSummary.StateKey, out var summary));
+        Assert.IsTrue(state.TryTake<string>(BevToolsPrerenderSummary.StateKey, out var json));
+        var summary = System.Text.Json.JsonSerializer.Deserialize(json!, BevToolsJsonContext.Default.BevToolsPrerenderSummary);
         Assert.IsNotNull(summary);
         Assert.IsTrue(summary.Components >= 2);
         Assert.Contains(r => r.Url == "https://localhost/api/products", summary.Requests);

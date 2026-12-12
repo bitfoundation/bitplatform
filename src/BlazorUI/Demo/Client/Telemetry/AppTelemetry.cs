@@ -66,6 +66,13 @@ internal static class AppTelemetry
 
             options.Logs.MinimumLevel = LogLevel.Warning;
 
+            // The web view samples its records the way AppTelemetrySampler samples the app's, on the trace id; errors, slow
+            // calls and poor web vitals are kept.
+            options.Browser.RecordSampleRatio = AppTelemetrySampler.SamplingRatio;
+            options.Browser.SlowSpanThreshold = AppTelemetrySampler.SlowSpanThreshold;
+            // Its navigation-timing events would be a trace each in Application Insights; the web vitals measure the page load.
+            options.Browser.DocumentLoad = false;
+
             // Blazor's per-event spans and its and the runtime's meters: a series a minute each, from every device.
             // Removed in code, as a list bound from configuration can only add to them.
             options.Traces.Sources.Remove("Microsoft.AspNetCore.Components*");

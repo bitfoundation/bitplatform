@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.Virtualize;
 
@@ -1170,7 +1171,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         await component.InvokeAsync(() => component.Instance._Scroll(4700, 300));
         // The newest items turn out taller than estimated, which grows the list past the viewport until it is re-pinned.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([97, 98, 99], [80, 80, 80]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([97, 98, 99]), Json<double[]>([80, 80, 80])));
 
         CollectionAssert.AreEqual(new[] { true }, ends);
 
@@ -1198,7 +1199,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         await component.InvokeAsync(() => component.Instance.ScrollToStartAsync());
         // Measurements settling before the browser reports the scroll must not pull the list back to its end.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0, 1, 2], [80, 80, 80]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0, 1, 2]), Json<double[]>([80, 80, 80])));
 
         CollectionAssert.AreEqual(new[] { false, true }, starts);
         CollectionAssert.AreEqual(new[] { true, false }, ends);
@@ -1715,7 +1716,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         // Report a measured size 100px larger than the estimate; the prefix-sum tree should
         // apply the delta to the total: (10 * 40) + 100 = 500.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
 
         var spacer = component.Find(".bit-vir-spc");
         Assert.AreEqual("height:500px", spacer.GetAttribute("style"));
@@ -1728,7 +1729,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         var component = RenderList(100, 50, p => p.Add(x => x.Dynamic, true));
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0, 1], [80d, 20d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0, 1]), Json<double[]>([80d, 20d])));
 
         Assert.AreEqual("transform:translateY(80px)", component.Find("[data-bit-vir-index='1']").GetAttribute("style"));
         Assert.AreEqual("transform:translateY(100px)", component.Find("[data-bit-vir-index='2']").GetAttribute("style"));
@@ -1744,14 +1745,14 @@ public class BitVirtualizeTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance._Scroll(1000, 300));
 
         // Item 18 is in the overscan above the first visible item (20) and turned out 100px taller.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([18], [150d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([18]), Json<double[]>([150d])));
 
         // The render that moves the items carries the scroll correction, so the browser applies both in one frame.
         var adjustment = RenderedScroll(component);
         StringAssert.StartsWith(adjustment, "d:100:");
 
         // Items below the first visible one do not move what is in view.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([22], [150d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([22]), Json<double[]>([150d])));
         Assert.AreEqual(adjustment, RenderedScroll(component));
     }
 
@@ -1766,7 +1767,7 @@ public class BitVirtualizeTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance._Scroll(1010, 300));
 
         // It turns out 20px shorter: item 21 and everything after it would move up 20px, so the scroll follows them.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([20], [30d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([20]), Json<double[]>([30d])));
 
         StringAssert.StartsWith(RenderedScroll(component), "d:-20:");
     }
@@ -1780,10 +1781,10 @@ public class BitVirtualizeTests : BunitTestContext
             p.Add(x => x.EstimatedItemSize, 40);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [double.NaN]));
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([1], [-10]));
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([50], [100]));
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([2, 3], [100]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double?[]>([null])));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([1]), Json<double[]>([-10])));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([50]), Json<double[]>([100])));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([2, 3]), Json<double[]>([100])));
 
         Assert.AreEqual("height:400px", component.Find(".bit-vir-spc").GetAttribute("style"));
     }
@@ -1793,7 +1794,7 @@ public class BitVirtualizeTests : BunitTestContext
     {
         var component = RenderList(10, 40);
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
 
         Assert.AreEqual("height:400px", component.Find(".bit-vir-spc").GetAttribute("style"));
     }
@@ -1810,7 +1811,7 @@ public class BitVirtualizeTests : BunitTestContext
             parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
 
         list.AddRange(Enumerable.Range(10, 10));
         component.Render(p => p.Add(x => x.Items, list));
@@ -1830,7 +1831,7 @@ public class BitVirtualizeTests : BunitTestContext
             parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
 
         // Item 0 moves to index 1 behind a new item: its size moves along, the new one is estimated.
         component.Render(p => p.Add(x => x.Items, new[] { -1 }.Concat(Enumerable.Range(0, 10)).ToArray()));
@@ -1853,7 +1854,7 @@ public class BitVirtualizeTests : BunitTestContext
             parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0, 1], [140d, 140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0, 1]), Json<double[]>([140d, 140d])));
 
         list.AddRange(Enumerable.Range(10, 10));
         component.Render(p => p.Add(x => x.Items, list));
@@ -1875,7 +1876,7 @@ public class BitVirtualizeTests : BunitTestContext
             parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([.. Enumerable.Range(0, count)], [.. Enumerable.Repeat(50d, count)]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([.. Enumerable.Range(0, count)]), Json<double[]>([.. Enumerable.Repeat(50d, count)])));
 
         // The last item's size is not cached by key, yet it is still a measured one.
         list.Add(count);
@@ -1895,14 +1896,14 @@ public class BitVirtualizeTests : BunitTestContext
         Assert.AreEqual(2500, LastScrollToOffset());
 
         // The items before the target turn out taller than estimated.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([47, 48, 49, 50], [100d, 100d, 100d, 100d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([47, 48, 49, 50]), Json<double[]>([100d, 100d, 100d, 100d])));
 
         // The target now starts 150px further down: aligned to it again.
         Assert.AreEqual(2650, LastScrollToOffset());
 
         // Once the target has been measured, later measurements do not pull the viewport back.
         var calls = Calls(ScrollToOffsetFn).Count;
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([51], [100d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([51]), Json<double[]>([100d])));
         Assert.AreEqual(calls, Calls(ScrollToOffsetFn).Count);
     }
 
@@ -1917,7 +1918,7 @@ public class BitVirtualizeTests : BunitTestContext
         Assert.AreEqual(4700, LastScrollToOffset());
 
         // The last items turn out taller than estimated: the end moved, and the focused item is kept in view.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([97, 98, 99], [100d, 100d, 100d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([97, 98, 99]), Json<double[]>([100d, 100d, 100d])));
 
         Assert.AreEqual(4850, LastScrollToOffset());
     }
@@ -1966,7 +1967,7 @@ public class BitVirtualizeTests : BunitTestContext
             p.Add(x => x.EstimatedItemSize, 40);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
         Assert.AreEqual("height:500px", component.Find(".bit-vir-spc").GetAttribute("style"));
 
         component.Render(p => p.Add(x => x.Horizontal, true));
@@ -2861,7 +2862,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         // Messages that arrive after disposal must be ignored without throwing.
         await component.InvokeAsync(() => component.Instance._Scroll(1000, 300));
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [10]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([10])));
         await component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
     }
 

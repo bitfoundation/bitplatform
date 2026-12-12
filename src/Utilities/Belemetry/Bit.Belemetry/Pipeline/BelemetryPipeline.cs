@@ -31,6 +31,7 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
     private const int MaxLoggedPerSpan = 16;
     private readonly Dictionary<string, List<BelemetryLoggedException>> _loggedExceptions = new(StringComparer.Ordinal);
 
+    private readonly object _exportersLock = new();
     private BelemetryExporterSet? _exporters;
     private BelemetryActivityCollector? _activities;
     private BelemetryMeterCollector? _meters;
@@ -67,7 +68,20 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
     /// <summary>Whether the collectors are running.</summary>
     public bool IsCollecting => _started == 1 && Settings.CollectDotnet && Settings.HasExporters;
 
-    internal BelemetryExporterSet Exporters => _exporters ??= new BelemetryExporterSet(Settings, _services, this);
+    internal BelemetryExporterSet Exporters
+    {
+        get
+        {
+            if (Volatile.Read(ref _exporters) is { } exporters) return exporters;
+
+            // Built once, though the export loop and an app's first flush may ask for it together: it keeps the metrics
+            // an exporter has pending for a later send, which a second set would lose.
+            lock (_exportersLock)
+            {
+                return _exporters ??= new BelemetryExporterSet(Settings, _services, this);
+            }
+        }
+    }
 
     /// <summary>The user's revokes: a batch built before a revoke of one of its features goes no further.</summary>
     internal BelemetryRevocations Revocations { get; } = new();
@@ -501,13 +515,16 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
         return resource;
     }
 
-    /// <summary>Exports everything queued (and, with <paramref name="includeMetrics"/>, collects and exports metrics) now.</summary>
+    /// <summary>
+    /// Exports everything queued (and, with <paramref name="includeMetrics"/>, collects and exports metrics, with what every
+    /// exporter has pending of the earlier collections, whatever its own interval) now.
+    /// </summary>
     public async Task FlushAsync(bool includeMetrics, CancellationToken cancellationToken)
     {
         if (Settings.HasExporters is false) return;
 
         while (await ExportQueuedAsync(cancellationToken)) { }
-        if (includeMetrics) await ExportMetricsAsync(cancellationToken);
+        if (includeMetrics) await ExportMetricsAsync(BelemetryTime.NowUnixNano(), flush: true, cancellationToken);
     }
 
     /// <summary>
@@ -525,20 +542,79 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
             entries = TakeReady(int.MaxValue);
         }
 
-        var metrics = _meters is not null && CanRecord(BelemetryFeatures.Metrics) ? RunMetricProcessors(_meters.Collect()) : [];
+        // Each exporter's metrics, with what one at an interval of its own has pending: as on a flush, since the page
+        // may not come back.
+        var exporters = Exporters.HttpExporters;
+        var metrics = new List<BelemetryMetric>?[exporters.Count];
+        if (_meters is not null)
+        {
+            var mark = Revocations.Mark(BelemetryFeatures.Metrics | BelemetryFeatures.UserTracking);
+            var collection = CanRecord(BelemetryFeatures.Metrics) ? RunMetricProcessors(_meters.Collect()) : [];
+            var now = BelemetryTime.NowUnixNano();
+
+            // The collection reset every instrument's deltas: the exporters that are not HTTP exporters get it too, or
+            // they would miss its interval - the drain runs on every page hide, not only on unload.
+            if (collection.Count > 0 && Exporters.HasOtherExporters) _ = ExportDrainedMetricsAsync(collection, mark);
+
+            for (var i = 0; i < exporters.Count; i++)
+            {
+                if (Exporters.TakeMetrics(i, collection, mark, _meters.StartTimeUnixNano, now, flush: true) is not { } exported) continue;
+
+                // Revoked after the mark: counted as the exports count a batch withdrawn before its requests.
+                if (exported.Mark.IsWithdrawn)
+                {
+                    Self.Exported(exporters[i].Name, "withdrawn", exporters[i].CountItems(new BelemetryBatch(Settings.Resource, metrics: exported.Metrics)));
+                    continue;
+                }
+
+                metrics[i] = exported.Metrics;
+            }
+        }
 
         // The browser sends these with keepalive, so they carry the exporter's headers - and the features of their
         // records, as the page may have revoked one that .NET has not heard of yet.
-        var features = BrowserFeatures(FeaturesOf(entries, metrics: metrics.Count > 0));
-        foreach (var batch in BuildBatches(entries, metrics))
+        var features = BrowserFeatures(FeaturesOf(entries, metrics: metrics.Any(m => m is { Count: > 0 })));
+        foreach (var batch in BuildBatches(entries))
         {
-            foreach (var exporter in Exporters.HttpExporters)
+            foreach (var exporter in exporters)
             {
                 requests.AddRange(exporter.CreateRequests(BelemetryExporterSet.WithMinimumSeverity(batch, exporter.MinimumSeverity)).Select(r => r.ForBrowser(exporter.Headers, features)));
             }
         }
 
+        for (var i = 0; i < exporters.Count; i++)
+        {
+            if (metrics[i] is not { Count: > 0 } exported) continue;
+            requests.AddRange(exporters[i].CreateRequests(new BelemetryBatch(Settings.Resource, metrics: exported)).Select(r => r.ForBrowser(exporters[i].Headers, features)));
+        }
+
         return requests;
+    }
+
+    /// <summary>
+    /// Hands the unload drain's metric collection to the exporters besides the HTTP ones, under the export lock as every
+    /// export: started by the synchronous drain and not awaited, it runs synchronously as far as those exporters do.
+    /// </summary>
+    private async Task ExportDrainedMetricsAsync(List<BelemetryMetric> metrics, BelemetryConsentMark mark)
+    {
+        try
+        {
+            var cancellationToken = _stopping.Token;
+            await _exportLock.WaitAsync(cancellationToken);
+            try
+            {
+                using var _ = BelemetrySuppression.Begin();
+                await Exporters.ExportMetricsToOtherExportersAsync(Settings.Resource, metrics, mark, cancellationToken);
+            }
+            finally
+            {
+                _exportLock.Release();
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The pipeline stopped: nothing is exported any more.
+        }
     }
 
     /// <summary>
@@ -584,7 +660,7 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
         {
             var count = Math.Min(size, entries.Count - start);
             var newest = start + count == entries.Count;
-            foreach (var batch in BuildBatches(entries.GetRange(start, count), []))
+            foreach (var batch in BuildBatches(entries.GetRange(start, count)))
             {
                 foreach (var exporter in Exporters.HttpExporters)
                 {
@@ -877,6 +953,9 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
             }
         }
 
+        // The metrics exporters keep for a later send went with the revoked consent too, as the queued records did.
+        if ((revoked & (BelemetryFeatures.Metrics | BelemetryFeatures.UserTracking)) != 0) _exporters?.DropWithdrawnMetrics();
+
         if (cleared is not null) _ = ClearStoreAsync(cleared);
         Signal();
     }
@@ -915,9 +994,12 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
 
         var options = Settings.Options;
         var flushInterval = options.Batch.FlushInterval > TimeSpan.Zero ? options.Batch.FlushInterval : TimeSpan.FromSeconds(5);
-        var metricsInterval = options.Metrics.ExportInterval > TimeSpan.Zero ? options.Metrics.ExportInterval : TimeSpan.FromSeconds(60);
         var retryInterval = options.Persistence.RetryInterval > TimeSpan.Zero ? options.Persistence.RetryInterval : TimeSpan.FromMinutes(1);
-        var nextMetrics = DateTime.UtcNow + metricsInterval;
+
+        // On the clock of the collector's start, which the exporters' own metric intervals are measured from: the nth
+        // collection is then never before n intervals after it.
+        var metricsInterval = BelemetryTime.ToNanoseconds(Settings.MetricsInterval);
+        var nextMetrics = BelemetryTime.NowUnixNano() + metricsInterval;
         var nextRetry = DateTime.UtcNow + TimeSpan.FromSeconds(10);
 
         Exporters.StartLiveMetrics(stopping);
@@ -937,10 +1019,10 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
             {
                 while (await ExportQueuedAsync(stopping)) { }
 
-                if (_meters is not null && DateTime.UtcNow >= nextMetrics)
+                if (_meters is not null && BelemetryTime.NowUnixNano() is var now && now >= nextMetrics)
                 {
-                    nextMetrics = DateTime.UtcNow + metricsInterval;
-                    await ExportMetricsAsync(stopping);
+                    nextMetrics = now + metricsInterval;
+                    await ExportMetricsAsync(now, flush: false, stopping);
                 }
 
                 if (DateTime.UtcNow >= nextRetry)
@@ -980,7 +1062,7 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
 
         if (entries.Count == 0) return false;
 
-        foreach (var batch in BuildBatches(entries, []))
+        foreach (var batch in BuildBatches(entries))
         {
             await ExportAsync(batch, mark, cancellationToken);
         }
@@ -988,18 +1070,35 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
         return more;
     }
 
-    private async Task ExportMetricsAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Collects the metrics and exports them to every exporter, except one with an interval of its own, which merges the
+    /// collection into what it has pending and sends that once its interval has passed - or, with <paramref name="flush"/>,
+    /// now. <paramref name="nowUnixNano"/> is the time on the clock the collections are scheduled by.
+    /// </summary>
+    internal async Task ExportMetricsAsync(long nowUnixNano, bool flush, CancellationToken cancellationToken)
     {
         if (_meters is null) return;
 
-        // Before the grant is read, to take the user ids off and to send at all: a revoke after it withdraws the batch.
-        var mark = Revocations.Mark(BelemetryFeatures.Metrics | BelemetryFeatures.UserTracking);
-        var metrics = RunMetricProcessors(_meters.Collect());
+        // The collection under the export lock too: the exporters' pending sets take the collections in the order they
+        // were made, so the newest values are the newest collection's.
+        await _exportLock.WaitAsync(cancellationToken);
+        try
+        {
+            // Before the grant is read, to take the user ids off and to send at all: a revoke after it withdraws the batch.
+            var mark = Revocations.Mark(BelemetryFeatures.Metrics | BelemetryFeatures.UserTracking);
+            var metrics = RunMetricProcessors(_meters.Collect());
 
-        // Collected either way so the delta intervals stay aligned; only sent when consented.
-        if (metrics.Count == 0 || CanRecord(BelemetryFeatures.Metrics) is false) return;
+            // Collected either way so the delta intervals stay aligned; only sent, or kept for a later send, when consented.
+            if (CanRecord(BelemetryFeatures.Metrics) is false) metrics = [];
 
-        await ExportAsync(new BelemetryBatch(Settings.Resource, metrics: metrics), mark, cancellationToken);
+            // Not around the collection, whose observable instruments' measurements the suppression would drop.
+            using var _ = BelemetrySuppression.Begin();
+            await Exporters.ExportMetricsAsync(Settings.Resource, metrics, mark, _meters.StartTimeUnixNano, nowUnixNano, flush, cancellationToken);
+        }
+        finally
+        {
+            _exportLock.Release();
+        }
     }
 
     private List<BelemetryMetric> RunMetricProcessors(List<BelemetryMetric> metrics)
@@ -1055,7 +1154,7 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
         }
     }
 
-    private IEnumerable<BelemetryBatch> BuildBatches(List<Entry> entries, List<BelemetryMetric> metrics)
+    private static IEnumerable<BelemetryBatch> BuildBatches(List<Entry> entries)
     {
         // Records relayed from different browsers carry different resources; OTLP and Azure both group per resource.
         foreach (var group in entries.GroupBy(e => e.Resource))
@@ -1064,8 +1163,6 @@ internal sealed class BelemetryPipeline : IAsyncDisposable
             var logs = group.Select(e => e.Record).OfType<BelemetryLogRecord>().ToList();
             yield return new BelemetryBatch(group.Key, spans, logs);
         }
-
-        if (metrics.Count > 0) yield return new BelemetryBatch(Settings.Resource, metrics: metrics);
     }
 
     private void Signal()

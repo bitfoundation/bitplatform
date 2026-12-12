@@ -1,0 +1,77 @@
+﻿@page "/e2e/tilelayout"
+
+@* A layout of six tiles of different spans in four columns, its order and its last move written out (what .NET holds); a
+   right-to-left one; and a disabled one. *@
+
+<PageTitle>BitTileLayout E2E</PageTitle>
+
+<h1>BitTileLayout</h1>
+
+<E2ESection Id="layout" Title="A layout">
+    <BitTileLayout Id="tly"
+                   TItem="Tile"
+                   @bind-Items="_tiles"
+                   ItemKey="t => t.Id"
+                   ItemLabel="t => t.Title"
+                   ColumnSpan="t => t.Columns"
+                   RowSpan="t => t.Rows"
+                   OnMove="Log">
+        <ItemTemplate Context="tile"><button type="button" class="tile-button" @onclick="() => _clicked = tile.Title">Open @tile.Title</button></ItemTemplate>
+    </BitTileLayout>
+    <div>Order: <span id="tly-order">@string.Join(",", _tiles.Select(t => t.Title))</span></div>
+    <div>Last move: <span id="tly-move">@_lastMove</span></div>
+    <div>Clicked: <span id="tly-clicked">@_clicked</span></div>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="A right-to-left layout">
+    <div dir="rtl">
+        <BitTileLayout Id="tly-rtl"
+                       TItem="Tile"
+                       @bind-Items="_rtl"
+                       ItemKey="t => t.Id"
+                       ItemLabel="t => t.Title"
+                       Columns="3"
+                       Dir="BitDir.Rtl" />
+    </div>
+    <div>Order: <span id="tly-rtl-order">@string.Join(",", _rtl.Select(t => t.Title))</span></div>
+</E2ESection>
+
+<E2ESection Id="disabled" Title="A disabled layout">
+    <BitTileLayout Id="tly-off"
+                   TItem="Tile"
+                   Items="_disabled"
+                   ItemLabel="t => t.Title"
+                   Columns="3"
+                   Disabled />
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private sealed class Tile
+    {
+        public int Id { get; init; }
+        public string Title { get; init; } = "";
+        public int Columns { get; init; } = 1;
+        public int Rows { get; init; } = 1;
+    }
+
+    // In four columns: A (2 columns) B C (2 rows) / D . . C / E (4 columns) / F.
+    private IList<Tile> _tiles =
+    [
+        new() { Id = 1, Title = "A", Columns = 2 },
+        new() { Id = 2, Title = "B" },
+        new() { Id = 3, Title = "C", Rows = 2 },
+        new() { Id = 4, Title = "D" },
+        new() { Id = 5, Title = "E", Columns = 4 },
+        new() { Id = 6, Title = "F" },
+    ];
+
+    private IList<Tile> _rtl = [new() { Id = 1, Title = "R1" }, new() { Id = 2, Title = "R2" }, new() { Id = 3, Title = "R3" }];
+    private readonly IList<Tile> _disabled = [new() { Id = 1, Title = "X" }, new() { Id = 2, Title = "Y" }];
+
+    private string _lastMove = "";
+    private string _clicked = "";
+
+    private void Log(BitTileLayoutMoveEventArgs<Tile> e) => _lastMove = $"{e.Item.Title} {e.OldIndex}>{e.NewIndex} {e.Input}";
+}

@@ -123,7 +123,7 @@ builder.Services.AddBitBelemetryServices(options =>
     "Traces": { "Sources": [ "MyApp.*" ], "IgnoredActivityNames": [ "Microsoft.AspNetCore.Components.HandleEvent" ] },
     "Server": { "CollectDotnetTelemetry": true, "IgnoredRequestPaths": [ "/health", "/alive" ] },
     "OtlpExporters": [ { "Endpoint": "https://otel.example.com", "Protocol": "HttpProtobuf", "Headers": { "x-api-key": "..." } } ],
-    "AzureMonitorExporters": [ { "ConnectionString": "InstrumentationKey=...", "MinimumLogLevel": "Warning" } ],
+    "AzureMonitorExporters": [ { "ConnectionString": "InstrumentationKey=...", "MinimumLogLevel": "Warning", "MetricsExportInterval": "00:05:00" } ],
     "SentryExporters": [ { "Dsn": "https://<public key>@<org>.ingest.sentry.io/<project id>" } ]
   }
 }
@@ -285,6 +285,7 @@ options.AddOtlpExporter(o =>
     o.BrowserEndpoint = new Uri("https://otel.example.com");    // public, CORS-enabled route for the browser (may be relative: "/otlp")
     o.Signals = BelemetrySignals.All;                           // honored by the browser too (it sends traces and logs)
     o.MinimumLogLevel = LogLevel.Warning;                       // this exporter gets warnings and up; others get everything
+    // o.MetricsExportInterval = TimeSpan.FromMinutes(5);       // metrics less often than they are collected, merged (see Metrics)
     // o.TracesEndpoint / LogsEndpoint / MetricsEndpoint: full per-signal URLs, used verbatim
 });
 ```
@@ -304,6 +305,11 @@ Application Insights can receive warnings and errors only while an OTLP backend 
 pipeline. It applies to the plain log records of the .NET pipeline (its own and the browser's relayed ones); events -
 page views, interactions, web vitals, custom events, exceptions - are not logs to a log level and always pass, as do
 spans and metrics.
+
+**One metrics interval per backend.** `MetricsExportInterval` sends this exporter's metrics less often than
+`Metrics.ExportInterval` collects them, the collections in between merged into one point per series, so a backend that
+stores every point can get fewer while a dashboard keeps every collection. Null (the default) sends every collection;
+see [Metrics](#metrics).
 
 The browser posts to the collector from the page origin, so the receiver must allow it. For the OpenTelemetry
 Collector:
@@ -348,6 +354,7 @@ options.AddAzureMonitorExporter("InstrumentationKey=...;IngestionEndpoint=https:
     o.Signals = BelemetrySignals.All;    // honored by the browser too
     o.EnableLiveMetrics = true;          // Live Metrics stream (not in the browser)
     o.MinimumLogLevel = LogLevel.Warning;    // Application Insights gets warnings and up (spans and metrics unaffected)
+    o.MetricsExportInterval = TimeSpan.FromMinutes(5);   // metrics every 5 minutes, merged (see Metrics); null: every collection
     o.AccessTokenProvider = async ct =>  // Entra ID auth, for resources with local auth disabled
         (await credential.GetTokenAsync(new(["https://monitor.azure.com//.default"]), ct)).Token;
 });
@@ -355,6 +362,12 @@ options.AddAzureMonitorExporter("InstrumentationKey=...;IngestionEndpoint=https:
 
 Belemetry takes no dependency on Azure.Identity - the token provider is a plain delegate. An exporter with a token
 provider is never handed to the browser script.
+
+Application Insights stores every metric point it receives as a row of `customMetrics`, and bills by the data it
+ingests: at the default `Metrics.ExportInterval` of a minute, every gauge and every other series that changed is a row
+a minute. `MetricsExportInterval` sends this exporter's metrics less often - every 5 minutes stores as few as a fifth of
+the rows - with the collections in between merged, so the counts, sums, minimums and maximums still cover every
+measurement, while an OTLP exporter to a dashboard keeps every collection (see [Metrics](#metrics)).
 
 > Live Metrics follows the Application Insights QuickPulse protocol (API version `2024-04-01-preview`); treat it as a
 > preview feature. In a Hybrid app it streams only while the user grants `Metrics`, and it follows the service's
@@ -771,6 +784,47 @@ instrument (2000; overflow goes to an `otel.metric.overflow` point).
 options.Metrics.Meters.Add("MyApp");
 options.Metrics.HistogramBoundaries = [0, 10, 50, 100, 500, 1000];   // empty (the default) means BelemetryMetricsOptions.DefaultHistogramBoundaries
 ```
+
+**An interval per exporter.** `Metrics.ExportInterval` is how often metrics are collected, and every exporter gets each
+collection. An OTLP or Azure Monitor exporter can send them less often with a `MetricsExportInterval` of its own: a
+backend billed per stored point, such as Application Insights, every 5 minutes, while the Aspire dashboard keeps its
+minute:
+
+```csharp
+options.Metrics.ExportInterval = TimeSpan.FromMinutes(1);   // the collections, and what the OTLP exporter gets
+options.AddOtlpExporter();                                  // the Aspire dashboard (OTEL_EXPORTER_OTLP_ENDPOINT)
+options.AddAzureMonitorExporter("InstrumentationKey=...", o => o.MetricsExportInterval = TimeSpan.FromMinutes(5));
+```
+
+```json
+"Metrics": { "ExportInterval": "00:01:00" },
+"AzureMonitorExporters": [ { "ConnectionString": "InstrumentationKey=...", "MetricsExportInterval": "00:05:00" } ]
+```
+
+The collections are still made, and run through privacy and processors, once per `Metrics.ExportInterval`; such an
+exporter merges them, one point per series (a metric and an attribute set), and sends that point at the first
+collection once its interval has passed since its last send:
+
+- the deltas add up, from the start of the oldest collection: sums, histogram counts, sums and buckets, and the smallest
+  and largest measurement of the whole interval;
+- the cumulative values (a sum's total, a histogram's count, sum, min, max and buckets) and a gauge's value are the
+  newest collection's;
+- a series measured early in the interval only is still sent.
+
+So a delta backend (Azure Monitor always is) and a cumulative one both get complete counts and sums, one point per
+series per interval instead of one per collection. A gauge's values between its sends are not sent: it reports the
+newest one. Only collections made under the user's consent to `Metrics` are merged, and revoking it (or `UserTracking`)
+drops what is pending. A flush - `IBelemetry.FlushAsync`, the pipeline's disposal as the app stops, the page's unload
+drain in WebAssembly - sends what is pending whatever the interval, and the next interval starts there. The WebAssembly
+drain also runs whenever the page is hidden (another tab, a minimized window), so such an exporter sends then too. An
+interval no longer than `Metrics.ExportInterval` sends every collection, and the console and custom exporters always
+get every collection.
+
+What is pending lives in memory only: a process that ends without a flush - killed by the OS, as a mobile app in the
+background often is, or crashed - loses up to the exporter's whole interval of metrics, where it would lose at most one
+`Metrics.ExportInterval` without one. A histogram that a processor gives other bucket bounds keeps its count, sum,
+minimum and maximum exact; its older measurements are moved into the new buckets by the middle of their old bucket's range (narrowed to the
+smallest and largest measurement).
 
 **Belemetry's own health.** Add the `Bit.Belemetry` meter to watch for data loss on a dashboard instead of finding
 out from a gap:
@@ -1570,7 +1624,7 @@ Resource: `service.name`, `service.version`, `service.namespace`, `service.insta
 | `browser.page_visit_time` | `customEvents` as `PageVisitTime` with the `PageVisitTime` measurement and `PageName` (the page view's name)/`PageUrl` properties - the Application Insights JS SDK's shape |
 | Other events | `customEvents` |
 | Other logs | `traces` |
-| Metrics | `customMetrics` (deltas; histograms with count, min, max) |
+| Metrics | `customMetrics` (deltas; histograms with count, min, max) - over the exporter's `MetricsExportInterval` when it has one, the collections in between merged |
 
 Tags: `ai.cloud.role` (`[service.namespace]/service.name`, or `service.name` alone - as the Azure Monitor
 OpenTelemetry exporter writes it), `ai.cloud.roleInstance`, `ai.application.ver` (`service.version`), `ai.user.agent`

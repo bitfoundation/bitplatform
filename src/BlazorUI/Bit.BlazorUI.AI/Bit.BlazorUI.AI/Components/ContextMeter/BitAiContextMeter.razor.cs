@@ -1,5 +1,12 @@
 ﻿namespace Bit.BlazorUI;
 
+internal enum BitAiContextMeterSeverity
+{
+    None,
+    Warning,
+    Critical,
+}
+
 /// <summary>
 /// BitAiContextMeter shows how much of the context window of the model the conversation is using.
 /// </summary>
@@ -19,7 +26,7 @@ public partial class BitAiContextMeter : BitAiComponentBase
     // not pass is never reset, so a window filled in once would stick even after the model or the conversation changed.
     private long _used;
     private long? _window;
-    private Severity _severity;
+    private BitAiContextMeterSeverity _severity;
 
 
 
@@ -142,8 +149,8 @@ public partial class BitAiContextMeter : BitAiComponentBase
         // The state the reading is in, worked out from the parameters on every pass (see OnParametersSet).
         ClassBuilder.Register(() => _severity switch
         {
-            Severity.Warning => "bit-aictm-wrn",
-            Severity.Critical => "bit-aictm-crt",
+            BitAiContextMeterSeverity.Warning => "bit-aictm-wrn",
+            BitAiContextMeterSeverity.Critical => "bit-aictm-crt",
             _ => string.Empty
         });
     }
@@ -174,9 +181,9 @@ public partial class BitAiContextMeter : BitAiComponentBase
         // built again only when it actually moves.
         var severity = _Fraction switch
         {
-            var f when f >= Critical => Severity.Critical,
-            var f when f >= Warn => Severity.Warning,
-            _ => Severity.None,
+            var f when f >= Critical => BitAiContextMeterSeverity.Critical,
+            var f when f >= Warn => BitAiContextMeterSeverity.Warning,
+            _ => BitAiContextMeterSeverity.None,
         };
 
         if (severity != _severity)
@@ -198,24 +205,15 @@ public partial class BitAiContextMeter : BitAiComponentBase
 
     private BitColor? _MeterColor => _severity switch
     {
-        Severity.Critical => BitColor.Error,
-        Severity.Warning => BitColor.Warning,
+        BitAiContextMeterSeverity.Critical => BitColor.Error,
+        BitAiContextMeterSeverity.Warning => BitColor.Warning,
         _ => null,
     };
 
     private string? _Announcement => _severity switch
     {
-        Severity.Critical => Strings.ContextCritical,
-        Severity.Warning => Strings.ContextWarning,
+        BitAiContextMeterSeverity.Critical => Strings.ContextCritical,
+        BitAiContextMeterSeverity.Warning => Strings.ContextWarning,
         _ => null,
     };
-
-
-
-    private enum Severity
-    {
-        None,
-        Warning,
-        Critical,
-    }
 }

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 
 namespace Bit.BlazorUI;
 
@@ -484,14 +485,13 @@ public partial class BitRichTextEditor : BitComponentBase
 
     // ---- callbacks from JS ----
 
-    // Preserve the callback argument types under trimming: they are only ever produced by the JS
-    // bridge, so nothing in C# statically references their constructors/setters and the trimmer
-    // would otherwise break (facts: constructor parameter names) or silently default (state:
-    // property setters) their deserialization in release builds.
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitRichTextEditorContentFacts))]
+    // The facts arrive as JSON that BitRichTextEditorJsonContext reads with code generated at compile time, which
+    // references their constructor itself, so the trimmer keeps it with no hint from here.
     [JSInvokable("OnContentChanged")]
-    public async Task _OnContentChanged(string html, BitRichTextEditorContentFacts facts)
+    public async Task _OnContentChanged(string html, JsonElement factsJson)
     {
+        var facts = factsJson.Read(BitRichTextEditorJsonContext.Default.BitRichTextEditorContentFacts);
+
         // The bridge goes on reporting until the teardown reaches it (a blur flushing a pending notify, for one), by
         // which time the editor is going away and already untracked from its form, so no callback from JS acts on it.
         if (IsDisposing) return;
@@ -513,10 +513,11 @@ public partial class BitRichTextEditor : BitComponentBase
     /// refreshes the cached content facts so count-dependent UI stays accurate, without treating
     /// the change as a user edit (no AssignValue / OnChange).
     /// </summary>
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitRichTextEditorContentFacts))]
     [JSInvokable("OnFactsChanged")]
-    public void _OnFactsChanged(BitRichTextEditorContentFacts facts)
+    public void _OnFactsChanged(JsonElement factsJson)
     {
+        var facts = factsJson.Read(BitRichTextEditorJsonContext.Default.BitRichTextEditorContentFacts);
+
         if (IsDisposing) return;
 
         _facts = facts;
@@ -526,6 +527,8 @@ public partial class BitRichTextEditor : BitComponentBase
         }
     }
 
+    // Preserve the state under trimming: JS interop reads it by reflection, and only the JS bridge produces it, so nothing
+    // in C# references its property setters and the trimmer would otherwise leave it at its defaults in release builds.
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitRichTextEditorSelectionState))]
     [JSInvokable("OnSelectionChanged")]
     public Task _OnSelectionChanged(BitRichTextEditorSelectionState state)

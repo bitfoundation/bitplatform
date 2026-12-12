@@ -79,8 +79,10 @@ public class BrowserConfigHostingTests
         Assert.AreEqual(500, root.GetProperty("batch").GetProperty("flushIntervalMs").GetInt32());
         Assert.IsFalse(root.GetProperty("persistence").GetProperty("enabled").GetBoolean());
 
-        // The harness pages' @page routes, found in the component library the host references, for url.template.
-        var routes = root.GetProperty("pageViews").GetProperty("routes").EnumerateArray().Select(r => r.GetString()).ToArray();
+        // The harness pages' @page routes, found in the component library the host references, for url.template; each is
+        // written as its segments, so no crawler reads it as a link.
+        var routes = root.GetProperty("pageViews").GetProperty("routes").EnumerateArray()
+                         .Select(r => "/" + string.Join('/', r.EnumerateArray().Select(s => s.GetString()))).ToArray();
         CollectionAssert.IsSubsetOf(new[] { "/", "/second", "/third", "/third/{N:int}", "/diagnostics" }, routes, string.Join(", ", routes));
 
         var exporters = root.GetProperty("exporters").EnumerateArray().ToList();

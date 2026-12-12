@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.JSInterop;
 
@@ -80,9 +81,9 @@ public class Sensors(IJSRuntime js) : IAsyncDisposable
     /// can be dispatched through the per-instance <see cref="DotNetObjectReference{T}"/>.
     /// </summary>
     [JSInvokable(ReadingMethodName)]
-    public void InvokeSensorReading(Guid id, SensorReading reading)
+    public void InvokeSensorReading(Guid id, JsonElement reading)
     {
-        if (_handlers.TryGetValue(id, out var handlers)) handlers.OnReading.Invoke(reading);
+        if (_handlers.TryGetValue(id, out var handlers)) handlers.OnReading.Invoke(reading.Read(SensorsJsonContext.Default.SensorReading)!);
     }
 
     /// <summary>
@@ -115,7 +116,6 @@ public class Sensors(IJSRuntime js) : IAsyncDisposable
     /// </exception>
     [DynamicDependency(nameof(InvokeSensorReading), typeof(Sensors))]
     [DynamicDependency(nameof(InvokeSensorError), typeof(Sensors))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(SensorReading))]
     public async ValueTask<ButilSubscription> Subscribe(SensorType type,
                                                         Action<SensorReading> onReading,
                                                         SensorOptions? options = null,

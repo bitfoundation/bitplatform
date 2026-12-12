@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 namespace Bit.BlazorUI;
 
@@ -578,15 +579,14 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     /// back to the textarea so the binding stays in sync.
     /// </summary>
     [JSInvokable("ApplyCommand")]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitMarkdownEditorEditResult))]
-    public BitMarkdownEditorEditResult _ApplyCommand(string command, int start, int end, string value)
+    public JsonElement _ApplyCommand(string command, int start, int end, string value)
     {
         if (IsDisposing || ReadOnly || Disabled || Enum.TryParse<BitMarkdownEditorCommand>(command, out var cmd) is false)
         {
-            return BitMarkdownEditorEditResult.NotHandled(value, start, end);
+            return BitMarkdownEditorEditResult.NotHandled(value, start, end).ToJs(BitMarkdownEditorJsonContext.Default.BitMarkdownEditorEditResult);
         }
 
-        return BitMarkdownEditorCommands.Apply(cmd, value, start, end, CommandOptions);
+        return BitMarkdownEditorCommands.Apply(cmd, value, start, end, CommandOptions).ToJs(BitMarkdownEditorJsonContext.Default.BitMarkdownEditorEditResult);
     }
 
     /// <summary>

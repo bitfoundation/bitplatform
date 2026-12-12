@@ -243,7 +243,10 @@ builder.Services.AddBitBevToolsLoaderServices(o =>
 
 An app that trims keeps `Bit.BevTools` whole once it uses it, the loader's reference by name included (an
 `ILLink.Descriptors.xml` embedded in the assembly), so a lazily loaded copy keeps everything it reflects over; an app
-that references it but never uses it ships none of it. AOT builds cannot lazy load and start with it instead. In Blazor
+that references it but never uses it ships none of it. AOT builds cannot lazy load and start with it instead. Under
+Native AOT (a Blazor Hybrid app's Android build), what needs IL or the methods on the stack - source locations, the
+component that sent a request or logged, a lambda's target - is a gap the About panel names, and an object shows its
+members only when it is a component or a type the app keeps for reflection. In Blazor
 WebAssembly, render-diff and lifecycle timings still need `<MetricsSupport>true</MetricsSupport>`; consider it for
 Development only.
 

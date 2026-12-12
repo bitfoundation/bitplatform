@@ -75,7 +75,7 @@ public class DevicePosture(IJSRuntime js) : IAsyncDisposable
         // taken the entry out by then, and RemoveChange returns early when it finds nothing to remove.
         return await ButilSubscriptionHelper.Register(_handlers, handler,
                                                       id => js.InvokeRegister("BitButil.devicePosture.addChange", DotNetRef, id),
-                                                      id => js.InvokeVoid("BitButil.devicePosture.removeChange", new[] { id }),
+                                                      id => js.InvokeVoid("BitButil.devicePosture.removeChange", new[] { id }.ToJsList()),
                                                       "The device posture listener could not be attached - the API is not available.");
     }
 
@@ -84,7 +84,7 @@ public class DevicePosture(IJSRuntime js) : IAsyncDisposable
     {
         if (_handlers.TryRemove(id, out _) is false) return;
 
-        await js.InvokeVoid("BitButil.devicePosture.removeChange", new[] { id });
+        await js.InvokeVoid("BitButil.devicePosture.removeChange", new[] { id }.ToJsList());
     }
 
     /// <summary>Detaches every posture listener registered through this instance.</summary>
@@ -95,7 +95,7 @@ public class DevicePosture(IJSRuntime js) : IAsyncDisposable
         var ids = _handlers.Keys.ToArray();
         _handlers.Clear();
 
-        await js.InvokeVoid("BitButil.devicePosture.removeChange", ids);
+        await js.InvokeVoid("BitButil.devicePosture.removeChange", ids.ToJsList());
     }
 
     /// <summary>Detaches every posture listener this instance registered and releases its interop reference.</summary>

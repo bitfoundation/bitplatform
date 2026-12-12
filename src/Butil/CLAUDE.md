@@ -52,7 +52,12 @@ generic type accompanying an existing non-generic one of the same name - those t
    dependency would have to point back the other way, the owner exposes a hook the dependent registers with
    (`webAudio.onDispose`, `webAudioNodes.onRelease`, `performance.onStopRetained`) - `build.mjs` rejects a cycle.
 5. **Types crossing the interop boundary** need `[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(T))]`
-   at the call site so trimming keeps what `System.Text.Json` reflects over. `[JSInvokable]` callbacks use the
+   at the call site so trimming keeps what `System.Text.Json` reflects over - except a type that crosses as a
+   `JsonElement` written or read by a source-generated context (`GamepadJsonContext`, `SensorsJsonContext`, ... through
+   `InvokeJson` / `ToJs` / `Read`), whose generated code keeps its members itself. A type reflection cannot serialize
+   in a Native AOT app (an enum, a struct, a collection of value types, a class whose only constructor takes a value
+   type) goes that way, as numbers, or as boxed items (`ToJsList`); `JSInteropValueTypeAnalyzer` fails the build on
+   one that doesn't. `[JSInvokable]` callbacks use the
    explicit-identifier form (`[JSInvokable(InvokeMethodName)]`) and live on a **small internal relay class**, not
    on the service or handle itself (`DomEventsInterop`, `PerformanceObserverInterop`, `WindowMediaQueryInterop`,
    `IndexedDbCallbacksInterop`). `DotNetObjectReference.Create(x)` annotates `x` with `PublicMethods`, so handing

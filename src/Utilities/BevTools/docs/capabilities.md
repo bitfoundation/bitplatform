@@ -240,3 +240,18 @@ entries the loader's `AutoStart` captured.
 | Enabled in a process that serves many users | Development, or `AllowInMultiUserHost` | Development, or `BevToolsOptions.Enabled = true` |
 | Opening on a given panel | Available: `OpenAsync(panelId, query)`; a panel the session does not have is reported in `Problem` | N/A: the app opens the panel itself (`BevToolsUiState.Open(panelId, query)`) |
 | Opening without a connection (WebAssembly) | Available after `PrefetchAsync` (the assemblies, the panel's script and stylesheet) in the same page, or from a service worker's cache; otherwise `OpenAsync` fails with `DownloadFailed`: offline it attempts nothing and the next open once online downloads it, while a download the runtime attempted and lost stays lost until a reload | N/A |
+
+## Native AOT
+
+An app compiled with Native AOT (a Blazor Hybrid app's Android build) keeps no IL, and no metadata for what it doesn't
+reflect on. BevTools tells it apart at startup by two checks: no dynamic code, and no method bodies. Mono's AOT on
+iOS has no dynamic code either, but keeps the method bodies. BevTools then reports what Native AOT removes; everything
+else above works as listed.
+
+| Information | Status | How / why |
+|---|---|---|
+| Source location | Partial | No IL for symbols to describe: inferred from the type name, and labelled so. |
+| Component that sent a request, component that logged | N/A | The stack names no methods: a request or a log entry is linked to the UI event running then only. |
+| What a lambda calls | N/A | Read from its IL: a handler shows as *lambda in Counter.BuildRenderTree*, not *Counter.Load (lambda)*. |
+| Values (parameters, fields, state, claims) | Partial | Components keep all their members (`RenderTreeBuilder.OpenComponent` requires it); a type the app reflects on keeps the members it reads, which may be some of them only; any other object shows its type, never its members or its `ToString`. So an application type, or a framework type holding one, is summarized by its type, never its `ToString`, and the members it kept are shown one by one. |
+| Disposed components still alive | Partial | The fields of components and of few other types can be read: what the app's own services hold is mostly not searched, and the finding says so. |

@@ -1443,9 +1443,9 @@ public partial class BitResourceTimeline : BitComponentBase
         {
             if (OnAllocationsChanging is null) return true;
 
-            return await _OnAllocationsChanging([id], [resourceId], [startTime], [endTime],
-                                                [previousResourceId], [previousStartTime], [previousEndTime],
-                                                kind);
+            return await AllocationsChanging([id], [resourceId], [startTime], [endTime],
+                                             [previousResourceId], [previousStartTime], [previousEndTime],
+                                             kind);
         }
 
         allocation.ResourceId = resourceId;
@@ -1476,14 +1476,26 @@ public partial class BitResourceTimeline : BitComponentBase
         return false;
     }
 
+    private static long[] ReadTimes(JsonElement times) => times.ReadArray(time => time.GetInt64()) ?? [];
+
     /// <summary>
     /// Called by the engine for a commit of several bars (or of a single one while <see cref="OnAllocationsChanging"/> is
     /// set). Public only because the interop requires it; not part of the API of the component.
     /// </summary>
     [JSInvokable("OnAllocationsChanging")]
-    public async Task<bool> _OnAllocationsChanging(string[] ids, string[] resourceIds, long[] startTimes, long[] endTimes,
-                                                   string[] previousResourceIds, long[] previousStartTimes, long[] previousEndTimes,
-                                                   string kind)
+    public Task<bool> _OnAllocationsChanging(string[] ids, string[] resourceIds, JsonElement startTimes, JsonElement endTimes,
+                                             string[] previousResourceIds, JsonElement previousStartTimes, JsonElement previousEndTimes,
+                                             string kind)
+    {
+        if (IsDisposing) return Task.FromResult(false);
+
+        return AllocationsChanging(ids, resourceIds, ReadTimes(startTimes), ReadTimes(endTimes),
+                                   previousResourceIds, ReadTimes(previousStartTimes), ReadTimes(previousEndTimes), kind);
+    }
+
+    private async Task<bool> AllocationsChanging(string[] ids, string[] resourceIds, long[] startTimes, long[] endTimes,
+                                                 string[] previousResourceIds, long[] previousStartTimes, long[] previousEndTimes,
+                                                 string kind)
     {
         if (IsDisposing || Disabled || ids is null || ids.Length == 0) return false;
 

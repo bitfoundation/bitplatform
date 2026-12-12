@@ -296,7 +296,7 @@ public class Navigator(IJSRuntime js)
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
     /// </remarks>
     public async Task<bool> Vibrate(int[] pattern)
-        => await js.Invoke<bool>("BitButil.navigator.vibrate", pattern);
+        => await js.Invoke<bool>("BitButil.navigator.vibrate", pattern.ToJsList());
 
     /// <summary>
     /// True when the runtime implements <c>registerProtocolHandler</c>.

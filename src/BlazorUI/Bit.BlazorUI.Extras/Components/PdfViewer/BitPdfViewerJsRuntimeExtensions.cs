@@ -4,7 +4,7 @@ internal static class BitPdfViewerJsRuntimeExtensions
 {
     public static ValueTask<BitPdfViewerViewport> BitPdfViewerGetViewport(this IJSRuntime jsRuntime, ElementReference container)
     {
-        return jsRuntime.Invoke<BitPdfViewerViewport>("BitBlazorUI.PdfViewer.getViewport", container);
+        return jsRuntime.InvokeJson("BitBlazorUI.PdfViewer.getViewport", BitPdfViewerJsonContext.Default.BitPdfViewerViewport, container);
     }
 
     public static ValueTask<string> BitPdfViewerGetSelectedText(this IJSRuntime jsRuntime, ElementReference container)

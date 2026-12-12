@@ -7,6 +7,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.RichTextEditor;
 
@@ -70,7 +71,7 @@ public class BitRichTextEditorValidationMessageTests : BunitTestContext
 
         // An edit the form accepts takes the line, and the reference to it, away again.
         var editor = component.FindComponent<BitRichTextEditor>().Instance;
-        component.InvokeAsync(() => editor._OnContentChanged("<p>typed</p>", new BitRichTextEditorContentFacts(true, false, 5, 1))).Wait();
+        component.InvokeAsync(() => editor._OnContentChanged("<p>typed</p>", Json(new BitRichTextEditorContentFacts(true, false, 5, 1)))).Wait();
 
         Assert.IsNotNull(model.Body);
 

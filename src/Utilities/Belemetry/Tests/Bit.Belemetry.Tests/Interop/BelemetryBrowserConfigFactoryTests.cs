@@ -38,7 +38,7 @@ public class BelemetryBrowserConfigFactoryTests
             o.Browser.DiscoverPageRoutes = true;
             o.Browser.PageRouteAssemblies.Add(typeof(Pipeline.BelemetryPageRoutesTests).Assembly);
         });
-        var routes = Strings(config.GetProperty("pageViews").GetProperty("routes"));
+        var routes = Routes(config.GetProperty("pageViews").GetProperty("routes"));
         CollectionAssert.AreEqual(new[] { "/orders/{id:int}", "/orders", "/Route-Test/Orders" }, routes.Take(3).ToArray());
         CollectionAssert.IsSubsetOf(new[] { "/route-test/orders/{id:int}", "/route-test/users/{name}" }, routes.Skip(3).ToArray(), "The discovered routes follow the configured ones.");
         Assert.AreEqual(routes.Length, routes.Distinct(StringComparer.OrdinalIgnoreCase).Count(), "A discovered route configured already is listed once.");
@@ -71,7 +71,36 @@ public class BelemetryBrowserConfigFactoryTests
         Assert.IsFalse(withoutPageViews.GetProperty("pageViews").TryGetProperty("routes", out _), "No page views, no routes in every page.");
     }
 
+    /// <summary>
+    /// The config is in every page, and a search engine takes a path it finds there for a link: Googlebot requested and
+    /// indexed a site's <c>/status/{Slug}</c> and <c>/settings/{Section?}</c> as they are.
+    /// </summary>
+    [TestMethod]
+    public void PageRoutes_ReachThePage_AsSegments_NotAsPaths()
+    {
+        var settings = TestHost.CreateSettings(o =>
+        {
+            LibraryDefaults(o);
+            o.Browser.PageRoutes.AddRange(["/", "/orders/{id:int}", "~/settings/{Section?}/"]);
+            o.Browser.DiscoverPageRoutes = false;
+        });
+        var json = BelemetryBrowserConfigFactory.ToJson(BelemetryBrowserConfigFactory.Create(settings));
+        using var config = JsonDocument.Parse(json);
+
+        var routes = config.RootElement.GetProperty("pageViews").GetProperty("routes").EnumerateArray().Select(Strings).ToArray();
+        Assert.HasCount(3, routes);
+        CollectionAssert.AreEqual(Array.Empty<string>(), routes[0]);
+        CollectionAssert.AreEqual(new[] { "orders", "{id:int}" }, routes[1]);
+        CollectionAssert.AreEqual(new[] { "settings", "{Section?}" }, routes[2]);
+        Assert.IsFalse(Regex.IsMatch(json, "\"/[^\"]*\\{"), $"A route reaches the page as a path: {json}");
+
+        var read = JsonSerializer.Deserialize(json, BelemetryJsonContext.Default.BelemetryBrowserConfig)!.PageViews.Routes!;
+        CollectionAssert.AreEqual(new[] { "/", "/orders/{id:int}", "/settings/{Section?}" }, read.ToArray(), "The segments read back as the templates.");
+    }
+
     private static string[] Strings(JsonElement element) => element.EnumerateArray().Select(e => e.GetString()!).ToArray();
+
+    private static string[] Routes(JsonElement element) => element.EnumerateArray().Select(route => "/" + string.Join('/', Strings(route))).ToArray();
 
     private static void AssertKeys(JsonElement element, params string[] expected) =>
         CollectionAssert.AreEquivalent(expected, Keys(element), string.Join(",", Keys(element)));

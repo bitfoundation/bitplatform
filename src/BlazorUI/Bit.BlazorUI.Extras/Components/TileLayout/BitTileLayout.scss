@@ -1,0 +1,94 @@
+﻿@import "../../../Bit.BlazorUI/Styles/functions.scss";
+
+// Public CSS variables (read here with a fallback and never declared, so they inherit: set one on :root, on any
+// ancestor, or on the Style of a layout - which also reaches a layout nested in one of its tiles):
+//   --bit-TileLayout-gap                  space between the tiles                              (default: spacing(2))
+//   --bit-TileLayout-row-height           height of a row of the grid                          (default: 8rem)
+//   --bit-TileLayout-tile-background      background of a tile                                 (default: $clr-bg-pri)
+//   --bit-TileLayout-tile-border-color    border of a tile, and the line under its header      (default: $clr-brd-sec)
+//   --bit-TileLayout-tile-border-radius   corner radius of a tile                              (default: $shp-radius-surface)
+//   --bit-TileLayout-header-padding       space inside a tile's header                         (default: spacing(1) spacing(1.5))
+//   --bit-TileLayout-title-color          a tile's title                                       (default: $clr-fg-pri)
+//   --bit-TileLayout-content-padding      space inside a tile's content                        (default: spacing(1.5))
+//
+// The tiles flow into the grid in their order (CSS grid's auto-placement by row), each spanning its columns and rows; the
+// number of columns is the Columns parameter, which the root hands the grid as a private variable.
+
+// What the root publishes: the grid's columns, from the Columns parameter.
+$tly-private-properties: cols;
+
+.bit-tly {
+    @each $name in $tly-private-properties {
+        --bit-tly-#{$name}: initial;
+    }
+
+    min-width: 0;
+}
+
+.bit-tly-grd {
+    display: grid;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(var(--bit-tly-cols, 4), minmax(0, 1fr));
+    grid-auto-rows: var(--bit-TileLayout-row-height, 8rem);
+    gap: var(--bit-TileLayout-gap, #{spacing(2)});
+}
+
+// Dense: a tile fills the first hole it fits in.
+.bit-tly-dns > .bit-tly-grd {
+    grid-auto-flow: row dense;
+}
+
+.bit-tly-til {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    color: $clr-fg-pri;
+    box-sizing: border-box;
+    flex-direction: column;
+    border-style: solid;
+    border-width: $shp-border-width;
+    border-color: var(--bit-TileLayout-tile-border-color, #{$clr-brd-sec});
+    border-radius: var(--bit-TileLayout-tile-border-radius, #{$shp-radius-surface});
+    background-color: var(--bit-TileLayout-tile-background, #{$clr-bg-pri});
+}
+
+.bit-tly-hdr {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: spacing(1);
+    border-bottom-style: solid;
+    border-bottom-width: $shp-border-width;
+    border-bottom-color: var(--bit-TileLayout-tile-border-color, #{$clr-brd-sec});
+    padding: var(--bit-TileLayout-header-padding, #{spacing(1)} #{spacing(1.5)});
+}
+
+// A layout whose tiles can be moved: a press on a header starts the tile's drag rather than a selection of its title
+// (Firefox and WebKit start a selection where the handle's text can be selected, and never the drag).
+.bit-tly-ror > .bit-tly-grd > .bit-tly-til > .bit-tly-hdr {
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.bit-tly-ttl {
+    min-width: 0;
+    font-size: $tg-fs-sm;
+    font-weight: $tg-fw-semibold;
+    overflow-wrap: anywhere;
+    color: var(--bit-TileLayout-title-color, #{$clr-fg-pri});
+}
+
+.bit-tly-cnt {
+    min-height: 0;
+    overflow: auto;
+    flex: 1 1 auto;
+    padding: var(--bit-TileLayout-content-padding, #{spacing(1.5)});
+}
+
+// What an empty layout says, across the whole grid.
+.bit-tly-emp {
+    grid-column: 1 / -1;
+    text-align: center;
+}

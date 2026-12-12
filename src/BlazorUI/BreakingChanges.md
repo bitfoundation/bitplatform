@@ -16,6 +16,28 @@ to the bit BlazorUI MCP server gets the same list from `GetBitBlazorUIBreakingCh
 prompt walks it through an upgrade. What changed without a name changing - markup, CSS classes, defaults, behaviour - is
 only in this file.
 
+## 11.2.0
+
+### The components' own `[JSInvokable]` callbacks take arrays and records as a `JsonElement` ([#15740](https://github.com/bitfoundation/bitplatform/issues/15740))
+
+JS interop serializes with reflection, which in an app published with Native AOT has no converter for an array of
+numbers, an enum or a struct, so such a value failed only at runtime, in that app alone. The callbacks the components'
+scripts call with such a value now take its JSON and read it themselves, and the one that answered with a record answers
+with its JSON:
+
+- `BitPivot.OnSetOverflowItems` takes a `JsonElement` instead of an `int[]`.
+- `BitCodeEditor._OnEdits` takes its `ranges` as a `JsonElement` instead of an `int[]`.
+- `BitMarkdownEditor._ApplyCommand` returns a `JsonElement` instead of a `BitMarkdownEditorEditResult`.
+- `BitPdfViewer.EnsurePagesRendered` and `EnsureThumbsRendered` take a `JsonElement` instead of an `int[]`.
+- `BitResourceTimeline._OnAllocationsChanging` takes its start and end times, and the previous ones, as `JsonElement`s
+  instead of `long[]`s.
+- `BitRichTextEditor._OnContentChanged` and `_OnFactsChanged` take the facts as a `JsonElement` instead of a
+  `BitRichTextEditorContentFacts`.
+- `BitVirtualize._ItemsMeasured` takes its indices and sizes as `JsonElement`s instead of an `int[]` and a `double[]`.
+
+Only the components' scripts call them. Code that called one itself passes the JSON
+(`JsonSerializer.SerializeToElement(value)`), and reads `_ApplyCommand`'s answer with `JsonSerializer.Deserialize`.
+
 ## 11.0.0
 
 ### `BitThemeSwitcher`'s `DarkSchemeIconName` and `LightSchemeIconName` are null unless set ([#15397](https://github.com/bitfoundation/bitplatform/issues/15397))

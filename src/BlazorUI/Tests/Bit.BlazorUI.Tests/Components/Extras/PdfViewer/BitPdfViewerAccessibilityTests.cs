@@ -9,6 +9,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.PdfViewer;
 
@@ -367,7 +368,7 @@ public class BitPdfViewerAccessibilityTests : BunitTestContext
         component.WaitForAssertion(() => Assert.AreEqual(2, component.FindAll("[data-thumb]").Count));
 
         // The sidebar's spy asks for the thumbnails it scrolls into view; there is no browser here to ask.
-        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered([1]));
+        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered(Json<int[]>([1])));
         component.WaitForAssertion(() => Assert.AreEqual(1, component.FindAll("[data-thumb='1'] .bit-pdv-html-page").Count));
 
         // An option of a listbox with a tab stop inside it is a tab stop nobody can see: what the thumbnail shows is

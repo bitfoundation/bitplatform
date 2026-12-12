@@ -1727,10 +1727,10 @@ public static class BevToolsSessionExporter
         }
 
         w.WritePropertyName("prerender");
-        JsonSerializer.Serialize(w, prerender, PrerenderJson);
+        JsonSerializer.Serialize(w, prerender, PrerenderJson.BevToolsPrerenderSummary);
     }
 
-    private static readonly JsonSerializerOptions PrerenderJson = new(JsonSerializerDefaults.Web) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly BevToolsJsonContext PrerenderJson = new(new JsonSerializerOptions(JsonSerializerDefaults.Web) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 
     /// <summary>
     /// Writes an arbitrary <c>Data</c> value without ever throwing: primitives as themselves, everything else as the

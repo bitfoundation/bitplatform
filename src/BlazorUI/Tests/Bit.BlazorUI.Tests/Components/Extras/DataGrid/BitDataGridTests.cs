@@ -3107,6 +3107,46 @@ public class BitDataGridTests : BunitTestContext
         Assert.AreEqual(0, filters!.Count);
     }
 
+    [TestMethod]
+    public async Task ASourceTurnedQueryableDropsTheGroupsAndDelegateSortsItCannotApply()
+    {
+        IReadOnlyList<BitDataGridSortDescriptor>? sorts = null;
+        IReadOnlyList<BitDataGridGroupDescriptor>? groups = null;
+        var rows = CreateRows();
+
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, rows);
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.Groupable, true);
+            parameters.Add(p => p.OnSortChange, (IReadOnlyList<BitDataGridSortDescriptor> s) => sorts = s);
+            parameters.Add(p => p.OnGroupChange, (IReadOnlyList<BitDataGridGroupDescriptor> g) => groups = g);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder =>
+            {
+                builder.AddContent(0, DefaultColumns());
+                builder.AddContent(1, TemplateOnlyColumn("custom", row => row.Name));
+            }));
+        });
+
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Price", BitDataGridSortDirection.Ascending));
+        await component.InvokeAsync(() => component.Instance.SortByAsync("custom", BitDataGridSortDirection.Descending, additive: true));
+        await component.InvokeAsync(() => component.Instance.GroupByAsync("Name"));
+        Assert.AreEqual(2, sorts!.Count);
+        Assert.AreEqual(1, groups!.Count);
+        Assert.AreEqual(1, component.Instance.TotalPages);
+
+        component.Render(parameters => parameters.Add(p => p.Items, rows.AsQueryable()));
+
+        // A queryable source neither groups nor sorts by a delegate, so both go and are reported, the field-backed sort
+        // stays, and the flat view pages again.
+        Assert.AreEqual(1, sorts!.Count);
+        Assert.AreEqual("Price", sorts![0].ColumnId);
+        Assert.AreEqual(0, groups!.Count);
+        Assert.AreEqual(3, component.Instance.TotalPages);
+        Assert.AreEqual(2, FirstCellTexts(component).Count);
+    }
+
     // ------------------------------------------------------------- View rows
 
     [TestMethod]

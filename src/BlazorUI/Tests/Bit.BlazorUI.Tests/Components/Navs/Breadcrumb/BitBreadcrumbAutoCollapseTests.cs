@@ -2,9 +2,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Text.Json;
 using Bunit;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Navs.Breadcrumb;
 
@@ -17,8 +19,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
     [TestMethod]
     public void BitBreadcrumbShouldCollapseTheItemsThatDoNotFitWhenAutoCollapseIsEnabled()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths }));
 
         var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
         {
@@ -35,8 +37,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
     [TestMethod]
     public void BitBreadcrumbShouldKeepTheWholeTrailWhenItFits()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 800, Content = 460, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 800, Content = 460, Widths = Widths }));
 
         var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
         {
@@ -51,8 +53,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
     [TestMethod]
     public async Task BitBreadcrumbShouldBringTheCollapsedItemsBackWhenTheRoomReturns()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths }));
 
         var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
         {
@@ -64,7 +66,7 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
 
         // The component got wider: the items come back one by one, each one only when the room it
         // took while it was in the trail is free again.
-        handler.SetResult(new BitOverflowMetrics { Available = 800, Content = 200, Widths = Widths });
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 800, Content = 200, Widths = Widths }));
 
         await component.InvokeAsync(() => component.Instance._OnResize(new ContentRect()));
 
@@ -75,8 +77,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
     [TestMethod]
     public async Task BitBreadcrumbShouldNotBringTheCollapsedItemsBackWithoutEnoughRoom()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths }));
 
         var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
         {
@@ -87,7 +89,7 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
         component.WaitForAssertion(() => Assert.AreEqual(1, GetRenderedItemCount(component)));
 
         // A slack of 50px is less than the 120px the last collapsed item took, so nothing comes back.
-        handler.SetResult(new BitOverflowMetrics { Available = 250, Content = 200, Widths = Widths });
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 250, Content = 200, Widths = Widths }));
 
         await component.InvokeAsync(() => component.Instance._OnResize(new ContentRect()));
 
@@ -97,8 +99,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
     [TestMethod]
     public void BitBreadcrumbShouldKeepMaxDisplayedItemsAsTheCapOfTheAutomaticCollapsing()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 800, Content = 200, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 800, Content = 200, Widths = Widths }));
 
         var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
         {
@@ -114,8 +116,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
     [TestMethod]
     public void BitBreadcrumbShouldNotMeasureAnythingWithoutAutoCollapse()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths }));
 
         var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
         {
@@ -129,8 +131,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
     [TestMethod]
     public void BitBreadcrumbShouldNotCollapseAnythingAutomaticallyWhileItWraps()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths }));
 
         var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
         {
@@ -175,8 +177,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
     [TestMethod]
     public void BitBreadcrumbShouldStopCollapsingOnceTheMeasuredTrailIsExpanded()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths }));
 
         var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
         {
@@ -198,8 +200,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
     [TestMethod]
     public async Task BitBreadcrumbShouldTruncateTheLastItemOnceNothingIsLeftToCollapse()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 800, Content = 460, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 800, Content = 460, Widths = Widths }));
 
         List<BitBreadcrumbItem> items =
         [
@@ -220,7 +222,7 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
         Assert.IsFalse(component.Find(".bit-brc").ClassList.Contains("bit-brc-trc"));
         Assert.IsNull(component.FindAll(".bit-brc-itm")[^1].GetAttribute("title"));
 
-        handler.SetResult(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths });
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 150, Content = 460, Widths = Widths }));
 
         await component.InvokeAsync(() => component.Instance._OnResize(new ContentRect()));
 
@@ -244,8 +246,8 @@ public class BitBreadcrumbAutoCollapseTests : BunitTestContext
         // The script's unregisterResize disposes the reference it is handed, so the observer must never be handed the
         // one the overflow callout answers through: turning AutoCollapse off and on again would leave every later
         // callback of the breadcrumb going to a released reference.
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 800, Content = 460, Widths = Widths });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 800, Content = 460, Widths = Widths }));
 
         var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
         {

@@ -55,6 +55,12 @@ public class BitBlockEditorStrings
     public string Divider { get; set; } = "Divider";
 
     /// <summary>
+    /// The name of a block with no text while blocks are selected (an empty paragraph, list item, quote or code block),
+    /// unless it shows a placeholder, which names it then.
+    /// </summary>
+    public string EmptyBlock { get; set; } = "Empty";
+
+    /// <summary>
     /// A block whose type the editor does not know, with its type's name ({0}). It is kept and shown read-only, so saving
     /// the document never drops it.
     /// </summary>

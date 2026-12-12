@@ -57,7 +57,7 @@ public static class Urls
     public const string WorkbenchBoards = "https://workbench.bitfabric.co/boards";
 
     // The bit platform team's demos, made from the same project template as bit Fabric.
-    public const string AdminPanelDemo = "https://adminpanel.bitfabric.co/";
+    public const string AdminPanelDemo = "https://adminpanel.bitfabric.co/dashboard";
     public const string AdminPanelGooglePlay = "https://play.google.com/store/apps/details?id=com.bitplatform.AdminPanel.Template";
     public const string AdminPanelAppleStore = "https://apps.apple.com/app/bit-adminpanel/id6450611349";
     public const string AdminPanelWindows = "https://windows-adminpanel.bitfabric.co/AdminPanel.Client.Windows-win-Setup.exe";

@@ -144,6 +144,17 @@ public class BitCommandPaletteAccessibilityTests : BunitTestContext
         Assert.AreEqual("true", caps.GetAttribute("aria-hidden"));
         Assert.AreEqual(2, caps.QuerySelectorAll("kbd").Length);
         Assert.Contains("dann", caps.TextContent);
+        // The caps are separated by spaces the flex row does not lay out, so their text reads as they look.
+        Assert.AreEqual("G dann S", caps.TextContent);
+    }
+
+    [TestMethod]
+    public void The_key_caps_of_a_chord_are_separated_by_spaces()
+    {
+        var cut = Context.Render<BitCommandPaletteShortcutHint>(p => p.Add(x => x.Shortcut, BitCommandPaletteKeyboardShortcut.Parse("Ctrl+Shift+P")));
+
+        Assert.AreEqual("Ctrl Shift P", cut.Find(".bit-cpl-shortcut-keys").TextContent);
+        Assert.AreEqual("Ctrl+Shift+P", cut.Find(".bit-cpl-vhd").TextContent);
     }
 
     [TestMethod]

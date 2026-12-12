@@ -3,6 +3,8 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Bit.BlazorUI;
 
+internal enum BitTimePickerTimeUnit { Hour, Minute, Second }
+
 /// <summary>
 /// A BitTimePicker offers a drop-down control that's optimized for picking a single time of day using hour and minute
 /// spin buttons, with optional seconds, 12/24-hour formats, culture-aware formatting and parsing, stepping in
@@ -36,11 +38,8 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     private DotNetObjectReference<BitTimePicker> _dotnetObj = default!;
     private int? _typedDigit;
     private int _typedDigitCount;
-    private TimeUnit? _focusedUnit;
+    private BitTimePickerTimeUnit? _focusedUnit;
     private Dictionary<string, object>? _calloutHtmlAttributes;
-
-
-    private enum TimeUnit { Hour, Minute, Second }
 
 
 
@@ -102,7 +101,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
             _ = UpdateCurrentValue();
 
-            AdvanceAfterTyping(TimeUnit.Hour, typedDigit, TimeFormat == BitTimeFormat.TwelveHours ? 12 : 23);
+            AdvanceAfterTyping(BitTimePickerTimeUnit.Hour, typedDigit, TimeFormat == BitTimeFormat.TwelveHours ? 12 : 23);
         }
     }
 
@@ -130,7 +129,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
             _ = UpdateCurrentValue();
 
-            AdvanceAfterTyping(TimeUnit.Minute, typedDigit, 59);
+            AdvanceAfterTyping(BitTimePickerTimeUnit.Minute, typedDigit, 59);
         }
     }
 
@@ -1382,7 +1381,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // a larger move of several steps, and Home and End jump to the ends of what can be selected. Enter takes
     // the time that is on the inputs and puts the focus back on the field, the way a dialog is accepted rather
     // than dismissed.
-    private async Task HandleOnTimeInputKeyDown(KeyboardEventArgs e, TimeUnit unit)
+    private async Task HandleOnTimeInputKeyDown(KeyboardEventArgs e, BitTimePickerTimeUnit unit)
     {
         // Recorded before anything is awaited, so it is in place by the time the input event of the same key
         // reaches the setter of the part.
@@ -1462,13 +1461,13 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
     // The first or the last value the unit can be set to, which is the first one its predicate accepts from
     // either end of the clock face; the bounds are applied by the update that follows.
-    private async Task MoveToEdge(TimeUnit unit, bool first)
+    private async Task MoveToEdge(BitTimePickerTimeUnit unit, bool first)
     {
         SeedFromStartingValue();
 
         switch (unit)
         {
-            case TimeUnit.Hour:
+            case BitTimePickerTimeUnit.Hour:
                 // In the 12-hour format the ends of the hour input are the ends of the half of the day it
                 // is in, so Home and End do not carry a morning time into the afternoon.
                 if (TimeFormat == BitTimeFormat.TwelveHours)
@@ -1494,7 +1493,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
                 }
                 break;
 
-            case TimeUnit.Minute:
+            case BitTimePickerTimeUnit.Minute:
                 var minute = BitTimeSteps.FindAllowedFrom(first ? 0 : 59, first, 60, IsMinuteAllowed);
                 if (minute.HasValue is false)
                 {
@@ -1504,7 +1503,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
                 _minute = minute;
                 break;
 
-            case TimeUnit.Second:
+            case BitTimePickerTimeUnit.Second:
                 var second = BitTimeSteps.FindAllowedFrom(first ? 0 : 59, first, 60, IsSecondAllowed);
                 if (second.HasValue is false)
                 {
@@ -1745,16 +1744,16 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         return _hour.Value < 12; // am is 00:00 to 11:59
     }
 
-    private void HandleOnHourFocus() => HandleOnTimeInputFocus(TimeUnit.Hour);
+    private void HandleOnHourFocus() => HandleOnTimeInputFocus(BitTimePickerTimeUnit.Hour);
 
-    private void HandleOnMinuteFocus() => HandleOnTimeInputFocus(TimeUnit.Minute);
+    private void HandleOnMinuteFocus() => HandleOnTimeInputFocus(BitTimePickerTimeUnit.Minute);
 
-    private void HandleOnSecondFocus() => HandleOnTimeInputFocus(TimeUnit.Second);
+    private void HandleOnSecondFocus() => HandleOnTimeInputFocus(BitTimePickerTimeUnit.Second);
 
     // Every input starts its own run of digits, however it was reached - by Tab, by the pointer, or by the
     // advance of the one before it. Its text is selected by the script as the focus lands (see TimePicker.ts)
     // rather than from here a round trip later, when the focus may already have moved on.
-    private void HandleOnTimeInputFocus(TimeUnit unit)
+    private void HandleOnTimeInputFocus(BitTimePickerTimeUnit unit)
     {
         _focusedUnit = unit;
         _typedDigitCount = 0;
@@ -1777,7 +1776,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
     // A part is complete once another digit could not extend it: after its second digit, or after a first one
     // that no second could keep in range - a 3 in the hour of a 24-hour picker is already 03.
-    private void AdvanceAfterTyping(TimeUnit unit, int? typedDigit, int max)
+    private void AdvanceAfterTyping(BitTimePickerTimeUnit unit, int? typedDigit, int max)
     {
         if (AutoAdvance is false || typedDigit.HasValue is false) return;
 
@@ -1789,8 +1788,8 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
         ElementReference? next = unit switch
         {
-            TimeUnit.Hour => _inputMinuteRef,
-            TimeUnit.Minute when ShowSeconds => _inputSecondRef,
+            BitTimePickerTimeUnit.Hour => _inputMinuteRef,
+            BitTimePickerTimeUnit.Minute when ShowSeconds => _inputSecondRef,
             _ => null
         };
 
@@ -1806,7 +1805,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         await input.FocusSafelyAsync();
     }
 
-    private async Task HandleOnTimeInputWheel(WheelEventArgs e, TimeUnit unit)
+    private async Task HandleOnTimeInputWheel(WheelEventArgs e, BitTimePickerTimeUnit unit)
     {
         if (IsWheelSpinEnabled is false) return;
 
@@ -1829,7 +1828,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // How many steps PageUp and PageDown move a time input by: the larger move of the spin button pattern.
     private const int PAGE_STEPS = 5;
 
-    private async Task ChangeTime(bool isNext, TimeUnit unit, int steps = 1)
+    private async Task ChangeTime(bool isNext, BitTimePickerTimeUnit unit, int steps = 1)
     {
         SeedFromStartingValue();
 
@@ -1837,15 +1836,15 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         {
             switch (unit)
             {
-                case TimeUnit.Hour:
+                case BitTimePickerTimeUnit.Hour:
                     _hour = BitTimeSteps.StepToAllowed(_hour, isNext, 24, IsHourAllowed) ?? _hour;
                     break;
 
-                case TimeUnit.Minute:
+                case BitTimePickerTimeUnit.Minute:
                     _minute = BitTimeSteps.StepToAllowed(_minute, isNext, 60, IsMinuteAllowed) ?? _minute;
                     break;
 
-                case TimeUnit.Second:
+                case BitTimePickerTimeUnit.Second:
                     _second = BitTimeSteps.StepToAllowed(_second, isNext, 60, IsSecondAllowed) ?? _second;
                     break;
             }
@@ -2001,7 +2000,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         return BitTimeSteps.FindNearestAllowed(value, range, isAllowed);
     }
 
-    private async Task HandleOnPointerDown(bool isNext, TimeUnit unit)
+    private async Task HandleOnPointerDown(bool isNext, BitTimePickerTimeUnit unit)
     {
         if (IsInteractive is false) return;
 
@@ -2019,7 +2018,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // The keyboard fires no pointer events on a button, only the click - which a pointer press also fires
     // after it has already stepped once and started the press-and-hold. A keyboard "click" is told apart by
     // its detail of zero, so each source steps exactly once.
-    private async Task HandleOnSpinClick(MouseEventArgs e, bool isNext, TimeUnit unit)
+    private async Task HandleOnSpinClick(MouseEventArgs e, bool isNext, BitTimePickerTimeUnit unit)
     {
         if (e.Detail != 0) return;
         if (IsInteractive is false) return;
@@ -2030,7 +2029,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // A loop rather than a call that ends in another one of itself: a button held for a few seconds is
     // hundreds of ticks, and every one of them would otherwise leave a frame of its own alive until the whole
     // chain unwinds at the end of the press.
-    private async Task ContinuousChangeTime(bool isNext, TimeUnit unit, CancellationToken token)
+    private async Task ContinuousChangeTime(bool isNext, BitTimePickerTimeUnit unit, CancellationToken token)
     {
         while (token.IsCancellationRequested is false && IsDisposed is false)
         {
@@ -2063,10 +2062,10 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         }
     }
 
-    private int? GetTimePart(TimeUnit unit) => unit switch
+    private int? GetTimePart(BitTimePickerTimeUnit unit) => unit switch
     {
-        TimeUnit.Hour => _hour,
-        TimeUnit.Minute => _minute,
+        BitTimePickerTimeUnit.Hour => _hour,
+        BitTimePickerTimeUnit.Minute => _minute,
         _ => _second
     };
 

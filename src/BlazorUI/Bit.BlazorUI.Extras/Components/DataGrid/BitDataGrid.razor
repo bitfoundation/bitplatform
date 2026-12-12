@@ -1,6 +1,7 @@
 ﻿@typeparam TItem
 @namespace Bit.BlazorUI
 @inherits BitComponentBase
+@using System.Diagnostics.CodeAnalysis
 
 @* Collect column definitions (these render no visible markup) *@
 <CascadingValue Value="this" IsFixed="true">
@@ -455,14 +456,7 @@
                     {
                         @RenderEmptyMessage
                     }
-                    <Virtualize @ref="_serverVirtualize" TItem="TItem" ItemsProvider="ProvideVirtualizedRowsAsync" ItemSize="RowHeight" Context="item">
-                        <ItemContent>
-                            <_BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
-                        </ItemContent>
-                        <Placeholder>
-                            @PlaceholderRow
-                        </Placeholder>
-                    </Virtualize>
+                    RenderServerVirtualize(__builder);
                     @* Virtualize renders no row until its JS has measured the viewport, which never happens before
                        the grid is interactive, so the first window read ahead of it (see LoadServerHeadAsync) is
                        rendered in its place - after it, so its leading spacer stays at the top where its JS looks
@@ -565,6 +559,19 @@
 }
 
 @code {
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = BitVirtualizeTrimming.Justification)]
+    private void RenderServerVirtualize(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder)
+    {
+        <Virtualize @ref="_serverVirtualize" TItem="TItem" ItemsProvider="ProvideVirtualizedRowsAsync" ItemSize="RowHeight" Context="item">
+            <ItemContent>
+                <_BitDataGridRow TItem="TItem" Grid="this" Item="item" @key="GetKey(item)" />
+            </ItemContent>
+            <Placeholder>
+                @PlaceholderRow
+            </Placeholder>
+        </Virtualize>
+    }
+
     private bool UseVirtualization => Virtualize && _viewGroups is null && !IsServerMode;
 
     // A grouped view is client-side (see GroupByAsync), virtualized as one list of group rows and data rows.
@@ -577,6 +584,7 @@
     // it and Virtualize only virtualizes the rows after them. Rendered the same way before and after the grid is
     // interactive, the rows a visitor sees first are never swapped out for Virtualize's own - which would blank the
     // body until its JS had measured - and the DOM stays bounded, by this window more.
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = BitVirtualizeTrimming.Justification)]
     private void RenderVirtualRows(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder, IReadOnlyList<TItem> rows)
     {
         var head = Math.Min(rows.Count, EstimatedRowWindow);
@@ -609,6 +617,7 @@
     // shown and numbered (CurrentGroupedLayout), virtualized as one list the way RenderVirtualRows does the rows of a
     // flat view - the first window ahead of Virtualize, with the same spacers around it. Every entry is RowHeight tall,
     // a group row too, so Virtualize, the spacers and revealRow can place each one by its index.
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = BitVirtualizeTrimming.Justification)]
     private void RenderVirtualGroupedRows(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder, IReadOnlyList<GroupedEntry> entries)
     {
         var head = Math.Min(entries.Count, EstimatedRowWindow);

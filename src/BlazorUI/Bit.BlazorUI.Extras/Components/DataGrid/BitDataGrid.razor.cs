@@ -5,8 +5,12 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.JSInterop;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Bit.BlazorUI;
+
+// Where a walk of the tree goes after a node (see WalkTree).
+internal enum BitDataGridTreeStep { Over, Into, Stop }
 
 /// <summary>
 /// A feature-rich, generic data grid for Blazor: sorting, filtering, paging,
@@ -247,7 +251,12 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     // ---------------------------------------------------------------- Data
     /// <summary>The rows. A plain collection is sorted, filtered and paged in memory; an <see cref="IQueryable{T}"/>
-    /// (an EF Core <c>DbSet</c>, say) has them translated into an expression the provider runs at the source.</summary>
+    /// (an EF Core <c>DbSet</c>, say) has them translated into an expression the provider runs at the source. A Native
+    /// AOT app cannot generate that code, so it enumerates the queryable and works the view out in memory - with the
+    /// limits a queryable source has on every runtime: it does not group or reorder rows, and only a column with a
+    /// <c>Property</c> / <c>Field</c> sorts. That suits an in-memory queryable (<c>list.AsQueryable()</c>), but not a
+    /// <c>DbSet</c>: EF Core in a Native AOT app runs only the queries precompiled from the app's own code, so the
+    /// grid's enumeration fails there - hand the grid <c>OnRead</c> and query the data in it instead.</summary>
     [Parameter] public IEnumerable<TItem>? Items { get; set; }
 
     /// <summary>Optional key selector used for selection/edit identity. Defaults to reference equality.</summary>
@@ -712,6 +721,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // rather than on every parent re-render (which would loop in server mode).
     private bool _dataInitialized;
     private IEnumerable<TItem>? _lastItems;
+    // Whether the source was a queryable one at the last parameter set (see DropWhatAQueryableSourceCannotDoAsync).
+    private bool _lastQueryableSource;
     private int _lastPageSize;
     private BitSelectionMode? _lastSelectionMode;
 
@@ -929,9 +940,14 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal IReadOnlyList<BitDataGridSortDescriptor> Sorts => _sorts;
     internal bool IsServerMode => OnRead is not null;
     internal bool IsInfiniteMode => OnLoadMore is not null;
-    /// <summary>Items is an <see cref="IQueryable{T}"/>: filters/sorts/paging are translated into
-    /// expression trees and executed by the provider (e.g. EF Core → SQL) instead of in memory.</summary>
-    internal bool IsQueryableMode => Items is IQueryable<TItem> && !IsTreeMode && !IsServerMode && !IsInfiniteMode;
+    /// <summary>Items is an <see cref="IQueryable{T}"/> the grid works the view out of. It decides what the grid offers
+    /// (which columns sort, whether rows group or reorder), the same on every runtime, so a Native AOT app offers what
+    /// the JIT build it was developed with does; <see cref="IsQueryableMode"/> decides how the view is worked out.</summary>
+    internal bool IsQueryableSource => Items is IQueryable<TItem> && !IsTreeMode && !IsServerMode && !IsInfiniteMode;
+    /// <summary>A queryable source whose filters/sorts/paging are translated into expression trees and executed by the
+    /// provider (e.g. EF Core → SQL) instead of in memory. Where code cannot be generated at run time (Native AOT) the
+    /// queryable is enumerated and processed in memory instead.</summary>
+    internal bool IsQueryableMode => RuntimeFeature.IsDynamicCodeSupported && IsQueryableSource;
     internal bool IsTreeMode => ChildrenSelector is not null || IsLazyTreeMode;
     private bool IsLazyTreeMode => ChildrenProvider is not null || OnLoadChildren is not null;
     internal bool IsEditing(TItem item) => _editItem is not null && KeyEquals(_editItem, item);
@@ -1263,6 +1279,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // ExpandedDetailItems it owns the state, so it is re-applied on every parameter set.
         if (ExpandedDetailItems is not null) ApplyControlledExpandedDetails();
 
+        // A source that became a queryable one neither groups nor sorts by a delegate (GroupingAllowed, HasSortKey), on
+        // any runtime: what an earlier source left of either goes, and is reported, rather than linger with no header
+        // left to undo it - keeping paging off for a flat view, and reporting a sort the view does not apply.
+        var queryableSource = IsQueryableSource;
+        var dropped = queryableSource && !_lastQueryableSource && await DropWhatAQueryableSourceCannotDoAsync();
+        _lastQueryableSource = queryableSource;
+
         // Only (re)load data when an external input that affects it actually changes.
         // Refreshing on every parameter set would cause an infinite loop in server mode:
         // OnRead -> caller StateHasChanged -> parent re-render -> OnParametersSetAsync -> OnRead...
@@ -1277,7 +1300,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             // changes (server, infinite and queryable).
             || searchChanged
             || (!IsServerMode && !IsInfiniteMode && Items is not IQueryable<TItem>);
-        if (!_dataInitialized || inputsChanged)
+        if (!_dataInitialized || inputsChanged || dropped)
         {
             // A genuinely new Items reference means a new tree hierarchy: clear the tree bootstrap
             // state so ProcessTreeData re-applies TreeInitiallyExpanded to the new roots instead of
@@ -1788,7 +1811,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             return;
         }
 
-        if (source is IQueryable<TItem> queryable)
+        if (RuntimeFeature.IsDynamicCodeSupported && source is IQueryable<TItem> queryable)
         {
             _sortCache.Clear();
             ProcessQueryableData(queryable);
@@ -1829,6 +1852,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     private void ProcessQueryableData(IQueryable<TItem> source)
     {
+        // A RequiresDynamicCode here would reach every app that renders the grid, through the members Blazor keeps of it.
+        if (!RuntimeFeature.IsDynamicCodeSupported) return;
+
         var query = BitDataGridQueryableProcessor.Apply(source, _search, _filters, _sorts, _columnsById);
 
         _queryableTotal = query.Count();
@@ -1891,7 +1917,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 : children is { Count: > 0 };
             _treeMeta[GetKey(item)] = (ancestors.Count, hasChildren);
             flat.Add(item);
-            return IsTreeRowExpanded(item) ? TreeStep.Into : TreeStep.Over;
+            return IsTreeRowExpanded(item) ? BitDataGridTreeStep.Into : BitDataGridTreeStep.Over;
         });
 
         _treeRows = flat;
@@ -1902,9 +1928,6 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         RebuildRowIndexMap(flat, 0);
     }
 
-    // Where a walk of the tree goes after a node (see WalkTree).
-    private enum TreeStep { Over, Into, Stop }
-
     /// <summary>
     /// Walks the hierarchy the way the view shows it - every level sorted, and while a search or a filter is active only
     /// the branches that hold a match, all of a node's subtree when the node matched the criteria itself (the way Excel's
@@ -1914,7 +1937,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// (null while a lazy node's are not loaded), and says whether to walk into them, past them or no further. A node is
     /// never walked into from beneath itself, so a self-referencing hierarchy ends.
     /// </summary>
-    private void WalkTree(IEnumerable<TItem> roots, Func<TItem, IReadOnlyList<TItem>, IReadOnlyList<TItem>?, TreeStep> visit)
+    private void WalkTree(IEnumerable<TItem> roots, Func<TItem, IReadOnlyList<TItem>, IReadOnlyList<TItem>?, BitDataGridTreeStep> visit)
     {
         var filtering = TreeFilteringActive;
         var ancestors = new List<TItem>();
@@ -1940,8 +1963,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 if (filtering && !subtreeKept && children is { Count: > 0 }) children = children.Where(Kept).ToList();
 
                 var step = visit(item, ancestors, children);
-                if (step == TreeStep.Stop) return false;
-                if (step == TreeStep.Over || children is not { Count: > 0 }) continue;
+                if (step == BitDataGridTreeStep.Stop) return false;
+                if (step == BitDataGridTreeStep.Over || children is not { Count: > 0 }) continue;
 
                 ancestors.Add(item);
                 ancestorKeys.Add(key);
@@ -2772,11 +2795,12 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // client its SortBy delegate is the key. In server and infinite mode the read request carries the column's id
     // rather than a delegate, so such a column sorts there only when the app opted it in with ServerSortable and
     // named it with a ColumnId its server orders by - a generated id means nothing to a server. A queryable source
-    // needs an expression tree, which a delegate cannot give it, so only field-backed columns sort there.
+    // needs an expression tree, which a delegate cannot give it, so only field-backed columns sort there - in a
+    // Native AOT app too, which sorts it in memory, so the grid offers the same headers on every runtime.
     private bool HasSortKey(BitDataGridColumn<TItem> column)
     {
         if (column.HasField) return true;
-        if (IsQueryableMode) return false;
+        if (IsQueryableSource) return false;
         if (IsServerMode || IsInfiniteMode) return column.ServerSortable && column.HasExplicitId;
         return column.SortBy is not null;
     }
@@ -2795,6 +2819,21 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         await NotifySortChangeAsync();
         await RefreshAsync();
+    }
+
+    // Drops the groups and the sorts without a key a list source left behind when the source turns queryable, and
+    // reports each change. Returns whether anything went.
+    private async Task<bool> DropWhatAQueryableSourceCannotDoAsync()
+    {
+        var sortsDropped = false;
+        foreach (var column in _columns) sortsDropped |= DropSortWithoutKey(column);
+        if (sortsDropped) await NotifySortChangeAsync();
+
+        if (_groups.Count == 0) return sortsDropped;
+        _groups.Clear();
+        ResetGroupExpansionState();
+        await NotifyGroupChangeAsync();
+        return true;
     }
 
     internal BitDataGridSortDescriptor? GetSort(BitDataGridColumn<TItem> column)
@@ -3232,10 +3271,11 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // Grouping is a client-side operation: it reshapes the locally-held _view into _viewGroups.
     // Server mode (OnRead) and infinite-scrolling mode (OnLoadMore) only forward sorts and filters
     // to the data callback and render the returned rows flat, so a group would appear active without
-    // affecting the list. Tree mode likewise flattens the hierarchy without grouping, and queryable
-    // mode holds only the current page in memory. Grouping is rejected in those flows - both in the
+    // affecting the list. Tree mode likewise flattens the hierarchy without grouping, and a queryable
+    // source holds only the current page in memory (a Native AOT app, which reads it whole, is kept to the
+    // same rule, so the grid offers the same on every runtime). Grouping is rejected in those flows - both in the
     // UI (ColumnGroupable) and on the programmatic/restore paths (GroupByAsync, ApplyStateAsync).
-    private bool GroupingAllowed => !IsServerMode && !IsInfiniteMode && !IsTreeMode && !IsQueryableMode;
+    private bool GroupingAllowed => !IsServerMode && !IsInfiniteMode && !IsTreeMode && !IsQueryableSource;
 
     internal bool ColumnGroupable(BitDataGridColumn<TItem> column)
         => column.HasField && GroupingAllowed && (column.Groupable ?? Groupable);
@@ -4412,7 +4452,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         && !IsTreeMode
         && !IsServerMode
         && !IsInfiniteMode
-        && !IsQueryableMode;
+        // A query has no list to move a row in, whether or not the runtime translates it.
+        && !IsQueryableSource;
 
     internal void StartRowDrag(TItem row)
     {
@@ -5086,9 +5127,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         List<TItem>? found = null;
         WalkTree(Items ?? Enumerable.Empty<TItem>(), (node, ancestors, _) =>
         {
-            if (!KeyEquals(node, item)) return TreeStep.Into;
+            if (!KeyEquals(node, item)) return BitDataGridTreeStep.Into;
             found = ancestors.ToList();
-            return TreeStep.Stop;
+            return BitDataGridTreeStep.Stop;
         });
         return found;
     }
@@ -5835,13 +5876,15 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             WalkTree(Items ?? Enumerable.Empty<TItem>(), (item, _, _) =>
             {
                 all.Add(item);
-                return TreeStep.Into;
+                return BitDataGridTreeStep.Into;
             });
             return all;
         }
 
         // The rows loaded hold the whole view when there are as many as it counts: paging is off, or one page holds it.
-        if (IsQueryableMode && Items is IQueryable<TItem> queryable)
+        // IsQueryableMode already holds IsDynamicCodeSupported, but the AOT analyzer only takes the check written at the
+        // call it guards as the guard of BitDataGridQueryableProcessor's RequiresDynamicCode, never one inside a property.
+        if (RuntimeFeature.IsDynamicCodeSupported && IsQueryableMode && Items is IQueryable<TItem> queryable)
             return _view.Count >= _queryableTotal
                 ? _view
                 : BitDataGridQueryableProcessor.Apply(queryable, _search, _filters, _sorts, _columnsById).ToList();

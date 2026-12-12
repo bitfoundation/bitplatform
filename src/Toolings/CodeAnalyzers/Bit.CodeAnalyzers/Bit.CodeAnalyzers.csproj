@@ -13,6 +13,10 @@
     <ItemGroup>
         <None Update="tools\*.ps1" CopyToOutputDirectory="Always" Pack="true" PackagePath="" />
         <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+        <!-- Hands JSInteropValueTypeAnalyzer the properties it decides with (PublishAot, IsAotCompatible). Kept in
+             buildTransitive/, since the repo's .gitignore ignores every build/ folder, and packed under both: NuGet reads
+             buildTransitive/ for a direct reference too, and build/ is there for an older client. -->
+        <None Include="buildTransitive\Bit.CodeAnalyzers.props" Pack="true" PackagePath="buildTransitive\;build\" />
     </ItemGroup>
 
     <ItemGroup>

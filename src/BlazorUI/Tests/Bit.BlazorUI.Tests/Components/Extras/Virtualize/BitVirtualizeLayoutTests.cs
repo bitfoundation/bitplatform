@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.Virtualize;
 
@@ -210,12 +211,12 @@ public class BitVirtualizeLayoutTests : BunitTestContext
         // 10 rows estimated at 50px.
         StringAssert.Contains(component.Find(".bit-vir-spc").GetAttribute("style"), "height:500px");
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0, 1, 2], [80d, 120d, 60d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0, 1, 2]), Json<double[]>([80d, 120d, 60d])));
         StringAssert.Contains(component.Find(".bit-vir-spc").GetAttribute("style"), "height:570px");
         Assert.AreEqual(120, TranslateOf(component.Find("[data-bit-vir-index='3']").GetAttribute("style")));
 
         // The tallest item shrinks: the row follows the next tallest instead of keeping the old size.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([1], [40d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([1]), Json<double[]>([40d])));
         StringAssert.Contains(component.Find(".bit-vir-spc").GetAttribute("style"), "height:530px");
     }
 
@@ -421,7 +422,7 @@ public class BitVirtualizeLayoutTests : BunitTestContext
         // 10 items estimated at 50px, 9 gaps.
         StringAssert.Contains(component.Find(".bit-vir-spc").GetAttribute("style"), "height:590px");
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [80d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([80d])));
 
         StringAssert.Contains(component.Find(".bit-vir-spc").GetAttribute("style"), "height:620px");
         Assert.AreEqual(90, TranslateOf(component.Find("[data-bit-vir-index='1']").GetAttribute("style")));
