@@ -160,7 +160,7 @@ public sealed partial class BevToolsRedactor
         ConstructorInfo[] constructors;
         try
         {
-            // Native AOT keeps no record's compiler-generated ==, so there every type's constructors count: over-redaction is the safe side.
+            // Native AOT has no metadata for what tells a record apart, so there every type's constructors count: over-redaction is the safe side.
             if (!IsRecord(type) && !BevToolsNativeAot.IsRunning)
             {
                 return [];
@@ -196,13 +196,17 @@ public sealed partial class BevToolsRedactor
     }
 
     /// <summary>
-    /// A record class or struct: every one declares an <c>==</c> the compiler generates, and none may declare its own,
-    /// while no other type gets one from the compiler.
+    /// A record class or struct: every one declares an <c>==</c> and an <c>Equals(object)</c> override the compiler
+    /// generates, and may declare neither itself, while no other type gets them from the compiler. Trimming removes an
+    /// <c>==</c> the app never calls, but keeps the <c>Equals(object)</c> override of any type it keeps instances of, as it
+    /// overrides <see cref="object.Equals(object)"/>: a record whose values are inspected still has it, whatever else of it
+    /// (its <c>PrintMembers</c>, behind a <c>ToString</c> of its own) trimming removed.
     /// </summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "An operator trimming removed is one the app never calls; Native AOT doesn't ask.")]
-    private static bool IsRecord(Type type) =>
-        type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
-            .Any(m => m.Name == "op_Equality" && m.IsDefined(typeof(CompilerGeneratedAttribute), false));
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The Equals(object) override is kept with every instantiated type; an == trimming removed is answered by it. Native AOT doesn't ask.")]
+    internal static bool IsRecord(Type type) =>
+        type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Any(m => (m.Name == "op_Equality" || (m.Name == nameof(Equals) && m.GetParameters() is [{ ParameterType: var parameter }] && parameter == typeof(object)))
+                && m.IsDefined(typeof(CompilerGeneratedAttribute), false));
 
     /// <summary>
     /// True when a value is a credential by its shape, whatever the member, key or header holding it is called: a JSON

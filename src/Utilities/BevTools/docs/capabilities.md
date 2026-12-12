@@ -253,5 +253,5 @@ else above works as listed.
 | Source location | Partial | No IL for symbols to describe: inferred from the type name, and labelled so. |
 | Component that sent a request, component that logged | N/A | The stack names no methods: a request or a log entry is linked to the UI event running then only. |
 | What a lambda calls | N/A | Read from its IL: a handler shows as *lambda in Counter.BuildRenderTree*, not *Counter.Load (lambda)*. |
-| Values (parameters, fields, state, claims) | Partial | Components keep all their members (`RenderTreeBuilder.OpenComponent` requires it), and so does a type the app reflects on; any other object shows its type, never its members or its `ToString`. |
+| Values (parameters, fields, state, claims) | Partial | Components keep all their members (`RenderTreeBuilder.OpenComponent` requires it); a type the app reflects on keeps the members it reads, which may be some of them only; any other object shows its type, never its members or its `ToString`. So an application type, or a framework type holding one, is summarized by its type, never its `ToString`, and the members it kept are shown one by one. |
 | Disposed components still alive | Partial | The fields of components and of few other types can be read: what the app's own services hold is mostly not searched, and the finding says so. |

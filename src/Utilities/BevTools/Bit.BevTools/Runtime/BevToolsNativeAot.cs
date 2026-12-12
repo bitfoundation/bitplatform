@@ -11,7 +11,11 @@ namespace Bit.BevTools;
 /// </summary>
 internal static class BevToolsNativeAot
 {
-    public static bool IsRunning { get; } = !RuntimeFeature.IsDynamicCodeSupported && !HasIL();
+    /// <summary>
+    /// Set by tests only, to run the Native AOT paths on the JIT. What is cached per type from it (the redactor's
+    /// constructor parameters, the inspector's members) keeps the answer it got first, so such a test uses types of its own.
+    /// </summary>
+    public static bool IsRunning { get; internal set; } = !RuntimeFeature.IsDynamicCodeSupported && !HasIL();
 
     // Mono's ahead-of-time compilation (iOS) has no dynamic code either, but keeps the IL and every method's metadata.
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Asks whether the runtime has IL at all: Native AOT throws.")]
