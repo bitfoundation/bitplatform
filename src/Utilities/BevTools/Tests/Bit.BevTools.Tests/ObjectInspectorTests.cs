@@ -120,41 +120,71 @@ public class ObjectInspectorTests
         Assert.IsFalse(redactor.IsSensitive(new ReflectedProperty(typeof(Voucher).GetProperty(nameof(Voucher.Holder))!, type)));
     }
 
-    // Read through TrimmedType only: a type is cached by its underlying type, so no other test may use it.
-    private sealed record Permit(string Holder, [BevToolsSensitive] string Code);
+    // Read through TrimmedType only: a type is cached by its underlying type, so no other test may use it. Its own
+    // ToString leaves the PrintMembers the compiler generates uncalled, so trimming removes that too.
+    private sealed record Permit(string Holder, [BevToolsSensitive] string Code)
+    {
+        public override string ToString() => Holder;
+    }
 
     /// <summary>
-    /// Trimming removes a record's <c>==</c> when the app never calls it. The <c>PrintMembers</c> its <c>ToString</c> calls
-    /// is kept, and still tells it is a record, so its sensitive positional parameter still redacts its property.
+    /// Trimming removes a record's <c>==</c> when the app never calls it, and its <c>PrintMembers</c> when a
+    /// <c>ToString</c> of its own doesn't call it. Its <c>Equals(object)</c> override is kept, and still tells it is a
+    /// record, so its sensitive positional parameter still redacts its property.
     /// </summary>
     [TestMethod]
     public void A_record_whose_equality_operator_trimming_removed_is_still_a_record()
     {
         var redactor = new BevToolsRedactor(new BevToolsOptions().SensitiveNamePatterns);
-        var trimmed = new TrimmedType(typeof(Permit), "op_Equality", "op_Inequality");
+        var trimmed = new TrimmedType(typeof(Permit), "op_Equality", "op_Inequality", "PrintMembers");
 
         Assert.IsTrue(redactor.IsSensitive(new ReflectedProperty(typeof(Permit).GetProperty(nameof(Permit.Code))!, trimmed)));
         Assert.IsFalse(redactor.IsSensitive(new ReflectedProperty(typeof(Permit).GetProperty(nameof(Permit.Holder))!, trimmed)));
     }
 
-    [TestMethod]
-    public void A_record_is_told_apart_by_its_compiler_generated_PrintMembers_without_its_equality_operator()
+    // Read through TrimmedType only, like Permit. Its PrintMembers is its own, so not compiler generated.
+    private sealed record Seal(string Holder, [BevToolsSensitive] string Code)
     {
-        foreach (var record in (Type[])[typeof(Pass), typeof(Ticket), typeof(Badge)])
+        private bool PrintMembers(System.Text.StringBuilder builder)
         {
-            Assert.IsTrue(BevToolsRedactor.IsRecord(new TrimmedType(record, "op_Equality", "op_Inequality")), record.Name);
-            Assert.IsFalse(BevToolsRedactor.IsRecord(new TrimmedType(record, "op_Equality", "op_Inequality", "PrintMembers")), record.Name + ", with neither");
+            builder.Append(Holder);
+            return true;
+        }
+    }
+
+    [TestMethod]
+    public void A_record_with_its_own_PrintMembers_whose_equality_operator_trimming_removed_is_still_a_record()
+    {
+        var redactor = new BevToolsRedactor(new BevToolsOptions().SensitiveNamePatterns);
+        var trimmed = new TrimmedType(typeof(Seal), "op_Equality", "op_Inequality");
+
+        Assert.IsTrue(redactor.IsSensitive(new ReflectedProperty(typeof(Seal).GetProperty(nameof(Seal.Code))!, trimmed)));
+        Assert.IsFalse(redactor.IsSensitive(new ReflectedProperty(typeof(Seal).GetProperty(nameof(Seal.Holder))!, trimmed)));
+    }
+
+    [TestMethod]
+    public void A_record_is_told_apart_by_its_compiler_generated_Equals_without_its_equality_operator()
+    {
+        foreach (var record in (Type[])[typeof(Pass), typeof(Ticket), typeof(Badge), typeof(Permit), typeof(Seal)])
+        {
+            Assert.IsTrue(BevToolsRedactor.IsRecord(record), record.Name);
+            Assert.IsTrue(BevToolsRedactor.IsRecord(new TrimmedType(record, "op_Equality", "op_Inequality", "PrintMembers")), record.Name + ", trimmed");
+            Assert.IsFalse(BevToolsRedactor.IsRecord(new TrimmedType(record, "op_Equality", "op_Inequality", nameof(Equals))), record.Name + ", with neither");
         }
 
         Assert.IsFalse(BevToolsRedactor.IsRecord(typeof(Lock)));
-        Assert.IsFalse(BevToolsRedactor.IsRecord(typeof(OwnPrintMembers)), "a class's own PrintMembers is not the compiler's");
+        Assert.IsFalse(BevToolsRedactor.IsRecord(typeof(OwnEquality)), "a class's own Equals and == are not the compiler's");
     }
 
-    private sealed class OwnPrintMembers
+    private sealed class OwnEquality
     {
-        private bool PrintMembers(System.Text.StringBuilder builder) => builder.Length > 0;
+        public override bool Equals(object? obj) => ReferenceEquals(this, obj);
 
-        public override string ToString() => PrintMembers(new()) ? "" : nameof(OwnPrintMembers);
+        public override int GetHashCode() => 0;
+
+        public static bool operator ==(OwnEquality? left, OwnEquality? right) => Equals(left, right);
+
+        public static bool operator !=(OwnEquality? left, OwnEquality? right) => !Equals(left, right);
     }
 
     /// <summary>A type as trimming leaves it: without the methods named.</summary>

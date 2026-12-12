@@ -596,8 +596,8 @@ public sealed class BevToolsObjectInspector
         var members = GetMembers(t);
         if (HasIgnoredMember(t) || (BevToolsNativeAot.IsRunning && (members.Length == 0 || !IsFrameworkOnly(t))))
         {
-            // Native AOT shows only the members of a type the app reflects on, and of an application type maybe some of
-            // them only (one it reads by name), so what its ToString prints can't be checked against the members shown.
+            // Native AOT shows only the members the app reads, which of an application type may be some of them only (one
+            // it reads by name), so what its ToString prints can't be checked against the members shown.
             return true;
         }
 
@@ -624,15 +624,26 @@ public sealed class BevToolsObjectInspector
             return type.GetElementType() is { } element && IsFrameworkOnly(element);
         }
 
-        var assembly = type.Assembly.GetName().Name ?? "";
-        if (assembly is not ("System" or "mscorlib" or "netstandard")
-            && !assembly.StartsWith("System.", StringComparison.Ordinal) && !assembly.StartsWith("Microsoft.", StringComparison.Ordinal))
+        if (!IsFrameworkAssembly(type.Assembly.GetName().Name ?? ""))
         {
             return false;
         }
 
         return !type.IsGenericType || type.GetGenericArguments().All(IsFrameworkOnly);
     }
+
+    /// <summary>
+    /// The base class library and ASP.NET Core's shared framework, named one by one: <c>Microsoft.</c> alone is not
+    /// enough, since packages such as Microsoft.Identity.Client or Microsoft.Graph are the application's as much as its own
+    /// code is, and their objects can hold a token. So is System.IdentityModel.Tokens.Jwt, whose token prints its claims.
+    /// </summary>
+    internal static bool IsFrameworkAssembly(string assembly) =>
+        assembly is "System" or "mscorlib" or "netstandard" or "Microsoft.CSharp" or "Microsoft.VisualBasic" or "Microsoft.JSInterop"
+        || (assembly.StartsWith("System.", StringComparison.Ordinal) && !assembly.StartsWith("System.IdentityModel.", StringComparison.Ordinal))
+        || assembly.StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal)
+        || assembly.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal)
+        || assembly.StartsWith("Microsoft.Win32.", StringComparison.Ordinal)
+        || assembly.StartsWith("Microsoft.VisualBasic.", StringComparison.Ordinal);
 
     private static string SafeToString(object value)
     {

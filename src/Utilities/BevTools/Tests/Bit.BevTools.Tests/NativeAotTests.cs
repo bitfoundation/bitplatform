@@ -67,7 +67,20 @@ public class NativeAotTests
     [TestMethod]
     public void A_framework_types_ToString_is_still_shown()
     {
-        StringAssert.Contains(UnderNativeAot(() => Create().Describe("version", new Version(1, 2)).Display), "1.2");
+        // Not a scalar the inspector formats itself (a Version, a Uri): its ToString is the one that is checked.
+        Assert.AreEqual("[count, 3]", UnderNativeAot(() => Create().Describe("pair", new KeyValuePair<string, int>("count", 3)).Display));
+    }
+
+    [TestMethod]
+    public void A_package_named_after_Microsoft_or_System_is_not_the_framework()
+    {
+        Assert.IsTrue(BevToolsObjectInspector.IsFrameworkAssembly("System.Private.CoreLib"));
+        Assert.IsTrue(BevToolsObjectInspector.IsFrameworkAssembly("Microsoft.AspNetCore.Components"));
+        Assert.IsTrue(BevToolsObjectInspector.IsFrameworkAssembly("Microsoft.Extensions.Logging.Abstractions"));
+        Assert.IsTrue(BevToolsObjectInspector.IsFrameworkAssembly("Microsoft.JSInterop"));
+        Assert.IsFalse(BevToolsObjectInspector.IsFrameworkAssembly("Microsoft.Identity.Client"));
+        Assert.IsFalse(BevToolsObjectInspector.IsFrameworkAssembly("Microsoft.Graph"));
+        Assert.IsFalse(BevToolsObjectInspector.IsFrameworkAssembly("System.IdentityModel.Tokens.Jwt"));
     }
 
     [TestMethod]
