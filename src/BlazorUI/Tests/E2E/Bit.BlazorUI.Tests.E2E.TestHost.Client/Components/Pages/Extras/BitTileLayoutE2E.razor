@@ -1,7 +1,8 @@
 ﻿@page "/e2e/tilelayout"
 
 @* A layout of six tiles of different spans in four columns, resizable to three columns and two rows at most, its order,
-   its last move and its last resize written out (what .NET holds); a right-to-left one, resizable; and a disabled one. *@
+   its last move and its last resize written out (what .NET holds); a right-to-left one, resizable; a disabled one; a grid
+   of one column, a dense one and an empty one. *@
 
 <PageTitle>BitTileLayout E2E</PageTitle>
 
@@ -54,6 +55,38 @@
                    Disabled />
 </E2ESection>
 
+<E2ESection Id="narrow" Title="A grid of one column">
+    <BitTileLayout Id="tly-narrow"
+                   TItem="Tile"
+                   @bind-Items="_narrow"
+                   ItemKey="t => t.Id"
+                   ItemLabel="t => t.Title"
+                   ColumnSpan="t => t.Columns"
+                   RowSpan="t => t.Rows"
+                   Columns="1"
+                   Resizable
+                   SetSpans="(t, columns, rows) => { t.Columns = columns; t.Rows = rows; }" />
+</E2ESection>
+
+<E2ESection Id="dense" Title="A dense grid">
+    <BitTileLayout Id="tly-dense"
+                   TItem="Tile"
+                   @bind-Items="_dense"
+                   ItemKey="t => t.Id"
+                   ItemLabel="t => t.Title"
+                   ColumnSpan="t => t.Columns"
+                   Columns="4"
+                   Dense />
+</E2ESection>
+
+<E2ESection Id="empty" Title="An empty layout">
+    <BitTileLayout Id="tly-empty"
+                   TItem="Tile"
+                   Items="_empty"
+                   ItemLabel="t => t.Title"
+                   EmptyText="No tiles yet" />
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -78,6 +111,11 @@
 
     private IList<Tile> _rtl = [new() { Id = 1, Title = "R1" }, new() { Id = 2, Title = "R2" }, new() { Id = 3, Title = "R3" }];
     private readonly IList<Tile> _disabled = [new() { Id = 1, Title = "X" }, new() { Id = 2, Title = "Y" }];
+    // N1 asks for two columns of a grid of one.
+    private IList<Tile> _narrow = [new() { Id = 1, Title = "N1", Columns = 2 }, new() { Id = 2, Title = "N2" }];
+    // In four columns, dense: W (3) / X (2) Y fills the hole beside W, Z after X.
+    private IList<Tile> _dense = [new() { Id = 1, Title = "W", Columns = 3 }, new() { Id = 2, Title = "X", Columns = 2 }, new() { Id = 3, Title = "Y" }, new() { Id = 4, Title = "Z" }];
+    private readonly IList<Tile> _empty = new List<Tile>();
 
     private static readonly BitTileLayoutSpanLimits _limits = new() { MaxColumns = 3, MaxRows = 2 };
 
