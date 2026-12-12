@@ -93,6 +93,29 @@ private void HandleMove(BitTileLayoutMoveEventArgs<DashboardTile> e)
 }";
 
     private readonly string example4RazorCode = @"
+<BitTileLayout TItem=""DashboardTile""
+               @bind-Items=""resizeTiles""
+               ItemLabel=""t => t.Title""
+               ColumnSpan=""t => t.Columns""
+               RowSpan=""t => t.Rows""
+               Resizable
+               SetSpans=""(t, columns, rows) => { t.Columns = columns; t.Rows = rows; }""
+               SpanLimits=""t => spanLimits""
+               OnResize=""HandleResize"">
+    <ItemTemplate Context=""tile"">@tile.Text</ItemTemplate>
+</BitTileLayout>
+<div>Last resize: @lastResize</div>";
+    private readonly string example4CsharpCode = TileModel + @"
+
+private IList<DashboardTile> resizeTiles = Tiles();
+private static readonly BitTileLayoutSpanLimits spanLimits = new() { MaxColumns = 3, MaxRows = 2 };
+private string lastResize = ""none yet"";
+
+private void HandleResize(BitTileLayoutResizeEventArgs<DashboardTile> e)
+{
+    lastResize = $""{e.Item.Title}: {e.OldColumnSpan}x{e.OldRowSpan} to {e.NewColumnSpan}x{e.NewRowSpan} ({e.Input})"";
+}";
+    private readonly string example5RazorCode = @"
 <BitTileLayout @bind-Items=""columnTiles""
                ItemLabel=""t => t.Title""
                ColumnSpan=""t => t.Columns""
@@ -100,11 +123,11 @@ private void HandleMove(BitTileLayoutMoveEventArgs<DashboardTile> e)
                Columns=""2"">
     <ItemTemplate Context=""tile"">@tile.Text</ItemTemplate>
 </BitTileLayout>";
-    private readonly string example4CsharpCode = TileModel + @"
+    private readonly string example5CsharpCode = TileModel + @"
 
 private IList<DashboardTile> columnTiles = Tiles();";
 
-    private readonly string example5RazorCode = @"
+    private readonly string example6RazorCode = @"
 <BitTileLayout @bind-Items=""denseTiles""
                ItemLabel=""t => t.Title""
                ColumnSpan=""t => t.Columns""
@@ -112,11 +135,11 @@ private IList<DashboardTile> columnTiles = Tiles();";
                Dense>
     <ItemTemplate Context=""tile"">@tile.Text</ItemTemplate>
 </BitTileLayout>";
-    private readonly string example5CsharpCode = TileModel + @"
+    private readonly string example6CsharpCode = TileModel + @"
 
 private IList<DashboardTile> denseTiles = Tiles();";
 
-    private readonly string example6RazorCode = @"
+    private readonly string example7RazorCode = @"
 <BitTileLayout Items=""fixedTiles""
                ItemLabel=""t => t.Title""
                ColumnSpan=""t => t.Columns""
@@ -124,19 +147,19 @@ private IList<DashboardTile> denseTiles = Tiles();";
                Reorderable=""false"">
     <ItemTemplate Context=""tile"">@tile.Text</ItemTemplate>
 </BitTileLayout>";
-    private readonly string example6CsharpCode = TileModel + @"
+    private readonly string example7CsharpCode = TileModel + @"
 
 private readonly IList<DashboardTile> fixedTiles = Tiles();";
 
-    private readonly string example7RazorCode = @"
+    private readonly string example8RazorCode = @"
 <BitTileLayout Items=""emptyTiles""
                ItemLabel=""t => t.Title""
                EmptyText=""No tiles yet"" />";
-    private readonly string example7CsharpCode = TileModel + @"
+    private readonly string example8CsharpCode = TileModel + @"
 
 private readonly IList<DashboardTile> emptyTiles = [];";
 
-    private readonly string example8RazorCode = @"
+    private readonly string example9RazorCode = @"
 <BitTileLayout Items=""disabledTiles""
                ItemLabel=""t => t.Title""
                ColumnSpan=""t => t.Columns""
@@ -144,11 +167,11 @@ private readonly IList<DashboardTile> emptyTiles = [];";
                Disabled>
     <ItemTemplate Context=""tile"">@tile.Text</ItemTemplate>
 </BitTileLayout>";
-    private readonly string example8CsharpCode = TileModel + @"
+    private readonly string example9CsharpCode = TileModel + @"
 
 private readonly IList<DashboardTile> disabledTiles = Tiles();";
 
-    private readonly string example9RazorCode = @"
+    private readonly string example10RazorCode = @"
 <style>
     .custom-tile {
         border: 1px dashed var(--bit-clr-brd-pri);
@@ -175,12 +198,12 @@ private readonly IList<DashboardTile> disabledTiles = Tiles();";
                Classes=""@(new() { Tile = ""custom-tile"", Header = ""custom-header"" })"">
     <ItemTemplate Context=""tile"">@tile.Text</ItemTemplate>
 </BitTileLayout>";
-    private readonly string example9CsharpCode = TileModel + @"
+    private readonly string example10CsharpCode = TileModel + @"
 
 private IList<DashboardTile> styleTiles = Tiles();
 private IList<DashboardTile> classTiles = Tiles();";
 
-    private readonly string example10RazorCode = @"
+    private readonly string example11RazorCode = @"
 <div dir=""rtl"">
     <BitTileLayout @bind-Items=""rtlTiles""
                    ItemLabel=""t => t.Title""
@@ -190,7 +213,7 @@ private IList<DashboardTile> classTiles = Tiles();";
         <ItemTemplate Context=""tile"">@tile.Text</ItemTemplate>
     </BitTileLayout>
 </div>";
-    private readonly string example10CsharpCode = @"
+    private readonly string example11CsharpCode = @"
 public class DashboardTile
 {
     public int Id { get; set; }

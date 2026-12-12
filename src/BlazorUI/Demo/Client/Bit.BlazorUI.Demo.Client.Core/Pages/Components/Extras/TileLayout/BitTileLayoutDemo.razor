@@ -93,7 +93,30 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Columns" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+        <DemoExample Title="Resizing" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                With <b>Resizable</b>, the handle at a tile's corner resizes it: drag it, and the tile snaps to the cells under
+                the pointer (Escape puts it back); or Tab to it and use the arrow keys, a column or a row at a time.
+                <b>SetSpans</b> hands the new spans to your tiles, <b>OnResize</b> tells you of them, and <b>SpanLimits</b>
+                keeps a tile between its fewest and most - here no tile is wider than three columns or taller than two rows.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout TItem="DashboardTile"
+                               @bind-Items="resizeTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows"
+                               Resizable
+                               SetSpans="(t, columns, rows) => { t.Columns = columns; t.Rows = rows; }"
+                               SpanLimits="t => spanLimits"
+                               OnResize="HandleResize">
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+                <div>Last resize: @lastResize</div>
+            </div>
+        </DemoExample>
+        <DemoExample Title="Columns" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
             <div>
                 <b>Columns</b> is how many columns the grid has (4 by default); a tile wider than the grid takes a whole row.
                 Set fewer on a narrow screen, from a breakpoint of your own.
@@ -110,7 +133,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Dense" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+        <DemoExample Title="Dense" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
             <div>
                 With <b>Dense</b> a tile fills the first hole it fits in, even before the tile ahead of it in the order. The grid
                 has fewer holes, but the tiles are no longer shown in their order, which the keyboard and a screen reader
@@ -128,7 +151,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Fixed" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+        <DemoExample Title="Fixed" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
                 With <b>Reorderable</b> off, the layout only lays the tiles out: none of them moves.
             </div>
@@ -144,7 +167,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Empty" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+        <DemoExample Title="Empty" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
             <div>
                 An empty layout says so - <b>EmptyText</b>, or <b>EmptyTemplate</b> for a message of its own.
             </div>
@@ -156,7 +179,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Disabled" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="Disabled" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
             <div>
                 A disabled layout shows its tiles and moves none of them; what the tiles render stays live.
             </div>
@@ -172,7 +195,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 Restyle the layout with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and
                 <b>Classes</b>.
@@ -198,7 +221,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 Use BitTileLayout in right-to-left (RTL): the tiles flow from the right, and the arrow keys move a tile across
                 the grid the way it is laid out.

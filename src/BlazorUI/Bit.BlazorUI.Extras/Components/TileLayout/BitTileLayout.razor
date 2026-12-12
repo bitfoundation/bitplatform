@@ -31,6 +31,13 @@
                  Styles="_sortableStyles"
                  Strings="_sortableStrings"
                  OnEnd="HandleEndAsync" />
+
+    @if (Resizable)
+    {
+        @* What the resize handles are used with, and the layout's own live region, which says the size a tile was given. *@
+        <div id="@InstructionsId" hidden>@Words.ResizeInstructions</div>
+        <div class="bit-tly-liv" aria-live="polite" aria-atomic="true">@_announcement</div>
+    }
 </div>
 
 @code {
@@ -50,5 +57,24 @@
             <div style="@Styles?.Content" class="bit-tly-cnt @Classes?.Content">
                 @ItemTemplate?.Invoke(item)
             </div>
+            @if (Resizable)
+            {
+                var (minColumns, maxColumns, minRows, maxRows) = LimitsOf(item);
+                @* The tile's resize handle, at its bottom inline-end corner: the script resizes it by the pointer and the
+                   arrow keys (BitTileLayout.ts), within the limits written on it. *@
+                <button type="button"
+                        style="@Styles?.ResizeHandle"
+                        class="bit-tly-rsz @Classes?.ResizeHandle"
+                        aria-label="@ResizeLabel(item)"
+                        aria-describedby="@InstructionsId"
+                        disabled="@Disabled"
+                        aria-disabled="@(Disabled ? "true" : null)"
+                        data-bit-tly-cols="@ColumnSpanOf(item)"
+                        data-bit-tly-rows="@RowSpanOf(item)"
+                        data-bit-tly-min-cols="@minColumns"
+                        data-bit-tly-max-cols="@maxColumns"
+                        data-bit-tly-min-rows="@minRows"
+                        data-bit-tly-max-rows="@(maxRows == int.MaxValue ? null : maxRows)"></button>
+            }
         </text>;
 }

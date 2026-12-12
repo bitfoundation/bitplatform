@@ -33,6 +33,11 @@ public class BitTileLayoutClassStyles
     public string? Content { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the resize handle of every tile of the BitTileLayout.
+    /// </summary>
+    public string? ResizeHandle { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for what an empty BitTileLayout shows.
     /// </summary>
     public string? Empty { get; set; }
