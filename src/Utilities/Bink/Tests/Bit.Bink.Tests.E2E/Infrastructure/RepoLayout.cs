@@ -30,11 +30,16 @@ public static class RepoLayout
 
         yield return Path.Combine(bink, "README.md");
 
-        string[] settings = ["Bit.Build.props", "Bit.CodeAnalyzers.globalconfig", "global.json", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "NuGet.config"];
+        string[] settings = ["Bit.Build.props", "Bit.CodeAnalyzers.globalconfig", "global.json", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
+        // NuGet reads its config under more than one casing of the name (src/nuget.config is lower case), which File.Exists matches only on a case-insensitive file system.
+        var anyCasing = new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive };
         for (var directory = new DirectoryInfo(bink); directory is not null; directory = directory.Parent)
         {
             foreach (var name in settings)
                 if (File.Exists(Path.Combine(directory.FullName, name))) yield return Path.Combine(directory.FullName, name);
+
+            foreach (var file in directory.EnumerateFiles("nuget.config", anyCasing))
+                yield return file.FullName;
 
             foreach (var file in SourceFiles(new DirectoryInfo(Path.Combine(directory.FullName, "Toolings", "CodeAnalyzers", "Bit.CodeAnalyzers"))))
                 yield return file;
