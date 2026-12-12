@@ -485,11 +485,8 @@ public partial class BitRichTextEditor : BitComponentBase
 
     // ---- callbacks from JS ----
 
-    // Preserve the callback argument types under trimming: they are only ever produced by the JS
-    // bridge, so nothing in C# statically references their constructors/setters and the trimmer
-    // would otherwise break (facts: constructor parameter names) or silently default (state:
-    // property setters) their deserialization in release builds.
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitRichTextEditorContentFacts))]
+    // The facts arrive as JSON that BitRichTextEditorJsonContext reads with code generated at compile time, which
+    // references their constructor itself, so the trimmer keeps it with no hint from here.
     [JSInvokable("OnContentChanged")]
     public async Task _OnContentChanged(string html, JsonElement factsJson)
     {
@@ -516,7 +513,6 @@ public partial class BitRichTextEditor : BitComponentBase
     /// refreshes the cached content facts so count-dependent UI stays accurate, without treating
     /// the change as a user edit (no AssignValue / OnChange).
     /// </summary>
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitRichTextEditorContentFacts))]
     [JSInvokable("OnFactsChanged")]
     public void _OnFactsChanged(JsonElement factsJson)
     {
@@ -531,6 +527,8 @@ public partial class BitRichTextEditor : BitComponentBase
         }
     }
 
+    // Preserve the state under trimming: JS interop reads it by reflection, and only the JS bridge produces it, so nothing
+    // in C# references its property setters and the trimmer would otherwise leave it at its defaults in release builds.
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitRichTextEditorSelectionState))]
     [JSInvokable("OnSelectionChanged")]
     public Task _OnSelectionChanged(BitRichTextEditorSelectionState state)

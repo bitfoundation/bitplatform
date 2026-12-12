@@ -23,15 +23,20 @@ internal static class AnalyzerTestHarness
         return await GetDiagnostics(analyzer, [("Test.cs", source)], outputKind, referenceEntityFrameworkCore);
     }
 
+    /// <param name="buildProperties">
+    /// The MSBuild properties the build hands to analyzers, by name (PublishAot, not build_property.PublishAot). Null for
+    /// what the packages of this repo have: IsAotCompatible=true.
+    /// </param>
     public static async Task<string[]> GetDiagnostics(DiagnosticAnalyzer analyzer, (string Path, string Source)[] sources,
-        OutputKind outputKind = OutputKind.DynamicallyLinkedLibrary, bool referenceEntityFrameworkCore = true)
+        OutputKind outputKind = OutputKind.DynamicallyLinkedLibrary, bool referenceEntityFrameworkCore = true,
+        IReadOnlyDictionary<string, string>? buildProperties = null)
     {
         var compilation = CSharpCompilation.Create("Test",
             sources.Select(source => CSharpSyntaxTree.ParseText(source.Source, ParseOptions, source.Path)),
             referenceEntityFrameworkCore ? References.Value : ReferencesWithoutEntityFrameworkCore.Value,
             CreateCompilationOptions(outputKind));
 
-        var diagnostics = await RunAnalyzer(compilation, analyzer);
+        var diagnostics = await RunAnalyzer(compilation, analyzer, buildProperties);
 
         return [.. diagnostics.Select(Describe)];
     }
@@ -163,7 +168,8 @@ internal static class AnalyzerTestHarness
         return await RunAnalyzer(await GetCompilation(document), analyzer);
     }
 
-    private static async Task<ImmutableArray<Diagnostic>> RunAnalyzer(Compilation compilation, DiagnosticAnalyzer analyzer)
+    private static async Task<ImmutableArray<Diagnostic>> RunAnalyzer(Compilation compilation, DiagnosticAnalyzer analyzer,
+        IReadOnlyDictionary<string, string>? buildProperties = null)
     {
         var errors = compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).ToArray();
 
@@ -172,7 +178,12 @@ internal static class AnalyzerTestHarness
 
         var exceptions = new ConcurrentQueue<Exception>();
 
-        var options = new CompilationWithAnalyzersOptions(new AnalyzerOptions([]), (exception, _, _) => exceptions.Enqueue(exception),
+        var globalOptions = (buildProperties ?? new Dictionary<string, string> { ["IsAotCompatible"] = "true" })
+            .ToDictionary(property => $"build_property.{property.Key}", property => property.Value);
+
+        var analyzerOptions = new AnalyzerOptions([], new GlobalOptionsProvider(globalOptions));
+
+        var options = new CompilationWithAnalyzersOptions(analyzerOptions, (exception, _, _) => exceptions.Enqueue(exception),
             concurrentAnalysis: true, logAnalyzerExecutionTime: false);
 
         var diagnostics = await compilation.WithAnalyzers([analyzer], options).GetAnalyzerDiagnosticsAsync();
@@ -196,6 +207,24 @@ internal static class AnalyzerTestHarness
             .Where(path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             .Where(path => includeEntityFrameworkCore || Path.GetFileName(path).StartsWith("Microsoft.EntityFrameworkCore", StringComparison.OrdinalIgnoreCase) is false)
             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))];
+    }
+
+    /// <summary>The MSBuild properties a build hands to analyzers (CompilerVisibleProperty), and no per-file options.</summary>
+    private sealed class GlobalOptionsProvider(Dictionary<string, string> globalOptions) : AnalyzerConfigOptionsProvider
+    {
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new Options(globalOptions);
+
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Options.Empty;
+
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Options.Empty;
+
+        private sealed class Options(Dictionary<string, string> values) : AnalyzerConfigOptions
+        {
+            public static readonly Options Empty = new([]);
+
+            public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value)
+                => values.TryGetValue(key, out value);
+        }
     }
 
     private sealed class FixedDiagnosticProvider(ImmutableArray<Diagnostic> diagnostics) : FixAllContext.DiagnosticProvider

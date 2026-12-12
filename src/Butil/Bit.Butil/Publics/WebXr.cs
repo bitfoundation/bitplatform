@@ -82,9 +82,6 @@ public class WebXr(IJSRuntime js) : IAsyncDisposable
     /// </remarks>
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrSessionJsOptions))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrSessionJsInfo))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrPose))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrView))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrRigidTransform))]
     public async ValueTask<XrSessionHandle?> RequestSession(XrSessionMode mode,
                                                             XrSessionOptions? options = null,
                                                             Action? onEnd = null,

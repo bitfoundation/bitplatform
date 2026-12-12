@@ -31,3 +31,11 @@ sets it back), and System.Text.Json reads what crosses JS interop by reflection 
   method), and the same for an array's element type and every type nested in its properties: `InvokeAsync<T>` preserves `T`
   alone. Without it the getters only System.Text.Json reads, and the constructors and setters only it calls, are trimmed away -
   the payload arrives as `{}` or the result fails to deserialize.
+- A payload that crosses as a `JsonElement` written or read by a source-generated `JsonSerializerContext` (the packages'
+  `*JsonContext` classes, `InvokeJson`, `ToJs`, `Read`) needs no such root: the generated code references every member it
+  uses, so the trimmer keeps them. Reflection never sees the type, so leave the attribute off - unless a contract test asks
+  for it all the same (`BitResourceTimelineTrimmingTests` roots every type a timeline interop method's signature names).
+- In a Native AOT app reflection-based System.Text.Json also cannot build the converter of an enum, a struct, a
+  collection of value types or a class whose only constructor takes a value type. `JSInteropValueTypeAnalyzer`
+  (Bit.CodeAnalyzers, an error for every package through `Bit.Build.props`) reports one: pass it as a number, boxed items
+  (`ToJsList`) or a `JsonElement` of a source-generated `JsonSerializerContext`.

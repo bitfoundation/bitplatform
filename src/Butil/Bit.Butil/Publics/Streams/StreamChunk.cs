@@ -15,7 +15,9 @@ public record StreamChunk(bool Done, byte[]? Data, string? Error)
 {
     /// <summary>
     /// An empty chunk, which JS interop reads one into: in a Native AOT app it has no code for the constructor that takes
-    /// the values, since one of them is a <see cref="bool"/>.
+    /// the values, since one of them is a <see cref="bool"/>. Public because the trimmer keeps a type's public constructors
+    /// for System.Text.Json and not a private one, but hidden from IntelliSense: app code has no use for an empty chunk.
     /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public StreamChunk() : this(false, null, null) { }
 }

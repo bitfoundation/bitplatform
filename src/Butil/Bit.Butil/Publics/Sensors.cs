@@ -116,7 +116,6 @@ public class Sensors(IJSRuntime js) : IAsyncDisposable
     /// </exception>
     [DynamicDependency(nameof(InvokeSensorReading), typeof(Sensors))]
     [DynamicDependency(nameof(InvokeSensorError), typeof(Sensors))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(SensorReading))]
     public async ValueTask<ButilSubscription> Subscribe(SensorType type,
                                                         Action<SensorReading> onReading,
                                                         SensorOptions? options = null,

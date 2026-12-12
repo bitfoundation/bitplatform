@@ -17,7 +17,6 @@ public static class IntersectionObserverExtensions
     /// most recent batch of <see cref="IntersectionObserverEntry"/> values.
     /// </summary>
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(IntersectionObserverEntry))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(IntersectionObserverOptions))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Rect))]
     public static async Task<ButilSubscription> ObserveIntersection(
         this ElementReference element,
