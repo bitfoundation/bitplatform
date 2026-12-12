@@ -21,6 +21,7 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     // added or taken each time, so the same words are said again).
     private DotNetObjectReference<BitTileLayout<TItem>>? _dotnetObj;
     private IJSObjectReference? _resizing;
+    private bool _resizingStarted;
     private string _announcement = "";
     private bool _announceTick;
 
@@ -183,10 +184,26 @@ public partial class BitTileLayout<TItem> : BitComponentBase
         await base.OnAfterRenderAsync(firstRender);
 
         // The script is set up the first time the layout is resizable, and stays: it only acts on the handles there are.
-        if (Resizable && _resizing is null && IsDisposed is false)
+        // Marked as started before the round trip, so a render while it is out does not set it up a second time.
+        if (Resizable && _resizingStarted is false && IsDisposed is false)
         {
+            _resizingStarted = true;
             _dotnetObj ??= DotNetObjectReference.Create(this);
-            _resizing = await _js.BitTileLayoutSetup(RootElement, _dotnetObj);
+            var resizing = await _js.BitTileLayoutSetup(RootElement, _dotnetObj);
+
+            // Disposed while the setup was out: DisposeAsync had nothing to end, so this ends it.
+            if (IsDisposed)
+            {
+                try
+                {
+                    await resizing.InvokeVoidAsync("dispose");
+                    await resizing.DisposeAsync();
+                }
+                catch (JSDisconnectedException) { } // we can ignore this exception here
+                return;
+            }
+
+            _resizing = resizing;
         }
     }
 

@@ -40,7 +40,7 @@
 
             const clamp = (handle: HTMLElement, columns: number, rows: number): [number, number] => [
                 Math.min(Math.max(columns, number(handle, 'data-bit-tly-min-cols', 1)), number(handle, 'data-bit-tly-max-cols', columns)),
-                Math.min(Math.max(rows, number(handle, 'data-bit-tly-min-rows', 1)), number(handle, 'data-bit-tly-max-rows', rows)),
+                Math.min(Math.max(rows, number(handle, 'data-bit-tly-min-rows', 1)), number(handle, 'data-bit-tly-max-rows', Infinity)),
             ];
 
             const show = (tile: HTMLElement, [columns, rows]: [number, number]) => {
@@ -73,20 +73,27 @@
                 s.tile.classList.remove('bit-tly-rsg');
                 try { s.handle.releasePointerCapture(s.pointerId); } catch { }
                 window.removeEventListener('keydown', onEscape, true);
+                Utils.removeEscapeGesture(takesEscape);
 
                 const changed = s.spans[0] !== s.columns || s.spans[1] !== s.rows;
                 if (commit && changed) {
                     send(s.tile, s.spans[0], s.spans[1], s.input).then(spans => {
-                        if (spans && s.tile.isConnected) show(s.tile, spans);
+                        if (!s.tile.isConnected) return;
+                        // No answer (.NET failed or the tile is gone from the list): the tile goes back as it was.
+                        if (spans) show(s.tile, spans);
+                        else s.tile.setAttribute('style', s.style);
                     });
                 } else {
                     s.tile.setAttribute('style', s.style);
                 }
             };
 
-            // Escape puts a tile being resized back as it was, and is claimed: it does nothing else.
+            // Escape puts a tile being resized back as it was, and is claimed: it does nothing else. The listeners that would
+            // take it first (a shown tooltip) are told the press is the resize's, and one a component already claimed is
+            // left alone.
+            const takesEscape = () => session !== null;
             const onEscape = (e: KeyboardEvent) => {
-                if (e.key !== 'Escape' || !session || Utils.isComposingKey(e)) return;
+                if (e.key !== 'Escape' || e.defaultPrevented || !session || Utils.isComposingKey(e)) return;
                 e.preventDefault();
                 end(false);
             };
@@ -108,6 +115,7 @@
                 try { handle.setPointerCapture(e.pointerId); } catch { }
                 tile.classList.add('bit-tly-rsg');
                 window.addEventListener('keydown', onEscape, true);
+                Utils.addEscapeGesture(takesEscape);
             };
 
             // The spans under the pointer: the cells from the tile's start corner to the pointer, by the grid's own column
