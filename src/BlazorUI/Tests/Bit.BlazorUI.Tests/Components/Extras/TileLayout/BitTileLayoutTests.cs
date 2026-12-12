@@ -194,4 +194,123 @@ public class BitTileLayoutTests : BitSortableTestContext
         var empty = RenderLayout(new List<Tile>(), p => p.Add(c => c.EmptyText, "No tiles yet"));
         Assert.AreEqual("No tiles yet", empty.Find(".bit-tly-emp").TextContent.Trim());
     }
+
+    // A tile whose spans the app keeps and changes.
+    private sealed class Panel(string title, int columns = 1, int rows = 1)
+    {
+        public string Title { get; } = title;
+        public int Columns { get; set; } = columns;
+        public int Rows { get; set; } = rows;
+        public override string ToString() => Title;
+    }
+
+    private IRenderedComponent<BitTileLayout<Panel>> RenderResizable(IList<Panel> panels, Action<ComponentParameterCollectionBuilder<BitTileLayout<Panel>>>? extra = null)
+        => Render<BitTileLayout<Panel>>(p =>
+        {
+            p.Add(c => c.Id, "tly");
+            p.Add(c => c.Items, panels);
+            p.Add(c => c.ItemLabel, t => t.Title);
+            p.Add(c => c.ColumnSpan, t => t.Columns);
+            p.Add(c => c.RowSpan, t => t.Rows);
+            p.Add(c => c.Resizable, true);
+            p.Add(c => c.SetSpans, (t, columns, rows) => { t.Columns = columns; t.Rows = rows; });
+            extra?.Invoke(p);
+        });
+
+    private static string Said<T>(IRenderedComponent<BitTileLayout<T>> layout) => layout.Find(".bit-tly-liv").TextContent.Trim('\u00A0', ' ');
+
+    [TestMethod]
+    public void Resizable_GivesEveryTileANamedHandle_WithItsSpansAndLimits()
+    {
+        List<Panel> panels = [new("A", 2), new("B")];
+        var layout = RenderResizable(panels, p => p.Add(c => c.SpanLimits, t => t.Title == "A" ? new BitTileLayoutSpanLimits { MinColumns = 2, MaxColumns = 9, MaxRows = 3 } : null));
+
+        Assert.IsTrue(layout.Find(".bit-tly").ClassList.Contains("bit-tly-rsb"));
+        var handles = layout.FindAll(".bit-tly-til > .bit-tly-rsz");
+        Assert.AreEqual(2, handles.Count);
+        Assert.AreEqual("Resize A", handles[0].GetAttribute("aria-label"));
+        Assert.AreEqual("button", handles[0].GetAttribute("type"));
+        var instructions = layout.Find($"#{handles[0].GetAttribute("aria-describedby")}");
+        Assert.AreEqual("Use the arrow keys to change the size.", instructions.TextContent);
+        Assert.IsTrue(instructions.HasAttribute("hidden"));
+
+        // A's limits, its most columns cut to the grid's; B's the defaults, with no most rows.
+        Assert.AreSequenceEqual(["2", "1", "2", "4", "1", "3"], new[] { "cols", "rows", "min-cols", "max-cols", "min-rows", "max-rows" }.Select(n => handles[0].GetAttribute($"data-bit-tly-{n}")).ToList());
+        Assert.AreSequenceEqual(["1", "1", "1", "4", "1", null], new[] { "cols", "rows", "min-cols", "max-cols", "min-rows", "max-rows" }.Select(n => handles[1].GetAttribute($"data-bit-tly-{n}")).ToList());
+
+        // The script is set up on the layout's root.
+        Assert.IsTrue(JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.BitTileLayout.setup"));
+
+        // Not resizable, there are no handles.
+        layout.Render(p => p.Add(c => c.Resizable, false));
+        Assert.IsEmpty(layout.FindAll(".bit-tly-rsz"));
+        Assert.IsEmpty(layout.FindAll(".bit-tly-liv"));
+    }
+
+    [TestMethod]
+    public async Task AResize_IsClampedToTheLimits_ThenSetsTheSpans_RaisesOnResize_AndSaysTheSize()
+    {
+        List<Panel> panels = [new("A", 2), new("B")];
+        var raised = new List<BitTileLayoutResizeEventArgs<Panel>>();
+        var layout = RenderResizable(panels, p =>
+        {
+            p.Add(c => c.SpanLimits, _ => new BitTileLayoutSpanLimits { MaxColumns = 3, MaxRows = 2 });
+            p.Add(c => c.OnResize, e => raised.Add(e));
+        });
+
+        // Past its limits by the pointer: as large as it may be.
+        var answer = await layout.InvokeAsync(() => layout.Instance._ResizeTile(0, 5, 4, "mouse"));
+        Assert.AreEqual("3,2", answer);
+        Assert.AreEqual(3, panels[0].Columns);
+        Assert.AreEqual(2, panels[0].Rows);
+        Assert.HasCount(1, raised);
+        Assert.AreEqual((2, 1, 3, 2), (raised[0].OldColumnSpan, raised[0].OldRowSpan, raised[0].NewColumnSpan, raised[0].NewRowSpan));
+        Assert.AreEqual(BitSortableInput.Mouse, raised[0].Input);
+        Assert.AreEqual("A: 3 columns by 2 rows.", Said(layout));
+        Assert.AreEqual("grid-column:span 3;grid-row:span 2", layout.FindAll(".bit-tly-til")[0].GetAttribute("style"));
+        Assert.AreEqual("3", layout.FindAll(".bit-tly-rsz")[0].GetAttribute("data-bit-tly-cols"));
+
+        // Down to one cell from the keyboard.
+        Assert.AreEqual("1,1", await layout.InvokeAsync(() => layout.Instance._ResizeTile(0, 1, 1, "keyboard")));
+        Assert.AreEqual(BitSortableInput.Keyboard, raised[^1].Input);
+        Assert.AreEqual("A: 1 column by 1 row.", Said(layout));
+
+        // A step past a limit changes nothing, and the size the tile keeps is said again.
+        raised.Clear();
+        Assert.AreEqual("1,1", await layout.InvokeAsync(() => layout.Instance._ResizeTile(0, 0, 1, "keyboard")));
+        Assert.IsEmpty(raised);
+        Assert.AreEqual("A: 1 column by 1 row.", Said(layout));
+
+        // A tile that is gone is no tile.
+        Assert.AreEqual("", await layout.InvokeAsync(() => layout.Instance._ResizeTile(5, 2, 2, "mouse")));
+    }
+
+    [TestMethod]
+    public async Task ADisabledLayout_ResizesNoTile_AndTheResizeWordsAreTheStrings()
+    {
+        List<Panel> panels = [new("A")];
+        var raised = 0;
+        var layout = RenderResizable(panels, p =>
+        {
+            p.Add(c => c.Disabled, true);
+            p.Add(c => c.OnResize, _ => raised++);
+            p.Add(c => c.Strings, new BitTileLayoutStrings
+            {
+                Resize = "{0} anpassen",
+                ResizeInstructions = "Mit den Pfeiltasten.",
+                Size = (title, columns, rows) => $"{title}: {columns} x {rows}.",
+            });
+        });
+
+        var handle = layout.Find(".bit-tly-rsz");
+        Assert.IsTrue(handle.HasAttribute("disabled"));
+        Assert.AreEqual("true", handle.GetAttribute("aria-disabled"));
+        Assert.AreEqual("A anpassen", handle.GetAttribute("aria-label"));
+        Assert.AreEqual("Mit den Pfeiltasten.", layout.Find($"#{handle.GetAttribute("aria-describedby")}").TextContent);
+
+        Assert.AreEqual("1,1", await layout.InvokeAsync(() => layout.Instance._ResizeTile(0, 3, 3, "mouse")));
+        Assert.AreEqual(0, raised);
+        Assert.AreEqual(1, panels[0].Columns);
+        Assert.AreEqual("A: 1 x 1.", Said(layout));
+    }
 }

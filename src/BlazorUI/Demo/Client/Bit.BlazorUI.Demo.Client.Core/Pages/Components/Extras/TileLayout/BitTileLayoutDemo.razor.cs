@@ -101,6 +101,15 @@ public partial class BitTileLayoutDemo
         },
         new()
         {
+            Name = "OnResize",
+            Type = "EventCallback<BitTileLayoutResizeEventArgs<TItem>>",
+            DefaultValue = "",
+            Description = "The callback for when a tile was resized (see Resizable), raised after SetSpans: the place to change its spans, when there is no SetSpans, and to save them.",
+            LinkType = LinkType.Link,
+            Href = "#resize-event-args",
+        },
+        new()
+        {
             Name = "Reorderable",
             Type = "bool",
             DefaultValue = "true",
@@ -108,10 +117,33 @@ public partial class BitTileLayoutDemo
         },
         new()
         {
+            Name = "Resizable",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether the tiles can be resized: a handle at each tile's corner is dragged by the mouse, a finger or a pen, the tile snapping to whole cells as it goes (Escape puts it back), and its arrow keys add or take a column or a row. The new spans reach the app through SetSpans and OnResize, within the tile's SpanLimits.",
+        },
+        new()
+        {
             Name = "RowSpan",
             Type = "Func<TItem, int>?",
             DefaultValue = "null",
             Description = "How many rows a tile spans: 1 when unset.",
+        },
+        new()
+        {
+            Name = "SetSpans",
+            Type = "Action<TItem, int, int>?",
+            DefaultValue = "null",
+            Description = "Changes the spans of a resized tile, with its new columns and rows - the counterpart of ColumnSpan and RowSpan, which the layout calls itself before OnResize.",
+        },
+        new()
+        {
+            Name = "SpanLimits",
+            Type = "Func<TItem, BitTileLayoutSpanLimits?>?",
+            DefaultValue = "null",
+            Description = "The fewest and most columns and rows a tile may be resized to. Unset, a tile spans from one cell to the grid's columns and any rows.",
+            LinkType = LinkType.Link,
+            Href = "#span-limits",
         },
         new()
         {
@@ -150,6 +182,34 @@ public partial class BitTileLayoutDemo
         },
         new()
         {
+            Id = "resize-event-args",
+            Title = "BitTileLayoutResizeEventArgs<TItem>",
+            Description = "A tile was resized: it spans other columns and rows.",
+            Parameters =
+            [
+                new() { Name = "Item", Type = "TItem", DefaultValue = "", Description = "The tile that was resized." },
+                new() { Name = "OldColumnSpan", Type = "int", DefaultValue = "0", Description = "The columns it spanned." },
+                new() { Name = "OldRowSpan", Type = "int", DefaultValue = "0", Description = "The rows it spanned." },
+                new() { Name = "NewColumnSpan", Type = "int", DefaultValue = "0", Description = "The columns it spans now." },
+                new() { Name = "NewRowSpan", Type = "int", DefaultValue = "0", Description = "The rows it spans now." },
+                new() { Name = "Input", Type = "BitSortableInput", DefaultValue = "BitSortableInput.Mouse", Description = "What resized it: the mouse, a finger, a pen or the keyboard." },
+            ]
+        },
+        new()
+        {
+            Id = "span-limits",
+            Title = "BitTileLayoutSpanLimits",
+            Description = "The sizes a tile may be resized to (see SpanLimits): its fewest and most columns and rows.",
+            Parameters =
+            [
+                new() { Name = "MinColumns", Type = "int", DefaultValue = "1", Description = "The fewest columns the tile spans." },
+                new() { Name = "MaxColumns", Type = "int?", DefaultValue = "null", Description = "The most columns the tile spans; never more than the grid's. Unset, the grid's." },
+                new() { Name = "MinRows", Type = "int", DefaultValue = "1", Description = "The fewest rows the tile spans." },
+                new() { Name = "MaxRows", Type = "int?", DefaultValue = "null", Description = "The most rows the tile spans. Unset, as many as it is given." },
+            ]
+        },
+        new()
+        {
             Id = "strings",
             Title = "BitTileLayoutStrings",
             Description = "The words of the layout of its own, beside what its sortable says (picked up, moved, dropped).",
@@ -157,6 +217,9 @@ public partial class BitTileLayoutDemo
             [
                 new() { Name = "Tiles", Type = "string", DefaultValue = "\"Tiles\"", Description = "What the list of the tiles is called for screen readers, when the layout has no AriaLabel of its own." },
                 new() { Name = "Place", Type = "string", DefaultValue = "\"Row {0}, column {1}.\"", Description = "Where a tile is in the grid, said after it is picked up, moved and dropped, with its row ({0}) and its column ({1}), both counted from 1 and the column from the start of the row." },
+                new() { Name = "Resize", Type = "string", DefaultValue = "\"Resize {0}\"", Description = "The name of a tile's resize handle (see Resizable), with the tile's title ({0})." },
+                new() { Name = "ResizeInstructions", Type = "string", DefaultValue = "\"Use the arrow keys to change the size.\"", Description = "What a resize handle tells screen readers it is used with." },
+                new() { Name = "Size", Type = "Func<string, int, int, string>", DefaultValue = "\"{title}: {columns} columns by {rows} rows.\"", Description = "What screen readers hear when a tile was resized: from the tile's title, the columns and the rows it spans (a column and a row in the singular when there is one)." },
             ]
         },
         new()
@@ -171,6 +234,7 @@ public partial class BitTileLayoutDemo
                 new() { Name = "Header", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the header of every tile of the BitTileLayout, which it is moved by." },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of every tile of the BitTileLayout." },
                 new() { Name = "Content", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the content of every tile of the BitTileLayout." },
+                new() { Name = "ResizeHandle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the resize handle of every tile of the BitTileLayout." },
                 new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what an empty BitTileLayout shows." },
             ]
         },
@@ -186,6 +250,8 @@ public partial class BitTileLayoutDemo
         new() { Name = "--bit-TileLayout-header-padding", DefaultValue = "spacing(1) spacing(1.5)", Description = "Space inside a tile's header." },
         new() { Name = "--bit-TileLayout-title-color", DefaultValue = "--bit-clr-fg-pri", Description = "A tile's title." },
         new() { Name = "--bit-TileLayout-content-padding", DefaultValue = "spacing(1.5)", Description = "Space inside a tile's content." },
+        new() { Name = "--bit-TileLayout-resize-handle-color", DefaultValue = "--bit-clr-fg-sec", Description = "The handle that resizes a tile." },
+        new() { Name = "--bit-TileLayout-resize-outline-color", DefaultValue = "--bit-clr-pri", Description = "The outline of a tile being resized by the pointer." },
     ];
 
 
@@ -215,6 +281,9 @@ public partial class BitTileLayoutDemo
     private IList<DashboardTile> basicTiles = Tiles();
     private IList<DashboardTile> templateTiles = Tiles();
     private IList<DashboardTile> eventTiles = Tiles();
+    private IList<DashboardTile> resizeTiles = Tiles();
+    private static readonly BitTileLayoutSpanLimits spanLimits = new() { MaxColumns = 3, MaxRows = 2 };
+    private string lastResize = "none yet";
     private IList<DashboardTile> columnTiles = Tiles();
     private IList<DashboardTile> denseTiles = Tiles();
     private readonly IList<DashboardTile> fixedTiles = Tiles();
@@ -231,6 +300,11 @@ public partial class BitTileLayoutDemo
     ];
 
     private string lastMove = "none yet";
+
+    private void HandleResize(BitTileLayoutResizeEventArgs<DashboardTile> e)
+    {
+        lastResize = $"{e.Item.Title}: {e.OldColumnSpan}x{e.OldRowSpan} to {e.NewColumnSpan}x{e.NewRowSpan} ({e.Input})";
+    }
 
     private void HandleMove(BitTileLayoutMoveEventArgs<DashboardTile> e)
     {

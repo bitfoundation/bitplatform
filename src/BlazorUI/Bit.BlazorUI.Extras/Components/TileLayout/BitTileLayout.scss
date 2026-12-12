@@ -10,6 +10,8 @@
 //   --bit-TileLayout-header-padding       space inside a tile's header                         (default: spacing(1) spacing(1.5))
 //   --bit-TileLayout-title-color          a tile's title                                       (default: $clr-fg-pri)
 //   --bit-TileLayout-content-padding      space inside a tile's content                        (default: spacing(1.5))
+//   --bit-TileLayout-resize-handle-color  the handle that resizes a tile                       (default: $clr-fg-sec)
+//   --bit-TileLayout-resize-outline-color a tile being resized by the pointer: its outline     (default: $clr-pri)
 //
 // The tiles flow into the grid in their order (CSS grid's auto-placement by row), each spanning its columns and rows; the
 // number of columns is the Columns parameter, which the root hands the grid as a private variable.
@@ -91,4 +93,75 @@ $tly-private-properties: cols;
 .bit-tly-emp {
     grid-column: 1 / -1;
     text-align: center;
+}
+
+// Resizable: each tile holds its resize handle at its bottom inline-end corner.
+.bit-tly-rsb > .bit-tly-grd > .bit-tly-til {
+    position: relative;
+}
+
+// The resize handle: a corner drawn in CSS, as large as a pointer target needs (WCAG 2.5.8). A drag on it is the
+// script's, so a finger on it resizes the tile rather than scrolling the page. Its hover hands its background a private
+// variable, so a class an app gives it outweighs the hover.
+$tly-rsz-private-properties: rsz-bg;
+
+.bit-tly-rsz {
+    @each $name in $tly-rsz-private-properties {
+        --bit-tly-#{$name}: initial;
+    }
+
+    padding: 0;
+    border: none;
+    position: absolute;
+    touch-action: none;
+    cursor: nwse-resize;
+    inset-block-end: 0;
+    inset-inline-end: 0;
+    width: $siz-ctrl-sm;
+    height: $siz-ctrl-sm;
+    border-radius: $shp-radius-control;
+    color: var(--bit-TileLayout-resize-handle-color, #{$clr-fg-sec});
+    background-color: var(--bit-tly-rsz-bg, transparent);
+
+    &::before {
+        content: "";
+        width: 40%;
+        height: 40%;
+        position: absolute;
+        inset-block-end: 25%;
+        inset-inline-end: 25%;
+        border-block-end: calc(2 * #{$shp-border-width}) solid currentColor;
+        border-inline-end: calc(2 * #{$shp-border-width}) solid currentColor;
+    }
+
+    &:hover {
+        --bit-tly-rsz-bg: #{$clr-bg-pri-hover};
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+
+    &:disabled,
+    &[aria-disabled="true"] {
+        cursor: default;
+        color: $clr-fg-dis;
+        background-color: transparent;
+    }
+}
+
+// At the bottom left in right to left, the corner a handle pulls is the other diagonal.
+.bit-tly-rsz:is(:dir(rtl), .bit-tly.bit-rtl > .bit-tly-grd > .bit-tly-til > *) {
+    cursor: nesw-resize;
+}
+
+// A tile being resized by the pointer: outlined inside its edge while it snaps to the cells under the pointer.
+.bit-tly-rsg {
+    outline: $shp-border-width-thick dashed var(--bit-TileLayout-resize-outline-color, #{$clr-pri});
+    outline-offset: calc(-1 * #{$shp-border-width-thick});
+}
+
+// The layout's own live region, which says the size a tile was given.
+.bit-tly-liv {
+    @include visually-hidden;
 }

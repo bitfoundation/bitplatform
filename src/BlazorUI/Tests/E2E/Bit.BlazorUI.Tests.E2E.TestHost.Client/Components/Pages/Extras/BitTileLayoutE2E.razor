@@ -1,7 +1,7 @@
 ﻿@page "/e2e/tilelayout"
 
-@* A layout of six tiles of different spans in four columns, its order and its last move written out (what .NET holds); a
-   right-to-left one; and a disabled one. *@
+@* A layout of six tiles of different spans in four columns, resizable to three columns and two rows at most, its order,
+   its last move and its last resize written out (what .NET holds); a right-to-left one, resizable; and a disabled one. *@
 
 <PageTitle>BitTileLayout E2E</PageTitle>
 
@@ -15,12 +15,17 @@
                    ItemLabel="t => t.Title"
                    ColumnSpan="t => t.Columns"
                    RowSpan="t => t.Rows"
+                   Resizable
+                   SetSpans="(t, columns, rows) => { t.Columns = columns; t.Rows = rows; }"
+                   SpanLimits="t => _limits"
+                   OnResize="LogResize"
                    OnMove="Log">
         <ItemTemplate Context="tile"><button type="button" class="tile-button" @onclick="() => _clicked = tile.Title">Open @tile.Title</button></ItemTemplate>
     </BitTileLayout>
     <div>Order: <span id="tly-order">@string.Join(",", _tiles.Select(t => t.Title))</span></div>
     <div>Last move: <span id="tly-move">@_lastMove</span></div>
     <div>Clicked: <span id="tly-clicked">@_clicked</span></div>
+    <div>Last resize: <span id="tly-size">@_lastResize</span></div>
 </E2ESection>
 
 <E2ESection Id="rtl" Title="A right-to-left layout">
@@ -31,6 +36,10 @@
                        ItemKey="t => t.Id"
                        ItemLabel="t => t.Title"
                        Columns="3"
+                       ColumnSpan="t => t.Columns"
+                       RowSpan="t => t.Rows"
+                       Resizable
+                       SetSpans="(t, columns, rows) => { t.Columns = columns; t.Rows = rows; }"
                        Dir="BitDir.Rtl" />
     </div>
     <div>Order: <span id="tly-rtl-order">@string.Join(",", _rtl.Select(t => t.Title))</span></div>
@@ -52,8 +61,8 @@
     {
         public int Id { get; init; }
         public string Title { get; init; } = "";
-        public int Columns { get; init; } = 1;
-        public int Rows { get; init; } = 1;
+        public int Columns { get; set; } = 1;
+        public int Rows { get; set; } = 1;
     }
 
     // In four columns: A (2 columns) B C (2 rows) / D . . C / E (4 columns) / F.
@@ -70,7 +79,13 @@
     private IList<Tile> _rtl = [new() { Id = 1, Title = "R1" }, new() { Id = 2, Title = "R2" }, new() { Id = 3, Title = "R3" }];
     private readonly IList<Tile> _disabled = [new() { Id = 1, Title = "X" }, new() { Id = 2, Title = "Y" }];
 
+    private static readonly BitTileLayoutSpanLimits _limits = new() { MaxColumns = 3, MaxRows = 2 };
+
     private string _lastMove = "";
+    private string _lastResize = "";
+
+    private void LogResize(BitTileLayoutResizeEventArgs<Tile> e) =>
+        _lastResize = $"{e.Item.Title} {e.OldColumnSpan}x{e.OldRowSpan}>{e.NewColumnSpan}x{e.NewRowSpan} {e.Input}";
     private string _clicked = "";
 
     private void Log(BitTileLayoutMoveEventArgs<Tile> e) => _lastMove = $"{e.Item.Title} {e.OldIndex}>{e.NewIndex} {e.Input}";

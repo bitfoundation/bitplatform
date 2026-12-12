@@ -17,6 +17,14 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     private BitSortableClassStyles? _sortableClasses;
     private BitSortableClassStyles? _sortableStyles;
     private BitSortableStrings? _sortableStrings;
+    // The resizing script's handle, set up once the layout can be resized, and what its live region last said (a space
+    // added or taken each time, so the same words are said again).
+    private DotNetObjectReference<BitTileLayout<TItem>>? _dotnetObj;
+    private IJSObjectReference? _resizing;
+    private string _announcement = "";
+    private bool _announceTick;
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
 
 
 
@@ -93,15 +101,41 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     [Parameter] public EventCallback<BitTileLayoutMoveEventArgs<TItem>> OnMove { get; set; }
 
     /// <summary>
+    /// The callback for when a tile was resized (see <see cref="Resizable"/>), raised after <see cref="SetSpans"/>: the
+    /// place to change its spans, when there is no SetSpans, and to save them.
+    /// </summary>
+    [Parameter] public EventCallback<BitTileLayoutResizeEventArgs<TItem>> OnResize { get; set; }
+
+    /// <summary>
     /// Whether the tiles can be moved: a tile is dragged by its header, by the mouse, a finger or a pen, and moved from
     /// the keyboard (Space on the tile, the arrows, Space). Defaults to true.
     /// </summary>
     [Parameter, ResetClassBuilder] public bool Reorderable { get; set; } = true;
 
     /// <summary>
+    /// Whether the tiles can be resized: a handle at each tile's corner is dragged by the mouse, a finger or a pen, the
+    /// tile snapping to whole cells as it goes (Escape puts it back), and its arrow keys add or take a column or a row.
+    /// The new spans reach the app through <see cref="SetSpans"/> and <see cref="OnResize"/>, within the tile's
+    /// <see cref="SpanLimits"/>.
+    /// </summary>
+    [Parameter, ResetClassBuilder] public bool Resizable { get; set; }
+
+    /// <summary>
     /// How many rows a tile spans: 1 when unset.
     /// </summary>
     [Parameter] public Func<TItem, int>? RowSpan { get; set; }
+
+    /// <summary>
+    /// Changes the spans of a resized tile, with its new columns and rows - the counterpart of <see cref="ColumnSpan"/>
+    /// and <see cref="RowSpan"/>, which the layout calls itself before <see cref="OnResize"/>.
+    /// </summary>
+    [Parameter] public Action<TItem, int, int>? SetSpans { get; set; }
+
+    /// <summary>
+    /// The fewest and most columns and rows a tile may be resized to. Unset, a tile spans from one cell to the grid's
+    /// columns and any rows.
+    /// </summary>
+    [Parameter] public Func<TItem, BitTileLayoutSpanLimits?>? SpanLimits { get; set; }
 
     /// <summary>
     /// The layout's own words, to translate or reword them.
@@ -121,6 +155,7 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     {
         ClassBuilder.Register(() => Dense ? "bit-tly-dns" : string.Empty);
         ClassBuilder.Register(() => CanMove ? "bit-tly-ror" : string.Empty);
+        ClassBuilder.Register(() => Resizable ? "bit-tly-rsb" : string.Empty);
 
         ClassBuilder.Register(() => Classes?.Root);
     }
@@ -143,6 +178,18 @@ public partial class BitTileLayout<TItem> : BitComponentBase
         _sortableStrings ??= SortableStrings();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        // The script is set up the first time the layout is resizable, and stays: it only acts on the handles there are.
+        if (Resizable && _resizing is null && IsDisposed is false)
+        {
+            _dotnetObj ??= DotNetObjectReference.Create(this);
+            _resizing = await _js.BitTileLayoutSetup(RootElement, _dotnetObj);
+        }
+    }
+
 
 
     private int ColumnCount => Math.Max(1, Columns);
@@ -153,6 +200,30 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     private bool CanMove => Reorderable && Disabled is false && IsReadOnly is false;
 
     private string ListId => $"{_Id}-list";
+
+    private string InstructionsId => $"{_Id}-rsz";
+
+    // The spans a tile may be resized to: its own limits, within one cell and the grid's columns.
+    private (int MinColumns, int MaxColumns, int MinRows, int MaxRows) LimitsOf(TItem item)
+    {
+        var limits = SpanLimits?.Invoke(item);
+        var maxColumns = Math.Clamp(limits?.MaxColumns ?? ColumnCount, 1, ColumnCount);
+        var minColumns = Math.Clamp(limits?.MinColumns ?? 1, 1, maxColumns);
+        var maxRows = Math.Max(1, limits?.MaxRows ?? int.MaxValue);
+        var minRows = Math.Clamp(limits?.MinRows ?? 1, 1, maxRows);
+        return (minColumns, maxColumns, minRows, maxRows);
+    }
+
+    private string ResizeLabel(TItem item)
+        => string.Format(System.Globalization.CultureInfo.CurrentCulture, Words.Resize, LabelOf(item));
+
+    private static BitSortableInput InputOf(string input) => input switch
+    {
+        "touch" => BitSortableInput.Touch,
+        "pen" => BitSortableInput.Pen,
+        "keyboard" => BitSortableInput.Keyboard,
+        _ => BitSortableInput.Mouse,
+    };
 
     private BitTileLayoutStrings Words => Strings ?? BitTileLayoutStrings.Default;
 
@@ -240,6 +311,65 @@ public partial class BitTileLayout<TItem> : BitComponentBase
             }
             return true;
         }
+    }
+
+    /// <summary>
+    /// A tile's handle asked for other spans (the pointer let go of it, or an arrow key was pressed on it): within the
+    /// tile's limits they are handed to the app (<see cref="SetSpans"/>, then <see cref="OnResize"/>), and the size the
+    /// tile has then is said. Answers with the spans the tile has, as "columns,rows".
+    /// </summary>
+    [JSInvokable("ResizeTile")]
+    public async Task<string> _ResizeTile(int index, int columns, int rows, string input)
+    {
+        if (IsDisposed || Items is null || index < 0 || index >= Items.Count) return "";
+
+        var item = Items[index];
+        var oldColumns = ColumnSpanOf(item);
+        var oldRows = RowSpanOf(item);
+        if (Resizable && Disabled is false)
+        {
+            var (minColumns, maxColumns, minRows, maxRows) = LimitsOf(item);
+            var newColumns = Math.Clamp(columns, minColumns, maxColumns);
+            var newRows = Math.Clamp(rows, minRows, maxRows);
+            if (newColumns != oldColumns || newRows != oldRows)
+            {
+                SetSpans?.Invoke(item, newColumns, newRows);
+                await OnResize.InvokeAsync(new()
+                {
+                    Item = item,
+                    OldColumnSpan = oldColumns,
+                    OldRowSpan = oldRows,
+                    NewColumnSpan = newColumns,
+                    NewRowSpan = newRows,
+                    Input = InputOf(input),
+                });
+            }
+        }
+
+        // Said whether it changed or not, so a step past a limit is heard as the size the tile keeps.
+        _announceTick = _announceTick is false;
+        _announcement = Words.Size(LabelOf(item), ColumnSpanOf(item), RowSpanOf(item)) + (_announceTick ? "\u00A0" : "");
+        StateHasChanged();
+        return FormattableString.Invariant($"{ColumnSpanOf(item)},{RowSpanOf(item)}");
+    }
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        if (_resizing is not null)
+        {
+            try
+            {
+                await _resizing.InvokeVoidAsync("dispose");
+                await _resizing.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { } // we can ignore this exception here
+            _resizing = null;
+        }
+        _dotnetObj?.Dispose();
+
+        await base.DisposeAsync(disposing);
     }
 
     // A drag ended: the sortable reordered Items, which the page hears of.
