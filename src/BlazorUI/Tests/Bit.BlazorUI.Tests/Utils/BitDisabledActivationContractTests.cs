@@ -138,6 +138,7 @@ public class BitDisabledActivationContractTests : BunitTestContext
         [typeof(BitSortable<string>)],
         [typeof(BitKanban<string>)],
         [typeof(BitTileLayout<string>)],
+        [typeof(BitDashboard)],
         [typeof(BitAiCollapsible)],
         [typeof(BitAiToolCallView)],
         [typeof(BitAiArtifactView)],
