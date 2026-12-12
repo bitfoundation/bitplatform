@@ -1,0 +1,54 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitComponentBase
+@typeparam TItem
+
+@* A grid of tiles that are the items of one BitSortable (BL-53 §3): the pointer, touch, pen, the keyboard, the auto-scroll
+   and the announcements are the sortable's, and the grid places the tiles from their order (CSS grid's auto-placement),
+   each spanning its columns and rows. A tile is moved by its header, so its content keeps its own controls. The Disabled
+   of the layout only takes the moving away: the tiles stay live, so the page's handlers on it stay as they are
+   (HtmlAttributes). *@
+<div @ref="RootElement" @attributes="HtmlAttributes"
+     id="@_Id"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir?.ToString().ToLower()">
+    <BitSortable TItem="TItem"
+                 Items="Items"
+                 Id="@ListId"
+                 Group="@ListId"
+                 AriaLabel="@(AriaLabel ?? Words.Tiles)"
+                 Handle=".bit-tly-hdr"
+                 Disabled="@(CanMove is false)"
+                 ItemKey="ItemKey"
+                 ItemLabel="ItemLabel"
+                 ItemTemplate="TileFragment"
+                 ItemStyle="SpanStyle"
+                 EmptyText="@EmptyText"
+                 EmptyTemplate="EmptyTemplate"
+                 Class="@($"bit-tly-grd {Classes?.Grid}")"
+                 Style="@Styles?.Grid"
+                 Classes="_sortableClasses"
+                 Styles="_sortableStyles"
+                 Strings="_sortableStrings"
+                 OnEnd="HandleEndAsync" />
+</div>
+
+@code {
+    // A tile: its header (its title, or the header template), which it is moved by, over its content.
+    private RenderFragment TileFragment(TItem item) =>
+        @<text>
+            <div style="@Styles?.Header" class="bit-tly-hdr @Classes?.Header">
+                @if (HeaderTemplate is not null)
+                {
+                    @HeaderTemplate(item)
+                }
+                else
+                {
+                    <span style="@Styles?.Title" class="bit-tly-ttl @Classes?.Title">@LabelOf(item)</span>
+                }
+            </div>
+            <div style="@Styles?.Content" class="bit-tly-cnt @Classes?.Content">
+                @ItemTemplate?.Invoke(item)
+            </div>
+        </text>;
+}

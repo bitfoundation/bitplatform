@@ -1,0 +1,218 @@
+﻿@page "/components/tilelayout"
+
+<PageOutlet Url="components/tilelayout"
+            Title="TileLayout"
+            Description="BitTileLayout is a grid of tiles a person arranges, each spanning some columns and rows, moved by the mouse, a finger, a pen or the keyboard." />
+
+<DemoPage Name="TileLayout"
+          SecondaryNames="@(["DashboardLayout", "TileGrid"])"
+          Description="BitTileLayout is a grid of tiles a person arranges - a dashboard of cards, charts and lists. It shows the app's own list of items as tiles that flow into the grid in their order, each spanning the columns and rows it says, and a tile is moved to another place by its header, with the mouse, a finger, a pen or the keyboard: the tiles are a BitSortable, so a move reads and works as the sortable's does."
+          Parameters="componentParameters"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          GitHubExtrasUrl="TileLayout/BitTileLayout.razor"
+          GitHubDemoUrl="Extras/TileLayout/BitTileLayoutDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            The layout keeps no tiles of its own: it shows the app's list, in its order, and a move changes that order. A
+            tile's size is the app's too, through <b>ColumnSpan</b> and <b>RowSpan</b>.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                Hand the layout its tiles (<b>Items</b>), what each is called (<b>ItemLabel</b>, the title of its header) and
+                what it shows (<b>ItemTemplate</b>); <b>ColumnSpan</b> and <b>RowSpan</b> size each tile in the grid. Drag a
+                tile by its header; from the keyboard, Tab to a tile, Space picks it up, the arrows move it, and Space drops it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout @bind-Items="basicTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows">
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Templates" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
+            <div>
+                <b>HeaderTemplate</b> draws a tile's header, which it is still moved by; the controls of the content keep their
+                own clicks and keys.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout @bind-Items="templateTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows">
+                    <HeaderTemplate Context="tile">
+                        <div class="header">
+                            <BitIcon IconName="@tile.Icon" Size="BitSize.Small" />
+                            <b>@tile.Title</b>
+                        </div>
+                    </HeaderTemplate>
+                    <ItemTemplate Context="tile">
+                        <div class="content">
+                            <span>@tile.Text</span>
+                            <BitButton Variant="BitVariant.Outline" Size="BitSize.Small" OnClick="() => tile.Clicks++">Clicked @tile.Clicks times</BitButton>
+                        </div>
+                    </ItemTemplate>
+                </BitTileLayout>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Events" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
+            <div>
+                <b>OnMove</b> tells where a tile went: the place to save the new order.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout TItem="DashboardTile"
+                               @bind-Items="eventTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows"
+                               OnMove="HandleMove">
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+                <div>Last move: @lastMove</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Columns" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                <b>Columns</b> is how many columns the grid has (4 by default); a tile wider than the grid takes a whole row.
+                Set fewer on a narrow screen, from a breakpoint of your own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout @bind-Items="columnTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows"
+                               Columns="2">
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Dense" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                With <b>Dense</b> a tile fills the first hole it fits in, even before the tile ahead of it in the order. The grid
+                has fewer holes, but the tiles are no longer shown in their order, which the keyboard and a screen reader
+                still follow: use it where the order does not matter.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout @bind-Items="denseTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows"
+                               Dense>
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Fixed" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                With <b>Reorderable</b> off, the layout only lays the tiles out: none of them moves.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout Items="fixedTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows"
+                               Reorderable="false">
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                An empty layout says so - <b>EmptyText</b>, or <b>EmptyTemplate</b> for a message of its own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout Items="emptyTiles"
+                               ItemLabel="t => t.Title"
+                               EmptyText="No tiles yet" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Disabled" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                A disabled layout shows its tiles and moves none of them; what the tiles render stays live.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout Items="disabledTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows"
+                               Disabled>
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                Restyle the layout with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and
+                <b>Classes</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTileLayout @bind-Items="styleTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows"
+                               Style="--bit-TileLayout-row-height: 6rem; --bit-TileLayout-gap: 0.5rem; --bit-TileLayout-tile-background: var(--bit-clr-pri-light);"
+                               Styles="@(new() { Title = "color: var(--bit-clr-pri); text-transform: uppercase;" })">
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+                <br />
+                <BitTileLayout @bind-Items="classTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows"
+                               Classes="@(new() { Tile = "custom-tile", Header = "custom-header" })">
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                Use BitTileLayout in right-to-left (RTL): the tiles flow from the right, and the arrow keys move a tile across
+                the grid the way it is laid out.
+            </div>
+            <br />
+            <div dir="rtl" class="example-content">
+                <BitTileLayout @bind-Items="rtlTiles"
+                               ItemLabel="t => t.Title"
+                               ColumnSpan="t => t.Columns"
+                               RowSpan="t => t.Rows"
+                               Dir="BitDir.Rtl">
+                    <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                </BitTileLayout>
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>
