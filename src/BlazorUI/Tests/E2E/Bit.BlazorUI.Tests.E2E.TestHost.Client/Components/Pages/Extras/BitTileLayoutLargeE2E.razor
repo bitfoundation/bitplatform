@@ -1,0 +1,48 @@
+﻿@page "/e2e/tilelayout/large"
+
+@* A layout of a hundred tiles in six columns, of spans from one to three columns and one or two rows, movable and
+   resizable; its first tiles' order and its last resize written out. *@
+
+<PageTitle>BitTileLayout large E2E</PageTitle>
+
+<h1>BitTileLayout: a hundred tiles</h1>
+
+<E2ESection Id="large" Title="A layout of a hundred tiles">
+    <BitTileLayout Id="big"
+                   TItem="Tile"
+                   @bind-Items="_tiles"
+                   ItemKey="t => t.Id"
+                   ItemLabel="t => t.Title"
+                   ColumnSpan="t => t.Columns"
+                   RowSpan="t => t.Rows"
+                   Columns="6"
+                   Resizable
+                   SetSpans="(t, columns, rows) => { t.Columns = columns; t.Rows = rows; }"
+                   OnResize="e => _resized = e.Item.Title + ' ' + e.NewColumnSpan + 'x' + e.NewRowSpan"
+                   Style="--bit-TileLayout-row-height: 3rem; --bit-TileLayout-gap: 0.25rem; --bit-TileLayout-content-padding: 0;" />
+    <div>First: <span id="big-first">@string.Join(",", _tiles.Take(3).Select(t => t.Title))</span></div>
+    <div>Resized: <span id="big-resized">@_resized</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private sealed class Tile
+    {
+        public int Id { get; init; }
+        public string Title { get; init; } = "";
+        public int Columns { get; set; } = 1;
+        public int Rows { get; set; } = 1;
+    }
+
+    // Tile 001 to Tile 100: one column in most, two in every third, three in every seventh; two rows in every fifth.
+    private IList<Tile> _tiles = [.. Enumerable.Range(1, 100).Select(i => new Tile
+    {
+        Id = i,
+        Title = FormattableString.Invariant($"Tile {i:000}"),
+        Columns = i % 7 == 0 ? 3 : i % 3 == 0 ? 2 : 1,
+        Rows = i % 5 == 0 ? 2 : 1,
+    })];
+
+    private string _resized = "";
+}
