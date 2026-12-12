@@ -143,6 +143,7 @@
     // Reflected once per component type: this runs on every refresh for every live component while a service is selected.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, Type[]> InjectedTypeCache = new();
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Trimming keeps a component type whole: RenderTreeBuilder.OpenComponent requires all its members.")]
     private static Type[] InjectedTypes(Type componentType) => InjectedTypeCache.GetOrAdd(componentType, static t =>
         t.GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
             .Where(p => p.IsDefined(typeof(InjectAttribute), true))

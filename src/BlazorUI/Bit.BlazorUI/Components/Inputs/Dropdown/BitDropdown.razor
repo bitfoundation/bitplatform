@@ -2,6 +2,7 @@
 @inherits BitInputBase<TValue>
 @typeparam TItem
 @typeparam TValue
+@using System.Diagnostics.CodeAnalysis
 
 @{
     var chipsRemoveIconCss = BitIconInfo.From(ChipsRemoveIcon, ChipsRemoveIconName ?? "Cancel")?.GetCssClasses();
@@ -735,34 +736,7 @@
         }
         else if (Virtualize)
         {
-            if (ItemsProvider is null)
-            {
-                <Virtualize Items="GetDisplayItems()"
-                            ItemSize="ItemSize"
-                            OverscanCount="OverscanCount"
-                            Placeholder="VirtualizePlaceholder">
-                    <ItemContent Context="item">
-                        <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
-                    </ItemContent>
-                    <EmptyContent>
-                        @emptyContent
-                    </EmptyContent>
-                </Virtualize>
-            }
-            else
-            {
-                <Virtualize @ref="_virtualizeElement"
-                            OverscanCount="OverscanCount"
-                            Placeholder="VirtualizePlaceholder"
-                            ItemsProvider="InternalItemsProvider">
-                    <ItemContent Context="item">
-                        <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
-                    </ItemContent>
-                    <EmptyContent>
-                        @emptyContent
-                    </EmptyContent>
-                </Virtualize>
-            }
+            @RenderVirtualizedItems(itemCheckIconCss, emptyContent)
         }
         else if ((Options ?? ChildContent) is not null)
         {
@@ -798,3 +772,39 @@
 
 </div>
 
+@code {
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = BitVirtualizeTrimming.Justification)]
+    private RenderFragment RenderVirtualizedItems(string? itemCheckIconCss, RenderFragment emptyContent) => __builder =>
+    {
+        if (ItemsProvider is null)
+        {
+            <Virtualize TItem="TItem"
+                        Items="GetDisplayItems()"
+                        ItemSize="ItemSize"
+                        OverscanCount="OverscanCount"
+                        Placeholder="VirtualizePlaceholder">
+                <ItemContent Context="item">
+                    <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
+                </ItemContent>
+                <EmptyContent>
+                    @emptyContent
+                </EmptyContent>
+            </Virtualize>
+        }
+        else
+        {
+            <Virtualize TItem="TItem"
+                        @ref="_virtualizeElement"
+                        OverscanCount="OverscanCount"
+                        Placeholder="VirtualizePlaceholder"
+                        ItemsProvider="InternalItemsProvider">
+                <ItemContent Context="item">
+                    <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
+                </ItemContent>
+                <EmptyContent>
+                    @emptyContent
+                </EmptyContent>
+            </Virtualize>
+        }
+    };
+}

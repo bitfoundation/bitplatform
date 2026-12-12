@@ -162,6 +162,9 @@
     }
 
     ::deep .hero-theming-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: rem2(24px);
         margin-inline-start: rem2(6px);
     }
 

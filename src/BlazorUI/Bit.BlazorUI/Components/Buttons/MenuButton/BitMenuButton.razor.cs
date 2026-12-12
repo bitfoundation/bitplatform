@@ -5,6 +5,17 @@ using Microsoft.AspNetCore.Components.Routing;
 
 namespace Bit.BlazorUI;
 
+// Who the open menu answers to. The pointer owns one it opened by hovering until the keyboard asks for it (see
+// TakeOverFromPointer); the keyboard owns one it opened or took over, and the pointer leaving that one does not
+// close it. A menu opened any other way - a click, the IsOpen parameter - is the default one. Closing the menu
+// resets it (see OnSetIsOpen).
+internal enum BitMenuButtonCalloutOwner
+{
+    Default,
+    Pointer,
+    Keyboard
+}
+
 /// <summary>
 /// A menu button combines a button with a callout menu of related actions or links.
 /// It supports split and sticky modes, toggle behavior, nested submenus, check and single-choice items,
@@ -43,7 +54,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     private bool? _isHoverDevice;
     private bool _hoverInside;
     private CancellationTokenSource? _hoverCts;
-    private CalloutOwner _owner;
+    private BitMenuButtonCalloutOwner _owner;
     private bool _hoverKeyboardRegistered;
     private BitNavCurrentUrlMatcher<TItem>? _currentUrlMatcher;
     // Whether any item says how it matches the current URL, read on the first navigation after the items may have
@@ -609,7 +620,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             // The focus is taken into a menu opened at a point, so it is the keyboard's rather than the pointer's:
             // the pointer leaving it in the OpenOnHover mode does not close it.
             await TakeOverFromPointer();
-            _owner = CalloutOwner.Keyboard;
+            _owner = BitMenuButtonCalloutOwner.Keyboard;
 
             // A hover open or close still being waited out belongs to the pointer, which this menu no longer answers to.
             CancelHover();
@@ -1714,14 +1725,14 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         var byKeyboard = _focusFirstItemOnOpen;
         _focusFirstItemOnOpen = false;
 
-        if (byKeyboard && _owner is CalloutOwner.Pointer)
+        if (byKeyboard && _owner is BitMenuButtonCalloutOwner.Pointer)
         {
             await TakeOverFromPointer();
             await FocusItem("first");
             return;
         }
 
-        if (HoverDriven && _hoverInside && _owner is CalloutOwner.Pointer) return;
+        if (HoverDriven && _hoverInside && _owner is BitMenuButtonCalloutOwner.Pointer) return;
 
         await CloseCallout();
         StateHasChanged();
@@ -1893,11 +1904,11 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         {
             // A menu the pointer opened is already showing, so the key is the keyboard asking for it: it is handed
             // over rather than opened again.
-            if (IsOpen && _owner is CalloutOwner.Pointer)
+            if (IsOpen && _owner is BitMenuButtonCalloutOwner.Pointer)
             {
                 await TakeOverFromPointer();
             }
-            else if (await OpenCallout(CalloutOwner.Keyboard) is false) return;
+            else if (await OpenCallout(BitMenuButtonCalloutOwner.Keyboard) is false) return;
 
             await FocusItem(e.Key is "ArrowDown" ? "first" : "last");
         }
@@ -2107,7 +2118,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     /// Opens the callout and reports whether it actually opened, so callers can skip
     /// follow-up work (like focusing an item) on a menu that stayed closed.
     /// </summary>
-    private async Task<bool> OpenCallout(CalloutOwner? owner = null)
+    private async Task<bool> OpenCallout(BitMenuButtonCalloutOwner? owner = null)
     {
         // The loading state belongs to the header button alone: in split mode the chevron still opens the menu,
         // so the operation running under the main half never takes the rest of the commands away with it.
@@ -2115,23 +2126,23 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         // A menu opened any other way than by the pointer is not the pointer's: an open it is still waiting out would
         // take it over (or open it a second time), and a close it scheduled would shut it from under the keyboard.
-        if (owner is not CalloutOwner.Pointer)
+        if (owner is not BitMenuButtonCalloutOwner.Pointer)
         {
             CancelHover();
         }
 
         // The pointer only passing over the button must not pull the focus out of whatever the user is typing into
         // (WCAG 3.2.1), so a menu it opens leaves the focus where it is.
-        var focusFirstItem = _focusFirstItemOnOpen && owner is not CalloutOwner.Pointer;
+        var focusFirstItem = _focusFirstItemOnOpen && owner is not BitMenuButtonCalloutOwner.Pointer;
         _focusFirstItemOnOpen = false;
 
         if (await AssignIsOpenInternal(true) is false) return false;
 
-        _owner = owner ?? (focusFirstItem ? CalloutOwner.Keyboard : CalloutOwner.Default);
+        _owner = owner ?? (focusFirstItem ? BitMenuButtonCalloutOwner.Keyboard : BitMenuButtonCalloutOwner.Default);
 
         await ToggleCallout();
 
-        if (_owner is CalloutOwner.Pointer)
+        if (_owner is BitMenuButtonCalloutOwner.Pointer)
         {
             await SetupHoverKeyboard();
         }
@@ -2299,7 +2310,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         // nobody owns: whatever opens it names its owner (see OpenCallout).
         if (IsOpen is false)
         {
-            _owner = CalloutOwner.Default;
+            _owner = BitMenuButtonCalloutOwner.Default;
 
             // A submenu the pointer was about to open (or close) beside a row belongs to the menu that just closed,
             // so its ticket goes stale here rather than opening a submenu out of a menu that is no longer showing.
@@ -2365,7 +2376,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         // the menu button disabled or loading, the hover mode turned off.
         if (HoverDriven is false || _hoverInside is false || Disabled || (Split is false && Loading) || IsOpen) return;
 
-        if (await OpenCallout(CalloutOwner.Pointer) is false) return;
+        if (await OpenCallout(BitMenuButtonCalloutOwner.Pointer) is false) return;
 
         StateHasChanged();
     }
@@ -2380,13 +2391,13 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         // A menu the keyboard is in is the keyboard's to close: the pointer only drifting off the button must not
         // take it away from under the focus.
-        if (Disabled || IsOpen is false || _owner is CalloutOwner.Keyboard) return;
+        if (Disabled || IsOpen is false || _owner is BitMenuButtonCalloutOwner.Keyboard) return;
 
         if (await DelayHover(HoverCloseDelay) is false) return;
 
         // The pointer came back before the delay was up, onto the button or into one of the menus; or the menu was
         // closed, or handed to the keyboard, while the delay ran.
-        if (_hoverInside || IsOpen is false || _owner is CalloutOwner.Keyboard) return;
+        if (_hoverInside || IsOpen is false || _owner is BitMenuButtonCalloutOwner.Keyboard) return;
 
         await CloseCallout();
 
@@ -2558,9 +2569,9 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     // called off, and its Escape is only the one pressed in it or on its trigger.
     private async Task TakeOverFromPointer()
     {
-        if (IsOpen is false || _owner is not CalloutOwner.Pointer) return;
+        if (IsOpen is false || _owner is not BitMenuButtonCalloutOwner.Pointer) return;
 
-        _owner = CalloutOwner.Keyboard;
+        _owner = BitMenuButtonCalloutOwner.Keyboard;
 
         CancelHover();
 
@@ -2697,18 +2708,5 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
                 }
             });
         }
-    }
-
-
-
-    // Who the open menu answers to. The pointer owns one it opened by hovering until the keyboard asks for it (see
-    // TakeOverFromPointer); the keyboard owns one it opened or took over, and the pointer leaving that one does not
-    // close it. A menu opened any other way - a click, the IsOpen parameter - is the default one. Closing the menu
-    // resets it (see OnSetIsOpen).
-    private enum CalloutOwner
-    {
-        Default,
-        Pointer,
-        Keyboard
     }
 }

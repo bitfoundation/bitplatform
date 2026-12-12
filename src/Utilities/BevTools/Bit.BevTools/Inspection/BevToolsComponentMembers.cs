@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.AspNetCore.Components;
 
@@ -13,6 +14,7 @@ internal static class BevToolsComponentMembers
 {
     private static readonly ConcurrentDictionary<Type, (PropertyInfo[] Parameters, PropertyInfo[] Cascading, PropertyInfo[] Injected)> Cache = new();
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Trimming keeps a component type whole: RenderTreeBuilder.OpenComponent requires all its members.")]
     public static (PropertyInfo[] Parameters, PropertyInfo[] Cascading, PropertyInfo[] Injected) Of(Type type) => Cache.GetOrAdd(type, static t =>
     {
         var all = t.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy)

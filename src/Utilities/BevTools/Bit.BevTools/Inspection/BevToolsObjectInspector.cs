@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -15,6 +16,8 @@ namespace Bit.BevTools;
 /// and credential-shaped values, never walks configuration or key material, detects cycles along the expansion path,
 /// caps strings and collections, and reads no more than <see cref="ValueAccess"/> allows.
 /// </summary>
+[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Reads the members a value has: one trimming removed was never read, and a type Native AOT shows no members of is shown by its name.")]
+[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reads the members a value has: one trimming removed was never read, and a type Native AOT shows no members of is shown by its name.")]
 public sealed class BevToolsObjectInspector
 {
     private static readonly ConcurrentDictionary<Type, MemberInfo[]> MemberCache = new();
@@ -590,12 +593,14 @@ public sealed class BevToolsObjectInspector
     /// </summary>
     private bool HasSensitiveMember(Type type) => _sensitiveMemberCache.GetOrAdd(type, static (t, inspector) =>
     {
-        if (HasIgnoredMember(t))
+        var members = GetMembers(t);
+        if (HasIgnoredMember(t) || (members.Length == 0 && BevToolsNativeAot.IsRunning))
         {
+            // Native AOT shows no members of a type the app doesn't reflect on, so what its ToString prints can't be checked.
             return true;
         }
 
-        foreach (var member in GetMembers(t))
+        foreach (var member in members)
         {
             if (inspector._redactor.IsSensitive(member))
             {

@@ -4,6 +4,9 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Bit.BlazorUI;
 
+[Flags]
+internal enum BitSliderInput { None = 0, Value = 1, Lower = 2, Upper = 4, Track = 8 }
+
 /// <summary>
 /// A slider provides a visual indication of adjustable content, as well as the current setting in the total
 /// range of content. It can select a single value or a range of two, run horizontally or vertically, fill from
@@ -654,9 +657,9 @@ public partial class BitSlider : BitInputBase<double>
         // is as free to set as the markup is.
         CascadingParameters?.UpdateParameters(this);
 
-        _valueHandlers = CreateInputHandlers(SliderInput.Value);
-        _lowerHandlers = CreateInputHandlers(SliderInput.Lower);
-        _upperHandlers = CreateInputHandlers(SliderInput.Upper);
+        _valueHandlers = CreateInputHandlers(BitSliderInput.Value);
+        _lowerHandlers = CreateInputHandlers(BitSliderInput.Lower);
+        _upperHandlers = CreateInputHandlers(BitSliderInput.Upper);
         _onTrackPointerDown = EventCallback.Factory.Create<PointerEventArgs>(new object(), HandleOnTrackPointerDown);
         _onTrackPointerEnd = EventCallback.Factory.Create<PointerEventArgs>(new object(), HandleOnTrackPointerEndAsync);
 
@@ -1554,7 +1557,7 @@ public partial class BitSlider : BitInputBase<double>
     /// larger jumps. Only the keys that actually move a range input count, so that a key which changes
     /// nothing - a Tab out of the slider - does not leave the next drag looking like a keystroke.
     /// </summary>
-    private void HandleOnKeyDown(KeyboardEventArgs e, SliderInput input)
+    private void HandleOnKeyDown(KeyboardEventArgs e, BitSliderInput input)
     {
         // A press released off the input raises no pointerup on it, and one that moved nothing no change either; a key
         // is no part of it in any case, and what the key moves - a LargeStep jump, a snap to a mark - has to be written
@@ -1578,7 +1581,7 @@ public partial class BitSlider : BitInputBase<double>
     /// scale, a Page key on a slider the constraints have pinned - produces no input event to clear the flag
     /// on, and the drag that came next would be carried on to the following mark as if it were a keystroke.
     /// </summary>
-    private void HandleOnPointerDown(PointerEventArgs e, SliderInput input)
+    private void HandleOnPointerDown(PointerEventArgs e, BitSliderInput input)
     {
         _keyboardChange = false;
         _largeStepChange = false;
@@ -1590,7 +1593,7 @@ public partial class BitSlider : BitInputBase<double>
             : new(PressValues, input);
     }
 
-    private InputHandlers CreateInputHandlers(SliderInput input)
+    private InputHandlers CreateInputHandlers(BitSliderInput input)
         => new(EventCallback.Factory.Create<KeyboardEventArgs>(new object(), (KeyboardEventArgs e) => HandleOnKeyDown(e, input)),
                EventCallback.Factory.Create<PointerEventArgs>(new object(), (PointerEventArgs e) => HandleOnPointerDown(e, input)),
                EventCallback.Factory.Create<PointerEventArgs>(this, (PointerEventArgs _) => ReleasePress(input)));
@@ -1599,19 +1602,19 @@ public partial class BitSlider : BitInputBase<double>
     /// Ends the press of one input, which hands that input back the value the component holds; the other inputs keep
     /// the values their own presses hold, and the whole press is over once none of them is pressed any more.
     /// </summary>
-    private void ReleasePress(SliderInput input)
+    private void ReleasePress(BitSliderInput input)
     {
         if (_press is not { } press) return;
 
         var pressed = press.Pressed & ~input;
 
-        _press = pressed == SliderInput.None
+        _press = pressed == BitSliderInput.None
             ? null
             : input switch
             {
-                SliderInput.Value => press with { Pressed = pressed, Value = null },
-                SliderInput.Lower => press with { Pressed = pressed, Lower = null },
-                SliderInput.Upper => press with { Pressed = pressed, Upper = null },
+                BitSliderInput.Value => press with { Pressed = pressed, Value = null },
+                BitSliderInput.Lower => press with { Pressed = pressed, Lower = null },
+                BitSliderInput.Upper => press with { Pressed = pressed, Upper = null },
                 _ => press with { Pressed = pressed, Track = null },
             };
     }
@@ -1650,7 +1653,7 @@ public partial class BitSlider : BitInputBase<double>
     /// done, are the press's own and keep the hold rather than end it. Only a pressed input holds the value its event
     /// carried: one a key moves while another is pressed is written what the component makes of the move.
     /// </summary>
-    private PressInputScope BeginInput(SliderInput input, string? value)
+    private PressInputScope BeginInput(BitSliderInput input, string? value)
     {
         if (_press is { } press)
         {
@@ -1658,9 +1661,9 @@ public partial class BitSlider : BitInputBase<double>
             {
                 _press = input switch
                 {
-                    SliderInput.Value => press with { Value = value },
-                    SliderInput.Lower => press with { Lower = value },
-                    SliderInput.Upper => press with { Upper = value },
+                    BitSliderInput.Value => press with { Value = value },
+                    BitSliderInput.Lower => press with { Lower = value },
+                    BitSliderInput.Upper => press with { Upper = value },
                     _ => press with { Track = value },
                 };
             }
@@ -1684,9 +1687,6 @@ public partial class BitSlider : BitInputBase<double>
         }
     }
 
-    [Flags]
-    private enum SliderInput { None = 0, Value = 1, Lower = 2, Upper = 4, Track = 8 }
-
     private readonly record struct InputHandlers(EventCallback<KeyboardEventArgs> KeyDown,
                                                  EventCallback<PointerEventArgs> PointerDown,
                                                  EventCallback<PointerEventArgs> PointerEnd);
@@ -1696,7 +1696,7 @@ public partial class BitSlider : BitInputBase<double>
     /// event of each pressed input it moved carried (null for one it has not moved).
     /// </summary>
     private readonly record struct SliderPress((double Value, double A, double B) Values,
-                                               SliderInput Pressed,
+                                               BitSliderInput Pressed,
                                                string? Value = null,
                                                string? Lower = null,
                                                string? Upper = null,
@@ -1736,7 +1736,7 @@ public partial class BitSlider : BitInputBase<double>
 
     private async Task HandleOnInput(string? value)
     {
-        using var press = BeginInput(SliderInput.Value, value);
+        using var press = BeginInput(BitSliderInput.Value, value);
 
         // Read and cleared before the change is refused as well as before it is taken, so that a slider which
         // is turned interactive again does not begin with a keystroke somebody made while it was not.
@@ -1767,7 +1767,7 @@ public partial class BitSlider : BitInputBase<double>
     private async Task HandleOnChange(ChangeEventArgs e)
     {
         // The change that ends a drag ends its press as well, released off the input or not.
-        ReleasePress(SliderInput.Value);
+        ReleasePress(BitSliderInput.Value);
 
         if (_IsInteractive is false) return;
 
@@ -1778,7 +1778,7 @@ public partial class BitSlider : BitInputBase<double>
 
     private async Task HandleOnRangeInput(string? value, bool isLower)
     {
-        using var press = BeginInput(isLower ? SliderInput.Lower : SliderInput.Upper, value);
+        using var press = BeginInput(isLower ? BitSliderInput.Lower : BitSliderInput.Upper, value);
 
         var fromKeyboard = _keyboardChange;
         var largeStep = _largeStepChange;
@@ -1866,7 +1866,7 @@ public partial class BitSlider : BitInputBase<double>
 
     private async Task HandleOnRangeChange(ChangeEventArgs e, bool isLower)
     {
-        ReleasePress(isLower ? SliderInput.Lower : SliderInput.Upper);
+        ReleasePress(isLower ? BitSliderInput.Lower : BitSliderInput.Upper);
 
         if (_IsInteractive is false) return;
 
@@ -1884,7 +1884,7 @@ public partial class BitSlider : BitInputBase<double>
     /// </summary>
     private async Task HandleOnTrackInput(string? value)
     {
-        using var press = BeginInput(SliderInput.Track, value);
+        using var press = BeginInput(BitSliderInput.Track, value);
 
         if (_IsInteractive is false) return;
         if (InvalidRangeBinding()) return;
@@ -1911,7 +1911,7 @@ public partial class BitSlider : BitInputBase<double>
 
     private async Task HandleOnTrackChange(ChangeEventArgs e)
     {
-        ReleasePress(SliderInput.Track);
+        ReleasePress(BitSliderInput.Track);
 
         if (_IsInteractive is false) return;
 
@@ -1927,7 +1927,7 @@ public partial class BitSlider : BitInputBase<double>
     /// </summary>
     private void HandleOnTrackPointerDown(PointerEventArgs e)
     {
-        HandleOnPointerDown(e, SliderInput.Track);
+        HandleOnPointerDown(e, BitSliderInput.Track);
 
         _bandPressed = true;
     }
@@ -1944,7 +1944,7 @@ public partial class BitSlider : BitInputBase<double>
     /// </remarks>
     private Task HandleOnTrackPointerEndAsync(PointerEventArgs e)
     {
-        ReleasePress(SliderInput.Track);
+        ReleasePress(BitSliderInput.Track);
 
         return ReleaseBandFocusAsync();
     }

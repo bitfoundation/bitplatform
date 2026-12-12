@@ -5,8 +5,12 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.JSInterop;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Bit.BlazorUI;
+
+// Where a walk of the tree goes after a node (see WalkTree).
+internal enum BitDataGridTreeStep { Over, Into, Stop }
 
 /// <summary>
 /// A feature-rich, generic data grid for Blazor: sorting, filtering, paging,
@@ -247,7 +251,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     // ---------------------------------------------------------------- Data
     /// <summary>The rows. A plain collection is sorted, filtered and paged in memory; an <see cref="IQueryable{T}"/>
-    /// (an EF Core <c>DbSet</c>, say) has them translated into an expression the provider runs at the source.</summary>
+    /// (an EF Core <c>DbSet</c>, say) has them translated into an expression the provider runs at the source, except
+    /// in a Native AOT app, which cannot generate that code and reads the queryable into memory instead.</summary>
     [Parameter] public IEnumerable<TItem>? Items { get; set; }
 
     /// <summary>Optional key selector used for selection/edit identity. Defaults to reference equality.</summary>
@@ -930,8 +935,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal bool IsServerMode => OnRead is not null;
     internal bool IsInfiniteMode => OnLoadMore is not null;
     /// <summary>Items is an <see cref="IQueryable{T}"/>: filters/sorts/paging are translated into
-    /// expression trees and executed by the provider (e.g. EF Core → SQL) instead of in memory.</summary>
-    internal bool IsQueryableMode => Items is IQueryable<TItem> && !IsTreeMode && !IsServerMode && !IsInfiniteMode;
+    /// expression trees and executed by the provider (e.g. EF Core → SQL) instead of in memory.
+    /// Where code cannot be generated at run time (Native AOT) the queryable is read and processed in memory instead.</summary>
+    internal bool IsQueryableMode => RuntimeFeature.IsDynamicCodeSupported && Items is IQueryable<TItem> && !IsTreeMode && !IsServerMode && !IsInfiniteMode;
     internal bool IsTreeMode => ChildrenSelector is not null || IsLazyTreeMode;
     private bool IsLazyTreeMode => ChildrenProvider is not null || OnLoadChildren is not null;
     internal bool IsEditing(TItem item) => _editItem is not null && KeyEquals(_editItem, item);
@@ -1788,7 +1794,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             return;
         }
 
-        if (source is IQueryable<TItem> queryable)
+        if (RuntimeFeature.IsDynamicCodeSupported && source is IQueryable<TItem> queryable)
         {
             _sortCache.Clear();
             ProcessQueryableData(queryable);
@@ -1829,6 +1835,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     private void ProcessQueryableData(IQueryable<TItem> source)
     {
+        // A RequiresDynamicCode here would reach every app that renders the grid, through the members Blazor keeps of it.
+        if (!RuntimeFeature.IsDynamicCodeSupported) return;
+
         var query = BitDataGridQueryableProcessor.Apply(source, _search, _filters, _sorts, _columnsById);
 
         _queryableTotal = query.Count();
@@ -1891,7 +1900,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 : children is { Count: > 0 };
             _treeMeta[GetKey(item)] = (ancestors.Count, hasChildren);
             flat.Add(item);
-            return IsTreeRowExpanded(item) ? TreeStep.Into : TreeStep.Over;
+            return IsTreeRowExpanded(item) ? BitDataGridTreeStep.Into : BitDataGridTreeStep.Over;
         });
 
         _treeRows = flat;
@@ -1902,9 +1911,6 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         RebuildRowIndexMap(flat, 0);
     }
 
-    // Where a walk of the tree goes after a node (see WalkTree).
-    private enum TreeStep { Over, Into, Stop }
-
     /// <summary>
     /// Walks the hierarchy the way the view shows it - every level sorted, and while a search or a filter is active only
     /// the branches that hold a match, all of a node's subtree when the node matched the criteria itself (the way Excel's
@@ -1914,7 +1920,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// (null while a lazy node's are not loaded), and says whether to walk into them, past them or no further. A node is
     /// never walked into from beneath itself, so a self-referencing hierarchy ends.
     /// </summary>
-    private void WalkTree(IEnumerable<TItem> roots, Func<TItem, IReadOnlyList<TItem>, IReadOnlyList<TItem>?, TreeStep> visit)
+    private void WalkTree(IEnumerable<TItem> roots, Func<TItem, IReadOnlyList<TItem>, IReadOnlyList<TItem>?, BitDataGridTreeStep> visit)
     {
         var filtering = TreeFilteringActive;
         var ancestors = new List<TItem>();
@@ -1940,8 +1946,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 if (filtering && !subtreeKept && children is { Count: > 0 }) children = children.Where(Kept).ToList();
 
                 var step = visit(item, ancestors, children);
-                if (step == TreeStep.Stop) return false;
-                if (step == TreeStep.Over || children is not { Count: > 0 }) continue;
+                if (step == BitDataGridTreeStep.Stop) return false;
+                if (step == BitDataGridTreeStep.Over || children is not { Count: > 0 }) continue;
 
                 ancestors.Add(item);
                 ancestorKeys.Add(key);
@@ -4412,7 +4418,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         && !IsTreeMode
         && !IsServerMode
         && !IsInfiniteMode
-        && !IsQueryableMode;
+        // Items rather than IsQueryableMode, which is off without dynamic code: a query still has no list to move a row in.
+        && Items is not IQueryable<TItem>;
 
     internal void StartRowDrag(TItem row)
     {
@@ -5086,9 +5093,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         List<TItem>? found = null;
         WalkTree(Items ?? Enumerable.Empty<TItem>(), (node, ancestors, _) =>
         {
-            if (!KeyEquals(node, item)) return TreeStep.Into;
+            if (!KeyEquals(node, item)) return BitDataGridTreeStep.Into;
             found = ancestors.ToList();
-            return TreeStep.Stop;
+            return BitDataGridTreeStep.Stop;
         });
         return found;
     }
@@ -5835,13 +5842,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             WalkTree(Items ?? Enumerable.Empty<TItem>(), (item, _, _) =>
             {
                 all.Add(item);
-                return TreeStep.Into;
+                return BitDataGridTreeStep.Into;
             });
             return all;
         }
 
         // The rows loaded hold the whole view when there are as many as it counts: paging is off, or one page holds it.
-        if (IsQueryableMode && Items is IQueryable<TItem> queryable)
+        if (RuntimeFeature.IsDynamicCodeSupported && IsQueryableMode && Items is IQueryable<TItem> queryable)
             return _view.Count >= _queryableTotal
                 ? _view
                 : BitDataGridQueryableProcessor.Apply(queryable, _search, _filters, _sorts, _columnsById).ToList();

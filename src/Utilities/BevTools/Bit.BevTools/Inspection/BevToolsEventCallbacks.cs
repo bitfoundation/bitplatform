@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Components;
 
@@ -10,6 +11,9 @@ public static class BevToolsEventCallbacks
     private static readonly ConcurrentDictionary<Type, System.Reflection.PropertyInfo?> HasDelegateProperties = new();
 
     /// <summary>"EventCallback → ProductList.OnSelected", "EventCallback (empty)", or "EventCallback (bound)" when the target cannot be read.</summary>
+    [DynamicDependency(nameof(EventCallback.HasDelegate), typeof(EventCallback))]
+    [DynamicDependency(nameof(EventCallback.HasDelegate), typeof(EventCallback<>))]
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The property read is kept by the DynamicDependency attributes.")]
     public static string Describe(object callback)
     {
         var label = callback.GetType().IsGenericType ? "EventCallback<" + BevToolsTypeNames.Short(callback.GetType().GetGenericArguments()[0]) + ">" : "EventCallback";

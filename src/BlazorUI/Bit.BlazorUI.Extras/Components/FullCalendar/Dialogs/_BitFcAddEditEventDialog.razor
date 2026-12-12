@@ -127,18 +127,18 @@
                         <label for="@_endsSelectId">@Strings.EndsLabel</label>
                         <div class="bit-bfc-repeat-row">
                             <select id="@_endsSelectId" class="bit-bfc-repeat-ends" value="@_repeatEnd.ToString()" @onchange="OnRepeatEndChanged">
-                                <option value="@nameof(RepeatEnd.Never)">@Strings.EndsNeverOption</option>
-                                <option value="@nameof(RepeatEnd.OnDate)">@Strings.EndsOnDateOption</option>
-                                <option value="@nameof(RepeatEnd.AfterCount)">@Strings.EndsAfterOption</option>
+                                <option value="@nameof(BitFullCalendarRepeatEnd.Never)">@Strings.EndsNeverOption</option>
+                                <option value="@nameof(BitFullCalendarRepeatEnd.OnDate)">@Strings.EndsOnDateOption</option>
+                                <option value="@nameof(BitFullCalendarRepeatEnd.AfterCount)">@Strings.EndsAfterOption</option>
                             </select>
-                            @if (_repeatEnd is RepeatEnd.OnDate)
+                            @if (_repeatEnd is BitFullCalendarRepeatEnd.OnDate)
                             {
                                 <div class="bit-bfc-repeat-grow">
                                     <_BitFcDateTimePicker Value="_until" ValueChanged="OnUntilChanged" ShowTime="false" TriggerId="@_untilTriggerId" Invalid="@_errors.ContainsKey("until")" DescribedBy="@DescribedBy("until")" Culture="State.Culture" FirstDayOfWeek="State.FirstDayOfWeekOverride" TriggerAriaLabel="@Strings.EndsOnDateOption"
                                                          PreviousMonthAriaLabel="@Strings.PreviousMonthAriaLabel" NextMonthAriaLabel="@Strings.NextMonthAriaLabel" SelectedDayAriaLabel="@Strings.PickerSelectedDayAriaLabel" />
                                 </div>
                             }
-                            else if (_repeatEnd is RepeatEnd.AfterCount)
+                            else if (_repeatEnd is BitFullCalendarRepeatEnd.AfterCount)
                             {
                                 <input id="@_countInputId" class="bit-bfc-repeat-number" type="number" min="1" @bind="_count" aria-label="@Strings.OccurrencesLabel"
                                        aria-invalid="@Invalid("count")" aria-describedby="@DescribedBy("count")" />
