@@ -75,7 +75,7 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     /// The tiles of the layout, in their order. A move changes the list, so it is not a read-only one; bind it with
     /// <c>@bind-Items</c> to hear about the change.
     /// </summary>
-    [Parameter] public IList<TItem>? Items { get; set; }
+    [Parameter, ResetClassBuilder] public IList<TItem>? Items { get; set; }
 
     /// <summary>
     /// The callback for when a move changed <see cref="Items"/>, raised after <see cref="OnMove"/>.
