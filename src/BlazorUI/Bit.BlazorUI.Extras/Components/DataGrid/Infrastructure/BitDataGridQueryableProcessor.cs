@@ -11,8 +11,11 @@ namespace Bit.BlazorUI;
 /// A descriptor that cannot be translated (unknown column, delegate-based sort key, or an operator
 /// the member type does not support) is skipped rather than failing the query.
 /// </summary>
+[RequiresDynamicCode(RequiresDynamicCodeMessage)]
 internal static class BitDataGridQueryableProcessor
 {
+    internal const string RequiresDynamicCodeMessage = "Translating the grid's search, filters and sorts onto an IQueryable composes expression trees and generic methods over types known only at run time.";
+
     /// <summary>Applies the active filters then sorts onto the queryable (no paging).</summary>
     public static IQueryable<TItem> Apply<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(
         IQueryable<TItem> source,

@@ -1,5 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
-using Microsoft.AspNetCore.Components.Routing;
+﻿using Microsoft.AspNetCore.Components.Routing;
 
 namespace Bit.BlazorUI;
 
@@ -38,7 +37,6 @@ namespace Bit.BlazorUI;
 /// the space bar - scroll the main container of the one app shell of the page, since its document no longer
 /// scrolls for the browser to aim them at.
 /// </remarks>
-[SuppressMessage("Trimming", "IL2110:Field with 'DynamicallyAccessedMembersAttribute' is accessed via reflection. Trimmer can't guarantee availability of the requirements of the field.", Justification = "<Pending>")]
 public partial class BitAppShell : BitComponentBase
 {
     /// <summary>

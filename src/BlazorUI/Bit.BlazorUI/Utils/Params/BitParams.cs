@@ -111,10 +111,6 @@ public class BitParams : ComponentBase
 
 
 
-    // Opening the provider keeps all of its members, its annotated _cascadingValueType field among them. That field only
-    // ever holds typeof(CascadingValue<>), which the trimmer sees assigned, so what the annotation asks for is kept.
-    // The suppression is unconditional so the trimmer honours it as well as the compiler's analyzer.
-    [UnconditionalSuppressMessage("Trimming", "IL2110", Justification = "BitCascadingValueProvider._cascadingValueType only ever holds typeof(CascadingValue<>), whose members its annotation keeps.")]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(IBitComponentParams))]
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {

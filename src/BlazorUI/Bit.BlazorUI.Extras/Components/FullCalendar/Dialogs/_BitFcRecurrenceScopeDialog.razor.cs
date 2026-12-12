@@ -4,6 +4,8 @@ using Microsoft.JSInterop;
 
 namespace Bit.BlazorUI;
 
+internal enum BitFullCalendarRecurrenceScope { This, Following, All }
+
 /// <summary>
 /// Asks whether an edit or a delete opened on a recurring occurrence applies to that occurrence alone, to it and every
 /// later one (offered when <see cref="OnConfirmFollowing"/> is set), or to the whole series. "This event" is
@@ -40,9 +42,7 @@ public partial class _BitFcRecurrenceScopeDialog : IAsyncDisposable
     private ElementReference _dialogRef;
     // The id of the dialog element: the focus trap and the focus it hands back as it closes are kept by it.
     private readonly string _dialogId = $"bfc-dlg-{Guid.NewGuid():N}";
-    private Scope _scope;
-
-    private enum Scope { This, Following, All }
+    private BitFullCalendarRecurrenceScope _scope;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -59,9 +59,9 @@ public partial class _BitFcRecurrenceScopeDialog : IAsyncDisposable
             await OnCancel.InvokeAsync();
     }
 
-    private Task Confirm() => _scope is Scope.Following && OnConfirmFollowing.HasDelegate
+    private Task Confirm() => _scope is BitFullCalendarRecurrenceScope.Following && OnConfirmFollowing.HasDelegate
         ? OnConfirmFollowing.InvokeAsync()
-        : OnConfirm.InvokeAsync(_scope is Scope.All);
+        : OnConfirm.InvokeAsync(_scope is BitFullCalendarRecurrenceScope.All);
 
     public async ValueTask DisposeAsync()
     {

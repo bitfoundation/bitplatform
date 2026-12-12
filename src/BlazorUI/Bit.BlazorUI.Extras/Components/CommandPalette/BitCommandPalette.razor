@@ -1,5 +1,6 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitComponentBase
+@using System.Diagnostics.CodeAnalysis
 
 <CascadingValue Value="this" IsFixed="true">
     @ChildContent
@@ -254,9 +255,7 @@ else
                     }
                     else if (EffectiveVirtualize)
                     {
-                        <Virtualize Items="_rows" ItemSize="Options.RowHeight" Context="row" OverscanCount="6">
-                            @RenderRow(row)
-                        </Virtualize>
+                        @RenderVirtualizedRows()
                     }
                     else
                     {
@@ -324,6 +323,14 @@ else
         <div class="bit-cpl-vhd" aria-live="polite" aria-atomic="true">@(Inline && !_inlineFocused ? null : _announcement)</div>
         <div class="bit-cpl-vhd" role="status" aria-atomic="true" data-bit-cpl="status">@(_toastIsError ? null : _confirmingId is not null && _toast is not null ? $"{_toast}. {S.ConfirmHint}" : _toast)</div>
         <div class="bit-cpl-vhd" role="alert" aria-atomic="true" data-bit-cpl="alert">@(_toastIsError ? _toast : _promptError)</div>
+    };
+
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = BitVirtualizeTrimming.Justification)]
+    private RenderFragment RenderVirtualizedRows() => __builder =>
+    {
+        <Virtualize TItem="BitCommandPaletteRow" Items="_rows" ItemSize="Options.RowHeight" Context="row" OverscanCount="6">
+            @RenderRow(row)
+        </Virtualize>
     };
 
     /// <summary>

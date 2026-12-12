@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+    A console app that exists to be published as native AOT - see NativeAotTrimmingTests in Bit.BlazorUI.Tests.Trimming,
+    which is the only thing that publishes it. It roots Bit.BlazorUI, Bit.BlazorUI.Extras and Bit.BlazorUI.AI whole, so
+    ILC compiles and analyzes all of their code, and renders the components a Native AOT app keeps the most of, the
+    generic ones over a reference type and a value type, so their generic code is compiled too.
+
+    Not in the solution: building it on its own proves nothing.
+    -->
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <PublishAot>true</PublishAot>
+        <!-- Every trim and AOT warning is reported one by one, so the test can tell the packages' apart. -->
+        <TrimmerSingleWarn>false</TrimmerSingleWarn>
+        <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+        <SelfContained>true</SelfContained>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras\Bit.BlazorUI.Extras.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI\Bit.BlazorUI.AI.csproj" />
+        <TrimmerRootAssembly Include="Bit.BlazorUI" />
+        <TrimmerRootAssembly Include="Bit.BlazorUI.Extras" />
+        <TrimmerRootAssembly Include="Bit.BlazorUI.AI" />
+    </ItemGroup>
+
+</Project>
