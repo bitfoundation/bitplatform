@@ -721,6 +721,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // rather than on every parent re-render (which would loop in server mode).
     private bool _dataInitialized;
     private IEnumerable<TItem>? _lastItems;
+    // Whether the source was a queryable one at the last parameter set (see DropWhatAQueryableSourceCannotDoAsync).
+    private bool _lastQueryableSource;
     private int _lastPageSize;
     private BitSelectionMode? _lastSelectionMode;
 
@@ -1277,6 +1279,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // ExpandedDetailItems it owns the state, so it is re-applied on every parameter set.
         if (ExpandedDetailItems is not null) ApplyControlledExpandedDetails();
 
+        // A source that became a queryable one neither groups nor sorts by a delegate (GroupingAllowed, HasSortKey), on
+        // any runtime: what an earlier source left of either goes, and is reported, rather than linger with no header
+        // left to undo it - keeping paging off for a flat view, and reporting a sort the view does not apply.
+        var queryableSource = IsQueryableSource;
+        var dropped = queryableSource && !_lastQueryableSource && await DropWhatAQueryableSourceCannotDoAsync();
+        _lastQueryableSource = queryableSource;
+
         // Only (re)load data when an external input that affects it actually changes.
         // Refreshing on every parameter set would cause an infinite loop in server mode:
         // OnRead -> caller StateHasChanged -> parent re-render -> OnParametersSetAsync -> OnRead...
@@ -1291,7 +1300,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             // changes (server, infinite and queryable).
             || searchChanged
             || (!IsServerMode && !IsInfiniteMode && Items is not IQueryable<TItem>);
-        if (!_dataInitialized || inputsChanged)
+        if (!_dataInitialized || inputsChanged || dropped)
         {
             // A genuinely new Items reference means a new tree hierarchy: clear the tree bootstrap
             // state so ProcessTreeData re-applies TreeInitiallyExpanded to the new roots instead of
@@ -1809,22 +1818,14 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             return;
         }
 
-        // A queryable source read in memory (no dynamic code to translate it) shows what its translation would: the sorts
-        // of field-backed columns alone and no groups, so groups or a delegate sort left from a list source before it
-        // (whose header no longer offers to undo them) change nothing, on Native AOT as on any other runtime.
-        var queryableSource = IsQueryableSource;
-        var sorts = queryableSource
-            ? _sorts.Where(s => s.ColumnId is not null && _columnsById.TryGetValue(s.ColumnId, out var column) && column.Accessor is not null).ToList()
-            : _sorts;
-
         var searched = BitDataGridDataProcessor.Search(source, _search, _columns);
         var filtered = BitDataGridDataProcessor.Filter(searched, _filters, _columnsById);
-        _view = _sortCache.Sort(filtered, sorts, _columnsById);
+        _view = _sortCache.Sort(filtered, _sorts, _columnsById);
         _footerAggregates = BitDataGridDataProcessor.Aggregate(_view, _columns);
 
         ClampPage();
 
-        if (_groups.Count > 0 && !queryableSource)
+        if (_groups.Count > 0)
         {
             _viewGroups = BitDataGridDataProcessor.Group(_view, _groups, _columnsById);
             _pageItems = _view; // grouping ignores paging in this implementation
@@ -1839,7 +1840,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         // A grouped view shows its rows in group order, which is what the row numbers count by.
         RebuildRowIndexMap(_viewGroups is not null ? ViewInDisplayOrder : _pageItems,
-            _viewGroups is null && Pageable ? (_currentPage - 1) * _effectivePageSize : 0);
+            _groups.Count == 0 && Pageable ? (_currentPage - 1) * _effectivePageSize : 0);
         ReconcileEditState();
     }
 
@@ -2818,6 +2819,21 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         await NotifySortChangeAsync();
         await RefreshAsync();
+    }
+
+    // Drops the groups and the sorts without a key a list source left behind when the source turns queryable, and
+    // reports each change. Returns whether anything went.
+    private async Task<bool> DropWhatAQueryableSourceCannotDoAsync()
+    {
+        var sortsDropped = false;
+        foreach (var column in _columns) sortsDropped |= DropSortWithoutKey(column);
+        if (sortsDropped) await NotifySortChangeAsync();
+
+        if (_groups.Count == 0) return sortsDropped;
+        _groups.Clear();
+        ResetGroupExpansionState();
+        await NotifyGroupChangeAsync();
+        return true;
     }
 
     internal BitDataGridSortDescriptor? GetSort(BitDataGridColumn<TItem> column)
