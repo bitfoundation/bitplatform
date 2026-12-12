@@ -16,7 +16,7 @@
              sites' tests cover both. -->
         <Compile Include="$(MSBuildThisFileDirectory)..\..\..\..\Websites\Telemetry\SiteTelemetryHealthProbe.cs" Link="Telemetry\SiteTelemetryHealthProbe.cs" />
         <EmbeddedResource Include="$(MSBuildThisFileDirectory)AppTelemetry.json" LogicalName="Bit.BlazorUI.Demo.Client.Telemetry.AppTelemetry.json" Link="Telemetry\AppTelemetry.json" />
-        <PackageReference Include="Bit.Belemetry" Version="11.1.0" />
+        <PackageReference Include="Bit.Belemetry" Version="11.2.0-pre-01" />
     </ItemGroup>
 
 </Project>

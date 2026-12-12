@@ -1,4 +1,4 @@
-(self as any)['bit-bswup.sw version'] = '11.1.0';
+(self as any)['bit-bswup.sw version'] = '11.2.0-pre-01';
 
 // This file (and bit-bswup.sw-cleanup.ts) is a classic service-worker script loaded via
 // importScripts - not an ES module - and is compiled against the "WebWorker" lib (see
