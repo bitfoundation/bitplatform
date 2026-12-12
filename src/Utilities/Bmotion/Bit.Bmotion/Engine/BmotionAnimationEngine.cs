@@ -1412,7 +1412,9 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         // Per-property transitions that all resolve to one (a reduced-motion fade keeps only opacity, with its
         // normal transition) are just that one transition.
         config = SharedTransition(values, config) ?? config;
-        return await TryBuildTimelineAsync(state, values, config) ?? TryBuildSampled(state, values, config);
+        return await TryBuildTimelineAsync(state, values, config)
+            ?? TryBuildKeyframesTimeline(state, values, config)
+            ?? TryBuildSampled(state, values, config);
     }
 
     /// <summary>
@@ -1544,6 +1546,110 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         Dictionary<string, object>[] keyframes = _interop.IsInProcess || !fromIsCurrent ? [fromFrame, toFrame]
             : ShownAutoFrame(state, fromFrame) is { } autoFrame ? [autoFrame, toFrame] : [toFrame];
         return new WaapiOffload(plan, keyframes, timing);
+    }
+
+    /// <summary>
+    /// The keyframes shape: a linear tween over keyframes the author wrote out in full ([0, 0, 1, 0, 0]), handed to the
+    /// browser as those keyframes, each at its time as its offset, which is exactly how the frame loop's keyframes driver
+    /// plays them (see <see cref="BmotionNumericKeyframesDriver"/>): straight lines between them. Without it such a tween
+    /// was recorded (<see cref="TryBuildSampled"/>): the whole of it, an endless loop's cycle included, stepped frame by
+    /// frame through a fork of the element's state at 60 Hz, which on the WebAssembly interpreter cost a phone tens of
+    /// milliseconds an element - a page of thirty looping highlights, over a second. The frames the plan keeps to answer
+    /// for the value on screen (an interruption, a seek) are worked out from the keyframes the same way, without the
+    /// state. Null when the tween is anything more: another curve (eased segments stay recorded), a spring, per-property
+    /// curves, a repeat delay or a reversing repeat, a keyframe left to the element's current value, a string value, or a
+    /// transform a frame-loop driver or a drag already owns.
+    /// </summary>
+    private WaapiOffload? TryBuildKeyframesTimeline(
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config)
+    {
+        if (config.Type != BmotionTransitionType.Tween) return null;
+        if (config.Ease != BmotionEase.Linear || config.EaseCubicBezier is not null || config.StepCount > 0 || config.Eases is not null) return null;
+        if (config.Properties is { Count: > 0 } perKey && values.Keys.Any(perKey.ContainsKey)) return null;
+        if (config.Path is not null && BmotionArcTargets.Applies(values)) return null;
+        if (config.RepeatDelay > 0) return null;
+        if (config.RepeatType is BmotionRepeatType.Reverse or BmotionRepeatType.Mirror && (config.IsInfiniteRepeat || config.Repeat > 0)) return null;
+        if (!(config.Duration > 0) || !double.IsFinite(config.Duration) || !double.IsFinite(config.Delay)) return null;
+
+        int count = 0;
+        var frames = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, raw) in values)
+        {
+            if (raw is null) continue;
+            if (!IsNumericKey(key) || raw is not double[] keyframes || keyframes.Length < 2) return null;
+            if (count == 0) count = keyframes.Length;
+            else if (keyframes.Length != count) return null;
+            // A wildcard (NaN) or an infinite keyframe is left to the drivers, which resolve it against the element.
+            if (!Array.TrueForAll(keyframes, double.IsFinite)) return null;
+            frames[key] = keyframes;
+        }
+        if (frames.Count == 0) return null;
+
+        double[] times;
+        if (config.Times is { } given)
+        {
+            if (given.Length != count) return null;
+            for (int i = 0; i < given.Length; i++)
+                if (!double.IsFinite(given[i]) || given[i] < 0 || given[i] > 1 || (i > 0 && given[i] < given[i - 1])) return null;
+            times = given;
+        }
+        else
+        {
+            times = new double[count];
+            for (int i = 0; i < count; i++) times[i] = (double)i / (count - 1);
+        }
+
+        var numeric = frames.ToDictionary(kv => kv.Key, kv => (From: kv.Value[0], To: kv.Value[^1]), StringComparer.OrdinalIgnoreCase);
+        bool touchesTransform = numeric.Keys.Any(BmotionTransformComposer.IsTransformProp);
+        if (touchesTransform && (state.HasActiveTransformDriver() || state.IsDragging)) return null;
+
+        // The value on screen at each frame of the cycle, as the keyframes driver interpolates it, for the plan to read.
+        double durationMs = config.Duration * 1000;
+        int samples = Math.Max(2, (int)Math.Ceiling(durationMs / BmotionFrameRecorder.StepMs - 1e-9) + 1);
+        var eases = BmotionEaseFunctions.GetSegmentEases(config, count - 1);
+        var planFrames = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, keyframes) in frames)
+        {
+            var sampled = new double[samples];
+            for (int i = 0; i < samples; i++)
+                sampled[i] = BmotionNumericKeyframesDriver.Interpolate(keyframes, times, eases, (double)i / (samples - 1));
+            planFrames[key] = sampled;
+        }
+
+        bool infinite = config.IsInfiniteRepeat;
+        double delayMs = config.Delay * 1000;
+        var plan = new BmotionElementAnimationState.WaapiPlan
+        {
+            Token = ++_waapiTokenSeq,
+            StartMs = Environment.TickCount64,
+            DelayMs = delayMs,
+            DurationMs = durationMs,
+            Progress = [0, 1],
+            Values = numeric,
+            Frames = planFrames,
+            Iterations = infinite ? -1 : config.Repeat,
+            Mirror = false,
+        };
+
+        var keyframeList = new Dictionary<string, object>[count];
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            var frame = ComposeFrame(state, numeric, key => frames[key][index], touchesTransform);
+            frame["offset"] = times[i];
+            keyframeList[i] = frame;
+        }
+
+        var timing = new Dictionary<string, object?>
+        {
+            ["duration"] = durationMs,
+            ["delay"] = delayMs,
+            ["easing"] = "linear",
+            ["iterations"] = infinite ? -1 : config.Repeat + 1,
+            ["direction"] = "normal",
+        };
+        ApplyRate(state, plan, timing);
+        return new WaapiOffload(plan, keyframeList, timing);
     }
 
     // The part of a first keyframe the page can't start from on its own: the sizes it shows as "auto".
