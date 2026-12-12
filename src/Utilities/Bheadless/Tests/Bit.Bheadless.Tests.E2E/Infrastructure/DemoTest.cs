@@ -182,6 +182,50 @@ public abstract partial class DemoTest
     protected static Task<T> PollAsync<T>(Func<Task<T>> probe, T expected, string expectation) =>
         PollAsync(probe, value => EqualityComparer<T>.Default.Equals(value, expected), $"{expectation} to be '{expected}'");
 
+    /// <summary>
+    /// A short, quick move let go at once, from (<paramref name="x"/>, <paramref name="y"/>): pressed, moved in a single
+    /// step 60ms later and let go a frame after that. Each event carries the time it happens, as a real pointer's events
+    /// do, so it stays a flick however long the page takes to handle it. Playwright's mouse can't do that: it sends an
+    /// event only once the page has handled the one before, and Chromium stamps an event with the time it gets it, so on
+    /// a busy page (the WebAssembly runtime shares its thread) the release came over 100ms after the move, a pointer held
+    /// still before it was let go.
+    /// </summary>
+    protected static async Task FlickAsync(IPage page, double x, double y, double dx, double dy)
+    {
+        await page.Mouse.MoveAsync((float)x, (float)y);
+
+        var cdp = await page.Context.NewCDPSessionAsync(page);
+        var start = DateTimeOffset.UtcNow;
+        // Sent no earlier than the time it carries, in seconds since the Unix epoch.
+        async Task SendAsync(string type, double atX, double atY, int buttons, int ms)
+        {
+            var at = start.AddMilliseconds(ms);
+            var wait = at - DateTimeOffset.UtcNow;
+            if (wait > TimeSpan.Zero) await Task.Delay(wait);
+            await cdp.SendAsync("Input.dispatchMouseEvent", new Dictionary<string, object>
+            {
+                ["type"] = type,
+                ["x"] = atX,
+                ["y"] = atY,
+                ["button"] = "left",
+                ["buttons"] = buttons,
+                ["clickCount"] = type == "mouseMoved" ? 0 : 1,
+                ["timestamp"] = (at - DateTimeOffset.UnixEpoch).TotalSeconds,
+            });
+        }
+
+        try
+        {
+            await SendAsync("mousePressed", x, y, 1, 0);
+            await SendAsync("mouseMoved", x + dx, y + dy, 1, 60);
+            await SendAsync("mouseReleased", x + dx, y + dy, 0, 76);
+        }
+        finally
+        {
+            await cdp.DetachAsync();
+        }
+    }
+
     /// <summary>The focused element: its id, its role (else its tag name) and its text.</summary>
     protected static async Task<FocusedElement?> FocusedAsync(IPage page)
     {
