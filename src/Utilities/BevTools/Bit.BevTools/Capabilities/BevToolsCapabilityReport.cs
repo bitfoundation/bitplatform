@@ -61,7 +61,7 @@ internal static class BevToolsCapabilityReport
                 : "The renderer's render mode lookup could not be accessed on this framework version."),
             new("Components", "Values (parameters, fields, state, claims)", session.ValueAccess == BevToolsValueAccess.Full && !nativeAot ? BevToolsCapabilityStatus.Available : BevToolsCapabilityStatus.Partial, session.ValueAccess switch
             {
-                BevToolsValueAccess.Full when nativeAot => "Read with redaction (names, [BevToolsSensitive], credential shapes); configuration and key material are never read. The app is compiled with Native AOT, which keeps the members of components and of the types the app reflects on only: any other object shows its type, not its members or its ToString.",
+                BevToolsValueAccess.Full when nativeAot => "Read with redaction (names, [BevToolsSensitive], credential shapes); configuration and key material are never read. The app is compiled with Native AOT, which keeps the members of components and of the types the app reflects on only: any other object shows its type, not its members or its ToString. An application type is summarized by its type, never its ToString, since what Native AOT keeps of its members may be some of them only.",
                 BevToolsValueAccess.Full => "Read with redaction (names, [BevToolsSensitive], credential shapes); configuration and key material are never read.",
                 BevToolsValueAccess.Shallow => "ValueAccess is Shallow: scalars only, objects show their type; forced re-render detection is off.",
                 _ when session.ValueAccessIsConfigured => "ValueAccess is None, as BevToolsOptions.ValueAccess sets it: names and types only.",

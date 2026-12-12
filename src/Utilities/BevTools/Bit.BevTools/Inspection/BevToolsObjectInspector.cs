@@ -594,9 +594,10 @@ public sealed class BevToolsObjectInspector
     private bool HasSensitiveMember(Type type) => _sensitiveMemberCache.GetOrAdd(type, static (t, inspector) =>
     {
         var members = GetMembers(t);
-        if (HasIgnoredMember(t) || (members.Length == 0 && BevToolsNativeAot.IsRunning))
+        if (HasIgnoredMember(t) || (BevToolsNativeAot.IsRunning && (members.Length == 0 || !IsFrameworkOnly(t))))
         {
-            // Native AOT shows no members of a type the app doesn't reflect on, so what its ToString prints can't be checked.
+            // Native AOT shows only the members of a type the app reflects on, and of an application type maybe some of
+            // them only (one it reads by name), so what its ToString prints can't be checked against the members shown.
             return true;
         }
 
@@ -610,6 +611,28 @@ public sealed class BevToolsObjectInspector
 
         return false;
     }, this);
+
+    /// <summary>
+    /// A type of the .NET or ASP.NET Core libraries whose generic arguments are such types too: a framework type's
+    /// <c>ToString</c> prints what its arguments' print (<c>KeyValuePair&lt;string, Grant&gt;</c>), so one with an
+    /// application type among them is the application's.
+    /// </summary>
+    private static bool IsFrameworkOnly(Type type)
+    {
+        if (type.HasElementType)
+        {
+            return type.GetElementType() is { } element && IsFrameworkOnly(element);
+        }
+
+        var assembly = type.Assembly.GetName().Name ?? "";
+        if (assembly is not ("System" or "mscorlib" or "netstandard")
+            && !assembly.StartsWith("System.", StringComparison.Ordinal) && !assembly.StartsWith("Microsoft.", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return !type.IsGenericType || type.GetGenericArguments().All(IsFrameworkOnly);
+    }
 
     private static string SafeToString(object value)
     {

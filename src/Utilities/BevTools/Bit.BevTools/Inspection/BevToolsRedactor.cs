@@ -160,7 +160,7 @@ public sealed partial class BevToolsRedactor
         ConstructorInfo[] constructors;
         try
         {
-            // Native AOT keeps no record's compiler-generated ==, so there every type's constructors count: over-redaction is the safe side.
+            // Native AOT has no metadata for what tells a record apart, so there every type's constructors count: over-redaction is the safe side.
             if (!IsRecord(type) && !BevToolsNativeAot.IsRunning)
             {
                 return [];
@@ -197,12 +197,15 @@ public sealed partial class BevToolsRedactor
 
     /// <summary>
     /// A record class or struct: every one declares an <c>==</c> the compiler generates, and none may declare its own,
-    /// while no other type gets one from the compiler.
+    /// while no other type gets one from the compiler. Trimming removes an <c>==</c> the app never calls, so the
+    /// <c>PrintMembers</c> the compiler generates counts too: the record's <c>ToString</c> override calls it, and trimming
+    /// keeps that override for any type it keeps instances of, so a record whose values are inspected still has it. A
+    /// record may write its own <c>PrintMembers</c>, which is then not compiler generated, and its <c>==</c> answers.
     /// </summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "An operator trimming removed is one the app never calls; Native AOT doesn't ask.")]
-    private static bool IsRecord(Type type) =>
-        type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
-            .Any(m => m.Name == "op_Equality" && m.IsDefined(typeof(CompilerGeneratedAttribute), false));
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "PrintMembers is kept with the ToString override that calls it; an == trimming removed is answered by it. Native AOT doesn't ask.")]
+    internal static bool IsRecord(Type type) =>
+        type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Any(m => (m.Name == "op_Equality" || m.Name == "PrintMembers") && m.IsDefined(typeof(CompilerGeneratedAttribute), false));
 
     /// <summary>
     /// True when a value is a credential by its shape, whatever the member, key or header holding it is called: a JSON
