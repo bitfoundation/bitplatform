@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -11,8 +12,9 @@ namespace Bit.Bonboarding;
 /// The default browser layer: one lazily imported JS module per scope, one
 /// <see cref="DotNetObjectReference"/> for every session, and no polling anywhere.
 /// <para>
-/// What crosses to the browser and back is read by reflection-based System.Text.Json, which the trimmer cannot see,
-/// so every call and callback roots the types it carries - each nested type included - itself.
+/// What the browser reports - its environment and each step's geometry - is read through
+/// <see cref="BonboardingInteropJsonContext"/>. The rest crosses by reflection-based System.Text.Json, which the trimmer
+/// cannot see, so every call and callback roots the types it carries - each nested type included - itself.
 /// </para>
 /// </summary>
 internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
@@ -49,21 +51,25 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
     public bool IsAvailable => !_disposed && _module is not null;
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(InitializeOptions))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingBrowserEnvironment))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingSize))]
     public async ValueTask<BonboardingBrowserEnvironment> InitializeAsync(CancellationToken cancellationToken = default)
     {
         var module = await EnsureModuleAsync(cancellationToken).ConfigureAwait(false);
         if (module is null) return BonboardingBrowserEnvironment.Unknown;
 
-        return await module.InvokeAsync<BonboardingBrowserEnvironment>(
+        var environment = await module.InvokeAsync<JsonElement>(
             "initialize",
             cancellationToken,
             new InitializeOptions(_options.EnableJsDiagnostics)).ConfigureAwait(false);
+        return environment.ValueKind is JsonValueKind.Object
+            ? environment.Deserialize(BonboardingInteropJsonContext.Default.BonboardingBrowserEnvironment)!
+            : BonboardingBrowserEnvironment.Unknown;
     }
 
     /// <summary>Payload for <c>initialize</c>; a named type so the trimmer can be told to keep it.</summary>
-    internal sealed record InitializeOptions(bool EnableJsDiagnostics);
+    internal sealed record InitializeOptions(bool EnableJsDiagnostics)
+    {
+        public InitializeOptions() : this(false) { }
+    }
 
     private async ValueTask<IJSObjectReference?> EnsureModuleAsync(CancellationToken cancellationToken)
     {
@@ -124,9 +130,6 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingStepActivation))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingTargetDescriptor))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingAdvanceTriggerDescriptor))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingStepGeometry))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingRect))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingSize))]
     public async ValueTask<BonboardingStepGeometry> ActivateStepAsync(
         BonboardingStepActivation activation, CancellationToken cancellationToken = default)
     {
@@ -137,8 +140,9 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
         var id = Interlocked.Increment(ref _activationSource);
         _activations[activation.SessionId] = id;
 
-        return await module.InvokeAsync<BonboardingStepGeometry>(
+        var geometry = await module.InvokeAsync<JsonElement>(
             "activateStep", cancellationToken, activation with { Activation = id }).ConfigureAwait(false);
+        return ReadGeometry(geometry);
     }
 
     public async ValueTask DeactivateStepAsync(string sessionId, CancellationToken cancellationToken = default)
@@ -150,14 +154,16 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
         await _module.InvokeVoidAsync("deactivateStep", cancellationToken, sessionId).ConfigureAwait(false);
     }
 
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingStepGeometry))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingRect))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingSize))]
     public async ValueTask<BonboardingStepGeometry> MeasureAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         if (_module is null) return BonboardingStepGeometry.Missing;
-        return await _module.InvokeAsync<BonboardingStepGeometry>("measure", cancellationToken, sessionId).ConfigureAwait(false);
+        return ReadGeometry(await _module.InvokeAsync<JsonElement>("measure", cancellationToken, sessionId).ConfigureAwait(false));
     }
+
+    private static BonboardingStepGeometry ReadGeometry(JsonElement geometry)
+        => geometry.ValueKind is JsonValueKind.Object
+            ? geometry.Deserialize(BonboardingInteropJsonContext.Default.BonboardingStepGeometry)!
+            : BonboardingStepGeometry.Missing;
 
     public async ValueTask SetPopoverAsync(
         string sessionId, ElementReference? popover, bool trapFocus, CancellationToken cancellationToken = default)
@@ -297,7 +303,10 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
     // ---- Callbacks from the browser ---------------------------------------
 
     /// <summary>Payload for <see cref="OnKey"/>; kept as an object so the shape can grow.</summary>
-    public sealed record KeyPayload(string Key, bool ShiftKey);
+    public sealed record KeyPayload(string Key, bool ShiftKey)
+    {
+        public KeyPayload() : this(string.Empty, false) { }
+    }
 
     // Step-scoped callbacks carry the activation they were raised for. One that was in flight when
     // its step was replaced must not be applied to the new step: a late advance trigger would skip
@@ -305,9 +314,8 @@ internal sealed class BonboardingInterop : IBonboardingInterop, IDisposable
     // target. Keys are not step-scoped: a key press always means the step on screen.
 
     [JSInvokable]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingStepGeometry))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingRect))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BonboardingSize))]
+    public ValueTask OnGeometryChanged(string sessionId, JsonElement geometry) => OnGeometryChanged(sessionId, ReadGeometry(geometry));
+
     public ValueTask OnGeometryChanged(string sessionId, BonboardingStepGeometry geometry)
         => IsCurrent(sessionId, geometry.Activation)
             ? Dispatch(sessionId, callbacks => callbacks.OnGeometryChangedAsync(geometry))

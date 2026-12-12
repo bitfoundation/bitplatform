@@ -255,7 +255,7 @@ public class BitPanelParamsTests : BunitTestContext
         Assert.AreEqual(0.6m, arguments[1]);
         Assert.AreEqual("top", arguments[2]);
         Assert.AreEqual(true, arguments[3]);
-        Assert.AreEqual(BitSwipeOrientation.Vertical, arguments[4]);
+        Assert.AreEqual((int)BitSwipeOrientation.Vertical, arguments[4]);
     }
 
     [TestMethod]

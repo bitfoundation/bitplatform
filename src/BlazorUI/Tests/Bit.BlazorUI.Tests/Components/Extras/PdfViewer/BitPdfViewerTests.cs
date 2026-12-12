@@ -4,12 +4,14 @@ using System.Linq;
 using System.Reflection;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.PdfViewer;
 
@@ -3075,8 +3077,8 @@ public class BitPdfViewerTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance.OnWheelZoom(-1));
         await component.InvokeAsync(() => component.Instance.OnShortcut("next"));
         await component.InvokeAsync(() => component.Instance.OnFullscreenChanged(true));
-        await component.InvokeAsync(() => component.Instance.EnsurePagesRendered([4, 5]));
-        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered([4, 5]));
+        await component.InvokeAsync(() => component.Instance.EnsurePagesRendered(Json<int[]>([4, 5])));
+        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered(Json<int[]>([4, 5])));
 
         Assert.AreEqual(1, component.Instance.CurrentPage);
         Assert.AreEqual(zoom, component.Instance.Zoom, 0.0001);
@@ -3141,22 +3143,14 @@ public class BitPdfViewerTests : BunitTestContext
             Assert.AreEqual(restores + 2, Context.InvocationsOf("BitBlazorUI.PdfViewer.restoreZoomAnchor").Count));
     }
 
-    // The viewport record is internal to the library, so its interop result is set up
-    // through reflection rather than the generic Setup<T> a public type would allow.
     private void SetupViewport(double width, double height) => SetupPendingViewport()(width, height);
 
     // The measurement is left unanswered until the returned callback supplies it, which
     // is what holds a fit in flight across whatever the test does meanwhile.
     private Action<double, double> SetupPendingViewport()
     {
-        var viewportType = typeof(BitPdfViewer).Assembly.GetType("Bit.BlazorUI.BitPdfViewerViewport", throwOnError: true)!;
-        var setup = typeof(BunitJSInteropSetupExtensions).GetMethods()
-            .Single(m => m.Name == "Setup" && m.IsGenericMethodDefinition
-                && m.GetParameters().Select(p => p.ParameterType)
-                    .SequenceEqual([typeof(BunitJSInterop), typeof(string), typeof(InvocationMatcher)]))
-            .MakeGenericMethod(viewportType)
-            .Invoke(null, [Context.JSInterop, "BitBlazorUI.PdfViewer.getViewport", (InvocationMatcher)(_ => true)])!;
-        return (width, height) => setup.GetType().GetMethod("SetResult")!.Invoke(setup, [Activator.CreateInstance(viewportType, width, height)]);
+        var setup = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.PdfViewer.getViewport", _ => true);
+        return (width, height) => setup.SetResult(Json(new { width, height }));
     }
 
     [TestMethod]

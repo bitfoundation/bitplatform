@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -100,7 +101,7 @@ public sealed class XrSessionHandle : IAsyncDisposable
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrPose))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrView))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XrRigidTransform))]
-    public ValueTask<XrPose?> GetViewerPose() => _js.Invoke<XrPose?>("BitButil.webXr.viewerPose", _id);
+    public ValueTask<XrPose?> GetViewerPose() => _js.InvokeJson("BitButil.webXr.viewerPose", WebXrJsonContext.Default.XrPose, _id);
 
     /// <summary>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/XRSession/inputSources">XRSession.inputSources</see>:
@@ -168,11 +169,11 @@ public sealed class XrSessionHandle : IAsyncDisposable
     /// <see cref="DotNetObjectReference{T}"/>.
     /// </summary>
     [JSInvokable(PoseMethodName)]
-    public void InvokeXrPose(Guid id, XrPose pose)
+    public void InvokeXrPose(Guid id, JsonElement pose)
     {
         if (id != _id) return;
 
-        _onPose?.Invoke(pose);
+        _onPose?.Invoke(pose.Read(WebXrJsonContext.Default.XrPose)!);
     }
 
     /// <summary>

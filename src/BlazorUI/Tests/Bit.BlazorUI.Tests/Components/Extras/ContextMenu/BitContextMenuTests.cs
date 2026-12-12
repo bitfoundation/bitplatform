@@ -1,10 +1,12 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Text.Json;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.ContextMenu;
 
@@ -112,7 +114,7 @@ public class BitContextMenuTests : BunitTestContext
     [DataRow("ContextMenu", false)]
     public void BitContextMenuShouldOpenItsMenuFromTheKeyboardAtTheFocusedElement(string key, bool shift)
     {
-        Context.JSInterop.Setup<double[]?>(GetPoint, _ => true).SetResult([64, 48]);
+        Context.JSInterop.Setup<JsonElement>(GetPoint, _ => true).SetResult(Json<double[]>([64, 48]));
 
         var com = Render();
 
@@ -145,7 +147,7 @@ public class BitContextMenuTests : BunitTestContext
     [TestMethod]
     public void BitContextMenuShouldNotOpenItsMenuASecondTimeForTheBrowsersOwnEventOfTheKey()
     {
-        Context.JSInterop.Setup<double[]?>(GetPoint, _ => true).SetResult([64, 48]);
+        Context.JSInterop.Setup<JsonElement>(GetPoint, _ => true).SetResult(Json<double[]>([64, 48]));
 
         var com = Render();
 
@@ -170,7 +172,7 @@ public class BitContextMenuTests : BunitTestContext
     [TestMethod]
     public void BitContextMenuShouldTakeARightClickRightAfterTheKey()
     {
-        Context.JSInterop.Setup<double[]?>(GetPoint, _ => true).SetResult([64, 48]);
+        Context.JSInterop.Setup<JsonElement>(GetPoint, _ => true).SetResult(Json<double[]>([64, 48]));
 
         var com = Render();
 
@@ -240,7 +242,7 @@ public class BitContextMenuTests : BunitTestContext
     [TestMethod]
     public async Task DisabledBitContextMenuShouldLeaveTheAreaToTheBrowser()
     {
-        Context.JSInterop.Setup<double[]?>(GetPoint, _ => true).SetResult([64, 48]);
+        Context.JSInterop.Setup<JsonElement>(GetPoint, _ => true).SetResult(Json<double[]>([64, 48]));
 
         var com = Render(disabled: true);
 

@@ -1,11 +1,13 @@
 ﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Text.Json;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.MarkdownEditor;
 
@@ -137,7 +139,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     {
         var component = RenderComponent<BitMarkdownEditor>();
 
-        var result = component.Instance._ApplyCommand("Bold", 0, 4, "test");
+        var result = Read<BitMarkdownEditorEditResult>(component.Instance._ApplyCommand("Bold", 0, 4, "test"));
 
         Assert.IsTrue(result.Handled);
         Assert.AreEqual("**test**", result.Text);
@@ -153,7 +155,7 @@ public class BitMarkdownEditorTests : BunitTestContext
             parameters.Add(p => p.ReadOnly, true);
         });
 
-        var result = component.Instance._ApplyCommand("Bold", 0, 4, "test");
+        var result = Read<BitMarkdownEditorEditResult>(component.Instance._ApplyCommand("Bold", 0, 4, "test"));
 
         Assert.IsFalse(result.Handled);
         Assert.AreEqual("test", result.Text);
@@ -164,7 +166,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     {
         var component = RenderComponent<BitMarkdownEditor>();
 
-        var result = component.Instance._ApplyCommand("NotACommand", 0, 4, "test");
+        var result = Read<BitMarkdownEditorEditResult>(component.Instance._ApplyCommand("NotACommand", 0, 4, "test"));
 
         Assert.IsFalse(result.Handled);
         Assert.AreEqual("test", result.Text);
@@ -897,7 +899,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     [TestMethod]
     public async Task BitMarkdownEditorShouldReportTheMatchCountInTheFindPanel()
     {
-        Context.JSInterop.Setup<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(new(4, 2));
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(Json<BitMarkdownEditorFindResult>(new(4, 2)));
 
         var component = RenderComponent<BitMarkdownEditor>();
         await component.Instance._OnShortcut("find");
@@ -911,7 +913,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     [TestMethod]
     public async Task BitMarkdownEditorShouldNotPullTheFocusOutOfTheFindInputWhileWalkingMatches()
     {
-        Context.JSInterop.Setup<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(new(2, 1));
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(Json<BitMarkdownEditorFindResult>(new(2, 1)));
 
         var component = RenderComponent<BitMarkdownEditor>();
         await component.Instance._OnShortcut("find");
@@ -933,7 +935,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     [TestMethod]
     public async Task BitMarkdownEditorShouldReportNoMatchesInTheFindPanel()
     {
-        Context.JSInterop.Setup<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(BitMarkdownEditorFindResult.None);
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(Json<BitMarkdownEditorFindResult>(BitMarkdownEditorFindResult.None));
 
         var component = RenderComponent<BitMarkdownEditor>();
         await component.Instance._OnShortcut("find");
@@ -1266,7 +1268,7 @@ public class BitMarkdownEditorTests : BunitTestContext
         });
 
         // An empty indent unit would otherwise report a change that changed nothing.
-        var result = component.Instance._ApplyCommand("Indent", 0, 0, "text");
+        var result = Read<BitMarkdownEditorEditResult>(component.Instance._ApplyCommand("Indent", 0, 0, "text"));
 
         Assert.IsTrue(result.Handled);
         Assert.AreEqual("  text", result.Text);
@@ -1312,7 +1314,7 @@ public class BitMarkdownEditorTests : BunitTestContext
     [TestMethod]
     public async Task BitMarkdownEditorShouldDropAStaleMatchCountWhileTheTermIsRetyped()
     {
-        Context.JSInterop.Setup<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(new(3, 1));
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(Json<BitMarkdownEditorFindResult>(new(3, 1)));
 
         var component = RenderComponent<BitMarkdownEditor>();
         await component.Instance._OnShortcut("find");
@@ -1350,7 +1352,7 @@ public class BitMarkdownEditorTests : BunitTestContext
             parameters.Add(p => p.TableRows, 2);
         });
 
-        var result = component.Instance._ApplyCommand("Table", 0, 0, string.Empty);
+        var result = Read<BitMarkdownEditorEditResult>(component.Instance._ApplyCommand("Table", 0, 0, string.Empty));
 
         Assert.IsTrue(result.Handled);
         Assert.AreEqual(4, result.Text.Split('\n', System.StringSplitOptions.RemoveEmptyEntries).Length);
@@ -1554,8 +1556,8 @@ public class BitMarkdownEditorTests : BunitTestContext
     [TestMethod]
     public async Task BitMarkdownEditorShouldReplaceFromTheReplaceFieldOnEnter()
     {
-        Context.JSInterop.Setup<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.replaceOne", _ => true)
-                         .SetResult(new BitMarkdownEditorFindResult(2, 1));
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.replaceOne", _ => true)
+                         .SetResult(Json<BitMarkdownEditorFindResult>(new BitMarkdownEditorFindResult(2, 1)));
 
         var component = RenderComponent<BitMarkdownEditor>();
 
@@ -1575,8 +1577,8 @@ public class BitMarkdownEditorTests : BunitTestContext
     public async Task BitMarkdownEditorShouldReplaceEverythingFromTheReplaceFieldOnCtrlEnter()
     {
         Context.JSInterop.Setup<int>("BitBlazorUI.MarkdownEditor.replaceAll", _ => true).SetResult(3);
-        Context.JSInterop.Setup<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.find", _ => true)
-                         .SetResult(BitMarkdownEditorFindResult.None);
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.find", _ => true)
+                         .SetResult(Json<BitMarkdownEditorFindResult>(BitMarkdownEditorFindResult.None));
 
         var component = RenderComponent<BitMarkdownEditor>();
 
@@ -1599,9 +1601,9 @@ public class BitMarkdownEditorTests : BunitTestContext
             parameters.Add(p => p.BulletStyle, BitMarkdownEditorBulletStyle.Plus);
         });
 
-        Assert.AreEqual("__hello__", component.Instance._ApplyCommand("Bold", 0, 5, "hello").Text);
-        Assert.AreEqual("_hello_", component.Instance._ApplyCommand("Italic", 0, 5, "hello").Text);
-        Assert.AreEqual("+ hello", component.Instance._ApplyCommand("UnorderedList", 0, 5, "hello").Text);
+        Assert.AreEqual("__hello__", Read<BitMarkdownEditorEditResult>(component.Instance._ApplyCommand("Bold", 0, 5, "hello")).Text);
+        Assert.AreEqual("_hello_", Read<BitMarkdownEditorEditResult>(component.Instance._ApplyCommand("Italic", 0, 5, "hello")).Text);
+        Assert.AreEqual("+ hello", Read<BitMarkdownEditorEditResult>(component.Instance._ApplyCommand("UnorderedList", 0, 5, "hello")).Text);
     }
 
     [TestMethod]
@@ -1636,8 +1638,8 @@ public class BitMarkdownEditorTests : BunitTestContext
     [TestMethod]
     public void BitMarkdownEditorShouldSeedTheFindPanelWithTheSelection()
     {
-        Context.JSInterop.Setup<BitMarkdownEditorSelection>("BitBlazorUI.MarkdownEditor.getSelection", _ => true)
-                         .SetResult(new BitMarkdownEditorSelection(4, 9, "world"));
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.getSelection", _ => true)
+                         .SetResult(Json<BitMarkdownEditorSelection>(new BitMarkdownEditorSelection(4, 9, "world")));
 
         var component = RenderComponent<BitMarkdownEditor>();
 
@@ -1649,8 +1651,8 @@ public class BitMarkdownEditorTests : BunitTestContext
     [TestMethod]
     public void BitMarkdownEditorShouldNotSeedTheFindPanelFromAMultiLineSelection()
     {
-        Context.JSInterop.Setup<BitMarkdownEditorSelection>("BitBlazorUI.MarkdownEditor.getSelection", _ => true)
-                         .SetResult(new BitMarkdownEditorSelection(0, 7, "one\ntwo"));
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.getSelection", _ => true)
+                         .SetResult(Json<BitMarkdownEditorSelection>(new BitMarkdownEditorSelection(0, 7, "one\ntwo")));
 
         var component = RenderComponent<BitMarkdownEditor>();
 
@@ -1886,7 +1888,7 @@ public class BitMarkdownEditorTests : BunitTestContext
         var component = RenderComponent<BitMarkdownEditor>();
 
         var table = "| a | b |\n| - | - |\n| c | d |";
-        var result = component.Instance._ApplyCommand("TableInsertRowBelow", table.IndexOf("c"), table.IndexOf("c"), table);
+        var result = Read<BitMarkdownEditorEditResult>(component.Instance._ApplyCommand("TableInsertRowBelow", table.IndexOf("c"), table.IndexOf("c"), table));
 
         Assert.IsTrue(result.Handled);
         // Every column is padded out to the three characters the delimiter row needs.

@@ -477,7 +477,7 @@ public class WebAudio(IJSRuntime js) : IAsyncDisposable
         try
         {
             created = await js.Invoke<bool>("BitButil.webAudioWorklet.createWorkletNode",
-                                            id, processorName, options ?? new AudioWorkletNodeOptions(),
+                                            id, processorName, (options ?? new AudioWorkletNodeOptions()).ToJs(WebAudioJsonContext.Default.AudioWorkletNodeOptions),
                                             handle.CallbackRef, AudioWorkletNodeHandle.MessageMethodName);
         }
         catch

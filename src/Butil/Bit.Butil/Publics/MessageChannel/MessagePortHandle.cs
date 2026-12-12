@@ -100,7 +100,7 @@ public sealed class MessagePortHandle : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(ports);
         return _js.Invoke<bool>("BitButil.messageChannel.postWithPorts", Id,
-            JsonSerializer.Serialize(value, options), Array.ConvertAll(ports, p => p.Id));
+            JsonSerializer.Serialize(value, options), Array.ConvertAll(ports, p => p.Id).ToJsList());
     }
 
     /// <summary>

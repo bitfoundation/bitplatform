@@ -7,6 +7,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.RichTextEditor;
 
@@ -1809,7 +1810,7 @@ public class BitRichTextEditorTests : BunitTestContext
         });
 
         await component.InvokeAsync(() => component.Instance._OnContentChanged(
-            "<p>typed</p>", new BitRichTextEditorContentFacts(true, false, 5, 1)));
+            "<p>typed</p>", Json(new BitRichTextEditorContentFacts(true, false, 5, 1))));
 
         Assert.AreEqual("<p>typed</p>", changed);
         Assert.AreEqual("<p>typed</p>", bound);
@@ -1827,7 +1828,7 @@ public class BitRichTextEditorTests : BunitTestContext
         });
 
         await component.InvokeAsync(() => component.Instance._OnFactsChanged(
-            new BitRichTextEditorContentFacts(true, false, 10, 2)));
+            Json(new BitRichTextEditorContentFacts(true, false, 10, 2))));
 
         var footer = component.Find(".bit-rte-cnt").TextContent;
         StringAssert.Contains(footer, "2 words");
@@ -1847,7 +1848,7 @@ public class BitRichTextEditorTests : BunitTestContext
         });
 
         await component.InvokeAsync(() => component.Instance._OnFactsChanged(
-            new BitRichTextEditorContentFacts(true, false, 1, 1)));
+            Json(new BitRichTextEditorContentFacts(true, false, 1, 1))));
 
         // Each count is a full template rather than a number glued to a word, so one word does not
         // read "1 words" - and a translator keeps control of the plural.
@@ -2269,7 +2270,7 @@ public class BitRichTextEditorTests : BunitTestContext
 
         var disposal = Context.DisposeComponentsAsync();
 
-        await component.InvokeAsync(() => editor._OnContentChanged("<p>typed</p>", new BitRichTextEditorContentFacts(true, false, 5, 1)));
+        await component.InvokeAsync(() => editor._OnContentChanged("<p>typed</p>", Json(new BitRichTextEditorContentFacts(true, false, 5, 1))));
         await component.InvokeAsync(() => editor._OnBlurred());
 
         dispose.SetVoidResult();
@@ -3435,7 +3436,7 @@ public class BitRichTextEditorTests : BunitTestContext
         Assert.AreEqual(0, component.Instance.CharacterCount);
 
         await component.InvokeAsync(() => component.Instance._OnContentChanged(
-            "<p>Two words</p>", new BitRichTextEditorContentFacts(true, false, 9, 2)));
+            "<p>Two words</p>", Json(new BitRichTextEditorContentFacts(true, false, 9, 2))));
 
         Assert.IsFalse(component.Instance.IsEmpty);
         Assert.AreEqual(2, component.Instance.WordCount);
@@ -3443,7 +3444,7 @@ public class BitRichTextEditorTests : BunitTestContext
 
         // A programmatic set refreshes them without being treated as an edit.
         await component.InvokeAsync(() => component.Instance._OnFactsChanged(
-            new BitRichTextEditorContentFacts(false, true, 0, 0)));
+            Json(new BitRichTextEditorContentFacts(false, true, 0, 0))));
 
         // An image is content even with no text, so the editor is not empty.
         Assert.IsFalse(component.Instance.IsEmpty);

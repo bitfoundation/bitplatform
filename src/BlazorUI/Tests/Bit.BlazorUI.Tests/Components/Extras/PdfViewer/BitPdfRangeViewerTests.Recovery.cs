@@ -10,6 +10,7 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RangeHandler = Bit.BlazorUI.Tests.Components.Extras.PdfViewer.BitPdfRangeSourceTests.RangeHandler;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.PdfViewer;
 
@@ -129,18 +130,18 @@ public partial class BitPdfRangeViewerTests
         var component = RenderComponent<BitPdfViewer>(p => p.Add(v => v.Source, Definition()).Add(v => v.OnError, errors.Add));
         component.WaitForPages(3);
         handler.FailuresRemaining = persistent ? 10 : 1;
-        await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered([2]) : component.Instance.EnsurePagesRendered([2]));
+        await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered(Json<int[]>([2])) : component.Instance.EnsurePagesRendered(Json<int[]>([2])));
         Assert.AreEqual(persistent ? 3 : 1, handler.Failures);
         Assert.AreEqual(persistent ? 1 : 0, errors.Count, string.Join("; ", errors));
         Assert.AreEqual(0, component.Instance.FailedPages.Count, "Transport outages must not become permanent page failures.");
         int requests = handler.Requests.Count;
-        await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered([2]) : component.Instance.EnsurePagesRendered([2]));
+        await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered(Json<int[]>([2])) : component.Instance.EnsurePagesRendered(Json<int[]>([2])));
         Assert.AreEqual(requests, handler.Requests.Count);
         if (persistent)
         {
             handler.FailuresRemaining = 0;
             await Task.Delay(2100);
-            await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered([2]) : component.Instance.EnsurePagesRendered([2]));
+            await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered(Json<int[]>([2])) : component.Instance.EnsurePagesRendered(Json<int[]>([2])));
             Assert.IsTrue(handler.Requests.Count > requests, "The pump must retry a recovered endpoint after the cooldown.");
             Assert.AreEqual(1, errors.Count);
             Assert.AreEqual(0, component.Instance.FailedPages.Count);
@@ -161,13 +162,13 @@ public partial class BitPdfRangeViewerTests
         component.WaitForPages(3);
         int requests = handler.Requests.Count;
         handler.Pause = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered([2]) : component.Instance.EnsurePagesRendered([2]));
+        await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered(Json<int[]>([2])) : component.Instance.EnsurePagesRendered(Json<int[]>([2])));
         Assert.AreEqual(requests + 1, handler.Requests.Count, "HttpClient.Timeout must not be retried automatically.");
         Assert.AreEqual(1, errors.Count);
         Assert.AreEqual(0, component.Instance.FailedPages.Count);
         handler.Pause.SetResult();
         await Task.Delay(2100);
-        await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered([2]) : component.Instance.EnsurePagesRendered([2]));
+        await component.InvokeAsync(() => thumbnail ? component.Instance.EnsureThumbsRendered(Json<int[]>([2])) : component.Instance.EnsurePagesRendered(Json<int[]>([2])));
         Assert.IsTrue(handler.Requests.Count > requests + 1);
         Assert.AreEqual(1, errors.Count);
         Assert.AreEqual(0, component.Instance.FailedPages.Count);

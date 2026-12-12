@@ -242,7 +242,7 @@ public class Navigation(IJSRuntime js) : IAsyncDisposable
         return new ButilSubscription(id, async () =>
         {
             _handlers.TryRemove(id, out _);
-            await js.InvokeVoid("BitButil.navigation.unsubscribe", new[] { id });
+            await js.InvokeVoid("BitButil.navigation.unsubscribe", new[] { id }.ToJsList());
         });
     }
 
@@ -259,7 +259,7 @@ public class Navigation(IJSRuntime js) : IAsyncDisposable
 
             if (ids.Length > 0)
             {
-                await js.InvokeVoid("BitButil.navigation.unsubscribe", ids);
+                await js.InvokeVoid("BitButil.navigation.unsubscribe", ids.ToJsList());
             }
         }
         catch (Exception ex) when (ex.IsIgnorableDisposalException()) { } // teardown: circuit gone, cancelled, or already disposed

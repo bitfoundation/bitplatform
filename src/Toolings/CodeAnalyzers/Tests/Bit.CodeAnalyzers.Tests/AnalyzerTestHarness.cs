@@ -36,6 +36,18 @@ internal static class AnalyzerTestHarness
         return [.. diagnostics.Select(Describe)];
     }
 
+    public static async Task<string[]> GetMessages(DiagnosticAnalyzer analyzer, (string Path, string Source)[] sources)
+    {
+        var compilation = CSharpCompilation.Create("Test",
+            sources.Select(source => CSharpSyntaxTree.ParseText(source.Source, ParseOptions, source.Path)),
+            References.Value,
+            CreateCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var diagnostics = await RunAnalyzer(compilation, analyzer);
+
+        return [.. diagnostics.Select(diagnostic => diagnostic.GetMessage())];
+    }
+
     public static void AssertDiagnostics(string[] actual, params string[] expected)
     {
         Assert.AreEqual(string.Join(Environment.NewLine, expected), string.Join(Environment.NewLine, actual));
@@ -51,6 +63,20 @@ internal static class AnalyzerTestHarness
         var action = await GetCodeAction(codeFixProvider, document, diagnostics[0]);
 
         return await ApplyAndVerify(document, action, analyzer);
+    }
+
+    public static async Task<int> CountCodeFixes(DiagnosticAnalyzer analyzer, CodeFixProvider codeFixProvider, string source)
+    {
+        var document = CreateDocument(source);
+        var diagnostics = await RunAnalyzer(document, analyzer);
+
+        Assert.HasCount(1, diagnostics, "The source must have exactly one diagnostic to fix.");
+
+        var actions = new List<CodeAction>();
+
+        await codeFixProvider.RegisterCodeFixesAsync(new CodeFixContext(document, diagnostics[0], (action, _) => actions.Add(action), CancellationToken.None));
+
+        return actions.Count;
     }
 
     public static async Task<string> ApplyFixAll(DiagnosticAnalyzer analyzer, CodeFixProvider codeFixProvider, string source)

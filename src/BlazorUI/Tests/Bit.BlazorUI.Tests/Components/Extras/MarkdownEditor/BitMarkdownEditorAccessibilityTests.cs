@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Threading.Tasks;
+using System.Text.Json;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.MarkdownEditor;
 
@@ -667,7 +669,7 @@ public class BitMarkdownEditorAccessibilityTests : BunitTestContext
     [TestMethod]
     public async Task BitMarkdownEditorFindPanelShouldWalkBackwardsOnShiftEnter()
     {
-        Context.JSInterop.Setup<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(new(3, 2));
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(Json<BitMarkdownEditorFindResult>(new(3, 2)));
 
         var component = RenderComponent<BitMarkdownEditor>();
         await component.Instance._OnShortcut("find");
@@ -691,7 +693,7 @@ public class BitMarkdownEditorAccessibilityTests : BunitTestContext
     [TestMethod]
     public async Task BitMarkdownEditorFindPanelShouldSearchCaseSensitivelyOnceMatchCaseIsOn()
     {
-        Context.JSInterop.Setup<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(new(1, 1));
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(Json<BitMarkdownEditorFindResult>(new(1, 1)));
 
         var component = RenderComponent<BitMarkdownEditor>();
         await component.Instance._OnShortcut("find");
@@ -711,7 +713,7 @@ public class BitMarkdownEditorAccessibilityTests : BunitTestContext
     public async Task BitMarkdownEditorReplaceFieldShouldReplaceEverythingOnAltEnterToo()
     {
         Context.JSInterop.Setup<int>("BitBlazorUI.MarkdownEditor.replaceAll", _ => true).SetResult(2);
-        Context.JSInterop.Setup<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(BitMarkdownEditorFindResult.None);
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.MarkdownEditor.find", _ => true).SetResult(Json<BitMarkdownEditorFindResult>(BitMarkdownEditorFindResult.None));
 
         var component = RenderComponent<BitMarkdownEditor>();
         await component.Instance._OnShortcut("find");

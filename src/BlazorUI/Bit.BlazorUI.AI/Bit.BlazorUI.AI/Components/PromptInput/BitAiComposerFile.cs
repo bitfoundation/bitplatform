@@ -18,6 +18,12 @@
 public sealed record BitAiComposerFile(string Name, string ContentType, long Size, string? Data = null)
 {
     /// <summary>
+    /// An empty file, which JS interop reads one into: in a Native AOT app it has no code for the constructor that takes
+    /// the values, since one of them is a <see cref="long"/>.
+    /// </summary>
+    public BitAiComposerFile() : this(string.Empty, string.Empty, 0) { }
+
+    /// <summary>
     /// The content as a browser stream, or <see langword="null"/> when it was sent inline in
     /// <see cref="Data"/> or withheld because the file was over the size limit.
     /// </summary>

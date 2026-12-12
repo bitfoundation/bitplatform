@@ -11,4 +11,11 @@ namespace Bit.Butil;
 /// Why the stream ended early, or null. A stream that errors is finished: <c>Done</c> is true and
 /// there is nothing to resume.
 /// </param>
-public record StreamChunk(bool Done, byte[]? Data, string? Error);
+public record StreamChunk(bool Done, byte[]? Data, string? Error)
+{
+    /// <summary>
+    /// An empty chunk, which JS interop reads one into: in a Native AOT app it has no code for the constructor that takes
+    /// the values, since one of them is a <see cref="bool"/>.
+    /// </summary>
+    public StreamChunk() : this(false, null, null) { }
+}

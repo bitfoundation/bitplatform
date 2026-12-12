@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Text.Json;
 
 namespace Bit.BlazorUI;
 
@@ -563,8 +564,12 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     }
 
     [JSInvokable("ItemsMeasured")]
-    public async Task _ItemsMeasured(int[] indices, double[] sizes)
+    public async Task _ItemsMeasured(JsonElement measuredIndices, JsonElement measuredSizes)
     {
+        int[] indices = measuredIndices.ReadArray(index => index.GetInt32()) ?? [];
+        // JSON has no NaN: JS writes one as null.
+        double[] sizes = measuredSizes.ReadArray(size => size.ValueKind is JsonValueKind.Number ? size.GetDouble() : double.NaN) ?? [];
+
         if (IsDisposing || Dynamic is false || _tree is null || indices.Length == 0 || indices.Length != sizes.Length) return;
 
         // The first track that starts in view: the resize of an item cut by the leading edge then moves only its hidden

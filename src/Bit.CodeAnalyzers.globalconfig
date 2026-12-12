@@ -1,0 +1,4 @@
+is_global = true
+
+# Bit.CodeAnalyzers' System rules are for apps; the packages run only its NativeAot ones (Bit.Build.props).
+dotnet_analyzer_diagnostic.category-System.severity = none
