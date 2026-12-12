@@ -1,4 +1,5 @@
 ﻿using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.JSInterop;
 
 namespace Bit.BevTools;
@@ -23,6 +24,8 @@ internal static class BevToolsJSObjectReferences
     }
 
     /// <summary>What a reference keeps alive: <c>DotNetObjectReference&lt;T&gt;.Value</c>.</summary>
+    [DynamicDependency(nameof(DotNetObjectReference<object>.Value), typeof(DotNetObjectReference<>))]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The property read is kept by the DynamicDependency attribute.")]
     public static object? Target(object? reference)
     {
         try

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -153,12 +154,14 @@ public sealed partial class BevToolsRedactor
     /// positional constructor is not the one skipped while its properties can be read: its parameter types are theirs.
     /// Only a record makes properties of its parameters; a class's property of the same name and type can hold anything.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "A constructor trimming removed made none of the properties read.")]
     private static (string Name, Type Type)[] SensitiveParametersOf(Type type)
     {
         ConstructorInfo[] constructors;
         try
         {
-            if (!IsRecord(type))
+            // Native AOT keeps no record's compiler-generated ==, so there every type's constructors count: over-redaction is the safe side.
+            if (!IsRecord(type) && !BevToolsNativeAot.IsRunning)
             {
                 return [];
             }
@@ -196,6 +199,7 @@ public sealed partial class BevToolsRedactor
     /// A record class or struct: every one declares an <c>==</c> the compiler generates, and none may declare its own,
     /// while no other type gets one from the compiler.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "An operator trimming removed is one the app never calls; Native AOT doesn't ask.")]
     private static bool IsRecord(Type type) =>
         type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
             .Any(m => m.Name == "op_Equality" && m.IsDefined(typeof(CompilerGeneratedAttribute), false));

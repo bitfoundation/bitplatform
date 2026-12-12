@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
@@ -56,6 +57,7 @@ internal static class BevToolsRoutingReader
             : "No Router in this session (it runs during static rendering here), so these are the routes of the assemblies whose pages this session rendered; others can exist.");
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The same exported types the app's Router reads its routes from.")]
     private static BevToolsRouteEntry[] RoutesOf(Assembly assembly) => RoutesByAssembly.GetOrAdd(assembly, static a =>
     {
         Type[] types;
@@ -106,6 +108,8 @@ internal static class BevToolsRoutingReader
     /// "Authorize", "Authorize(Roles = Admin)", "Authorize(Policy = CanEdit)". Read by name: Microsoft.AspNetCore.Authorization
     /// is the app's dependency, not BevTools'.
     /// </summary>
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, "Microsoft.AspNetCore.Authorization.AuthorizeAttribute", "Microsoft.AspNetCore.Authorization")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The properties read are kept by the DynamicDependency attribute.")]
     private static string DescribeAuthorize(object attribute)
     {
         var parts = new List<string>();

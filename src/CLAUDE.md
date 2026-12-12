@@ -21,8 +21,8 @@ only a publish trims the WebAssembly client (see `ci.bsqlite.e2e.yml`).
 
 # JS interop payloads
 
-A library here is trimmed in a published app unless it opts out (`Bit.Build.props` sets `IsAotCompatible`; BevTools and Borm
-set it back), and System.Text.Json reads what crosses JS interop by reflection the trim analyzers cannot see through
+A library here is trimmed in a published app unless it opts out (`Bit.Build.props` sets `IsAotCompatible`; Borm
+sets it back), and System.Text.Json reads what crosses JS interop by reflection the trim analyzers cannot see through
 `params object?[]` - so nothing warns, and it fails only once published:
 
 - Never pass an anonymous type: trimming strips its constructor's parameter names and System.Text.Json refuses to serialize it.
