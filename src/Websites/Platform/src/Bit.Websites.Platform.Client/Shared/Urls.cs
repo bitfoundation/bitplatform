@@ -61,6 +61,7 @@ public static class Urls
     public const string AdminPanelGooglePlay = "https://play.google.com/store/apps/details?id=com.bitplatform.AdminPanel.Template";
     public const string AdminPanelAppleStore = "https://apps.apple.com/app/bit-adminpanel/id6450611349";
     public const string AdminPanelWindows = "https://windows-adminpanel.bitfabric.co/AdminPanel.Client.Windows-win-Setup.exe";
+    public const string AdminPanelLinux = "https://linux-adminpanel.bitfabric.co/AdminPanel.Client.Linux.AppImage";
     public const string SalesDemo = "https://sales.bitfabric.co/";
 
     public const string Ask = "/ask";
