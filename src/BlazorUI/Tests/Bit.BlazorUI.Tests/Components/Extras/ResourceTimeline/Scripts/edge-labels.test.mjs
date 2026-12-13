@@ -233,6 +233,19 @@ test('with alwaysShowBarTexts, a second leg too narrow to carry labels hides the
     assert.deepEqual(edges(engine), [SHARED, HIDDEN]);
 });
 
+test('with alwaysShowBarTexts, a second leg too narrow to carry labels counts the start label it draws', () => {
+    // b draws its start label at 20px, so the pair is merged under
+    // 21 + 3 + 21 + 3 + 21 = 69px, as two bars carrying labels would be: at 50px
+    // the two copies would otherwise sit 2px apart.
+    const allocations = () => [
+        alloc('a', 'r0', 0, 60 * MINUTE, { texts: { end: { text: 'AAA' } } }),
+        alloc('b', 'r0', 110 * MINUTE, 130 * MINUTE, { texts: { start: { text: 'AAA' } } })
+    ];
+
+    assert.deepEqual(edges(collapsing(allocations())), [PLAIN, PLAIN]);
+    assert.deepEqual(edges(collapsing(allocations(), { config: { alwaysShowBarTexts: true } })), [SHARED, HIDDEN]);
+});
+
 test('with alwaysShowBarTexts, a first leg too narrow to carry labels still merges nothing', () => {
     const engine = collapsing([
         alloc('a', 'r0', 0, 20 * MINUTE, { texts: { end: { text: 'AAA' } } }),

@@ -7371,7 +7371,7 @@
         // neither: as the first of a pair there is nothing to merge, as the second
         // there is nothing to hide, yet its neighbour's label still moves - unless
         // alwaysShowBarTexts draws its texts, when the second one's start label is
-        // hidden like that of a bar that carries its labels (the first one's,
+        // counted and hidden like that of a bar that carries its labels (the first one's,
         // drawn beside it, is not merged).
         //
         // The states are kept off the allocations (host objects); the strings
@@ -7415,12 +7415,16 @@
                 const gapPx = (to - from) * scale;
                 const endWidth = this._textWidth(leftEnd);
                 if (gapPx < endWidth + 2 * gap) continue;
-                const startWidth = rightShows ? this._textWidth(rightStart) : 0;
-                const collideAt = endWidth + gap + (rightShows ? startWidth + gap : 0);
+                // A next bar too narrow to carry labels still draws its start
+                // label under alwaysShowBarTexts, so the label counts toward
+                // the collision as it does for one that carries them.
+                const rightText = rightShows || c.alwaysShowBarTexts;
+                const startWidth = rightText ? this._textWidth(rightStart) : 0;
+                const collideAt = endWidth + gap + (rightText ? startWidth + gap : 0);
                 if (gapPx >= collideAt + Math.max(endWidth, startWidth)) continue;
 
                 if (states === null) states = new Array(list.length);
-                if (rightShows || c.alwaysShowBarTexts) (states[i] || (states[i] = newEdgeLabels())).hideStart = true;
+                if (rightText) (states[i] || (states[i] = newEdgeLabels())).hideStart = true;
                 const shared = states[i - 1] || (states[i - 1] = newEdgeLabels());
                 shared.shareEnd = true;
                 shared.anchorTime = (from + to) / 2;
