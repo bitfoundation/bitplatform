@@ -1,0 +1,8 @@
+﻿// The classes handed to the dashboard through Classes are reached from the example's own frame.
+.example-content ::deep .custom-widget {
+    border: 1px dashed var(--bit-clr-brd-pri);
+}
+
+.example-content ::deep .custom-title {
+    text-transform: uppercase;
+}
