@@ -227,26 +227,30 @@ public partial class BitLabel : BitComponentBase
 
     protected override string RootElementClass => "bit-lbl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-lbl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-lbl"));
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-lbl"));
+        parts.Add(BitCssClasses.Color(Color, "bit-lbl"));
 
-        ClassBuilder.Register(() => Required ? "bit-lbl-req" : (Optional ? "bit-lbl-opt" : string.Empty));
+        parts.Add(Required ? "bit-lbl-req" : (Optional ? "bit-lbl-opt" : string.Empty));
 
-        ClassBuilder.Register(() => NoWrap ? "bit-lbl-nwr" : string.Empty);
+        parts.Add(NoWrap, "bit-lbl-nwr");
 
-        ClassBuilder.Register(() => NoSelect ? "bit-lbl-nsl" : string.Empty);
+        parts.Add(NoSelect, "bit-lbl-nsl");
 
-        ClassBuilder.Register(() => VisuallyHidden ? "bit-lbl-vhd" : string.Empty);
+        parts.Add(VisuallyHidden, "bit-lbl-vhd");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

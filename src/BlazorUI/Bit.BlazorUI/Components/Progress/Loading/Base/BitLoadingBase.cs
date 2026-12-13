@@ -512,20 +512,22 @@ public abstract class BitLoadingBase : BitComponentBase
         }
     }
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => "bit-ldn");
+        parts.Add("bit-ldn");
 
-        ClassBuilder.Register(() => Inline ? "bit-ldn-inl" : string.Empty);
+        parts.Add(Inline, "bit-ldn-inl");
 
-        ClassBuilder.Register(() => Paused ? "bit-ldn-pau" : string.Empty);
+        parts.Add(Paused, "bit-ldn-pau");
 
         // An unset Size publishes nothing, which is what lets the stylesheet tell a default from a choice: the public
         // --bit-Loading-* variables restyle the default and never an explicit value. A custom size takes a class of
         // its own that only scales the label from the inline variable sizing the drawing. An unsized inline loader is
         // drawn at the size of the text around it rather than the medium default - a default as well, which the
         // stylesheet still reads after the variables.
-        ClassBuilder.Register(() => Size switch
+        parts.Add(Size switch
         {
             BitSize.Small => "bit-ldn-sm",
             BitSize.Medium => "bit-ldn-md",
@@ -533,7 +535,7 @@ public abstract class BitLoadingBase : BitComponentBase
             _ => CustomSize > 0 ? "bit-ldn-csz" : Inline ? "bit-ldn-em" : string.Empty
         });
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Top => "bit-ldn-ltp",
             BitPlacement.Bottom => "bit-ldn-lbm",
@@ -543,54 +545,65 @@ public abstract class BitLoadingBase : BitComponentBase
             _ => Inline ? "bit-ldn-led" : "bit-ldn-ltp"
         });
 
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
         // Each of these is written only when its parameter asks for something, and under a name of its own that
         // the stylesheet resolves ahead of the matching --bit-Loading-* variable: an explicit value wins over the
         // variable, while one left unset leaves the variable in charge of the default.
-        StyleBuilder.Register(() =>
+        var color = Color switch
         {
-            var color = Color switch
-            {
-                BitColor.Primary => "var(--bit-clr-pri)",
-                BitColor.Secondary => "var(--bit-clr-sec)",
-                BitColor.Tertiary => "var(--bit-clr-ter)",
-                BitColor.Info => "var(--bit-clr-inf)",
-                BitColor.Success => "var(--bit-clr-suc)",
-                BitColor.Warning => "var(--bit-clr-wrn)",
-                BitColor.SevereWarning => "var(--bit-clr-swr)",
-                BitColor.Error => "var(--bit-clr-err)",
-                BitColor.PrimaryBackground => "var(--bit-clr-bg-pri)",
-                BitColor.SecondaryBackground => "var(--bit-clr-bg-sec)",
-                BitColor.TertiaryBackground => "var(--bit-clr-bg-ter)",
-                BitColor.PrimaryForeground => "var(--bit-clr-fg-pri)",
-                BitColor.SecondaryForeground => "var(--bit-clr-fg-sec)",
-                BitColor.TertiaryForeground => "var(--bit-clr-fg-ter)",
-                BitColor.PrimaryBorder => "var(--bit-clr-brd-pri)",
-                BitColor.SecondaryBorder => "var(--bit-clr-brd-sec)",
-                BitColor.TertiaryBorder => "var(--bit-clr-brd-ter)",
-                // Color is nullable, so this also covers the unset case, where CustomColor applies.
-                _ => CustomColor.HasValue() ? CustomColor : null
-            };
+            BitColor.Primary => "var(--bit-clr-pri)",
+            BitColor.Secondary => "var(--bit-clr-sec)",
+            BitColor.Tertiary => "var(--bit-clr-ter)",
+            BitColor.Info => "var(--bit-clr-inf)",
+            BitColor.Success => "var(--bit-clr-suc)",
+            BitColor.Warning => "var(--bit-clr-wrn)",
+            BitColor.SevereWarning => "var(--bit-clr-swr)",
+            BitColor.Error => "var(--bit-clr-err)",
+            BitColor.PrimaryBackground => "var(--bit-clr-bg-pri)",
+            BitColor.SecondaryBackground => "var(--bit-clr-bg-sec)",
+            BitColor.TertiaryBackground => "var(--bit-clr-bg-ter)",
+            BitColor.PrimaryForeground => "var(--bit-clr-fg-pri)",
+            BitColor.SecondaryForeground => "var(--bit-clr-fg-sec)",
+            BitColor.TertiaryForeground => "var(--bit-clr-fg-ter)",
+            BitColor.PrimaryBorder => "var(--bit-clr-brd-pri)",
+            BitColor.SecondaryBorder => "var(--bit-clr-brd-sec)",
+            BitColor.TertiaryBorder => "var(--bit-clr-brd-ter)",
+            // Color is nullable, so this also covers the unset case, where CustomColor applies.
+            _ => CustomColor.HasValue() ? CustomColor : null
+        };
 
-            return color is null ? null : $"--bit-ldn-clr:{color}";
-        });
+        if (color is not null)
+        {
+            parts.Add($"--bit-ldn-clr:{color}");
+        }
 
-        StyleBuilder.Register(() => Size is null && CustomSize > 0 ? $"--bit-ldn-sz:{CustomSize}px" : null);
+        if (Size is null && CustomSize > 0)
+        {
+            parts.Add($"--bit-ldn-sz:{CustomSize}px");
+        }
 
         // Left unset rather than given the authored value, so that every stroke keeps reading its own
         // fallback - the one the drawing was measured at, which is not shared between the loaders.
-        StyleBuilder.Register(() => Thickness > 0 ? $"--bit-ldn-stroke:{Thickness}px" : null);
+        if (Thickness > 0)
+        {
+            parts.Add($"--bit-ldn-stroke:{Thickness}px");
+        }
 
         // A multiplier the stylesheet divides the theme's loop factor by, rather than a factor of its own, so
         // the calmer speed a reduced-motion environment asks for - and the full speed ForceAnimation puts back -
         // both survive it.
-        StyleBuilder.Register(() => Speed > 0 ? $"--bit-ldn-spd:{Speed.Value.ToString(CultureInfo.InvariantCulture)}" : null);
+        if (Speed > 0)
+        {
+            parts.Add($"--bit-ldn-spd:{Speed.Value.ToString(CultureInfo.InvariantCulture)}");
+        }
 
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override async ValueTask DisposeAsync(bool disposing)

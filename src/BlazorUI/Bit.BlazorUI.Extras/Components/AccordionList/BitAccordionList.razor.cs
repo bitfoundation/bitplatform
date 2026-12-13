@@ -753,20 +753,27 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
 
     protected override string RootElementClass => "bit-acl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => Multiple ? "bit-acl-mlt" : string.Empty);
+        parts.Add(Multiple, "bit-acl-mlt");
 
-        ClassBuilder.Register(() => Joined ? "bit-acl-jnd" : string.Empty);
+        parts.Add(Joined, "bit-acl-jnd");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Gap.HasValue && Joined is false ? $"gap:{Gap}px" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (Gap.HasValue && Joined is false)
+        {
+            parts.Add($"gap:{Gap}px");
+        }
     }
 
     protected override async Task OnParametersSetAsync()

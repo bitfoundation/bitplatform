@@ -192,35 +192,37 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override string RootElementClass => "bit-tln";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-Timeline-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-tln"));
+        parts.Add(BitCssClasses.Color(Color, "bit-tln"));
 
-        ClassBuilder.Register(() => Horizontal ? "bit-tln-hrz" : string.Empty);
+        parts.Add(Horizontal, "bit-tln-hrz");
 
-        ClassBuilder.Register(() => Reversed ? "bit-tln-rvs" : string.Empty);
+        parts.Add(Reversed, "bit-tln-rvs");
 
-        ClassBuilder.Register(() => Alternate ? "bit-tln-alt" : string.Empty);
+        parts.Add(Alternate, "bit-tln-alt");
 
         // The centered dot is what the stylesheet paints on its own, so only the other two carry a class,
         // and every value the dot does not honour carries none, which falls back to the centered dot.
-        ClassBuilder.Register(() => DotAlignment switch
+        parts.Add(DotAlignment switch
         {
             BitPlacement.Start => "bit-tln-das",
             BitPlacement.End => "bit-tln-dae",
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => ReverseOrder ? "bit-tln-rvo" : string.Empty);
+        parts.Add(ReverseOrder, "bit-tln-rvo");
 
         // Start and End always refer to the first and the last item of the list, and the truncation
         // classes key off the same items in the DOM. A reversed order only flips where those items are
         // painted, which the stylesheet handles on its own (see the bit-tln-rvo truncation rules).
-        ClassBuilder.Register(() => TruncateLine switch
+        parts.Add(TruncateLine switch
         {
             BitTimelineTruncateLine.Start => "bit-tln-tls",
             BitTimelineTruncateLine.End => "bit-tln-tle",
@@ -230,7 +232,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         // The centered line is what the stylesheet paints on its own, so only the other two carry a class,
         // and every value the line does not honour carries none, which falls back to the centered line.
-        ClassBuilder.Register(() => LinePlacement switch
+        parts.Add(LinePlacement switch
         {
             BitPlacement.Start => "bit-tln-lps",
             BitPlacement.End => "bit-tln-lpe",
@@ -238,16 +240,16 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
         });
 
         // A solid line is what the stylesheet paints on its own, so only the broken ones carry a class.
-        ClassBuilder.Register(() => LineStyle switch
+        parts.Add(LineStyle switch
         {
             BitLineStyle.Dashed => "bit-tln-ldd",
             BitLineStyle.Dotted => "bit-tln-ldt",
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tln"));
+        parts.Add(BitCssClasses.Size(Size, "bit-tln"));
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-tln-fil",
             BitVariant.Outline => "bit-tln-otl",
@@ -256,9 +258,11 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     // The script that keeps Space on a clickable item from scrolling the page is called by nothing: with the lazy scripts on

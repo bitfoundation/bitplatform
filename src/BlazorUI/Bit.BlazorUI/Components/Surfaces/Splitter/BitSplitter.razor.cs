@@ -693,50 +693,85 @@ public partial class BitSplitter : BitComponentBase
 
     protected override string RootElementClass => "bit-spl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => Vertical ? "bit-spl-vrt" : string.Empty);
+        parts.Add(Vertical, "bit-spl-vrt");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-spl-rdo" : string.Empty);
+        parts.Add(ReadOnly, "bit-spl-rdo");
 
-        ClassBuilder.Register(() => Collapsed ? "bit-spl-col" : string.Empty);
+        parts.Add(Collapsed, "bit-spl-col");
 
         // What the gutter of a folded panel offers to do depends on whether the reader is allowed to open it
         // again, and only the class list can tell the stylesheet that.
-        ClassBuilder.Register(() => Collapsible ? "bit-spl-cpb" : string.Empty);
+        parts.Add(Collapsible, "bit-spl-cpb");
 
         // Which of the two panels a fold takes away is a layout the stylesheet has to know about, since it
         // is the one that holds the folded panel at its collapsed size and lets the other one fill in.
-        ClassBuilder.Register(() => CollapseSecondPanel ? "bit-spl-cse" : string.Empty);
+        parts.Add(CollapseSecondPanel, "bit-spl-cse");
 
-        ClassBuilder.Register(() => _isDragging ? "bit-spl-drg" : string.Empty);
+        parts.Add(_isDragging, "bit-spl-drg");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => GutterSize.HasValue ? $"--bit-spl-gtr-size:{Math.Max(0, GutterSize.Value)}px" : string.Empty);
+        if (GutterSize.HasValue)
+        {
+            parts.Add($"--bit-spl-gtr-size:{Math.Max(0, GutterSize.Value)}px");
+        }
 
         // The strip that answers a press is the wider of what is drawn and what a pointer can be expected to
         // hit; the stylesheet works out the difference, so all it is handed is the floor.
-        StyleBuilder.Register(() => GutterHitSize.HasValue ? $"--bit-spl-hit-size:{Math.Max(0, GutterHitSize.Value)}px" : string.Empty);
+        if (GutterHitSize.HasValue)
+        {
+            parts.Add($"--bit-spl-hit-size:{Math.Max(0, GutterHitSize.Value)}px");
+        }
 
         // The size of the first panel is the flex basis of a flex item, so one variable carries the width of
         // a splitter laid out in a row and the height of one laid out in a column, and a share given as a
         // percentage keeps its proportions while the container is resized. The matching -grow variable is
         // what takes the panel off the equal split it starts at.
-        StyleBuilder.Register(() => _FirstPanelBasis is { } basis ? $"--bit-spl-fpn-size:{basis};--bit-spl-fpn-grow:0" : string.Empty);
-        StyleBuilder.Register(() => FirstPanelMaxSize.HasValue ? $"--bit-spl-fpn-max:{Math.Max(0, FirstPanelMaxSize.Value)}px" : string.Empty);
-        StyleBuilder.Register(() => FirstPanelMinSize.HasValue ? $"--bit-spl-fpn-min:{Math.Max(0, FirstPanelMinSize.Value)}px" : string.Empty);
+        if (_FirstPanelBasis is { } firstBasis)
+        {
+            parts.Add($"--bit-spl-fpn-size:{firstBasis};--bit-spl-fpn-grow:0");
+        }
 
-        StyleBuilder.Register(() => _SecondPanelBasis is { } basis ? $"--bit-spl-spn-size:{basis};--bit-spl-spn-grow:{_SecondPanelGrow}" : string.Empty);
-        StyleBuilder.Register(() => SecondPanelMaxSize.HasValue ? $"--bit-spl-spn-max:{Math.Max(0, SecondPanelMaxSize.Value)}px" : string.Empty);
-        StyleBuilder.Register(() => SecondPanelMinSize.HasValue ? $"--bit-spl-spn-min:{Math.Max(0, SecondPanelMinSize.Value)}px" : string.Empty);
+        if (FirstPanelMaxSize.HasValue)
+        {
+            parts.Add($"--bit-spl-fpn-max:{Math.Max(0, FirstPanelMaxSize.Value)}px");
+        }
 
-        StyleBuilder.Register(() => CollapsedSize > 0 ? $"--bit-spl-col-size:{Math.Max(0, CollapsedSize)}px" : string.Empty);
+        if (FirstPanelMinSize.HasValue)
+        {
+            parts.Add($"--bit-spl-fpn-min:{Math.Max(0, FirstPanelMinSize.Value)}px");
+        }
 
-        StyleBuilder.Register(() => Styles?.Root);
+        if (_SecondPanelBasis is { } secondBasis)
+        {
+            parts.Add($"--bit-spl-spn-size:{secondBasis};--bit-spl-spn-grow:{_SecondPanelGrow}");
+        }
+
+        if (SecondPanelMaxSize.HasValue)
+        {
+            parts.Add($"--bit-spl-spn-max:{Math.Max(0, SecondPanelMaxSize.Value)}px");
+        }
+
+        if (SecondPanelMinSize.HasValue)
+        {
+            parts.Add($"--bit-spl-spn-min:{Math.Max(0, SecondPanelMinSize.Value)}px");
+        }
+
+        if (CollapsedSize > 0)
+        {
+            parts.Add($"--bit-spl-col-size:{Math.Max(0, CollapsedSize)}px");
+        }
+
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

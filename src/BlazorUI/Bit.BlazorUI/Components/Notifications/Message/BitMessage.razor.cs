@@ -695,14 +695,16 @@ public partial class BitMessage : BitComponentBase
 
     protected override string RootElementClass => "bit-msg";
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // Baseline and Stretch say nothing about where along the width the content goes (justify-content has no
         // baseline, and lays a stretch out as flex-start), so they leave it at the start and line the icon and the
         // text up across the row instead: on the first line of the text, or each the full height of the row.
-        StyleBuilder.Register(() => Alignment.ForMainAxis() switch
+        parts.Add(Alignment.ForMainAxis() switch
         {
             BitAlignment.Start => "--bit-msg-justifycontent:flex-start",
             BitAlignment.End => "--bit-msg-justifycontent:flex-end",
@@ -713,7 +715,7 @@ public partial class BitMessage : BitComponentBase
             _ => "--bit-msg-justifycontent:flex-start"
         });
 
-        StyleBuilder.Register(() => Alignment switch
+        parts.Add(Alignment switch
         {
             BitAlignment.Baseline => "--bit-msg-alignitems:baseline",
             BitAlignment.Stretch => "--bit-msg-alignitems:stretch",
@@ -722,18 +724,26 @@ public partial class BitMessage : BitComponentBase
 
         // The shadow scale only has the 24 steps the theme declares, so anything outside it would resolve
         // to an undefined custom property and drop the whole declaration.
-        StyleBuilder.Register(() => Elevation is >= 1 and <= 24 ? $"--bit-msg-boxshadow:var(--bit-shd-{Elevation.Value})" : string.Empty);
+        if (Elevation is >= 1 and <= 24)
+        {
+            parts.Add($"--bit-msg-boxshadow:var(--bit-shd-{Elevation.Value})");
+        }
 
         // Only handed over where the cap is actually read, so a single-line message is not left carrying a
         // custom property nothing on it looks at.
-        StyleBuilder.Register(() => _HasMaxLines ? $"--bit-msg-maxlines:{MaxLines!.Value.ToString(CultureInfo.InvariantCulture)}" : string.Empty);
+        if (_HasMaxLines)
+        {
+            parts.Add($"--bit-msg-maxlines:{MaxLines!.Value.ToString(CultureInfo.InvariantCulture)}");
+        }
     }
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Variant switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-msg-fil",
             BitVariant.Outline => "bit-msg-otl",
@@ -743,13 +753,13 @@ public partial class BitMessage : BitComponentBase
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from
         // a choice: the public --bit-Message-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-msg"));
+        parts.Add(BitCssClasses.Color(Color, "bit-msg"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-msg"));
+        parts.Add(BitCssClasses.Size(Size, "bit-msg"));
 
-        ClassBuilder.Register(() => Square ? "bit-msg-sqr" : string.Empty);
+        parts.Add(Square, "bit-msg-sqr");
 
-        ClassBuilder.Register(() => Tinted && Variant is BitVariant.Outline or BitVariant.Text ? "bit-msg-tnt" : string.Empty);
+        parts.Add(Tinted && Variant is BitVariant.Outline or BitVariant.Text, "bit-msg-tnt");
     }
 
     protected override void OnParametersSet()

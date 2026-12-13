@@ -472,18 +472,24 @@ public partial class BitMessageBox : BitComponentBase
 
     protected override string RootElementClass => "bit-msb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-MessageBox-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => Classes?.Root)
-                    .Register(() => BitCssClasses.Color(Color, "bit-msb"))
-                    .Register(() => BitCssClasses.Size(Size, "bit-msb"));
+        parts.Add(Classes?.Root);
+
+        parts.Add(BitCssClasses.Color(Color, "bit-msb"));
+
+        parts.Add(BitCssClasses.Size(Size, "bit-msb"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

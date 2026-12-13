@@ -131,16 +131,20 @@ public partial class BitTextRotator : BitComponentBase
 
     protected override string RootElementClass => "bit-trt";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => _BlockElements.Contains(ResolveElement()) ? "bit-trt-blk" : string.Empty);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Classes?.Root);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(_BlockElements.Contains(ResolveElement()), "bit-trt-blk");
+
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

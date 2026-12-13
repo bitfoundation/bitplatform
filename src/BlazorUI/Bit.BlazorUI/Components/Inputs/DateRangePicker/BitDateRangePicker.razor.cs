@@ -1416,40 +1416,50 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
     protected override string RootElementClass => "bit-dtrp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from
         // a choice: the public --bit-DateRangePicker-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => GetColorClass());
+        parts.Add(GetColorClass());
 
-        ClassBuilder.Register(GetSizeClass);
+        parts.Add(GetSizeClass());
 
-        ClassBuilder.Register(() => BitCssClasses.CultureRtl(Dir, _culture));
+        parts.Add(BitCssClasses.CultureRtl(Dir, _culture));
 
-        ClassBuilder.Register(() => IconPlacement is BitPlacement.Start ? "bit-dtrp-lic" : string.Empty);
+        parts.Add(IconPlacement is BitPlacement.Start, "bit-dtrp-lic");
 
-        ClassBuilder.Register(() => Underlined ? "bit-dtrp-und" : string.Empty);
+        parts.Add(Underlined, "bit-dtrp-und");
 
-        ClassBuilder.Register(() => HasBorder is false ? "bit-dtrp-nbd" : string.Empty);
+        parts.Add(HasBorder is false, "bit-dtrp-nbd");
 
-        ClassBuilder.Register(() => Standalone ? "bit-dtrp-sta" : string.Empty);
+        parts.Add(Standalone, "bit-dtrp-sta");
 
-        ClassBuilder.Register(() => _hasFocus ? $"bit-dtrp-foc {Classes?.Focused}" : string.Empty);
+        if (_hasFocus)
+        {
+            parts.Add($"bit-dtrp-foc {Classes?.Focused}");
+        }
 
         // The callout takes the keyboard focus with it, so the input alone cannot mark the picker as
         // active while its calendar is on screen. Standalone has no input to mark in the first place.
-        ClassBuilder.Register(() => IsOpen && Standalone is false ? "bit-dtrp-opn" : string.Empty);
+        parts.Add(IsOpen && Standalone is false, "bit-dtrp-opn");
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-dtrp-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-dtrp-req");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => _hasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (_hasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override void OnInitialized()

@@ -314,11 +314,16 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
     protected override void OnInitialized()
     {
-        // One class for both kinds of rejection, so an input the app marks invalid never carries it twice.
-        ClassBuilder.Register(() => IsInvalid ? "bit-inv" : string.Empty);
-        ClassBuilder.Register(() => _fieldCssClass);
+        ClassBuilder.Register(BuildInputCssClasses);
 
         base.OnInitialized();
+    }
+
+    private void BuildInputCssClasses(BitCssParts parts)
+    {
+        // One class for both kinds of rejection, so an input the app marks invalid never carries it twice.
+        parts.Add(IsInvalid, "bit-inv");
+        parts.Add(_fieldCssClass);
     }
 
     /// <summary>

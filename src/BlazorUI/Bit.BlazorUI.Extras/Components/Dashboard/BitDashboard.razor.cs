@@ -124,16 +124,20 @@ public partial class BitDashboard : BitComponentBase
 
     protected override string RootElementClass => "bit-dsb";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Editing ? "bit-dsb-edg" : string.Empty);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Classes?.Root);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Editing, "bit-dsb-edg");
+
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

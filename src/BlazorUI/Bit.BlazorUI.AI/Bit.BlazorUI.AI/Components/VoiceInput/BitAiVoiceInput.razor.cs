@@ -363,22 +363,36 @@ public partial class BitAiVoiceInput : BitAiComponentBase
 
     protected override string RootElementClass => "bit-aivci";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
         // The root says that it listens, whichever engine does - the speech API of the browser or a recording for the
         // transcriber - which the stylesheet draws as the listening look of the button (bit-aivci-lsn); and, as it always
         // has, that the microphone is recorded for the transcriber (bit-aivci-rec), for a style of the app's own that
         // means a recording - one sent to its server - and nothing else.
-        ClassBuilder.Register(() => Classes?.Root)
-                    .Register(() => _listening ? "bit-aivci-lsn" : string.Empty)
-                    .Register(() => _listening && _engineInUse is BitAiVoiceInputEngine.Recording ? "bit-aivci-rec" : string.Empty)
-                    .Register(() => _listening ? Classes?.Listening : string.Empty);
+        parts.Add(Classes?.Root);
+
+        parts.Add(_listening, "bit-aivci-lsn");
+
+        parts.Add(_listening && _engineInUse is BitAiVoiceInputEngine.Recording, "bit-aivci-rec");
+
+        if (_listening)
+        {
+            parts.Add(Classes?.Listening);
+        }
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root)
-                    .Register(() => _listening ? Styles?.Listening : string.Empty);
+        parts.Add(Styles?.Root);
+
+        if (_listening)
+        {
+            parts.Add(Styles?.Listening);
+        }
     }
 
     protected override void OnParametersSet()
