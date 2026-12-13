@@ -10,7 +10,7 @@
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      title="@Title"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-owns="@JoinTokenLists(GetSplattedAttribute("aria-owns"), IsCalloutShown ? _calloutId : null)">
 
     @* A button with the combobox role is a labelable element, but a label tied to it through a for attribute would

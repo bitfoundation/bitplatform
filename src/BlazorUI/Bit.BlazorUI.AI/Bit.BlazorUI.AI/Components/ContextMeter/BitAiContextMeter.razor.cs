@@ -142,12 +142,14 @@ public partial class BitAiContextMeter : BitAiComponentBase
 
     protected override string RootElementClass => "bit-aictm";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // The state the reading is in, worked out from the parameters on every pass (see OnParametersSet).
-        ClassBuilder.Register(() => _severity switch
+        parts.Add(_severity switch
         {
             BitAiContextMeterSeverity.Warning => "bit-aictm-wrn",
             BitAiContextMeterSeverity.Critical => "bit-aictm-crt",
@@ -155,9 +157,11 @@ public partial class BitAiContextMeter : BitAiComponentBase
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

@@ -689,30 +689,36 @@ public partial class BitPanel : BitComponentBase
 
     protected override string RootElementClass => "bit-pnl";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => AbsolutePosition ? "bit-pnl-abs" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(AbsolutePosition, "bit-pnl-abs");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // The two layers are written as variables on the root rather than onto the two elements, so that the
         // panel keeps the one thing the layering contract of the library asks of it - the surface above the
         // overlay it comes with - wherever the pair of them is moved to.
-        StyleBuilder.Register(() => ZIndex is null
-            ? string.Empty
-            : FormattableString.Invariant($"--bit-pnl-zin-ovl:{ZIndex};--bit-pnl-zin-cnt:{ZIndex + 1}"));
+        if (ZIndex is not null)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-pnl-zin-ovl:{ZIndex};--bit-pnl-zin-cnt:{ZIndex + 1}"));
+        }
 
         // Only an absolutely positioned panel is laid out inside the scroller AutoToggleScroll takes the
         // overflow off, so only that one is pushed down by the room it gave back. A panel anchored to the
         // screen is positioned against the viewport, which never moved.
-        StyleBuilder.Register(() => AbsolutePosition && _offsetTop > 0
-            ? FormattableString.Invariant($"top:{_offsetTop}px")
-            : string.Empty);
+        if (AbsolutePosition && _offsetTop > 0)
+        {
+            parts.Add(FormattableString.Invariant($"top:{_offsetTop}px"));
+        }
     }
 
     protected override void OnInitialized()

@@ -452,25 +452,30 @@ public partial class BitToggle : BitInputBase<bool>
 
     protected override string RootElementClass => "bit-tgl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Toggle-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-tgl"));
+        parts.Add(BitCssClasses.Color(Color, "bit-tgl"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tgl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-tgl"));
 
-        ClassBuilder.Register(() => CurrentValue ? $"bit-tgl-chk {Classes?.Checked}" : string.Empty);
+        if (CurrentValue)
+        {
+            parts.Add($"bit-tgl-chk {Classes?.Checked}");
+        }
 
-        ClassBuilder.Register(() => FullWidth ? "bit-tgl-fwi" : string.Empty);
+        parts.Add(FullWidth, "bit-tgl-fwi");
 
-        ClassBuilder.Register(() => Inline ? "bit-tgl-inl" : string.Empty);
+        parts.Add(Inline, "bit-tgl-inl");
 
-        ClassBuilder.Register(() => Reversed ? "bit-tgl-rvs" : string.Empty);
+        parts.Add(Reversed, "bit-tgl-rvs");
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Top => "bit-tgl-ltp",
             BitPlacement.Bottom => "bit-tgl-lbt",
@@ -479,28 +484,28 @@ public partial class BitToggle : BitInputBase<bool>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-tgl-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-tgl-rdl");
 
-        ClassBuilder.Register(() => IsLoading ? "bit-tgl-ldg" : string.Empty);
+        parts.Add(IsLoading, "bit-tgl-ldg");
 
         // The description takes a line of its own under the toggle, which the row shapes only have room
         // for once the root is allowed to wrap - so the wrapping is turned on only when there is one.
-        ClassBuilder.Register(() => HasDescription ? "bit-tgl-hds" : string.Empty);
+        parts.Add(HasDescription, "bit-tgl-hds");
 
         // An error message asks for the same extra line, and for the same reason, so it turns the same
         // wrapping on through a class of its own rather than by widening what the description class means.
         // The messages of the EditContext take the error line as well (ShowValidationMessage).
-        ClassBuilder.Register(() => HasErrorLine ? "bit-tgl-her" : string.Empty);
+        parts.Add(HasErrorLine, "bit-tgl-her");
 
-        ClassBuilder.Register(() => Disabled is false && Required && HasLabel ? "bit-tgl-req" : string.Empty);
+        parts.Add(Disabled is false && Required && HasLabel, "bit-tgl-req");
 
         // The knob grows to hold a glyph as soon as any of them is configured, rather than only in the
         // state that has one, so that toggling never resizes the toggle underneath the pointer.
-        ClassBuilder.Register(() => HasThumbContent ? "bit-tgl-tic" : string.Empty);
+        parts.Add(HasThumbContent, "bit-tgl-tic");
 
         // Outline and Fill draw the toggle as a card. Text - the default - is the bare switch and label, so it adds no
         // class and leaves the markup of every toggle that does not ask for a card exactly as it was.
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-tgl-fil",
             BitVariant.Outline => "bit-tgl-otl",
@@ -508,11 +513,16 @@ public partial class BitToggle : BitInputBase<bool>
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => CurrentValue ? Styles?.Checked : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (CurrentValue)
+        {
+            parts.Add(Styles?.Checked);
+        }
     }
 
     protected override void OnInitialized()

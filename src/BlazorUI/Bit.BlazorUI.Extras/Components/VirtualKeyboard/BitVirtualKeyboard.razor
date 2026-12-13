@@ -15,7 +15,7 @@
      data-bit-vkb-v="@_keysVersion.ToString(CultureInfo.InvariantCulture)"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (Mode is BitVirtualKeyboardMode.Docked)
     {

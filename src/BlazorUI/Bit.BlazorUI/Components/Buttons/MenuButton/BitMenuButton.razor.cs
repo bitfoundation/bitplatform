@@ -725,32 +725,40 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     protected override string RootElementClass => "bit-mnb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-MenuButton-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-mnb"));
+        parts.Add(BitCssClasses.Color(Color, "bit-mnb"));
 
-        ClassBuilder.Register(() => IsOpen ? "bit-mnb-omn" : string.Empty);
-        ClassBuilder.Register(() => IsOpen ? Classes?.Opened : string.Empty);
+        parts.Add(IsOpen, "bit-mnb-omn");
+        if (IsOpen)
+        {
+            parts.Add(Classes?.Opened);
+        }
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-mnb"));
+        parts.Add(BitCssClasses.Size(Size, "bit-mnb"));
 
-        ClassBuilder.Register(() => FullWidth ? "bit-mnb-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-mnb-flw");
 
-        ClassBuilder.Register(() => IconOnly ? "bit-mnb-ion" : string.Empty);
+        parts.Add(IconOnly, "bit-mnb-ion");
 
-        ClassBuilder.Register(() => Loading ? "bit-mnb-lod" : string.Empty);
+        parts.Add(Loading, "bit-mnb-lod");
 
-        ClassBuilder.Register(() => Loading && Reclickable ? "bit-mnb-rcl" : string.Empty);
+        parts.Add(Loading && Reclickable, "bit-mnb-rcl");
 
-        ClassBuilder.Register(() => Split ? "bit-mnb-spl" : "bit-mnb-nsp");
+        parts.Add(Split ? "bit-mnb-spl" : "bit-mnb-nsp");
 
-        ClassBuilder.Register(() => Toggle && Split && Toggled ? $"bit-mnb-tgl {Classes?.Toggled}" : string.Empty);
+        if (Toggle && Split && Toggled)
+        {
+            parts.Add($"bit-mnb-tgl {Classes?.Toggled}");
+        }
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-mnb-fil",
             BitVariant.Outline => "bit-mnb-otl",
@@ -759,13 +767,21 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => IsOpen ? Styles?.Opened : string.Empty);
+        if (IsOpen)
+        {
+            parts.Add(Styles?.Opened);
+        }
 
-        StyleBuilder.Register(() => Toggle && Split && Toggled ? Styles?.Toggled : string.Empty);
+        if (Toggle && Split && Toggled)
+        {
+            parts.Add(Styles?.Toggled);
+        }
     }
 
     protected override async Task OnInitializedAsync()

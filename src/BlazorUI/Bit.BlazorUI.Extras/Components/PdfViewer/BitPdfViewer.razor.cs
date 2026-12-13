@@ -2375,22 +2375,32 @@ public partial class BitPdfViewer : BitComponentBase
     /// reads as neither state.</summary>
     private static string AriaBool(bool value) => value ? "true" : "false";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => _presenting ? "bit-pdv-presenting" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(_presenting, "bit-pdv-presenting");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // Through the public variables rather than the properties themselves, so the stylesheet's own rules - the
         // fullscreen one above all - still outrank a size the host gave.
-        StyleBuilder.Register(() => Height.HasValue() ? $"--bit-PdfViewer-height:{Height}" : string.Empty);
+        if (Height.HasValue())
+        {
+            parts.Add($"--bit-PdfViewer-height:{Height}");
+        }
 
-        StyleBuilder.Register(() => Width.HasValue() ? $"--bit-PdfViewer-width:{Width}" : string.Empty);
+        if (Width.HasValue())
+        {
+            parts.Add($"--bit-PdfViewer-width:{Width}");
+        }
     }
 
     protected override void OnInitialized()
@@ -2443,11 +2453,13 @@ public partial class BitPdfViewer : BitComponentBase
             _scrollModeParam = ScrollMode;
             await SetScrollMode(ScrollMode);
         }
+
         if (_spreadModeParam != SpreadMode)
         {
             _spreadModeParam = SpreadMode;
             await SetSpreadMode(SpreadMode);
         }
+
         if (_cursorToolParam != CursorTool)
         {
             _cursorToolParam = CursorTool;

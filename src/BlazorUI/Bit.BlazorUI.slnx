@@ -43,6 +43,7 @@
   </Folder>
   <Folder Name="/Tests/Performance/">
     <File Path="Tests/Performance/README.md" />
+    <Project Path="Tests/Performance/Bit.BlazorUI.Tests.ComponentAllocations/Bit.BlazorUI.Tests.ComponentAllocations.csproj" />
     <Project Path="Tests/Performance/Bit.BlazorUI.Tests.PdfPerformance/Bit.BlazorUI.Tests.PdfPerformance.csproj" />
     <Project Path="Tests/Performance/Bit.BlazorUI.Tests.Performance.TestHost/Bit.BlazorUI.Tests.Performance.TestHost.csproj" />
     <Project Path="Tests/Performance/Bit.BlazorUI.Tests.Performance.TestHost.Client/Bit.BlazorUI.Tests.Performance.TestHost.Client.csproj" />

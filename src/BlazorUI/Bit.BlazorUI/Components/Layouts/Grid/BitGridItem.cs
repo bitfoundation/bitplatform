@@ -605,7 +605,9 @@ public partial class BitGridItem : BitComponentBase
 
     protected override string RootElementClass => "bit-grd-itm";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
         // Sizing to the content and growing into the free width are two ways of leaving the column tracks, so only
         // one of them can win. The more specific of the two is the one that names an exact width.
@@ -614,9 +616,9 @@ public partial class BitGridItem : BitComponentBase
         // classes that sit at the end of the stylesheet and beat every breakpoint at once. An item that changes
         // its mind as the screen widens has to say which of the three it follows at each breakpoint instead,
         // since a breakpoint can only be talked out of the one below it by naming its own.
-        ClassBuilder.Register(() => _HasResponsiveSizing
-                                    ? _SizingClasses
-                                    : (Auto ? "bit-grd-itm-atc" : (Grow ? "bit-grd-itm-grw" : string.Empty)));
+        parts.Add(_HasResponsiveSizing
+                  ? _SizingClasses
+                  : (Auto ? "bit-grd-itm-atc" : (Grow ? "bit-grd-itm-grw" : string.Empty)));
 
         // The offset and the order are only declared for the items that asked for them, so an item that asked for
         // neither keeps its own margin and its own order, whatever a stylesheet of the application gives it.
@@ -627,19 +629,21 @@ public partial class BitGridItem : BitComponentBase
         // outright. An item that only claims it at some of them carries the counted margin and overwrites it with
         // the free room at each breakpoint that asked for it, since a breakpoint can only be talked out of the
         // one below it by naming its own.
-        ClassBuilder.Register(() => _OffsetClasses);
+        parts.Add(_OffsetClasses);
 
-        ClassBuilder.Register(() => _HasOrder ? "bit-grd-itm-ord" : string.Empty);
+        parts.Add(_HasOrder, "bit-grd-itm-ord");
 
         // A span of no columns is an item that is not shown. An item whose span never changes is either shown
         // or not at every size, and one whose span changes has to be answered for at each breakpoint, since
         // being hidden is the one thing the breakpoint above does not restate on its own.
-        ClassBuilder.Register(() => _HiddenClasses);
+        parts.Add(_HiddenClasses);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => AlignSelf switch
+        parts.Add(AlignSelf switch
         {
             BitAlignment.Start => "align-self:flex-start",
             BitAlignment.End => "align-self:flex-end",
@@ -652,30 +656,30 @@ public partial class BitGridItem : BitComponentBase
         // Every one of these is the base of a mobile first chain the stylesheet carries upwards: a breakpoint that
         // is not declared here inherits the value of the breakpoint below it, and the base of the span chain is
         // inherited from the grid itself when the item does not set one.
-        StyleBuilder.Register(() => GetVar("--bit-grd-span", ColumnSpan));
-        StyleBuilder.Register(() => GetVar("--bit-grd-xs", Xs));
-        StyleBuilder.Register(() => GetVar("--bit-grd-sm", Sm));
-        StyleBuilder.Register(() => GetVar("--bit-grd-md", Md));
-        StyleBuilder.Register(() => GetVar("--bit-grd-lg", Lg));
-        StyleBuilder.Register(() => GetVar("--bit-grd-xl", Xl));
-        StyleBuilder.Register(() => GetVar("--bit-grd-xxl", Xxl));
+        parts.Add(GetVar("--bit-grd-span", ColumnSpan));
+        parts.Add(GetVar("--bit-grd-xs", Xs));
+        parts.Add(GetVar("--bit-grd-sm", Sm));
+        parts.Add(GetVar("--bit-grd-md", Md));
+        parts.Add(GetVar("--bit-grd-lg", Lg));
+        parts.Add(GetVar("--bit-grd-xl", Xl));
+        parts.Add(GetVar("--bit-grd-xxl", Xxl));
 
-        StyleBuilder.Register(() => GetVar("--bit-grd-off", Offset));
-        StyleBuilder.Register(() => GetVar("--bit-grd-off-xs", OffsetXs));
-        StyleBuilder.Register(() => GetVar("--bit-grd-off-sm", OffsetSm));
-        StyleBuilder.Register(() => GetVar("--bit-grd-off-md", OffsetMd));
-        StyleBuilder.Register(() => GetVar("--bit-grd-off-lg", OffsetLg));
-        StyleBuilder.Register(() => GetVar("--bit-grd-off-xl", OffsetXl));
-        StyleBuilder.Register(() => GetVar("--bit-grd-off-xxl", OffsetXxl));
+        parts.Add(GetVar("--bit-grd-off", Offset));
+        parts.Add(GetVar("--bit-grd-off-xs", OffsetXs));
+        parts.Add(GetVar("--bit-grd-off-sm", OffsetSm));
+        parts.Add(GetVar("--bit-grd-off-md", OffsetMd));
+        parts.Add(GetVar("--bit-grd-off-lg", OffsetLg));
+        parts.Add(GetVar("--bit-grd-off-xl", OffsetXl));
+        parts.Add(GetVar("--bit-grd-off-xxl", OffsetXxl));
 
         // An order can be negative, which is how a single item is moved ahead of the ones that left it alone.
-        StyleBuilder.Register(() => GetVar("--bit-grd-ord", Order, allowNegative: true));
-        StyleBuilder.Register(() => GetVar("--bit-grd-ord-xs", OrderXs, allowNegative: true));
-        StyleBuilder.Register(() => GetVar("--bit-grd-ord-sm", OrderSm, allowNegative: true));
-        StyleBuilder.Register(() => GetVar("--bit-grd-ord-md", OrderMd, allowNegative: true));
-        StyleBuilder.Register(() => GetVar("--bit-grd-ord-lg", OrderLg, allowNegative: true));
-        StyleBuilder.Register(() => GetVar("--bit-grd-ord-xl", OrderXl, allowNegative: true));
-        StyleBuilder.Register(() => GetVar("--bit-grd-ord-xxl", OrderXxl, allowNegative: true));
+        parts.Add(GetVar("--bit-grd-ord", Order, allowNegative: true));
+        parts.Add(GetVar("--bit-grd-ord-xs", OrderXs, allowNegative: true));
+        parts.Add(GetVar("--bit-grd-ord-sm", OrderSm, allowNegative: true));
+        parts.Add(GetVar("--bit-grd-ord-md", OrderMd, allowNegative: true));
+        parts.Add(GetVar("--bit-grd-ord-lg", OrderLg, allowNegative: true));
+        parts.Add(GetVar("--bit-grd-ord-xl", OrderXl, allowNegative: true));
+        parts.Add(GetVar("--bit-grd-ord-xxl", OrderXxl, allowNegative: true));
     }
 
     protected override void OnParametersSet()
@@ -708,7 +712,7 @@ public partial class BitGridItem : BitComponentBase
         builder.AddAttribute(6, "class", ClassBuilder.Value);
         if (Dir is not null)
         {
-            builder.AddAttribute(7, "dir", Dir.Value.ToString().ToLowerInvariant());
+            builder.AddAttribute(7, "dir", Dir.ToHtmlDir());
         }
         builder.AddElementReferenceCapture(8, v => RootElement = v);
         builder.AddContent(9, ChildContent);

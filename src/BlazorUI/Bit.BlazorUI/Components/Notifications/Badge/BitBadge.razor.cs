@@ -501,27 +501,29 @@ public partial class BitBadge : BitComponentBase
 
     protected override string RootElementClass => "bit-bdg";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color, Shape and Size publish nothing while they are unset, which is what lets the stylesheet tell a
         // default from a choice: the public --bit-Badge-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-bdg"));
+        parts.Add(BitCssClasses.Color(Color, "bit-bdg"));
 
-        ClassBuilder.Register(() => Dot ? "bit-bdg-dot" : string.Empty);
+        parts.Add(Dot, "bit-bdg-dot");
 
-        ClassBuilder.Register(() => Inline ? "bit-bdg-inl" : string.Empty);
+        parts.Add(Inline, "bit-bdg-inl");
 
-        ClassBuilder.Register(() => Overlap ? "bit-bdg-orp" : string.Empty);
+        parts.Add(Overlap, "bit-bdg-orp");
 
-        ClassBuilder.Register(() => Bordered ? "bit-bdg-brd" : string.Empty);
+        parts.Add(Bordered, "bit-bdg-brd");
 
-        ClassBuilder.Register(() => Pulse ? "bit-bdg-pls" : string.Empty);
+        parts.Add(Pulse, "bit-bdg-pls");
 
-        ClassBuilder.Register(() => Reversed ? "bit-bdg-rvs" : string.Empty);
+        parts.Add(Reversed, "bit-bdg-rvs");
 
-        ClassBuilder.Register(() => Position switch
+        parts.Add(Position switch
         {
             BitPosition.TopLeft => "bit-bdg-tlf",
             BitPosition.TopCenter => "bit-bdg-tcr",
@@ -544,7 +546,7 @@ public partial class BitBadge : BitComponentBase
             _ => Inline ? "bit-bdg-ten" : "bit-bdg-trg"
         });
 
-        ClassBuilder.Register(() => Shape switch
+        parts.Add(Shape switch
         {
             BitShape.Pill => "bit-bdg-cir",
             BitShape.Rounded => "bit-bdg-rnd",
@@ -552,9 +554,9 @@ public partial class BitBadge : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-bdg"));
+        parts.Add(BitCssClasses.Size(Size, "bit-bdg"));
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-bdg-fil",
             BitVariant.Outline => "bit-bdg-otl",
@@ -563,13 +565,21 @@ public partial class BitBadge : BitComponentBase
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => OffsetX.HasValue() ? $"--bit-bdg-ofs-x:{OffsetX}" : string.Empty);
+        if (OffsetX.HasValue())
+        {
+            parts.Add($"--bit-bdg-ofs-x:{OffsetX}");
+        }
 
-        StyleBuilder.Register(() => OffsetY.HasValue() ? $"--bit-bdg-ofs-y:{OffsetY}" : string.Empty);
+        if (OffsetY.HasValue())
+        {
+            parts.Add($"--bit-bdg-ofs-y:{OffsetY}");
+        }
     }
 
 

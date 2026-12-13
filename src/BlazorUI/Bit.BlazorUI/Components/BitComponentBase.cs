@@ -408,6 +408,23 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
         var found = false;
 
+        // A component's own attributes are a dictionary, mostly an empty one, and a render reads them once for every
+        // attribute it resolves against them: walked through the interface, each read allocated an enumerator.
+        if (attributes is Dictionary<string, object> dictionary)
+        {
+            if (dictionary.Count == 0) return false;
+
+            foreach (var attribute in dictionary)
+            {
+                if (string.Equals(attribute.Key, name, StringComparison.OrdinalIgnoreCase) is false) continue;
+
+                value = attribute.Value;
+                found = true;
+            }
+
+            return found;
+        }
+
         foreach (var attribute in attributes)
         {
             if (string.Equals(attribute.Key, name, StringComparison.OrdinalIgnoreCase) is false) continue;
@@ -425,26 +442,35 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     {
         RegisterCssStyles();
 
-        StyleBuilder
-            .Register(() => Style)
-            .Register(() => Visibility switch
-            {
-                BitVisibility.Hidden => "visibility:hidden",
-                BitVisibility.Collapsed => "display:none",
-                _ => string.Empty
-            });
+        // One registrar each for the parts every component shares, rather than one per part: every instance of every
+        // component allocated these delegates, and every build called them.
+        StyleBuilder.Register(BuildSharedStyle);
 
         RegisterCssClasses();
 
-        ClassBuilder
-              .Register(() => RootElementClass)
-              .Register(() => Disabled ? "bit-dis" : string.Empty)
-              .Register(() => Dir == BitDir.Rtl ? "bit-rtl" : string.Empty)
-              .Register(() => ForceAnimation ? "bit-fam" : string.Empty);
-
-        ClassBuilder.Register(() => Class);
+        ClassBuilder.Register(BuildSharedClasses);
 
         base.OnInitialized();
+    }
+
+    private void BuildSharedStyle(BitCssParts parts)
+    {
+        parts.Add(Style);
+        parts.Add(Visibility switch
+        {
+            BitVisibility.Hidden => "visibility:hidden",
+            BitVisibility.Collapsed => "display:none",
+            _ => null
+        });
+    }
+
+    private void BuildSharedClasses(BitCssParts parts)
+    {
+        parts.Add(RootElementClass);
+        parts.Add(Disabled, "bit-dis");
+        parts.Add(Dir == BitDir.Rtl, "bit-rtl");
+        parts.Add(ForceAnimation, "bit-fam");
+        parts.Add(Class);
     }
 
     protected override void OnAfterRender(bool firstRender)

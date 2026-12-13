@@ -797,18 +797,22 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         await base.OnAfterRenderAsync(firstRender);
     }
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
-        ClassBuilder.Register(() => Reversed ? "bit-isc-rev" : string.Empty);
-        ClassBuilder.Register(() => Horizontal ? "bit-isc-hor" : string.Empty);
+        parts.Add(Classes?.Root);
+        parts.Add(Reversed, "bit-isc-rev");
+        parts.Add(Horizontal, "bit-isc-hor");
         // A component that scrolls with something else must not clip (and scroll) its own content on top of it.
-        ClassBuilder.Register(() => ScrollerSelector.HasValue() ? "bit-isc-ext" : string.Empty);
+        parts.Add(ScrollerSelector.HasValue(), "bit-isc-ext");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
 

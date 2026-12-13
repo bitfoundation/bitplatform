@@ -15,7 +15,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (_custom is not null)
     {
         <BitAiRendererBoundary Label="@Strings.RendererFailed(Call.ToolName)">

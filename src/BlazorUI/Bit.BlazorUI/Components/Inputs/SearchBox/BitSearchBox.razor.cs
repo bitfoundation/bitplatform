@@ -742,46 +742,54 @@ public partial class BitSearchBox : BitTextInputBase<string?>
 
     protected override string RootElementClass => "bit-srb";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => FixedIcon ? "bit-srb-fic" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(FixedIcon, "bit-srb-fic");
 
         // A full screen overlay sits on top of the page while the callout is open, and the search box
         // has to stay above it, otherwise that overlay would also swallow the clicks that belong to
         // the component itself (placing the caret, clearing the field, running the search).
-        ClassBuilder.Register(() => _isOpen ? "bit-srb-opn" : string.Empty);
+        parts.Add(_isOpen, "bit-srb-opn");
 
-        ClassBuilder.Register(() => HasValue ? $"bit-srb-hvl" : string.Empty);
+        if (HasValue)
+        {
+            parts.Add($"bit-srb-hvl");
+        }
 
-        ClassBuilder.Register(() => DisableAnimation ? "bit-srb-nan" : string.Empty);
+        parts.Add(DisableAnimation, "bit-srb-nan");
 
-        ClassBuilder.Register(() => Underlined ? "bit-srb-und" : string.Empty);
+        parts.Add(Underlined, "bit-srb-und");
 
-        ClassBuilder.Register(() => _inputHasFocus ? $"bit-srb-foc {Classes?.Focused}" : string.Empty);
+        if (_inputHasFocus)
+        {
+            parts.Add($"bit-srb-foc {Classes?.Focused}");
+        }
 
-        ClassBuilder.Register(() => ShowSearchButton ? "bit-srb-ssb" : string.Empty);
+        parts.Add(ShowSearchButton, "bit-srb-ssb");
 
-        ClassBuilder.Register(() => Loading ? "bit-srb-lng" : string.Empty);
+        parts.Add(Loading, "bit-srb-lng");
 
-        ClassBuilder.Register(() => SearchButtonText.HasValue() ? "bit-srb-sbt" : string.Empty);
+        parts.Add(SearchButtonText.HasValue(), "bit-srb-sbt");
 
-        ClassBuilder.Register(() => HideIcon ? "bit-srb-hic" : string.Empty);
+        parts.Add(HideIcon, "bit-srb-hic");
 
-        ClassBuilder.Register(() => NoBorder ? "bit-srb-nbr" : string.Empty);
+        parts.Add(NoBorder, "bit-srb-nbr");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-srb-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-srb-flw");
 
-        ClassBuilder.Register(() => Required ? "bit-srb-req" : string.Empty);
+        parts.Add(Required, "bit-srb-req");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-srb-rol" : string.Empty);
+        parts.Add(ReadOnly, "bit-srb-rol");
 
         // Size, Background and Color publish nothing while they are unset, which is what lets the stylesheet tell a
         // default from a choice: the public --bit-SearchBox-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-srb"));
+        parts.Add(BitCssClasses.Size(Size, "bit-srb"));
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-srb-bpr",
             BitColorKind.Secondary => "bit-srb-bse",
@@ -790,7 +798,7 @@ public partial class BitSearchBox : BitTextInputBase<string?>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(GetColorClass);
+        parts.Add(GetColorClass());
     }
 
     /// <summary>
@@ -800,11 +808,16 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     /// </summary>
     private string GetColorClass() => BitCssClasses.Color(Color, "bit-srb");
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => _inputHasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (_inputHasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override async Task OnInitializedAsync()

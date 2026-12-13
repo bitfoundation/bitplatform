@@ -866,17 +866,19 @@ public partial class BitCarousel : BitComponentBase
 
     protected override string RootElementClass => "bit-csl";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Vertical ? "bit-csl-vrt" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Vertical, "bit-csl-vrt");
 
         // The direction the slides are laid out in (see _IsRtl), which the stylesheet places the next/prev buttons by:
         // the class follows the slides rather than the page, so the buttons never sit at the edges they do not go to.
-        ClassBuilder.Register(() => _IsRtl ? "bit-csl-rtl" : string.Empty);
+        parts.Add(_IsRtl, "bit-csl-rtl");
 
-        ClassBuilder.Register(() => DotsPlacement switch
+        parts.Add(DotsPlacement switch
         {
             BitPlacement.Top => "bit-csl-dtop",
             BitPlacement.Start => "bit-csl-dstr",
@@ -884,13 +886,13 @@ public partial class BitCarousel : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(GetButtonsPlacementClass);
+        parts.Add(GetButtonsPlacementClass());
 
         // Size, Accent and Color publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Carousel-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-csl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-csl"));
 
-        ClassBuilder.Register(() => Accent switch
+        parts.Add(Accent switch
         {
             BitColorKind.Primary => "bit-csl-apri",
             BitColorKind.Secondary => "bit-csl-asec",
@@ -901,19 +903,24 @@ public partial class BitCarousel : BitComponentBase
 
         // The color classes come after the accent ones in the stylesheet, so a carousel that sets both
         // ends up with the color it was given rather than with the accent it fell back to.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-csl"));
+        parts.Add(BitCssClasses.Color(Color, "bit-csl"));
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-csl-gap:{Gap}" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (Gap.HasValue())
+        {
+            parts.Add($"--bit-csl-gap:{Gap}");
+        }
 
         // The duration is handed to the stylesheet as the -full token rather than written into the
         // transitions directly, so the stylesheet can still scale it by the shared motion factor and the
         // reduced motion preference collapse it (an inline duration would be out of reach of the tokens).
-        StyleBuilder.Register(() => FormattableString.Invariant($"--bit-csl-dur-full:{Math.Max(0, AnimationDuration)}s"));
+        parts.Add(FormattableString.Invariant($"--bit-csl-dur-full:{Math.Max(0, AnimationDuration)}s"));
     }
 
     protected override void OnInitialized()
@@ -1212,7 +1219,7 @@ public partial class BitCarousel : BitComponentBase
 
     // Only the transform is animated, so the move stays on the compositor and the size a slide is given
     // by a re-layout still lands at once. The duration lives in a CSS variable (fed from AnimationDuration
-    // in RegisterCssStyles), so the stylesheet can scale it by the shared motion factor, which the
+    // in BuildCssStyle), so the stylesheet can scale it by the shared motion factor, which the
     // 'prefers-reduced-motion: reduce' preference collapses.
     private string Transition()
     {

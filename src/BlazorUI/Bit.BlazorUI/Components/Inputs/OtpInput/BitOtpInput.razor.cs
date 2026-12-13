@@ -546,11 +546,13 @@ public partial class BitOtpInput : BitInputBase<string?>
 
     protected override string RootElementClass => "bit-otp";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Variant switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-otp-fil",
             BitVariant.Outline => "bit-otp-otl",
@@ -560,28 +562,30 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         // Accent and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-OtpInput-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Accent, "bit-otp"));
+        parts.Add(BitCssClasses.Color(Accent, "bit-otp"));
 
-        ClassBuilder.Register(() => Reversed ? "bit-otp-rvs" : string.Empty);
+        parts.Add(Reversed, "bit-otp-rvs");
 
-        ClassBuilder.Register(() => Merged ? "bit-otp-mrg" : string.Empty);
+        parts.Add(Merged, "bit-otp-mrg");
 
-        ClassBuilder.Register(() => IsReadOnly ? "bit-otp-rdl" : string.Empty);
+        parts.Add(IsReadOnly, "bit-otp-rdl");
 
-        ClassBuilder.Register(() => Loading ? "bit-otp-ldg" : string.Empty);
+        parts.Add(Loading, "bit-otp-ldg");
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-otp-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-otp-req");
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-otp"));
+        parts.Add(BitCssClasses.Size(Size, "bit-otp"));
 
-        ClassBuilder.Register(() => Vertical ? "bit-otp-vrt" : string.Empty);
+        parts.Add(Vertical, "bit-otp-vrt");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-otp-fwi" : string.Empty);
+        parts.Add(FullWidth, "bit-otp-fwi");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()

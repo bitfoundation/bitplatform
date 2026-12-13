@@ -431,28 +431,32 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
 
     protected override string RootElementClass => "bit-brc";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Breadcrumb-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(GetColorClass);
+        parts.Add(GetColorClass());
 
-        ClassBuilder.Register(GetSizeClass);
+        parts.Add(GetSizeClass());
 
-        ClassBuilder.Register(() => Wrap ? "bit-brc-wrp" : null);
+        parts.Add(Wrap, "bit-brc-wrp");
 
-        ClassBuilder.Register(() => IsScrolling ? "bit-brc-scr" : null);
+        parts.Add(IsScrolling, "bit-brc-scr");
 
-        ClassBuilder.Register(() => IsTruncatingLastItem ? "bit-brc-trc" : null);
+        parts.Add(IsTruncatingLastItem, "bit-brc-trc");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(GetMaxItemWidthStyle);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        parts.Add(GetMaxItemWidthStyle());
     }
 
     protected override Task OnInitializedAsync()

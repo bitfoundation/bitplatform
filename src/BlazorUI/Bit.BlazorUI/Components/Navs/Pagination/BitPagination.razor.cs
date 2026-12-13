@@ -776,13 +776,15 @@ public partial class BitPagination : BitComponentBase
 
     protected override string RootElementClass => "bit-pgn";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Pagination-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => Color switch
+        parts.Add(Color switch
         {
             BitColor.Primary => "bit-pgn-pri",
             BitColor.Secondary => "bit-pgn-sec",
@@ -795,20 +797,25 @@ public partial class BitPagination : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-pgn"));
+        parts.Add(BitCssClasses.Size(Size, "bit-pgn"));
 
-        ClassBuilder.Register(() => Rounded ? "bit-pgn-rnd" : string.Empty);
+        parts.Add(Rounded, "bit-pgn-rnd");
 
         // The alignment only means something once the pagination is stretched across the room it is given, so
         // the class that does the stretching is what the alignment itself is rendered through.
-        ClassBuilder.Register(() => _AlignmentValue is null ? string.Empty : "bit-pgn-aln");
+        parts.Add(_AlignmentValue is not null, "bit-pgn-aln");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => _AlignmentValue is null ? string.Empty : $"--bit-pgn-justify-content:{_AlignmentValue}");
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Styles?.Root);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        if (_AlignmentValue is not null)
+        {
+            parts.Add($"--bit-pgn-justify-content:{_AlignmentValue}");
+        }
+
+        parts.Add(Styles?.Root);
     }
 
     // The controls are laid out along one row, and Baseline and Stretch place a box across the other axis, which
