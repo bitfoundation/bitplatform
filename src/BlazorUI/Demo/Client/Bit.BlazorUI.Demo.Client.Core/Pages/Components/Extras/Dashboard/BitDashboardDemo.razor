@@ -1,0 +1,150 @@
+﻿@page "/components/dashboard"
+
+<PageOutlet Url="components/dashboard"
+            Title="Dashboard"
+            Description="BitDashboard is a dashboard a person puts together from widgets, moving and resizing them while they customize it." />
+
+<DemoPage Name="Dashboard"
+          SecondaryNames="@(["WidgetBoard", "WidgetDashboard"])"
+          Description="BitDashboard is a dashboard a person puts together from widgets - charts, lists, figures - on a grid. The app registers the kinds of widget it offers, each with the template that draws one, and hands the dashboard its widgets; while the dashboard is being customized, a widget moves by its header and resizes by its corner, with the mouse, a finger, a pen or the keyboard. The grid is a BitTileLayout, so moving and resizing read and work as the layout's do."
+          Parameters="componentParameters"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          GitHubExtrasUrl="Dashboard/BitDashboard.razor"
+          GitHubDemoUrl="Extras/Dashboard/BitDashboardDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            What a widget shows is the app's: the template of its kind draws it, with whatever data and components the app
+            has. The dashboard keeps the widgets' list, their order and their sizes.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                Register the kinds of widget (<b>Kinds</b>, each with its <b>Template</b>) and hand the dashboard its
+                <b>Widgets</b>. With <b>EditToggle</b>, a button switches customizing on: then a widget moves by its header and
+                resizes by its corner, and from the keyboard Space on a widget picks it up and the arrows on its corner resize it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDashboard @bind-Widgets="basicWidgets" Kinds="kinds" EditToggle />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Templates" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
+            <div>
+                <b>WidgetActionsTemplate</b> puts the app's own actions in every widget's header, after its title;
+                <b>HeaderTemplate</b> draws the title itself, and <b>HeadingLevel</b> sets the level of the heading a title is.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDashboard @bind-Widgets="templateWidgets" Kinds="kinds" EditToggle HeadingLevel="4">
+                    <WidgetActionsTemplate Context="widget">
+                        <BitButton Variant="BitVariant.Text" Size="BitSize.Small" OnClick="() => Refresh(widget)">Refresh</BitButton>
+                    </WidgetActionsTemplate>
+                </BitDashboard>
+                <div>Last refreshed: @lastRefreshed</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Events" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
+            <div>
+                Bind <b>Editing</b> to switch customizing from a control of your own; <b>OnWidgetMove</b> and
+                <b>OnWidgetResize</b> tell what changed, the place to save it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitToggle @bind-Value="editing" Label="Customize the dashboard" />
+                <BitDashboard @bind-Widgets="eventWidgets"
+                              @bind-Editing="editing"
+                              Kinds="kinds"
+                              OnWidgetMove="HandleWidgetMove"
+                              OnWidgetResize="HandleWidgetResize" />
+                <div>Last change: @lastChange</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Unknown kinds" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                A widget whose kind the registry does not have - one saved before a kind was retired - is drawn by
+                <b>UnknownTemplate</b>; without it the widget is not shown, and stays in the list where it is.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDashboard @bind-Widgets="unknownWidgets" Kinds="kinds" EditToggle>
+                    <UnknownTemplate Context="widget">This widget (@widget.Kind) is no longer available.</UnknownTemplate>
+                </BitDashboard>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Columns" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                <b>Columns</b> is how many columns the grid has (4 by default); with <b>Dense</b> a widget fills the first hole it
+                fits in, though no longer in its order.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDashboard @bind-Widgets="columnWidgets" Kinds="kinds" EditToggle Columns="6" Dense />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                An empty dashboard says so - <b>EmptyText</b>, or <b>EmptyTemplate</b> for a message of its own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDashboard Widgets="emptyWidgets" Kinds="kinds" EmptyText="No widgets yet" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Disabled" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                A disabled dashboard cannot be customized; what its widgets render stays live.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDashboard Widgets="disabledWidgets" Kinds="kinds" EditToggle Disabled />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                Restyle the dashboard with its CSS variables and its tile layout's (<b>--bit-TileLayout-*</b>), or with
+                <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDashboard @bind-Widgets="styleWidgets"
+                              Kinds="kinds"
+                              Style="--bit-Dashboard-title-color: var(--bit-clr-pri); --bit-TileLayout-row-height: 6rem; --bit-TileLayout-tile-background: var(--bit-clr-pri-light);" />
+                <br />
+                <BitDashboard @bind-Widgets="classWidgets"
+                              Kinds="kinds"
+                              Classes="@(new() { Widget = "custom-widget", Title = "custom-title" })" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                Use BitDashboard in right-to-left (RTL): the widgets flow from the right, and the arrow keys follow the layout.
+            </div>
+            <br />
+            <div dir="rtl" class="example-content">
+                <BitDashboard @bind-Widgets="rtlWidgets" Kinds="rtlKinds" EditToggle Dir="BitDir.Rtl" />
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>
