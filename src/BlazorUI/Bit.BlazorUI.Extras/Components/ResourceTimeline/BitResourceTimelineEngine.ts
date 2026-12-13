@@ -7370,9 +7370,9 @@
         // dropping the stop from view. A bar too narrow to carry labels draws
         // neither: as the first of a pair there is nothing to merge, as the second
         // there is nothing to hide, yet its neighbour's label still moves - unless
-        // alwaysShowBarTexts draws its texts, when the second one's start label is
-        // counted and hidden like that of a bar that carries its labels (the first one's,
-        // drawn beside it, is not merged).
+        // alwaysShowBarTexts draws its texts, when either one's edge label is
+        // merged, counted and hidden like that of a bar that carries its labels.
+        // Its icons are not drawn, so they take nothing from the gap.
         //
         // The states are kept off the allocations (host objects); the strings
         // themselves stay as they are for the tooltip and the accessible name.
@@ -7397,16 +7397,23 @@
                 pairs = true;
                 // There is no scale before the first layout; _syncLanesToScale
                 // resolves again once there is one.
-                if (!(scale > 0) || !this._carriesLabels(left, scale)) continue;
+                if (!(scale > 0)) continue;
+                const leftShows = this._carriesLabels(left, scale);
+                // A first bar too narrow to carry labels still draws its end label
+                // under alwaysShowBarTexts, so it is merged as one that carries them.
+                if (!leftShows && !c.alwaysShowBarTexts) continue;
                 const rightShows = this._carriesLabels(right, scale);
 
                 // The clear space between the pair, as times: from past the first
                 // bar's end delay bar and end icons to before the next one's start
                 // icons and start delay bar - and past the centered icons of
-                // either, where they overhang its end on the same center line.
-                const from = Math.max(
-                    this._effectiveEndTime(left) + this._decorationBox(left).endIcons / scale,
-                    left.endTime + this._centerIconOverhang(left, scale) / scale);
+                // either, where they overhang its end on the same center line. The
+                // icons of a bar that does not carry its labels are not drawn.
+                const from = leftShows
+                    ? Math.max(
+                        this._effectiveEndTime(left) + this._decorationBox(left).endIcons / scale,
+                        left.endTime + this._centerIconOverhang(left, scale) / scale)
+                    : this._effectiveEndTime(left);
                 const to = rightShows
                     ? Math.min(
                         this._effectiveStartTime(right) - this._decorationBox(right).startIcons / scale,

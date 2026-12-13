@@ -308,6 +308,9 @@ test('alwaysShowBarTexts claims no room for a narrow bar\'s texts when bars are 
         { id: 'b', resourceId: 'r0', startTime: at(10.75), endTime: at(11.25), texts }
     ]);
     engine.config.alwaysShowBarTexts = true;
+    // The lanes were assigned before there was a scale: assign them at this one.
+    engine._syncLanesToScale();
+    assert.equal(engine._laneScale, engine._pixelsPerMs);
     const bars = engine.buildScene().bars;
 
     assert.equal(bars[0].y, bars[1].y);

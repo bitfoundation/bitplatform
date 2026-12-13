@@ -246,10 +246,34 @@ test('with alwaysShowBarTexts, a second leg too narrow to carry labels counts th
     assert.deepEqual(edges(collapsing(allocations(), { config: { alwaysShowBarTexts: true } })), [SHARED, HIDDEN]);
 });
 
-test('with alwaysShowBarTexts, a first leg too narrow to carry labels still merges nothing', () => {
-    const engine = collapsing([
+test('with alwaysShowBarTexts, a first leg too narrow to carry labels merges the end label it draws', () => {
+    const allocations = () => [
         alloc('a', 'r0', 0, 20 * MINUTE, { texts: { end: { text: 'AAA' } } }),
         alloc('b', 'r0', 60 * MINUTE, 120 * MINUTE, { texts: { start: { text: 'AAA' } } })
+    ];
+
+    assert.deepEqual(edges(collapsing(allocations())), [PLAIN, PLAIN]);
+    const engine = collapsing(allocations(), { config: { alwaysShowBarTexts: true } });
+    assert.deepEqual(lanesOf(engine), [0, 0]);
+    assert.deepEqual(edges(engine), [SHARED, HIDDEN]);
+    assert.equal(engine._edgeLabelState(engine.allocations[0]).anchorTime, 40 * MINUTE);
+});
+
+test('with alwaysShowBarTexts, a first leg too narrow to carry labels takes nothing from the gap for the icons it does not draw', () => {
+    // A 16px end icon would push the label 19px out: 40 - 19 = 21px would be too few.
+    const engine = collapsing([
+        alloc('a', 'r0', 0, 20 * MINUTE, { texts: { end: { text: 'AAA' } }, icons: [{ source: 'i.png', position: 'end', size: 16 }] }),
+        alloc('b', 'r0', 60 * MINUTE, 120 * MINUTE, { texts: { start: { text: 'AAA' } } })
+    ], { config: { alwaysShowBarTexts: true } });
+
+    assert.deepEqual(edges(engine), [SHARED, HIDDEN]);
+    assert.equal(engine._edgeLabelState(engine.allocations[0]).anchorTime, 40 * MINUTE);
+});
+
+test('with alwaysShowBarTexts, a first leg too narrow to carry labels still merges nothing in a gap too narrow for the word', () => {
+    const engine = collapsing([
+        alloc('a', 'r0', 0, 20 * MINUTE, { texts: { end: { text: 'AAA' } } }),
+        alloc('b', 'r0', 40 * MINUTE, 100 * MINUTE, { texts: { start: { text: 'AAA' } } })
     ], { config: { alwaysShowBarTexts: true } });
 
     assert.deepEqual(edges(engine), [PLAIN, PLAIN]);
@@ -551,6 +575,28 @@ test('with alwaysShowBarTexts, a narrow second bar draws its own texts but not t
     assert.deepEqual(texts(a), ['XXX', 'AAA']);
     assert.equal(a.labels.find(l => l.text === 'AAA').align, 'center');
     assert.deepEqual(texts(b), ['YYY'], 'the code is drawn once');
+});
+
+test('with alwaysShowBarTexts, a narrow first bar draws the label it shares once, centered in the gap', () => {
+    // a is 20px wide: below minBarWidthForLabels. The 40px gap holds the 21px word.
+    const make = (config) => makeSceneEngine([
+        bar('a', 1, 1.5, { texts: { start: { text: 'XXX' }, end: { text: 'AAA' } } }),
+        bar('b', 2.5, 4, { texts: { start: { text: 'AAA' }, end: { text: 'YYY' } } })
+    ], 40, config);
+
+    const [a0, b0] = make({}).buildScene().bars;
+    assert.deepEqual(texts(a0), []);
+    assert.deepEqual(texts(b0), ['AAA', 'YYY']);
+
+    const engine = make({ alwaysShowBarTexts: true });
+    const [a, b] = engine.buildScene().bars;
+    const shared = [...a.labels, ...b.labels].filter(l => l.text === 'AAA');
+    assert.equal(shared.length, 1, 'the code is drawn once');
+    assert.equal(shared[0].align, 'center');
+    assert.equal(shared[0].x, engine.getTimeToX(START + 2 * HOUR));
+    assert.deepEqual(texts(a), ['XXX', 'AAA']);
+    assert.deepEqual(texts(b), ['YYY']);
+    assert.equal(a.y, b.y, 'one lane');
 });
 
 test('different codes are both drawn beside their bars', () => {
