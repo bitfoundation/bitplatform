@@ -582,6 +582,7 @@
         stackOnLabelCollision: boolean;
         collapseMatchingEdgeLabels: boolean;
         stickyBarLabels: boolean;
+        alwaysShowBarTexts: boolean;
         minBarWidth: number;
         minBarWidthForLabels: number;
         barLabelFont: string;
@@ -909,6 +910,12 @@
                 // own edges, or the center icons past the icons inside the bar
                 // (see _stickyCenter and _buildBarDecorations).
                 stickyBarLabels: false,
+                // Draws a bar's texts whatever the zoom and the room around them:
+                // past minBarWidthForLabels (its icons still follow it) and over
+                // the other texts of their line. Only the drawing changes - the
+                // lane pass still counts nothing for a bar below the threshold
+                // (see _buildBarDecorations and _placeLineTexts).
+                alwaysShowBarTexts: false,
                 minBarWidth: 2,
                 // Decorations are skipped when the main bar's drawn width falls
                 // below this threshold, keeping dense timelines readable.
@@ -3664,11 +3671,16 @@
                     // neighbours, which also avoids a flood of unreadable,
                     // overlapping text on dense timelines. The width test is the
                     // one the lane pass makes, not one on the pixels above, so the
-                    // two never disagree at the threshold.
-                    const hasDecorations = alloc.icons?.length || hasBarTexts(alloc);
-                    if (hasDecorations && this._carriesLabels(alloc, this._pixelsPerMs)) {
-                        this._buildBarDecorations(alloc, node, barX, barEndX, drawStartX, drawEndX, barTop, stackCenterY, barHeight, c);
-                        decorated = alloc;
+                    // two never disagree at the threshold. alwaysShowBarTexts
+                    // draws the texts of a narrower bar all the same, without its
+                    // icons.
+                    const hasTexts = hasBarTexts(alloc);
+                    if (alloc.icons?.length || hasTexts) {
+                        const carries = this._carriesLabels(alloc, this._pixelsPerMs);
+                        if (carries || (hasTexts && c.alwaysShowBarTexts)) {
+                            this._buildBarDecorations(alloc, node, barX, barEndX, drawStartX, drawEndX, barTop, stackCenterY, barHeight, c, carries);
+                            decorated = alloc;
+                        }
                     }
 
                     scene.bars.push(node);
@@ -3697,7 +3709,9 @@
         // against the matching edge, without displacing anything outside it.
         // spanStartX/spanEndX are the outer edges of the drawn bar including any
         // start/end edge bars, so start/end decorations never overlap them.
-        private _buildBarDecorations(alloc: ResourceTimelineAllocation, node: any, barX: number, barEndX: number, spanStartX: number, spanEndX: number, barTop: number, barCenterY: number, barHeight: number, c: ResourceTimelineConfig): void {
+        // Without `withIcons` - a bar below minBarWidthForLabels whose texts
+        // alwaysShowBarTexts draws - only the texts are laid out.
+        private _buildBarDecorations(alloc: ResourceTimelineAllocation, node: any, barX: number, barEndX: number, spanStartX: number, spanEndX: number, barTop: number, barCenterY: number, barHeight: number, c: ResourceTimelineConfig, withIcons: boolean): void {
             const gap = c.barLabelGap;
             const barBottom = barTop + barHeight;
             const barCenterX = (barX + barEndX) / 2;
@@ -3731,7 +3745,7 @@
             // after it, once the group's total width is known.
             let centered: { source: string; width: number; height: number }[] | null = null;
             let centeredWidth = 0;
-            if (alloc.icons && alloc.icons.length) {
+            if (withIcons && alloc.icons && alloc.icons.length) {
                 const defaultSize = c.barIconSize;
                 for (const icon of alloc.icons) {
                     if (!icon || !icon.source) continue;
@@ -3950,17 +3964,18 @@
         // then the end-aligned one, each left out where it would overlap one
         // drawn before it - on a bar too narrow for all three, the earlier one
         // in the order that names the bar is the one kept. A line of one text is
-        // drawn without measuring it.
+        // drawn without measuring it, and so is every line under
+        // alwaysShowBarTexts, which draws all three wherever they land.
         private _placeLineTexts(labels: any[], y: number, baseline: 'top' | 'bottom',
             center: ResourceTimelineBarText | null, centerX: number,
             start: ResourceTimelineBarText | null, startX: number,
             end: ResourceTimelineBarText | null, endX: number): void {
             const count = (center !== null ? 1 : 0) + (start !== null ? 1 : 0) + (end !== null ? 1 : 0);
             if (count === 0) return;
-            if (count === 1) {
+            if (count === 1 || this.config.alwaysShowBarTexts) {
                 if (center !== null) labels.push(this._barTextLabel(center, centerX, y, 'center', baseline));
-                else if (start !== null) labels.push(this._barTextLabel(start, startX, y, 'left', baseline));
-                else labels.push(this._barTextLabel(end!, endX, y, 'right', baseline));
+                if (start !== null) labels.push(this._barTextLabel(start, startX, y, 'left', baseline));
+                if (end !== null) labels.push(this._barTextLabel(end, endX, y, 'right', baseline));
                 return;
             }
             const boxes = this._lineTextBoxes;
@@ -7354,7 +7369,10 @@
         // stackOnLabelCollision stacks the pair to keep them readable) rather than
         // dropping the stop from view. A bar too narrow to carry labels draws
         // neither: as the first of a pair there is nothing to merge, as the second
-        // there is nothing to hide, yet its neighbour's label still moves.
+        // there is nothing to hide, yet its neighbour's label still moves - unless
+        // alwaysShowBarTexts draws its texts, when either one's edge label is
+        // merged, counted and hidden like that of a bar that carries its labels.
+        // Its icons are not drawn, so they take nothing from the gap.
         //
         // The states are kept off the allocations (host objects); the strings
         // themselves stay as they are for the tooltip and the accessible name.
@@ -7379,16 +7397,23 @@
                 pairs = true;
                 // There is no scale before the first layout; _syncLanesToScale
                 // resolves again once there is one.
-                if (!(scale > 0) || !this._carriesLabels(left, scale)) continue;
+                if (!(scale > 0)) continue;
+                const leftShows = this._carriesLabels(left, scale);
+                // A first bar too narrow to carry labels still draws its end label
+                // under alwaysShowBarTexts, so it is merged as one that carries them.
+                if (!leftShows && !c.alwaysShowBarTexts) continue;
                 const rightShows = this._carriesLabels(right, scale);
 
                 // The clear space between the pair, as times: from past the first
                 // bar's end delay bar and end icons to before the next one's start
                 // icons and start delay bar - and past the centered icons of
-                // either, where they overhang its end on the same center line.
-                const from = Math.max(
-                    this._effectiveEndTime(left) + this._decorationBox(left).endIcons / scale,
-                    left.endTime + this._centerIconOverhang(left, scale) / scale);
+                // either, where they overhang its end on the same center line. The
+                // icons of a bar that does not carry its labels are not drawn.
+                const from = leftShows
+                    ? Math.max(
+                        this._effectiveEndTime(left) + this._decorationBox(left).endIcons / scale,
+                        left.endTime + this._centerIconOverhang(left, scale) / scale)
+                    : this._effectiveEndTime(left);
                 const to = rightShows
                     ? Math.min(
                         this._effectiveStartTime(right) - this._decorationBox(right).startIcons / scale,
@@ -7397,12 +7422,16 @@
                 const gapPx = (to - from) * scale;
                 const endWidth = this._textWidth(leftEnd);
                 if (gapPx < endWidth + 2 * gap) continue;
-                const startWidth = rightShows ? this._textWidth(rightStart) : 0;
-                const collideAt = endWidth + gap + (rightShows ? startWidth + gap : 0);
+                // A next bar too narrow to carry labels still draws its start
+                // label under alwaysShowBarTexts, so the label counts toward
+                // the collision as it does for one that carries them.
+                const rightText = rightShows || c.alwaysShowBarTexts;
+                const startWidth = rightText ? this._textWidth(rightStart) : 0;
+                const collideAt = endWidth + gap + (rightText ? startWidth + gap : 0);
                 if (gapPx >= collideAt + Math.max(endWidth, startWidth)) continue;
 
                 if (states === null) states = new Array(list.length);
-                if (rightShows) (states[i] || (states[i] = newEdgeLabels())).hideStart = true;
+                if (rightText) (states[i] || (states[i] = newEdgeLabels())).hideStart = true;
                 const shared = states[i - 1] || (states[i - 1] = newEdgeLabels());
                 shared.shareEnd = true;
                 shared.anchorTime = (from + to) / 2;
@@ -7891,6 +7920,7 @@
             const prevClearance = this.config.stackLabelClearance;
             const prevCollision = this.config.stackOnLabelCollision;
             const prevCollapse = this.config.collapseMatchingEdgeLabels;
+            const prevAlwaysTexts = this.config.alwaysShowBarTexts;
             const prevLabelGap = this.config.barLabelGap;
             const prevLabelFont = this.config.barLabelFont;
             const prevIconSize = this.config.barIconSize;
@@ -7935,6 +7965,8 @@
                 || clearanceOn !== prevClearance
                 || collisionOn !== prevCollision
                 || collapseOn !== prevCollapse
+                // Which start labels a merge hides depends on it too.
+                || (collapseOn && this.config.alwaysShowBarTexts !== prevAlwaysTexts)
                 || ((clearanceOn || prevClearance) && decorMetricsChanged)
                 || ((collisionOn || prevCollision || collapseOn) && (
                     decorMetricsChanged
