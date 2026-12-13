@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Utils;
@@ -92,6 +93,35 @@ public class ElementAttributeBuilderTests
         builder.Register(() => "b:3");
 
         Assert.AreEqual("a:1;a:2;b:1;b:2;b:3;c:1;c:2", builder.Value);
+    }
+
+    [TestMethod]
+    public void ABuildStartedByARegistrar_ShouldNotMixItsPartsWithTheOuterOne()
+    {
+        var inner = new ElementStyleBuilder();
+        inner.Register(() => "color:red").Register(() => "width:1px");
+
+        var outer = new ElementClassBuilder();
+        outer.Register(() => "bit-a").Register(() => inner.Value is null ? null : "bit-b").Register(() => "bit-c");
+
+        Assert.AreEqual("bit-a bit-b bit-c", outer.Value);
+        Assert.AreEqual("color:red;width:1px", inner.Value);
+    }
+
+    [TestMethod]
+    public void ABuilder_ShouldBuildCorrectlyAfterARegistrarThrew()
+    {
+        var builder = new ElementClassBuilder();
+        var fail = true;
+
+        builder.Register(() => "bit-a").Register(() => fail ? throw new InvalidOperationException() : "bit-b");
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => builder.Value);
+
+        fail = false;
+
+        Assert.AreEqual("bit-a bit-b", builder.Value);
+        Assert.AreEqual("bit-x bit-y", new ElementClassBuilder().Register(() => "bit-x").Register(() => "bit-y").Value);
     }
 
     [TestMethod]

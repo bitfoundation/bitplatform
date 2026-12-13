@@ -1,4 +1,4 @@
-﻿using System.Text;
+﻿using System.Runtime.InteropServices;
 
 namespace Bit.BlazorUI;
 
@@ -14,6 +14,10 @@ public class ElementClassBuilder : ElementAttributeBuilder
 
 public abstract class ElementAttributeBuilder
 {
+    // The parts of a build are gathered in one list per thread, taken out while a build uses it, so a build that a
+    // registrar starts (reading another builder's Value) gets a list of its own instead of writing into this one.
+    [ThreadStatic] private static List<string?>? _sharedParts;
+
     private bool _dirty = true;
     private string? _value;
     private readonly List<Func<string?>> _registrars = new();
@@ -51,35 +55,14 @@ public abstract class ElementAttributeBuilder
         _dirty = true;
     }
 
-    // Every component builds its strings here, on its first render and again after each change that resets them, so it is
-    // written as plain loops: the LINQ chain it was (two Selects, two Concats, a Where and a ToArray behind a string.Join)
-    // allocated an iterator and a delegate per step, which the WebAssembly interpreter makes the most expensive part of a
-    // BitText's first render. The order is the one that chain gave: what the actioned registrars push, then what each
-    // registrar returns, then what each actioned registrar returns, with the actioned registrars run first.
+    // Every component builds its strings here, on its first render and again after each change that resets them, so the
+    // only allocation is the string itself: the parts go into the shared list and are joined straight off its span, a single
+    // part is the value as it is and none is null. The order is what the actioned registrars push, then what each registrar
+    // returns, then what each actioned registrar returns, with the actioned registrars run first.
     private void Build()
     {
-        var separator = Separator;
-        StringBuilder? builder = null;
-        string? single = null;
-
-        void Append(string? part)
-        {
-            if (part.HasValue() is false) return;
-
-            if (single is null && builder is null)
-            {
-                single = part;
-                return;
-            }
-
-            if (builder is null)
-            {
-                builder = new StringBuilder(single);
-                single = null;
-            }
-
-            builder.Append(separator).Append(part);
-        }
+        var parts = _sharedParts ?? new(16);
+        _sharedParts = null;
 
         string?[]? actionedResults = null;
 
@@ -93,26 +76,43 @@ public abstract class ElementAttributeBuilder
                 actionedResults[i] = actionedRegistrars[i](pushed.Add);
             }
 
-            foreach (var part in pushed)
-            {
-                Append(part);
-            }
+            AddParts(parts, CollectionsMarshal.AsSpan(pushed));
         }
 
         foreach (var registrar in _registrars)
         {
-            Append(registrar());
+            var part = registrar();
+            if (part.HasValue())
+            {
+                parts.Add(part);
+            }
         }
 
         if (actionedResults is not null)
         {
-            foreach (var part in actionedResults)
-            {
-                Append(part);
-            }
+            AddParts(parts, actionedResults);
         }
 
-        _value = builder?.ToString() ?? single;
+        _value = parts.Count switch
+        {
+            0 => null,
+            1 => parts[0],
+            _ => string.Join(Separator, CollectionsMarshal.AsSpan(parts))
+        };
         _dirty = false;
+
+        parts.Clear();
+        _sharedParts = parts;
+    }
+
+    private static void AddParts(List<string?> parts, ReadOnlySpan<string?> values)
+    {
+        foreach (var value in values)
+        {
+            if (value.HasValue())
+            {
+                parts.Add(value);
+            }
+        }
     }
 }
