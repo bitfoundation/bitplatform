@@ -132,6 +132,17 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.AreSequenceEqual(["move w1 0>2", "changed"], raised);
         Assert.AreSequenceEqual(["Orders", "Visitors", "Revenue"], Titles(dashboard));
 
+        // A drop Widgets cannot take (the widget left the list in place, unrendered): the layout goes back to Widgets.
+        widgets.RemoveAt(widgets.FindIndex(w => w.Id == "w2"));
+        raised.Clear();
+        await StartByKeyAsync(List(dashboard), List(dashboard).FindAll("[data-bit-srt-item]")[0].GetAttribute("data-bit-srt-key")!);
+        await DragOverAsync(List(dashboard), 2);
+        await DropAsync(List(dashboard));
+
+        Assert.AreSequenceEqual(["gone", "w3", "w1"], widgets.Select(w => w.Id).ToList());
+        Assert.IsEmpty(raised);
+        Assert.AreSequenceEqual(["Visitors", "Revenue"], Titles(dashboard));
+
         // A read-only list is shown and never edited.
         var fixedOne = RenderDashboard(Widgets().ToArray(), p => p.Add(c => c.Editing, true));
         Assert.IsFalse(Layout(fixedOne).Instance.Reorderable);
@@ -171,12 +182,13 @@ public class BitDashboardTests : BitSortableTestContext
     [TestMethod]
     public void TheHeader_TheActions_TheWords_AndTheClassesAndStyles_ReachTheirParts()
     {
+        var layoutWords = new BitTileLayoutStrings { Resize = "Größe von {0} ändern" };
         var dashboard = RenderDashboard(Widgets(), p =>
         {
             p.Add(c => c.EditToggle, true);
             p.Add(c => c.HeadingLevel, 2);
             p.Add(c => c.WidgetActionsTemplate, w => $"<button class=\"refresh\">Refresh {w.Id}</button>");
-            p.Add(c => c.Strings, new BitDashboardStrings { Widgets = "Kacheln", Edit = "Anpassen" });
+            p.Add(c => c.Strings, new BitDashboardStrings { Widgets = "Kacheln", Edit = "Anpassen", TileLayout = layoutWords });
             p.Add(c => c.Classes, new BitDashboardClassStyles { Root = "r", Toolbar = "tb", Widget = "w", Title = "t", Actions = "a", Content = "c" });
             p.Add(c => c.Styles, new BitDashboardClassStyles { Widget = "color: red;" });
         });
@@ -184,6 +196,8 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.IsTrue(dashboard.FindAll(".bit-dsb-ttl").All(t => t.TagName == "H2" && t.ClassList.Contains("t")));
         Assert.AreSequenceEqual(["Refresh w1", "Refresh w2", "Refresh w3", "Refresh w4", "Refresh w5"], dashboard.FindAll(".bit-dsb-act.a > .refresh").Select(b => b.TextContent).ToList());
         Assert.AreEqual("Kacheln", List(dashboard).Instance.AriaLabel);
+        Assert.AreSame(layoutWords, Layout(dashboard).Instance.Strings);
+        Assert.IsEmpty(dashboard.FindAll(".bit-tly-rsz"));
         Assert.AreEqual("Anpassen", dashboard.Find(".bit-dsb-edt").TextContent.Trim());
         Assert.IsTrue(dashboard.Find(".bit-dsb").ClassList.Contains("r"));
         Assert.AreEqual(1, dashboard.FindAll(".bit-dsb-tbr.tb").Count);
@@ -196,6 +210,11 @@ public class BitDashboardTests : BitSortableTestContext
         dashboard.Render(p => p.Add(c => c.HeaderTemplate, w => $"<b class=\"head\">{w.Id}!</b>"));
         Assert.IsEmpty(dashboard.FindAll(".bit-dsb-ttl"));
         Assert.HasCount(5, dashboard.FindAll(".bit-dsb-hdr > .head"));
+
+        // The layout's words: the resize handles, once the dashboard is edited.
+        dashboard.Render(p => p.Add(c => c.Editing, true));
+        Assert.AreSequenceEqual(["Größe von Revenue ändern", "Größe von Orders ändern", "Größe von Visitors ändern", "Größe von Tasks ändern", "Größe von Returns ändern"],
+            dashboard.FindAll(".bit-tly-rsz").Select(h => h.GetAttribute("aria-label")).ToList());
 
         var empty = RenderDashboard([], p => p.Add(c => c.EmptyText, "No widgets yet"));
         Assert.AreEqual("No widgets yet", empty.Find(".bit-tly-emp").TextContent.Trim());

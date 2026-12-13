@@ -206,6 +206,15 @@ public partial class BitDashboard : BitComponentBase
         _view.AddRange(wanted);
     }
 
+    // A drag ended: the layout's list is refilled from Widgets whatever the drag left in it, so the two never disagree
+    // until the next change of the parameters (the guard of Distribute would otherwise keep a list the drag reordered).
+    // A canceled drag never gets here: the sortable puts the list back as it was itself.
+    private void Resync()
+    {
+        _given.Clear();
+        Distribute();
+    }
+
     private async Task SetEditingAsync(bool editing)
     {
         if (Disabled) return;
@@ -216,12 +225,15 @@ public partial class BitDashboard : BitComponentBase
     // before it, at the end), so a widget not shown between them keeps its place.
     private async Task HandleMoveAsync(BitTileLayoutMoveEventArgs<BitDashboardWidget> e)
     {
-        if (Widgets is null || Widgets.IsReadOnly) return;
-
         var widget = e.Item;
-        var from = IndexIn(Widgets, widget);
-        if (from < 0) return;
-        Widgets.RemoveAt(from);
+        var from = Widgets is null || Widgets.IsReadOnly ? -1 : IndexIn(Widgets, widget);
+        if (from < 0)
+        {
+            // The drop cannot be kept in Widgets: the layout goes back to what Widgets holds.
+            Resync();
+            return;
+        }
+        Widgets!.RemoveAt(from);
 
         var at = _view.IndexOf(widget);
         var next = at + 1 < _view.Count ? IndexIn(Widgets, _view[at + 1]) : -1;
@@ -229,8 +241,7 @@ public partial class BitDashboard : BitComponentBase
         var index = next >= 0 ? next : previous >= 0 ? previous + 1 : from;
         Widgets.Insert(Math.Clamp(index, 0, Widgets.Count), widget);
 
-        _given.Clear();
-        _given.AddRange(_view);
+        Resync();
         await OnWidgetMove.InvokeAsync(e);
         await WidgetsChanged.InvokeAsync(Widgets);
     }

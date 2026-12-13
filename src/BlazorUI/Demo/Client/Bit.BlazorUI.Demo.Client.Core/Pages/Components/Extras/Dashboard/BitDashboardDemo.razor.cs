@@ -192,9 +192,10 @@ public partial class BitDashboardDemo
         {
             Id = "strings",
             Title = "BitDashboardStrings",
-            Description = "The words of the dashboard of its own, beside what its tile layout says (picked up, moved, dropped, resized).",
+            Description = "The words of the dashboard, its own and its tile layout's.",
             Parameters =
             [
+                new() { Name = "TileLayout", Type = "BitTileLayoutStrings?", DefaultValue = "null", Description = "The words of the dashboard's tile layout (a resize handle's name, its instructions, the size and the place of a widget a screen reader is told). Without it, the layout's own English ones." },
                 new() { Name = "Widgets", Type = "string", DefaultValue = "\"Widgets\"", Description = "What the list of the widgets is called for screen readers, when the dashboard has no AriaLabel of its own." },
                 new() { Name = "Edit", Type = "string", DefaultValue = "\"Customize\"", Description = "What the edit toggle says while the dashboard is still." },
                 new() { Name = "Done", Type = "string", DefaultValue = "\"Done\"", Description = "What the edit toggle says while the dashboard is being customized." },
