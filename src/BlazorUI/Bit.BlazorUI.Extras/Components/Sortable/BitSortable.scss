@@ -5,9 +5,9 @@
 //   --bit-Sortable-ghost-opacity          the item being dragged, and the drop preview     (default: 1)
 //   --bit-Sortable-ghost-outline-color    the dashed outline that marks them               (default: $clr-pri)
 //   --bit-Sortable-chosen-background      the item picked up                               (default: $clr-bg-pri-hover)
-//   --bit-Sortable-selected-background    an item of a MultiDrag selection                 (default: $clr-pri-light)
+//   --bit-Sortable-selected-background    the wash over an item of a MultiDrag selection   (default: $clr-pri-tint)
 //   --bit-Sortable-selected-ring-color    the ring around an item of the selection         (default: $clr-pri)
-//   --bit-Sortable-swap-background        the item a dragged one would trade places with   (default: $clr-pri-light)
+//   --bit-Sortable-swap-background        the wash over the item a dragged one would trade places with (default: $clr-pri-tint)
 //   --bit-Sortable-swap-outline-color     the dashed outline of that item                  (default: $clr-pri)
 //   --bit-Sortable-filtered-opacity       an item Filter locks                             (default: 1)
 //   --bit-Sortable-drag-opacity           the preview that follows a finger, a pen or a ForceFallback mouse (default: 0.92)
@@ -95,16 +95,18 @@
     opacity: var(--bit-Sortable-filtered-opacity, 1);
 }
 
-// The item highlighted as the swap target while dragging in swap mode.
+// The item highlighted as the swap target while dragging in swap mode, washed like a selected one below.
 .bit-srt-swp {
-    background-color: var(--bit-Sortable-swap-background, #{$clr-pri-light});
+    background-image: linear-gradient(var(--bit-Sortable-swap-background, #{$clr-pri-tint}), var(--bit-Sortable-swap-background, #{$clr-pri-tint}));
     outline: $shp-border-width-thick dashed var(--bit-Sortable-swap-outline-color, #{$clr-pri});
     outline-offset: calc(-1 * #{$shp-border-width-thick});
 }
 
-// An item of a MultiDrag selection.
+// An item of a MultiDrag selection: the primary's tint laid over the item's own background, and a ring. The item keeps
+// its surface and its text its own colors, which read on the tint in every palette; the primary's light fill is light in
+// a dark palette, under light text.
 .bit-srt-sel {
-    background-color: var(--bit-Sortable-selected-background, #{$clr-pri-light});
+    background-image: linear-gradient(var(--bit-Sortable-selected-background, #{$clr-pri-tint}), var(--bit-Sortable-selected-background, #{$clr-pri-tint}));
     box-shadow: inset 0 0 0 $shp-border-width-thick var(--bit-Sortable-selected-ring-color, #{$clr-pri});
 }
 
