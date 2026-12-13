@@ -466,28 +466,30 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
 
     protected override string RootElementClass => "bit-cnp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => NoBorder ? "bit-cnp-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-cnp-nbd");
 
-        ClassBuilder.Register(() => Underlined ? "bit-cnp-und" : string.Empty);
+        parts.Add(Underlined, "bit-cnp-und");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-cnp-rdo" : string.Empty);
+        parts.Add(ReadOnly, "bit-cnp-rdo");
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-cnp-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-cnp-req");
 
-        ClassBuilder.Register(() => _hasFocus ? "bit-cnp-fcs" : string.Empty);
+        parts.Add(_hasFocus, "bit-cnp-fcs");
 
         // Size, Color, Background and Border publish nothing while they are unset, which is what lets the stylesheet
         // tell a default from a choice: the public --bit-CountryPicker-* variables restyle the default and never an
         // explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-cnp"));
+        parts.Add(BitCssClasses.Size(Size, "bit-cnp"));
 
-        ClassBuilder.Register(() => ColorClass ?? string.Empty);
+        parts.Add(ColorClass ?? string.Empty);
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-cnp-bpr",
             BitColorKind.Secondary => "bit-cnp-bse",
@@ -496,7 +498,7 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-cnp-brp",
             BitColorKind.Secondary => "bit-cnp-brs",
@@ -506,9 +508,11 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()

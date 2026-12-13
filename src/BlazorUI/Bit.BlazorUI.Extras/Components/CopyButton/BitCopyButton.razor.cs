@@ -156,16 +156,20 @@ public partial class BitCopyButton : BitComponentBase
     // bit-dis for Disabled itself) and drops the page's activation handlers.
     private protected override bool IsActivationDisabled => Disabled || Value is null;
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Disabled is false && Value is null ? "bit-dis" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Disabled is false && Value is null, "bit-dis");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

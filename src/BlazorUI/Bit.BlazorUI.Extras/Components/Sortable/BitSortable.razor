@@ -18,7 +18,7 @@
      role="list"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-label="@Label"
      data-bit-srt-list="@_Id">
     @if (Items is not null)

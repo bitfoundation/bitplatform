@@ -22,7 +22,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (Anchor is not null)
     {
@@ -95,7 +95,7 @@
      aria-modal="@(KeepsFocus ? "true" : null)"
      style="@GetCalloutStyles()"
      class="@GetCalloutCssClasses()"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* A lazy callout keeps its content out of the page until it is first opened. The callout itself always
        renders, since it is the element the positioning code shows and measures. *@
     @if (ContentRendered)

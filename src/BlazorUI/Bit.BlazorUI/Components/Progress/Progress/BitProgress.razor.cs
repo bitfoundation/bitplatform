@@ -348,17 +348,19 @@ public partial class BitProgress : BitComponentBase
 
     protected override string RootElementClass => "bit-prb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-Progress-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-prb"));
+        parts.Add(BitCssClasses.Color(Color, "bit-prb"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-prb"));
+        parts.Add(BitCssClasses.Size(Size, "bit-prb"));
 
-        ClassBuilder.Register(() => (Shape ?? (Rounded ? BitShape.Pill : null)) switch
+        parts.Add((Shape ?? (Rounded ? BitShape.Pill : null)) switch
         {
             BitShape.Pill => "bit-prb-rnd",
             BitShape.Rounded => "bit-prb-shr",
@@ -366,26 +368,34 @@ public partial class BitProgress : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Reversed ? "bit-prb-rev" : string.Empty);
+        parts.Add(Reversed, "bit-prb-rev");
 
-        ClassBuilder.Register(() => _HasSegments ? "bit-prb-seg" : string.Empty);
+        parts.Add(_HasSegments, "bit-prb-seg");
 
-        ClassBuilder.Register(() => _HasGap is false ? string.Empty : GapPlacement switch
+        if ((_HasGap is false) is false)
         {
-            BitPlacement.Top => "bit-prb-gap bit-prb-gpt",
-            BitPlacement.Start => "bit-prb-gap bit-prb-gps",
-            BitPlacement.End => "bit-prb-gap bit-prb-gpe",
-            _ => "bit-prb-gap"
-        });
+            parts.Add(GapPlacement switch
+            {
+                BitPlacement.Top => "bit-prb-gap bit-prb-gpt",
+                BitPlacement.Start => "bit-prb-gap bit-prb-gps",
+                BitPlacement.End => "bit-prb-gap bit-prb-gpe",
+                _ => "bit-prb-gap"
+            });
+        }
 
-        ClassBuilder.Register(() => _IsVertical ? "bit-prb-ver" : string.Empty);
+        parts.Add(_IsVertical, "bit-prb-ver");
 
-        ClassBuilder.Register(() => _isDelaying ? (_holdsForInteractivity ? "bit-prb-dlh" : "bit-prb-dly") : string.Empty);
+        if (_isDelaying)
+        {
+            parts.Add(_holdsForInteractivity ? "bit-prb-dlh" : "bit-prb-dly");
+        }
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override Task OnInitializedAsync()

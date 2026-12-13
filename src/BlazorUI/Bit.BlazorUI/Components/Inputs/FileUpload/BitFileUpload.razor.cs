@@ -1286,11 +1286,13 @@ public partial class BitFileUpload : BitInputBase<string?>
 
     protected override string RootElementClass => "bit-upl";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Variant switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-upl-fil",
             BitVariant.Outline => "bit-upl-otl",
@@ -1300,20 +1302,22 @@ public partial class BitFileUpload : BitInputBase<string?>
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-FileUpload-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-upl"));
+        parts.Add(BitCssClasses.Color(Color, "bit-upl"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-upl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-upl"));
 
-        ClassBuilder.Register(() => ShowDropArea ? "bit-upl-dra" : string.Empty);
+        parts.Add(ShowDropArea, "bit-upl-dra");
 
-        ClassBuilder.Register(() => LabelIconPlacement is BitPlacement.End ? "bit-upl-eni" : string.Empty);
+        parts.Add(LabelIconPlacement is BitPlacement.End, "bit-upl-eni");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-upl-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-upl-rdl");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override Task OnInitializedAsync()

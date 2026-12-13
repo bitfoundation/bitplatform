@@ -832,169 +832,202 @@ public partial class BitStack : BitComponentBase
 
     protected override string RootElementClass => "bit-stc";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
         // The fixed pair gives the children the whole of the cross axis of the stack, which is only the same thing as
         // the whole of the room they were given while the stack has one row and knows which of its two axes is the
         // cross one. A wrapping stack fills its rows and a responsive one is not laid out here, so both of them are
         // handed the class that stretches the children into the room they actually have instead.
-        ClassBuilder.Register(() => FillContent
-                                        ? (IsRowRelativeFill ? "bit-stc-fcr" : (Horizontal ? "bit-stc-fch" : "bit-stc-fcv"))
-                                        : string.Empty);
+        if (FillContent)
+        {
+            parts.Add(IsRowRelativeFill ? "bit-stc-fcr" : (Horizontal ? "bit-stc-fch" : "bit-stc-fcv"));
+        }
 
-        ClassBuilder.Register(() => GrowContent ? "bit-stc-grc" : string.Empty);
+        parts.Add(GrowContent, "bit-stc-grc");
 
-        ClassBuilder.Register(() => EqualContent ? "bit-stc-eqc" : string.Empty);
+        parts.Add(EqualContent, "bit-stc-eqc");
 
-        ClassBuilder.Register(() => NoShrinkContent ? "bit-stc-nsc" : string.Empty);
+        parts.Add(NoShrinkContent, "bit-stc-nsc");
 
         // The full width and height a stack takes by default would leave an inline one inline in name only, so the
         // sizing is handed back to the content. It is a class rather than an inline style so that an explicit size,
         // whether it comes from Style or from the Fit and Auto parameters, still outranks it.
-        ClassBuilder.Register(() => Inline ? "bit-stc-inl" : string.Empty);
+        parts.Add(Inline, "bit-stc-inl");
 
         // The class is what hands the direction over to the stylesheet, which is the only place a media query can
         // reach it. A stack that never changes direction keeps its direction inline and never carries this.
-        ClassBuilder.Register(() => IsResponsive ? "bit-stc-rsp" : string.Empty);
+        parts.Add(IsResponsive, "bit-stc-rsp");
 
         // The same for the spacing, which is a chain of its own: a stack may change its gap with the width of the
         // window without changing its direction, and the other way round.
-        ClassBuilder.Register(() => IsResponsiveGap ? "bit-stc-rsg" : string.Empty);
+        parts.Add(IsResponsiveGap, "bit-stc-rsg");
 
         // And one more chain per axis, for the stack that wants a different amount of room between its columns
         // than between its rows at some width. Each of them is only handed out when it was actually asked for,
         // so an axis that never changes keeps whatever the chain above resolves to at every width.
-        ClassBuilder.Register(() => IsResponsiveHorizontalGap ? "bit-stc-rshg" : string.Empty);
+        parts.Add(IsResponsiveHorizontalGap, "bit-stc-rshg");
 
-        ClassBuilder.Register(() => IsResponsiveVerticalGap ? "bit-stc-rsvg" : string.Empty);
+        parts.Add(IsResponsiveVerticalGap, "bit-stc-rsvg");
 
         // And one more chain for the stack that only breaks onto a second row at some widths. It is a chain of its
         // own for the same reason all of the others are: whether a stack wraps and which way it faces are two
         // separate questions, and either of them may answer to the width of the window without the other doing so.
-        ClassBuilder.Register(() => IsResponsiveWrap ? "bit-stc-rswrp" : string.Empty);
+        parts.Add(IsResponsiveWrap, "bit-stc-rswrp");
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-stc"));
+        parts.Add(BitCssClasses.Size(Size, "bit-stc"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
         // Written inline so no class can override the display a stack depends on. Style is appended after it by the base
         // class, so a display written there still wins.
-        StyleBuilder.Register(() => Inline ? "display:inline-flex" : "display:flex");
+        parts.Add(Inline ? "display:inline-flex" : "display:flex");
 
         // The direction of a stack that never changes it is written straight onto the element, where nothing in a
         // stylesheet can reach it. A responsive one hands the same value over as the base of the chain below instead,
         // since an inline flex-direction would outrank every media query that is the whole point of the feature.
-        StyleBuilder.Register(() => IsResponsive ? string.Empty : $"flex-direction:{GetDirection(Horizontal)}");
-        StyleBuilder.Register(() => IsResponsive ? $"--bit-stc-dir:{GetDirection(Horizontal)}" : string.Empty);
+        if (IsResponsive is false)
+        {
+            parts.Add($"flex-direction:{GetDirection(Horizontal)}");
+        }
+
+        if (IsResponsive)
+        {
+            parts.Add($"--bit-stc-dir:{GetDirection(Horizontal)}");
+        }
 
         // Only the breakpoints that were asked for are declared. The stylesheet chains every other one to the
         // breakpoint below it, which is what carries a value upwards and makes these mobile first.
-        StyleBuilder.Register(() => GetDirectionVar("xs", HorizontalXs));
-        StyleBuilder.Register(() => GetDirectionVar("sm", HorizontalSm));
-        StyleBuilder.Register(() => GetDirectionVar("md", HorizontalMd));
-        StyleBuilder.Register(() => GetDirectionVar("lg", HorizontalLg));
-        StyleBuilder.Register(() => GetDirectionVar("xl", HorizontalXl));
-        StyleBuilder.Register(() => GetDirectionVar("xxl", HorizontalXxl));
+        parts.Add(GetDirectionVar("xs", HorizontalXs));
+        parts.Add(GetDirectionVar("sm", HorizontalSm));
+        parts.Add(GetDirectionVar("md", HorizontalMd));
+        parts.Add(GetDirectionVar("lg", HorizontalLg));
+        parts.Add(GetDirectionVar("xl", HorizontalXl));
+        parts.Add(GetDirectionVar("xxl", HorizontalXxl));
 
         // The gap of a stack that keeps the same spacing at every width is written straight onto the element. One
         // that changes it hands the same value over as the base of the chain below instead, since an inline gap
         // would outrank every media query that is the whole point of the feature.
-        StyleBuilder.Register(() => IsResponsiveGap ? $"--bit-stc-gap:{ResolvedGap}" : $"gap:{ResolvedGap}");
+        parts.Add(IsResponsiveGap ? $"--bit-stc-gap:{ResolvedGap}" : $"gap:{ResolvedGap}");
 
         // Only the breakpoints that were asked for are declared, exactly as the direction does it: the stylesheet
         // chains every other one to the breakpoint below it, which is what carries a value upwards.
-        StyleBuilder.Register(() => GetGapVar("xs", GapXs));
-        StyleBuilder.Register(() => GetGapVar("sm", GapSm));
-        StyleBuilder.Register(() => GetGapVar("md", GapMd));
-        StyleBuilder.Register(() => GetGapVar("lg", GapLg));
-        StyleBuilder.Register(() => GetGapVar("xl", GapXl));
-        StyleBuilder.Register(() => GetGapVar("xxl", GapXxl));
+        parts.Add(GetGapVar("xs", GapXs));
+        parts.Add(GetGapVar("sm", GapSm));
+        parts.Add(GetGapVar("md", GapMd));
+        parts.Add(GetGapVar("lg", GapLg));
+        parts.Add(GetGapVar("xl", GapXl));
+        parts.Add(GetGapVar("xxl", GapXxl));
 
         // The two axes after the shorthand, so a per axis gap overrides the one that covers both - and, being
         // written onto the element, it also overrides whatever the chain above resolves to at any width. An axis
         // that changes its own spacing with the width of the window hands the same value over as the base of the
         // chain below instead, for the same reason the two above do.
-        StyleBuilder.Register(() => IsResponsiveHorizontalGap
-                                        ? $"--bit-stc-hgap:{GetAxisGap(Column, HorizontalGap, ResolvedGap)}"
-                                        : (HorizontalGap.HasValue() ? $"column-gap:{HorizontalGap}" : string.Empty));
+        parts.Add(IsResponsiveHorizontalGap
+                      ? $"--bit-stc-hgap:{GetAxisGap(Column, HorizontalGap, ResolvedGap)}"
+                      : (HorizontalGap.HasValue() ? $"column-gap:{HorizontalGap}" : string.Empty));
 
-        StyleBuilder.Register(() => IsResponsiveVerticalGap
-                                        ? $"--bit-stc-vgap:{GetAxisGap(Row, VerticalGap, ResolvedGap)}"
-                                        : (VerticalGap.HasValue() ? $"row-gap:{VerticalGap}" : string.Empty));
+        parts.Add(IsResponsiveVerticalGap
+                      ? $"--bit-stc-vgap:{GetAxisGap(Row, VerticalGap, ResolvedGap)}"
+                      : (VerticalGap.HasValue() ? $"row-gap:{VerticalGap}" : string.Empty));
 
         // And the breakpoints of each of the two, declared exactly as the ones of the shorthand are. A breakpoint
         // the axis itself says nothing about but the shorthand does is still declared here, out of the half of the
         // shorthand that belongs to this axis: a chain that skipped it would carry the older value of the axis
         // straight past the width the shorthand changed at.
-        StyleBuilder.Register(() => GetAxisGapVar("h", "xs", HorizontalGapXs, GapXs));
-        StyleBuilder.Register(() => GetAxisGapVar("h", "sm", HorizontalGapSm, GapSm));
-        StyleBuilder.Register(() => GetAxisGapVar("h", "md", HorizontalGapMd, GapMd));
-        StyleBuilder.Register(() => GetAxisGapVar("h", "lg", HorizontalGapLg, GapLg));
-        StyleBuilder.Register(() => GetAxisGapVar("h", "xl", HorizontalGapXl, GapXl));
-        StyleBuilder.Register(() => GetAxisGapVar("h", "xxl", HorizontalGapXxl, GapXxl));
+        parts.Add(GetAxisGapVar("h", "xs", HorizontalGapXs, GapXs));
+        parts.Add(GetAxisGapVar("h", "sm", HorizontalGapSm, GapSm));
+        parts.Add(GetAxisGapVar("h", "md", HorizontalGapMd, GapMd));
+        parts.Add(GetAxisGapVar("h", "lg", HorizontalGapLg, GapLg));
+        parts.Add(GetAxisGapVar("h", "xl", HorizontalGapXl, GapXl));
+        parts.Add(GetAxisGapVar("h", "xxl", HorizontalGapXxl, GapXxl));
 
-        StyleBuilder.Register(() => GetAxisGapVar("v", "xs", VerticalGapXs, GapXs));
-        StyleBuilder.Register(() => GetAxisGapVar("v", "sm", VerticalGapSm, GapSm));
-        StyleBuilder.Register(() => GetAxisGapVar("v", "md", VerticalGapMd, GapMd));
-        StyleBuilder.Register(() => GetAxisGapVar("v", "lg", VerticalGapLg, GapLg));
-        StyleBuilder.Register(() => GetAxisGapVar("v", "xl", VerticalGapXl, GapXl));
-        StyleBuilder.Register(() => GetAxisGapVar("v", "xxl", VerticalGapXxl, GapXxl));
+        parts.Add(GetAxisGapVar("v", "xs", VerticalGapXs, GapXs));
+        parts.Add(GetAxisGapVar("v", "sm", VerticalGapSm, GapSm));
+        parts.Add(GetAxisGapVar("v", "md", VerticalGapMd, GapMd));
+        parts.Add(GetAxisGapVar("v", "lg", VerticalGapLg, GapLg));
+        parts.Add(GetAxisGapVar("v", "xl", VerticalGapXl, GapXl));
+        parts.Add(GetAxisGapVar("v", "xxl", VerticalGapXxl, GapXxl));
 
         // The two alignments of a stack that never changes direction are written straight onto the element. A
         // responsive one hands over what each breakpoint resolves to instead, since an inline align-items would
         // outrank the media queries - and since which of the two axes each of them reaches, and which of their
         // values mean anything on it, is a different answer at every breakpoint the direction changes at.
-        StyleBuilder.Register(() => IsResponsive ? string.Empty : GetAlignment("align-items", _AlignItems));
-        StyleBuilder.Register(() => IsResponsive ? string.Empty : GetAlignment("justify-content", _JustifyContent));
+        if (IsResponsive is false)
+        {
+            parts.Add(GetAlignment("align-items", _AlignItems));
+            parts.Add(GetAlignment("justify-content", _JustifyContent));
+        }
 
-        StyleBuilder.Register(() => IsResponsive ? GetAlignmentVars(string.Empty, Horizontal) : string.Empty);
-        StyleBuilder.Register(() => IsResponsive ? GetAlignmentVars("xs", HorizontalXs) : string.Empty);
-        StyleBuilder.Register(() => IsResponsive ? GetAlignmentVars("sm", HorizontalSm) : string.Empty);
-        StyleBuilder.Register(() => IsResponsive ? GetAlignmentVars("md", HorizontalMd) : string.Empty);
-        StyleBuilder.Register(() => IsResponsive ? GetAlignmentVars("lg", HorizontalLg) : string.Empty);
-        StyleBuilder.Register(() => IsResponsive ? GetAlignmentVars("xl", HorizontalXl) : string.Empty);
-        StyleBuilder.Register(() => IsResponsive ? GetAlignmentVars("xxl", HorizontalXxl) : string.Empty);
+        if (IsResponsive)
+        {
+            parts.Add(GetAlignmentVars(string.Empty, Horizontal));
+            parts.Add(GetAlignmentVars("xs", HorizontalXs));
+            parts.Add(GetAlignmentVars("sm", HorizontalSm));
+            parts.Add(GetAlignmentVars("md", HorizontalMd));
+            parts.Add(GetAlignmentVars("lg", HorizontalLg));
+            parts.Add(GetAlignmentVars("xl", HorizontalXl));
+            parts.Add(GetAlignmentVars("xxl", HorizontalXxl));
+        }
 
         // align-content places the rows of a wrapping stack across it, which is the same axis whichever way the
         // stack faces, so unlike the two above it is never resolved per breakpoint.
-        StyleBuilder.Register(() => GetAlignment("align-content", _AlignContent));
+        parts.Add(GetAlignment("align-content", _AlignContent));
 
-        StyleBuilder.Register(() => (Grow.HasValue() || Grows) ? $"flex-grow:{(Grow.HasValue() ? Grow : "1")}" : string.Empty);
+        if (Grow.HasValue() || Grows)
+        {
+            parts.Add($"flex-grow:{(Grow.HasValue() ? Grow : "1")}");
+        }
 
-        StyleBuilder.Register(() => (Shrink.HasValue() || NoShrink) ? $"flex-shrink:{(Shrink.HasValue() ? Shrink : "0")}" : string.Empty);
+        if (Shrink.HasValue() || NoShrink)
+        {
+            parts.Add($"flex-shrink:{(Shrink.HasValue() ? Shrink : "0")}");
+        }
 
-        StyleBuilder.Register(() => Basis.HasValue() ? $"flex-basis:{Basis}" : string.Empty);
+        if (Basis.HasValue())
+        {
+            parts.Add($"flex-basis:{Basis}");
+        }
 
         // The automatic minimum size of a flex child is a floor under both axes at once, so undoing it is too.
-        StyleBuilder.Register(() => Shrinkable ? "min-width:0;min-height:0" : string.Empty);
+        parts.Add(Shrinkable, "min-width:0;min-height:0");
 
-        StyleBuilder.Register(() => GetAlignment("align-self", _AlignSelf));
+        parts.Add(GetAlignment("align-self", _AlignSelf));
 
-        StyleBuilder.Register(() => Order.HasValue ? $"order:{Order.Value.ToString(CultureInfo.InvariantCulture)}" : string.Empty);
+        if (Order.HasValue)
+        {
+            parts.Add($"order:{Order.Value.ToString(CultureInfo.InvariantCulture)}");
+        }
 
-        StyleBuilder.Register(() => Padding.HasValue() ? $"padding:{Padding}" : string.Empty);
+        if (Padding.HasValue())
+        {
+            parts.Add($"padding:{Padding}");
+        }
 
         // The wrapping of a stack that never changes it is written straight onto the element. One that only breaks
         // onto a second row at some widths hands the same answer over as the base of the chain below instead, since
         // an inline flex-wrap would outrank every media query that is the whole point of the feature.
-        StyleBuilder.Register(() => IsResponsiveWrap
-                                        ? $"--bit-stc-wrap:{GetWrap(Wrap || WrapReverse)}"
-                                        : (WrapReverse ? "flex-wrap:wrap-reverse" : (Wrap ? "flex-wrap:wrap" : string.Empty)));
+        parts.Add(IsResponsiveWrap
+                      ? $"--bit-stc-wrap:{GetWrap(Wrap || WrapReverse)}"
+                      : (WrapReverse ? "flex-wrap:wrap-reverse" : (Wrap ? "flex-wrap:wrap" : string.Empty)));
 
         // Only the breakpoints that were asked for are declared, exactly as the direction and the gap do it.
-        StyleBuilder.Register(() => GetWrapVar("xs", WrapXs));
-        StyleBuilder.Register(() => GetWrapVar("sm", WrapSm));
-        StyleBuilder.Register(() => GetWrapVar("md", WrapMd));
-        StyleBuilder.Register(() => GetWrapVar("lg", WrapLg));
-        StyleBuilder.Register(() => GetWrapVar("xl", WrapXl));
-        StyleBuilder.Register(() => GetWrapVar("xxl", WrapXxl));
+        parts.Add(GetWrapVar("xs", WrapXs));
+        parts.Add(GetWrapVar("sm", WrapSm));
+        parts.Add(GetWrapVar("md", WrapMd));
+        parts.Add(GetWrapVar("lg", WrapLg));
+        parts.Add(GetWrapVar("xl", WrapXl));
+        parts.Add(GetWrapVar("xxl", WrapXxl));
 
-        StyleBuilder.Register(() => (AutoSize || AutoWidth) ? "width:auto" : string.Empty);
-        StyleBuilder.Register(() => (AutoSize || AutoHeight) ? "height:auto" : string.Empty);
+        parts.Add(AutoSize || AutoWidth, "width:auto");
+        parts.Add(AutoSize || AutoHeight, "height:auto");
 
-        StyleBuilder.Register(() => (FitSize || FitWidth) ? "width:fit-content" : string.Empty);
-        StyleBuilder.Register(() => (FitSize || FitHeight) ? "height:fit-content" : string.Empty);
+        parts.Add(FitSize || FitWidth, "width:fit-content");
+        parts.Add(FitSize || FitHeight, "height:fit-content");
     }
 
     protected override void OnParametersSet()
@@ -1024,6 +1057,7 @@ public partial class BitStack : BitComponentBase
         {
             builder.AddAttribute(4, "aria-label", AriaLabel);
         }
+
         if (TabIndex is not null)
         {
             builder.AddAttribute(5, "tabindex", TabIndex);
@@ -1032,7 +1066,7 @@ public partial class BitStack : BitComponentBase
         builder.AddAttribute(7, "class", ClassBuilder.Value);
         if (Dir is not null)
         {
-            builder.AddAttribute(8, "dir", Dir.Value.ToString().ToLowerInvariant());
+            builder.AddAttribute(8, "dir", Dir.ToHtmlDir());
         }
         builder.AddElementReferenceCapture(9, v => RootElement = v);
         builder.AddContent(10, ChildContent);

@@ -332,18 +332,22 @@ public partial class BitKanban<TItem> : BitComponentBase
 
     protected override string RootElementClass => "bit-kbn";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
         // With a search box the board's rows go in a body of their own under it, which takes the lanes' layout.
-        ClassBuilder.Register(() => HasLanes && ShowSearchBox is false ? "bit-kbn-swl" : string.Empty);
-        ClassBuilder.Register(() => ShowSearchBox ? "bit-kbn-sbx" : string.Empty);
+        parts.Add(HasLanes && ShowSearchBox is false, "bit-kbn-swl");
+        parts.Add(ShowSearchBox, "bit-kbn-sbx");
 
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

@@ -803,40 +803,51 @@ public partial class BitImage : BitComponentBase
 
     protected override string RootElementClass => "bit-img";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => MaximizeFrame ? "bit-img-max" : string.Empty);
+        parts.Add(MaximizeFrame, "bit-img-max");
 
-        ClassBuilder.Register(() => Fluid ? "bit-img-flu" : string.Empty);
+        parts.Add(Fluid, "bit-img-flu");
 
         // The centered fits are placed by the frame rather than by the image: an image centered by
         // taking it out of the flow would leave the frame with nothing to take a size from, and a frame
         // that is sized by its content - a flex or grid item, an inline-block - would then collapse to
         // nothing and clip the image away altogether.
-        ClassBuilder.Register(() => ImageFit is BitImageFit.Center or BitImageFit.CenterContain or BitImageFit.CenterCover
-                                    ? "bit-img-cen"
-                                    : string.Empty);
+        parts.Add(ImageFit is BitImageFit.Center or BitImageFit.CenterContain or BitImageFit.CenterCover, "bit-img-cen");
 
-        ClassBuilder.Register(() => Circular ? "bit-img-cir" : (Rounded ? "bit-img-rnd" : string.Empty));
+        parts.Add(Circular ? "bit-img-cir" : (Rounded ? "bit-img-rnd" : string.Empty));
 
-        ClassBuilder.Register(() => Bordered ? "bit-img-brd" : string.Empty);
+        parts.Add(Bordered, "bit-img-brd");
 
-        ClassBuilder.Register(() => Shadow ? "bit-img-shd" : string.Empty);
+        parts.Add(Shadow, "bit-img-shd");
 
-        ClassBuilder.Register(() => _isClickable ? "bit-img-clk" : string.Empty);
+        parts.Add(_isClickable, "bit-img-clk");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => Width.HasValue() ? $"width:{GetValueWithUnit(Width)}" : string.Empty);
+        if (Width.HasValue())
+        {
+            parts.Add($"width:{GetValueWithUnit(Width)}");
+        }
 
-        StyleBuilder.Register(() => Height.HasValue() ? $"height:{GetValueWithUnit(Height)}" : string.Empty);
+        if (Height.HasValue())
+        {
+            parts.Add($"height:{GetValueWithUnit(Height)}");
+        }
 
-        StyleBuilder.Register(() => AspectRatio.HasValue() ? $"aspect-ratio:{AspectRatio}" : string.Empty);
+        if (AspectRatio.HasValue())
+        {
+            parts.Add($"aspect-ratio:{AspectRatio}");
+        }
     }
 
     protected override void OnInitialized()

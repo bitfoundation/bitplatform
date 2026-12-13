@@ -9,7 +9,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLowerInvariant()">
+     dir="@Dir.ToHtmlDir()">
     @if (_ShowsPlaceholder)
     {
         var src = _src;

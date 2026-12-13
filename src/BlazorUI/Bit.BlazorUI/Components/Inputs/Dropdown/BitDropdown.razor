@@ -104,7 +104,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-owns="@JoinTokenLists(GetSplattedAttribute("aria-owns"), IsOpen ? _scrollContainerId : null)">
     @if (LabelTemplate is not null)
     {
@@ -496,7 +496,7 @@
 <div @onkeydown="HandleOnCalloutKeyDown"
      id="@_calloutId"
      tabindex="0"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      style="@Styles?.Callout"
      class="@GetCalloutCssClasses()">
 

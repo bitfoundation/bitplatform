@@ -7,7 +7,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLowerInvariant()">
+     dir="@Dir.ToHtmlDir()">
     @* The canvas is the focusable surface, and the one element that is named: a labelled region, the
        pattern Google Maps and MapLibre use, rather than a second region wrapped around it - two
        regions both called "Map" are one landmark too many, and a name on a plain div is one ARIA
@@ -149,7 +149,7 @@
        map's own overflow does not clip it, and so a long list scrolls with the page rather than
        inside the map. It is a sibling of the map, so it is not carried into fullscreen - which is
        the right way round: fullscreen is a look-at-the-map mode. *@
-    <div class="@MarkerListClass @Classes?.MarkerList" style="@Styles?.MarkerList" dir="@Dir?.ToString().ToLowerInvariant()">
+    <div class="@MarkerListClass @Classes?.MarkerList" style="@Styles?.MarkerList" dir="@Dir.ToHtmlDir()">
         @if (MarkerListTemplate is not null)
         {
             @MarkerListTemplate(OrderedMarkers)

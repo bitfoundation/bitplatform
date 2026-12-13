@@ -8,7 +8,7 @@
     // named by the AriaLabel, or else by the words of BitStrings, since a glyph alone names nothing.
     var ariaLabel = ResolveAriaLabel() ?? (Text.HasValue() ? null : BitStrings.Current.ScrollToTop);
     var tabIndex = TabIndex ?? GetSplattedAttribute("tabindex");
-    var dir = Dir?.ToString().ToLower() ?? GetSplattedAttribute("dir");
+    var dir = Dir.ToHtmlDir() ?? GetSplattedAttribute("dir");
     var ariaDisabled = Disabled ? "true" : GetSplattedAttribute("aria-disabled");
 }
 

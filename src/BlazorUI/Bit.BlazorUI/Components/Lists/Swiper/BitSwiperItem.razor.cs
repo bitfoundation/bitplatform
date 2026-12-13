@@ -95,21 +95,29 @@ public partial class BitSwiperItem : BitComponentBase
 
     protected override string RootElementClass => "bit-swpi";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Swiper?.Classes?.Item);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => InternalIsCurrent
-                                    ? $"bit-swpi-cur {Swiper?.Classes?.CurrentItem}".Trim()
-                                    : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Swiper?.Classes?.Item);
+
+        if (InternalIsCurrent)
+        {
+            parts.Add($"bit-swpi-cur {Swiper?.Classes?.CurrentItem}".Trim());
+        }
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
         // These are registered before the Style parameter of the base class, so an explicit style assigned
         // to an item still wins over the one the swiper gives it.
-        StyleBuilder.Register(() => Swiper?.Styles?.Item);
-        StyleBuilder.Register(() => InternalIsCurrent ? Swiper?.Styles?.CurrentItem : null);
+        parts.Add(Swiper?.Styles?.Item);
+        if (InternalIsCurrent)
+        {
+            parts.Add(Swiper?.Styles?.CurrentItem);
+        }
     }
 
     protected override Task OnInitializedAsync()

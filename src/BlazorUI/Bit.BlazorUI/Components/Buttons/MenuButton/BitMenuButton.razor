@@ -48,7 +48,7 @@
      style="@StyleBuilder.Value"
      data-bit-popup-style="@(GetPopupStyle(Toggle && Split && Toggled, Styles?.Toggled, JoinStyles(Styles?.Root, IsOpen ? Styles?.Opened : null)))"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <button @ref="_operatorButtonRef"
             @onclick="() => HandleOnHeaderClick(_selectedItem)"
             @onclick:stopPropagation="StopPropagation"
@@ -212,7 +212,7 @@
 <div @attributes="GetCalloutHoverAttributes()"
      @onkeydown="e => HandleOnMenuKeyDown(e, _calloutId, null)"
      id="@_calloutId"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      style="@GetCalloutStyle()"
      class="bit-mnb-cal @GetCalloutCss() @Classes?.Callout">
     <ul role="menu"

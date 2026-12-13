@@ -11,7 +11,7 @@
     style="@StyleBuilder.Value"
     class="@ClassBuilder.Value"
     aria-label="@ResolveAriaLabel()"
-    dir="@Dir?.ToString().ToLower()">
+    dir="@Dir.ToHtmlDir()">
     @if (Options is not null || ChildContent is not null)
     {
         <CascadingValue Value="this" IsFixed="true">

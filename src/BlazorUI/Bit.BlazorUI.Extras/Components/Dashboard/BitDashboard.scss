@@ -1,0 +1,49 @@
+﻿@import "../../../Bit.BlazorUI/Styles/functions.scss";
+
+// Public CSS variables (read here with a fallback and never declared, so they inherit: set one on :root, on any
+// ancestor, or on the Style of a dashboard). The grid's own - its gap and row height, a widget's background, border,
+// padding - are BitTileLayout's (--bit-TileLayout-*), which a dashboard renders:
+//   --bit-Dashboard-gap                   space between the toolbar and the widgets            (default: spacing(1))
+//   --bit-Dashboard-title-color           a widget's title                                     (default: $clr-fg-pri)
+//
+// A dashboard is its toolbar (with EditToggle) over the tile layout of its widgets.
+
+.bit-dsb {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--bit-Dashboard-gap, #{spacing(1)});
+}
+
+.bit-dsb-tbr {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: spacing(1);
+}
+
+// A widget's header, inside the layout's: its title, then its actions at the inline end.
+.bit-dsb-hdr {
+    flex: 1 1 auto;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: spacing(1);
+}
+
+.bit-dsb-ttl {
+    margin: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+    font-size: $tg-fs-sm;
+    font-weight: $tg-fw-semibold;
+    overflow-wrap: anywhere;
+    color: var(--bit-Dashboard-title-color, #{$clr-fg-pri});
+}
+
+.bit-dsb-act {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: spacing(0.5);
+}

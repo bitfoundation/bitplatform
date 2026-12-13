@@ -11,7 +11,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      data-bit-otp-nocopy="@(IsCodeHidden ? "true" : null)">
 
     @{

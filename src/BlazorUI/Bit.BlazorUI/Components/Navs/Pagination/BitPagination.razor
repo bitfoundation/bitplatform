@@ -29,7 +29,7 @@
          id="@_Id"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()">
+         dir="@Dir.ToHtmlDir()">
         @* The page size opens the pagination, since it is the choice the whole range of pages follows from.
            It is a plain select so that it carries the keyboard handling and the native picker of the
            platform it is rendered on without any of it having to be rebuilt.

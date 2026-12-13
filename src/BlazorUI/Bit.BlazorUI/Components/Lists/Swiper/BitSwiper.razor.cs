@@ -892,17 +892,19 @@ public partial class BitSwiper : BitComponentBase
 
     protected override string RootElementClass => "bit-swp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => Vertical ? "bit-swp-vrt" : string.Empty);
+        parts.Add(Vertical, "bit-swp-vrt");
 
-        ClassBuilder.Register(() => ShowScrollbar ? "bit-swp-scb" : string.Empty);
+        parts.Add(ShowScrollbar, "bit-swp-scb");
 
-        ClassBuilder.Register(() => (NoDrag || Disabled) ? "bit-swp-ndr" : string.Empty);
+        parts.Add(NoDrag || Disabled, "bit-swp-ndr");
 
-        ClassBuilder.Register(() => SnapAlign switch
+        parts.Add(SnapAlign switch
         {
             BitScrollSnapAlign.Start => "bit-swp-snp bit-swp-sns",
             BitScrollSnapAlign.Center => "bit-swp-snp bit-swp-snc",
@@ -912,9 +914,9 @@ public partial class BitSwiper : BitComponentBase
 
         // Size, Accent and Color publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Swiper-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-swp"));
+        parts.Add(BitCssClasses.Size(Size, "bit-swp"));
 
-        ClassBuilder.Register(() => Accent switch
+        parts.Add(Accent switch
         {
             BitColorKind.Primary => "bit-swp-apri",
             BitColorKind.Secondary => "bit-swp-asec",
@@ -925,30 +927,36 @@ public partial class BitSwiper : BitComponentBase
 
         // The color classes come after the accent ones in the stylesheet, so a swiper that sets both ends
         // up with the color it was given rather than with the accent it fell back to.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-swp"));
+        parts.Add(BitCssClasses.Color(Color, "bit-swp"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-swp-gap:{Gap}" : string.Empty);
+        if (Gap.HasValue())
+        {
+            parts.Add($"--bit-swp-gap:{Gap}");
+        }
 
-        StyleBuilder.Register(() => Peek.HasValue() ? $"--bit-swp-peek:{Peek}" : string.Empty);
+        if (Peek.HasValue())
+        {
+            parts.Add($"--bit-swp-peek:{Peek}");
+        }
 
         // The size the items are given is handed to the stylesheet as a variable rather than written onto
         // every one of them, so a swiper that changes how many items it shows costs one style on the root
         // instead of one round trip per item.
-        StyleBuilder.Register(() =>
+        var count = ResolveVisibleItemsCount();
+
+        if (count is not null)
         {
-            var count = ResolveVisibleItemsCount();
-
-            if (count is null) return string.Empty;
-
-            return count.Value < 2
-                ? "--bit-swp-isz:100%"
-                : FormattableString.Invariant($"--bit-swp-isz:calc((100% - {count.Value - 1} * var(--bit-swp-gap, 0px)) / {count.Value})");
-        });
+            parts.Add(count.Value < 2
+                        ? "--bit-swp-isz:100%"
+                        : FormattableString.Invariant($"--bit-swp-isz:calc((100% - {count.Value - 1} * var(--bit-swp-gap, 0px)) / {count.Value})"));
+        }
     }
 
     protected override void OnInitialized()

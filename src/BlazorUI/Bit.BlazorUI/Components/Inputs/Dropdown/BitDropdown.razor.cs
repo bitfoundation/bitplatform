@@ -1823,36 +1823,40 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override string RootElementClass => "bit-drp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Dropdown-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => GetColorClass());
+        parts.Add(GetColorClass());
 
-        ClassBuilder.Register(() => GetSizeClass());
+        parts.Add(GetSizeClass());
 
-        ClassBuilder.Register(() => Required ? "bit-drp-req" : string.Empty);
+        parts.Add(Required, "bit-drp-req");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-drp-rol" : string.Empty);
+        parts.Add(ReadOnly, "bit-drp-rol");
 
-        ClassBuilder.Register(() => _selectedItems?.Count > 0 ? "bit-drp-hvl" : string.Empty);
+        parts.Add(_selectedItems?.Count > 0, "bit-drp-hvl");
 
-        ClassBuilder.Register(() => Chips ? "bit-drp-sch" : string.Empty);
+        parts.Add(Chips, "bit-drp-sch");
 
-        ClassBuilder.Register(() => NoBorder ? "bit-drp-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-drp-nbd");
 
-        ClassBuilder.Register(() => Underlined ? "bit-drp-und" : string.Empty);
+        parts.Add(Underlined, "bit-drp-und");
 
-        ClassBuilder.Register(() => Transparent ? "bit-drp-trn" : string.Empty);
+        parts.Add(Transparent, "bit-drp-trn");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => FitWidth ? "width:fit-content" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        parts.Add(FitWidth, "width:fit-content");
     }
 
     protected override void OnInitialized()

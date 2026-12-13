@@ -350,7 +350,7 @@
         }
         builder.AddAttribute(15, "style", StyleBuilder.Value);
         builder.AddAttribute(16, "class", ClassBuilder.Value);
-        builder.AddAttribute(17, "dir", Dir?.ToString().ToLower());
+        builder.AddAttribute(17, "dir", Dir.ToHtmlDir());
         builder.AddElementReferenceCapture(18, v => RootElement = v);
         builder.AddContent(19, content);
         builder.CloseElement();

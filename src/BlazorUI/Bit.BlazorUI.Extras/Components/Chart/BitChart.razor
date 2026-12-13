@@ -7,7 +7,7 @@
      id="@_Id"
      class="@ClassBuilder.Value"
      style="@StyleBuilder.Value"
-     dir="@Dir?.ToString().ToLowerInvariant()"
+     dir="@Dir.ToHtmlDir()"
      aria-busy="@(Loading ? "true" : GetSplattedAttribute("aria-busy"))">
     @if (_scene.Title is { } title && TitleSide(title) == BitPlacement.Top)
     {

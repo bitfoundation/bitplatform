@@ -131,16 +131,20 @@ public partial class BitTextRotator : BitComponentBase
 
     protected override string RootElementClass => "bit-trt";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => _BlockElements.Contains(ResolveElement()) ? "bit-trt-blk" : string.Empty);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Classes?.Root);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(_BlockElements.Contains(ResolveElement()), "bit-trt-blk");
+
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()
@@ -190,7 +194,7 @@ public partial class BitTextRotator : BitComponentBase
         builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _Id));
         builder.AddAttribute(3, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(4, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
-        builder.AddAttribute(5, "dir", Dir?.ToString().ToLowerInvariant() ?? GetSplattedAttribute("dir"));
+        builder.AddAttribute(5, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));
         builder.AddAttribute(6, "aria-label", ResolveAriaLabel());
         builder.AddAttribute(7, "tabindex", TabIndex ?? GetSplattedAttribute("tabindex"));
         // A disabled rotator is dimmed and stops, which says the text stands for something unavailable, so assistive

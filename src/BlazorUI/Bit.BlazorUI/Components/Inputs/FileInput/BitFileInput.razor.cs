@@ -737,11 +737,13 @@ public partial class BitFileInput : BitInputBase<string?>
 
     protected override string RootElementClass => "bit-fin";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Variant switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-fin-fil",
             BitVariant.Outline => "bit-fin-otl",
@@ -753,23 +755,25 @@ public partial class BitFileInput : BitInputBase<string?>
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-FileInput-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-fin"));
+        parts.Add(BitCssClasses.Color(Color, "bit-fin"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-fin"));
+        parts.Add(BitCssClasses.Size(Size, "bit-fin"));
 
         // the browse button is what carries the drop indicator, so a component rendered without one - hidden
         // or replaced by a LabelTemplate - needs the indicator drawn around itself instead of silently
         // accepting drops with nothing to show for it.
-        ClassBuilder.Register(() => LabelTemplate is not null || HideLabel ? "bit-fin-nlb" : string.Empty);
+        parts.Add(LabelTemplate is not null || HideLabel, "bit-fin-nlb");
 
-        ClassBuilder.Register(() => ShowDropZone ? "bit-fin-dzn" : string.Empty);
+        parts.Add(ShowDropZone, "bit-fin-dzn");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-fin-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-fin-rdl");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override Task OnInitializedAsync()

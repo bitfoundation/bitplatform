@@ -55,7 +55,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* The message is an Error one, which is what announces it as an alert. A compact view sits inside another card
        that already says what failed, so it is titled by the message itself rather than by a generic heading. *@
     <BitMessage Color="BitColor.Error"

@@ -16,7 +16,7 @@
         aria-label="@ariaLabel"
         style="@StyleBuilder.Value"
         class="@ClassBuilder.Value"
-        dir="@Dir?.ToString().ToLower()">
+        dir="@Dir.ToHtmlDir()">
     <div style="@Styles?.Container" class="bit-hdr-gut @Classes?.Container">
         @* The skip link lives in the container rather than in the root because the container is already
            a positioned box for it to anchor to. Positioning the root instead would pair its z-index with

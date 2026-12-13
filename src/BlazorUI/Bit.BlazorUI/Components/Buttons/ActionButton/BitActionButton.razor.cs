@@ -339,37 +339,41 @@ public partial class BitActionButton : BitComponentBase
 
     protected override string RootElementClass => "bit-acb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-ActionButton-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-acb"));
+        parts.Add(BitCssClasses.Color(Color, "bit-acb"));
 
-        ClassBuilder.Register(() => FullWidth ? "bit-acb-fwi" : string.Empty);
+        parts.Add(FullWidth, "bit-acb-fwi");
 
-        ClassBuilder.Register(() => IconOnly ? "bit-acb-ion" : string.Empty);
+        parts.Add(IconOnly, "bit-acb-ion");
 
-        ClassBuilder.Register(() => Loading ? "bit-acb-lod" : string.Empty);
+        parts.Add(Loading, "bit-acb-lod");
 
         // The pointer is taken away from a loading button only while it refuses the click: a Reclickable one is
         // still there to be clicked, and a rule keyed on the loading state alone would block the very re-click
         // Reclickable exists for.
-        ClassBuilder.Register(() => Loading && Reclickable is false ? "bit-acb-lnc" : string.Empty);
+        parts.Add(Loading && Reclickable is false, "bit-acb-lnc");
 
-        ClassBuilder.Register(() => NoWrap ? "bit-acb-nwr" : string.Empty);
+        parts.Add(NoWrap, "bit-acb-nwr");
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-acb"));
+        parts.Add(BitCssClasses.Size(Size, "bit-acb"));
 
-        ClassBuilder.Register(() => Underlined ? "bit-acb-und" : string.Empty);
+        parts.Add(Underlined, "bit-acb-und");
 
-        ClassBuilder.Register(() => IconPlacement is BitPlacement.End ? "bit-acb-eni" : string.Empty);
+        parts.Add(IconPlacement is BitPlacement.End, "bit-acb-eni");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()
