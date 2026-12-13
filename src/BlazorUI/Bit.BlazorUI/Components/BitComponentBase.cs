@@ -344,14 +344,91 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
         var restore = RestoreDroppedCascadeParameters();
 
-        return restore.IsCompletedSuccessfully ? base.SetParametersAsync(ParameterView.Empty) : SetParametersAfterAsync(restore);
+        return restore.IsCompletedSuccessfully ? RunLifecycleAsync() : SetParametersAfterAsync(restore);
     }
 
     private async Task SetParametersAfterAsync(Task restore)
     {
         await restore;
 
-        await base.SetParametersAsync(ParameterView.Empty);
+        await RunLifecycleAsync();
+    }
+
+
+
+    // The lifecycle ComponentBase.SetParametersAsync runs once it has assigned the parameters, run here rather than
+    // through it: every parameter is assigned by the time this runs, while ComponentBase.SetParametersAsync, handed an
+    // empty view, still builds a setter of every [Parameter] property of the type through reflection the first time
+    // a type renders - tens of milliseconds per component type on the WebAssembly interpreter of a phone, for setters
+    // it never calls. What follows is a copy of ComponentBase's own code (the same in .NET 10 and 11), which
+    // BitComponentBaseLifecycleTests holds to the lifecycle of a ComponentBase.
+    private bool _isInitialized;
+
+    private Task RunLifecycleAsync()
+    {
+        if (_isInitialized) return CallOnParametersSetAsync();
+
+        _isInitialized = true;
+
+        return RunInitAndSetParametersAsync();
+    }
+
+    private async Task RunInitAndSetParametersAsync()
+    {
+        OnInitialized();
+        var task = OnInitializedAsync();
+
+        if (task.Status != TaskStatus.RanToCompletion && task.Status != TaskStatus.Canceled)
+        {
+            // Renders once the synchronous part of OnInitializedAsync has run, and only when it has async work left.
+            if (task.Status != TaskStatus.Faulted)
+            {
+                StateHasChanged();
+            }
+
+            try
+            {
+                await task;
+            }
+            catch
+            {
+                // A canceled initialization goes on to OnParametersSet as ComponentBase does.
+                if (task.IsCanceled is false) throw;
+            }
+        }
+
+        await CallOnParametersSetAsync();
+    }
+
+    private Task CallOnParametersSetAsync()
+    {
+        OnParametersSet();
+        var task = OnParametersSetAsync();
+
+        var shouldAwaitTask = task.Status != TaskStatus.RanToCompletion && task.Status != TaskStatus.Canceled;
+
+        if (task.Status != TaskStatus.Faulted)
+        {
+            StateHasChanged();
+        }
+
+        return shouldAwaitTask ? CallStateHasChangedOnAsyncCompletion(task) : Task.CompletedTask;
+    }
+
+    private async Task CallStateHasChangedOnAsyncCompletion(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch
+        {
+            if (task.IsCanceled) return;
+
+            throw;
+        }
+
+        StateHasChanged();
     }
 
     /// <summary>
