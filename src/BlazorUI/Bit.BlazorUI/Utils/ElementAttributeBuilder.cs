@@ -17,7 +17,7 @@ public abstract class ElementAttributeBuilder
     private bool _dirty = true;
     private string? _value;
     private readonly List<Func<string?>> _registrars = new();
-    // Only BitScrollablePane registers one of these, so the list is created with the first.
+    // Actioned registrars are rarely used, so the list is created with the first one registered.
     private List<Func<Action<string?>, string?>>? _actionedRegistrars;
 
     protected abstract char Separator { get; }

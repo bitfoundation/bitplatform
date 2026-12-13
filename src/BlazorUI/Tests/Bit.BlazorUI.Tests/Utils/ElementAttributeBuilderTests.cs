@@ -73,6 +73,28 @@ public class ElementAttributeBuilderTests
     }
 
     [TestMethod]
+    public void ThePushesOfEveryActionedRegistrar_ShouldComeFirst_AndTheirReturnsLast_InTheOrderTheyWereRegistered()
+    {
+        var builder = new ElementStyleBuilder();
+
+        builder.Register(() => "b:1");
+        builder.Register(push =>
+        {
+            push("a:1");
+            return "c:1";
+        });
+        builder.Register(() => "b:2");
+        builder.Register(push =>
+        {
+            push("a:2");
+            return "c:2";
+        });
+        builder.Register(() => "b:3");
+
+        Assert.AreEqual("a:1;a:2;b:1;b:2;b:3;c:1;c:2", builder.Value);
+    }
+
+    [TestMethod]
     public void TheValue_ShouldBeBuiltAgainOnlyAfterAReset()
     {
         var builder = new ElementClassBuilder();
