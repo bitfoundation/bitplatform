@@ -108,6 +108,7 @@ export function makeBareEngine(overrides = {}) {
         stackOnLabelCollision: true,
         collapseMatchingEdgeLabels: false,
         stickyBarLabels: false,
+        alwaysShowBarTexts: false,
         minBarWidth: 2,
         minBarWidthForLabels: 24,
         barLabelGap: 3,
