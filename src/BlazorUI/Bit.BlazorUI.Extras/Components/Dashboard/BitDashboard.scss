@@ -47,3 +47,68 @@
     align-items: center;
     gap: spacing(0.5);
 }
+
+// The live regions of the dashboard and its catalog, which say a widget was hidden, removed, shown or added.
+.bit-dsb-liv {
+    @include visually-hidden;
+}
+
+// The catalog, the content of a panel: the hidden widgets, then the kinds to add, each a list of entries.
+.bit-dsb-ctl {
+    display: flex;
+    flex-direction: column;
+    gap: spacing(1);
+}
+
+.bit-dsb-csh {
+    margin: 0;
+    font-size: $tg-fs-sm;
+    font-weight: $tg-fw-semibold;
+    color: $clr-fg-sec;
+}
+
+.bit-dsb-cls {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    list-style: none;
+    flex-direction: column;
+    gap: spacing(0.5);
+}
+
+.bit-dsb-cit {
+    display: flex;
+    align-items: center;
+    gap: spacing(1);
+    padding: spacing(0.5) 0;
+}
+
+.bit-dsb-cic {
+    flex: 0 0 auto;
+    font-size: $tg-fs-lg;
+}
+
+.bit-dsb-cdt {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+}
+
+.bit-dsb-cit > .bit-dsb-cnm {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.bit-dsb-cnm {
+    overflow-wrap: anywhere;
+}
+
+.bit-dsb-cds {
+    font-size: $tg-fs-xs;
+    color: $clr-fg-sec;
+}
+
+.bit-dsb-cbt {
+    flex: 0 0 auto;
+}

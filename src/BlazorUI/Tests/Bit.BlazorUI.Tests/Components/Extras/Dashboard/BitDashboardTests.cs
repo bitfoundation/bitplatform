@@ -13,7 +13,8 @@ namespace Bit.BlazorUI.Tests.Components.Extras.Dashboard;
 /// BitDashboard (BL-54): the app's widgets drawn by the templates of their kinds on a BitTileLayout, still until the
 /// dashboard is edited; a widget's header (its title as a heading, the app's actions); a move - driven as the browser
 /// layer reports one, through the layout's sortable - reordering the app's list around the widgets not shown, and a
-/// resize within the kind's limits, each raised before WidgetsChanged; widgets of an unknown kind; and the markup.
+/// resize within the kind's limits, each raised before WidgetsChanged; hiding and removing a widget; the catalog showing a
+/// hidden one again and adding one of a kind; widgets of an unknown kind; and the markup.
 /// </summary>
 [TestClass]
 public class BitDashboardTests : BitSortableTestContext
@@ -78,6 +79,7 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.IsTrue(List(dashboard).Instance.Disabled);
         Assert.IsEmpty(dashboard.FindAll(".bit-tly-rsz"));
         Assert.IsEmpty(dashboard.FindAll(".bit-dsb-tbr"));
+        Assert.IsEmpty(dashboard.FindAll(".bit-dsb-hdb, .bit-dsb-rmb"));
     }
 
     [TestMethod]
@@ -169,6 +171,99 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.AreEqual("grid-column:span 2;grid-row:span 1", dashboard.FindAll(".bit-tly-til")[3].GetAttribute("style"));
     }
 
+    [TestMethod]
+    public void HidingAndRemoving_ChangeTheWidgets_AndAreSaid()
+    {
+        var widgets = Widgets();
+        var raised = new List<string>();
+        var dashboard = RenderDashboard(widgets, p =>
+        {
+            p.Add(c => c.Editing, true);
+            p.Add(c => c.OnWidgetRemove, e =>
+            {
+                raised.Add($"remove {e.Widget.Id}");
+                e.Cancel = e.Widget.Id == "w4";
+            });
+            p.Add(c => c.WidgetsChanged, _ => raised.Add("changed"));
+        });
+
+        // Every header has its hide and remove buttons, named by the widget's title.
+        Assert.AreSequenceEqual(["Hide Revenue", "Hide Orders", "Hide Visitors", "Hide Tasks", "Hide Returns"],
+            dashboard.FindAll(".bit-dsb-act > .bit-dsb-hdb").Select(b => b.GetAttribute("aria-label")).ToList());
+        Assert.AreSequenceEqual(["Remove Revenue", "Remove Orders", "Remove Visitors", "Remove Tasks", "Remove Returns"],
+            dashboard.FindAll(".bit-dsb-act > .bit-dsb-rmb").Select(b => b.GetAttribute("aria-label")).ToList());
+
+        // Hiding keeps the widget, its size and its place.
+        dashboard.Find("[aria-label='Hide Orders']").Click();
+        Assert.IsTrue(widgets[1].Hidden);
+        Assert.HasCount(5, widgets);
+        Assert.AreSequenceEqual(["Revenue", "Visitors", "Tasks", "Returns"], Titles(dashboard));
+        Assert.AreEqual("Orders hidden.", dashboard.Find(".bit-dsb > .bit-dsb-liv").TextContent.Trim());
+
+        // Removing takes it out; OnWidgetRemove may keep it.
+        dashboard.Find("[aria-label='Remove Visitors']").Click();
+        dashboard.Find("[aria-label='Remove Tasks']").Click();
+        Assert.AreSequenceEqual(["w1", "w2", "w4", "w5"], widgets.Select(w => w.Id).ToList());
+        Assert.AreSequenceEqual(["Revenue", "Tasks", "Returns"], Titles(dashboard));
+        Assert.AreSequenceEqual(["changed", "remove w3", "changed", "remove w4"], raised);
+        Assert.AreEqual("Visitors removed.", dashboard.Find(".bit-dsb > .bit-dsb-liv").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void TheCatalog_ShowsTheHiddenWidgets_AndAddsWidgetsOfTheKinds()
+    {
+        var widgets = Widgets();
+        widgets[1].Hidden = true;
+        var raised = new List<string>();
+        var dashboard = RenderDashboard(widgets, p =>
+        {
+            p.Add(c => c.EditToggle, true);
+            p.Add(c => c.Editing, true);
+            p.Add(c => c.NewWidgetId, k => k.Key == "orders" ? "w2" : $"new-{k.Key}");
+            p.Add(c => c.CatalogOpenChanged, o => raised.Add($"open {o}"));
+            p.Add(c => c.EditingChanged, e => raised.Add($"editing {e}"));
+            p.Add(c => c.OnWidgetAdd, e =>
+            {
+                raised.Add($"add {e.Kind.Key}");
+                if (e.Kind.Key == "visitors") e.Cancel = true;
+                else e.Widget.Title = $"My {e.Kind.Title}";
+            });
+            p.Add(c => c.WidgetsChanged, _ => raised.Add("changed"));
+        });
+        Assert.AreSequenceEqual(["Revenue", "Visitors", "Tasks", "Returns"], Titles(dashboard));
+
+        dashboard.Find(".bit-dsb-tbr .bit-dsb-ctb").Click();
+        Assert.IsTrue(dashboard.Instance.CatalogOpen);
+        Assert.IsTrue(dashboard.FindComponent<BitPanel>().Instance.IsOpen);
+        // The hidden widget, then the kinds.
+        Assert.AreSequenceEqual(["Orders", "Revenue", "Orders", "Visitors", "Tasks"], dashboard.FindAll(".bit-dsb-cit .bit-dsb-cnm").Select(n => n.TextContent).ToList());
+
+        // Shown again, where it was.
+        dashboard.Find("[aria-label='Show Orders']").Click();
+        Assert.IsFalse(widgets[1].Hidden);
+        Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns"], Titles(dashboard));
+        Assert.AreEqual("Orders shown.", dashboard.Find(".bit-dsb-ctl > .bit-dsb-liv").TextContent.Trim());
+        Assert.HasCount(4, dashboard.FindAll(".bit-dsb-cit"));
+
+        // Added at the end, with the id NewWidgetId gives (a new Guid for one a widget has already) and what OnWidgetAdd set.
+        dashboard.Find("[aria-label='Add Tasks']").Click();
+        dashboard.Find("[aria-label='Add Orders']").Click();
+        dashboard.Find("[aria-label='Add Visitors']").Click();
+        Assert.HasCount(7, widgets);
+        Assert.AreEqual("new-tasks", widgets[5].Id);
+        Assert.AreEqual("My Tasks", widgets[5].Title);
+        Assert.AreNotEqual("w2", widgets[6].Id);
+        Assert.IsTrue(Guid.TryParse(widgets[6].Id, out _));
+        Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns", "My Tasks", "My Orders"], Titles(dashboard));
+        Assert.AreEqual("My Orders added.", dashboard.Find(".bit-dsb-ctl > .bit-dsb-liv").TextContent.Trim());
+
+        // Done closes the catalog.
+        dashboard.Find(".bit-dsb-edt").Click();
+        Assert.IsFalse(dashboard.Instance.CatalogOpen);
+        Assert.IsFalse(dashboard.FindComponent<BitPanel>().Instance.IsOpen);
+        Assert.IsEmpty(dashboard.FindAll(".bit-dsb-ctb"));
+        Assert.AreSequenceEqual(["open True", "changed", "add tasks", "changed", "add orders", "changed", "add visitors", "editing False", "open False"], raised);
+    }
     [TestMethod]
     public void TheUnknownTemplate_DrawsAWidgetOfAKindTheRegistryDoesNotHave()
     {

@@ -354,7 +354,7 @@ namespace BitBlazorUI {
                 let onHandle = !selector;
                 if (selector) {
                     const handle = closestSafe(target, selector);
-                    onHandle = !!handle && handle.closest(`[${ITEM}]`) === item && !item.hasAttribute(NO_DRAG);
+                    onHandle = !!handle && handle.closest(`[${ITEM}]`) === item && !item.hasAttribute(NO_DRAG) && !inControlOf(target, handle);
                     item.setAttribute('draggable', onHandle ? 'true' : 'false');
                 }
                 innermost ??= { item, list, onHandle };
@@ -421,6 +421,15 @@ namespace BitBlazorUI {
 
         // What a press on an item does not take over: the app's own controls inside it.
         const INTERACTIVE = 'input, textarea, select, button, a[href], label, summary, [contenteditable=""], [contenteditable="true"]';
+
+        /**
+         * Whether a press or a key on the node is one of a control of the app's own inside the handle (a button in a tile's
+         * header): the control keeps it, and only the rest of the handle drags. A handle that is itself a control drags.
+         */
+        function inControlOf(node: Element, handle: Element): boolean {
+            const control = node.closest(INTERACTIVE);
+            return !!control && control !== handle && handle.contains(control);
+        }
 
         // How far (px) the pointer must move before a press without a delay becomes a drag, as the browser's own drag does.
         const DRAG_THRESHOLD = 4;
@@ -1289,7 +1298,7 @@ namespace BitBlazorUI {
             if (own.item === node) return { ...own, onItem: true };
             const selector = own.list.opts.handle;
             const handle = selector ? closestSafe(node, selector) : null;
-            return handle && handle.closest(`[${ITEM}]`) === own.item ? { ...own, onItem: false } : null;
+            return handle && handle.closest(`[${ITEM}]`) === own.item && !inControlOf(node, handle) ? { ...own, onItem: false } : null;
         }
 
         document.addEventListener('keydown', (e: KeyboardEvent) => {

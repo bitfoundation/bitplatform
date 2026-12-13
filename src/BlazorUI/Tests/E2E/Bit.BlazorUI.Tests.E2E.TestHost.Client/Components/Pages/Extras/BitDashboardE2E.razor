@@ -1,7 +1,8 @@
 ﻿@page "/e2e/dashboard"
 
 @* A dashboard of five widgets of four kinds and one of a kind its registry no longer has (not shown, kept in its place),
-   customized by its edit toggle; its widgets' order, its last change and the last widget button pressed written out. *@
+   customized by its edit toggle; its widgets' order, the hidden ones, its last change and the last widget button pressed
+   written out. Revenue's removal is canceled; a widget added from the catalog is "new-<kind>". *@
 
 <PageTitle>BitDashboard E2E</PageTitle>
 
@@ -14,8 +15,12 @@
                   Kinds="_kinds"
                   EditToggle
                   OnWidgetMove="e => _change = e.Item.Id + ' ' + e.OldIndex + '>' + e.NewIndex + ' ' + e.Input"
-                  OnWidgetResize="e => _change = e.Item.Id + ' ' + e.NewColumnSpan + 'x' + e.NewRowSpan + ' ' + e.Input" />
+                  OnWidgetResize="e => _change = e.Item.Id + ' ' + e.NewColumnSpan + 'x' + e.NewRowSpan + ' ' + e.Input"
+                  OnWidgetRemove="HandleRemove"
+                  OnWidgetAdd="HandleAdd"
+                  NewWidgetId="NewId" />
     <div>Order: <span id="dsb-order">@string.Join(",", _widgets.Select(w => w.Id))</span></div>
+    <div>Hidden: <span id="dsb-hidden">@string.Join(",", _widgets.Where(w => w.Hidden).Select(w => w.Id))</span></div>
     <div>Editing: <span id="dsb-editing">@_editing</span></div>
     <div>Change: <span id="dsb-change">@_change</span></div>
     <div>Pressed: <span id="dsb-pressed">@_pressed</span></div>
@@ -50,6 +55,16 @@
             new() { Key = "tasks", Title = "Tasks", Limits = new() { MaxColumns = 2, MaxRows = 1 }, Template = Content },
         ];
     }
+
+    private void HandleRemove(BitDashboardWidgetRemoveEventArgs e)
+    {
+        e.Cancel = e.Widget.Id == "w1";
+        _change = (e.Cancel ? "kept " : "removed ") + e.Widget.Id;
+    }
+
+    private void HandleAdd(BitDashboardWidgetAddEventArgs e) => _change = "added " + e.Widget.Id;
+
+    private static string NewId(BitDashboardWidgetKind kind) => "new-" + kind.Key;
 
     // What every widget shows: a button of its own, which stays live while the dashboard is still.
     private RenderFragment Content(BitDashboardWidget widget) =>
