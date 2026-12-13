@@ -116,7 +116,7 @@ public partial class BitContainer : BitComponentBase
         builder.AddAttribute(6, "class", ClassBuilder.Value);
         if (Dir is not null)
         {
-            builder.AddAttribute(7, "dir", Dir.Value.ToString().ToLowerInvariant());
+            builder.AddAttribute(7, "dir", Dir.ToHtmlDir());
         }
         builder.AddElementReferenceCapture(8, v => RootElement = v);
         builder.AddContent(9, ChildContent);

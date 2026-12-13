@@ -1032,7 +1032,7 @@ public partial class BitStack : BitComponentBase
         builder.AddAttribute(7, "class", ClassBuilder.Value);
         if (Dir is not null)
         {
-            builder.AddAttribute(8, "dir", Dir.Value.ToString().ToLowerInvariant());
+            builder.AddAttribute(8, "dir", Dir.ToHtmlDir());
         }
         builder.AddElementReferenceCapture(9, v => RootElement = v);
         builder.AddContent(10, ChildContent);

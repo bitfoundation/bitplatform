@@ -10,7 +10,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      tabindex="@(TabIndex ?? (Disabled ? null : "0"))"
      @oncontextmenu="HandleOnContextMenu"
      @oncontextmenu:preventDefault="Disabled is false"

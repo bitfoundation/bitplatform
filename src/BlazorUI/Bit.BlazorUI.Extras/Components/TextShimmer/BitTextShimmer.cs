@@ -386,7 +386,7 @@ public partial class BitTextShimmer : BitComponentBase
         builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _Id));
         builder.AddAttribute(3, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(4, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
-        builder.AddAttribute(5, "dir", Dir?.ToString().ToLowerInvariant() ?? GetSplattedAttribute("dir"));
+        builder.AddAttribute(5, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));
         builder.AddAttribute(6, "aria-label", ResolveAriaLabel());
         builder.AddAttribute(7, "tabindex", TabIndex ?? GetSplattedAttribute("tabindex"));
         // The dimming of a disabled shimmer says the text stands for something unavailable, so assistive technologies

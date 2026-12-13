@@ -8,7 +8,7 @@
       id="@_Id"
       style="@StyleBuilder.Value"
       class="@ClassBuilder.Value"
-      dir="@Dir?.ToString().ToLower()"
+      dir="@Dir.ToHtmlDir()"
       role="@(GetSplattedAttribute("role") ?? "status")"
       aria-live="@(GetSplattedAttribute("aria-live") ?? "polite")">
     <BitTag Text="@_Label"

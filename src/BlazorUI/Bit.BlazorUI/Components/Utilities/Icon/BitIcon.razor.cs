@@ -332,10 +332,8 @@ public partial class BitIcon : BitComponentBase
 
     protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-    private string? BuildCssClasses()
+    private void BuildCssClasses(BitCssParts parts)
     {
-        var parts = new BitCssParts(' ');
-
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-Icon-* variables restyle the default and never an explicit value.
         parts.Add(BitCssClasses.Color(Color, "bit-ico"));
@@ -404,14 +402,10 @@ public partial class BitIcon : BitComponentBase
         parts.Add(AnimationIterationCount.HasValue, "bit-ico-itr");
 
         parts.Add(OnClick.HasDelegate, "bit-ico-int");
-
-        return parts.Build();
     }
 
-    private string? BuildCssStyle()
+    private void BuildCssStyle(BitCssParts parts)
     {
-        var parts = new BitCssParts(';');
-
         if (FontSize.HasValue())
         {
             parts.Add($"font-size:{FontSize}");
@@ -440,8 +434,6 @@ public partial class BitIcon : BitComponentBase
         {
             parts.Add($"--bit-ico-anm-itr:{Math.Max(0, AnimationIterationCount.Value).ToString(CultureInfo.InvariantCulture)}");
         }
-
-        return parts.Build();
     }
 
     protected override void OnParametersSet()

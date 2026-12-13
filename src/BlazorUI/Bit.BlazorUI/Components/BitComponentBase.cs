@@ -453,10 +453,8 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
         base.OnInitialized();
     }
 
-    private string? BuildSharedStyle()
+    private void BuildSharedStyle(BitCssParts parts)
     {
-        var parts = new BitCssParts(';');
-
         parts.Add(Style);
         parts.Add(Visibility switch
         {
@@ -464,21 +462,15 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
             BitVisibility.Collapsed => "display:none",
             _ => null
         });
-
-        return parts.Build();
     }
 
-    private string? BuildSharedClasses()
+    private void BuildSharedClasses(BitCssParts parts)
     {
-        var parts = new BitCssParts(' ');
-
         parts.Add(RootElementClass);
         parts.Add(Disabled, "bit-dis");
         parts.Add(Dir == BitDir.Rtl, "bit-rtl");
         parts.Add(ForceAnimation, "bit-fam");
         parts.Add(Class);
-
-        return parts.Build();
     }
 
     protected override void OnAfterRender(bool firstRender)

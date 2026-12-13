@@ -691,7 +691,7 @@ public partial class BitGrid : BitComponentBase
             rootBuilder.AddAttribute(7, "class", ClassBuilder.Value);
             if (Dir is not null)
             {
-                rootBuilder.AddAttribute(8, "dir", Dir.Value.ToString().ToLowerInvariant());
+                rootBuilder.AddAttribute(8, "dir", Dir.ToHtmlDir());
             }
             rootBuilder.AddElementReferenceCapture(9, v => RootElement = v);
             rootBuilder.AddContent(10, ChildContent);

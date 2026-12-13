@@ -20,7 +20,9 @@ public abstract class ElementAttributeBuilder
 
     private bool _dirty = true;
     private string? _value;
-    private readonly List<Func<string?>> _registrars = new();
+    // A registrar either returns its part or adds its parts through BitCssParts; both kinds share one list, so they run
+    // in the order they were registered.
+    private readonly List<Registrar> _registrars = new();
     // Actioned registrars are rarely used, so the list is created with the first one registered.
     private List<Func<Action<string?>, string?>>? _actionedRegistrars;
 
@@ -40,7 +42,15 @@ public abstract class ElementAttributeBuilder
 
     public ElementAttributeBuilder Register(Func<string?> registrar)
     {
-        _registrars.Add(registrar);
+        _registrars.Add(new(registrar, null));
+        return this;
+    }
+
+    // A registrar adding several parts writes them straight into the list the build joins, so a build still makes only
+    // the final string however many parts the registrar has.
+    internal ElementAttributeBuilder Register(BitCssPartsRegistrar registrar)
+    {
+        _registrars.Add(new(null, registrar));
         return this;
     }
 
@@ -81,10 +91,17 @@ public abstract class ElementAttributeBuilder
 
         foreach (var registrar in _registrars)
         {
-            var part = registrar();
-            if (part.HasValue())
+            if (registrar.Value is { } value)
             {
-                parts.Add(part);
+                var part = value();
+                if (part.HasValue())
+                {
+                    parts.Add(part);
+                }
+            }
+            else
+            {
+                registrar.Parts!(new BitCssParts(parts));
             }
         }
 
@@ -104,6 +121,8 @@ public abstract class ElementAttributeBuilder
         parts.Clear();
         _sharedParts = parts;
     }
+
+    private readonly record struct Registrar(Func<string?>? Value, BitCssPartsRegistrar? Parts);
 
     private static void AddParts(List<string?> parts, ReadOnlySpan<string?> values)
     {

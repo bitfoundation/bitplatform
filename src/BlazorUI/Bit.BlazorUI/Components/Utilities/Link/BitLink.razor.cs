@@ -360,10 +360,8 @@ public partial class BitLink : BitComponentBase
     // delegate a part that every instance allocated.
     protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-    private string? BuildCssClasses()
+    private void BuildCssClasses(BitCssParts parts)
     {
-        var parts = new BitCssParts(' ');
-
         parts.Add(NoUnderline, "bit-lnk-nun");
 
         // The two underline parameters ask for opposite things, and a stylesheet can only answer with whichever
@@ -380,8 +378,6 @@ public partial class BitLink : BitComponentBase
         parts.Add(BitCssClasses.Size(Size, "bit-lnk"));
 
         parts.Add(BitCssClasses.Color(Color, "bit-lnk"));
-
-        return parts.Build();
     }
 
     /// <summary>

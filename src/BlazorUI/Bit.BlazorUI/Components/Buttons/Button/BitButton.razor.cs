@@ -471,10 +471,8 @@ public partial class BitButton : BitComponentBase
 
     protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-    private string? BuildCssClasses()
+    private void BuildCssClasses(BitCssParts parts)
     {
-        var parts = new BitCssParts(' ');
-
         parts.Add(Classes?.Root);
 
         parts.Add(((PrimaryTemplate ?? ChildContent) is null && SecondaryText.HasNoValue() && SecondaryTemplate is null) || IconOnly,
@@ -541,14 +539,10 @@ public partial class BitButton : BitComponentBase
                 _ => "bit-btn-brg"
             });
         }
-
-        return parts.Build();
     }
 
-    private string? BuildCssStyle()
+    private void BuildCssStyle(BitCssParts parts)
     {
-        var parts = new BitCssParts(';');
-
         parts.Add(Styles?.Root);
 
         if (FloatOffset.HasValue())
@@ -562,8 +556,6 @@ public partial class BitButton : BitComponentBase
         {
             parts.Add($"--bit-btn-grd:{Gradient}");
         }
-
-        return parts.Build();
     }
 
     // Only the Fill variant has a fill to paint the gradient into; an unset Variant is the Fill one. A value that is not

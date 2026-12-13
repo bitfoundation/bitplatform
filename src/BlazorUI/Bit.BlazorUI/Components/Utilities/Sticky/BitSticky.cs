@@ -399,7 +399,7 @@ public partial class BitSticky : BitComponentBase
         }
         if (Dir is not null)
         {
-            builder.AddAttribute(5, "dir", Dir.Value.ToString().ToLowerInvariant());
+            builder.AddAttribute(5, "dir", Dir.ToHtmlDir());
         }
         // The stuck style is appended after every other inline style, since the later declaration of
         // the same property is the one an inline style resolves to.

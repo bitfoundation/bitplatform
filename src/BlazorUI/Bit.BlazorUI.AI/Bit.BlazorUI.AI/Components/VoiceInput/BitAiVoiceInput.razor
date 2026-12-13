@@ -7,7 +7,7 @@
           id="@_Id"
           style="@StyleBuilder.Value"
           class="@ClassBuilder.Value"
-          dir="@Dir?.ToString().ToLower()">
+          dir="@Dir.ToHtmlDir()">
         @* The name says what a press does next - Dictate, or Stop dictation - and that is the one thing announced: a
            pressed state on top of a name that changes with it would say the same twice and read ambiguously ("Stop
            dictation, pressed"), so the toggle button leaves aria-pressed out, as it does by default for a name that

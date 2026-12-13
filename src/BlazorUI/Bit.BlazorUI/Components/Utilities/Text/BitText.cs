@@ -573,10 +573,8 @@ public partial class BitText : BitComponentBase
 
     protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-    private string? BuildCssClasses()
+    private void BuildCssClasses(BitCssParts parts)
     {
-        var parts = new BitCssParts(' ');
-
         // The extra small variant applies from no width at all, so it is drawn through the plain variant class and needs
         // no media query of its own; every wider one is a class the stylesheet only applies from its breakpoint up.
         parts.Add(GetVariantClass(null, TypographyXs ?? EffectiveTypography));
@@ -656,14 +654,10 @@ public partial class BitText : BitComponentBase
         parts.Add(Block, "bit-txt-blk");
         parts.Add(LineClamp > 0, "bit-txt-clp");
         parts.Add(VisuallyHidden, "bit-txt-vhd");
-
-        return parts.Build();
     }
 
-    private string? BuildCssStyle()
+    private void BuildCssStyle(BitCssParts parts)
     {
-        var parts = new BitCssParts(';');
-
         if (Align.HasValue)
         {
             parts.Add($"text-align:{Align switch
@@ -700,8 +694,6 @@ public partial class BitText : BitComponentBase
             var lines = LineClamp.Value.ToString(CultureInfo.InvariantCulture);
             parts.Add($"-webkit-line-clamp:{lines};line-clamp:{lines}");
         }
-
-        return parts.Build();
     }
 
     protected override void OnParametersSet()
