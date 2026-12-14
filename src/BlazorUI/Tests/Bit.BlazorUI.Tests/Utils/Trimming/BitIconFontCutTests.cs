@@ -68,7 +68,7 @@ public sealed class BitIconFontCutTests
         var rules = AssetComposer.ReadGlyphs(glyphs, set).Rules;
         var cmap = TrueTypeSubsetter.ReadCmap(Icons.Value.Tables["cmap"]);
 
-        var codepoints = rules.Select(r => (r.Key, Codepoint: IconFontSubsetter.Codepoint(r.Value))).ToList();
+        var codepoints = rules.Select(r => (r.Key, Codepoint: IconFontSubsetter.Codepoints(r.Value) is [var codepoint] ? codepoint : (int?)null)).ToList();
         CollectionAssert.AreEqual(Array.Empty<string>(), codepoints.Where(c => c.Codepoint is null).Select(c => c.Key).ToList(), "These rules draw no codepoint.");
         CollectionAssert.AreEqual(NoGlyph, codepoints.Where(c => cmap.ContainsKey(c.Codepoint!.Value) is false).Select(c => c.Key).ToList(), "These rules draw a codepoint the font has no glyph for.");
         Assert.AreEqual(rules.Count, codepoints.Select(c => c.Codepoint).Distinct().Count(), "Two icons draw the same codepoint.");
@@ -226,7 +226,7 @@ public sealed class BitIconFontCutTests
         var rules = Regex.Matches(stylesheet, $@"\.{Regex.Escape(glyphClass)}--(?<name>[A-Za-z0-9]+)::before\s*\{{[^}}]*\}}").ToList();
         Assert.AreNotEqual(0, rules.Count, $"{file} has no .{glyphClass}--Name rule.");
 
-        var missing = rules.Where(r => IconFontSubsetter.Codepoint(r.Value) is not { } codepoint || cmap.GetValueOrDefault(codepoint) is 0 || full.ContainsKey(codepoint) is false)
+        var missing = rules.Where(r => IconFontSubsetter.Codepoints(r.Value) is not [var codepoint] || cmap.GetValueOrDefault(codepoint) is 0 || full.ContainsKey(codepoint) is false)
                            .Select(r => r.Groups["name"].Value)
                            .ToArray();
 
@@ -241,7 +241,16 @@ public sealed class BitIconFontCutTests
     [DataRow(".bit-icon--Add::before{color:red}", null)]
     public void ARulesCodepointShouldBeReadAsAStylesheetWritesIt(string rule, int? expected)
     {
-        Assert.AreEqual(expected, IconFontSubsetter.Codepoint(rule));
+        CollectionAssert.AreEqual(expected is { } codepoint ? new[] { codepoint } : Array.Empty<int>(), IconFontSubsetter.Codepoints(rule));
+    }
+
+    [TestMethod]
+    public void TheRulesOfAGlyphShouldGiveEveryCodepointTheyDraw()
+    {
+        // A glyph's rules in a set re-drawing another's: its regular glyph, and its filled one under .bit-icon-filled.
+        var rules = "[bit-icons=fluent] .bit-icon--Add::before{font-family:\"F\";content:\"\\E00D\"}[bit-icons=fluent] :is(.bit-icon-filled,.bit-icon-filled *).bit-icon--Add::before{content:\"\uE00C\"}";
+
+        CollectionAssert.AreEqual(new[] { 0xE00D, 0xE00C }, IconFontSubsetter.Codepoints(rules));
     }
 
     [TestMethod]

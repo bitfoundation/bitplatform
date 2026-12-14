@@ -102,10 +102,11 @@
         <ProjectReference Include="..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Extras\Bit.BlazorUI.Extras.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Legacy\Bit.BlazorUI.Legacy.csproj" />
-        <!-- The publish-time asset trimming: its task assembly for the tests of what it keeps, and the Icons package built
-             for the pieces its manifest names (nothing here references its assembly). -->
+        <!-- The publish-time asset trimming: its task assembly for the tests of what it keeps, and the icon packages built
+             for the pieces their manifests name (nothing here references their assemblies). -->
         <ProjectReference Include="..\..\Bit.BlazorUI.Build\Bit.BlazorUI.Build.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Icons\Bit.BlazorUI.Icons.csproj" ReferenceOutputAssembly="false" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Icons.Fluent\Bit.BlazorUI.Icons.Fluent.csproj" ReferenceOutputAssembly="false" />
         <!-- The breaking-change analyzer, referenced as a library: its tests run it over compilations of their own, and
              check its BreakingChanges.json against the compiled packages above. -->
         <ProjectReference Include="..\..\Bit.BlazorUI.Analyzers\Bit.BlazorUI.Analyzers.csproj" />

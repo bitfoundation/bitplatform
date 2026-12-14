@@ -333,34 +333,41 @@ public sealed class TrimBitBlazorUIAssets : Task
             var known = iconSets.SelectMany(s => s.Glyphs.Rules.Select(g => g.Key)).ToList();
 
             // Explicit: the csproj's list is the whole of what is kept, nothing read off the app's code and markup.
-            if (ExplicitIcons is false) selection.SelectIcons(texts, known, iconSets.Select(s => s.Set.ClassPrefix));
+            // The Extras' and the AI package's own glyph classes (bit-icon-ex--Copy) name the same icons as bit-icon--Copy.
+            if (ExplicitIcons is false) selection.SelectIcons(texts, known, iconSets.Select(s => s.Set.ClassPrefix).Concat(["bit-icon-ex--", "bit-icon-ai--"]));
 
             // An icon is named by its glyph's name, or by its codepoint - what a stylesheet of the app's own drawing it
-            // straight from the font writes (content: "\E710").
+            // straight from the font writes (content: "\E710"). The sets share the private use area, and a codepoint says
+            // nothing of the font drawing it, so it keeps the glyph of every set that has it.
             var knownSet = new HashSet<string>(known, StringComparer.Ordinal);
-            var byCodepoint = new Dictionary<int, string>();
+            var byCodepoint = new Dictionary<int, List<string>>();
             foreach (var rule in iconSets.SelectMany(s => s.Glyphs.Rules))
             {
-                if (IconFontSubsetter.Codepoint(rule.Value) is { } codepoint && byCodepoint.ContainsKey(codepoint) is false) byCodepoint[codepoint] = rule.Key;
+                foreach (var codepoint in IconFontSubsetter.Codepoints(rule.Value))
+                {
+                    if (byCodepoint.TryGetValue(codepoint, out var glyphs) is false) byCodepoint[codepoint] = glyphs = [];
+                    glyphs.Add(rule.Key);
+                }
             }
 
+            var iconPackages = string.Join(", ", iconSets.Select(s => s.Package.PackageId).Distinct(StringComparer.Ordinal));
             foreach (var item in Icons)
             {
                 var name = item.ItemSpec.Trim();
                 if (knownSet.Contains(name)) selection.Icons.Add(name);
-                else if (IconFontSubsetter.TryParseCodepoint(name, out var codepoint) && byCodepoint.TryGetValue(codepoint, out var glyph)) selection.Icons.Add(glyph);
-                else Log.LogError("Bit.BlazorUI: <BitBlazorUIIcon Include=\"{0}\" /> names no icon of Bit.BlazorUI.Icons: neither a glyph's name (Add) nor its codepoint (U+E710, \\E710 or 0xE710).", name);
+                else if (IconFontSubsetter.TryParseCodepoint(name, out var codepoint) && byCodepoint.TryGetValue(codepoint, out var glyphs)) selection.Icons.UnionWith(glyphs);
+                else Log.LogError("Bit.BlazorUI: <BitBlazorUIIcon Include=\"{0}\" /> names no icon of {1}: neither a glyph's name (Add) nor its codepoint (U+E710, \\E710 or 0xE710).", name, iconPackages);
             }
 
             if (ExplicitIcons && Icons.Length == 0)
             {
                 Log.LogWarning(null, NoExplicitIconsCode, null, null, 0, 0, 0, 0,
-                    "Bit.BlazorUI: BitBlazorUITrimIcons is Explicit, but no <BitBlazorUIIcon> item names an icon, so every icon of Bit.BlazorUI.Icons is left out. List the icons the app uses, by name or codepoint.");
+                    "Bit.BlazorUI: BitBlazorUITrimIcons is Explicit, but no <BitBlazorUIIcon> item names an icon, so every icon of {0} is left out. List the icons the app uses, by name or codepoint.", iconPackages);
             }
         }
         else if (Icons.Length > 0 && packages.All(p => p.IconSets.Count == 0))
         {
-            Log.LogWarning(null, IconsWithoutPackageCode, null, null, 0, 0, 0, 0, "Bit.BlazorUI: <BitBlazorUIIcon> items are given, but this app does not reference Bit.BlazorUI.Icons.");
+            Log.LogWarning(null, IconsWithoutPackageCode, null, null, 0, 0, 0, 0, "Bit.BlazorUI: <BitBlazorUIIcon> items are given, but this app references no icon package (Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent).");
         }
         else if (Icons.Length > 0 && TrimIcons is false)
         {

@@ -1,0 +1,165 @@
+﻿// Writes this package from a release of Fluent UI System Icons (https://github.com/microsoft/fluentui-system-icons): the
+// rules that re-draw BitIconName's icons with its glyphs (Styles/fluent.system.icons.scss), the font cut down to those
+// glyphs and the set's license notice (THIRD-PARTY-NOTICES.txt).
+//
+//   node update-icons.mjs <release tag, e.g. 1.1.348>
+//
+// The glyphs come from the Resizable font: the 20px design of every icon, regular and filled, which Fluent UI React v9
+// draws its unsized icons with and scales by the font size. A Fabric MDL2 name is mapped where the match is sure: the
+// same name (Calendar = calendar, CheckMark = checkmark), the filled glyph of one for a Fill or Solid name (HeartFill),
+// and the names in the table below - which covers every glyph bit BlazorUI's own components draw. Any other name keeps
+// its MDL2 glyph.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const tag = process.argv[2];
+if (!/^\d+\.\d+\.\d+$/.test(tag ?? '')) {
+    console.error('Usage: node update-icons.mjs <release tag, e.g. 1.1.348>');
+    process.exit(1);
+}
+
+const packageDir = path.dirname(fileURLToPath(import.meta.url));
+const blazorUIDir = path.dirname(packageDir);
+const source = `https://raw.githubusercontent.com/microsoft/fluentui-system-icons/${tag}`;
+const BOM = '﻿';
+
+// The MDL2 names whose Fluent glyph has another name: 'base' draws regular and filled, 'base:filled' the filled one alone.
+const named = {
+    // The core's own glyphs (Bit.BlazorUI/Styles/fabric.mdl2.bit.blazoui.scss).
+    Accept: 'checkmark', CalendarMirrored: 'calendar', Cancel: 'dismiss', ChevronDownSmall: 'chevron_down',
+    ChromeBackMirrored: 'arrow_right', Completed: 'checkmark_circle', DoubleChevronUp: 'chevron_double_up',
+    ErrorBadge: 'error_circle', FavoriteStar: 'star', FavoriteStarFill: 'star:filled', GotoToday: 'calendar_today',
+    Hide3: 'eye_off', More: 'more_horizontal', Sort: 'arrow_sort', Up: 'arrow_up', View: 'eye',
+    // The Extras' (fabric.mdl2.bit.blazoui.extras.scss).
+    ChevronLeftEnd6: 'arrow_previous', ChevronLeftSmall: 'chevron_left', ClearFilter: 'filter_dismiss',
+    ColumnOptions: 'column_edit', ColumnRightTwoThirds: 'panel_left', ExcelDocument: 'document_table',
+    TextDocument: 'document_text',
+    // The AI package's (fabric.mdl2.bit.blazoui.ai.scss).
+    AutoEnhanceOn: 'wand', BackToWindow: 'full_screen_minimize', Dislike: 'thumb_dislike',
+    DislikeSolid: 'thumb_dislike:filled', Down: 'arrow_down', Download: 'arrow_download', FullScreen: 'full_screen_maximize',
+    Glimmer: 'sparkle', Like: 'thumb_like', LikeSolid: 'thumb_like:filled', MapLayers: 'layer', Microphone: 'mic',
+    Page: 'document', Photo2: 'image', ReadOutLoud: 'read_aloud', Refresh: 'arrow_clockwise', Repair: 'wrench',
+    // Common ones an app names.
+    AddFriend: 'person_add', Back: 'arrow_left', Bold: 'text_bold', ChevronDownMed: 'chevron_down',
+    ChevronLeftMed: 'chevron_left', ChevronRightMed: 'chevron_right', ChevronRightSmall: 'chevron_right',
+    ChevronUpMed: 'chevron_up', ChevronUpSmall: 'chevron_up', Clear: 'dismiss', CompletedSolid: 'checkmark_circle:filled',
+    Contact: 'person', Emoji2: 'emoji', Error: 'error_circle', Forward: 'arrow_right', GlobalNavButton: 'navigation',
+    Help: 'question_circle', Hide: 'eye_off', Italic: 'text_italic', Lock: 'lock_closed', OpenInNewWindow: 'open',
+    Paste: 'clipboard_paste', Redo: 'arrow_redo', Ringer: 'alert', ShoppingCart: 'cart', Sync: 'arrow_sync',
+    Underline: 'text_underline', Undo: 'arrow_undo', Unlock: 'lock_open', Upload: 'arrow_upload', World: 'globe',
+};
+
+async function download(file) {
+    const response = await fetch(`${source}/${file}`);
+    if (!response.ok) throw new Error(`${source}/${file}: ${response.status} ${response.statusText}`);
+    return Buffer.from(await response.arrayBuffer());
+}
+
+const glyphNames = (file, prefix) => [...fs.readFileSync(path.join(blazorUIDir, file), 'utf8').matchAll(new RegExp(`\\.${prefix}([A-Za-z0-9_]+)::before`, 'g'))].map(m => m[1]);
+
+// Each glyph of the library's own subsets, with the classes that draw it besides .bit-icon--Name.
+const mdl2 = glyphNames('Bit.BlazorUI.Icons/Styles/fabric.mdl2.icons.scss', 'bit-icon--');
+const own = new Map();
+const ownSubsets = [
+    ['Bit.BlazorUI/Styles/fabric.mdl2.bit.blazoui.scss', 'bit-icon--'],
+    ['Bit.BlazorUI.Extras/Styles/fabric.mdl2.bit.blazoui.extras.scss', 'bit-icon-ex--'],
+    ['Bit.BlazorUI.AI/Bit.BlazorUI.AI/Styles/fabric.mdl2.bit.blazoui.ai.scss', 'bit-icon-ai--'],
+];
+for (const [file, prefix] of ownSubsets) {
+    for (const name of glyphNames(file, prefix)) {
+        if (!own.has(name)) own.set(name, new Set(['bit-icon--']));
+        own.get(name).add(prefix);
+    }
+}
+
+const codepoints = JSON.parse((await download('fonts/FluentSystemIcons-Resizable.json')).toString('utf8'));
+const font = await download('fonts/FluentSystemIcons-Resizable.woff2');
+const license = (await download('LICENSE')).toString('utf8').replace(/\r\n/g, '\n').trim();
+
+const fluent = new Map();
+for (const [glyph, codepoint] of Object.entries(codepoints)) {
+    const match = /^ic_fluent_(.+)_20_(regular|filled)$/.exec(glyph);
+    if (!match) continue;
+    if (!fluent.has(match[1])) fluent.set(match[1], {});
+    fluent.get(match[1])[match[2]] = codepoint;
+}
+const bySquashedName = new Map();
+for (const base of fluent.keys()) {
+    const key = base.replaceAll('_', '');
+    bySquashedName.set(key, bySquashedName.has(key) ? null : base);
+}
+
+function glyphsOf(name) {
+    if (named[name]) {
+        const [base, style] = named[name].split(':');
+        const glyph = fluent.get(base);
+        if (!glyph?.regular || !glyph.filled) throw new Error(`${name}: Fluent UI System Icons ${tag} has no regular and filled ${base}.`);
+        return style === 'filled' ? { regular: glyph.filled } : glyph;
+    }
+    const same = bySquashedName.get(name.toLowerCase());
+    if (same) return fluent.get(same);
+    const fill = /^(.+?)(?:Fill|Solid)$/.exec(name);
+    const filled = fill && bySquashedName.get(fill[1].toLowerCase());
+    return filled && fluent.get(filled).filled ? { regular: fluent.get(filled).filled } : null;
+}
+
+const mapped = mdl2.map(name => ({ name, glyph: glyphsOf(name) })).filter(m => m.glyph?.regular);
+const unmapped = [...own.keys()].filter(name => !mapped.some(m => m.name === name));
+if (unmapped.length) throw new Error(`No Fluent glyph for ${unmapped.join(', ')}, which bit BlazorUI's components draw: add them to the table.`);
+
+// The font holds the glyphs the rules draw and nothing else, cut by the same fonttools a publish cuts it with.
+const used = [...new Set(mapped.flatMap(m => [m.glyph.regular, m.glyph.filled].filter(Boolean)))].sort((a, b) => a - b);
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'bit-fluent-icons-'));
+fs.writeFileSync(path.join(work, 'full.woff2'), font);
+fs.writeFileSync(path.join(work, 'unicodes.txt'), used.map(c => `U+${c.toString(16).toUpperCase()}`).join('\n'));
+const cut = spawnSync('npx --yes --package=@web-alchemy/fonttools@1.4.0 pyftsubset full.woff2 --unicodes-file=unicodes.txt --flavor=woff2 --output-file=cut.woff2',
+                      { cwd: work, shell: true, stdio: 'inherit' });
+if (cut.status !== 0) throw new Error(`pyftsubset exited with ${cut.status}.`);
+const cutFont = fs.readFileSync(path.join(work, 'cut.woff2'));
+fs.rmSync(work, { recursive: true, force: true });
+
+const fontsDir = path.join(packageDir, 'wwwroot', 'fonts');
+fs.mkdirSync(fontsDir, { recursive: true });
+for (const old of fs.readdirSync(fontsDir).filter(f => f.startsWith('FluentSystemIcons-'))) fs.rmSync(path.join(fontsDir, old));
+const fontFile = `FluentSystemIcons-Resizable.${tag}.woff2`;
+fs.writeFileSync(path.join(fontsDir, fontFile), cutFont);
+
+const hex = codepoint => `"\\${codepoint.toString(16).toUpperCase()}"`;
+const scope = '[bit-icons="fluent"]';
+const rules = mapped.map(({ name, glyph }) => {
+    const classes = [...(own.get(name) ?? ['bit-icon--'])].map(prefix => `.${prefix}${name}`);
+    const regular = `${classes.map(c => `${scope} ${c}::before`).join(', ')} { font-family: 'Fluent System Icons'; content: ${hex(glyph.regular)}; }`;
+    if (!glyph.filled) return regular;
+    const filled = classes.map(c => `${scope} :is(.bit-icon-filled, .bit-icon-filled *)${c}::before`).join(', ');
+    return `${regular}\n${filled} { content: ${hex(glyph.filled)}; }`;
+});
+
+const generated = `Written by update-icons.mjs from Fluent UI System Icons ${tag}; run it again rather than edit this file.`;
+
+fs.writeFileSync(path.join(packageDir, 'Styles', 'fluent.system.icons.scss'), BOM + `// ${generated}
+
+// Icons draw nothing until their font loads, rather than another font's character of the private use area.
+@font-face {
+    font-style: normal;
+    font-display: block;
+    font-weight: normal;
+    font-family: 'Fluent System Icons';
+    src: url('../fonts/${fontFile}') format("woff2");
+}
+
+// Inside bit-icons="fluent", each BitIconName below is drawn by its Fluent glyph, and by the filled one where the icon or
+// an element around it has the bit-icon-filled class; a name not listed keeps its Fabric MDL2 glyph.
+${rules.join('\n')}
+`);
+
+fs.writeFileSync(path.join(packageDir, 'THIRD-PARTY-NOTICES.txt'), BOM + `This package ships glyphs of Fluent UI System Icons ${tag} (wwwroot/fonts/${fontFile}), from
+https://github.com/microsoft/fluentui-system-icons, under the license below.
+
+${license}
+`);
+
+console.log(`Fluent UI System Icons ${tag}: ${mapped.length} of ${mdl2.length} BitIconName icons mapped (${mapped.filter(m => m.glyph.filled).length} with a filled glyph), every one of the ${own.size} bit BlazorUI's components draw; ${fontFile}: ${used.length} glyphs, ${cutFont.length.toLocaleString('en-US')} of ${font.length.toLocaleString('en-US')} bytes.`);

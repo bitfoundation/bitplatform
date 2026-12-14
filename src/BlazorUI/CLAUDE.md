@@ -47,6 +47,7 @@ last published one (`PackageValidationBaselineVersion`). A public type or member
 non-public or changed in signature, or that is on one target framework and not on the other, fails that build with
 `error CP0001` / `CP0002` / `CP0011` / ... unless the project's `CompatibilitySuppressions.xml` lists it. Debug builds
 do not pack, so the tests and the demo pass and nothing says so until someone builds Release.
+`Bit.BlazorUI.Icons.Fluent` imports it once a version of it is published, since there is no baseline before that.
 
 - **A change that removes or alters anything public updates the project's `CompatibilitySuppressions.xml` in the same
   change**, with its entry in `BreakingChanges.md`. A rename is a removal: every renamed parameter, its `BitXxxParams`
@@ -142,6 +143,11 @@ trimmed - off the app's type references and everything they reach. A piece left 
   does not, `ContactInfoMirrored`); a change to the .NET cut's output raises its `DotNetVersion`, so no stale cut is reused.
   The icon stylesheet's `.bit-icon` lists the core's own font after its own, which draws the core components' built-in
   icons wherever a cut (an `Explicit` list) leaves them out - `BitIconFontCutTests` pins it.
+- **A design system's icon set re-draws `BitIconName`**, a package of its own read like `Bit.BlazorUI.Icons`:
+  `Bit.BlazorUI.Icons.Fluent` has a rule per MDL2 name it maps (`[bit-icons=fluent] .bit-icon--Add::before`, and the
+  filled glyph under `.bit-icon-filled`), so the trimming keeps the same names in both, and each glyph's rules are one
+  piece (`build-assets.mjs`, `IconFontSubsetter.Codepoints`). Its stylesheet, font and notices are written by its
+  `update-icons.mjs` from an upstream tag, never by hand; every glyph the components draw is mapped (`BitFluentIconsTests`).
 - `BitAssetTrimmingContractTests` checks these against the compiled assemblies (every identifier resolves, every owner is a
   type, every component brings the stylesheets of the classes it renders); `Tests/Bit.BlazorUI.Tests.Trimming` publishes
   real apps and reads what came out (`dotnet run`, see its README). Run both after touching a script's exports, a

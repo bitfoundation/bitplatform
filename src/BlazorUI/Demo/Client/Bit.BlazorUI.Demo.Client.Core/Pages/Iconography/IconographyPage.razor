@@ -278,6 +278,36 @@
         </DocSection>
 
 
+        <DocSection Id="fluent" Title="Draw them as Fluent 2 icons"
+                    Description="The same names, drawn with the Fluent UI System Icons - for an app on the Fluent 2 design.">
+
+            <BitText Element="p">
+                <code>Bit.BlazorUI.Icons.Fluent</code> re-draws the <code>BitIconName</code> icons with their
+                Fluent glyphs: every icon the components draw themselves (chevrons, checkmarks, dismiss) and some
+                300 of the others. A name with no Fluent counterpart keeps its Fabric glyph, and the code does not
+                change. Add the package, link its stylesheet and set <code>bit-icons="fluent"</code> on
+                <code>&lt;html&gt;</code>, or on the one region that takes it:
+            </BitText>
+
+            <CodeBox>dotnet add package Bit.BlazorUI.Icons.Fluent</CodeBox>
+            <CodeBox Language="html">&lt;link href="_content/Bit.BlazorUI.Icons.Fluent/styles/bit.blazorui.icons.fluent.css" rel="stylesheet" />
+
+&lt;html bit-icons="fluent"></CodeBox>
+
+            <BitText Element="p">
+                A selected item takes the filled glyph: the <code>bit-icon-filled</code> class, on the icon or on an
+                element around it.
+            </BitText>
+
+            <CodeBox Language="cshtml">&lt;BitIcon IconName="@@BitIconName.Home" Class="bit-icon-filled" /&gt;</CodeBox>
+
+            <BitText Element="p">
+                A publish with <code>BitBlazorUITrimIcons</code> on keeps the Fluent glyphs of the icons the app uses
+                and nothing else (<BitLink Href="/trimming#icons">trimming</BitLink>).
+            </BitText>
+        </DocSection>
+
+
         <DocSection Id="usage" Title="Use an icon"
                     Description="Three ways in, depending on whether the icon is the whole component, a part of one, or markup of your own.">
 

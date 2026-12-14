@@ -7,7 +7,11 @@
     <BitText>Trimming fixture</BitText>
     <BitButton>Save</BitButton>
     <BitTextField Label="Name" />
-    <BitDropdown TItem="BitDropdownItem<string>" TValue="string" Label="Color" Items="_colors" />
+    <div bit-icons="fluent">
+        <BitDropdown TItem="BitDropdownItem<string>" TValue="string" Label="Color" Items="_colors" />
+        <BitIcon IconName="@BitIconName.Add" />
+        <BitIcon IconName="@BitIconName.Add" Class="bit-icon-filled" />
+    </div>
     <BitTooltip Text="Help">
         <BitIcon IconName="@BitIconName.Add" />
     </BitTooltip>

@@ -8,11 +8,11 @@
     https://blazorui.bitplatform.dev/trimming
 
     The packages ship their JavaScript and CSS as bundles an app links once - bit.blazorui.js, bit.blazorui.css (and its
-    Fluent variants), bit.blazorui.extras.js / .css, bit.blazorui.ai.js / .css, bit.blazorui.legacy.js / .css, bit.blazorui.icons.css - and, beside
-    them, the pieces those bundles are made of: one per TypeScript file and one per component stylesheet. A trimmed
-    publish puts each bundle back together from only the pieces the app can use, under the same name and URL, so the
-    <script> and <link> tags stay exactly as they are. A build - and dotnet run and dotnet watch, which run on one - is
-    never trimmed: what a developer debugs is always the full set.
+    Fluent variants), bit.blazorui.extras.js / .css, bit.blazorui.ai.js / .css, bit.blazorui.legacy.js / .css,
+    bit.blazorui.icons.css, bit.blazorui.icons.fluent.css - and, beside them, the pieces those bundles are made of: one per
+    TypeScript file and one per component stylesheet. A trimmed publish puts each bundle back together from only the
+    pieces the app can use, under the same name and URL, so the <script> and <link> tags stay exactly as they are. A build
+    - and dotnet run and dotnet watch, which run on one - is never trimmed: what a developer debugs is always the full set.
 
     The scripts come in a second shape too, built from the same pieces: the lazy scripts, one ES module per script under
     _content/<package>/scripts/modules/, which the .NET side import()s the first time something calls into it. A page then
@@ -67,18 +67,19 @@
                                  loading one names its folder (_content/Bit.BlazorUI.Legacy/pdf.js/), and so does markup
                                  of the app's own that links one. They are never downloaded unless asked for, so this
                                  is the size of the publish, not of a page. Default: BitBlazorUITrimAssets.
-      BitBlazorUITrimIcons       Trim bit.blazorui.icons.css (Bit.BlazorUI.Icons), and the icon font it loads, down to the
-                                 glyphs of the icons the app uses. Default: false, whatever the switches above say - an
-                                 app that reads icon names out of data (a menu from a database, a user's choice) names
-                                 them nowhere in its code.
+      BitBlazorUITrimIcons       Trim the icon packages' stylesheets - bit.blazorui.icons.css (Bit.BlazorUI.Icons), and
+                                 bit.blazorui.icons.fluent.css (Bit.BlazorUI.Icons.Fluent), which re-draws the same
+                                 icons - and the icon font each one loads, down to the glyphs of the icons the app uses.
+                                 Default: false, whatever the switches above say - an app that reads icon names out of
+                                 data (a menu from a database, a user's choice) names them nowhere in its code.
                                  true      The glyphs whose names appear in the app's code and markup, and the ones
                                            <BitBlazorUIIcon> lists. Turn it on where every icon is named in code.
                                  Explicit  Exactly the glyphs <BitBlazorUIIcon> lists, nothing read off the app: for an app
                                            whose icons the code does not show (names from data, glyphs its own
                                            stylesheets draw from the font by codepoint). The list is all it goes on, so
                                            it trims the icons with none of the signals below - with no list, no icon.
-      BitBlazorUITrimIconFont    How the icon font (fonts/FabMDL2.4.66.woff2) is cut down to the glyphs kept, wherever
-                                 BitBlazorUITrimIcons is on.
+      BitBlazorUITrimIconFont    How the icon fonts (fonts/FabMDL2.4.66.woff2, fonts/FluentSystemIcons-Resizable.*.woff2) are
+                                 cut down to the glyphs kept, wherever BitBlazorUITrimIcons is on.
                                  Auto      (default) On Node.js - fonttools, which writes the smallest font - and where
                                            that fails (no Node.js, no network for its first download), on .NET.
                                  Node      On Node.js alone: fonttools' pyftsubset (@web-alchemy/fonttools on Pyodide),
@@ -139,8 +140,9 @@
       <BitBlazorUIIcon Include="Add;Delete;U+E8FB" />
                                  Glyphs kept whatever the code says, with BitBlazorUITrimIcons on - the icon names that
                                  come from data, and the glyphs a stylesheet of the app's own draws from the font by
-                                 codepoint, which it names as the stylesheet writes it (U+E8FB, \E8FB or 0xE8FB). With
-                                 BitBlazorUITrimIcons Explicit, the whole of the glyphs kept.
+                                 codepoint, which it names as the stylesheet writes it (U+E8FB, \E8FB or 0xE8FB) - each
+                                 icon package's rule for it too. With BitBlazorUITrimIcons Explicit, the whole of the
+                                 glyphs kept.
 
       <BitBlazorUIScanAssembly Include="..." />
                                  Which assemblies BitBlazorUIScan reads. Defaults to this project's own assembly and its
@@ -161,7 +163,7 @@
     Warnings, each with a code a project can silence through NoWarn without turning anything off: BITBLAZORUI001 (a script
     uses a function of another package that no package of the app exports - the packages are of different versions),
     BITBLAZORUI002 (the scan read no assembly referencing the packages, so it kept everything), BITBLAZORUI003
-    (<BitBlazorUIIcon> items without Bit.BlazorUI.Icons), BITBLAZORUI004 (a service worker assets manifest the trimming
+    (<BitBlazorUIIcon> items without an icon package), BITBLAZORUI004 (a service worker assets manifest the trimming
     could not read, published as it was), BITBLAZORUI005 (a service worker script that does not carry its manifest's
     version, so an installed app is not told to update - see BitBlazorUIUpdateServiceWorker), BITBLAZORUI006 (an icon font
     no engine of BitBlazorUITrimIconFont could cut down, published whole, with each one's reason) and BITBLAZORUI007

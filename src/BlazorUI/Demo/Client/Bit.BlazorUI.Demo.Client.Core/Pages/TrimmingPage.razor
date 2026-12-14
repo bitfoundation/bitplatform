@@ -14,7 +14,7 @@
     <Badges>
         <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text="Publish only" />
         <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text=".NET 10 and 11" />
-        <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text="Core, Extras, AI, Legacy, Icons" />
+        <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text="Core, Extras, AI, Legacy, Icons, Icons.Fluent" />
     </Badges>
 
     <Actions>
@@ -68,7 +68,7 @@
                             </tr>
                             <tr>
                                 <th scope="row">Icons</th>
-                                <td><code>bit.blazorui.icons.css</code> (Bit.BlazorUI.Icons)</td>
+                                <td><code>bit.blazorui.icons.css</code> (Bit.BlazorUI.Icons), <code>bit.blazorui.icons.fluent.css</code> (Bit.BlazorUI.Icons.Fluent)</td>
                                 <td>The glyphs whose names the app's code holds - only when asked for, see <BitLink Href="/trimming#icons">Icons</BitLink></td>
                             </tr>
                             <tr>
@@ -179,7 +179,7 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                             <tr>
                                 <th scope="row"><code>BitBlazorUITrimIcons</code></th>
                                 <td><code>false</code>, whatever the others say</td>
-                                <td><code>bit.blazorui.icons.css</code> and its font, down to the glyphs the code names - or with <code>Explicit</code>, the ones you list (<a href="#icons">Icons</a>).</td>
+                                <td>Each icon package's stylesheet and font, down to the glyphs the code names - or with <code>Explicit</code>, the ones you list (<a href="#icons">Icons</a>).</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUITrimIconFont</code></th>
@@ -329,7 +329,7 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIIcon</code></th>
-                                <td>A glyph of Bit.BlazorUI.Icons, with <code>BitBlazorUITrimIcons</code> on, by its name (<code>Add</code>) or its codepoint (<code>U+E710</code>, <code>\E710</code>, <code>0xE710</code>) - the icon names that come from data, the glyphs a stylesheet of your own draws from the font. With <code>Explicit</code>, the whole of the icons kept. With the switch off the stylesheet is published whole, and the publish says in a line of its own that the items kept nothing.</td>
+                                <td>A glyph of an icon package, with <code>BitBlazorUITrimIcons</code> on, by its name (<code>Add</code>) or its codepoint (<code>U+E710</code>, <code>\E710</code>, <code>0xE710</code>), which keeps that icon in every icon package - the icon names that come from data, the glyphs a stylesheet of your own draws from the font. With <code>Explicit</code>, the whole of the icons kept. With the switch off the stylesheet is published whole, and the publish says in a line of its own that the items kept nothing.</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIScanFile</code></th>
@@ -365,7 +365,8 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                     <code>BitIconName.Add</code> is a constant, so its value is a string literal of your own code -
                     whether a name stands alone, after the class prefix (<code>bit-icon--Add</code>), or as one word of a
                     longer string, and the ones <code>&lt;BitBlazorUIIcon&gt;</code> lists. An app whose menu comes from a
-                    database, or that lets users pick an icon, lists those. Icons listed without Bit.BlazorUI.Icons
+                    database, or that lets users pick an icon, lists those. Bit.BlazorUI.Icons.Fluent, which re-draws
+                    the same names, keeps the Fluent glyphs of the very icons kept. Icons listed without an icon package
                     referenced are a warning (<code>BITBLAZORUI003</code>).
                 </BitText>
 
@@ -378,7 +379,8 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         with no other signal - even where a scan or a trimmed publish has nothing to tell it - and a list
                         naming nothing keeps no icon, and says so (<code>BITBLAZORUI007</code>). The icons the core
                         components draw themselves (a dropdown's chevron) need no listing: where the cut font leaves them
-                        out, they are drawn from the core's own.
+                        out, they are drawn from the core's own - in its Fabric glyph, so an app on Bit.BlazorUI.Icons.Fluent
+                        lists them for their Fluent one.
                     </BitText>
                     <BitText Element="p">
                         An icon is listed by its name, or by its codepoint - what a stylesheet of your own drawing the glyph
@@ -395,7 +397,8 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
 
                 <DocSection Level="3" Id="icons-font" Title="The icon font">
                     <BitText Element="p">
-                        The font the stylesheet loads (<code>fonts/FabMDL2.4.66.woff2</code>, 176,604 bytes) is cut down to
+                        The font each stylesheet loads (<code>fonts/FabMDL2.4.66.woff2</code>, 176,604 bytes;
+                        <code>fonts/FluentSystemIcons-Resizable.1.1.348.woff2</code>, 35,728 bytes) is cut down to
                         the glyphs kept, and served at its own URL like the trimmed bundles - a few dozen icons are a few
                         kilobytes. <code>BitBlazorUITrimIconFont</code> says how:
                     </BitText>
@@ -880,7 +883,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BITBLAZORUI003</code></th>
-                                <td><code>&lt;BitBlazorUIIcon&gt;</code> items are given, but the app does not reference Bit.BlazorUI.Icons.</td>
+                                <td><code>&lt;BitBlazorUIIcon&gt;</code> items are given, but the app references no icon package (Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent).</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BITBLAZORUI004</code></th>
@@ -1068,7 +1071,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIIcon</code></th>
-                                <td>Glyph names of Bit.BlazorUI.Icons</td>
+                                <td>Glyph names and codepoints of the icon packages</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIScanFile</code></th>
