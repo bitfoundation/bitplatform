@@ -195,7 +195,7 @@ public class Notification(IJSRuntime js) : IAsyncDisposable
             {
                 var ids = _listeners.Keys.ToArray();
                 _listeners.Clear();
-                await js.InvokeVoid("BitButil.notification.disposeAll", new object?[] { ids });
+                await js.InvokeVoid("BitButil.notification.disposeAll", new object?[] { ids.ToJsList() });
             }
         }
         catch (Exception ex) when (ex.IsIgnorableDisposalException()) { } // teardown: circuit gone, cancelled, or already disposed

@@ -1,5 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
-using System.Text;
+﻿using System.Text;
 using System.Text.Json.Nodes;
 
 namespace Bit.BlazorUI;
@@ -33,16 +32,14 @@ internal static class BitCodeEditorJsRuntimeExtensions
     }
 
     // Selects the next (or the previous) match of a search, which the layer marks from then on; an empty one clears it.
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitCodeEditorSearchResult))]
     public static ValueTask<BitCodeEditorSearchResult> BitCodeEditorFind(this IJSRuntime jsRuntime, ElementReference root, string query, JsonObject options, bool backwards)
     {
-        return jsRuntime.Invoke<BitCodeEditorSearchResult>("BitBlazorUI.CodeEditor.find", root, query, options, backwards);
+        return jsRuntime.InvokeJson("BitBlazorUI.CodeEditor.find", BitCodeEditorJsonContext.Default.BitCodeEditorSearchResult, root, query, options, backwards);
     }
 
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitCodeEditorSearchResult))]
     public static ValueTask<BitCodeEditorSearchResult> BitCodeEditorReplaceOne(this IJSRuntime jsRuntime, ElementReference root, string query, string replacement, JsonObject options)
     {
-        return jsRuntime.Invoke<BitCodeEditorSearchResult>("BitBlazorUI.CodeEditor.replaceOne", root, query, replacement, options);
+        return jsRuntime.InvokeJson("BitBlazorUI.CodeEditor.replaceOne", BitCodeEditorJsonContext.Default.BitCodeEditorSearchResult, root, query, replacement, options);
     }
 
     public static ValueTask<int> BitCodeEditorReplaceAll(this IJSRuntime jsRuntime, ElementReference root, string query, string replacement, JsonObject options)

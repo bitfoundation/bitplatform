@@ -1207,8 +1207,8 @@ public partial class BitDateRangePickerDemo
         new()
         {
             Name = "--bit-DateRangePicker-range-background",
-            DefaultValue = "--bit-clr-pri-light",
-            Description = "Background of the days between the two ends of the selected range. The Color parameter wins over it.",
+            DefaultValue = "--bit-DateRangePicker-color at 25% over transparent",
+            Description = "Background of the days between the two ends of the selected range. The default is translucent: it washes the accent (--bit-DateRangePicker-color, else the primary color) over the calendar's own background, so it follows a --bit-DateRangePicker-color or a --bit-DateRangePicker-callout-background set on its own. A background of your own is read over that surface too. The Color parameter wins over it.",
         },
         new()
         {

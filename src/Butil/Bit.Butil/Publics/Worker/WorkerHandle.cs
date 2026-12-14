@@ -72,7 +72,7 @@ public sealed class WorkerHandle : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(ports);
         return _js.Invoke<bool>("BitButil.worker.postWithPorts", Id,
-            JsonSerializer.Serialize(value, options), Array.ConvertAll(ports, p => p.Id));
+            JsonSerializer.Serialize(value, options), Array.ConvertAll(ports, p => p.Id).ToJsList());
     }
 
     /// <summary>

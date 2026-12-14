@@ -1,0 +1,67 @@
+﻿@page "/e2e/kanban/filtering"
+
+@* A board with a search box and a filter the page switches on and off, its columns reorderable and collapsible, and its
+   state saved and restored by buttons; its cards (in the order of Items), its search text and its saved state written out. *@
+
+<PageTitle>BitKanban filtering E2E</PageTitle>
+
+<h1>BitKanban: filtering and state</h1>
+
+<E2ESection Id="filtering" Title="A searched and filtered board">
+    <BitKanban @ref="_board"
+               Id="flt"
+               TItem="Card"
+               @bind-Items="_cards"
+               @bind-SearchText="_search"
+               Columns="_columns"
+               ColumnKey="c => c.Status"
+               SetColumnKey="(c, status) => c.Status = status"
+               ItemKey="c => c.Id"
+               ItemLabel="c => c.Title"
+               Filter="Shows"
+               ShowSearchBox
+               ReorderColumns
+               Collapsible />
+    <button type="button" id="flt-filter" @onclick="() => _onlyX = _onlyX is false">Only the x cards: @_onlyX</button>
+    <button type="button" id="flt-save" @onclick="() => _saved = _board.GetState()">Save the state</button>
+    <button type="button" id="flt-restore" @onclick="() => _board.ApplyStateAsync(_saved!)" disabled="@(_saved is null)" aria-disabled="@(_saved is null ? "true" : null)">Restore the state</button>
+    <div>Cards: <span id="flt-cards">@string.Join(",", _cards.Select(c => $"{c.Title}:{c.Status}"))</span></div>
+    <div>Search: <span id="flt-search">@_search</span></div>
+    <div>Saved: <span id="flt-state">@(_saved is null ? "" : $"{string.Join(",", _saved.ColumnOrder)}|{string.Join(",", _saved.CollapsedColumns)}|{_saved.SearchText}")</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private sealed class Card
+    {
+        public int Id { get; init; }
+        public string Title { get; init; } = "";
+        public string Status { get; set; } = "";
+        public string Tag { get; init; } = "";
+    }
+
+    private BitKanban<Card> _board = default!;
+
+    private readonly BitKanbanColumn[] _columns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "Doing" },
+        new() { Key = "done", Title = "Done" },
+    ];
+
+    // To do: Apple (x), Cherry (y). Doing: Banana (y), Date (x). Done: nothing.
+    private IList<Card> _cards =
+    [
+        new() { Id = 1, Title = "Apple", Status = "todo", Tag = "x" },
+        new() { Id = 2, Title = "Banana", Status = "doing", Tag = "y" },
+        new() { Id = 3, Title = "Cherry", Status = "todo", Tag = "y" },
+        new() { Id = 4, Title = "Date", Status = "doing", Tag = "x" },
+    ];
+
+    private string? _search;
+    private bool _onlyX;
+    private BitKanbanState? _saved;
+
+    private bool Shows(Card card) => _onlyX is false || card.Tag == "x";
+}

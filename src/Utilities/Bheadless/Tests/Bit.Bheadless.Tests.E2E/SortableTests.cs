@@ -138,7 +138,8 @@ public sealed class SortableTests : DemoTest
 
     /// <summary>
     /// Holds the runtime's <c>OnPointerDragStart</c> calls to .NET - whose answer names the drop targets - until
-    /// <c>window.__bhReleaseDragStart()</c>, which sends them on and returns how many it held.
+    /// <c>window.__bhReleaseDragStart()</c>, which sends them on and returns how many it held
+    /// (<c>window.__bhHeldDragStarts()</c> counts them meanwhile).
     /// </summary>
     private const string HoldDragStart =
         """
@@ -150,6 +151,7 @@ public sealed class SortableTests : DemoTest
             if (name !== 'OnPointerDragStart') return invoke.call(this, name, ...args);
             return new Promise((resolve, reject) => held.push(() => invoke.call(this, name, ...args).then(resolve, reject)));
           };
+          window.__bhHeldDragStarts = () => held.length;
           window.__bhReleaseDragStart = () => {
             proto.invokeMethodAsync = invoke;
             held.forEach(send => send());
@@ -175,6 +177,9 @@ public sealed class SortableTests : DemoTest
         await page.Mouse.MoveAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
         await page.Mouse.DownAsync();
         await page.Mouse.MoveAsync(target.X + target.Width / 2, target.Y + target.Height / 4, new MouseMoveOptions { Steps = 12 });
+        // The list may attach after the press (a round trip or two after the page turns interactive on Blazor Server):
+        // its drag then starts once it takes up the press, still held where the pointer rests.
+        await PollAsync(() => page.EvaluateAsync<int>("() => window.__bhHeldDragStarts()"), 1, "the drag starts held");
         await Expect(doing).Not.ToHaveAttributeAsync("data-drop-target", "");
         Assert.AreEqual(1, await page.EvaluateAsync<int>("() => window.__bhReleaseDragStart()"));
 

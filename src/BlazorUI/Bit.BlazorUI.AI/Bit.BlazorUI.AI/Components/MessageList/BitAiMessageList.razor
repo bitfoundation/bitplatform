@@ -10,7 +10,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      role="log"
      aria-label="@(ResolveAriaLabel() ?? Strings.Transcript)"
      aria-live="polite"

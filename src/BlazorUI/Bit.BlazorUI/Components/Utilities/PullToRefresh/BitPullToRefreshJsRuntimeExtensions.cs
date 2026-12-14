@@ -18,7 +18,7 @@ internal static class BitPullToRefreshJsRuntimeExtensions
                                                                     BitPullToRefreshDirection direction,
                                                                     DotNetObjectReference<BitPullToRefresh>? dotnetObjectReference)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PullToRefresh.setup", id, anchor, loading, scrollerElement, scrollerSelector, trigger, factor, margin, threshold, maxPull, enabled, noMouse, direction, dotnetObjectReference);
+        return jsRuntime.InvokeVoid("BitBlazorUI.PullToRefresh.setup", id, anchor, loading, scrollerElement, scrollerSelector, trigger, factor, margin, threshold, maxPull, enabled, noMouse, (int)direction, dotnetObjectReference);
     }
 
     internal static ValueTask BitPullToRefreshUpdate(this IJSRuntime jsRuntime,
@@ -34,7 +34,7 @@ internal static class BitPullToRefreshJsRuntimeExtensions
                                                                     bool noMouse,
                                                                     BitPullToRefreshDirection direction)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PullToRefresh.update", id, scrollerElement, scrollerSelector, trigger, factor, margin, threshold, maxPull, enabled, noMouse, direction);
+        return jsRuntime.InvokeVoid("BitBlazorUI.PullToRefresh.update", id, scrollerElement, scrollerSelector, trigger, factor, margin, threshold, maxPull, enabled, noMouse, (int)direction);
     }
 
     internal static ValueTask BitPullToRefreshRefresh(this IJSRuntime jsRuntime, string id)

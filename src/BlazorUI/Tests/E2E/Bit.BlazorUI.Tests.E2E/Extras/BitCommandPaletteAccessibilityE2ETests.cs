@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI.Tests.E2E.Extras;
+﻿using System.Text.RegularExpressions;
+
+namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
 /// BitCommandPalette audited by axe-core in each of its states - the root list, search results with highlights, a
@@ -63,6 +65,20 @@ public class BitCommandPaletteAccessibilityE2ETests : BitCommandPaletteE2ETestBa
 
     [TestMethod]
     public Task EveryState_PassesAxe_InTheDarkTheme() => AuditEveryStateAsync(dark: true);
+
+    [TestMethod]
+    public async Task TheTriggers_PassAxe()
+    {
+        await OpenPageAsync();
+
+        // The default trigger shows its key caps next to its label, so its name holds them too (WCAG 2.5.3, label in name).
+        // Asserted on the name the browser computes: axe's label-content-name-mismatch is experimental, outside the
+        // WCAG tags a scan runs.
+        var trigger = Page.Locator("#cpl-trigger");
+        await Expect(trigger.Locator("kbd").First).ToBeVisibleAsync();
+        await Expect(trigger).ToHaveAccessibleNameAsync(new Regex("^Search (Ctrl|Command) K, Open command palette$"));
+        await AssertNoAxeViolationsAsync("#bar");
+    }
 
     [TestMethod]
     public async Task InForcedColors_TheActiveRowIsOutlinedInTheSystemHighlight()

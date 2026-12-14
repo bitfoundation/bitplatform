@@ -12,6 +12,9 @@ internal sealed class BelemetryMeterCollector : IDisposable
     private readonly BelemetrySettings _settings;
     private readonly MeterListener _listener;
     private readonly ConcurrentDictionary<Instrument, BelemetryInstrumentAggregator> _aggregators = new();
+
+    // The aggregators of instruments whose meter was disposed: collected once more, for their last deltas, then gone.
+    private readonly ConcurrentQueue<BelemetryInstrumentAggregator> _completed = new();
     private readonly long _startTimeUnixNano = BelemetryTime.NowUnixNano();
 
     public BelemetryMeterCollector(BelemetrySettings settings)
@@ -26,6 +29,12 @@ internal sealed class BelemetryMeterCollector : IDisposable
 
                 var aggregator = _aggregators.GetOrAdd(instrument, i => new BelemetryInstrumentAggregator(i, _settings.Options.Metrics, _startTimeUnixNano));
                 listener.EnableMeasurementEvents(instrument, aggregator);
+            },
+            // A meter disposed (and maybe created again under its name) ends its instruments: kept, each would export
+            // its last cumulative points forever, beside the new instrument's series, and pile up in memory.
+            MeasurementsCompleted = (instrument, _) =>
+            {
+                if (_aggregators.TryRemove(instrument, out var aggregator)) _completed.Enqueue(aggregator);
             },
         };
 
@@ -57,7 +66,13 @@ internal sealed class BelemetryMeterCollector : IDisposable
         }
     }
 
-    /// <summary>Polls the observable instruments, then snapshots every instrument.</summary>
+    /// <summary>When the collector started, in nanoseconds since the Unix epoch: the start of the first collection's deltas.</summary>
+    public long StartTimeUnixNano => _startTimeUnixNano;
+
+    /// <summary>
+    /// Polls the observable instruments, then snapshots every instrument - and, one last time, each one completed since
+    /// the previous collection.
+    /// </summary>
     public List<BelemetryMetric> Collect()
     {
         try
@@ -72,6 +87,10 @@ internal sealed class BelemetryMeterCollector : IDisposable
         var now = BelemetryTime.NowUnixNano();
         var metrics = new List<BelemetryMetric>();
         foreach (var aggregator in _aggregators.Values)
+        {
+            if (aggregator.Collect(now) is { } metric) metrics.Add(metric);
+        }
+        while (_completed.TryDequeue(out var aggregator))
         {
             if (aggregator.Collect(now) is { } metric) metrics.Add(metric);
         }

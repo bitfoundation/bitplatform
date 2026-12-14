@@ -684,7 +684,7 @@ public class BitAiChatMessageTests : BitAiTestBase
     }
 
     [TestMethod]
-    public void TheFollowUpsOfTheNewestReplyAreOfferedOnceItHasFinished()
+    public async Task TheFollowUpsOfTheNewestReplyAreOfferedOnceItHasFinished()
     {
         var message = Assistant(new BitAiTextPart("answer"));
         message.SetStatus(BitAiMessageStatus.Streaming);
@@ -708,8 +708,10 @@ public class BitAiChatMessageTests : BitAiTestBase
         Assert.AreEqual(2, buttons.Length);
         Assert.AreEqual("Undo it", buttons[1].TextContent.Trim());
 
-        component.FindAll(".bit-aicms-fup button")[1].Click();
-        Assert.AreEqual("Undo it", picked);
+        // The status change re-renders through the coalescing scheduler, off the test's thread, so the click is awaited
+        // rather than fired and forgotten: a render still in flight would otherwise leave the handler queued behind it.
+        await component.FindAll(".bit-aicms-fup button")[1].ClickAsync(new MouseEventArgs());
+        component.WaitForAssertion(() => Assert.AreEqual("Undo it", picked));
     }
 
     [TestMethod]

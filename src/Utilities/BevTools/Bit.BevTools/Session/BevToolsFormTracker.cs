@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Components;
@@ -153,6 +154,8 @@ internal sealed class BevToolsFormTracker(BevToolsSession session)
         }
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Trimming keeps a component type whole: RenderTreeBuilder.OpenComponent requires all its members.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Trimming keeps a component type whole: RenderTreeBuilder.OpenComponent requires all its members.")]
     private static EditContext? ContextOf(IComponent component)
     {
         try
@@ -521,6 +524,7 @@ internal sealed class BevToolsFormTracker(BevToolsSession session)
         return BevToolsTypeNames.Short(target is not null && !target.IsDefined(typeof(CompilerGeneratedAttribute), false) ? target : declaring ?? typeof(object));
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "A property trimming removed is never bound, so it has nothing to validate.")]
     private static string[] ValidationAttributesOf(Type model)
     {
         try

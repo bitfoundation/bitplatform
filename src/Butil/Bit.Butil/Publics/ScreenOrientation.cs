@@ -220,7 +220,7 @@ public class ScreenOrientation(IJSRuntime js) : IAsyncDisposable
 
     private async ValueTask RemoveFromJs(Guid[] ids)
     {
-        await js.InvokeVoid("BitButil.screenOrientation.removeChange", ids);
+        await js.InvokeVoid("BitButil.screenOrientation.removeChange", ids.ToJsList());
     }
 
     /// <summary>Removes every orientation-change handler this instance registered and releases its interop reference.</summary>

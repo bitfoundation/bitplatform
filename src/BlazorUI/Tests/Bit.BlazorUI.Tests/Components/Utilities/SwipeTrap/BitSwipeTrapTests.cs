@@ -249,7 +249,7 @@ public class BitSwipeTrapTests : BunitTestContext
         Assert.AreEqual(0m, invocation.Arguments[3]);          // triggerVelocity
         Assert.AreEqual(0m, invocation.Arguments[4]);          // threshold
         Assert.AreEqual(0, invocation.Arguments[5]);           // throttle
-        Assert.AreEqual(BitSwipeOrientation.None, invocation.Arguments[6]); // orientationLock
+        Assert.AreEqual((int)BitSwipeOrientation.None, invocation.Arguments[6]); // orientationLock
         Assert.AreEqual(false, invocation.Arguments[7]);       // touchOnly
         Assert.IsNull(invocation.Arguments[8]);                // skipSelector
         Assert.AreEqual(false, invocation.Arguments[9]);       // keyboardTrigger
@@ -278,7 +278,7 @@ public class BitSwipeTrapTests : BunitTestContext
         Assert.AreEqual(0.5m, invocation.Arguments[3]);
         Assert.AreEqual(10m, invocation.Arguments[4]);
         Assert.AreEqual(20, invocation.Arguments[5]);
-        Assert.AreEqual(BitSwipeOrientation.Horizontal, invocation.Arguments[6]);
+        Assert.AreEqual((int)BitSwipeOrientation.Horizontal, invocation.Arguments[6]);
         Assert.AreEqual(true, invocation.Arguments[7]);
         Assert.AreEqual(".no-swipe", invocation.Arguments[8]);
         Assert.AreEqual(true, invocation.Arguments[9]);

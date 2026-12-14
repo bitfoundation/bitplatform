@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Bit.BevTools;
@@ -126,6 +127,7 @@ public sealed class BevToolsServiceGraph
     /// Choosing the greediest constructor outright produced dependency edges that never exist at runtime, and those
     /// edges fed an <c>Error</c>-severity captive-dependency finding — a false alarm is worse than a missing one.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The type is a ServiceDescriptor's ImplementationType, whose public constructors trimming keeps.")]
     private static ConstructorInfo? PickConstructor(Type type, Dictionary<Type, BevToolsServiceInfo> byType)
     {
         if (type.IsAbstract || type.IsInterface || type.IsGenericTypeDefinition)

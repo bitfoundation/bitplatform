@@ -1,4 +1,5 @@
-﻿using Bunit;
+﻿using System.Text.Json;
+using Bunit;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
@@ -12,6 +13,8 @@ public class PagePickingPanelTests : BunitContext
     private readonly List<(string Method, object?[] Arguments)> _calls = [];
     private DotNetObjectReference<BevToolsJsBridge>? _bridge;
     private BevToolsHighlightResult _highlightResult = new() { Ok = true, Visible = true };
+
+    private static BevToolsDomLocation Location(object? argument) => ((JsonElement)argument!).Deserialize<BevToolsDomLocation>(JsonSerializerOptions.Web)!;
 
     public PagePickingPanelTests()
     {
@@ -77,7 +80,7 @@ public class PagePickingPanelTests : BunitContext
 
         var (_, arguments) = _calls.Single(c => c.Method == "highlight");
         Assert.AreEqual("t1", arguments[0]);
-        var location = (BevToolsDomLocation)arguments[1]!;
+        var location = Location(arguments[1]);
         Assert.AreEqual(child.InstanceId, location.InstanceId);
         Assert.AreEqual("#c", location.Path[^1].Kind, "a path ends on the component's container comment");
         Assert.AreEqual(events, Session.Timeline.Snapshot().Length, "BevTools' own keyboard navigation was recorded as application activity");
@@ -132,7 +135,7 @@ public class PagePickingPanelTests : BunitContext
         panel.FindAll(".bev-right button").Single(b => b.TextContent.Contains("Show in page", StringComparison.Ordinal)).Click();
 
         var (_, arguments) = _calls.Single(c => c.Method == "highlight");
-        Assert.AreEqual(child.InstanceId, ((BevToolsDomLocation)arguments[1]!).InstanceId);
+        Assert.AreEqual(child.InstanceId, Location(arguments[1]).InstanceId);
         StringAssert.Contains(System.Text.Json.JsonSerializer.Serialize(arguments[2], new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), "\"scroll\":true");
         panel.WaitForAssertion(() => Assert.Contains("does not match", panel.Find(".bev-notification").TextContent, StringComparison.Ordinal));
     }

@@ -233,7 +233,7 @@ public class VisualViewport(IJSRuntime js) : IAsyncDisposable
 
     private async ValueTask RemoveResizeFromJs(Guid[] ids)
     {
-        await js.InvokeVoid("BitButil.visualViewport.removeResize", ids);
+        await js.InvokeVoid("BitButil.visualViewport.removeResize", ids.ToJsList());
     }
 
     /// <summary>
@@ -334,13 +334,13 @@ public class VisualViewport(IJSRuntime js) : IAsyncDisposable
         return new ButilSubscription(listenerId, async () =>
         {
             _handlers.TryRemove(listenerId, out _);
-            await js.InvokeVoid("BitButil.visualViewport.removeScrollEnd", new[] { listenerId });
+            await js.InvokeVoid("BitButil.visualViewport.removeScrollEnd", new[] { listenerId }.ToJsList());
         });
     }
 
     private async ValueTask RemoveScrollFromJs(Guid[] ids)
     {
-        await js.InvokeVoid("BitButil.visualViewport.removeScroll", ids);
+        await js.InvokeVoid("BitButil.visualViewport.removeScroll", ids.ToJsList());
     }
 
 
@@ -359,7 +359,7 @@ public class VisualViewport(IJSRuntime js) : IAsyncDisposable
 
         _handlers.Clear();
 
-        await js.InvokeVoid("BitButil.visualViewport.removeAll", ids);
+        await js.InvokeVoid("BitButil.visualViewport.removeAll", ids.ToJsList());
     }
 
     /// <summary>Removes every viewport handler this instance registered and releases its interop reference.</summary>

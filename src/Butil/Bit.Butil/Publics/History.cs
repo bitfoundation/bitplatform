@@ -234,7 +234,7 @@ public class History(IJSRuntime js) : IAsyncDisposable
 
     private async ValueTask RemoveFromJs(Guid[] ids)
     {
-        await js.InvokeVoid("BitButil.history.removePopState", ids);
+        await js.InvokeVoid("BitButil.history.removePopState", ids.ToJsList());
     }
 
     /// <summary>Removes every popstate handler this instance registered and releases its interop reference.</summary>

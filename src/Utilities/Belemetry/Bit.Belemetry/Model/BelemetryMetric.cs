@@ -26,4 +26,9 @@ public sealed class BelemetryMetric
 
     /// <summary>The data points, one per attribute set.</summary>
     public List<BelemetryMetricPoint> Points { get; init; } = [];
+
+    // The instrument the collector took it from (0: none - a metric built outside the collector, as a test does; a
+    // processor cannot add one): two meters of one name and version look alike, and the collection lists them in no set
+    // order, so an exporter merging collections tells them apart by it.
+    internal long InstrumentId { get; set; }
 }

@@ -1,0 +1,66 @@
+﻿@page "/e2e/kanban"
+
+@* A board of three columns whose cards move by SetColumnKey, its order and its last move written out (what .NET holds),
+   and a disabled one. *@
+
+<PageTitle>BitKanban E2E</PageTitle>
+
+<h1>BitKanban</h1>
+
+<E2ESection Id="board" Title="A board">
+    <BitKanban Id="kbn"
+               TItem="Card"
+               @bind-Items="_cards"
+               Columns="_columns"
+               ColumnKey="c => c.Status"
+               SetColumnKey="(c, status) => c.Status = status"
+               ItemKey="c => c.Id"
+               ItemLabel="c => c.Title"
+               OnMove="Log" />
+    <div>Order: <span id="kbn-order">@string.Join(",", _cards.Select(c => $"{c.Title}:{c.Status}"))</span></div>
+    <div>Last move: <span id="kbn-move">@_lastMove</span></div>
+</E2ESection>
+
+<E2ESection Id="disabled" Title="A disabled board">
+    <BitKanban Id="kbn-off"
+               Items="_disabled"
+               Columns="_columns"
+               ColumnKey="c => c.Status"
+               ItemLabel="c => c.Title"
+               Disabled />
+    <div>Order: <span id="kbn-off-order">@string.Join(",", _disabled.Select(c => $"{c.Title}:{c.Status}"))</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private sealed class Card
+    {
+        public int Id { get; init; }
+        public string Title { get; init; } = "";
+        public string Status { get; set; } = "";
+    }
+
+    private static readonly BitKanbanColumn[] _columns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "Doing" },
+        new() { Key = "done", Title = "Done" },
+    ];
+
+    // To do: A, C. Doing: B, D. Done: nothing.
+    private static List<Card> Cards() =>
+    [
+        new() { Id = 1, Title = "A", Status = "todo" },
+        new() { Id = 2, Title = "B", Status = "doing" },
+        new() { Id = 3, Title = "C", Status = "todo" },
+        new() { Id = 4, Title = "D", Status = "doing" },
+    ];
+
+    private IList<Card> _cards = Cards();
+    private readonly IList<Card> _disabled = Cards();
+    private string _lastMove = "";
+
+    private void Log(BitKanbanMoveEventArgs<Card> e) =>
+        _lastMove = $"{e.Item.Title} {e.FromColumn}#{e.OldIndex} {e.ToColumn}#{e.NewIndex} {e.Input}";
+}

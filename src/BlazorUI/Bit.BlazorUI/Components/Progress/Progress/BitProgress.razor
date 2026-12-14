@@ -21,7 +21,7 @@
      id="@_Id"
      style="@_RootStyle"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* The label is a plain block rather than a <label>: nothing here is a form control, so there is
        nothing for a label to be "for". It is referenced by aria-labelledby instead, which is what
        gives the progressbar the accessible name its role requires. It always sits in a row of its own,

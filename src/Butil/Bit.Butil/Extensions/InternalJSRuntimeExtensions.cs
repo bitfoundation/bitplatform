@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.JSInterop;
@@ -120,6 +123,32 @@ internal static class InternalJSRuntimeExtensions
     internal static ValueTask<TValue> Invoke<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(this IJSRuntime jsRuntime, string identifier, params object?[]? args)
     {
         return Invoke<TValue>(jsRuntime, identifier, CancellationToken.None, args);
+    }
+
+    /// <summary>
+    /// <see cref="Invoke{TValue}(IJSRuntime, string, object?[])"/> for a type JS interop can't read in a Native AOT app (see
+    /// <see cref="JsInteropJson"/>): <paramref name="typeInfo"/> reads it. The default during static SSR / pre-render.
+    /// </summary>
+    internal static async ValueTask<TValue?> InvokeJson<TValue>(this IJSRuntime jsRuntime, string identifier, JsonTypeInfo<TValue> typeInfo, params object?[]? args)
+    {
+        return (await Invoke<JsonElement>(jsRuntime, identifier, CancellationToken.None, args)).Read(typeInfo);
+    }
+
+    /// <summary>
+    /// <see cref="Invoke{TValue}(IJSRuntime, string, object?[])"/> for an array of value types, which a Native AOT app has
+    /// no JS interop converter for: the array comes back as a <see cref="JsonElement"/>, and <paramref name="read"/> reads
+    /// each item of it. Null when JS returns null, and an empty array during static SSR / pre-render.
+    /// </summary>
+    internal static async ValueTask<TItem[]?> InvokeArray<TItem>(this IJSRuntime jsRuntime, string identifier, Func<JsonElement, TItem> read, params object?[]? args)
+    {
+        var result = await Invoke<JsonElement>(jsRuntime, identifier, CancellationToken.None, args);
+
+        return result.ValueKind switch
+        {
+            JsonValueKind.Array => [.. result.EnumerateArray().Select(read)],
+            JsonValueKind.Null => null,
+            _ => []
+        };
     }
 
     internal static async ValueTask<TValue> Invoke<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(this IJSRuntime jsRuntime, string identifier, TimeSpan timeout, params object?[]? args)

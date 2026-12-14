@@ -81,32 +81,43 @@
     }
 
     [TestMethod]
-    public async Task A_hotkey_disposed_while_it_registers_unregisters_what_it_registered()
+    public async Task A_hotkey_is_a_marker_the_runtime_finds_with_nothing_to_register()
     {
-        var register = Module.Setup<int>("hotkeys.register", _ => true);
-        Render(@<BitBhHotkey Keys="mod+k" />);
+        var cut = Render(
+            @<Stateful T="string" Initial="@("mod+k, /")" Context="s">
+                <BitBhHotkey Keys="@(s.Value!)" AllowInInputs="true" />
+            </Stateful>);
 
-        await DisposeComponentsAsync();
-        register.SetResult(5);
+        // Listened for from the runtime's start: a key pressed right after the render is not lost to a register call
+        // still on its way (two round trips on Blazor Server).
+        var marker = cut.Find("template[data-bit-bh-hotkey]");
+        Assert.AreEqual("mod+k, /", marker.GetAttribute("data-bit-bh-hotkey"));
+        Assert.IsTrue(marker.HasAttribute("data-bit-bh-hotkey-inputs"));
+        Assert.IsFalse(JSInterop.Invocations.Any(i => i.Identifier.StartsWith("hotkeys.", StringComparison.Ordinal)));
 
-        // Its listener would otherwise keep swallowing the shortcut page-wide.
-        await WaitForInvocationAsync("hotkeys.unregister", 5);
+        await cut.InvokeAsync(() => cut.FindComponent<Stateful<string>>().Instance.Set("mod+j"));
+        Assert.AreEqual("mod+j", cut.Find("template[data-bit-bh-hotkey]").GetAttribute("data-bit-bh-hotkey"));
+
+        // Gone with its keys: nothing is left listening.
+        await cut.InvokeAsync(() => cut.FindComponent<Stateful<string>>().Instance.Set(""));
+        Assert.IsEmpty(cut.FindAll("template[data-bit-bh-hotkey]"));
     }
 
     [TestMethod]
-    public async Task A_hotkey_changed_while_it_registers_drops_the_first_registration()
+    public async Task A_hotkey_runs_its_handler_when_the_runtime_reports_its_shortcut()
     {
-        var register = Module.Setup<int>("hotkeys.register", _ => true);
+        var triggered = 0;
         var cut = Render(
-            @<Stateful T="string" Initial="@("mod+k")" Context="s">
-                <BitBhHotkey Keys="@(s.Value!)" />
+            @<Stateful T="bool" Initial="true" Context="s">
+                <BitBhHotkey Keys="mod+k" Enabled="s.Value" OnTriggered="() => triggered++" />
             </Stateful>);
 
-        await cut.InvokeAsync(() => cut.FindComponent<Stateful<string>>().Instance.Set("mod+j"));
-        register.SetResult(5);
+        cut.Find("template[data-bit-bh-hotkey]").TriggerEvent(BitBhEventHandlers.Hotkey, EventArgs.Empty);
+        Assert.AreEqual(1, triggered);
+        Assert.IsFalse(cut.Find("template[data-bit-bh-hotkey]").HasAttribute("data-bit-bh-hotkey-inputs"));
 
-        // The first registration is replaced, never overwritten: its listener would keep firing.
-        await WaitForInvocationAsync("hotkeys.unregister", 5);
+        await cut.InvokeAsync(() => cut.FindComponent<Stateful<bool>>().Instance.Set(false));
+        Assert.IsEmpty(cut.FindAll("template[data-bit-bh-hotkey]"));
     }
 
     [TestMethod]
@@ -197,10 +208,9 @@
                 <ErrorContent>Something went wrong.</ErrorContent>
             </ErrorBoundary>);
 
-        var hotkey = (DotNetObjectReference<BitBhHotkey>)JSInterop.Invocations["hotkeys.register"].Last().Arguments[0]!;
-        await cut.InvokeAsync(() => hotkey.Value.OnHotkey());
+        await cut.Find("template[data-bit-bh-hotkey]").TriggerEventAsync(BitBhEventHandlers.Hotkey, EventArgs.Empty);
 
-        // Not lost in the promise the runtime gets back: reported as a DOM event handler's would be.
+        // Reported as a DOM event handler's is.
         cut.WaitForAssertion(() => Assert.Contains("Something went wrong.", cut.Markup));
     }
 

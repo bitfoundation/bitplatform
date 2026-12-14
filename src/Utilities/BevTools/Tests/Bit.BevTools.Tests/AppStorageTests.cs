@@ -43,7 +43,7 @@ public class AppStorageTests : BunitContext
         var module = JSInterop.SetupModule("./_content/Bit.BevTools/bit-bevtools.js");
         module.Setup<BevToolsBrowserSnapshot>("attach", _ => true).SetResult(new BevToolsBrowserSnapshot { Online = true });
         module.Setup<BevToolsStorageEntry[]>("getStorage", _ => true).SetResult([]);
-        module.Setup<BevToolsAppStorage>("getAppStorage", _ => true).SetResult(storage);
+        module.Setup<JsonElement>("getAppStorage", _ => true).SetResult(JsonSerializer.SerializeToElement(storage, JsonSerializerOptions.Web));
         return Render<BevToolsPanel>();
     }
 

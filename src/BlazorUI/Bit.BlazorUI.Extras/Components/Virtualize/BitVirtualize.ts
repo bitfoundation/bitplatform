@@ -40,6 +40,10 @@
             Virtualize._instances.get(id)?.focusIndex(index);
         }
 
+        public static hasFocus(id: string) {
+            return Virtualize._instances.get(id)?.hasFocus() ?? false;
+        }
+
         public static dispose(id: string) {
             const instance = Virtualize._instances.get(id);
             if (!instance) return;
@@ -317,6 +321,13 @@
             if (!el) return;
             this._navIndex = index;
             el.focus({ preventScroll: true });
+        }
+
+        // Whether the focus is on the list or inside it.
+        public hasFocus() {
+            if (this._disposed) return false;
+            const active = document.activeElement;
+            return !!active && this._element.contains(active);
         }
 
         // Resolves the element ScrollerSelector names: the list itself when there is none, null for the page.

@@ -7,7 +7,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @* The trigger is the anchor of the callout, which puts the aria-haspopup, aria-controls and aria-expanded of the
        popup on it and hands the focus back to it once the popup closes. The popup is an alertdialog that keeps the

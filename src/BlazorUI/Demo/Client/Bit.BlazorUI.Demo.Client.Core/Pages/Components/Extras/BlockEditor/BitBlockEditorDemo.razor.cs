@@ -165,6 +165,7 @@ public partial class BitBlockEditorDemo
                 new() { Name = "CodeLanguage", Type = "string", DefaultValue = "\"Code, {0}\"", Description = "A block of code with its language ({0})." },
                 new() { Name = "Image", Type = "string", DefaultValue = "\"Image\"", Description = "An image." },
                 new() { Name = "Divider", Type = "string", DefaultValue = "\"Divider\"", Description = "A divider." },
+                new() { Name = "EmptyBlock", Type = "string", DefaultValue = "\"Empty\"", Description = "The name of a block with no text while blocks are selected, unless it shows a placeholder." },
                 new() { Name = "UnknownBlock", Type = "string", DefaultValue = "\"Unsupported block: {0}\"", Description = "A block whose type the editor does not know ({0}), kept and shown read-only." },
                 new() { Name = "TurnedInto", Type = "string", DefaultValue = "\"Turned into {0}\"", Description = "What is announced when a block turns into another type ({0})." },
                 new() { Name = "TextFormatting", Type = "string", DefaultValue = "\"Text formatting\"", Description = "The name of the toolbar shown over selected text." },
@@ -269,6 +270,7 @@ public partial class BitBlockEditorDemo
                 new() { Name = "ToHtml", Type = "BitBlockExport?", DefaultValue = "null", Description = "Writes a block of the type as HTML, handed its children already written." },
                 new() { Name = "ToMarkdown", Type = "BitBlockExport?", DefaultValue = "null", Description = "Writes a block of the type as Markdown, handed its children already written." },
                 new() { Name = "View", Type = "RenderFragment<BitBlockContext>?", DefaultValue = "null", Description = "How the editor shows a block of an Atom type: a Blazor view handed the block and the way to change it.", LinkType = LinkType.Link, Href = "#block-context" },
+                new() { Name = "Label", Type = "Func<BitBlock, string?>?", DefaultValue = "null", Description = "The name of a block of the type while blocks are selected, where its View is inert and names nothing: what the block says, in a few words. Null, or a blank name, names the block by its type." },
             ]
         },
         new()
@@ -348,7 +350,8 @@ public partial class BitBlockEditorDemo
         new() { Name = "--bit-BlockEditor-divider-color", DefaultValue = "--bit-clr-brd-sec", Description = "The line of a divider." },
         new() { Name = "--bit-BlockEditor-label-color", DefaultValue = "--bit-BlockEditor-color", Description = "Text of the label." },
         new() { Name = "--bit-BlockEditor-highlight-background", DefaultValue = "--bit-clr-wrn-light", Description = "Background of highlighted text." },
-        new() { Name = "--bit-BlockEditor-selection-background", DefaultValue = "--bit-clr-pri-light", Description = "Background of a selected block." },
+        new() { Name = "--bit-BlockEditor-selection-background", DefaultValue = "--bit-clr-pri-tint", Description = "Background of a selected block. The block's text keeps its colors on it, the muted ones (a caption, a list marker, a placeholder) included, so a value set here has to keep their contrast." },
+        new() { Name = "--bit-BlockEditor-selection-outline-color", DefaultValue = "--bit-clr-pri", Description = "Outline of a selected block, which tells it apart where forced colors drop its background too." },
         new() { Name = "--bit-BlockEditor-drag-outline-color", DefaultValue = "--bit-clr-pri", Description = "Dashed outline of the block the pointer drags, in the place it would land, on the background of a selected block (--bit-BlockEditor-selection-background)." },
         new() { Name = "--bit-BlockEditor-preview-opacity", DefaultValue = "0.92", Description = "Opacity of the picture of that block that follows the pointer. It is placed above the page, so only a value set on :root reaches it." },
         new() { Name = "--bit-BlockEditor-preview-shadow", DefaultValue = "--bit-shd-popup", Description = "Shadow of the picture that follows the pointer. Only a value set on :root reaches it." },

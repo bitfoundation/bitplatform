@@ -68,7 +68,7 @@ public sealed class AnalyserNodeHandle : AudioNodeHandle
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
     /// </remarks>
-    public ValueTask<double[]?> GetFloatFrequencyData() => Js.Invoke<double[]?>("BitButil.webAudioAnalyser.floatFrequencyData", NodeId);
+    public async ValueTask<double[]?> GetFloatFrequencyData() => await Js.InvokeArray("BitButil.webAudioAnalyser.floatFrequencyData", value => value.GetDouble(), NodeId);
 
     /// <summary>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/fftSize">fftSize</see>:

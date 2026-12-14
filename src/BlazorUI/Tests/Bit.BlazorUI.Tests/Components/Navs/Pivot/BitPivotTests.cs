@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Text.Json;
 using AngleSharp.Dom;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.JSInterop;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Navs.Pivot;
 
@@ -1338,7 +1340,7 @@ public class BitPivotTests : BunitTestContext
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "Éclair"));
         });
 
-        component.InvokeAsync(() => component.Instance.OnSetOverflowItems([1, 2, 3, 4]));
+        component.InvokeAsync(() => component.Instance.OnSetOverflowItems(Json<int[]>([1, 2, 3, 4])));
 
         return component;
     }
@@ -1639,7 +1641,7 @@ public class BitPivotTests : BunitTestContext
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "B"));
         });
 
-        menu.InvokeAsync(() => menu.Instance.OnSetOverflowItems([1]));
+        menu.InvokeAsync(() => menu.Instance.OnSetOverflowItems(Json<int[]>([1])));
 
         Assert.IsTrue(menu.Find(".bit-pvt-mor").HasAttribute("disabled"));
 
@@ -1784,7 +1786,7 @@ public class BitPivotTests : BunitTestContext
         });
 
         // The header the JS half measured is the one that still holds the second tab.
-        component.InvokeAsync(() => component.Instance.OnSetOverflowItems([2, 3]));
+        component.InvokeAsync(() => component.Instance.OnSetOverflowItems(Json<int[]>([2, 3])));
 
         Assert.AreEqual("c,d", string.Join(",", component.FindAll(".bit-pvt-mni").Select(b => b.TextContent.Trim())));
 
@@ -1831,7 +1833,7 @@ public class BitPivotTests : BunitTestContext
             });
         });
 
-        component.InvokeAsync(() => component.Instance.OnSetOverflowItems([2, 3]));
+        component.InvokeAsync(() => component.Instance.OnSetOverflowItems(Json<int[]>([2, 3])));
 
         hideThird = true;
         component.Render();
@@ -1855,7 +1857,7 @@ public class BitPivotTests : BunitTestContext
         // Selecting a folded tab can leave the header with room for all of its tabs again, and the
         // refresh reports that on the call itself rather than a turn later on its callback: it is what
         // says whether the button that held the menu is still there to take the focus back.
-        Context.JSInterop.Setup<int[]>("BitBlazorUI.Pivot.refresh", _ => true).SetResult([]);
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Pivot.refresh", _ => true).SetResult(Json<int[]>([]));
 
         component.FindAll(".bit-pvt-mni")[0].Click();
 
@@ -1884,7 +1886,7 @@ public class BitPivotTests : BunitTestContext
             });
         });
 
-        component.InvokeAsync(() => component.Instance.OnSetOverflowItems([2, 3]));
+        component.InvokeAsync(() => component.Instance.OnSetOverflowItems(Json<int[]>([2, 3])));
 
         component.Find(".bit-pvt-mor").Click();
         component.Find(".bit-pvt-mnc").KeyDown("ArrowDown");
@@ -2448,7 +2450,7 @@ public class BitPivotTests : BunitTestContext
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "D"));
         });
 
-        component.InvokeAsync(() => component.Instance.OnSetOverflowItems([2, 3]));
+        component.InvokeAsync(() => component.Instance.OnSetOverflowItems(Json<int[]>([2, 3])));
 
         return component;
     }
@@ -2663,7 +2665,7 @@ public class BitPivotTests : BunitTestContext
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "C"));
         });
 
-        component.InvokeAsync(() => component.Instance.OnSetOverflowItems([1, 2]));
+        component.InvokeAsync(() => component.Instance.OnSetOverflowItems(Json<int[]>([1, 2])));
 
         AssertDisabled(component.Find(".bit-pvt-mor"), false);
 
@@ -2813,7 +2815,7 @@ public class BitPivotTests : BunitTestContext
         };
 
         var menu = RenderDressedPivot(BitPivotOverflowBehavior.Menu, classes, styles);
-        menu.InvokeAsync(() => menu.Instance.OnSetOverflowItems([1]));
+        menu.InvokeAsync(() => menu.Instance.OnSetOverflowItems(Json<int[]>([1])));
 
         var tabs = menu.FindAll("[role=tab]");
 
@@ -2885,7 +2887,7 @@ public class BitPivotTests : BunitTestContext
         });
 
         // The first tab, the one with the icon info, is folded so that the menu draws its copy of it as well.
-        menu.InvokeAsync(() => menu.Instance.OnSetOverflowItems([0]));
+        menu.InvokeAsync(() => menu.Instance.OnSetOverflowItems(Json<int[]>([0])));
 
         foreach (var selector in new[] { ".bit-pvt-abt > i", ".bit-pvti-dsi", ".bit-pvt-mor i", ".bit-pvti-icn > i", ".bit-pvt-mni > i" })
         {

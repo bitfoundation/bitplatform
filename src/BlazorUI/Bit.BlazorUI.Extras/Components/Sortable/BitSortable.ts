@@ -8,6 +8,15 @@
  *   2. drag handles (an item is draggable only while its handle element is pressed),
  *   3. drop-position hit testing, using the SortableJS swap-threshold model,
  *   4. FLIP animations, so items glide to their new positions instead of snapping.
+ *
+ * The layer is also a foundation (BL-51): a component of Extras may drag on it without rendering a BitSortable, as the
+ * BlockEditor does. What such a component relies on is a contract, internal to Extras, and pinned by
+ * BitSortableLayerContractTests - change one side and the other with it:
+ *   - register, configure and unregister, and every member of ListOptions (a consumer passes all of them);
+ *   - the calls made on a list's .NET side about a drag - OnDragStart(key, input), OnDragOver(index, drag) and
+ *     OnDragEnd(how, drag) - and their answers (StartResult, a number, the text to announce); OnKey and OnItemFocus
+ *     come only to lists whose keyboard option is on;
+ *   - the markup lists and items are found by: LIST on a list (its id), ITEM and KEY on each item.
  */
 
 namespace BitBlazorUI {

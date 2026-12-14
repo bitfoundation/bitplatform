@@ -471,6 +471,7 @@ public partial class BitSortableDemo
                 new() { Name = "Position", Type = "int", Description = "Its position now, counted from 1." },
                 new() { Name = "Count", Type = "int", Description = "How many items the list it is in holds." },
                 new() { Name = "List", Type = "string?", Description = "The list it is in, as its AriaLabel names it; null when it has none." },
+                new() { Name = "ListId", Type = "string?", Description = "The id of the list it is in: what tells it apart from another list of the same name." },
                 new() { Name = "OldPosition", Type = "int", Description = "Its position when it was picked up, counted from 1." },
                 new() { Name = "FromList", Type = "string?", Description = "The list it was picked up from, as its AriaLabel names it." },
                 new() { Name = "Returned", Type = "bool", Description = "Whether it is back where it was picked up: in the same list (not merely one with the same name, or none), at the same position." },
@@ -562,8 +563,8 @@ public partial class BitSortableDemo
         new()
         {
             Name = "--bit-Sortable-selected-background",
-            DefaultValue = "--bit-clr-pri-light",
-            Description = "Background of an item of a MultiDrag selection.",
+            DefaultValue = "--bit-clr-pri-tint",
+            Description = "The wash laid over the background of an item of a MultiDrag selection. The default is translucent, so the item keeps its own background and its text its own colors; an opaque color covers the background, and the item's text has to read on it.",
         },
         new()
         {
@@ -574,8 +575,8 @@ public partial class BitSortableDemo
         new()
         {
             Name = "--bit-Sortable-swap-background",
-            DefaultValue = "--bit-clr-pri-light",
-            Description = "Background of the item a dragged one would trade places with, in swap mode.",
+            DefaultValue = "--bit-clr-pri-tint",
+            Description = "The wash laid over the background of the item a dragged one would trade places with, in swap mode, translucent by default like the selection's.",
         },
         new()
         {

@@ -15,7 +15,7 @@
      @onkeydown="HandleOnRootKeyDown"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (FullScreen)
     {

@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Security.Claims;
 
 namespace Bit.BevTools;
@@ -13,12 +14,14 @@ namespace Bit.BevTools;
 /// </summary>
 internal sealed class BevToolsAuthenticationStateProvider : IBevToolsStateProvider, IDisposable
 {
-    private const string ProviderTypeName = "Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, Microsoft.AspNetCore.Components.Authorization";
     private const int MaxClaims = 100;
 
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicEvents)]
     private static readonly Type? ProviderType = LoadProviderType();
     private static readonly MethodInfo? GetStateMethod = ProviderType?.GetMethod("GetAuthenticationStateAsync", Type.EmptyTypes);
     private static readonly EventInfo? ChangedEvent = ProviderType?.GetEvent("AuthenticationStateChanged");
+    private static readonly PropertyInfo? ResultProperty = LoadStateTaskType()?.GetProperty("Result");
+    private static readonly PropertyInfo? UserProperty = LoadStateType()?.GetProperty("User");
 
     private readonly object _provider;
     private readonly Delegate? _handler;
@@ -73,11 +76,39 @@ internal sealed class BevToolsAuthenticationStateProvider : IBevToolsStateProvid
         }
     }
 
+    // Named in full where they are loaded, so trimming keeps the members read from them.
+    [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicEvents)]
     private static Type? LoadProviderType()
     {
         try
         {
-            return Type.GetType(ProviderTypeName, throwOnError: false);
+            return Type.GetType("Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, Microsoft.AspNetCore.Components.Authorization", throwOnError: false);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)]
+    private static Type? LoadStateTaskType()
+    {
+        try
+        {
+            return Type.GetType("System.Threading.Tasks.Task`1[[Microsoft.AspNetCore.Components.Authorization.AuthenticationState, Microsoft.AspNetCore.Components.Authorization]]", throwOnError: false);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)]
+    private static Type? LoadStateType()
+    {
+        try
+        {
+            return Type.GetType("Microsoft.AspNetCore.Components.Authorization.AuthenticationState, Microsoft.AspNetCore.Components.Authorization", throwOnError: false);
         }
         catch
         {
@@ -112,8 +143,8 @@ internal sealed class BevToolsAuthenticationStateProvider : IBevToolsStateProvid
             }
 
             await task.ConfigureAwait(false);
-            var state = task.GetType().GetProperty("Result")?.GetValue(task);
-            var user = state?.GetType().GetProperty("User")?.GetValue(state) as ClaimsPrincipal;
+            var state = task.IsCompletedSuccessfully ? ResultProperty?.GetValue(task) : null;
+            var user = state is null ? null : UserProperty?.GetValue(state) as ClaimsPrincipal;
             snapshot = Describe(user);
         }
         catch (Exception ex)

@@ -25,7 +25,7 @@ public class BitDateRangePickerStylesheetTests
         StringAssert.Contains(resolution, "--bit-dtrp-clr-txt: var(--bit-dtrp-rl-txt, var(--bit-DateRangePicker-text-color, #{$clr-pri-text}));");
         StringAssert.Contains(resolution, "--bit-dtrp-clr-hover: var(--bit-dtrp-rl-hover, var(--bit-DateRangePicker-hover-color, #{$clr-pri-hover}));");
         StringAssert.Contains(resolution, "--bit-dtrp-clr-active: var(--bit-dtrp-rl-active, var(--bit-DateRangePicker-active-color, #{$clr-pri-active}));");
-        StringAssert.Contains(resolution, "--bit-dtrp-clr-body: var(--bit-dtrp-rl-body, var(--bit-DateRangePicker-range-background, #{$clr-pri-light}));");
+        StringAssert.Contains(resolution, "--bit-dtrp-clr-body: var(--bit-dtrp-rl-body, var(--bit-DateRangePicker-range-background, color-mix(in srgb, var(--bit-dtrp-clr) 25%, transparent)));");
         StringAssert.Contains(resolution, "--bit-dtrp-clr-focus: var(--bit-dtrp-rl-focus, var(--bit-DateRangePicker-focus-color));");
         Assert.IsFalse(SourceFiles.GetScssBlock(stylesheet, "\n    .bit-dtrp-#{$role} {").Contains("--bit-DateRangePicker-"), "A role class reads a public variable ahead of its own color.");
 
@@ -66,6 +66,22 @@ public class BitDateRangePickerStylesheetTests
         var calloutIndex = stylesheet.IndexOf("\n.bit-dtrp-cal {", System.StringComparison.Ordinal);
         Assert.IsTrue(calloutIndex < stylesheet.IndexOf("\n    .bit-dtrp-#{$role} {", System.StringComparison.Ordinal), "The role classes come before the callout that resets what they publish.");
         Assert.IsTrue(calloutIndex < stylesheet.IndexOf("\n.bit-dtrp-sm {", System.StringComparison.Ordinal), "The size classes come before the callout that resets what they publish.");
+    }
+
+    [TestMethod]
+    public void BitDateRangePickerShouldPaintTheDaysBetweenTheEndsWithAWashOfTheAccent()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The days between the ends keep the day color, which a dark palette makes light, so their fill is a translucent
+        // wash of the accent - never the light tier, a pastel in a dark palette too, under which that text drops to about
+        // 1.6:1. The wash is deeper than the role's 10% tint, which in a light palette is fainter than the hover and preview
+        // fills, and an unset Color washes the resolved accent, so --bit-DateRangePicker-color alone recolors the body too.
+        // BitThemePaletteContrastTests holds the day color over every role's wash to 4.5:1.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    .bit-dtrp-#{$role} {"), "--bit-dtrp-rl-body: #{role-wash($tokens, 25%)};");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "@mixin dtrp-color-resolution"), "var(--bit-DateRangePicker-range-background, color-mix(in srgb, var(--bit-dtrp-clr) 25%, transparent))");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtrp-dsb {"), "color: var(--bit-dtrp-sfg, var(--bit-DateRangePicker-day-color, #{$clr-fg-pri}));");
+        Assert.IsFalse(Regex.IsMatch(SourceFiles.StripScssComments(stylesheet), @"\$clr-pri-light\b|role\(\$tokens, light\)"), "The range is painted in a light tier.");
     }
 
     [TestMethod]

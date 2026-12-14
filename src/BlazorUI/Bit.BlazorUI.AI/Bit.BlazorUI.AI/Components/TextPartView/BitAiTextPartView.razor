@@ -6,7 +6,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <BitAiStreamingMarkdown Text="@_source"
                             Streaming="@Part.IsStreaming"
                             Citations="Message.Citations"

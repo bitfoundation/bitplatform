@@ -12,7 +12,11 @@ public sealed class BelemetryMetricsOptions
     /// </summary>
     public List<string> Meters { get; } = ["System.Net.Http", "Microsoft.AspNetCore.Components*", "System.Runtime", "Bit.Belemetry.*"];
 
-    /// <summary>How often metrics are collected and exported. Defaults to 60 seconds (the OpenTelemetry default).</summary>
+    /// <summary>
+    /// How often metrics are collected and exported. Defaults to 60 seconds (the OpenTelemetry default). An OTLP or Azure
+    /// Monitor exporter can send them less often, the collections in between merged
+    /// (<see cref="BelemetryOtlpExporterOptions.MetricsExportInterval"/>, <see cref="BelemetryAzureMonitorExporterOptions.MetricsExportInterval"/>).
+    /// </summary>
     public TimeSpan ExportInterval { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>The aggregation temporality sent over OTLP. Defaults to cumulative (Azure Monitor always gets deltas).</summary>

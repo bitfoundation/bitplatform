@@ -523,22 +523,26 @@ public partial class BitColorPicker : BitInputBase<string?>
 
     protected override string RootElementClass => "bit-clp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-clp-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-clp-rdl");
 
-        ClassBuilder.Register(() => _IsRequired ? "bit-clp-req" : string.Empty);
+        parts.Add(_IsRequired, "bit-clp-req");
 
         // Size publishes nothing while it is unset, which is what lets the stylesheet tell a default from a choice:
         // the public --bit-ColorPicker-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-clp"));
+        parts.Add(BitCssClasses.Size(Size, "bit-clp"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override async Task OnInitializedAsync()

@@ -27,6 +27,8 @@ internal sealed class BelemetryOtlpExporter(BelemetryOtlpExporterOptions options
 
     public BelemetrySeverity? MinimumSeverity { get; } = BelemetryLogger.ToMinimumSeverity(options.MinimumLogLevel);
 
+    public TimeSpan? MetricsExportInterval => options.Signals.HasFlag(BelemetrySignals.Metrics) ? options.MetricsExportInterval : null;
+
     public IEnumerable<BelemetryHttpRequest> CreateRequests(BelemetryBatch batch)
     {
         var protocol = options.Protocol;

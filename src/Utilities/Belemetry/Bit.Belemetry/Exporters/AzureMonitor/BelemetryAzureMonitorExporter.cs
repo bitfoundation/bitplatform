@@ -35,6 +35,8 @@ internal sealed class BelemetryAzureMonitorExporter : IBelemetryHttpExporter
 
     public BelemetrySeverity? MinimumSeverity { get; }
 
+    public TimeSpan? MetricsExportInterval => _options.Signals.HasFlag(BelemetrySignals.Metrics) ? _options.MetricsExportInterval : null;
+
     public IEnumerable<BelemetryHttpRequest> CreateRequests(BelemetryBatch batch)
     {
         var filtered = Filter(batch);

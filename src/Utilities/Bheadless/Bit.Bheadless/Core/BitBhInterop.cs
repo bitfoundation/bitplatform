@@ -307,12 +307,6 @@ public sealed class BitBhInterop : IAsyncDisposable, IDisposable
     public ValueTask<bool> IsApplePlatformAsync()
         => InvokeAsync<bool>("keys.isApple");
 
-    internal ValueTask<int> HotkeyRegisterAsync(object dotNetRef, string[] combos, bool allowInInputs)
-        => InvokeAsync<int>("hotkeys.register", dotNetRef, combos, new Dictionary<string, object?> { ["allowInInputs"] = allowInInputs });
-
-    internal ValueTask HotkeyUnregisterAsync(int handle)
-        => handle <= 0 ? ValueTask.CompletedTask : InvokeVoidAsync("hotkeys.unregister", handle);
-
     // ── Sortable / slider ────────────────────────────────────────────────────
 
     internal ValueTask<int> SortableAttachAsync(object dotNetRef, string containerId, IDictionary<string, object?> options)
@@ -367,11 +361,7 @@ public sealed class BitBhInterop : IAsyncDisposable, IDisposable
     internal ValueTask AreaDetachAsync(int handle)
         => handle <= 0 ? ValueTask.CompletedTask : InvokeVoidAsync("area.detach", handle);
 
-    // ── Landmarks / scroll spy ───────────────────────────────────────────────
-
-    internal ValueTask LandmarksEnableAsync() => InvokeVoidAsync("landmarks.enable");
-
-    internal ValueTask LandmarksDisableAsync() => InvokeVoidAsync("landmarks.disable");
+    // ── Scroll spy ───────────────────────────────────────────────────────────
 
     internal ValueTask<int> ScrollSpyAttachAsync(object dotNetRef, string[] ids, IDictionary<string, object?> options)
         => InvokeAsync<int>("scrollSpy.attach", dotNetRef, ids, options);

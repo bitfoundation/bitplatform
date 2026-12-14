@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.AspNetCore.Components;
@@ -11,11 +12,27 @@ namespace Bit.BevTools;
 /// <summary>
 /// Cached reflection over Blazor internals. Every accessor is optional: when a member is missing (framework change)
 /// the corresponding capability is reported as unavailable instead of failing. Only development builds load this.
+/// The members it reaches through another member's type, which trimming can't follow, are kept by the
+/// <see cref="DynamicDependencyAttribute"/>s on its static constructor.
 /// </summary>
+[UnconditionalSuppressMessage("Trimming", "IL2065", Justification = "The members read are kept by the DynamicDependency attributes on the static constructor.")]
+[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The members read are kept by the DynamicDependency attributes on the static constructor.")]
+[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The members read are kept by the DynamicDependency attributes on the static constructor.")]
 internal static class BevToolsBlazorReflection
 {
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    private const string Components = "Microsoft.AspNetCore.Components";
 
+    [DynamicDependency("UpdatedComponentDiffs", "Microsoft.AspNetCore.Components.Rendering.RenderBatchBuilder", Components)]
+    [DynamicDependency("ComponentRenderQueue", "Microsoft.AspNetCore.Components.Rendering.RenderBatchBuilder", Components)]
+    [DynamicDependency("ReferenceFramesBuffer", "Microsoft.AspNetCore.Components.Rendering.RenderBatchBuilder", Components)]
+    [DynamicDependency("Count", "Microsoft.AspNetCore.Components.RenderTree.ArrayBuilder`1", Components)]
+    [DynamicDependency("Buffer", "Microsoft.AspNetCore.Components.RenderTree.ArrayBuilder`1", Components)]
+    [DynamicDependency("ComponentState", "Microsoft.AspNetCore.Components.Rendering.RenderQueueEntry", Components)]
+    [DynamicDependency("_componentActivator", "Microsoft.AspNetCore.Components.ComponentFactory", Components)]
+    [DynamicDependency("Delegate", typeof(EventCallback<>))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicNestedTypes, typeof(EventCallbackFactoryBinderExtensions))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicNestedTypes, typeof(Microsoft.AspNetCore.Components.CompilerServices.RuntimeHelpers))]
     static BevToolsBlazorReflection()
     {
         try
@@ -48,12 +65,12 @@ internal static class BevToolsBlazorReflection
             }
 
             var stateByComponentField = typeof(Renderer).GetField("_componentStateByComponent", Instance);
-            if (stateByComponentField is not null && stateByComponentField.FieldType.IsGenericType)
+            if (stateByComponentField is not null && typeof(IReadOnlyDictionary<IComponent, ComponentState>).IsAssignableFrom(stateByComponentField.FieldType))
             {
                 var renderer = Expression.Parameter(typeof(Renderer), "r");
                 var component = Expression.Parameter(typeof(IComponent), "c");
-                var dict = Expression.Field(renderer, stateByComponentField);
-                var tryGetValue = stateByComponentField.FieldType.GetMethod("TryGetValue");
+                var dict = Expression.Convert(Expression.Field(renderer, stateByComponentField), typeof(IReadOnlyDictionary<IComponent, ComponentState>));
+                var tryGetValue = typeof(IReadOnlyDictionary<IComponent, ComponentState>).GetMethod(nameof(IReadOnlyDictionary<IComponent, ComponentState>.TryGetValue));
                 if (tryGetValue is not null)
                 {
                     var result = Expression.Variable(typeof(ComponentState), "state");
@@ -610,6 +627,9 @@ internal static class BevToolsBlazorReflection
     /// (<c>WebViewJSRuntime._ipcSender</c>). Resolved per runtime type, as this package references neither host; null when
     /// the host's member is missing on this framework version. Every other runtime is always ready.
     /// </summary>
+    [DynamicDependency("IsInitialized", "Microsoft.AspNetCore.Components.Server.Circuits.RemoteJSRuntime", "Microsoft.AspNetCore.Components.Server")]
+    [DynamicDependency("_ipcSender", "Microsoft.AspNetCore.Components.WebView.Services.WebViewJSRuntime", "Microsoft.AspNetCore.Components.WebView")]
+    [UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "An app has one of these hosts at most, and nothing to keep from the other.")]
     public static Func<object, bool>? ResolveJSRuntimeNotReady(Type runtimeType) => runtimeType.Name switch
     {
         "UnsupportedJavaScriptRuntime" => static _ => true,

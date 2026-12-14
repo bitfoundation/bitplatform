@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -15,6 +16,8 @@ namespace Bit.BevTools;
 /// and credential-shaped values, never walks configuration or key material, detects cycles along the expansion path,
 /// caps strings and collections, and reads no more than <see cref="ValueAccess"/> allows.
 /// </summary>
+[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Reads the members a value has: one trimming removed was never read, and a type Native AOT shows no members of is shown by its name.")]
+[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reads the members a value has: one trimming removed was never read, and a type Native AOT shows no members of is shown by its name.")]
 public sealed class BevToolsObjectInspector
 {
     private static readonly ConcurrentDictionary<Type, MemberInfo[]> MemberCache = new();
@@ -590,12 +593,15 @@ public sealed class BevToolsObjectInspector
     /// </summary>
     private bool HasSensitiveMember(Type type) => _sensitiveMemberCache.GetOrAdd(type, static (t, inspector) =>
     {
-        if (HasIgnoredMember(t))
+        var members = GetMembers(t);
+        if (HasIgnoredMember(t) || (BevToolsNativeAot.IsRunning && (members.Length == 0 || !IsFrameworkOnly(t))))
         {
+            // Native AOT shows only the members the app reads, which of an application type may be some of them only (one
+            // it reads by name), so what its ToString prints can't be checked against the members shown.
             return true;
         }
 
-        foreach (var member in GetMembers(t))
+        foreach (var member in members)
         {
             if (inspector._redactor.IsSensitive(member))
             {
@@ -605,6 +611,39 @@ public sealed class BevToolsObjectInspector
 
         return false;
     }, this);
+
+    /// <summary>
+    /// A type of the .NET or ASP.NET Core libraries whose generic arguments are such types too: a framework type's
+    /// <c>ToString</c> prints what its arguments' print (<c>KeyValuePair&lt;string, Grant&gt;</c>), so one with an
+    /// application type among them is the application's.
+    /// </summary>
+    private static bool IsFrameworkOnly(Type type)
+    {
+        if (type.HasElementType)
+        {
+            return type.GetElementType() is { } element && IsFrameworkOnly(element);
+        }
+
+        if (!IsFrameworkAssembly(type.Assembly.GetName().Name ?? ""))
+        {
+            return false;
+        }
+
+        return !type.IsGenericType || type.GetGenericArguments().All(IsFrameworkOnly);
+    }
+
+    /// <summary>
+    /// The base class library and ASP.NET Core's shared framework, named one by one: <c>Microsoft.</c> alone is not
+    /// enough, since packages such as Microsoft.Identity.Client or Microsoft.Graph are the application's as much as its own
+    /// code is, and their objects can hold a token. So is System.IdentityModel.Tokens.Jwt, whose token prints its claims.
+    /// </summary>
+    internal static bool IsFrameworkAssembly(string assembly) =>
+        assembly is "System" or "mscorlib" or "netstandard" or "Microsoft.CSharp" or "Microsoft.VisualBasic" or "Microsoft.JSInterop"
+        || (assembly.StartsWith("System.", StringComparison.Ordinal) && !assembly.StartsWith("System.IdentityModel.", StringComparison.Ordinal))
+        || assembly.StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal)
+        || assembly.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal)
+        || assembly.StartsWith("Microsoft.Win32.", StringComparison.Ordinal)
+        || assembly.StartsWith("Microsoft.VisualBasic.", StringComparison.Ordinal);
 
     private static string SafeToString(object value)
     {

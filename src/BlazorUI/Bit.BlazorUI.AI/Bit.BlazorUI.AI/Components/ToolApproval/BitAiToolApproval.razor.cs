@@ -104,15 +104,20 @@ public partial class BitAiToolApproval : BitAiComponentBase
 
     protected override string RootElementClass => "bit-aitap";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root)
-                    .Register(() => _isDestructive ? "bit-aitap-dst" : string.Empty);
+        parts.Add(Classes?.Root);
+
+        parts.Add(_isDestructive, "bit-aitap-dst");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.JSInterop;
 using Microsoft.JSInterop.Infrastructure;
 
@@ -11,6 +12,10 @@ namespace Bit.BevTools;
 /// </summary>
 public class BevToolsTrackingJSRuntime : IJSRuntime
 {
+    // What IJSRuntime and the in-process interfaces declare; an implementation has to repeat it exactly.
+    internal const DynamicallyAccessedMemberTypes JsonSerialized = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties;
+    internal const string JsonUnreferencedCode = "JSON serialization and deserialization might require types that cannot be statically analyzed.";
+
     internal BevToolsTrackingJSRuntime(IJSRuntime inner, BevToolsSession session, BevToolsComponentRecord? component)
     {
         Inner = inner;
@@ -36,9 +41,9 @@ public class BevToolsTrackingJSRuntime : IJSRuntime
             : new BevToolsTrackingJSRuntime(inner, session, component);
     }
 
-    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+    public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
 
-    public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+    public async ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
     {
         args = Unwrap(args);
         var record = Begin<TValue>(identifier, args, isModule: false, isSync: false);
@@ -65,14 +70,14 @@ public class BevToolsTrackingJSRuntime : IJSRuntime
         return TrackAsync("new " + identifier, args, isModule: false, () => Inner.InvokeConstructorAsync(identifier, cancellationToken, args));
     }
 
-    public ValueTask<TValue> GetValueAsync<TValue>(string identifier) => GetValueAsync<TValue>(identifier, CancellationToken.None);
+    public ValueTask<TValue> GetValueAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier) => GetValueAsync<TValue>(identifier, CancellationToken.None);
 
-    public ValueTask<TValue> GetValueAsync<TValue>(string identifier, CancellationToken cancellationToken) =>
+    public ValueTask<TValue> GetValueAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, CancellationToken cancellationToken) =>
         TrackAsync("get " + identifier, null, isModule: false, () => Inner.GetValueAsync<TValue>(identifier, cancellationToken));
 
-    public ValueTask SetValueAsync<TValue>(string identifier, TValue value) => SetValueAsync(identifier, value, CancellationToken.None);
+    public ValueTask SetValueAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, TValue value) => SetValueAsync(identifier, value, CancellationToken.None);
 
-    public ValueTask SetValueAsync<TValue>(string identifier, TValue value, CancellationToken cancellationToken)
+    public ValueTask SetValueAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, TValue value, CancellationToken cancellationToken)
     {
         value = UnwrapValue(value);
         return TrackVoidAsync("set " + identifier, [value], isModule: false, () => Inner.SetValueAsync(identifier, value, cancellationToken));

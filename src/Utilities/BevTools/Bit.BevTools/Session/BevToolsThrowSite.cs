@@ -7,8 +7,14 @@ internal sealed record BevToolsThrowSite(System.Reflection.MethodBase Method, in
     /// The first frame of application code: System, Microsoft and BevTools' own frames are passed over, as the grouping
     /// does (<see cref="BevToolsErrorGroups.StackAnchor"/>). Null when there is none, or its offset is unknown.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Not used under Native AOT, whose stack frames have no IL offsets and their methods no metadata.")]
     public static BevToolsThrowSite? Of(Exception exception)
     {
+        if (BevToolsNativeAot.IsRunning)
+        {
+            return null;
+        }
+
         try
         {
             foreach (var frame in new System.Diagnostics.StackTrace(exception, fNeedFileInfo: false).GetFrames())

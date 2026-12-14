@@ -60,11 +60,11 @@ public class BelemetryOptionsBindingTests
               {
                 "Endpoint": "https://otlp.shop.test:4317", "TracesEndpoint": "https://traces.shop.test/v1/traces", "BrowserEndpoint": "/otlp",
                 "Protocol": "Grpc", "Headers": { "x-api-key": "k" }, "BrowserHeaders": { "x-ingest-key": "public" }, "Compression": "Gzip", "Timeout": "00:00:05",
-                "IncludeInBrowser": false, "Signals": "Traces, Logs", "MinimumLogLevel": "Information"
+                "IncludeInBrowser": false, "Signals": "Traces, Logs", "MinimumLogLevel": "Information", "MetricsExportInterval": "00:02:00"
               }
             ],
             "AzureMonitorExporters": [
-              { "ConnectionString": "InstrumentationKey=11111111-2222-3333-4444-555555555555", "MaskIp": false, "Compression": "Gzip", "Timeout": "00:00:20", "EnableLiveMetrics": true, "IncludeInBrowser": false, "Signals": "Logs", "MinimumLogLevel": "Error" }
+              { "ConnectionString": "InstrumentationKey=11111111-2222-3333-4444-555555555555", "MaskIp": false, "Compression": "Gzip", "Timeout": "00:00:20", "EnableLiveMetrics": true, "IncludeInBrowser": false, "Signals": "Logs", "MinimumLogLevel": "Error", "MetricsExportInterval": "00:05:00" }
             ],
             "SentryExporters": [
               { "Dsn": "https://abc@o1.ingest.sentry.io/42", "Release": "shop@3.1.0", "MinimumEventLevel": "Warning", "IncludeUnhandledExceptions": false, "MaskIp": false, "Compression": "Gzip", "Timeout": "00:00:15", "IncludeInBrowser": false }
@@ -199,6 +199,7 @@ public class BelemetryOptionsBindingTests
         Assert.IsFalse(otlp.IncludeInBrowser);
         Assert.AreEqual(BelemetrySignals.Traces | BelemetrySignals.Logs, otlp.Signals);
         Assert.AreEqual(LogLevel.Information, otlp.MinimumLogLevel);
+        Assert.AreEqual(TimeSpan.FromMinutes(2), otlp.MetricsExportInterval);
 
         var azure = o.AzureMonitorExporters.Single();
         StringAssert.Contains(azure.ConnectionString, "InstrumentationKey=");
@@ -209,6 +210,7 @@ public class BelemetryOptionsBindingTests
         Assert.IsFalse(azure.IncludeInBrowser);
         Assert.AreEqual(BelemetrySignals.Logs, azure.Signals);
         Assert.AreEqual(LogLevel.Error, azure.MinimumLogLevel);
+        Assert.AreEqual(TimeSpan.FromMinutes(5), azure.MetricsExportInterval);
 
         var sentry = o.SentryExporters.Single();
         Assert.AreEqual("https://abc@o1.ingest.sentry.io/42", sentry.Dsn);
@@ -287,6 +289,8 @@ public class BelemetryOptionsBindingTests
         Assert.IsEmpty(o.OtlpExporters);
         Assert.IsNull(o.ConsoleExporter);
         Assert.AreEqual(BelemetryOtlpProtocol.HttpProtobuf, new BelemetryOtlpExporterOptions().Protocol);
+        Assert.IsNull(new BelemetryOtlpExporterOptions().MetricsExportInterval, "Metrics go at the collection's interval.");
+        Assert.IsNull(new BelemetryAzureMonitorExporterOptions().MetricsExportInterval);
         Assert.IsFalse(o.Diagnostics.Enabled, "Diagnostics are opt-in.");
         Assert.AreEqual(BelemetryDiagnosticTriggers.None, o.Diagnostics.AutoCaptureTriggers);
     }

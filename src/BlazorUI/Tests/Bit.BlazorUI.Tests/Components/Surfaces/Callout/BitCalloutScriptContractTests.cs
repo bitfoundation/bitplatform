@@ -32,7 +32,8 @@ public class BitCalloutScriptContractTests
         var call = Regex.Match(bridge, @"""BitBlazorUI\.Callouts\.toggle"",(?<args>.*?)\);", RegexOptions.Singleline);
         Assert.IsTrue(call.Success, "The call of BitBlazorUI.Callouts.toggle was not found in CalloutsJsRuntimeExtensions.cs.");
 
-        var arguments = call.Groups["args"].Value.Split(',').Select(a => a.Trim()).ToArray();
+        // An enum crosses as its number, cast where the bridge passes it.
+        var arguments = call.Groups["args"].Value.Split(',').Select(a => Regex.Replace(a.Trim(), @"^\(int\)", "")).ToArray();
 
         // A JS function binds its arguments by position: one added on a side alone, or two swapped, shifts every
         // value after it onto the wrong parameter - the rootId the chain copies the root by among them.

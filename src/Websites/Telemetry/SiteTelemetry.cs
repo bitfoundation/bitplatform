@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 [assembly: HostingStartup(typeof(Bit.Websites.Telemetry.SiteTelemetry))]
 
@@ -22,10 +23,13 @@ internal sealed class SiteTelemetry : IHostingStartup
 {
     public const string ConnectionStringKey = "ApplicationInsights:ConnectionString";
 
-    /// <summary>The fraction of what isn't an error that is kept; <c>1 / N</c> keeps Application Insights' counts exact.</summary>
+    /// <summary>
+    /// The fraction of the server's and the browser's records that is kept, besides the errors and the slow spans, which
+    /// always are; <c>1 / N</c> keeps Application Insights' counts exact.
+    /// </summary>
     public const string SamplingRatioKey = "ApplicationInsights:SamplingRatio";
 
-    public const double DefaultSamplingRatio = 0.1;
+    public const double DefaultSamplingRatio = 0.05;
 
     public void Configure(IWebHostBuilder builder)
     {
@@ -51,6 +55,10 @@ internal sealed class SiteTelemetry : IHostingStartup
 
         services.AddSingleton<SiteTelemetryMarker>();
 
+        // ASP.NET Core's Information logs (Request starting, Executing endpoint, ...) say what the request spans say. In code,
+        // as a deployed site's appsettings.json is the server's own.
+        services.Configure<LoggerFilterOptions>(logging => logging.Rules.Add(new LoggerFilterRule("Belemetry", "Microsoft.AspNetCore", LogLevel.Warning, filter: null)));
+
         services.AddBitBelemetryServices(options =>
         {
             // service.name (cloud_RoleName) comes from the OTEL_SERVICE_NAME environment variable, else the entry assembly name.
@@ -70,22 +78,32 @@ internal sealed class SiteTelemetry : IHostingStartup
             options.Browser.ConsoleLevels.Clear();
             options.Browser.ConsoleLevels.Add("error");
 
+            // The page samples its records the way SiteTelemetrySampler samples the server's, on the trace id, so a kept
+            // request keeps its page's call and its server's span together; errors, slow calls and poor web vitals are kept.
+            options.Browser.RecordSampleRatio = samplingRatio;
+            options.Browser.SlowSpanThreshold = SiteTelemetrySampler.SlowSpanThreshold;
+            // Its navigation-timing events would be a trace each in Application Insights; the web vitals measure the page load.
+            options.Browser.DocumentLoad = false;
+
             // On an ASP.NET Core host Belemetry only serves its browser script unless its .NET pipeline is turned on.
             options.Server.CollectDotnetTelemetry = true;
             // Batches Application Insights could not take are kept on disk and sent once it is back, instead of being lost
             // with the outage: in {LocalApplicationData}/bit-belemetry/{service.name}, or Belemetry:Persistence:Directory.
             options.Server.Features |= BelemetryFeatures.Persistence;
-            // Blazor's framework files and package assets would be a request span each, and the Blazor circuit and the
-            // SignalR hub one request as long as the connection, which would skew every response time chart.
-            options.Server.IgnoredRequestPaths.AddRange(["/_framework", "/_content", "/_blazor", "/app-hub"]);
+            // Health probes, Blazor's framework files, package assets and the service worker's files, which every update
+            // check fetches, would be a request span each, and the Blazor circuit, the SignalR hubs (/app-hub, the Bcrdt
+            // demo's /hub/bcrdt) and the Bcrdt demo's WebSocket relay one request as long as the connection, which would skew
+            // every response time chart. What fails within them is still logged.
+            // The probes are the sites' own /healthz and Aspire's /alive, never a bare "/health": the paths are prefixes, and it
+            // would take /healthcare and /health-tips along.
+            options.Server.IgnoredRequestPaths.AddRange(["/healthz", "/alive", "/_framework", "/_content", "/_blazor", "/service-worker",
+                "/app-hub", "/hub/bcrdt", "/ws/bcrdt"]);
             // Blazor's per-event spans and its and the runtime's meters: a series a minute each, from every site.
             // Removed in code, as a list bound from configuration can only add to them.
             options.Traces.Sources.Remove("Microsoft.AspNetCore.Components*");
             options.Metrics.Meters.RemoveAll(meter => meter is "Microsoft.AspNetCore.Components*" or "System.Runtime");
 
-            // The server's records only: the browser exports its own straight to Application Insights, and stays unsampled,
-            // as Browser.SessionSampleRatio would drop a sampled-out session's errors with the rest, until
-            // https://github.com/bitfoundation/bitplatform/issues/15573 lets it keep them.
+            // The server's records only: the browser exports its own straight to Application Insights.
             options.AddProcessor(new SiteTelemetrySampler(samplingRatio));
 
             // appsettings.json is server-owned, so the Belemetry section there tunes all of the above without a redeploy.

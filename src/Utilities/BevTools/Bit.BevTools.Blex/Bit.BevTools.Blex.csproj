@@ -7,7 +7,7 @@
         <RootNamespace>Bit.BevTools</RootNamespace>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <!-- Builds on Bit.BevTools, which is not trim-safe (see Bit.BevTools.csproj). -->
+        <!-- A store's state, of whatever type the app gives it, is serialized with reflection-based System.Text.Json. -->
         <IsTrimmable>false</IsTrimmable>
         <IsAotCompatible>false</IsAotCompatible>
         <PackageDescription>bit Blex integration for bit BevTools: every Blex store in the State panel, each action with its payload and the state it left, and restoring an earlier state through Blex's own time travel.</PackageDescription>

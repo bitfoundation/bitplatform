@@ -171,6 +171,15 @@
     background-image: url('/images/windows.svg');
 }
 
+.linux {
+    background-image: url('/images/linux.svg');
+}
+
+// Linux's yellow is too faint on the light theme's white buttons.
+:root[bit-theme="light"] .linux {
+    filter: brightness(0);
+}
+
 .apple-store {
     background-image: url('/images/apple-app-store.svg');
 }

@@ -26,6 +26,10 @@ builder.Services.AddScoped<IApiReference, ServerApiReference>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<TelemetryStore>();
 
+// ASP.NET Core's Information logs (Request starting, Executing endpoint, ...) say what its request spans say. In code as
+// well as in appsettings.json, which the deployed demo keeps its own copy of.
+builder.Services.Configure<LoggerFilterOptions>(logging => logging.Rules.Add(new LoggerFilterRule("Belemetry", "Microsoft.AspNetCore", LogLevel.Warning, filter: null)));
+
 // The server's half of Belemetry. Everything here is added on top of DemoTelemetry.ConfigureShared:
 builder.Services.AddBitBelemetryServices(options =>
 {
@@ -42,6 +46,7 @@ builder.Services.AddBitBelemetryServices(options =>
     // decision), not by any one reader's consent. They show on the Live telemetry page when they
     // share a trace with the reader's fetch spans.
     options.Server.CollectDotnetTelemetry = true;
+    options.Server.IgnoredRequestPaths.AddRange(["/health", "/alive", "/_framework", "/_content", "/_blazor", "/service-worker"]);
 
     // Only when the deployment is given one: the demo must not ship telemetry to anyone's Azure
     // resource by default.

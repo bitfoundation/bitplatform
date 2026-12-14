@@ -54,7 +54,7 @@ jobs:
       if: inputs.prerelease_packages
       uses: ./.github/actions/use-prerelease-packages
       with:
-        project-folder: .
+        project-folder: src
 
     - name: Install wasm
       run: cd src && dotnet workload install wasm-tools

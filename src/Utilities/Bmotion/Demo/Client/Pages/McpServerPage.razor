@@ -585,10 +585,10 @@
             }
             """),
         new("VS Code",
-            "Add it to .vscode/mcp.json in the workspace, and it is offered to Copilot in agent mode.",
+            "Add it to .mcp.json at the root of the workspace, and Copilot uses it in VS Code and in Copilot CLI.",
             url => $$"""
             {
-              "servers": {
+              "mcpServers": {
                 "bmotion": {
                   "type": "http",
                   "url": "{{url}}"

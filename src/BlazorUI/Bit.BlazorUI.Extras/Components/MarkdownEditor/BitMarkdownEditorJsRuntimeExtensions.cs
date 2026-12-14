@@ -52,17 +52,17 @@ internal static class BitMarkdownEditorJsRuntimeExtensions
 
     public static ValueTask<BitMarkdownEditorFindResult> BitMarkdownEditorFind(this IJSRuntime jsRuntime, string id, string search, bool matchCase, bool backwards, bool focusEditor)
     {
-        return jsRuntime.Invoke<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.find", id, search, matchCase, backwards, focusEditor);
+        return jsRuntime.InvokeJson("BitBlazorUI.MarkdownEditor.find", BitMarkdownEditorJsonContext.Default.BitMarkdownEditorFindResult, id, search, matchCase, backwards, focusEditor);
     }
 
     public static ValueTask<BitMarkdownEditorFindResult> BitMarkdownEditorReplaceOne(this IJSRuntime jsRuntime, string id, string search, string replacement, bool matchCase, bool focusEditor)
     {
-        return jsRuntime.Invoke<BitMarkdownEditorFindResult>("BitBlazorUI.MarkdownEditor.replaceOne", id, search, replacement, matchCase, focusEditor);
+        return jsRuntime.InvokeJson("BitBlazorUI.MarkdownEditor.replaceOne", BitMarkdownEditorJsonContext.Default.BitMarkdownEditorFindResult, id, search, replacement, matchCase, focusEditor);
     }
 
     public static ValueTask<BitMarkdownEditorSelection> BitMarkdownEditorGetSelection(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.Invoke<BitMarkdownEditorSelection>("BitBlazorUI.MarkdownEditor.getSelection", id);
+        return jsRuntime.InvokeJson("BitBlazorUI.MarkdownEditor.getSelection", BitMarkdownEditorJsonContext.Default.BitMarkdownEditorSelection, id);
     }
 
     public static ValueTask BitMarkdownEditorSetSelection(this IJSRuntime jsRuntime, string id, int start, int end)

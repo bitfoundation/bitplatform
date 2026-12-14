@@ -1,0 +1,57 @@
+﻿@page "/e2e/dashboard"
+
+@* A dashboard of five widgets of four kinds and one of a kind its registry no longer has (not shown, kept in its place),
+   customized by its edit toggle; its widgets' order, its last change and the last widget button pressed written out. *@
+
+<PageTitle>BitDashboard E2E</PageTitle>
+
+<h1>BitDashboard</h1>
+
+<E2ESection Id="dashboard" Title="A dashboard">
+    <BitDashboard Id="dsb"
+                  @bind-Widgets="_widgets"
+                  @bind-Editing="_editing"
+                  Kinds="_kinds"
+                  EditToggle
+                  OnWidgetMove="e => _change = e.Item.Id + ' ' + e.OldIndex + '>' + e.NewIndex + ' ' + e.Input"
+                  OnWidgetResize="e => _change = e.Item.Id + ' ' + e.NewColumnSpan + 'x' + e.NewRowSpan + ' ' + e.Input" />
+    <div>Order: <span id="dsb-order">@string.Join(",", _widgets.Select(w => w.Id))</span></div>
+    <div>Editing: <span id="dsb-editing">@_editing</span></div>
+    <div>Change: <span id="dsb-change">@_change</span></div>
+    <div>Pressed: <span id="dsb-pressed">@_pressed</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private BitDashboardWidgetKind[] _kinds = default!;
+
+    // Revenue (2 columns), Orders, Visitors (2 rows), Tasks (2 columns and a row at most); the weather widget's kind is gone.
+    private IList<BitDashboardWidget> _widgets =
+    [
+        new() { Id = "w1", Kind = "revenue" },
+        new() { Id = "w2", Kind = "orders" },
+        new() { Id = "gone", Kind = "weather" },
+        new() { Id = "w3", Kind = "visitors" },
+        new() { Id = "w4", Kind = "tasks" },
+    ];
+
+    private bool _editing;
+    private string _change = "";
+    private string _pressed = "";
+
+    protected override void OnInitialized()
+    {
+        _kinds =
+        [
+            new() { Key = "revenue", Title = "Revenue", Columns = 2, Template = Content },
+            new() { Key = "orders", Title = "Orders", Template = Content },
+            new() { Key = "visitors", Title = "Visitors", Rows = 2, Template = Content },
+            new() { Key = "tasks", Title = "Tasks", Limits = new() { MaxColumns = 2, MaxRows = 1 }, Template = Content },
+        ];
+    }
+
+    // What every widget shows: a button of its own, which stays live while the dashboard is still.
+    private RenderFragment Content(BitDashboardWidget widget) =>
+        @<button type="button" class="widget-button" @onclick="() => _pressed = widget.Id">Open @widget.Id</button>;
+}

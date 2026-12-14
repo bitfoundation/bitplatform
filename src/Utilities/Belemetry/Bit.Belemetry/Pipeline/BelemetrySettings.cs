@@ -164,6 +164,9 @@ internal sealed class BelemetrySettings
 
     public List<string> Meters { get; }
 
+    /// <summary>How often metrics are collected: <see cref="BelemetryMetricsOptions.ExportInterval"/>, else 60 seconds.</summary>
+    public TimeSpan MetricsInterval => Options.Metrics.ExportInterval > TimeSpan.Zero ? Options.Metrics.ExportInterval : TimeSpan.FromSeconds(60);
+
     private IReadOnlyList<string>? _pageRoutes;
     private IReadOnlyList<string>? _configuredPageRoutes;
     private BelemetryPageRouteMatcher? _pageRouteMatcher;

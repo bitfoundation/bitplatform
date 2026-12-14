@@ -32,6 +32,7 @@ internal static class BevToolsCapabilityReport
         var diffAttributionLost = session.RenderTracker.DiffAttributionLost;
         var bridge = session.Browser.BridgeAttached;
         var metricsSupported = MetricsAreSupported();
+        var nativeAot = BevToolsNativeAot.IsRunning;
         var metricsHint = MetricsHint(metricsSupported);
         var attachment = session.Attachment;
         var eventsHint = attachment is null
@@ -49,15 +50,18 @@ internal static class BevToolsCapabilityReport
             new("Components", "Parameters and cascading values", BevToolsCapabilityStatus.Available, "Read from [Parameter]/[CascadingParameter] properties on demand; values are inspected lazily and sensitive names are redacted."),
             new("Components", "Component state (fields)", BevToolsCapabilityStatus.Partial, "Fields are read on demand and diffed per render for the selected component only. Changes made without a render are not observed."),
             new("Components", "Injected services", BevToolsCapabilityStatus.Available, "[Inject] properties are listed with their registered lifetime."),
-            new("Components", "Source location", BevToolsCapabilityStatus.Available, "With the app's symbols (its portable PDB, downloaded on WebAssembly): the .razor or .cs file a component is written in and the line of each event handler and callback it binds, as links that open an editor (Ui.EditorUrlTemplate). Without symbols (Release builds, PDBs not deployed) the location is inferred from the type name and labelled so."),
+            nativeAot
+                ? new("Components", "Source location", BevToolsCapabilityStatus.Partial, "The app is compiled with Native AOT, which keeps no IL for its symbols to describe: the location is inferred from the type name and labelled so.")
+                : new("Components", "Source location", BevToolsCapabilityStatus.Available, "With the app's symbols (its portable PDB, downloaded on WebAssembly): the .razor or .cs file a component is written in and the line of each event handler and callback it binds, as links that open an editor (Ui.EditorUrlTemplate). Without symbols (Release builds, PDBs not deployed) the location is inferred from the type name and labelled so."),
             new("Components", "Event handlers and callbacks it bound", BevToolsBlazorReflection.CanReadRenderTree ? BevToolsCapabilityStatus.RequiresInstrumentation : BevToolsCapabilityStatus.NotAvailable, BevToolsBlazorReflection.CanReadRenderTree
                 ? "Read on demand from the frames of the component's latest render: DOM handlers, @bind change handlers and the callbacks it passes to child components, each named by the method it runs."
                 : "The renderer's render tree could not be accessed on this framework version."),
             new("Components", "Render mode", BevToolsBlazorReflection.GetComponentRenderModeMethod is not null ? BevToolsCapabilityStatus.RequiresInstrumentation : BevToolsCapabilityStatus.NotAvailable, BevToolsBlazorReflection.GetComponentRenderModeMethod is not null
                 ? "What the renderer assigned (@rendermode, [RenderMode*]), read on each component's first render; the tree marks where each subtree starts."
                 : "The renderer's render mode lookup could not be accessed on this framework version."),
-            new("Components", "Values (parameters, fields, state, claims)", session.ValueAccess == BevToolsValueAccess.Full ? BevToolsCapabilityStatus.Available : BevToolsCapabilityStatus.Partial, session.ValueAccess switch
+            new("Components", "Values (parameters, fields, state, claims)", session.ValueAccess == BevToolsValueAccess.Full && !nativeAot ? BevToolsCapabilityStatus.Available : BevToolsCapabilityStatus.Partial, session.ValueAccess switch
             {
+                BevToolsValueAccess.Full when nativeAot => "Read with redaction (names, [BevToolsSensitive], credential shapes); configuration and key material are never read. The app is compiled with Native AOT, which keeps all the members of components, and of another type the members the app reads, which may be some of them only: any other object shows its type, not its members or its ToString. So an application type, or a framework type holding one, is summarized by its type, never its ToString, and the members it kept are shown one by one.",
                 BevToolsValueAccess.Full => "Read with redaction (names, [BevToolsSensitive], credential shapes); configuration and key material are never read.",
                 BevToolsValueAccess.Shallow => "ValueAccess is Shallow: scalars only, objects show their type; forced re-render detection is off.",
                 _ when session.ValueAccessIsConfigured => "ValueAccess is None, as BevToolsOptions.ValueAccess sets it: names and types only.",
@@ -98,7 +102,9 @@ internal static class BevToolsCapabilityReport
                     ? "CaptureHttpBodies is on but not honoured here: it needs ValueAccess Full and, in a process that serves many users, Development."
                     : "Not captured unless BevToolsOptions.CaptureHttpBodies is on: bodies routinely contain credentials and personal data."),
             new("Network", "gRPC-Web, server-sent events, GraphQL", BevToolsCapabilityStatus.Partial, "Told apart by their content types and path (application/grpc*, text/event-stream, /graphql): each is a request with its endpoint, timing and trace; a GraphQL operation is named from its body when bodies are captured. A stream's duration is to its response headers; what streams after them is not read."),
-            new("Network", "Originating component", session.Options.CaptureHttpCallers ? BevToolsCapabilityStatus.Available : BevToolsCapabilityStatus.NotAvailable, session.Options.CaptureHttpCallers
+            new("Network", "Originating component", session.Options.CaptureHttpCallers && !nativeAot ? BevToolsCapabilityStatus.Available : BevToolsCapabilityStatus.NotAvailable, nativeAot
+                ? "The app is compiled with Native AOT, whose stack names no methods: requests are linked to the UI event that issued them only."
+                : session.Options.CaptureHttpCallers
                 ? "Each request is linked to the UI event that issued it when one is executing, and names the component method that sent it, read from the stack (Sent from: OrderRow.OnInitializedAsync via ProductApi.GetOrderDetailsAsync). Work no component method waits on - a timer, a background loop - has none, and says why."
                 : "BevToolsOptions.CaptureHttpCallers is off: requests are linked to the UI event that issued them only."),
             new("Network", "Trace id sent to the server (OpenTelemetry)", BevToolsCapabilityStatus.Available,
@@ -120,8 +126,10 @@ internal static class BevToolsCapabilityReport
                         ? "BevTools was attached at runtime and the app's ILoggerFactory could not take its provider."
                         : "A logger provider (alias BevTools) records what is logged at " + session.Options.MinimumLogLevel + " or above while this session's code runs, after the host's logging configuration filtered it: on its dispatcher, or after an await that left it, by the UI event or navigation the work descends from (its Activity). The template's values and the scopes are read at the session's value access and redacted; under None the message is shown as its template. An application entry at Error or above is an error too. Entries written outside every session (a server's request pipeline, a hosted service) are not attributed to one."),
             LogsBeforeAttach(session, attachment),
-            new("Logging", "Component and UI event that logged", session.Options.CaptureLogCallers ? BevToolsCapabilityStatus.Available : BevToolsCapabilityStatus.Partial,
-                session.Options.CaptureLogCallers
+            new("Logging", "Component and UI event that logged", session.Options.CaptureLogCallers && !nativeAot ? BevToolsCapabilityStatus.Available : BevToolsCapabilityStatus.Partial,
+                nativeAot
+                    ? "The app is compiled with Native AOT, whose stack names no methods: entries are linked to the UI event that was running only."
+                    : session.Options.CaptureLogCallers
                     ? "The component method that logged, read from the stack (a logger is called synchronously, so it is there unless the code went asynchronous first), and the UI event or navigation running then."
                     : "BevToolsOptions.CaptureLogCallers is off: entries are linked to the UI event that was running only."),
             new("Logging", "Database commands (Entity Framework Core)", session.Options.TrackLogs ? BevToolsCapabilityStatus.Available : BevToolsCapabilityStatus.NotAvailable,
@@ -162,7 +170,8 @@ internal static class BevToolsCapabilityReport
                 : "This browser reports neither long animation frames nor long tasks (Firefox, Safari)."),
             new("Browser", "Accessibility of the page", bridge ? BevToolsCapabilityStatus.Available : BevToolsCapabilityStatus.RequiresInstrumentation, "On request (Browser → Check the page): names of controls and fields, image alternatives, focusable content hidden from screen readers, tab order, broken id references, empty headings and the page's language, each with the component that rendered it. Contrast, focus order and whether a name makes sense need a person."),
             new("Forms", "Forms and validation", BevToolsCapabilityStatus.RequiresInstrumentation, "Each EditForm's EditContext: fields, modified state and changes, what validates the form and what shows its messages, each validation's outcome. Field values are never read."),
-            new("Memory", "Disposed components still alive", BevToolsCapabilityStatus.RequiresInstrumentation, "Disposed components are remembered weakly and counted as retained after two full garbage collections, with what holds each one when it is found: a service's event handler or lambda, a DotNetObjectReference, a timer. A static or a cache is not found, and the finding says so."),
+            new("Memory", "Disposed components still alive", nativeAot ? BevToolsCapabilityStatus.Partial : BevToolsCapabilityStatus.RequiresInstrumentation, "Disposed components are remembered weakly and counted as retained after two full garbage collections, with what holds each one when it is found: a service's event handler or lambda, a DotNetObjectReference, a timer. A static or a cache is not found, and the finding says so."
+                + (nativeAot ? " The app is compiled with Native AOT, which keeps the fields of components and of few other types: what the app's own services hold is mostly not searched." : "")),
             new("Routing", "Navigation guards", BevToolsCapabilityStatus.RequiresInstrumentation, "NavigationLock components and the LocationChanging handlers the NavigationManager holds, each with the component that registered it. Read only: a handler of BevTools' own would make every navigation wait for .NET."),
             new("Errors", "Groups of the same failure", BevToolsCapabilityStatus.Available, "Errors whose messages differ only in what identifies an instance (ids, GUIDs, timestamps, quoted values) are one group when they share their source, type and where they were thrown."),
             new("Rendering", "Comparison of two recordings", BevToolsCapabilityStatus.Available, "Profiler → Compare… with a saved export, per component type: renders and render time, regressed, improved, new or gone. bevtools compare does the same in CI."),

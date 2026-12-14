@@ -21,7 +21,7 @@
      aria-label="@ariaLabel"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <CascadingValue Value="Dir">
         @* A bare "#id" would be resolved against the base href of the app, which the router then reads as a
            navigation to another page. The href names this very page instead, so the link still works where

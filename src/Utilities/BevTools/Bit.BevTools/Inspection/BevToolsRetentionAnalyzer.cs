@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Components;
@@ -43,6 +44,11 @@ internal static class BevToolsRetentionAnalyzer
 
     private static readonly ConcurrentDictionary<Type, FieldInfo[]> Fields = new();
 
+    private static FieldInfo[] FieldsOf(Type type) => Fields.GetOrAdd(type, DeclaredFields);
+
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "A field trimming removed was never assigned, so it holds nothing; what Native AOT doesn't show, the capability report names.")]
+    private static FieldInfo[] DeclaredFields(Type type) => type.GetFields(InstanceFields);
+
     /// <summary>
     /// What a finding says when no reference was found: what was searched and within which limits, which is not
     /// everywhere, and not everything there either. A source that could not be read (the JS runtime's table, when its
@@ -57,7 +63,8 @@ internal static class BevToolsRetentionAnalyzer
             + " (followed up to " + MaxDepth + " objects deep into the application's and its libraries' own types, at most " + N(MaxItemsPerCollection) + " items of each collection or handler list, "
             + N(MaxObjectsPerHolder) + " objects per holder and " + N(MaxObjectsPerScan) + " in all)."
             + (jsTable ? "" : " The JS runtime's DotNetObjectReference table could not be read, so it was not searched.")
-            + " A reference past those limits is not found, and what holds it may also be elsewhere: a static field, a cache, a framework object, or a longer path.";
+            + " A reference past those limits is not found, and what holds it may also be elsewhere: a static field, a cache, a framework object, or a longer path."
+            + (BevToolsNativeAot.IsRunning ? " Native AOT keeps the fields of components and of few other types, so what the app's own services hold was mostly not searched." : "");
     }
 
     /// <summary>How to find what BevTools did not.</summary>
@@ -218,16 +225,18 @@ internal static class BevToolsRetentionAnalyzer
     private static List<(object? Service, Type Type)> EventSources(BevToolsSession session)
     {
         var sources = new List<(object?, Type)>();
-        foreach (var name in (string[])["Microsoft.AspNetCore.Components.NavigationManager, Microsoft.AspNetCore.Components",
-                     "Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, Microsoft.AspNetCore.Components.Authorization"])
+        Add(typeof(NavigationManager));
+        Add(Type.GetType("Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, Microsoft.AspNetCore.Components.Authorization", throwOnError: false));
+        return sources;
+
+        // Their events' fields are what the search reads.
+        void Add([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicFields)] Type? type)
         {
-            if (Type.GetType(name, throwOnError: false) is { } type)
+            if (type is not null)
             {
                 sources.Add((GetService(session, type), type));
             }
         }
-
-        return sources;
     }
 
     /// <summary>A service of the session's scope, asked for as BevTools' own work; null when it is not registered or its factory throws.</summary>
@@ -403,7 +412,7 @@ internal static class BevToolsRetentionAnalyzer
         {
             for (var type = value.GetType(); type is not null && type != typeof(object) && type != typeof(ValueType); type = type.BaseType)
             {
-                foreach (var field in BevToolsRetentionAnalyzer.Fields.GetOrAdd(type, static t => t.GetFields(InstanceFields)))
+                foreach (var field in FieldsOf(type))
                 {
                     var fieldType = field.FieldType;
                     if (fieldType.IsPrimitive || fieldType.IsEnum || fieldType.IsPointer || fieldType == typeof(string) || fieldType.IsByRefLike)
@@ -584,7 +593,7 @@ internal static class BevToolsRetentionAnalyzer
         var through = BevToolsTypeNames.Short(wrapper.GetType());
         for (var type = wrapper.GetType(); type is not null && type != typeof(object); type = type.BaseType)
         {
-            foreach (var field in Fields.GetOrAdd(type, static t => t.GetFields(InstanceFields)))
+            foreach (var field in FieldsOf(type))
             {
                 if (!typeof(Delegate).IsAssignableFrom(field.FieldType))
                 {
@@ -651,7 +660,7 @@ internal static class BevToolsRetentionAnalyzer
                 return;
             }
 
-            foreach (var field in Fields.GetOrAdd(type, static t => t.GetFields(InstanceFields)))
+            foreach (var field in FieldsOf(type))
             {
                 object? captured;
                 try
@@ -807,7 +816,13 @@ internal static class BevToolsRetentionAnalyzer
     /// What a <see cref="System.Threading.Timer"/> will still run: its callback and state while it is scheduled, null when
     /// it is disposed, will not fire again (a one-shot that fired) or cannot be read. Optional reflection.
     /// </summary>
-    private static readonly Lazy<Func<System.Threading.Timer, (Delegate? Callback, object? State)?>> ScheduledTimer = new(() =>
+    private static readonly Lazy<Func<System.Threading.Timer, (Delegate? Callback, object? State)?>> ScheduledTimer = new(ReadScheduledTimer);
+
+    [DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicFields, typeof(System.Threading.Timer))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicFields, "System.Threading.TimerHolder", "System.Private.CoreLib")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicFields, "System.Threading.TimerQueueTimer", "System.Private.CoreLib")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The fields read are kept by the DynamicDependency attributes.")]
+    private static Func<System.Threading.Timer, (Delegate? Callback, object? State)?> ReadScheduledTimer()
     {
         // Timer → TimerHolder (_timer) → TimerQueueTimer (_timer): _canceled, _dueTime (uint.MaxValue when not
         // scheduled), _timerCallback, _state.
@@ -839,7 +854,7 @@ internal static class BevToolsRetentionAnalyzer
                 return null;
             }
         };
-    });
+    }
 
     private static readonly Lazy<FieldInfo?> ElapsedHandlers = new(() => typeof(System.Timers.Timer).GetField("_onIntervalElapsed", BindingFlags.Instance | BindingFlags.NonPublic));
 
@@ -851,7 +866,7 @@ internal static class BevToolsRetentionAnalyzer
     {
         for (var type = component.GetType(); type is not null && type != typeof(ComponentBase) && type != typeof(object); type = type.BaseType)
         {
-            foreach (var field in Fields.GetOrAdd(type, static t => t.GetFields(InstanceFields)))
+            foreach (var field in FieldsOf(type))
             {
                 object? value;
                 try

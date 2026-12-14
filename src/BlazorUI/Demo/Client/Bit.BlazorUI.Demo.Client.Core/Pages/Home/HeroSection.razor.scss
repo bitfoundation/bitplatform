@@ -152,6 +152,9 @@
     .hero-theming {
         display: flex;
         flex-flow: row wrap;
+        // On a phone the link wraps under the swatches; the row gap keeps the two rows of targets
+        // from touching.
+        row-gap: rem2(8px);
         column-gap: rem2(10px);
         align-items: center;
         margin-top: rem2(32px);
@@ -161,7 +164,12 @@
         }
     }
 
+    // At least as tall as the 24px swatches beside it (WCAG 2.2 2.5.8 Target Size). A flex item is
+    // blockified anyway, so it is a flex box rather than an inline one.
     ::deep .hero-theming-link {
+        display: flex;
+        align-items: center;
+        min-height: rem2(24px);
         margin-inline-start: rem2(6px);
     }
 

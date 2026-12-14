@@ -129,7 +129,7 @@ public class WindowManagement(IJSRuntime js) : IAsyncDisposable
         // taken the entry out by then, and RemoveChange returns early when it finds nothing to remove.
         return await ButilSubscriptionHelper.Register(changes.Handlers, handler,
                                                       id => js.InvokeRegister("BitButil.windowManagement.addChange", changes.DotNetRef, id),
-                                                      id => js.InvokeVoid("BitButil.windowManagement.removeChange", new[] { id }),
+                                                      id => js.InvokeVoid("BitButil.windowManagement.removeChange", new[] { id }.ToJsList()),
                                                       "The screens-change listener could not be attached - call GetScreenDetails() from a user gesture first.");
     }
 
@@ -138,7 +138,7 @@ public class WindowManagement(IJSRuntime js) : IAsyncDisposable
     {
         if (_changes?.Remove(id) is not true) return;
 
-        await js.InvokeVoid("BitButil.windowManagement.removeChange", new[] { id });
+        await js.InvokeVoid("BitButil.windowManagement.removeChange", new[] { id }.ToJsList());
     }
 
     /// <summary>Detaches every screens-change listener registered through this instance.</summary>
@@ -147,7 +147,7 @@ public class WindowManagement(IJSRuntime js) : IAsyncDisposable
         var ids = _changes?.Drain() ?? [];
         if (ids.Length == 0) return;
 
-        await js.InvokeVoid("BitButil.windowManagement.removeChange", ids);
+        await js.InvokeVoid("BitButil.windowManagement.removeChange", ids.ToJsList());
     }
 
     /// <summary>Detaches every listener this instance registered and releases its interop reference.</summary>

@@ -1,10 +1,8 @@
 ﻿using System.Text.Json;
 using System.Diagnostics.CodeAnalysis;
-using Microsoft.JSInterop.Infrastructure;
 
 namespace Bit.BlazorUI;
 
-[SuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>", Scope = "member", Target = "~M:Bit.BlazorUI.IJSRuntimeFastExtensions.InvokeVoidInProcess(Microsoft.JSInterop.IJSInProcessRuntime,System.String,System.Object[])")]
 public static class IJSRuntimeFastExtensions
 {
     public const DynamicallyAccessedMemberTypes JsonSerialized = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties;
@@ -69,7 +67,7 @@ public static class IJSRuntimeFastExtensions
     {
         try
         {
-            jsInProcessRuntime.Invoke<IJSVoidResult>(identifier, args);
+            JSInProcessRuntimeExtensions.InvokeVoid(jsInProcessRuntime, identifier, args);
         }
         catch (JsonException ex)
         {

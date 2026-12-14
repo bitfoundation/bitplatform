@@ -240,6 +240,24 @@ jobs:
           cd src\BlazorUI\Demo\Client\Bit.BlazorUI.Demo.Client.Windows\
           vpk upload s3 --endpoint ${{ vars.R2_ENDPOINT }} --bucket ${{ env.R2_BUCKET }} --keyId ${{ secrets.R2_ACCESS_KEY_ID }} --secret ${{ secrets.R2_SECRET_ACCESS_KEY }} -o .\Releases --keepMaxReleases 10
 
+    # The address WinGet installs this version from, which needs the file behind it never to change: the feed's
+    # Setup.exe is replaced by every run, and a run at a version already kept leaves that version's alone.
+    - name: Keep this version's installer at an address of its own
+      env:
+        AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        AWS_DEFAULT_REGION: auto
+        AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+        AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+      run: |
+          $key = "${{ vars.APP_VERSION }}/Bit.BlazorUI.Demo.Client.Windows-win-Setup.exe"
+          aws s3api head-object --bucket ${{ env.R2_BUCKET }} --key $key --endpoint-url ${{ vars.R2_ENDPOINT }} *> $null
+          if ($LASTEXITCODE -ne 0) {
+              aws s3 cp src\BlazorUI\Demo\Client\Bit.BlazorUI.Demo.Client.Windows\Releases\Bit.BlazorUI.Demo.Client.Windows-win-Setup.exe "s3://${{ env.R2_BUCKET }}/$key" --endpoint-url ${{ vars.R2_ENDPOINT }}
+              if ($LASTEXITCODE -ne 0) { throw "Uploading $key failed." }
+          }
+          "::notice title=Installer::https://windows-components.bitplatform.dev/$key"
+
   build_blazor_hybrid_android:
     name: build blazor hybrid (android)
     if: inputs.android

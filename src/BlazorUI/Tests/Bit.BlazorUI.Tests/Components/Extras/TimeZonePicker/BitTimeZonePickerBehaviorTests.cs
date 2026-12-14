@@ -308,8 +308,8 @@ public class BitTimeZonePickerBehaviorTests : BunitTestContext
 
         var toggle = LastToggle();
 
-        Assert.AreEqual(BitResponsiveMode.Panel, toggle.Arguments[7]);
-        Assert.AreEqual(BitDropDirection.All, toggle.Arguments[8]);
+        Assert.AreEqual((int)BitResponsiveMode.Panel, toggle.Arguments[7]);
+        Assert.AreEqual((int)BitDropDirection.All, toggle.Arguments[8]);
         // The scroll container starts under the search box.
         Assert.AreEqual(32, toggle.Arguments[11]);
         Assert.AreEqual(240, toggle.Arguments[17]);
@@ -324,8 +324,8 @@ public class BitTimeZonePickerBehaviorTests : BunitTestContext
 
         var toggle = LastToggle();
 
-        Assert.AreEqual(BitResponsiveMode.None, toggle.Arguments[7]);
-        Assert.AreEqual(BitDropDirection.TopAndBottom, toggle.Arguments[8]);
+        Assert.AreEqual((int)BitResponsiveMode.None, toggle.Arguments[7]);
+        Assert.AreEqual((int)BitDropDirection.TopAndBottom, toggle.Arguments[8]);
         Assert.AreEqual(0, toggle.Arguments[11]);
         // Zero leaves the height to the viewport.
         Assert.AreEqual(0, toggle.Arguments[17]);

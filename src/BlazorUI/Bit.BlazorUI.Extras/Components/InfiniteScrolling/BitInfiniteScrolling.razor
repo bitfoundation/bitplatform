@@ -12,7 +12,7 @@
    one is always rendered and only its text changes as the list moves between its states. It is kept outside
    the root element, and not busy itself, because the root is marked busy while a page is in flight and
    assistive technology holds back the updates under a busy element - the loading message among them. *@
-<div class="bit-isc-sts" role="status" aria-busy="false" dir="@Dir?.ToString().ToLower()">@GetStatusMessage()</div>
+<div class="bit-isc-sts" role="status" aria-busy="false" dir="@Dir.ToHtmlDir()">@GetStatusMessage()</div>
 
 @* The role and the name are written BEFORE the splatted attributes, so a role or a name the page writes as a
    plain attribute wins over them - and a null name never removes the one it wrote. aria-busy is the list's own
@@ -24,7 +24,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      tabindex="@_TabIndex"
      aria-busy="@(_isLoading ? "true" : "false")">
     @if (template is not null && Feed)

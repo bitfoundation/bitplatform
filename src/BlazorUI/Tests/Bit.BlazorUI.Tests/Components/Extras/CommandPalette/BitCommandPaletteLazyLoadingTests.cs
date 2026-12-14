@@ -146,7 +146,7 @@ public sealed class BitCommandPaletteLazyLoadingTests : BunitTestContext
         {
             var button = trigger.Find("button");
             Assert.AreEqual("Control+P", button.GetAttribute("aria-keyshortcuts"));
-            Assert.AreEqual("جستجو، فرمان‌ها", button.GetAttribute("aria-label"));
+            Assert.AreEqual("جستجو Ctrl P، فرمان‌ها", button.GetAttribute("aria-label"));
             Assert.AreEqual("جستجو", trigger.Find(".bit-cpt-lbl").TextContent);
         });
 

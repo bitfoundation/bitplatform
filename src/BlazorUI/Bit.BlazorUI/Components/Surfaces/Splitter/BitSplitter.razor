@@ -39,7 +39,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <div id="@_FirstPanelId"
          @ref="_firstPanelRef"
          inert="@firstInert"

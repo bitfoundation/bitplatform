@@ -408,14 +408,16 @@ public class BitBhNumberField<TValue> : BitBhComponentBase, IDisposable
             owner.StateHasChanged();
         }
 
-        internal override async Task StepAsync(int direction, BitBhStepSize size, bool commit)
+        internal override async Task StepAsync(int steps, BitBhStepSize size, bool commit)
         {
-            if (IsDisabled || IsReadOnly) return;
+            if (IsDisabled || IsReadOnly || steps == 0) return;
             // Text being typed is what the step starts from.
             var current = owner.CurrentDecimal;
             if (owner._text is { } text)
                 current = BitBhNumberParser.TryParse(text, owner.Format, owner.EffectiveCulture, out var parsed) ? owner.Clamp(parsed) : string.IsNullOrWhiteSpace(text) ? null : current;
-            await owner.SetValueAsync(owner.NextStepped(current, direction, size), commit);
+            for (var i = 0; i < Math.Abs(steps); i++)
+                current = owner.NextStepped(current, Math.Sign(steps), size);
+            await owner.SetValueAsync(current, commit);
         }
 
         internal override Task SetToBoundAsync(bool max)

@@ -1,4 +1,5 @@
-﻿using Microsoft.JSInterop;
+﻿using System.Diagnostics.CodeAnalysis;
+using Microsoft.JSInterop;
 
 namespace Bit.BevTools;
 
@@ -11,7 +12,8 @@ public sealed class BevToolsTrackingInProcessJSRuntime : BevToolsTrackingJSRunti
         _inner = inner;
     }
 
-    public TResult Invoke<TResult>(string identifier, params object?[]? args)
+    [RequiresUnreferencedCode(JsonUnreferencedCode)]
+    public TResult Invoke<[DynamicallyAccessedMembers(JsonSerialized)] TResult>(string identifier, params object?[]? args)
     {
         args = Unwrap(args);
         var record = Begin<TResult>(identifier, args, isModule: false, isSync: true);
@@ -28,15 +30,18 @@ public sealed class BevToolsTrackingInProcessJSRuntime : BevToolsTrackingJSRunti
         }
     }
 
+    [RequiresUnreferencedCode(JsonUnreferencedCode)]
     public IJSInProcessObjectReference InvokeConstructor(string identifier, params object?[]? args)
     {
         args = Unwrap(args);
         return Track("new " + identifier, args, isModule: false, () => _inner.InvokeConstructor(identifier, args));
     }
 
-    public TValue GetValue<TValue>(string identifier) => Track("get " + identifier, null, isModule: false, () => _inner.GetValue<TValue>(identifier));
+    [RequiresUnreferencedCode(JsonUnreferencedCode)]
+    public TValue GetValue<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier) => Track("get " + identifier, null, isModule: false, () => _inner.GetValue<TValue>(identifier));
 
-    public void SetValue<TValue>(string identifier, TValue value)
+    [RequiresUnreferencedCode(JsonUnreferencedCode)]
+    public void SetValue<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(string identifier, TValue value)
     {
         value = UnwrapValue(value);
         TrackVoid("set " + identifier, [value], isModule: false, () => _inner.SetValue(identifier, value));

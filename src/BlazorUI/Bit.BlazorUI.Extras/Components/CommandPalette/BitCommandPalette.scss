@@ -634,6 +634,8 @@ $cpl-private-properties: row-height;
     display: inline-flex;
 }
 
+// Kept a flex container: the hint's markup separates its caps with spaces, for the text they read as, and only a flex
+// container drops those from the layout - inline or block, each would show beside the gap.
 .bit-cpl-shortcut-keys {
     gap: 3px;
     align-items: center;

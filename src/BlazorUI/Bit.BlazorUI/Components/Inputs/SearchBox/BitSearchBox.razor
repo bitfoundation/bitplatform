@@ -6,7 +6,7 @@
      style="@StyleBuilder.Value"
      data-bit-popup-style="@(GetPopupStyle(_inputHasFocus, Styles?.Focused, Styles?.Root))"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (HasLabel)
     {
@@ -286,7 +286,7 @@
        the animation opt-out are still written on it here. *@
     <div id="@_calloutId"
          style="@Styles?.Callout"
-         dir="@Dir?.ToString().ToLower()"
+         dir="@Dir.ToHtmlDir()"
          class="bit-srb-cal @_calloutSizeClass @_calloutColorClass @(ReadOnly ? "bit-srb-rol" : null) @(DisableAnimation ? "bit-srb-nan" : null) @Classes?.Callout">
 
         @if (CalloutHeaderTemplate is not null)

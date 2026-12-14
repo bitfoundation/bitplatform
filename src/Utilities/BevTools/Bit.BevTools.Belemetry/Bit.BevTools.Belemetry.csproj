@@ -7,9 +7,8 @@
         <RootNamespace>Bit.BevTools</RootNamespace>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <!-- Builds on Bit.BevTools, which is not trim-safe (see Bit.BevTools.csproj). -->
-        <IsTrimmable>false</IsTrimmable>
-        <IsAotCompatible>false</IsAotCompatible>
+        <IsTrimmable>true</IsTrimmable>
+        <IsAotCompatible>true</IsAotCompatible>
         <PackageDescription>bit Belemetry integration for bit BevTools: a Support panel with Belemetry's diagnostic timeline and exception groups, a jump from a failure to its component in the tree, support bundle preview, export and import - and the component tree and render counts BevTools observes, added to Belemetry's captures.</PackageDescription>
         <PackageTags>$(PackageTags);Blazor;devtools;diagnostics;telemetry;support;Belemetry</PackageTags>
     </PropertyGroup>

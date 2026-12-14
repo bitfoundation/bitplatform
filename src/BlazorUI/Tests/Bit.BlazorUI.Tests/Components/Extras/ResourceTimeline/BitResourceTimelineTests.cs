@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static Bit.BlazorUI.Tests.Components.Extras.ResourceTimeline.BitResourceTimelineTestInterop;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.ResourceTimeline;
 
@@ -477,7 +478,7 @@ public class BitResourceTimelineTests : BunitTestContext
         Assert.AreEqual(component.Instance.UniqueId, setup.Arguments[0]);
         Assert.IsInstanceOfType<ElementReference>(setup.Arguments[1]);
         Assert.AreSame(component.Instance, Arg<DotNetObjectReference<BitResourceTimeline>>(setup, 2).Value);
-        Assert.AreSame(options, setup.Arguments[3]);
+        Assert.AreEqual(JsonText(options), Sent(setup.Arguments[3]));
         Assert.AreSame(strings, setup.Arguments[4]);
         Assert.AreEqual(true, setup.Arguments[5]);
         Assert.AreEqual(6, setup.Arguments.Count);
@@ -612,7 +613,7 @@ public class BitResourceTimelineTests : BunitTestContext
 
         var call = Calls(SetOptionsFn).Single();
         Assert.AreEqual(component.Instance.UniqueId, call.Arguments[0]);
-        Assert.AreSame(options, call.Arguments[1]);
+        Assert.AreEqual(JsonText(options), Sent(call.Arguments[1]));
         Assert.AreEqual("Resource timeline", Arg<BitResourceTimelineStrings>(call, 2).AriaLabel);
         Assert.AreEqual(false, call.Arguments[3]);
 
@@ -628,7 +629,7 @@ public class BitResourceTimelineTests : BunitTestContext
         component.Render(p => p.Add(x => x.Disabled, true));
         Assert.AreEqual(3, Calls(SetOptionsFn).Count);
         Assert.AreEqual(true, Calls(SetOptionsFn)[2].Arguments[3]);
-        Assert.AreSame(options, Calls(SetOptionsFn)[2].Arguments[1]);
+        Assert.AreEqual(JsonText(options), Sent(Calls(SetOptionsFn)[2].Arguments[1]));
         Assert.AreSame(strings, Calls(SetOptionsFn)[2].Arguments[2]);
 
         // All three in one render are one call.
@@ -668,7 +669,7 @@ public class BitResourceTimelineTests : BunitTestContext
         component.Render(p => p.Add(x => x.AriaLabel, "And another"));
 
         Assert.AreEqual(2, Calls(SetOptionsFn).Count);
-        Assert.AreSame(options, Calls(SetOptionsFn)[1].Arguments[1]);
+        Assert.AreEqual(JsonText(options), Sent(Calls(SetOptionsFn)[1].Arguments[1]));
 
         // Once applied, it is not sent again.
         component.Render(p => p.Add(x => x.AriaLabel, "And one more"));
@@ -726,7 +727,7 @@ public class BitResourceTimelineTests : BunitTestContext
 
         var sent = Calls(SetOptionsFn);
         Assert.AreEqual(1, sent.Count, "The Options and the Disabled state set while the engine was starting were never sent to it.");
-        Assert.AreSame(options, sent[0].Arguments[1]);
+        Assert.AreEqual(JsonText(options), Sent(sent[0].Arguments[1]));
         Assert.AreEqual(true, sent[0].Arguments[3]);
     }
 
@@ -867,7 +868,7 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public void BitResourceTimelineShouldLoadTheSameConfigAgainWhenTheLoadingModeChanges()
     {
-        Context.JSInterop.Setup<long[]>(GetVisibleWindowFn, _ => true).SetResult([0L, 3_600_000L]);
+        Context.JSInterop.Setup<JsonElement>(GetVisibleWindowFn, _ => true).SetResult(Json<long[]>([0L, 3_600_000L]));
 
         var config = SampleConfig();
         var component = RenderLoaded(config: config);
@@ -1040,7 +1041,7 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public async Task BitResourceTimelineShouldRequestTheInitialWindowFromTheHost()
     {
-        Context.JSInterop.Setup<long[]>(GetVisibleWindowFn, _ => true).SetResult([600_000L, 1_800_000L]);
+        Context.JSInterop.Setup<JsonElement>(GetVisibleWindowFn, _ => true).SetResult(Json<long[]>([600_000L, 1_800_000L]));
 
         var config = SampleConfig();
         var windows = new List<BitResourceTimelineWindow>();
@@ -1097,7 +1098,7 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public async Task BitResourceTimelineShouldFetchTheWindowsTheEngineAsksFor()
     {
-        Context.JSInterop.Setup<long[]>(GetVisibleWindowFn, _ => true).SetResult([0L, 3_600_000L]);
+        Context.JSInterop.Setup<JsonElement>(GetVisibleWindowFn, _ => true).SetResult(Json<long[]>([0L, 3_600_000L]));
 
         var config = SampleConfig();
         var windows = new List<BitResourceTimelineWindow>();
@@ -1134,7 +1135,7 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public async Task BitResourceTimelineShouldDropAWindowOfTheConfigBeforeANewOne()
     {
-        Context.JSInterop.Setup<long[]>(GetVisibleWindowFn, _ => true).SetResult([0L, 3_600_000L]);
+        Context.JSInterop.Setup<JsonElement>(GetVisibleWindowFn, _ => true).SetResult(Json<long[]>([0L, 3_600_000L]));
 
         var pending = new Queue<TaskCompletionSource<IReadOnlyList<BitResourceTimelineAllocation>>>();
         var asked = 0;
@@ -1180,7 +1181,7 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public async Task BitResourceTimelineShouldDropAWindowANewerRequestSuperseded()
     {
-        Context.JSInterop.Setup<long[]>(GetVisibleWindowFn, _ => true).SetResult([0L, 3_600_000L]);
+        Context.JSInterop.Setup<JsonElement>(GetVisibleWindowFn, _ => true).SetResult(Json<long[]>([0L, 3_600_000L]));
 
         var pending = new Queue<TaskCompletionSource<IReadOnlyList<BitResourceTimelineAllocation>>>();
         var asked = 0;
@@ -1220,7 +1221,7 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public async Task BitResourceTimelineShouldNotHoldANewConfigBehindASlowInitialWindow()
     {
-        Context.JSInterop.Setup<long[]>(GetVisibleWindowFn, _ => true).SetResult([0L, 3_600_000L]);
+        Context.JSInterop.Setup<JsonElement>(GetVisibleWindowFn, _ => true).SetResult(Json<long[]>([0L, 3_600_000L]));
         PlanStart();
 
         var slow = new TaskCompletionSource<IReadOnlyList<BitResourceTimelineAllocation>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1258,7 +1259,7 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public async Task BitResourceTimelineShouldNotHoldAClearBehindASlowInitialWindow()
     {
-        Context.JSInterop.Setup<long[]>(GetVisibleWindowFn, _ => true).SetResult([0L, 3_600_000L]);
+        Context.JSInterop.Setup<JsonElement>(GetVisibleWindowFn, _ => true).SetResult(Json<long[]>([0L, 3_600_000L]));
         PlanStart();
 
         var slow = new TaskCompletionSource<IReadOnlyList<BitResourceTimelineAllocation>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1294,7 +1295,7 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public async Task BitResourceTimelineShouldReloadWhenTheEngineFailsToApplyAWindow()
     {
-        Context.JSInterop.Setup<long[]>(GetVisibleWindowFn, _ => true).SetResult([0L, 3_600_000L]);
+        Context.JSInterop.Setup<JsonElement>(GetVisibleWindowFn, _ => true).SetResult(Json<long[]>([0L, 3_600_000L]));
 
         var asked = 0;
 
@@ -1733,8 +1734,8 @@ public class BitResourceTimelineTests : BunitTestContext
         var allowed = true;
         await component.InvokeAsync(async () =>
         {
-            allowed = await component.Instance._OnAllocationsChanging(["a1", "a2"], ["r2", "r2"], [10_000, 130_000], [70_000, 190_000],
-                                                                      ["r1", "r1"], [0, 120_000], [60_000, 180_000], "resize");
+            allowed = await component.Instance._OnAllocationsChanging(["a1", "a2"], ["r2", "r2"], Json<long[]>([10_000, 130_000]), Json<long[]>([70_000, 190_000]),
+                                                                      ["r1", "r1"], Json<long[]>([0, 120_000]), Json<long[]>([60_000, 180_000]), "resize");
         });
 
         Assert.IsFalse(allowed);
@@ -1767,8 +1768,8 @@ public class BitResourceTimelineTests : BunitTestContext
         var allowed = true;
         await component.InvokeAsync(async () =>
         {
-            allowed = await component.Instance._OnAllocationsChanging(["a1", "unknown"], ["r2", "r2"], [10_000, 0], [70_000, 1],
-                                                                      ["r1", "r1"], [0, 0], [60_000, 1], "move");
+            allowed = await component.Instance._OnAllocationsChanging(["a1", "unknown"], ["r2", "r2"], Json<long[]>([10_000, 0]), Json<long[]>([70_000, 1]),
+                                                                      ["r1", "r1"], Json<long[]>([0, 0]), Json<long[]>([60_000, 1]), "move");
         });
 
         Assert.IsFalse(allowed);
@@ -1785,7 +1786,7 @@ public class BitResourceTimelineTests : BunitTestContext
         var component = RenderLoaded(p => p.Add(x => x.OnAllocationsChanging, _ => throw new InvalidOperationException("boom")), config);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            component.InvokeAsync(async () => await component.Instance._OnAllocationsChanging(["a1"], ["r2"], [10_000], [70_000], ["r1"], [0], [60_000], "move")));
+            component.InvokeAsync(async () => await component.Instance._OnAllocationsChanging(["a1"], ["r2"], Json<long[]>([10_000]), Json<long[]>([70_000]), ["r1"], Json<long[]>([0]), Json<long[]>([60_000]), "move")));
 
         Assert.AreEqual("r1", config.Allocations[0].ResourceId);
         Assert.AreEqual(DateTimeOffset.FromUnixTimeMilliseconds(0), config.Allocations[0].StartTime);
@@ -1808,10 +1809,10 @@ public class BitResourceTimelineTests : BunitTestContext
         var none = true;
         await component.InvokeAsync(async () =>
         {
-            allowed = await component.Instance._OnAllocationsChanging(["a1"], ["r2"], [10_000], [70_000], ["r1"], [0], [60_000], "move");
+            allowed = await component.Instance._OnAllocationsChanging(["a1"], ["r2"], Json<long[]>([10_000]), Json<long[]>([70_000]), ["r1"], Json<long[]>([0]), Json<long[]>([60_000]), "move");
             // Several bars with only the single-bar handler set are accepted, and an empty commit is not one.
-            several = await component.Instance._OnAllocationsChanging(["a1", "a1"], ["r2", "r2"], [1, 1], [2, 2], ["r1", "r1"], [0, 0], [60_000, 60_000], "move");
-            none = await component.Instance._OnAllocationsChanging([], [], [], [], [], [], [], "move");
+            several = await component.Instance._OnAllocationsChanging(["a1", "a1"], ["r2", "r2"], Json<long[]>([1, 1]), Json<long[]>([2, 2]), ["r1", "r1"], Json<long[]>([0, 0]), Json<long[]>([60_000, 60_000]), "move");
+            none = await component.Instance._OnAllocationsChanging([], [], Json<long[]>([]), Json<long[]>([]), [], Json<long[]>([]), Json<long[]>([]), "move");
         });
 
         Assert.IsFalse(allowed);
@@ -1829,7 +1830,7 @@ public class BitResourceTimelineTests : BunitTestContext
         var allowed = false;
         await component.InvokeAsync(async () =>
         {
-            allowed = await component.Instance._OnAllocationsChanging(["a1"], ["r2"], [10_000], [70_000], ["r1"], [0], [60_000], "move");
+            allowed = await component.Instance._OnAllocationsChanging(["a1"], ["r2"], Json<long[]>([10_000]), Json<long[]>([70_000]), ["r1"], Json<long[]>([0]), Json<long[]>([60_000]), "move");
         });
 
         Assert.IsTrue(allowed);
@@ -1845,8 +1846,8 @@ public class BitResourceTimelineTests : BunitTestContext
         await component.InvokeAsync(async () =>
         {
             single = await component.Instance._OnAllocationChanging("unknown", "r2", 10_000, 70_000, "r1", 0, 60_000, "move");
-            several = await component.Instance._OnAllocationsChanging(["a1", "unknown"], ["r2", "r2"], [10_000, 0], [70_000, 1],
-                                                                      ["r1", "r1"], [0, 0], [60_000, 1], "move");
+            several = await component.Instance._OnAllocationsChanging(["a1", "unknown"], ["r2", "r2"], Json<long[]>([10_000, 0]), Json<long[]>([70_000, 1]),
+                                                                      ["r1", "r1"], Json<long[]>([0, 0]), Json<long[]>([60_000, 1]), "move");
         });
 
         Assert.IsFalse(single);
@@ -2249,7 +2250,7 @@ public class BitResourceTimelineTests : BunitTestContext
             await timeline._OnTimelineContextMenu("a1", null, "r1", 0, "content", 0, 0, 0, 0, false, false, false, false);
 
             Assert.IsFalse(await timeline._OnAllocationChanging("a1", "r2", 10_000, 70_000, "r1", 0, 60_000, "move"));
-            Assert.IsFalse(await timeline._OnAllocationsChanging(["a1"], ["r2"], [10_000], [70_000], ["r1"], [0], [60_000], "move"));
+            Assert.IsFalse(await timeline._OnAllocationsChanging(["a1"], ["r2"], Json<long[]>([10_000]), Json<long[]>([70_000]), ["r1"], Json<long[]>([0]), Json<long[]>([60_000]), "move"));
             Assert.IsFalse(await timeline._OnAllocationsDeleting(["a1"]));
             Assert.IsNull(await timeline._OnAllocationsCopying(["a1"], 3_600_000, "r2"));
             Assert.IsNull(await timeline._OnAllocationCreating("r1", 0, 60_000));
@@ -2704,7 +2705,7 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public async Task BitResourceTimelineCallbacksShouldDoNothingOnceDisposed()
     {
-        Context.JSInterop.Setup<long[]>(GetVisibleWindowFn, _ => true).SetResult([0L, 3_600_000L]);
+        Context.JSInterop.Setup<JsonElement>(GetVisibleWindowFn, _ => true).SetResult(Json<long[]>([0L, 3_600_000L]));
 
         var config = SampleConfig();
         var allocation = config.Allocations[0];
@@ -2771,7 +2772,7 @@ public class BitResourceTimelineTests : BunitTestContext
             changing = await timeline._OnAllocationChanging("a1", "r2", 10_000, 70_000, "r1", 0, 60_000, "move");
             invoked.Add(nameof(timeline._OnAllocationChanging));
 
-            changingSeveral = await timeline._OnAllocationsChanging(["a1"], ["r2"], [10_000], [70_000], ["r1"], [0], [60_000], "move");
+            changingSeveral = await timeline._OnAllocationsChanging(["a1"], ["r2"], Json<long[]>([10_000]), Json<long[]>([70_000]), ["r1"], Json<long[]>([0]), Json<long[]>([60_000]), "move");
             invoked.Add(nameof(timeline._OnAllocationsChanging));
 
             deleting = await timeline._OnAllocationsDeleting(["a1"]);
@@ -2935,7 +2936,8 @@ public class BitResourceTimelineTests : BunitTestContext
         var extensions = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", "BitResourceTimelineJsRuntimeExtensions.cs");
         var facade = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", "BitResourceTimeline.ts");
 
-        var calls = Regex.Matches(extensions, @"jsRuntime\.Invoke(?:Void)?(?:<[^>(]+>)?\(""BitBlazorUI\.ResourceTimeline\.(\w+)""((?:,\s*\w+)*)\)")
+        // A call that reads its result from JSON names its reader second: a JsonTypeInfo or a lambda.
+        var calls = Regex.Matches(extensions, @"jsRuntime\.Invoke(?:Void|Json|Array)?(?:<[^>(]+>)?\(""BitBlazorUI\.ResourceTimeline\.(\w+)""(?:,\s*(?:BitResourceTimelineJsonContext\.Default\.\w+|\w+ => [\w.]+\(\)))?((?:,\s*[\w?.]+(?:\([\w.]*\))?)*)\)")
                          .ToDictionary(m => m.Groups[1].Value,
                                        m => m.Groups[2].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 

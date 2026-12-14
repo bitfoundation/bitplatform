@@ -857,18 +857,20 @@ public partial class BitCard : BitComponentBase
         catch (JSDisconnectedException) { } // the circuit is gone, there is nothing left to answer a key
     }
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // The accent classes carry an "acc" of their own, which keeps the per-role vocabulary the Color parameter's. Like
         // the Color, an unset Accent publishes nothing, which leaves the bar to --bit-Card-accent-color, or to no bar at all.
-        ClassBuilder.Register(() => BitCssClasses.Color(Accent, "bit-crd-acc"));
+        parts.Add(BitCssClasses.Color(Accent, "bit-crd-acc"));
 
         // The background and the border classes carry a leading "b" so that the whole per-role vocabulary of
         // the theme (pbg, sbg, tbg, pbr, sbr, tbr, ...) stays free for the Color parameter below, the same way
         // BitDropMenu names the two apart.
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-crd-bpg",
             BitColorKind.Secondary => "bit-crd-bsg",
@@ -877,7 +879,7 @@ public partial class BitCard : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-crd-brd bit-crd-bpr",
             BitColorKind.Secondary => "bit-crd-brd bit-crd-bsr",
@@ -886,19 +888,22 @@ public partial class BitCard : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-crd"));
+        parts.Add(BitCssClasses.Color(Color, "bit-crd"));
 
         // The variant classes are named apart from the Outlined shorthand, which already holds bit-crd-otl.
         // A variant paints in a role color, so it only means anything once there is a role to paint in.
-        ClassBuilder.Register(() => Color.HasValue is false ? string.Empty : Variant switch
+        if ((Color.HasValue is false) is false)
         {
-            BitVariant.Fill => "bit-crd-vfl",
-            BitVariant.Outline => "bit-crd-vot",
-            BitVariant.Text => "bit-crd-vtx",
-            _ => "bit-crd-vfl"
-        });
+            parts.Add(Variant switch
+            {
+                BitVariant.Fill => "bit-crd-vfl",
+                BitVariant.Outline => "bit-crd-vot",
+                BitVariant.Text => "bit-crd-vtx",
+                _ => "bit-crd-vfl"
+            });
+        }
 
-        ClassBuilder.Register(() => Size switch
+        parts.Add(Size switch
         {
             BitSize.Small => "bit-crd-sm",
             BitSize.Medium => "bit-crd-md",
@@ -909,73 +914,114 @@ public partial class BitCard : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => FullSize || FullHeight ? "bit-crd-fhe" : string.Empty);
-        ClassBuilder.Register(() => FullSize || FullWidth ? "bit-crd-fwi" : string.Empty);
+        parts.Add(FullSize || FullHeight, "bit-crd-fhe");
+        parts.Add(FullSize || FullWidth, "bit-crd-fwi");
 
-        ClassBuilder.Register(() => Elevation is >= 0 and <= 24 ? $"bit-crd-e{Elevation}" : string.Empty);
+        if (Elevation is >= 0 and <= 24)
+        {
+            parts.Add($"bit-crd-e{Elevation}");
+        }
 
-        ClassBuilder.Register(() => _IsSectioned ? "bit-crd-sct" : string.Empty);
+        parts.Add(_IsSectioned, "bit-crd-sct");
 
         // A card whose orientation answers to the width of the window is handed one class per breakpoint band it is
         // horizontal in instead, which the stylesheet reads inside that band alone.
-        ClassBuilder.Register(() => _HorizontalClasses);
+        parts.Add(_HorizontalClasses);
 
-        ClassBuilder.Register(() => Reversed ? "bit-crd-rev" : string.Empty);
+        parts.Add(Reversed, "bit-crd-rev");
 
-        ClassBuilder.Register(() => Divider ? "bit-crd-dvd" : string.Empty);
+        parts.Add(Divider, "bit-crd-dvd");
 
-        ClassBuilder.Register(() => CoverOverlay ? "bit-crd-ovl" : string.Empty);
+        parts.Add(CoverOverlay, "bit-crd-ovl");
 
-        ClassBuilder.Register(() => CoverRatio.HasValue() ? "bit-crd-cra" : string.Empty);
+        parts.Add(CoverRatio.HasValue(), "bit-crd-cra");
 
-        ClassBuilder.Register(() => _IsLink || _IsButton ? "bit-crd-int" : string.Empty);
+        parts.Add(_IsLink || _IsButton, "bit-crd-int");
 
         // A card that is a button - through its root or through the button stretched over it - is pressed through
         // the root itself, since that button lets the pointer through; a linked card only through its anchor.
-        ClassBuilder.Register(() => _IsButton ? "bit-crd-btn" : string.Empty);
+        parts.Add(_IsButton, "bit-crd-btn");
 
-        ClassBuilder.Register(() => Hoverable ? "bit-crd-hov" : string.Empty);
+        parts.Add(Hoverable, "bit-crd-hov");
 
-        ClassBuilder.Register(() => Loading ? "bit-crd-ldg" : string.Empty);
+        parts.Add(Loading, "bit-crd-ldg");
 
-        ClassBuilder.Register(() => ScrollableBody ? "bit-crd-scb" : string.Empty);
+        parts.Add(ScrollableBody, "bit-crd-scb");
 
-        ClassBuilder.Register(() => Selected ? $"bit-crd-sel {Classes?.Selected}" : string.Empty);
+        if (Selected)
+        {
+            parts.Add($"bit-crd-sel {Classes?.Selected}");
+        }
 
-        ClassBuilder.Register(() => NoPadding ? "bit-crd-npd" : string.Empty);
+        parts.Add(NoPadding, "bit-crd-npd");
 
-        ClassBuilder.Register(() => NoShadow ? "bit-crd-nsd" : string.Empty);
+        parts.Add(NoShadow, "bit-crd-nsd");
 
-        ClassBuilder.Register(() => Outlined ? "bit-crd-otl" : string.Empty);
+        parts.Add(Outlined, "bit-crd-otl");
 
-        ClassBuilder.Register(() => Square ? "bit-crd-sqr" : string.Empty);
+        parts.Add(Square, "bit-crd-sqr");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => Selected ? Styles?.Selected : string.Empty);
+        if (Selected)
+        {
+            parts.Add(Styles?.Selected);
+        }
 
-        StyleBuilder.Register(() => Height.HasNoValue() ? null : $"height:{Height}");
+        if (Height.HasNoValue() is false)
+        {
+            parts.Add($"height:{Height}");
+        }
 
-        StyleBuilder.Register(() => Width.HasNoValue() ? null : $"width:{Width}");
+        if (Width.HasNoValue() is false)
+        {
+            parts.Add($"width:{Width}");
+        }
 
-        StyleBuilder.Register(() => MinHeight.HasNoValue() ? null : $"min-height:{MinHeight}");
+        if (MinHeight.HasNoValue() is false)
+        {
+            parts.Add($"min-height:{MinHeight}");
+        }
 
-        StyleBuilder.Register(() => MinWidth.HasNoValue() ? null : $"min-width:{MinWidth}");
+        if (MinWidth.HasNoValue() is false)
+        {
+            parts.Add($"min-width:{MinWidth}");
+        }
 
-        StyleBuilder.Register(() => MaxHeight.HasNoValue() ? null : $"max-height:{MaxHeight}");
+        if (MaxHeight.HasNoValue() is false)
+        {
+            parts.Add($"max-height:{MaxHeight}");
+        }
 
-        StyleBuilder.Register(() => MaxWidth.HasNoValue() ? null : $"max-width:{MaxWidth}");
+        if (MaxWidth.HasNoValue() is false)
+        {
+            parts.Add($"max-width:{MaxWidth}");
+        }
 
-        StyleBuilder.Register(() => ImageHeight.HasNoValue() ? null : $"--bit-crd-img-height:{ImageHeight}");
+        if (ImageHeight.HasNoValue() is false)
+        {
+            parts.Add($"--bit-crd-img-height:{ImageHeight}");
+        }
 
-        StyleBuilder.Register(() => ImagePosition.HasNoValue() ? null : $"--bit-crd-img-position:{ImagePosition}");
+        if (ImagePosition.HasNoValue() is false)
+        {
+            parts.Add($"--bit-crd-img-position:{ImagePosition}");
+        }
 
-        StyleBuilder.Register(() => CoverWidth.HasNoValue() ? null : $"--bit-crd-cvr-width:{CoverWidth}");
+        if (CoverWidth.HasNoValue() is false)
+        {
+            parts.Add($"--bit-crd-cvr-width:{CoverWidth}");
+        }
 
-        StyleBuilder.Register(() => CoverRatio.HasNoValue() ? null : $"--bit-crd-cvr-ratio:{CoverRatio}");
+        if (CoverRatio.HasNoValue() is false)
+        {
+            parts.Add($"--bit-crd-cvr-ratio:{CoverRatio}");
+        }
     }
 
     protected override void OnParametersSet()

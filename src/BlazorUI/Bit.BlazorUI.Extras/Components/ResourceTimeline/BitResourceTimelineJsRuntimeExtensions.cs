@@ -33,7 +33,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
                                                                                     BitResourceTimelineStrings strings,
                                                                                     bool disabled)
     {
-        return jsRuntime.Invoke<BitResourceTimelineLayout?>("BitBlazorUI.ResourceTimeline.setup", id, viewport, dotnetObj, options, strings, disabled);
+        return jsRuntime.InvokeJson("BitBlazorUI.ResourceTimeline.setup", BitResourceTimelineJsonContext.Default.NullableBitResourceTimelineLayout, id, viewport, dotnetObj, options?.ToJs(BitResourceTimelineJsonContext.Default.BitResourceTimelineOptions), strings, disabled);
     }
 
     [DynamicDependency(All, typeof(BitResourceTimelineLayout))]
@@ -52,7 +52,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
                                                                                          BitResourceTimelineStrings strings,
                                                                                          bool disabled)
     {
-        return jsRuntime.Invoke<BitResourceTimelineLayout?>("BitBlazorUI.ResourceTimeline.setOptions", id, options, strings, disabled);
+        return jsRuntime.InvokeJson("BitBlazorUI.ResourceTimeline.setOptions", BitResourceTimelineJsonContext.Default.NullableBitResourceTimelineLayout, id, options?.ToJs(BitResourceTimelineJsonContext.Default.BitResourceTimelineOptions), strings, disabled);
     }
 
     public static ValueTask BitResourceTimelineEnableResourceTemplate(this IJSRuntime jsRuntime, string id, ElementReference overlayInner)
@@ -142,7 +142,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
 
     public static ValueTask<long[]?> BitResourceTimelineGetVisibleWindow(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.Invoke<long[]?>("BitBlazorUI.ResourceTimeline.getVisibleWindow", id);
+        return jsRuntime.InvokeArray("BitBlazorUI.ResourceTimeline.getVisibleWindow", time => time.GetInt64(), id);
     }
 
     [DynamicDependency(All, typeof(BitResourceTimelineAllocation))]

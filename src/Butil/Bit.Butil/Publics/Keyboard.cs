@@ -192,7 +192,7 @@ public class Keyboard(IJSRuntime js) : IAsyncDisposable
 
     private async ValueTask RemoveFromJs(Guid[] ids)
     {
-        await js.InvokeVoid("BitButil.keyboard.remove", ids);
+        await js.InvokeVoid("BitButil.keyboard.remove", ids.ToJsList());
     }
 
     /// <summary>Removes every shortcut this instance registered and releases its interop reference.</summary>

@@ -188,7 +188,6 @@ public partial class McpServerPage
     private string HttpEndpoint => $"{_origin}api/mcp/";
 
     private string _clientConfig = string.Empty;
-    private string _vsCodeConfig = string.Empty;
     private string _initializeSample = string.Empty;
 
     private string _agentRules = """
@@ -224,17 +223,6 @@ public partial class McpServerPage
         _clientConfig = $$"""
             {
               "mcpServers": {
-                "bitBlazorUI": {
-                  "type": "http",
-                  "url": "{{_origin}}mcp"
-                }
-              }
-            }
-            """;
-
-        _vsCodeConfig = $$"""
-            {
-              "servers": {
                 "bitBlazorUI": {
                   "type": "http",
                   "url": "{{_origin}}mcp"

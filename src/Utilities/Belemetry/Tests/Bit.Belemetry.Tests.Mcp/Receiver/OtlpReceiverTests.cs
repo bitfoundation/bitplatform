@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Bit.Belemetry.Demo.Client.Services;
 using Bit.Belemetry.Tests.Mcp.TestInfra;
@@ -298,6 +299,23 @@ public class OtlpReceiverTests
         }
 
         Assert.Fail("The server's request span for /api/demo/echo never reached the receiver.");
+    }
+
+    [TestMethod]
+    public void TheLiveFeed_IsNotSampled_ButLeavesOutTheFrameworksNoise()
+    {
+        // The Live telemetry page shows a reader every record they cause: sampling would show them a twentieth of it.
+        var options = _server.Services.GetRequiredService<IOptions<BelemetryOptions>>().Value;
+        Assert.AreEqual(1.0, options.Browser.RecordSampleRatio);
+        Assert.IsTrue(options.Browser.DocumentLoad, "The browser page shows the documentLoad span.");
+        Assert.IsTrue(options.Processors.All(processor => processor is DemoNoiseFilter));
+
+        CollectionAssert.Contains(options.Server.IgnoredRequestPaths, "/_framework");
+        CollectionAssert.DoesNotContain(options.Metrics.Meters, "Microsoft.AspNetCore.Components*");
+        CollectionAssert.Contains(options.Metrics.Meters, "Microsoft.AspNetCore.Components");
+
+        var rules = _server.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value.Rules;
+        Assert.IsTrue(rules.Any(rule => rule is { ProviderName: "Belemetry", CategoryName: "Microsoft.AspNetCore", LogLevel: LogLevel.Warning }));
     }
 
     [TestMethod]

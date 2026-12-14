@@ -5,7 +5,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <div style="@Styles?.Header" class="bit-aitrv-hdr @Classes?.Header">
         <i aria-hidden="true" style="@Styles?.Icon" class="bit-aitrv-ico @_ToolIcon @Classes?.Icon"></i>
         <span style="@Styles?.Title" class="bit-aitrv-ttl @Classes?.Title">@(Part.ToolName ?? Strings.Result)</span>

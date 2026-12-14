@@ -5,9 +5,11 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text.Json;
 using Bunit;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.CodeEditor;
 
@@ -355,7 +357,7 @@ public class BitCodeEditorTests : BunitTestContext
         var changes = new List<string?>();
         var component = Render("hello", changes: changes);
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [5, 0, 0, 1], [" world", "H"], 11, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, Json<int[]>([5, 0, 0, 1]), [" world", "H"], 11, true, false));
 
         Assert.AreEqual("Hello world", changes.Last());
         Assert.IsTrue(component.Instance.CanUndo);
@@ -368,7 +370,7 @@ public class BitCodeEditorTests : BunitTestContext
         var changes = new List<string?>();
         var component = Render("a\r\nb", changes: changes);
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [3, 0], ["c"], 4, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, Json<int[]>([3, 0]), ["c"], 4, true, false));
 
         Assert.AreEqual("a\nbc", changes.Last());
     }
@@ -385,10 +387,10 @@ public class BitCodeEditorTests : BunitTestContext
         Assert.AreEqual("two", push.Arguments[1]);
         Assert.AreEqual(1, push.Arguments[2]);
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [3, 0], ["!"], 4, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, Json<int[]>([3, 0]), ["!"], 4, true, false));
         Assert.AreEqual(0, changes.Count);
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(1, 1, [3, 0], ["!"], 4, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(1, 1, Json<int[]>([3, 0]), ["!"], 4, true, false));
         Assert.AreEqual("two!", changes.Last());
     }
 
@@ -402,7 +404,7 @@ public class BitCodeEditorTests : BunitTestContext
             parameters.Add(p => p.ValueChanged, (string? v) => value = v);
         });
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [1, 0], ["b"], 2, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, Json<int[]>([1, 0]), ["b"], 2, true, false));
         component.Render(p => p.Add(x => x.Value, value));
 
         Assert.AreEqual("ab", value);
@@ -416,7 +418,7 @@ public class BitCodeEditorTests : BunitTestContext
         var component = Render("abc", changes: changes);
         _text.SetResult(new TextStream("the whole text"));
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, [10, 2], ["x"], 99, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 1, Json<int[]>([10, 2]), ["x"], 99, true, false));
 
         Assert.AreEqual(1, Context.JSInterop.Invocations[Text].Count);
         Assert.AreEqual("the whole text", changes.Last());
@@ -548,7 +550,7 @@ public class BitCodeEditorTests : BunitTestContext
     public async Task FindAsyncShouldSendTheQueryAndItsOptionsAndHandBackTheResult()
     {
         var expected = new BitCodeEditorSearchResult(17, 3, 42, 5, false);
-        Context.JSInterop.Setup<BitCodeEditorSearchResult>("BitBlazorUI.CodeEditor.find", _ => true).SetResult(expected);
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.CodeEditor.find", _ => true).SetResult(Json<BitCodeEditorSearchResult>(expected));
         var component = Render("x");
 
         var result = await component.InvokeAsync(() => component.Instance.FindAsync("value", new() { MatchCase = true, Regex = true }, backwards: true));
@@ -566,7 +568,7 @@ public class BitCodeEditorTests : BunitTestContext
     [TestMethod]
     public async Task FindAsyncWithNoQueryShouldClearTheSearch()
     {
-        Context.JSInterop.Setup<BitCodeEditorSearchResult>("BitBlazorUI.CodeEditor.find", _ => true).SetResult(BitCodeEditorSearchResult.None);
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.CodeEditor.find", _ => true).SetResult(Json<BitCodeEditorSearchResult>(BitCodeEditorSearchResult.None));
         var component = Render("x");
 
         var result = await component.InvokeAsync(() => component.Instance.FindAsync(null));
@@ -578,7 +580,7 @@ public class BitCodeEditorTests : BunitTestContext
     [TestMethod]
     public async Task ReplaceAsyncAndReplaceAllAsyncShouldSendTheReplacement()
     {
-        Context.JSInterop.Setup<BitCodeEditorSearchResult>("BitBlazorUI.CodeEditor.replaceOne", _ => true).SetResult(new(2, 1, 0, 1, false));
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.CodeEditor.replaceOne", _ => true).SetResult(Json<BitCodeEditorSearchResult>(new(2, 1, 0, 1, false)));
         Context.JSInterop.Setup<int>("BitBlazorUI.CodeEditor.replaceAll", _ => true).SetResult(4);
         var component = Render("x");
 
@@ -693,7 +695,7 @@ public class BitCodeEditorTests : BunitTestContext
     {
         var component = Render("ab", p => p.Add(x => x.Diagnostics, new BitCodeEditorDiagnostic[] { new() { Message = "a" } }));
 
-        await component.InvokeAsync(() => component.Instance._OnEdits(0, 3, [2, 0], ["c"], 3, true, false));
+        await component.InvokeAsync(() => component.Instance._OnEdits(0, 3, Json<int[]>([2, 0]), ["c"], 3, true, false));
         component.Render(p => p.Add(x => x.Diagnostics, new BitCodeEditorDiagnostic[] { new() { Column = 3, Message = "b" } }));
 
         var arguments = Context.JSInterop.Invocations[SetDiagnostics].Last().Arguments;

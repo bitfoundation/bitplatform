@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System;
+using System.Diagnostics;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -71,24 +72,53 @@ public class BitAiIncrementalParserTests
         Assert.ContainsSingle(document.Blocks);
     }
 
-    [TestMethod]
+    [TestMethod, DoNotParallelize]
     public void IncrementalParsingStaysCheapOnALongDocument()
     {
         var source = string.Concat(Enumerable.Range(0, 400)
             .Select(i => $"Paragraph number {i} with a reasonable amount of text in it.\n\n"));
 
-        var incremental = new BitAiIncrementalMarkdownParser();
-        var stopwatch = Stopwatch.StartNew();
-        for (var length = 200; length <= source.Length; length += 200) incremental.Parse(source[..length], false);
-        var incrementalTime = stopwatch.Elapsed;
+        void StreamIncrementally()
+        {
+            var incremental = new BitAiIncrementalMarkdownParser();
+            for (var length = 200; length <= source.Length; length += 200) incremental.Parse(source[..length], false);
+        }
 
-        stopwatch.Restart();
-        for (var length = 200; length <= source.Length; length += 200) BitAiMarkdownParser.Parse(source[..length], null, false);
-        var oneShotTime = stopwatch.Elapsed;
+        void ReparseEveryTime()
+        {
+            for (var length = 200; length <= source.Length; length += 200) BitAiMarkdownParser.Parse(source[..length], null, false);
+        }
+
+        // Both paths run once before anything is timed: whichever ran first would otherwise pay for
+        // compiling the whole parser, which on a Debug build costs about as much as the work measured.
+        // The best of several runs then keeps a busy CI machine's pauses out of the comparison.
+        StreamIncrementally();
+        ReparseEveryTime();
+
+        var incrementalTime = BestOf(5, StreamIncrementally);
+        var oneShotTime = BestOf(5, ReparseEveryTime);
 
         Assert.IsTrue(
             incrementalTime < oneShotTime,
             $"Incremental parsing took {incrementalTime.TotalMilliseconds:F1}ms " +
             $"against {oneShotTime.TotalMilliseconds:F1}ms for repeated full parses.");
+    }
+
+    private static TimeSpan BestOf(int runs, Action action)
+    {
+        var best = TimeSpan.MaxValue;
+        for (var run = 0; run < runs; run++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+
+            var stopwatch = Stopwatch.StartNew();
+            action();
+            stopwatch.Stop();
+
+            if (stopwatch.Elapsed < best) best = stopwatch.Elapsed;
+        }
+
+        return best;
     }
 }

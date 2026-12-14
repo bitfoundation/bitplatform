@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Components;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+using Microsoft.AspNetCore.Components;
 
 namespace Bit.BevTools;
 
@@ -10,6 +12,7 @@ internal static class BevToolsPrerenderHandoff
     /// <see cref="BevToolsValueAccess.Full"/>: the summary travels in the page's HTML (in the clear for WebAssembly), and the
     /// server-side request URLs in it are not something a production page should carry to every visitor.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The summary is persisted as a JSON string, and a string needs nothing trimming could remove.")]
     public static IDisposable? RegisterWhilePrerendering(BevToolsSession session, IServiceProvider services, ComponentBase host, NavigationManager navigation)
     {
         if (session.ValueAccess != BevToolsValueAccess.Full || services.GetService(typeof(PersistentComponentState)) is not PersistentComponentState state)
@@ -32,7 +35,8 @@ internal static class BevToolsPrerenderHandoff
                     // a NavigationManager that was not initialized; the summary goes without a path.
                 }
 
-                state.PersistAsJson(BevToolsPrerenderSummary.StateKey, BevToolsPrerenderSummary.From(session, path, BevToolsRenderModes.Describe(renderMode)));
+                var summary = BevToolsPrerenderSummary.From(session, path, BevToolsRenderModes.Describe(renderMode));
+                state.PersistAsJson(BevToolsPrerenderSummary.StateKey, JsonSerializer.Serialize(summary, BevToolsJsonContext.Default.BevToolsPrerenderSummary));
                 return Task.CompletedTask;
             };
 
@@ -46,13 +50,14 @@ internal static class BevToolsPrerenderHandoff
         }
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The summary is persisted as a JSON string, and a string needs nothing trimming could remove.")]
     public static BevToolsPrerenderSummary? TakeWhenInteractive(IServiceProvider services)
     {
         try
         {
             return services.GetService(typeof(PersistentComponentState)) is PersistentComponentState state
-                && state.TryTakeFromJson<BevToolsPrerenderSummary>(BevToolsPrerenderSummary.StateKey, out var summary)
-                ? summary
+                && state.TryTakeFromJson<string>(BevToolsPrerenderSummary.StateKey, out var json) && json is not null
+                ? JsonSerializer.Deserialize(json, BevToolsJsonContext.Default.BevToolsPrerenderSummary)
                 : null;
         }
         catch

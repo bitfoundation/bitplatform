@@ -4,6 +4,9 @@ using Microsoft.JSInterop;
 
 namespace Bit.BlazorUI;
 
+/// <summary>The action waiting for the user to say whether it means one occurrence or the series.</summary>
+internal enum BitFullCalendarScopeAction { None, Edit, Delete }
+
 /// <summary>
 /// A part of <see cref="BitFullCalendar"/>, rendered by the calendar alone: it is not meant to be used on its own.
 /// </summary>
@@ -24,7 +27,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     private BitFullCalendarEvent? _editTarget;
     // Whether the edit of an occurrence means it and every later one (see _BitFcAddEditEventDialog.EditFollowing).
     private bool _editFollowing;
-    private ScopeAction _pendingScopeAction;
+    private BitFullCalendarScopeAction _pendingScopeAction;
     private bool _isDeleting;
     private bool _deleteCommitted;
     private ElementReference _dialogRef;
@@ -35,9 +38,6 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     // first use, so a dialog disposed before it rendered never starts watching.
     private BitEscapeClaimWatch<_BitFcEventDetailsDialog>? _escapeWatch;
     private BitEscapeClaimWatch<_BitFcEventDetailsDialog> EscapeWatch => _escapeWatch ??= new(JS, this);
-
-    /// <summary>The action waiting for the user to say whether it means one occurrence or the series.</summary>
-    private enum ScopeAction { None, Edit, Delete }
 
     /// <summary>
     /// The master a generated occurrence was expanded from, or <c>null</c> when the event is not an
@@ -108,7 +108,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     // Whether Escape closes the dialog, the one rule OnDialogKeyDown and _EscapeClaim both go by. While the edit
     // overlay or the scope prompt is open it owns the key (and claims it on its own dialog), and a delete in flight
     // is left alone so the dialog can't close mid-commit.
-    private bool _ClosesOnEscape => _showEdit is false && _pendingScopeAction is ScopeAction.None && _isDeleting is false;
+    private bool _ClosesOnEscape => _showEdit is false && _pendingScopeAction is BitFullCalendarScopeAction.None && _isDeleting is false;
 
     // The Escape that closes the dialog, claimed on the dialog (see Utils.claimEscape) so a surface the calendar sits
     // in does not close on the same press. It stays claimed while a delete is in flight too, when the press does
@@ -141,7 +141,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
         // An occurrence first asks whether the edit means it alone or the whole series.
         if (Event.IsOccurrence)
         {
-            _pendingScopeAction = ScopeAction.Edit;
+            _pendingScopeAction = BitFullCalendarScopeAction.Edit;
             return;
         }
 
@@ -170,14 +170,14 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
 
         if (Event.IsOccurrence)
         {
-            _pendingScopeAction = ScopeAction.Delete;
+            _pendingScopeAction = BitFullCalendarScopeAction.Delete;
             return Task.CompletedTask;
         }
 
         return DeleteEventAsync(Event);
     }
 
-    private void OnScopeCancelled() => _pendingScopeAction = ScopeAction.None;
+    private void OnScopeCancelled() => _pendingScopeAction = BitFullCalendarScopeAction.None;
 
     /// <summary>
     /// Carries out the action the scope prompt was opened for. "This event" edits the occurrence
@@ -187,19 +187,19 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     private async Task OnScopeConfirmed(bool allOccurrences)
     {
         var action = _pendingScopeAction;
-        _pendingScopeAction = ScopeAction.None;
+        _pendingScopeAction = BitFullCalendarScopeAction.None;
 
         // Read-only may have been switched on, or the series removed, while the prompt was open.
-        if ((action is ScopeAction.Edit ? CanEdit : CanDelete) is false || SeriesMaster is not { } master)
+        if ((action is BitFullCalendarScopeAction.Edit ? CanEdit : CanDelete) is false || SeriesMaster is not { } master)
             return;
 
-        if (action is ScopeAction.Edit)
+        if (action is BitFullCalendarScopeAction.Edit)
         {
             _editTarget = allOccurrences ? master : Event;
             _editFollowing = false;
             _showEdit = true;
         }
-        else if (action is ScopeAction.Delete)
+        else if (action is BitFullCalendarScopeAction.Delete)
         {
             if (allOccurrences)
                 await DeleteEventAsync(master);
@@ -217,20 +217,20 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     private async Task OnScopeFollowingConfirmed()
     {
         var action = _pendingScopeAction;
-        _pendingScopeAction = ScopeAction.None;
+        _pendingScopeAction = BitFullCalendarScopeAction.None;
 
-        if ((action is ScopeAction.Edit ? CanEdit : CanDelete) is false || SeriesMaster is not { } master
+        if ((action is BitFullCalendarScopeAction.Edit ? CanEdit : CanDelete) is false || SeriesMaster is not { } master
             || Event.OccurrenceDate is not { } occurrenceDate)
             return;
 
         var ended = BitFullCalendarHelpers.EndSeriesBefore(master, occurrenceDate);
-        if (action is ScopeAction.Edit)
+        if (action is BitFullCalendarScopeAction.Edit)
         {
             _editTarget = ended is null ? master : Event;
             _editFollowing = ended is not null;
             _showEdit = true;
         }
-        else if (action is ScopeAction.Delete)
+        else if (action is BitFullCalendarScopeAction.Delete)
         {
             if (ended is null)
                 await DeleteEventAsync(master);

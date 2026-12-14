@@ -1,0 +1,94 @@
+﻿@page "/e2e/kanban/selection"
+
+@* A board whose cards are selected and dragged together (MultiDrag, its selection bound), and two whose In progress
+   column holds two cards at most: a soft limit, and a strict one. Each writes out its order (what .NET holds). *@
+
+<PageTitle>BitKanban selection and WIP limits E2E</PageTitle>
+
+<h1>BitKanban: selection and WIP limits</h1>
+
+<E2ESection Id="selection" Title="MultiDrag">
+    <BitKanban Id="sel"
+               TItem="Card"
+               @bind-Items="_selection"
+               @bind-SelectedItems="_selected"
+               Columns="_columns"
+               ColumnKey="c => c.Status"
+               SetColumnKey="(c, status) => c.Status = status"
+               ItemKey="c => c.Id"
+               ItemLabel="c => c.Title"
+               MultiDrag
+               OnMove="LogMove" />
+    <div>Order: <span id="sel-order">@Order(_selection)</span></div>
+    <div>Selected: <span id="sel-selected">@string.Join(",", _selected.Select(c => c.Title))</span></div>
+    <div>Moved: <span id="sel-moved">@_moved</span></div>
+</E2ESection>
+
+<E2ESection Id="soft-limit" Title="A soft WIP limit">
+    <BitKanban Id="soft"
+               TItem="Card"
+               @bind-Items="_soft"
+               Columns="_limited"
+               ColumnKey="c => c.Status"
+               SetColumnKey="(c, status) => c.Status = status"
+               ItemKey="c => c.Id"
+               ItemLabel="c => c.Title" />
+    <div>Order: <span id="soft-order">@Order(_soft)</span></div>
+</E2ESection>
+
+<E2ESection Id="strict-limit" Title="A strict WIP limit">
+    <BitKanban Id="strict"
+               TItem="Card"
+               @bind-Items="_strict"
+               Columns="_limited"
+               ColumnKey="c => c.Status"
+               SetColumnKey="(c, status) => c.Status = status"
+               ItemKey="c => c.Id"
+               ItemLabel="c => c.Title"
+               StrictWipLimits />
+    <div>Order: <span id="strict-order">@Order(_strict)</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private sealed class Card
+    {
+        public int Id { get; init; }
+        public string Title { get; init; } = "";
+        public string Status { get; set; } = "";
+    }
+
+    private static readonly BitKanbanColumn[] _columns =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "Doing" },
+        new() { Key = "done", Title = "Done" },
+    ];
+
+    // In progress holds two cards at most.
+    private static readonly BitKanbanColumn[] _limited =
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "In progress", WipLimit = 2 },
+    ];
+
+    // To do: A, C. Doing (In progress): B, D. Done: nothing.
+    private static List<Card> Cards() =>
+    [
+        new() { Id = 1, Title = "A", Status = "todo" },
+        new() { Id = 2, Title = "B", Status = "doing" },
+        new() { Id = 3, Title = "C", Status = "todo" },
+        new() { Id = 4, Title = "D", Status = "doing" },
+    ];
+
+    private IList<Card> _selection = Cards();
+    private IReadOnlyCollection<Card> _selected = [];
+    private IList<Card> _soft = Cards();
+    private IList<Card> _strict = Cards();
+    private string _moved = "";
+
+    private static string Order(IEnumerable<Card> cards) => string.Join(",", cards.Select(c => $"{c.Title}:{c.Status}"));
+
+    private void LogMove(BitKanbanMoveEventArgs<Card> e) => _moved = string.Join(",", e.Items.Select(c => c.Title));
+}

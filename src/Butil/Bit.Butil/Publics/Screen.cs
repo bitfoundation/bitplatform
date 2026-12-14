@@ -247,7 +247,7 @@ public class Screen(IJSRuntime js) : IAsyncDisposable
 
     private async ValueTask RemoveFromJs(Guid[] ids)
     {
-        await js.InvokeVoid("BitButil.screen.removeChange", ids);
+        await js.InvokeVoid("BitButil.screen.removeChange", ids.ToJsList());
     }
 
     /// <summary>Removes every screen-change handler this instance registered and releases its interop reference.</summary>

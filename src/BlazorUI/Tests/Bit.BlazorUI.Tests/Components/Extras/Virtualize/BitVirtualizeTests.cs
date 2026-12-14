@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.Virtualize;
 
@@ -18,6 +19,7 @@ public class BitVirtualizeTests : BunitTestContext
     private const string ScrollToOffsetFn = "BitBlazorUI.Virtualize.scrollToOffset";
     private const string ScrollToEdgeFn = "BitBlazorUI.Virtualize.scrollToEdge";
     private const string FocusIndexFn = "BitBlazorUI.Virtualize.focusIndex";
+    private const string HasFocusFn = "BitBlazorUI.Virtualize.hasFocus";
     private const string UpdateFn = "BitBlazorUI.Virtualize.update";
     private const string SyncFn = "BitBlazorUI.Virtualize.sync";
     private const string DisposeFn = "BitBlazorUI.Virtualize.dispose";
@@ -1169,7 +1171,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         await component.InvokeAsync(() => component.Instance._Scroll(4700, 300));
         // The newest items turn out taller than estimated, which grows the list past the viewport until it is re-pinned.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([97, 98, 99], [80, 80, 80]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([97, 98, 99]), Json<double[]>([80, 80, 80])));
 
         CollectionAssert.AreEqual(new[] { true }, ends);
 
@@ -1197,7 +1199,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         await component.InvokeAsync(() => component.Instance.ScrollToStartAsync());
         // Measurements settling before the browser reports the scroll must not pull the list back to its end.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0, 1, 2], [80, 80, 80]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0, 1, 2]), Json<double[]>([80, 80, 80])));
 
         CollectionAssert.AreEqual(new[] { false, true }, starts);
         CollectionAssert.AreEqual(new[] { true, false }, ends);
@@ -1714,7 +1716,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         // Report a measured size 100px larger than the estimate; the prefix-sum tree should
         // apply the delta to the total: (10 * 40) + 100 = 500.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
 
         var spacer = component.Find(".bit-vir-spc");
         Assert.AreEqual("height:500px", spacer.GetAttribute("style"));
@@ -1727,7 +1729,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         var component = RenderList(100, 50, p => p.Add(x => x.Dynamic, true));
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0, 1], [80d, 20d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0, 1]), Json<double[]>([80d, 20d])));
 
         Assert.AreEqual("transform:translateY(80px)", component.Find("[data-bit-vir-index='1']").GetAttribute("style"));
         Assert.AreEqual("transform:translateY(100px)", component.Find("[data-bit-vir-index='2']").GetAttribute("style"));
@@ -1743,14 +1745,14 @@ public class BitVirtualizeTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance._Scroll(1000, 300));
 
         // Item 18 is in the overscan above the first visible item (20) and turned out 100px taller.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([18], [150d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([18]), Json<double[]>([150d])));
 
         // The render that moves the items carries the scroll correction, so the browser applies both in one frame.
         var adjustment = RenderedScroll(component);
         StringAssert.StartsWith(adjustment, "d:100:");
 
         // Items below the first visible one do not move what is in view.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([22], [150d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([22]), Json<double[]>([150d])));
         Assert.AreEqual(adjustment, RenderedScroll(component));
     }
 
@@ -1765,7 +1767,7 @@ public class BitVirtualizeTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance._Scroll(1010, 300));
 
         // It turns out 20px shorter: item 21 and everything after it would move up 20px, so the scroll follows them.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([20], [30d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([20]), Json<double[]>([30d])));
 
         StringAssert.StartsWith(RenderedScroll(component), "d:-20:");
     }
@@ -1779,10 +1781,10 @@ public class BitVirtualizeTests : BunitTestContext
             p.Add(x => x.EstimatedItemSize, 40);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [double.NaN]));
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([1], [-10]));
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([50], [100]));
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([2, 3], [100]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double?[]>([null])));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([1]), Json<double[]>([-10])));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([50]), Json<double[]>([100])));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([2, 3]), Json<double[]>([100])));
 
         Assert.AreEqual("height:400px", component.Find(".bit-vir-spc").GetAttribute("style"));
     }
@@ -1792,7 +1794,7 @@ public class BitVirtualizeTests : BunitTestContext
     {
         var component = RenderList(10, 40);
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
 
         Assert.AreEqual("height:400px", component.Find(".bit-vir-spc").GetAttribute("style"));
     }
@@ -1809,7 +1811,7 @@ public class BitVirtualizeTests : BunitTestContext
             parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
 
         list.AddRange(Enumerable.Range(10, 10));
         component.Render(p => p.Add(x => x.Items, list));
@@ -1829,7 +1831,7 @@ public class BitVirtualizeTests : BunitTestContext
             parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
 
         // Item 0 moves to index 1 behind a new item: its size moves along, the new one is estimated.
         component.Render(p => p.Add(x => x.Items, new[] { -1 }.Concat(Enumerable.Range(0, 10)).ToArray()));
@@ -1852,7 +1854,7 @@ public class BitVirtualizeTests : BunitTestContext
             parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0, 1], [140d, 140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0, 1]), Json<double[]>([140d, 140d])));
 
         list.AddRange(Enumerable.Range(10, 10));
         component.Render(p => p.Add(x => x.Items, list));
@@ -1874,7 +1876,7 @@ public class BitVirtualizeTests : BunitTestContext
             parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([.. Enumerable.Range(0, count)], [.. Enumerable.Repeat(50d, count)]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([.. Enumerable.Range(0, count)]), Json<double[]>([.. Enumerable.Repeat(50d, count)])));
 
         // The last item's size is not cached by key, yet it is still a measured one.
         list.Add(count);
@@ -1894,14 +1896,14 @@ public class BitVirtualizeTests : BunitTestContext
         Assert.AreEqual(2500, LastScrollToOffset());
 
         // The items before the target turn out taller than estimated.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([47, 48, 49, 50], [100d, 100d, 100d, 100d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([47, 48, 49, 50]), Json<double[]>([100d, 100d, 100d, 100d])));
 
         // The target now starts 150px further down: aligned to it again.
         Assert.AreEqual(2650, LastScrollToOffset());
 
         // Once the target has been measured, later measurements do not pull the viewport back.
         var calls = Calls(ScrollToOffsetFn).Count;
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([51], [100d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([51]), Json<double[]>([100d])));
         Assert.AreEqual(calls, Calls(ScrollToOffsetFn).Count);
     }
 
@@ -1916,7 +1918,7 @@ public class BitVirtualizeTests : BunitTestContext
         Assert.AreEqual(4700, LastScrollToOffset());
 
         // The last items turn out taller than estimated: the end moved, and the focused item is kept in view.
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([97, 98, 99], [100d, 100d, 100d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([97, 98, 99]), Json<double[]>([100d, 100d, 100d])));
 
         Assert.AreEqual(4850, LastScrollToOffset());
     }
@@ -1965,7 +1967,7 @@ public class BitVirtualizeTests : BunitTestContext
             p.Add(x => x.EstimatedItemSize, 40);
         });
 
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [140d]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([140d])));
         Assert.AreEqual("height:500px", component.Find(".bit-vir-spc").GetAttribute("style"));
 
         component.Render(p => p.Add(x => x.Horizontal, true));
@@ -2134,19 +2136,30 @@ public class BitVirtualizeTests : BunitTestContext
         public List<BitVirtualizeItemsProviderRequest> Requests { get; } = [];
         public List<TaskCompletionSource<BitVirtualizeItemsProviderResult<int>>> Pending { get; } = [];
         public int Total { get; set; } = 1_000;
+        public bool AnswersAtOnce { get; init; }
+        // Added to every item's value, so the rows of an answer made after a change of the data tell apart from earlier ones.
+        public int Generation { get; set; }
+        // The most items one answer holds, like a server that caps its pages.
+        public int PageCap { get; set; } = int.MaxValue;
 
         public ValueTask<BitVirtualizeItemsProviderResult<int>> Provide(BitVirtualizeItemsProviderRequest request)
         {
             Requests.Add(request);
             var tcs = new TaskCompletionSource<BitVirtualizeItemsProviderResult<int>>();
             Pending.Add(tcs);
+            if (AnswersAtOnce)
+            {
+                Complete(Requests.Count - 1);
+            }
             return new ValueTask<BitVirtualizeItemsProviderResult<int>>(tcs.Task);
         }
 
         public void Complete(int requestIndex)
         {
             var request = Requests[requestIndex];
-            var items = Enumerable.Range(request.StartIndex, Math.Max(0, Math.Min(request.Count, Total - request.StartIndex))).ToList();
+            var items = Enumerable.Range(request.StartIndex, Math.Max(0, Math.Min(Math.Min(request.Count, PageCap), Total - request.StartIndex)))
+                                  .Select(i => i + Generation)
+                                  .ToList();
             Pending[requestIndex].TrySetResult(new BitVirtualizeItemsProviderResult<int>(items, Total));
         }
     }
@@ -2311,6 +2324,334 @@ public class BitVirtualizeTests : BunitTestContext
         await component.InvokeAsync(() => provider.Complete(1));
 
         Assert.AreEqual("height:150px", component.Find(".bit-vir-spc").GetAttribute("style"));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderRefreshDataAsyncShouldLoadTheRowsAGrownCountBringsIntoView()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 1, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+        CollectionAssert.AreEqual(new[] { 0 }, RenderedIndices(component));
+
+        // A search that matched one item is cleared: the refresh asks for the one rendered row and learns of 50.
+        provider.Total = 50;
+        await component.InvokeAsync(() => component.Instance.RefreshDataAsync());
+
+        CollectionAssert.AreEqual(Enumerable.Range(0, 9).ToArray(), RenderedIndices(component));
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        Assert.AreEqual("Item 8", component.Find("[data-bit-vir-index='8']").TextContent);
+        Assert.IsFalse(component.Find(".bit-vir").HasAttribute("aria-busy"));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderShouldStayBusyWhileLoadingTheRowsAChangedCountBringsIntoView()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 1 };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        provider.Total = 50;
+        _ = component.InvokeAsync(() => component.Instance.RefreshDataAsync());
+
+        var busy = new List<string?>();
+        component.OnMarkupUpdated += (_, _) => busy.Add(component.Find(".bit-vir").GetAttribute("aria-busy"));
+        await component.InvokeAsync(() => provider.Complete(1));
+
+        // The answer's count brings rows into view that the refresh did not ask for: busy all the way through their load,
+        // never announcing the end of one load and then another.
+        Assert.AreEqual(3, provider.Requests.Count);
+        Assert.AreEqual("true", component.Find(".bit-vir").GetAttribute("aria-busy"));
+        CollectionAssert.DoesNotContain(busy, null);
+
+        await component.InvokeAsync(() => provider.Complete(2));
+
+        Assert.IsFalse(component.Find(".bit-vir").HasAttribute("aria-busy"));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderRefreshDataAsyncShouldLoadTheRowsAShrunkCountBringsIntoView()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => component.Instance._Scroll(2000, 300));
+        var requests = provider.Requests.Count;
+
+        // A search made while the list is scrolled down matches three items, none of which the refresh asked for.
+        provider.Total = 3;
+        provider.Generation = 1000;
+        await component.InvokeAsync(() => component.Instance.RefreshDataAsync());
+
+        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, RenderedIndices(component));
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        Assert.AreEqual("Item 1002", component.Find("[data-bit-vir-index='2']").TextContent);
+        // The refresh, then the rows its count brought into view.
+        Assert.AreEqual(requests + 2, provider.Requests.Count);
+        Assert.AreEqual(0, provider.Requests[^1].StartIndex);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderShouldNotShowCachedRowsOfAnotherCount()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+        // Rows 35..46 are cached.
+        await component.InvokeAsync(() => component.Instance._Scroll(1900, 300));
+        await component.InvokeAsync(() => component.Instance._Scroll(0, 300));
+
+        // The data shrinks to 45 items, which only the answer to a scroll far down tells: the window moves back onto rows
+        // 36..44, all cached from the data before, which are loaded again rather than shown as they were.
+        provider.Total = 45;
+        provider.Generation = 1000;
+        await component.InvokeAsync(() => component.Instance._Scroll(10000, 300));
+
+        var rendered = RenderedIndices(component);
+        CollectionAssert.Contains(rendered, 40);
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        AssertRowsOfGeneration(component, 1000);
+    }
+
+    [TestMethod]
+    public void BitVirtualizeProviderShouldNotAskAgainForRowsAShortAnswerLeftOut()
+    {
+        SetupViewport(300);
+
+        // The server caps its pages at 5 items: asking again for the rest of the first window would get the same answer.
+        var provider = new ControlledProvider { AnswersAtOnce = true, PageCap = 5 };
+        var component = RenderProvider(provider);
+
+        Assert.AreEqual(1, provider.Requests.Count);
+        Assert.AreEqual("Item 4", component.Find("[data-bit-vir-index='4']").TextContent);
+    }
+
+    // Every row rendered with an item shows the value of the answer made at that generation of the data.
+    private static void AssertRowsOfGeneration(IRenderedComponent<BitVirtualize<int>> component, int generation)
+    {
+        foreach (var row in component.FindAll(".bit-vir-blk > .bit-vir-itm:not([aria-busy])"))
+        {
+            var index = int.Parse(row.GetAttribute("data-bit-vir-index")!, CultureInfo.InvariantCulture);
+            Assert.AreEqual(FormattableString.Invariant($"Item {index + generation}"), row.TextContent);
+        }
+    }
+
+    // Whether the browser has the focus inside the list, which End asks before it follows a changed count.
+    private void SetupHasFocus(bool hasFocus)
+    {
+        Context.JSInterop.Setup<bool>(HasFocusFn, _ => true).SetResult(hasFocus);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderShouldLoadTheRowsAGrownCountBringsIntoViewOnScroll()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+
+        // An item is added while the list is open, which only the answer to the scroll's request tells.
+        provider.Total = 51;
+        await component.InvokeAsync(() => component.Instance._Scroll(2200, 300));
+
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        Assert.AreEqual("Item 50", component.Find("[data-bit-vir-index='50']").TextContent);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderEndShouldGoToTheLastItemOfAGrownCount()
+    {
+        SetupViewport(300);
+        SetupHasFocus(true);
+
+        var provider = new ControlledProvider { Total = 50, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+
+        // An item is added at the end while the list is open, which only the answer to End's request tells.
+        provider.Total = 51;
+        provider.Generation = 1000;
+        await component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
+
+        var last = component.Find("[data-bit-vir-index='50']");
+        Assert.AreEqual("Item 1050", last.TextContent);
+        AssertRowsOfGeneration(component, 1000);
+        Assert.AreEqual("0", last.GetAttribute("tabindex"));
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        Assert.AreEqual(50, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+        Assert.AreEqual(2250, LastScrollToOffset());
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderEndShouldGoToTheLastItemOfAShrunkCount()
+    {
+        SetupViewport(300);
+        SetupHasFocus(true);
+
+        var provider = new ControlledProvider { Total = 50, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+
+        provider.Total = 40;
+        provider.Generation = 1000;
+        await component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
+
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        var last = component.Find("[data-bit-vir-index='39']");
+        Assert.AreEqual("Item 1039", last.TextContent);
+        AssertRowsOfGeneration(component, 1000);
+        Assert.AreEqual("0", last.GetAttribute("tabindex"));
+        Assert.AreEqual(39, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+        Assert.AreEqual(1700, LastScrollToOffset());
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderEndShouldNotFollowAGrownCountAfterTheUserScrolledBack()
+    {
+        SetupViewport(300);
+        SetupHasFocus(true);
+
+        var provider = new ControlledProvider { Total = 50 };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        provider.Total = 51;
+        _ = component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
+        var scrolls = Calls(ScrollToOffsetFn).Count;
+
+        // The provider is slow: the user scrolls back up before End's request is answered.
+        _ = component.InvokeAsync(() => component.Instance._Scroll(500, 300));
+        await component.InvokeAsync(() => provider.Complete(2));
+        await component.InvokeAsync(() => provider.Complete(1));
+
+        Assert.AreEqual(scrolls, Calls(ScrollToOffsetFn).Count);
+        Assert.IsFalse(Calls(FocusIndexFn).Any(c => Convert.ToInt32(c.Arguments[1], CultureInfo.InvariantCulture) == 50));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderEndShouldNotFollowAGrownCountAfterTheFocusLeftTheList()
+    {
+        SetupViewport(300);
+        SetupHasFocus(false);
+
+        var provider = new ControlledProvider { Total = 50 };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        provider.Total = 51;
+        _ = component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
+        var scrolls = Calls(ScrollToOffsetFn).Count;
+
+        // The user tabs to another field before End's request is answered; the answer's count brings row 50 into the
+        // overscan, which is loaded too.
+        await component.InvokeAsync(() => provider.Complete(1));
+        await component.InvokeAsync(() => provider.Complete(2));
+
+        Assert.AreEqual(1, Calls(HasFocusFn).Count);
+        Assert.AreEqual(scrolls, Calls(ScrollToOffsetFn).Count);
+        Assert.IsFalse(Calls(FocusIndexFn).Any(c => Convert.ToInt32(c.Arguments[1], CultureInfo.InvariantCulture) == 50));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderEndShouldNotFollowAGrownCountAfterAnotherKeyWhileAskingForTheFocus()
+    {
+        SetupViewport(300);
+        var hasFocus = Context.JSInterop.Setup<bool>(HasFocusFn, _ => true);
+
+        var provider = new ControlledProvider { Total = 50 };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        provider.Total = 51;
+        _ = component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
+        await component.InvokeAsync(() => provider.Complete(1));
+        await component.InvokeAsync(() => provider.Complete(2));
+        Assert.AreEqual(1, Calls(HasFocusFn).Count);
+
+        // The user presses another key while End asks the browser whether the list still has the focus: that key owns the
+        // navigation now, so End does not take the active item on to the end of the grown count once the answer arrives.
+        await component.InvokeAsync(() => component.Instance._KeyNavigate("ArrowUp", 49));
+        await component.InvokeAsync(() => hasFocus.SetResult(true));
+        // The answer resumes End on the renderer's queue: let it run before looking at what it did.
+        await component.InvokeAsync(() => { });
+
+        Assert.AreEqual(48, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+        Assert.IsFalse(Calls(FocusIndexFn).Any(c => Convert.ToInt32(c.Arguments[1], CultureInfo.InvariantCulture) == 50));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderShouldLoadTheRowsAFollowUpsChangedCountLeftOut()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50 };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+        _ = component.InvokeAsync(() => component.Instance._Scroll(2000, 300));
+        await component.InvokeAsync(() => provider.Complete(1));
+
+        // The refresh learns of 45 items, which moves the window back onto rows it did not ask for: it follows up for them.
+        provider.Total = 45;
+        provider.Generation = 1000;
+        _ = component.InvokeAsync(() => component.Instance.RefreshDataAsync());
+        await component.InvokeAsync(() => provider.Complete(2));
+        Assert.AreEqual(4, provider.Requests.Count);
+        Assert.AreNotEqual(0, provider.Requests[3].StartIndex);
+
+        // The data shrinks again before the follow-up is answered: its count moves the window onto rows 0..2, which another
+        // pass checks and loads once this one is over.
+        provider.Total = 3;
+        provider.Generation = 2000;
+        await component.InvokeAsync(() => provider.Complete(3));
+        component.WaitForAssertion(() => Assert.AreEqual(5, provider.Requests.Count));
+        Assert.AreEqual(0, provider.Requests[4].StartIndex);
+        Assert.AreEqual("true", component.Find(".bit-vir").GetAttribute("aria-busy"));
+
+        await component.InvokeAsync(() => provider.Complete(4));
+
+        Assert.AreEqual(5, provider.Requests.Count);
+        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, RenderedIndices(component));
+        Assert.AreEqual(0, component.FindAll(".bit-vir-itm[aria-busy]").Count);
+        AssertRowsOfGeneration(component, 2000);
+        Assert.IsFalse(component.Find(".bit-vir").HasAttribute("aria-busy"));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderScrollToEndAsyncShouldGoToTheEndOfAGrownCount()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50, AnswersAtOnce = true };
+        var component = RenderProvider(provider);
+
+        // A message arrives in a chat, which only the answer to the scroll's request tells.
+        provider.Total = 51;
+        await component.InvokeAsync(() => component.Instance.ScrollToEndAsync());
+
+        Assert.AreEqual(2, Calls(ScrollToEdgeFn).Count);
+        Assert.AreEqual("Item 50", component.Find("[data-bit-vir-index='50']").TextContent);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeProviderScrollToEndAsyncShouldNotFollowAGrownCountAfterAnotherScroll()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider { Total = 50 };
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        provider.Total = 51;
+        _ = component.InvokeAsync(() => component.Instance.ScrollToEndAsync());
+        // The app sends the list back to the top before the scroll's request is answered.
+        await component.InvokeAsync(() => component.Instance.ScrollToIndexAsync(0));
+        await component.InvokeAsync(() => provider.Complete(1));
+
+        Assert.AreEqual(1, Calls(ScrollToEdgeFn).Count);
+        Assert.AreEqual(0, LastScrollToOffset());
     }
 
     [TestMethod]
@@ -2521,7 +2862,7 @@ public class BitVirtualizeTests : BunitTestContext
 
         // Messages that arrive after disposal must be ignored without throwing.
         await component.InvokeAsync(() => component.Instance._Scroll(1000, 300));
-        await component.InvokeAsync(() => component.Instance._ItemsMeasured([0], [10]));
+        await component.InvokeAsync(() => component.Instance._ItemsMeasured(Json<int[]>([0]), Json<double[]>([10])));
         await component.InvokeAsync(() => component.Instance._KeyNavigate("End"));
     }
 

@@ -41,7 +41,7 @@
      id="@_Id"
      class="@ClassBuilder.Value"
      style="@StyleBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      role="@(ReadOnly ? "img" : "radiogroup")"
      aria-labelledby="@labelledBy"
      aria-describedby="@describedBy"

@@ -234,7 +234,7 @@
                      @onkeydown="HandleOnSubmenuKeyDown" @onkeydown:stopPropagation="true"
                      @onmouseenter="HandleOnSubmenuPointerEnter"
                      id="@_submenuId"
-                     dir="@MenuButton.Dir?.ToString().ToLower()"
+                     dir="@MenuButton.Dir.ToHtmlDir()"
                      style="@MenuButton.Styles?.Submenu"
                      class="bit-mnb-cal bit-mnb-sub @MenuButton.GetMenuCalloutCss(_isSubmenuOpen) @MenuButton.Classes?.Submenu">
                     <ul role="menu"

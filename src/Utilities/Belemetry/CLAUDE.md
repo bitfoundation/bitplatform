@@ -179,7 +179,7 @@ idempotent: a second call only updates the consent defaults and the bridge, and 
   ],
   "features": 4095,                                      // instrumentations switched on by configuration
   "consent": { "default": 0, "persist": true, "honorGlobalPrivacyControl": true, "pendingLimit": 500 },
-  "pageViews": { "trackHashChanges": false, "trackVisitTime": false, "routes": ["/", "/orders/{id:int}"] },  // routes: absent when none; only the configured ones when .NET starts a script already started
+  "pageViews": { "trackHashChanges": false, "trackVisitTime": false, "routes": [[], ["orders", "{id:int}"]] },  // routes: each as its segments ("/" and "/orders/{id:int}"); absent when none; only the configured ones when .NET starts a script already started
   "interactions": { "events": ["click"], "captureText": false, "maxTextLength": 64, "rageClicks": true },
   "performance": { "webVitals": true, "documentLoad": true, "resources": false, "longTasks": false },
   "dependencies": { "fetch": true, "xhr": true, "propagateTraceContextTo": ["same-origin"], "ignoreUrls": ["/_framework/", "/_blazor", "/_content/"] },
@@ -291,6 +291,9 @@ Notes on the fields:
   (`BelemetrySettings.ConfiguredPageRoutes`: `Browser.PageRoutes` and the `PageRouteAssemblies`' routes, no scan): its
   page has the routes its server discovered, and a repeated `start` appends the ones it lacks (case-insensitively) as a
   new list, so the compiled routes are rebuilt.
+- .NET writes each of `pageViews.routes` as its segments (`BelemetryRouteSegmentsJsonConverter`), which `resolveConfig`
+  joins back: a path in the page's JSON is a link to a search engine, which requests `/orders/{id:int}` as it is and
+  indexes whatever answers.
 - Page route matching is one rule set on both sides (`routes.ts`, `Pipeline/BelemetryPageRouteMatcher.cs`, the same test
   cases in `routes.test.js` and `BelemetryPageRouteMatcherTests`): a path below the base path (`<base href>`,
   `NavigationManager.BaseUri`) against the routes in the Blazor router's order (ASP.NET Core's inbound precedence

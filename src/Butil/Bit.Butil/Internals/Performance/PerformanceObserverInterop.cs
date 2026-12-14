@@ -45,9 +45,9 @@ internal sealed class PerformanceObserverInterop : IDisposable
 
     /// <summary>Invoked from JS on each observer report.</summary>
     [JSInvokable(InvokeMethodName)]
-    public void InvokePerformanceObserver(Guid id, JsonElement[] entries)
+    public void InvokePerformanceObserver(Guid id, JsonElement entries)
     {
-        if (_handlers.TryGetValue(id, out var handler)) handler.Invoke(entries);
+        if (_handlers.TryGetValue(id, out var handler)) handler.Invoke([.. entries.EnumerateArray()]);
     }
 
     public void Dispose()

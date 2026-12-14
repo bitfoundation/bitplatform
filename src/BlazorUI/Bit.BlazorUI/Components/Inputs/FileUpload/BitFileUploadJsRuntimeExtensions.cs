@@ -1,11 +1,8 @@
-﻿using System.Diagnostics.CodeAnalysis;
-
-namespace Bit.BlazorUI;
+﻿namespace Bit.BlazorUI;
 
 internal static class BitFileUploadJsRuntimeExtensions
 {
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitFileInfo))]
-    internal static ValueTask<BitFileInfo[]> BitFileUploadSetup(this IJSRuntime jsRuntime,
+    internal static async ValueTask<BitFileInfo[]> BitFileUploadSetup(this IJSRuntime jsRuntime,
                                                                      string id,
                                                                      DotNetObjectReference<BitFileUpload>? dotnetObjectReference,
                                                                      ElementReference element,
@@ -19,9 +16,9 @@ internal static class BitFileUploadJsRuntimeExtensions
                                                                      bool showPreview,
                                                                      bool readImageDimensions)
     {
-        return jsRuntime.Invoke<BitFileInfo[]>("BitBlazorUI.FileUpload.setup",
-                                               id, dotnetObjectReference, element, append, uploadAddress, uploadRequestHttpHeaders,
-                                               method, withCredentials, timeout, fieldName, showPreview, readImageDimensions);
+        return await jsRuntime.InvokeJson("BitBlazorUI.FileUpload.setup", BitFileUploadJsonContext.Default.BitFileInfoArray,
+                                          id, dotnetObjectReference, element, append, uploadAddress, uploadRequestHttpHeaders,
+                                          method, withCredentials, timeout, fieldName, showPreview, readImageDimensions) ?? [];
     }
 
     internal static ValueTask BitFileUploadRelease(this IJSRuntime jsRuntime, string id, int index)

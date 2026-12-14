@@ -512,23 +512,31 @@ public partial class BitCheckbox : BitInputBase<bool>
 
     protected override string RootElementClass => "bit-chb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Checkbox-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-chb"));
+        parts.Add(BitCssClasses.Color(Color, "bit-chb"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-chb"));
+        parts.Add(BitCssClasses.Size(Size, "bit-chb"));
 
-        ClassBuilder.Register(() => CurrentValue ? $"bit-chb-ckd {Classes?.Checked}" : string.Empty);
+        if (CurrentValue)
+        {
+            parts.Add($"bit-chb-ckd {Classes?.Checked}");
+        }
 
-        ClassBuilder.Register(() => Indeterminate ? $"bit-chb-ind {Classes?.Indeterminate}" : string.Empty);
+        if (Indeterminate)
+        {
+            parts.Add($"bit-chb-ind {Classes?.Indeterminate}");
+        }
 
-        ClassBuilder.Register(() => Reversed ? "bit-chb-rvs" : string.Empty);
+        parts.Add(Reversed, "bit-chb-rvs");
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Top => "bit-chb-ltp",
             BitPlacement.Bottom => "bit-chb-lbt",
@@ -537,36 +545,36 @@ public partial class BitCheckbox : BitInputBase<bool>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-chb-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-chb-rdl");
 
-        ClassBuilder.Register(() => IsLoading ? "bit-chb-ldg" : string.Empty);
+        parts.Add(IsLoading, "bit-chb-ldg");
 
         // The asterisk hangs on the label, so a checkbox named only by an AriaLabel has nowhere to put one
         // and says it is required through the native attribute alone.
-        ClassBuilder.Register(() => Disabled is false && Required && HasLabel ? "bit-chb-req" : string.Empty);
+        parts.Add(Disabled is false && Required && HasLabel, "bit-chb-req");
 
-        ClassBuilder.Register(() => (UncheckedIcon is not null || UncheckedIconName.HasValue()) ? "bit-chb-uci" : string.Empty);
+        parts.Add(UncheckedIcon is not null || UncheckedIconName.HasValue(), "bit-chb-uci");
 
-        ClassBuilder.Register(() => (IndeterminateIcon is not null || IndeterminateIconName.HasValue()) ? "bit-chb-cii" : string.Empty);
+        parts.Add(IndeterminateIcon is not null || IndeterminateIconName.HasValue(), "bit-chb-cii");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-chb-fwi" : string.Empty);
+        parts.Add(FullWidth, "bit-chb-fwi");
 
-        ClassBuilder.Register(() => NoWrap ? "bit-chb-nwr" : string.Empty);
+        parts.Add(NoWrap, "bit-chb-nwr");
 
-        ClassBuilder.Register(() => HasDescription ? "bit-chb-hds" : string.Empty);
+        parts.Add(HasDescription, "bit-chb-hds");
 
         // An error message takes a line of its own under the checkbox too, and frees the label row from the full
         // width in the same way - through a class of its own rather than by widening what the description class
         // means. The messages of the EditContext take the error line as well (ShowValidationMessage).
-        ClassBuilder.Register(() => HasErrorLine ? "bit-chb-her" : string.Empty);
+        parts.Add(HasErrorLine, "bit-chb-her");
 
         // The focus ring is drawn around the box, which a custom face replaces - so the checkbox says that
         // it has no box and the stylesheet puts the ring around the whole face instead of nowhere.
-        ClassBuilder.Register(() => ChildContent is not null ? "bit-chb-cct" : string.Empty);
+        parts.Add(ChildContent is not null, "bit-chb-cct");
 
         // Outline and Fill draw the checkbox as a card. Text - the default - is the bare box and label, so it adds no
         // class and leaves the markup of every checkbox that does not ask for a card exactly as it was.
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-chb-fil",
             BitVariant.Outline => "bit-chb-otl",
@@ -574,13 +582,21 @@ public partial class BitCheckbox : BitInputBase<bool>
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => CurrentValue ? Styles?.Checked : string.Empty);
+        if (CurrentValue)
+        {
+            parts.Add(Styles?.Checked);
+        }
 
-        StyleBuilder.Register(() => Indeterminate ? Styles?.Indeterminate : string.Empty);
+        if (Indeterminate)
+        {
+            parts.Add(Styles?.Indeterminate);
+        }
     }
 
     // The value lands in the `value` attribute a form posts, which is markup rather than text for a reader,
