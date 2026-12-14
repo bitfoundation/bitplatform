@@ -108,9 +108,10 @@
                     </div>
                     <br />
                     <div>
-                        <b>AlwaysShowBarTexts</b> draws the texts of every bar whatever the zoom and the room around them:
-                        on bars too narrow for labels, and every text of a line above or below a bar even where they
-                        overlap. Zoom out to see the texts stay while the icons go.
+                        <b>AlwaysShowBarTexts</b> keeps every bar text visible at any zoom level. Zoom out to see
+                        crowded texts move into nearby gaps as the icons disappear - the Start and End texts too,
+                        which can move above or below their bar. Texts can still overlap when the row runs out of
+                        space.
                     </div>
                     <br />
                     <BitToggle @bind-Value="StickyBarLabels" Label="StickyBarLabels" Inline />

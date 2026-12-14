@@ -34,6 +34,14 @@
     // where an unbounded cache would grow without limit.
     const MAX_IMAGE_CACHE = 256;
 
+    // How many boxes near a crowded bar text _spreadBarTexts searches through at
+    // most, and the width of the screen columns it indexes them by. Past this
+    // many there is no free space worth finding, so a dense, zoomed-out row
+    // costs about as much per text as a sparse one.
+    const MAX_SPREAD_NEARBY = 128;
+    const SPREAD_BUCKET_WIDTH = 64;
+    const byStart = (a: { start: number }, b: { start: number }) => a.start - b.start;
+
     // Window in which a second still click is treated as a double-click. Matches
     // the typical OS default; distance uses config.dragThreshold.
     const DBLCLICK_MS = 500;
@@ -795,6 +803,12 @@
         // Pooled scene and its nodes (see _resetScene)
         private _scene: any;
         private _barNodes!: any[];
+        // Scratch storage of _spreadBarTexts, reused across rows and frames.
+        private _spreadScratch: {
+            buckets: ResourceTimelineSceneRect[][]; nearby: ResourceTimelineSceneRect[];
+            blocked: { start: number; end: number }[]; intervals: { start: number; end: number }[];
+            boxes: ResourceTimelineSceneRect[];
+        } | undefined;
         private _dayNodes!: any[];
         private _tickNodes!: any[];
         private _utcTickNodes!: any[];
@@ -3541,6 +3555,7 @@
                 const row = this.allocationsByResource.get(resource.id);
                 if (!row) continue;
                 const resourceAllocations = row.items;
+                const firstBar = scene.bars.length;
 
                 // Binary-search the first allocation that can intersect the visible
                 // window instead of linearly skipping everything before it. Any
@@ -3656,6 +3671,7 @@
                     if (alloc.sections && alloc.sections.length) {
                         this._buildBarSections(alloc, node, barX, barWidth, barTop, stackCenterY, barHeight);
                     }
+                    node._sectionLabelCount = node._labels.length;
 
                     // The label the bar before shares with this one, when that bar
                     // did not draw it (see `carried`). The stacker keeps a merged
@@ -3686,8 +3702,214 @@
                     scene.bars.push(node);
                 }
 
+                const firstOverflow = scene.overflow.length;
                 this._emitOverflowLabels(scene, resourceAllocations, barCenterY, startX, visibleEndX);
+                if (c.alwaysShowBarTexts) {
+                    // A text moves to another line only within the part of the
+                    // row in view, never under the time axis or past the bottom.
+                    this._spreadBarTexts(scene.bars, firstBar, scene.overflow, firstOverflow,
+                        Math.max(resourceY, c.timeAxisHeight), Math.min(resourceY + rowH, this._viewportH));
+                }
             }
+        }
+
+        // Work on the finished row so labels can clear neighbouring bars, their
+        // icons and the row's overflow markers without changing the stack, hit
+        // targets or scroll height. `rowTop` and `rowBottom` bound the part of
+        // the row in view: the lines a text may move to must lie within it.
+        private _spreadBarTexts(bars: (ResourceTimelineSceneBar & { _sectionLabelCount: number })[], first: number,
+            overflow: ResourceTimelineSceneRect[], firstOverflow: number, rowTop: number, rowBottom: number): void {
+            const metrics = this._labelMetrics();
+            const gap = Math.max(0, metrics.gap);
+            const viewLeft = this.config.resourceAxisWidth;
+            const viewRight = Math.max(viewLeft, this._viewportW);
+            const viewTop = this.config.timeAxisHeight;
+            const viewBottom = Math.max(viewTop, this._viewportH);
+            const scratch = this._spreadScratch || (this._spreadScratch = { buckets: [], nearby: [], blocked: [], intervals: [], boxes: [] });
+            const { buckets, nearby, blocked, intervals, boxes } = scratch;
+            let boxCount = 0;
+
+            // Limit each search to nearby screen columns, even for a long
+            // row of narrow bars. Clip the index for bars spanning the view.
+            const bucketIndex = (x: number) => Math.floor(Math.max(viewLeft, Math.min(viewRight, x)) / SPREAD_BUCKET_WIDTH);
+            for (let k = bucketIndex(viewLeft), last = bucketIndex(viewRight); k <= last; k++) {
+                if (buckets[k]) buckets[k].length = 0;
+                else buckets[k] = [];
+            }
+            const reserve = (box: ResourceTimelineSceneRect) => {
+                const last = bucketIndex(box.x + box.width);
+                for (let k = bucketIndex(box.x); k <= last; k++) buckets[k].push(box);
+            };
+            const reserveText = (x: number, y: number, width: number, height: number) => {
+                let box = boxes[boxCount];
+                if (box === undefined) box = boxes[boxCount] = { x: 0, y: 0, width: 0, height: 0 };
+                boxCount++;
+                box.x = x;
+                box.y = y;
+                box.width = width;
+                box.height = height;
+                reserve(box);
+            };
+            const place = (bar: ResourceTimelineSceneBar, label: ResourceTimelineSceneLabel & { _offsetY?: number }) => {
+                const width = this._labelWidth(label.text, label.font);
+                const height = this._textLineHeight(label, metrics);
+                const middle = label.baseline === 'middle';
+                const left = label.x - (label.align === 'left' ? 0 : label.align === 'right' ? width : width / 2);
+                const top = label.y - (middle ? height / 2 : label.baseline === 'top' ? 0 : height);
+                // Leave off-screen anchors alone, including those of a
+                // long, non-sticky bar that extends past the viewport.
+                if (left + width <= viewLeft || left >= viewRight) return;
+
+                // Count a box only in the first column of the search it spans.
+                const reach = width + metrics.lineHeight + gap;
+                const firstBucket = bucketIndex(left - reach - gap);
+                const lastBucket = bucketIndex(left + width + reach + gap);
+                nearby.length = 0;
+                for (let k = firstBucket; k <= lastBucket; k++) {
+                    const bucket = buckets[k];
+                    for (let b = 0; b < bucket.length; b++) {
+                        const box = bucket[b];
+                        if (k !== firstBucket && box.x < k * SPREAD_BUCKET_WIDTH) continue;
+                        // Too crowded to find room: keep the text where it is.
+                        if (nearby.length === MAX_SPREAD_NEARBY) {
+                            reserveText(left, top, width, height);
+                            return;
+                        }
+                        nearby.push(box);
+                    }
+                }
+
+                // The lines beside the bar keep the text's own vertical offset.
+                const dy = label._offsetY || 0;
+                const above = bar.y - gap - height + dy;
+                const below = bar.y + bar.height + gap + dy;
+                const onTop = label.baseline === 'bottom';
+                const next = middle ? above : top + (onTop ? -1 : 1) * (height + gap);
+                const other = middle ? below : onTop ? below : above;
+                const center = bar.x + bar.width / 2;
+                let minLeft = Math.max(viewLeft, left - reach);
+                let maxLeft = Math.min(viewRight - width, left + reach);
+                if (middle && label.align === 'center') {
+                    // A shared text belongs in the gap between its two bars.
+                    minLeft = maxLeft = left;
+                } else if (middle) {
+                    // Keep the anchor between this bar's center and the facing
+                    // edge of its neighbour on the same lane.
+                    const atEnd = label.align === 'left';
+                    let facing = atEnd ? Infinity : -Infinity;
+                    for (const box of nearby) {
+                        if (!('id' in box) || box === bar || box.y >= bar.y + bar.height || box.y + box.height <= bar.y) continue;
+                        if (atEnd && box.x > bar.x) facing = Math.min(facing, box.x);
+                        if (!atEnd && box.x < bar.x) facing = Math.max(facing, box.x + box.width);
+                    }
+                    // If even the anchor would land on the neighbour, center
+                    // the text over its own edge on the line above or below.
+                    if (atEnd ? label.x >= facing : label.x <= facing) {
+                        const edgeLeft = (atEnd ? bar.x + bar.width : bar.x) - width / 2;
+                        minLeft = Math.max(minLeft, edgeLeft);
+                        maxLeft = Math.min(maxLeft, edgeLeft);
+                    } else {
+                        minLeft = Math.max(minLeft, atEnd ? center : facing - width);
+                        maxLeft = Math.min(maxLeft, atEnd ? facing : center - width);
+                    }
+                } else {
+                    // Edge labels can slide inward on a wide bar, but should
+                    // never cross its center to escape a neighbouring label.
+                    if (label.align === 'left') maxLeft = Math.min(maxLeft, Math.max(left, viewLeft, center - width));
+                    if (label.align === 'right') minLeft = Math.max(minLeft, Math.min(left, viewRight - width, center));
+                    if (this.config.stickyBarLabels) {
+                        // Sticky texts are held in view by the bar they belong to,
+                        // so they stay over it and only change lines; without
+                        // stickiness, sliding sideways is what spreads the texts
+                        // of narrow bars and pulls a clipped one into view.
+                        // Keep the sticky anchor eligible even as it scrolls out.
+                        // Centered texts share their horizontal position with icons.
+                        if (label.align === 'center' || width > bar.width) {
+                            minLeft = maxLeft = left;
+                        } else {
+                            minLeft = Math.min(left, Math.max(minLeft, bar.x));
+                            maxLeft = Math.max(left, Math.min(maxLeft, bar.x + bar.width - width));
+                        }
+                    }
+                }
+                let x = left, y = top;
+                let best = Infinity;
+                for (let index = 0; index < 3; index++) {
+                    // Switch sides only if nothing fits on the requested side.
+                    if (!middle && index === 2 && best < Infinity) break;
+                    const line = index === 0 ? top : index === 1 ? next : other;
+                    // A text moves only to where it can be seen: another line
+                    // within the part of the row in view, or along its own line
+                    // while that line is in view. Off view, the anchor itself
+                    // is the one place its own line still offers.
+                    const inView = index === 0
+                        ? line >= viewTop && line + height <= viewBottom
+                        : line >= rowTop && line + height <= rowBottom;
+                    if (index > 0 && !inView) continue;
+                    let lo = minLeft;
+                    const hi = maxLeft;
+                    blocked.length = 0;
+                    for (let b = 0; b < nearby.length; b++) {
+                        const box = nearby[b];
+                        if (box.y >= line + height || box.y + box.height <= line) continue;
+                        const start = box.x - gap - width;
+                        const end = box.x + box.width + gap;
+                        if (start >= hi || end <= lo) continue;
+                        let interval = intervals[blocked.length];
+                        if (interval === undefined) interval = intervals[blocked.length] = { start: 0, end: 0 };
+                        interval.start = start;
+                        interval.end = end;
+                        blocked.push(interval);
+                    }
+                    if (blocked.length > 1) blocked.sort(byStart);
+                    // Each obstacle excludes an interval of possible
+                    // left edges. Try the nearest point in each gap.
+                    for (let j = 0; j <= blocked.length && lo <= hi; j++) {
+                        const limit = j === blocked.length ? hi : Math.min(hi, blocked[j].start);
+                        const candidate = Math.max(lo, Math.min(left, limit));
+                        if (lo <= limit && (inView || candidate === left)) {
+                            const distance = Math.abs(candidate - left) + Math.abs(line - top);
+                            if (distance < best) {
+                                best = distance;
+                                x = candidate;
+                                y = line;
+                            }
+                        }
+                        if (j < blocked.length) lo = Math.max(lo, blocked[j].end);
+                    }
+                    if (best === 0) break;
+                }
+                label.x += x - left;
+                label.y += y - top;
+                reserveText(x, y, width, height);
+            };
+
+            for (let i = first; i < bars.length; i++) {
+                const bar = bars[i];
+                reserve(bar);
+                if (bar.edges) for (let e = 0; e < bar.edges.length; e++) reserve(bar.edges[e]);
+                if (bar.icons) for (let e = 0; e < bar.icons.length; e++) reserve(bar.icons[e]);
+            }
+            for (let i = firstOverflow; i < overflow.length; i++) reserve(overflow[i]);
+
+            // Bar by bar, so a bar's texts are placed before a later bar's can
+            // take the room beside it. Within a bar, centered labels first: on a
+            // very short bar its start and end texts can otherwise land in
+            // reverse reading order.
+            for (let i = first; i < bars.length; i++) {
+                const bar = bars[i];
+                const labels = bar.labels;
+                if (!labels) continue;
+                for (let pass = 0; pass < 2; pass++) {
+                    for (let j = bar._sectionLabelCount; j < labels.length; j++) {
+                        const label = labels[j];
+                        if ((label.align === 'center') === (pass === 0)) place(bar, label);
+                    }
+                }
+            }
+            // Hold no references to this frame's scene between rows.
+            nearby.length = 0;
+            blocked.length = 0;
         }
 
         // Lays out the optional icons and texts around a single bar.
@@ -3946,7 +4168,9 @@
                 align,
                 baseline,
                 color: t.color || null,
-                font: this._textFont(t)
+                font: this._textFont(t),
+                // Read by _spreadBarTexts to keep the offset on another line.
+                _offsetY: t.offsetY || 0
             };
         }
 
@@ -3965,7 +4189,7 @@
         // drawn before it - on a bar too narrow for all three, the earlier one
         // in the order that names the bar is the one kept. A line of one text is
         // drawn without measuring it, and so is every line under
-        // alwaysShowBarTexts, which draws all three wherever they land.
+        // alwaysShowBarTexts, which spaces them once the row is complete.
         private _placeLineTexts(labels: any[], y: number, baseline: 'top' | 'bottom',
             center: ResourceTimelineBarText | null, centerX: number,
             start: ResourceTimelineBarText | null, startX: number,
@@ -4100,7 +4324,10 @@
                 }
                 if (to === null) {
                     if (group.icon) node._icons.splice(node._icons.indexOf(group.icon), 1);
-                    if (group.text) node._labels.splice(node._labels.indexOf(group.text), 1);
+                    if (group.text) {
+                        node._labels.splice(node._labels.indexOf(group.text), 1);
+                        node._sectionLabelCount--;
+                    }
                     continue;
                 }
                 const dx = to - group.center;
