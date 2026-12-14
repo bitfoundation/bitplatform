@@ -57,7 +57,11 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// The readonly unique id of the root element, created the first time it is read and the same for the life of the
     /// component.
     /// </summary>
-    public string UniqueId => _uniqueId ??= BitShortId.NewId();
+    /// <remarks>
+    /// Its first read can come off the renderer's dispatcher (a timer callback) while a render reads it too, so the id
+    /// is published with a compare-exchange: both reads get the one that won, never one each.
+    /// </remarks>
+    public string UniqueId => LazyInitializer.EnsureInitialized(ref _uniqueId, BitShortId.NewId);
 
     /// <summary>
     /// Gets the reference to the root HTML element associated with this component.
