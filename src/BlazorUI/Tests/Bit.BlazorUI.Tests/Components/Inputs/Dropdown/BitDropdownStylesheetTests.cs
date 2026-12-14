@@ -87,4 +87,26 @@ public class BitDropdownStylesheetTests
         StringAssert.Contains(roles, "--bit-drp-role-main: #{role($tokens, main)};");
         StringAssert.Contains(roles, "--bit-drp-role-fg: #{role-text($role, $tokens)};");
     }
+
+    [TestMethod]
+    public void BitDropdownChipRemoveButtonShouldBeAtLeast24PixelsTallWhateverTheBoxSizingOfThePage()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The remove button stretches to its chip and the chip's height floor is what makes it 24 tall (WCAG 2.2, SC 2.5.8).
+        // That floor has to measure the content box the button stretches to: under a page that sizes every element by its
+        // border box (`* { box-sizing: border-box }`), a floor the chip left to the page lost its two borders and the
+        // button came out 22 tall.
+        var chip = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-drp-chp {");
+        StringAssert.Contains(chip, "box-sizing: content-box;");
+        StringAssert.Contains(chip, "min-height: spacing(3);");
+        StringAssert.Contains(chip, "border: $shp-border-width ");
+
+        var button = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-drp-crb {");
+        StringAssert.Contains(button, "align-self: stretch;");
+        StringAssert.Contains(button, "min-width: spacing(3);");
+
+        // The row around the chips gives back the border the chip now adds, so the field stays the height it was.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-drp-sch {"), "padding-block: calc(#{spacing(0.75)} - #{$shp-border-width});");
+    }
 }
