@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="..\Bit.Bsync.Samples.Background.Native\*.cs" Link="Runtime/%(Filename)%(Extension)" />
     <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
     <!-- Restore ignores AdditionalProperties, so the platform build compiles the Bsync.Maui sources directly. -->
     <Compile Include="..\..\..\Bit.Bsync.Maui\*.cs" Link="Maui/%(Filename)%(Extension)" />

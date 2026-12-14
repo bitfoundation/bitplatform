@@ -7,8 +7,9 @@ namespace Bit.Bsync;
 /// <summary>
 /// Builds a client's synchronized collections in one place (D2): the server, the storage and the collections. Each
 /// collection becomes an <see cref="IBsyncCollection{TDocument}"/> and a <see cref="BsyncSession{TDocument}"/> in the
-/// container, wired with a JSON cloner, an HTTP transport, a per-account replica and, in browsers, the tab lease and
-/// peer channel. The constructors and <c>AddLocalSyncCollection</c> remain for tests and custom hosts.
+/// container, wired with a JSON cloner, an HTTP transport, a per-account replica and the session features added with
+/// <see cref="AddSessionFeature"/> (in browsers, for example, the tab lease, the peer channel and wake-ups). The
+/// constructors and <c>AddLocalSyncCollection</c> remain for tests and custom hosts.
 /// </summary>
 /// <example>
 /// <code>
@@ -29,6 +30,8 @@ public sealed class BsyncClientBuilder
     private Func<IServiceProvider, HttpClient>? _http;
     private IBsyncClientTransport? _transport;
     private Func<IServiceProvider, CancellationToken, Task<string>>? _account;
+    private readonly List<IBsyncSessionFeature> _features = [];
+    private bool _allowInWebHost;
 
     internal BsyncClientBuilder(IServiceCollection services) => Services = services;
 
@@ -40,6 +43,9 @@ public sealed class BsyncClientBuilder
 
     /// <summary>The replica storage, set by <see cref="UseStorage"/> or an extension such as <c>UseIndexedDb</c>.</summary>
     public IBsyncClientStorage? Storage { get; private set; }
+
+    /// <summary>The features every collection's session gets, in the order <see cref="AddSessionFeature"/> added them.</summary>
+    public IReadOnlyList<IBsyncSessionFeature> SessionFeatures => _features;
 
     /// <summary>
     /// Replicates over HTTP with the server at <paramref name="server"/> (the endpoints of <c>MapBitBsync</c> or
@@ -73,6 +79,45 @@ public sealed class BsyncClientBuilder
     public BsyncClientBuilder UseStorage(IBsyncClientStorage storage)
     {
         Storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="feature"/> to every collection's session, whatever the storage: it runs after the storage and
+    /// before each collection's own <c>configure</c>, in the order features are added. Adding the same instance again does
+    /// nothing, so extensions such as <c>UseBrowserLifecycle</c> can be called more than once.
+    /// </summary>
+    public BsyncClientBuilder AddSessionFeature(IBsyncSessionFeature feature)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        if (!_features.Contains(feature))
+        {
+            _features.Add(feature);
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Removes <paramref name="feature"/> if it was added, for example to opt out of one a storage extension added for you.
+    /// Returns this builder.
+    /// </summary>
+    public BsyncClientBuilder RemoveSessionFeature(IBsyncSessionFeature feature)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        _features.Remove(feature);
+        return this;
+    }
+
+    /// <summary>
+    /// Lets the collections register in an ASP.NET Core container, which <c>AddLocalSyncCollection</c> otherwise refuses
+    /// because a singleton replica there is shared by every user of the server. Call it only for a single-user app that
+    /// hosts its own UI on a local web server (an Electron.NET, Photino or kiosk app, a desktop app with an embedded
+    /// server), where the process belongs to one device and its user.
+    /// </summary>
+    public BsyncClientBuilder AllowInWebHost()
+    {
+        _allowInWebHost = true;
         return this;
     }
 
@@ -202,9 +247,16 @@ public sealed class BsyncClientBuilder
                     LiveHints = true,
                 };
                 options = storage.Configure(sp, collection, options);
+                foreach (var feature in _features)
+                {
+                    options = feature.Configure(sp, collection, options)
+                        ?? throw new InvalidOperationException($"{feature.GetType().Name}.Configure returned null.");
+                }
+
                 return configure is null ? options : configure(options);
             },
-            _account));
+            _account,
+            _allowInWebHost));
         return this;
     }
 

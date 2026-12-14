@@ -28,6 +28,20 @@ await Notes.SaveAsync(new Note { Title = "Works offline" });
 
 Every type is in the `Bit.Bsync` namespace: add `using Bit.Bsync;` (or `@using Bit.Bsync`) and nothing more.
 
+Every piece is pluggable: the transport (`UseHttp` or `UseTransport`), the replica storage (`UseIndexedDb`, `UseSqlite`,
+`UseBsqlite`, `UseBlazeDb`, or `UseStorage` with your own), and session features that work with any storage
+(`AddSessionFeature`; `UseBrowserLifecycle`, `UseBrowserTabCoordination` and `UseBrowserPersistence` in the browser). An
+app on Bit.BlazeDb, for example, references `Bit.Bsync.Storage.BlazeDb` (and `Bit.Bsync.Blazor` for the browser's wake-ups), never the IndexedDB
+store:
+
+```csharp
+builder.Services.AddBitBsyncServices(bsync => bsync
+    .UseHttp(new Uri(builder.HostEnvironment.BaseAddress))
+    .UseBlazeDb()
+    .UseBrowserLifecycle()
+    .AddCollection<Note>("notes", NotesJson.Default));
+```
+
 Bsync's documentation website lives in [`Demo`](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bsync/Demo/) - run the
 `Demo/Server` project, or visit [bsync.bitplatform.dev](https://bsync.bitplatform.dev). Its playground, conflict lab and
 clock explorer run the engine in the browser's memory; its live page keeps a real IndexedDB replica that replicates to
@@ -68,14 +82,16 @@ the demo server's EF Core authority on SQLite.
 | Package | What it adds |
 |---|---|
 | `Bit.Bsync` | The protocol, replication engine, client session and collection API, the HTTP transport and the source generator |
-| `Bit.Bsync.Blazor` | The IndexedDB replica for Blazor WebAssembly and PWAs, and the server-connected collection for Interactive Server and prerendering |
+| `Bit.Bsync.Blazor` | Storage-independent Blazor integration: the browser's wake-ups, tab coordination and persistent storage (`UseBrowserLifecycle`, `UseBrowserTabCoordination`, `UseBrowserPersistence`) for any replica storage, components, and the server-connected collection for Interactive Server and prerendering |
+| `Bit.Bsync.Storage.IndexedDb` | The IndexedDB replica for Blazor WebAssembly and PWAs (`UseIndexedDb`, with the tab lease and wake-ups on by default) |
 | `Bit.Bsync.Storage.Sqlite` | The SQLite replica for native hosts, plain or encrypted (SQLCipher); the app brings the native library |
 | `Bit.Bsync.Storage.Bsqlite` | The replica in the app's own Bit.Bsqlite database (browser and Blazor Hybrid), next to its EF Core tables |
-| `Bit.Bsync.Storage.BlazeDb` | The replica in Bit.BlazeDb: in memory, journaled to OPFS or IndexedDB in the browser and to files on native hosts, optionally encrypted at rest |
-| `Bit.Bsync.Attachments` | Content-addressed blob caches (plain, encrypted, chunked), resumable transfers and pins |
-| `Bit.Bsync.Offline` | Offline content packages, recoverable workflows, read-model generations, diagnostics |
+| `Bit.Bsync.Storage.BlazeDb` | The replica in Bit.BlazeDb: in memory, journaled to OPFS or IndexedDB in the browser and to files on native hosts, optionally encrypted at rest; one tab at a time, or every tab with `MultiTab`; and an orchestration store (`BsyncBlazeDbOrchestrationStore`) |
+| `Bit.Bsync.Attachments` | Content-addressed blob caches (plain, encrypted, chunked), resumable transfers, pins and the offline content packages that pin them |
+| `Bit.Bsync.Attachments.Browser` | The browser's attachment storage for Blazor WebAssembly and PWAs: verified blob bytes, cache metadata and locks in IndexedDB (`BsyncBrowserAttachments`, `BsyncBrowserBlobStore`); an IndexedDB app without attachments leaves it out |
+| `Bit.Bsync.Offline` | Recoverable workflows, read-model generations, background work dispatch and diagnostics; it does not need `Bit.Bsync.Attachments` |
 | `Bit.Bsync.Maui` | Background sync on Android (WorkManager) and iOS/Mac Catalyst (BGTaskScheduler, background downloads) |
-| `Bit.Bsync.Server.AspNetCore` | The sync, blob, multipart and operator endpoints, retention and workflow workers; blob stores on disk or, through `BsyncStagedBlobStore`, on any object store (a FluentStorage adapter is in the samples) |
+| `Bit.Bsync.Server.AspNetCore` | The sync, blob, multipart and operator endpoints, retention and workflow workers; blob stores on disk or, through `BsyncStagedBlobStore`, on any object store (a FluentStorage adapter is in the samples). It does not need `Bit.Bsync.Attachments` |
 | `Bit.Bsync.Server.PostgreSql` | The PostgreSQL authority |
 | `Bit.Bsync.Server.SqlServer` | The SQL Server authority, Change Tracking capture and workflow helpers |
 | `Bit.Bsync.Server.EntityFrameworkCore` | An authority on the app's own `DbContext` (any relational EF Core provider), EF entity sets as collections, and publishing of the app's own EF changes |
@@ -211,7 +227,8 @@ abandons the previous account's in-flight sync, so its work never lands in the n
 | An app on Bit.Bsqlite: Blazor WebAssembly, Interactive WebAssembly/Auto once in the browser, Blazor Hybrid | the app's Bsqlite database (`UseBsqlite`): OPFS, IndexedDB, Cache Storage or memory in the browser, a SQLite file in Hybrid | Bsync's `bs_*` tables next to the app's; every tab replicates; no encryption at rest |
 | Blazor WebAssembly, Blazor Hybrid, MAUI, WPF, WinForms, console with `UseBlazeDb` | a BlazeDb database per account: OPFS (IndexedDB where OPFS cannot be written) in the browser, files elsewhere | the whole replica in memory; each write flushed before it is acknowledged; optional AES-GCM at rest; one tab or process holds an account's replica at a time |
 
-Bsync registers no service worker. In a PWA, cache `_content/Bit.Bsync.Blazor/bit-bsync-*.js` with the rest of the app
+Bsync registers no service worker. In a PWA, cache `_content/Bit.Bsync.Blazor/bit-bsync-*.js` and `_content/Bit.Bsync.Storage.IndexedDb/bit-bsync-*.js` (with
+browser attachments, `_content/Bit.Bsync.Attachments.Browser/bit-bsync-*.js` too) with the rest of the app
 (Bswup's `FullOffline` mode does), and with `UseBsqlite` Bsqlite's `_content/Bit.Bsqlite/` assets (its worker, engine and
 VFS modules).
 
@@ -251,8 +268,10 @@ file's `.br` sibling as the publish wrote it. KB is 1,024 bytes. Measured on 202
 | IndexedDb (absolute) | 6,520 KB | 2,049 KB | 22,433 KB | 4,892 KB |
 | Bsqlite (absolute) | 19,384 KB | 5,790 KB | 68,140 KB | 13,974 KB |
 
-Of the IndexedDB delta, 34 KB raw (10 KB Brotli) is the browser modules under `_content/Bit.Bsync.Blazor`; the rest is
-`Bit.Bsync`, `Bit.Bsync.Blazor` and the framework assemblies they keep from trimming (`System.Net.Http` above all). In
+Of the IndexedDB delta, 34 KB raw (10 KB Brotli) is the browser modules under `_content/Bit.Bsync.Blazor` and
+`_content/Bit.Bsync.Storage.IndexedDb` (measured before the two packages were split, and before the attachment modules
+moved to `Bit.Bsync.Attachments.Browser`); the rest is `Bit.Bsync`,
+`Bit.Bsync.Blazor`, `Bit.Bsync.Storage.IndexedDb` and the framework assemblies they keep from trimming (`System.Net.Http` above all). In
 an app on Bsqlite, Bsync adds no static assets. `_content/Bit.Bsqlite` holds every wa-sqlite engine build and VFS
 (2,986 KB, 987 KB Brotli), of which a browser downloads only what its backend needs, so the published bytes overstate
 what Bsqlite costs at run time.
@@ -282,7 +301,9 @@ Bit.Bsync continues the `Bsync` 0.x packages.
 - **Attributes:** `[BsyncDocument]`, `[BsyncIndexed]`, `[BsyncMergeAsSet]`, `[BsyncMergeAsCounter]`; the members the
   generator adds keep their names.
 - **Packages:** `Bsync.*` is `Bit.Bsync.*`; the conformance suites moved to `Bit.Bsync.Testing`; the browser modules are
-  `_content/Bit.Bsync.Blazor/bit-bsync-*.js`.
+  `_content/Bit.Bsync.Blazor/bit-bsync-*.js`, `_content/Bit.Bsync.Storage.IndexedDb/bit-bsync-*.js` and
+  `_content/Bit.Bsync.Attachments.Browser/bit-bsync-*.js`; the IndexedDB replica is in `Bit.Bsync.Storage.IndexedDb`, the
+  browser's attachment storage in `Bit.Bsync.Attachments.Browser`, and `Bit.Bsync.Blazor` holds no storage.
 - **Data is unchanged.** Replicas, server tables, the wire protocol and telemetry names are those of 0.x, so existing
   devices and servers keep working without migration. The history of the 0.x releases is in
   [docs/engineering/history.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/history.md).

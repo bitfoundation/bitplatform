@@ -16,7 +16,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
     /// <summary>Observes the current building generation without creating work. Failure contains only an exception type, never source data.</summary>
     public async Task<BsyncChangeTrackingGeneration?> GetGenerationAsync(CancellationToken cancellationToken = default)
     {
-        await using var c = new SqlConnection(_connectionString);
+        await using var c = _connect();
         await c.OpenAsync(cancellationToken).ConfigureAwait(false);
         await BsyncWorkflowSchema.Validate(c, null, "change-tracking", cancellationToken).ConfigureAwait(false);
         return await ReadGeneration(c, null, null, cancellationToken).ConfigureAwait(false);
@@ -125,7 +125,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
     {
         if (maximumKeys is < 1 or > 1000000) throw new ArgumentOutOfRangeException(nameof(maximumKeys));
         if (expectedPreviousEpoch is not null && !BsyncIds.IsValid(expectedPreviousEpoch)) throw new ArgumentException("Invalid previous epoch.");
-        await using var c = new SqlConnection(_connectionString); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var c = _connect(); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var t = c.BeginTransaction(IsolationLevel.Snapshot);
         await Lock(c, t, cancellationToken).ConfigureAwait(false);
         if (await ReadGeneration(c, t, null, cancellationToken).ConfigureAwait(false) is { } existing) return existing;
@@ -187,7 +187,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
         BsyncChangeTrackingGeneration? state = null;
         try
         {
-            await using var c = new SqlConnection(_connectionString); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var c = _connect(); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var t = c.BeginTransaction(IsolationLevel.Serializable); await Lock(c, t, cancellationToken).ConfigureAwait(false);
             state = await ReadGeneration(c, t, generation, cancellationToken).ConfigureAwait(false) ?? throw new KeyNotFoundException("Missing generation.");
             if (state.Status != "building" || state.CompletedKeys == state.TotalKeys) return state;
@@ -213,7 +213,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
     {
         try
         {
-            await using var c = new SqlConnection(_connectionString); await c.OpenAsync().ConfigureAwait(false);
+            await using var c = _connect(); await c.OpenAsync().ConfigureAwait(false);
             await using var command = new SqlCommand("""
                 UPDATE dbo.BsyncCaptureGenerations SET Failure=@failure,UpdatedUtc=SYSUTCDATETIME()
                 WHERE Id=@id AND Status='building' AND Batch=@batch AND NextOrdinal=@ordinal AND UpdatedUtc=@observed
@@ -229,7 +229,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
     /// <summary>Seals changes since the last fully built generation boundary for subsequent bounded page builds. Retention loss refuses; no active pointer changes.</summary>
     public async Task<BsyncChangeTrackingGeneration> CatchUpGenerationAsync(Guid generation, CancellationToken cancellationToken = default)
     {
-        await using var c = new SqlConnection(_connectionString); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var c = _connect(); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var t = c.BeginTransaction(IsolationLevel.Snapshot); await Lock(c, t, cancellationToken).ConfigureAwait(false);
         var state = await ReadGeneration(c, t, generation, cancellationToken).ConfigureAwait(false) ?? throw new KeyNotFoundException("Missing generation.");
         if (state.Status != "building" || state.CompletedKeys != state.TotalKeys) throw new InvalidOperationException("Finish building the current generation batch first.");
@@ -266,7 +266,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
         BsyncChangeTrackingGeneration? state = null;
         try
         {
-            await using var c = new SqlConnection(_connectionString); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var c = _connect(); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var t = c.BeginTransaction(IsolationLevel.Serializable); await Lock(c, t, cancellationToken).ConfigureAwait(false);
             state = await ReadGeneration(c, t, generation, cancellationToken).ConfigureAwait(false) ?? throw new KeyNotFoundException("Missing generation.");
             if (state.Status == "active") return false;
@@ -300,7 +300,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
     /// <summary>Explicitly abandons only the named building generation, retaining staging evidence and the old active scope/cursor. Host-owned generation rows may then be cleaned under host reader ownership.</summary>
     public async Task AbandonGenerationAsync(Guid generation, CancellationToken cancellationToken = default)
     {
-        await using var c = new SqlConnection(_connectionString); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var c = _connect(); await c.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var t = c.BeginTransaction(); await Lock(c, t, cancellationToken).ConfigureAwait(false);
         _ = await ReadGeneration(c, t, generation, cancellationToken).ConfigureAwait(false) ?? throw new KeyNotFoundException("Missing generation.");
         await using var command = new SqlCommand("UPDATE dbo.BsyncCaptureGenerations SET Status='abandoned',UpdatedUtc=SYSUTCDATETIME() WHERE Id=@id AND Status='building'", c, t);

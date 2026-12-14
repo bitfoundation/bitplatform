@@ -86,6 +86,87 @@ public sealed class BuilderTests
         Assert.Contains("AddServerSyncCollection", error.Message);
     }
 
+    [TestMethod(DisplayName = "D2: AllowInWebHost opts a single-user app that hosts its UI on a local web server out of that refusal")]
+    public async Task LocalReplicaAllowedInWebHostOnRequest()
+    {
+        var services = WebApplication.CreateSlimBuilder().Services;
+
+        services.AddBitBsyncServices(b => b
+            .UseHttp(new Uri("http://localhost/"))
+            .UseInMemory()
+            .AllowInWebHost()
+            .AddCollection<Note>("notes", NoteJsonContext.Default, configure: options => options with { StartReplication = false }));
+        await using var provider = services.BuildServiceProvider();
+
+        Assert.IsNotNull(provider.GetRequiredService<IBsyncCollection<Note>>());
+    }
+
+    [TestMethod(DisplayName = "D2: session features compose with any storage: after it, in order, once each, before the collection's configure, and removable")]
+    public async Task SessionFeaturesComposeWithAnyStorage()
+    {
+        var calls = new List<string>();
+        var first = new RecordingFeature("first", calls);
+        var second = new RecordingFeature("second", calls);
+        var removed = new RecordingFeature("removed", calls);
+        var services = new ServiceCollection();
+        services.AddBitBsyncServices(b =>
+        {
+            b.UseHttp(new Uri("http://localhost/"))
+                .UseStorage(new RecordingStorage(calls))
+                .AddSessionFeature(first)
+                .AddSessionFeature(second)
+                .AddSessionFeature(first)
+                .AddSessionFeature(removed)
+                .RemoveSessionFeature(removed)
+                .AddCollection<Note>("notes", NoteJsonContext.Default, configure: options =>
+                {
+                    calls.Add("configure");
+                    return options with { StartReplication = false };
+                });
+            CollectionAssert.AreEqual(new IBsyncSessionFeature[] { first, second }, b.SessionFeatures.ToArray());
+        });
+        await using var provider = services.BuildServiceProvider();
+
+        var session = provider.GetRequiredService<BsyncSession<Note>>();
+
+        Assert.IsNotNull(session);
+        CollectionAssert.AreEqual(new[] { "storage", "first", "second", "configure" }, calls);
+    }
+
+    [TestMethod(DisplayName = "The in-memory storage reports its limits without creating a phantom scope in its feed states")]
+    public async Task InMemoryLimitsCreateNoScope()
+    {
+        var services = new ServiceCollection();
+        services.AddBitBsyncServerServices(b => b.UseInMemory().AddCollection<Note>("notes", NoteJsonContext.Default));
+        await using var provider = services.BuildServiceProvider();
+        var authority = provider.GetRequiredService<IBsyncAuthority<Note>>();
+
+        Assert.IsGreaterThan(0, authority.Limits.MaxOperationsPerPush);
+
+        Assert.IsEmpty(await ((IBsyncAdministration)authority).GetFeedStatesAsync());
+    }
+
+    private sealed class RecordingStorage(List<string> calls) : IBsyncClientStorage
+    {
+        public BsyncSessionOptions<TDocument> Configure<TDocument>(IServiceProvider services, BsyncCollection<TDocument> collection, BsyncSessionOptions<TDocument> options)
+            where TDocument : class, IBsyncEntity
+        {
+            calls.Add("storage");
+            var clone = BsyncDocumentCloner.Json(collection.DocumentType);
+            return options with { OpenReplica = (account, _) => Task.FromResult(new BsyncLocalReplica<TDocument>(new BsyncInMemoryLocalStore<TDocument>(clone), account)) };
+        }
+    }
+
+    private sealed class RecordingFeature(string name, List<string> calls) : IBsyncSessionFeature
+    {
+        public BsyncSessionOptions<TDocument> Configure<TDocument>(IServiceProvider services, BsyncCollection<TDocument> collection, BsyncSessionOptions<TDocument> options)
+            where TDocument : class, IBsyncEntity
+        {
+            calls.Add(name);
+            return options;
+        }
+    }
+
     [TestMethod(DisplayName = "D2: AddBitBsyncServices without a server or a storage fails at registration, naming what is missing")]
     public void MissingPiecesFailEarly()
     {

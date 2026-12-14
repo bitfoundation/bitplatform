@@ -77,6 +77,24 @@ public sealed partial class ChunkedEncryptedBlobCacheTests : IDisposable
         await AssertBytes(Cache(2), imported.Sha256, bytes);
     }
 
+    [TestMethod(DisplayName = "The managed cache rotates chunked content through IBsyncBlobCacheRotation, keeping pins")]
+    public async Task ManagedRotationReEncryptsChunkedContent()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(1048700);
+        var imported = await Cache().ImportAsync(new MemoryStream(bytes));
+        var originalBytes = await Cache().GetStoredBytesAsync();
+        var managed = new BsyncManagedBlobCache(Cache(2), _metadata, new BsyncFileBlobCacheLock(Path.Combine(_root, "managed-locks")), 16_000_000, 16_000_000);
+        await managed.PinAsync(imported.Sha256, "app/draft");
+
+        await managed.RotateEncryptionAsync(imported.Sha256);
+
+        Assert.IsGreaterThan(originalBytes, await Cache(2).GetStoredBytesAsync(), "The old generation waits for collection.");
+        await Cache(2).CollectAsync();
+        Assert.AreEqual(originalBytes, await Cache(2).GetStoredBytesAsync());
+        await AssertBytes(managed, imported.Sha256, bytes);
+        Assert.AreSequenceEqual(["app/draft"], (await managed.GetEntryAsync(imported.Sha256)).Owners);
+    }
+
     [TestMethod]
     [DataRow(0, 2097152)]
     [DataRow(123, 2097152)]

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <Import Project="../../../Bit.Build.props" />
 
@@ -8,7 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Bsync local store on bit BlazeDb: keeps each account's Bsync replicas in a BlazeDb database of their own, in memory with a write-ahead log on OPFS or IndexedDB in the browser and in files on the desktop and in Blazor Hybrid, optionally encrypted at rest. Every acknowledged write is flushed to storage first; one tab or process holds an account's replica at a time.</Description>
+    <!-- [JSImport] bindings of the multi-tab channel. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>Bsync local store on bit BlazeDb: keeps each account's Bsync replicas in a BlazeDb database of their own, in memory with a write-ahead log on OPFS or IndexedDB in the browser and in files on the desktop and in Blazor Hybrid, optionally encrypted at rest. Every acknowledged write is flushed to storage first; one tab or process holds an account's replica at a time, or, in multi-tab mode, every tab of the browser uses it, the writer tab applying the others' writes.</Description>
     <PackageDescription>$(Description)</PackageDescription>
     <PackageTags>$(PackageTags);Bsync;BlazeDb;Blazor;WebAssembly;Blazor Hybrid;OPFS;IndexedDB;Offline;Local-first;Sync;Replication</PackageTags>
   </PropertyGroup>
@@ -29,5 +31,52 @@
          through the project reference). A consumer gets the compiled tables and needs no generator for them. -->
     <ProjectReference Include="..\..\BlazeDb\Bit.BlazeDb.Generators\Bit.BlazeDb.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
+
+  <!-- The multi-tab channel module is TypeScript (Scripts/bit-bsync-*.ts) compiled to wwwroot/bit-bsync-*.js, minified in
+       Release; the same build as Bit.Bsync.Storage.IndexedDb. Keep the build inputs out of the static web assets. -->
+  <ItemGroup>
+    <Content Remove="package*.json;tsconfig.json" />
+    <None Include="package*.json;tsconfig.json" />
+    <TypeScriptFiles Include="Scripts\**\*.ts" Exclude="Scripts\**\*.d.ts" />
+    <TypeScriptDeclarationFiles Include="Scripts\**\*.d.ts" />
+  </ItemGroup>
+
+  <Target Name="BuildBsyncJavaScript" DependsOnTargets="InstallNodejsDependencies;BuildJavaScript" />
+
+  <!-- The generated modules do not exist when the default wwwroot/** Content glob is evaluated on a clean build, so
+       they are generated before static web assets are resolved and then added to @(Content) explicitly. -->
+  <Target Name="IncludeBsyncJavaScriptAsStaticWebAsset" BeforeTargets="ResolveProjectStaticWebAssets" DependsOnTargets="BuildBsyncJavaScriptOnce">
+    <ItemGroup>
+      <_BsyncGeneratedJavaScript Include="wwwroot\bit-bsync-*.js" />
+      <Content Remove="@(_BsyncGeneratedJavaScript)" />
+      <Content Include="@(_BsyncGeneratedJavaScript)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- One compile per project configuration: the per-framework inner builds and multi-targeted references all ask the
+       MSBuild task for the same configuration, so they wait for one npm/tsc/esbuild run instead of racing. -->
+  <Target Name="BuildBsyncJavaScriptOnce">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="BuildBsyncJavaScript" RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained" />
+  </Target>
+
+  <Target Name="BuildBsyncJavaScriptOnCrossTargeting" BeforeTargets="DispatchToInnerBuilds" Condition="'$(IsCrossTargetingBuild)' == 'true'" DependsOnTargets="BuildBsyncJavaScript" />
+
+  <!-- npm ci against the checked-in package-lock.json keeps the toolchain reproducible. -->
+  <Target Name="InstallNodejsDependencies" Inputs="package.json;package-lock.json" Outputs="node_modules\.package-lock.json">
+    <Exec Command="npm ci" StandardOutputImportance="high" StandardErrorImportance="high" />
+  </Target>
+
+  <!-- Release output is minified into the same files, so a per-configuration stamp drives the up-to-date check. -->
+  <Target Name="BuildJavaScript" Inputs="@(TypeScriptFiles);@(TypeScriptDeclarationFiles);tsconfig.json" Outputs="@(TypeScriptFiles->'wwwroot\%(Filename).js');$(BaseIntermediateOutputPath)bit-bsync.$(Configuration).stamp">
+    <ItemGroup>
+      <_BsyncStaleStamps Include="$(BaseIntermediateOutputPath)bit-bsync.*.stamp" />
+    </ItemGroup>
+    <Delete Files="@(_BsyncStaleStamps)" />
+    <Exec Command="node_modules/.bin/tsc" StandardOutputImportance="high" StandardErrorImportance="high" />
+    <Exec Condition=" '$(Configuration)' == 'Release' " Command="node_modules/.bin/esbuild wwwroot/%(TypeScriptFiles.Filename).js --minify --format=esm --target=es2022 --outfile=wwwroot/%(TypeScriptFiles.Filename).min.js" StandardOutputImportance="high" StandardErrorImportance="high" />
+    <Move Condition=" '$(Configuration)' == 'Release' " SourceFiles="@(TypeScriptFiles->'wwwroot\%(Filename).min.js')" DestinationFiles="@(TypeScriptFiles->'wwwroot\%(Filename).js')" OverwriteReadOnlyFiles="true" />
+    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
+    <Touch Files="$(BaseIntermediateOutputPath)bit-bsync.$(Configuration).stamp" AlwaysCreate="true" />
+  </Target>
 
 </Project>

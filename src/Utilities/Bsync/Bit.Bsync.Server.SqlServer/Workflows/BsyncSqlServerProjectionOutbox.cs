@@ -7,7 +7,7 @@ namespace Bit.Bsync;
 /// <summary>Durable coalesced projection work. Application callbacks own canonical reads, membership and feed lock order.</summary>
 public sealed class BsyncSqlServerProjectionOutbox
 {
-    private readonly string _connectionString;
+    private readonly Func<SqlConnection> _connect;
     private readonly string _projection;
     /// <summary>Explicit deployment migration. Requests and workers never create tables.</summary>
     public static string MigrationSql { get; } = BsyncWorkflowSchema.Migration("projection-outbox", """
@@ -23,10 +23,22 @@ public sealed class BsyncSqlServerProjectionOutbox
         """);
     /// <summary>Creates a worker for one configured projection schema/route. It owns no application transaction.</summary>
     public BsyncSqlServerProjectionOutbox(string connectionString, string projection)
+        : this(Connect(connectionString), projection)
+    {
+    }
+
+    /// <summary>As the connection-string constructor, with each connection (unopened) from <paramref name="createConnection"/>.</summary>
+    public BsyncSqlServerProjectionOutbox(Func<SqlConnection> createConnection, string projection)
+    {
+        ArgumentNullException.ThrowIfNull(createConnection);
+        if (!BsyncIds.IsValid(projection)) throw new ArgumentException("Invalid projection identity.", nameof(projection));
+        _connect = createConnection; _projection = projection;
+    }
+
+    private static Func<SqlConnection> Connect(string connectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
-        if (!BsyncIds.IsValid(projection)) throw new ArgumentException("Invalid projection identity.", nameof(projection));
-        _connectionString = connectionString; _projection = projection;
+        return () => new SqlConnection(connectionString);
     }
     private string Key(string scope, string id) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
         FormattableString.Invariant($"{_projection.Length}:{_projection}{scope.Length}:{scope}{id.Length}:{id}"))));
@@ -61,7 +73,7 @@ public sealed class BsyncSqlServerProjectionOutbox
         ArgumentNullException.ThrowIfNull(acquirePublicationLocks); ArgumentNullException.ThrowIfNull(publishCanonical);
         if (limit is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
         var candidates = new List<(string Key, string Scope, string Id, Guid Generation)>();
-        await using (var connection = new SqlConnection(_connectionString))
+        await using (var connection = _connect())
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             await BsyncWorkflowSchema.Validate(connection, null, "projection-outbox", cancellationToken).ConfigureAwait(false);
@@ -80,7 +92,7 @@ public sealed class BsyncSqlServerProjectionOutbox
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await using var connection = new SqlConnection(_connectionString);
+                await using var connection = _connect();
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
                 await using var transaction = connection.BeginTransaction();
                 await acquirePublicationLocks(connection, transaction, item.Scope, cancellationToken).ConfigureAwait(false);
@@ -95,7 +107,7 @@ public sealed class BsyncSqlServerProjectionOutbox
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception)
             {
-                await using var connection = new SqlConnection(_connectionString);
+                await using var connection = _connect();
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
                 await using var failure = new SqlCommand("""
                     UPDATE dbo.BsyncProjectionOutbox SET Attempts=Attempts+1,Poisoned=CASE WHEN Attempts>=4 THEN 1 ELSE 0 END,

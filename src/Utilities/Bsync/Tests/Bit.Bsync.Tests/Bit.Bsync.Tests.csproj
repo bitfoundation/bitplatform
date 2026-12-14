@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.TestHost" Version="10.0.12" />
+    <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.10.0" />
     <PackageReference Include="OpenTelemetry" Version="1.18.0" />
@@ -37,6 +37,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Testing\Bit.Bsync.Testing.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
     <!-- D4: the generator runs on this project's models and its driver tests reference it. -->
     <ProjectReference Include="..\..\Bit.Bsync.Generators\Bit.Bsync.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
@@ -60,6 +61,8 @@
     <ProjectReference Include="..\..\Bit.Bsync.Server.EntityFrameworkCore\Bit.Bsync.Server.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Maui\Bit.Bsync.Maui.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.IndexedDb\Bit.Bsync.Storage.IndexedDb.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Attachments.Browser\Bit.Bsync.Attachments.Browser.csproj" />
     <ProjectReference Include="..\..\Samples\Background\Bit.Bsync.Samples.Background.Native\Bit.Bsync.Samples.Background.Native.csproj" />
     <!-- O15: the FluentStorage-backed blob store of the Attachments sample (brings the FluentStorage package). -->
     <ProjectReference Include="..\..\Samples\Attachments\Bit.Bsync.Samples.Attachments.csproj" />

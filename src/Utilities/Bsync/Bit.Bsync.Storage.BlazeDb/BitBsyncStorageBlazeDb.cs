@@ -24,6 +24,15 @@ public static partial class BitBsyncStorageBlazeDb
     /// collections opens and closed, its lock released, when the last one closes. Opening it while another tab holds it waits
     /// up to <see cref="BsyncBlazeDbOptions.LockTimeout"/>, then fails with <see cref="BsyncLocalStoreUnavailableException"/>
     /// (<c>blocked</c>); the next operation tries again. The tab that holds it replicates, with no lease between tabs.
+    /// With <see cref="BsyncBlazeDbOptions.MultiTab"/> every tab opens it instead: the tab holding BlazeDb's writer lock
+    /// replicates and applies the other tabs' writes, which read a replica of the database, and another tab takes over when
+    /// it closes.
+    /// </para>
+    /// <para>
+    /// In Blazor WebAssembly add <c>UseBrowserLifecycle()</c> (Bit.Bsync.Blazor) to sync as soon as the network returns or
+    /// the tab is shown again. <c>UseBrowserTabCoordination()</c> is not needed: without multi-tab mode one tab holds the
+    /// replica at a time, and with it the tabs coordinate through the database's own lease and channel (which that feature
+    /// leaves in place).
     /// </para>
     /// <para>
     /// <see cref="BsyncSession{TDocument}.DeleteReplicaAsync"/> deletes the account's rows of that collection, and the account's
@@ -63,6 +72,18 @@ public static partial class BitBsyncStorageBlazeDb
             .AddTable(BsyncBlazeDbRecordRow.Table)
             .AddTable(BsyncBlazeDbIndexRow.Table)
             .AddTable(BsyncBlazeDbMetaRow.Table);
+    }
+
+    /// <summary>
+    /// Registers Bsync's orchestration table (<c>bsync_orchestration</c>) on a database being configured, so
+    /// <see cref="BsyncBlazeDbOrchestrationStore"/> can keep accounts' orchestration metadata (attachments, offline packages,
+    /// workflows, read models, the account catalog) in it, next to the replicas and the application's own tables. The
+    /// application's tables must not use that name.
+    /// </summary>
+    public static BlazeDbDatabaseOptions AddBsyncOrchestrationTables(this BlazeDbDatabaseOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.AddTable(BsyncBlazeDbOrchestrationRow.Table);
     }
 
     /// <summary>
@@ -110,11 +131,45 @@ public static partial class BitBsyncStorageBlazeDb
     /// <summary>The service key of the databases of one <c>UseBlazeDb</c> call.</summary>
     private sealed class DatabasesKey;
 
+    /// <summary>Multi-tab mode: this tab holds the writer lock, which it keeps until its database closes.</summary>
+    private sealed class WriterLease : IAsyncDisposable
+    {
+        public static readonly WriterLease Instance = new();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private sealed class BlazeDbClientStorage(DatabasesKey key) : BsyncReplicaStorage
     {
         protected override string Host => OperatingSystem.IsBrowser() ? "browser" : "native";
 
         protected override bool CanDeleteReplica => true;
+
+        /// <summary>
+        /// Multi-tab mode: the replication lease is BlazeDb's writer lock (a follower takes it over when the writer tab
+        /// closes), and the sessions' peer signals travel on the database's own channel, after a follower's replica reloads.
+        /// </summary>
+        protected override BsyncSessionOptions<TDocument> ConfigureSession<TDocument>(IServiceProvider services, BsyncCollection<TDocument> collection, BsyncSessionOptions<TDocument> options)
+        {
+            var databases = services.GetRequiredKeyedService<BsyncBlazeDbAccountDatabases>(key);
+            if (!databases.MultiTab)
+            {
+                return options;
+            }
+
+            return options with
+            {
+                AcquireLease = async (account, cancellationToken) =>
+                    await databases.HubAsync(account, cancellationToken).ConfigureAwait(false) is { } hub
+                        && await hub.TryBecomeWriterAsync(cancellationToken).ConfigureAwait(false)
+                        ? WriterLease.Instance
+                        : null,
+                OpenPeerChannel = async (account, cancellationToken) =>
+                    await databases.HubAsync(account, cancellationToken).ConfigureAwait(false) is { } hub
+                        ? new BsyncBlazeDbTabPeerChannel(hub, collection.Name)
+                        : null,
+            };
+        }
 
         protected override async Task<IBsyncReplicaStore<TDocument>> OpenStoreAsync<TDocument>(IServiceProvider services, string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken) =>
             await services.GetRequiredKeyedService<BsyncBlazeDbAccountDatabases>(key).OpenStoreAsync(account, collection, cancellationToken).ConfigureAwait(false);
@@ -132,14 +187,31 @@ public static partial class BitBsyncStorageBlazeDb
             CancellationToken cancellationToken)
         {
             var replica = new BsyncLocalReplica<TDocument>(store, identity.Incarnation);
-            if (!OperatingSystem.IsBrowser() || services.GetRequiredKeyedService<BsyncBlazeDbAccountDatabases>(key).Options.Backend == BsyncBlazeDbBackend.InMemory)
+            var options = services.GetRequiredKeyedService<BsyncBlazeDbAccountDatabases>(key).Options;
+            if (!OperatingSystem.IsBrowser() || options.Backend == BsyncBlazeDbBackend.InMemory)
             {
                 return replica;
             }
 
-            // E3, as the IndexedDB store: ask the browser not to evict the origin's storage (OPFS and IndexedDB alike), report
-            // the answer, and estimate the quota. Opening never waits for a person: an unanswered request is "unknown".
-            var database = ((BsyncBlazeDbLocalStore<TDocument>)store).Database;
+            // E3, as the IndexedDB store: estimate the quota, ask the browser not to evict the origin's storage (OPFS and
+            // IndexedDB alike) unless the app opted out, and report the answer. Opening never waits for a person: an unanswered
+            // request is "unknown".
+            var database = store switch
+            {
+                BsyncBlazeDbTabStore<TDocument> shared => shared.Database,
+                _ => ((BsyncBlazeDbLocalStore<TDocument>)store).Database,
+            };
+            replica = replica with
+            {
+                EstimateStorage = async ct => await database.GetStorageQuotaAsync(ct).ConfigureAwait(false) is { } quota
+                    ? new BsyncStorageEstimate(quota.UsageBytes, quota.QuotaBytes)
+                    : null,
+            };
+            if (!options.RequestPersistence)
+            {
+                return replica;
+            }
+
             bool? persistent;
             try
             {
@@ -153,9 +225,6 @@ public static partial class BitBsyncStorageBlazeDb
             return replica with
             {
                 PersistentStorage = persistent,
-                EstimateStorage = async ct => await database.GetStorageQuotaAsync(ct).ConfigureAwait(false) is { } quota
-                    ? new BsyncStorageEstimate(quota.UsageBytes, quota.QuotaBytes)
-                    : null,
                 RequestPersistence = RequestPersistenceAsync,
             };
         }

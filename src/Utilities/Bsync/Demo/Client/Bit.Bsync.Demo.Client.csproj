@@ -26,7 +26,7 @@
         <!-- The engine, the client session and IBsyncCollection<T>, the HTTP transport and the source generator. -->
         <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
         <!-- The IndexedDB replica the live page keeps in this browser. -->
-        <ProjectReference Include="..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Storage.IndexedDb\Bit.Bsync.Storage.IndexedDb.csproj" />
     </ItemGroup>
 
     <ItemGroup>

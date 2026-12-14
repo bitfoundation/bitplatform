@@ -92,6 +92,23 @@ public sealed class BlobRepairTests : IDisposable
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => cache.CollectRetiredPageAsync("../outside"));
     }
 
+    [TestMethod(DisplayName = "Corrupt content is repaired through a custom transport: verified replacement, then promotion")]
+    public async Task CustomTransportRepairsCorruptContent()
+    {
+        var cache = Cache();
+        var transport = new Bit.Bsync.Tests.TestSupport.InMemoryBlobTransport();
+        transport.Server[Hash] = Content;
+        var transfers = new BsyncBlobTransferManager(_store, cache, transport);
+        var packages = new BsyncOfflinePackageManager(_store, cache, transfers, new BsyncFileBlobCacheLock(_root + "/locks"), (_, _) => Task.FromResult(true));
+        await Damage(cache, packages);
+        await packages.PrepareAsync("manual", TimeSpan.FromSeconds(10));
+        Assert.AreSequenceEqual(Content, await File.ReadAllBytesAsync(ObjectPath));
+        var repair = (await transfers.GetRepairAsync(Hash))!;
+        Assert.AreEqual(BsyncBlobRepairState.Completed, repair.State);
+        Assert.AreEqual("memory://blobs/", repair.SourceAuthority);
+        Assert.AreSequenceEqual(new long[] { 0 }, transport.DownloadOffsets.ToArray());
+    }
+
     [TestMethod]
     public async Task ActiveRevisionRepairsEvenWhenCandidateIsUnavailable()
     {

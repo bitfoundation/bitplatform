@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
     <!-- The store leaves the native SQLite build to the application. -->

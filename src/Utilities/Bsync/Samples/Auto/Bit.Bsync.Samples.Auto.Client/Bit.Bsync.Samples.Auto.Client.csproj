@@ -12,12 +12,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\Core\Bit.Bsync.Samples.Core.csproj" />
-    <ProjectReference Include="..\..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Storage.IndexedDb\Bit.Bsync.Storage.IndexedDb.csproj" />
     <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
   </ItemGroup>
 

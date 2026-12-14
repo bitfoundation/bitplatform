@@ -12,7 +12,8 @@ namespace Bit.Bsync;
 /// </summary>
 public sealed partial class BsyncSqlServerChangeTrackingCapture
 {
-    private readonly string _connectionString, _stream, _epoch, _schema;
+    private readonly Func<SqlConnection> _connect;
+    private readonly string _stream, _epoch, _schema;
     private readonly BsyncChangeTrackingSourceTable[] _tables;
     private readonly int _maximumKeys;
     /// <summary>Explicit deployment migration for staging and cursors; does not enable Change Tracking or snapshot isolation.</summary>
@@ -43,6 +44,12 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
             CREATE UNIQUE INDEX IX_BsyncCaptureGeneration_Stream ON dbo.BsyncCaptureGenerations(Stream) WHERE Status='building';
         """, 2);
 
+    private static Func<SqlConnection> Connect(string connectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        return () => new SqlConnection(connectionString);
+    }
+
     /// <summary>
     /// Configures an explicitly named stream. Epoch must change after restore/history loss under an operational procedure;
     /// numerically plausible CT versions cannot establish continuity. Schema identity binds projection and membership rules.
@@ -50,15 +57,22 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
     /// </summary>
     public BsyncSqlServerChangeTrackingCapture(string connectionString, string stream, string sourceEpoch, string projectionSchema,
         IReadOnlyList<BsyncChangeTrackingSourceTable> tables, int maximumKeys = 10000)
+        : this(Connect(connectionString), stream, sourceEpoch, projectionSchema, tables, maximumKeys)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+    }
+
+    /// <summary>As the connection-string constructor, with each connection (unopened) from <paramref name="createConnection"/>.</summary>
+    public BsyncSqlServerChangeTrackingCapture(Func<SqlConnection> createConnection, string stream, string sourceEpoch, string projectionSchema,
+        IReadOnlyList<BsyncChangeTrackingSourceTable> tables, int maximumKeys = 10000)
+    {
+        ArgumentNullException.ThrowIfNull(createConnection);
         if (!BsyncIds.IsValid(stream) || !BsyncIds.IsValid(sourceEpoch) || !BsyncIds.IsValid(projectionSchema)) throw new ArgumentException("Invalid capture identity.");
         ArgumentNullException.ThrowIfNull(tables);
         if (tables.Count is < 1 or > 32 || maximumKeys is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(tables));
         _tables = tables.ToArray();
         foreach (var table in _tables) { _ = Quote(table.Schema); _ = Quote(table.Table); _ = Quote(table.KeyColumn); }
         if (_tables.Select(t => (t.Schema, t.Table)).Distinct().Count() != _tables.Length) throw new ArgumentException("Duplicate source table.");
-        _connectionString = connectionString;
+        _connect = createConnection;
         _stream = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(stream)));
         _epoch = sourceEpoch;
         // Configuration changes cannot silently reuse a cursor, even if a host forgets to change its schema label.
@@ -124,7 +138,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
     /// </summary>
     public async Task<BsyncChangeTrackingHealth> GetHealthAsync(CancellationToken cancellationToken = default)
     {
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = _connect();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await BsyncWorkflowSchema.Validate(connection, null, "change-tracking", cancellationToken).ConfigureAwait(false);
         bool snapshot;
@@ -180,7 +194,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
     /// </summary>
     public async Task<BsyncChangeTrackingBatch> StageAsync(CancellationToken cancellationToken = default)
     {
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = _connect();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (var prerequisite = new SqlCommand("SELECT snapshot_isolation_state FROM sys.databases WHERE database_id=DB_ID()", connection))
             if (Convert.ToInt32(await prerequisite.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) != 1) throw new InvalidOperationException("Snapshot isolation must be enabled by deployment.");
@@ -298,7 +312,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
             {
                 try
                 {
-                    await using var c = new SqlConnection(_connectionString); await c.OpenAsync().ConfigureAwait(false);
+                    await using var c = _connect(); await c.OpenAsync().ConfigureAwait(false);
                     await using var command = new SqlCommand("UPDATE dbo.BsyncCaptureBatches SET Failure=@failure WHERE Id=@id AND Applied=0 AND EXISTS(SELECT 1 FROM dbo.BsyncCaptureState WHERE Stream=@stream AND Pending=@id)", c);
                     command.Parameters.AddWithValue("@id", id); command.Parameters.AddWithValue("@stream", _stream);
                     command.Parameters.AddWithValue("@failure", error.GetType().Name.Length <= 128 ? error.GetType().Name : "ProjectionFailure");
@@ -314,7 +328,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(publish);
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = _connect();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         // Canonical reads and full-scope replacement must share a stable domain view. Serializable range locks
         // cover contributing reads until publication commits; source writers then appear in the next CT delta.
@@ -344,7 +358,7 @@ public sealed partial class BsyncSqlServerChangeTrackingCapture
     public async Task BeginResnapshotAsync(string expectedPreviousEpoch, CancellationToken cancellationToken = default)
     {
         if (!BsyncIds.IsValid(expectedPreviousEpoch)) throw new ArgumentException("Invalid previous epoch.");
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = _connect();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = connection.BeginTransaction();
         await Lock(connection, tx, cancellationToken).ConfigureAwait(false);

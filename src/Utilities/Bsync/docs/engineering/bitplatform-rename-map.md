@@ -406,7 +406,7 @@ Entry points named after the library gain `Bit`; builder methods (`Use...`, `Add
 | Bit.Bsync.Blazor.IndexedDb | `IndexedDbEncryption` | static class | public | `BsyncIndexedDbEncryption` | IndexedDb/IndexedDbEncryption.cs |  |
 | Bit.Bsync.Blazor.IndexedDb | `IndexedDbLocalStore<TDocument>` | class | public | `BsyncIndexedDbLocalStore` | IndexedDb/IndexedDbLocalStore.cs |  |
 | Bit.Bsync.Blazor.IndexedDb | `IndexedDbOrchestrationStore` | class | public | `BsyncIndexedDbOrchestrationStore` | IndexedDb/IndexedDbOrchestrationStore.cs | shares a file with 1 other type(s) |
-| Bit.Bsync.Blazor.IndexedDb | `IndexedDbReplicaLease` | class | public | `BsyncIndexedDbReplicaLease` | IndexedDb/IndexedDbReplicaLease.cs |  |
+| Bit.Bsync.Blazor.IndexedDb | `IndexedDbReplicaLease` | class | public | `BsyncBrowserReplicaLease` | IndexedDb/IndexedDbReplicaLease.cs |  |
 | Bit.Bsync.Blazor.IndexedDb | `IndexedDbStoreOptions` | class | public | `BsyncIndexedDbStoreOptions` | IndexedDb/IndexedDbStoreOptions.cs |  |
 | Bit.Bsync.Blazor.IndexedDb | `IndexedDbSyncServiceCollectionExtensions` | static class | public | `BitBsyncBlazor` | IndexedDb/IndexedDbSyncServiceCollectionExtensions.cs | registration class (Q2): merge into the project's `BitBsync...` class |
 | Bit.Bsync.Blazor.IndexedDb | `OrchestrationJson` | class | internal | `BsyncOrchestrationJson` | IndexedDb/IndexedDbOrchestrationStore.cs | shares a file with 1 other type(s) |

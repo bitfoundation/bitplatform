@@ -6,6 +6,78 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 
 ## Unreleased (0.6.0)
 
+- **Breaking: pluggable client composition.** The IndexedDB replica moved from `Bit.Bsync.Blazor` to the new package
+  `Bit.Bsync.Storage.IndexedDb` (`UseIndexedDb`, `AddBrowserSyncCollection` and the IndexedDB stores; the browser's
+  attachment storage is in `Bit.Bsync.Attachments.Browser`, below; `BitBsyncBlazor.UseIndexedDb` is `BitBsyncStorageIndexedDb.UseIndexedDb`, and its browser modules are
+  `_content/Bit.Bsync.Storage.IndexedDb/bit-bsync-*.js`). `Bit.Bsync.Blazor` keeps the components, the server-connected
+  collection and the browser coordination, now independent of the storage and no longer referencing
+  `Bit.Bsync.Attachments`: `UseBrowserLifecycle()` (sync when the network returns or the tab is shown) and
+  `UseBrowserTabCoordination()` (one tab replicates under a Web Locks lease, tabs share changes over a BroadcastChannel)
+  work with `UseBlazeDb`, `UseBsqlite` or a storage of your own, which previously got neither, and so does
+  `UseBrowserPersistence(requestOnOpen)` (the origin's storage estimate and persistent storage in `BsyncStatus`, with
+  `BsyncBrowserStorage` to ask at a moment of the app's choosing), which replaces the IndexedDB store's own
+  `RequestPersistenceAsync`/`EstimateStorageAsync` and fills only what a storage leaves unset. `BsyncIndexedDbReplicaLease`
+  is `BsyncBrowserReplicaLease`; lease and channel names are unchanged. `UseIndexedDb(o => ...)` takes
+  `BsyncIndexedDbOptions`: `EncryptionKey` (was the parameter), and `TabCoordination`, `Lifecycle` and
+  `RequestPersistence` to opt out of what it adds by default (with `RequestPersistence` off it still reports whether
+  storage is persistent, without asking); `BsyncBlazeDbOptions.RequestPersistence` does the same for
+  BlazeDb (Firefox may prompt for persistence). `BsyncClientBuilder.AddSessionFeature(IBsyncSessionFeature)` adds a
+  storage-independent session feature of your own, `RemoveSessionFeature` removes one, and `AllowInWebHost()` (or
+  `AddLocalSyncCollection(..., allowInWebHost: true)`) lets a single-user app that hosts its UI on a local web server
+  register local replicas. `Bit.Bsync.Storage.Sqlite` no longer references `Bit.Bsync.Attachments`:
+  `BsyncSqliteAttachments.OpenAsync(directory, account, http)` is
+  `BsyncFileAttachments.OpenAsync(directory, await BsyncSqliteOrchestrationStore.OpenAsync(Path.Combine(directory, "attachments.db"), account), http)`
+  in `Bit.Bsync.Attachments`, which takes any orchestration store. A store or cache of your own gets what the built-in
+  ones had through internals: `BsyncRecordUpdate<T>.Pure`, `ResultUnused` and `Adopt` are public (read-only), and so are
+  `IBsyncPlainBlobCache` and `IBsyncImportStagingCollector`.
+- **Breaking: every package is optional.** Offline packages (`BsyncOfflinePackageManager`, manifests, package sets,
+  snapshots, readiness and preparation status) moved from `Bit.Bsync.Offline` to `Bit.Bsync.Attachments`, and
+  `Bit.Bsync.Offline` no longer references `Bit.Bsync.Attachments`: workflows, read models, background dispatch and the
+  diagnostics export need only `Bsync`, and an app that keeps files references `Bit.Bsync.Attachments` itself. Blob
+  maintenance reads package manifests directly; the static reader `Bit.Bsync.Offline` registered when it loaded is gone.
+  `Bit.Bsync.Server.AspNetCore` no longer references `Bit.Bsync.Attachments` either: `BsyncBlobCodes`,
+  `IBsyncMultipartUploadProtocol`, `BsyncMultipartUploadSession`, `BsyncMultipartPartTicket` and
+  `BsyncMultipartPartReceipt` moved to `Bsync`, with type forwards in `Bit.Bsync.Attachments`. `Bit.Bsync.Maui`
+  references `Bit.Bsync.Attachments` itself. Stored data and the diagnostics report format do not change.
+- **Breaking: the browser's attachment storage is its own package.** `BsyncBrowserAttachments`, `BsyncBrowserBlobStore`,
+  `BsyncBrowserBlobCacheLock`, `BsyncBrowserBlobEncryption` and `BsyncBrowserStorageEstimate` moved from
+  `Bit.Bsync.Storage.IndexedDb` to the new package `Bit.Bsync.Attachments.Browser` (it references `Bit.Bsync.Attachments`
+  and `Bit.Bsync.Storage.IndexedDb`), and their browser modules with them: `bit-bsync-blobs.js` and
+  `bit-bsync-blob-encryption.js` are under `_content/Bit.Bsync.Attachments.Browser/`, which a PWA caches too.
+  `Bit.Bsync.Storage.IndexedDb` no longer references `Bit.Bsync.Attachments`, so an IndexedDB app without files takes
+  neither the attachments package nor its scripts. The namespace, stored blobs and database names do not change.
+- **Pluggable, and complete per storage.** `UseBrowserPersistence(requestOnOpen)` (Bit.Bsync.Blazor) reports the
+  browser's storage estimate and persistent storage for any replica storage and fills only what the storage leaves unset;
+  `BsyncBrowserStorage` asks at a moment of the app's choosing. `UseIndexedDb` adds it (its `RequestPersistence` picks
+  the mode), so `BsyncIndexedDbLocalStore.RequestPersistenceAsync`/`EstimateStorageAsync` are gone.
+  `UseBrowserTabCoordination()` keeps a lease and channel the storage set itself. BlazeDb: `BsyncBlazeDbOrchestrationStore`
+  and `AddBsyncOrchestrationTables()` keep orchestration metadata (attachments, offline packages, workflows, read models,
+  the account catalog) in a BlazeDb database (table `bsync_orchestration`); `BsyncBlazeDbOptions.MultiTab` lets every
+  browser tab use an account's replica (the tab holding BlazeDb's writer lock replicates and applies the others' writes
+  when the rows they read are unchanged; another takes over when it closes). Server: `BsyncServerCollection<T>.Storage`
+  keeps one collection's feeds elsewhere (`BsyncInMemoryServerStorage`, `BitBsyncServerPostgreSql.CreateStorage`,
+  `BitBsyncServerSqlServer.CreateStorage`), `DecorateAuthority` wraps a collection's authority once for the endpoints,
+  the container and retention alike, `BsyncEndpointOptions.Hints`/`PullBatches`/`PushBatches`/`PullStream` leave optional
+  routes out (clients fall back), PostgreSQL's `NotifyChannel`/`CrossInstanceHints` choose or turn off `LISTEN`/`NOTIFY`,
+  and SQL Server takes a connection factory (`CreateConnection`, `UseSqlServer(sp => new SqlConnection(...))`, and
+  constructors of the replica audit, outboxes and change-tracking capture) for Entra ID tokens or a `SqlCredential`.
+  Attachments: `BsyncAttachments.MaintainPinsAsync` releases the pins of imports no document references any more (a
+  discarded draft, a crash before the save), and a file known to be on the server is trusted for
+  `UploadConfirmationValidity` only, then confirmed again, so a file the server collected meanwhile is uploaded again
+  instead of a document being pushed that names it. A blob cache of your own gets what the built-in ones had through
+  concrete-type checks: `IBsyncRetiredContentCollector` (retired bytes reclaimed), `IBsyncBlobStorageOverhead` (stored
+  overhead reserved) and `IBsyncBlobCacheRotation` (`RotateEncryptionAsync`, now also over
+  `BsyncChunkedEncryptedBlobCache`). `IBsyncBlobTransport` replaces HTTP for blob transfer (`BsyncBlobTransferManager`,
+  `BsyncAttachments`, `BsyncFileAttachments.OpenAsync` and `BsyncBrowserAttachments.OpenAsync` take one; a
+  `BsyncTransportException` maps as HTTP statuses do); `BsyncAttachments.Transfer` throws for a custom transport, use
+  `Transport`.
+- **Fixed: browser attachments in WebKit.** A chunked file of 1 MiB or more read back short (`EndOfStreamException`)
+  in Safari/WebKit: WebKit frees the data of a Blob read from IndexedDB, and of an object stored from the Blob of its
+  partial pieces, once another Blob sharing that data is garbage-collected. The browser blob store now keeps one Blob
+  handle per stored object for as long as the page reads it (the Blob it stored, after a verified commit) and drops it
+  when the object is removed or the store cleared; the handles hold no bytes in memory. The browser chunk
+  qualification counts only unbounded cursors over the payload store as inventory scans, so the bounded cursor that
+  completes a chunk from its partial pieces no longer fails it.
 - **Breaking (preparing the move into bitplatform, [port plan](bitplatform-port-plan.md)):** every type is in the
   namespace `Bit.Bsync` and starts with `Bsync` (`SyncSession` is `BsyncSession`, `ISyncCollection<T>` is
   `IBsyncCollection<T>`, `Checkpoint` is `BsyncCheckpoint`; the full table is [docs/bitplatform-rename-map.md](bitplatform-rename-map.md)).

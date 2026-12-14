@@ -2,7 +2,7 @@
 
 Bsync's built-in packages cover the common hosts, but every place where it touches the outside world is a public
 contract you can implement: the local database a client keeps its replicas in, the wire it replicates over, the database
-the server keeps its feed in, the object store behind attachments, how conflicts are settled, how native background work
+the server keeps its feed in, the object store behind attachments, how attachment bytes travel, how conflicts are settled, how native background work
 is scheduled and where local keys come from. This page lists each extension point, when to implement it, the smallest
 shape of an implementation, the tests that prove it and the mistakes that are easy to make.
 
@@ -16,7 +16,8 @@ shape of an implementation, the tests that prove it and the mistakes that are ea
 | [Conflict handlers](#conflict-handlers) | `IBsyncConflictHandler<T>` | `configure: o => o with { ConflictHandler = ... }` | unit tests of `Resolve` |
 | [Background schedulers](#background-schedulers) | `IBsyncBackgroundWorkScheduler` | the background runtime | device runs |
 | [Local key providers](#local-key-providers) | `IBsyncLocalKeyProvider` | `BsyncAccountComposition` and the encrypted stores | unit tests, locked-device runs |
-| [Client blob caches](#client-blob-caches) | `IBsyncBlobCache` | `BsyncAttachments`, `BsyncManagedBlobCache` | the cache behaviour the built-in caches are tested with |
+| [Client blob caches](#client-blob-caches) | `IBsyncBlobCache` (+ optional `IBsyncRetiredContentCollector`, `IBsyncBlobStorageOverhead`, `IBsyncBlobCacheRotation`) | `BsyncAttachments`, `BsyncManagedBlobCache` | the cache behaviour the built-in caches are tested with |
+| [Client blob transport](#client-blob-transport) | `IBsyncBlobTransport` | `BsyncAttachments.CreateAsync`, `BsyncFileAttachments.OpenAsync`, `BsyncBrowserAttachments.OpenAsync`, `BsyncBlobTransferManager` | upload, resumed download, credential wait, not-found and repair through the manager |
 
 Every type is in the `Bit.Bsync` namespace. The conformance suites are in the `Bit.Bsync.Testing` package; they depend on
 no test framework, so wrap each case in your framework's test, as `Tests/Bit.Bsync.Tests/Conformance` does for MSTest.
@@ -25,7 +26,7 @@ no test framework, so wrap each case in your framework's test, as `Tests/Bit.Bsy
 
 **What it is.** Where a client keeps each account's replica of each collection: its records (current document, base,
 pending operation, conflict, rejection), its cursor, its clock high-water mark, its index entries and its identity. Bsync
-ships four: IndexedDB (`UseIndexedDb`, `Bit.Bsync.Blazor`), SQLite (`UseSqlite`), the application's Bit.Bsqlite database
+ships four: IndexedDB (`UseIndexedDb`, `Bit.Bsync.Storage.IndexedDb`), SQLite (`UseSqlite`), the application's Bit.Bsqlite database
 (`UseBsqlite`) and Bit.BlazeDb (`UseBlazeDb`). All four are built on the base class described here.
 
 **When to implement it.** When the replicas must live in a local database Bsync does not ship a store for (LiteDB,
@@ -192,6 +193,26 @@ builder.Services.AddBitBsyncServerServices(bsync => bsync
 The authority must honour everything `BsyncServerCollection<T>` carries: `CanRead`, `CanWrite`, `Validator`, `Readers`,
 `Rules`, `WriteHandler` and the scope of each `BsyncCallContext`.
 
+**Per collection, and around the authority.** A collection may keep its feeds somewhere else than the builder's storage,
+and its authority may be wrapped once for every caller (HTTP endpoints, administration, retention, the container):
+
+```csharp
+builder.Services.AddBitBsyncServerServices(bsync => bsync
+    .UsePostgreSql(dataSource)
+    .AddCollection<Note>("notes", NotesJson.Default)
+    .AddCollection<AuditEntry>("audit", AuditJson.Default, configure: audit => audit with
+    {
+        Storage = BitBsyncServerSqlServer.CreateStorage(sp => new SqlConnection(auditDb) { AccessTokenCallback = GetTokenAsync }),
+        DecorateAuthority = (services, inner) => new LoggingAuthority<AuditEntry>(inner),
+    }));
+```
+
+A wrapper forwards the interfaces it wants to keep: the endpoints map hints only for an `IBsyncCommitNotifier`, the
+administration endpoints need `IBsyncAdministration`, retention `IBsyncRetentionTarget`. `BsyncInMemoryServerStorage`,
+`BitBsyncServerPostgreSql.CreateStorage` and `BitBsyncServerSqlServer.CreateStorage` give the built-in storages for one
+collection. The optional routes can be left out with `BsyncEndpointOptions.Hints`, `PullBatches`, `PushBatches` and
+`PullStream`; clients fall back to what is mapped (protocol §8).
+
 **What to run.** `BsyncAuthorityConformance.CasesFor(driver.Capabilities)` with an `IBsyncAuthorityConformanceDriver` that
 creates an empty authority per case (`BsyncInMemoryAuthorityDriver` is the reference), then the same cases through
 `BsyncHttpAuthorityDriver` so serialization is covered too. Declare only the capabilities your authority has (purge, new
@@ -289,7 +310,76 @@ chunked-encrypted caches that wrap another one; `BsyncManagedBlobCache` adds quo
 
 **When to implement it.** For a place none of those reach (a platform media store, a shared app-group folder). Wrap an
 existing cache rather than writing one when you only need to transform content (the encrypted caches are wrappers).
+
+**Optional capabilities.** `BsyncManagedBlobCache` needs `IBsyncBlobCacheInventory` (the physical bytes, partials and
+staging included) and asks the inner cache for the rest through interfaces, never its concrete type:
+
+| Interface | What the managed cache does with it | Built-in implementations |
+|---|---|---|
+| `IBsyncPlainBlobCache` | keeps a running total instead of measuring every entry per reservation | file, IndexedDB |
+| `IBsyncImportStagingCollector` | removes import staging a crash left behind, in `ReconcileAsync` | file, IndexedDB |
+| `IBsyncRetiredContentCollector` | `CollectRetiredAsync()` before each reservation and in `ReconcileAsync`, for replaced content kept until its last reader closed it | file |
+| `IBsyncBlobStorageOverhead` | `StoredBytes(logical)` is added to the reservations for appends (the old part is rewritten), completions and rotations; the entry is measured again after each append | encrypted (`logical + 28`) |
+| `IBsyncBlobCacheRotation` | `RotateEncryptionAsync(hash)` pins the object, reserves both generations (`2 * StoredBytes(logical)`, or `2 * logical` without the overhead interface) and calls `RotateAsync` | encrypted, chunked-encrypted |
+| `IBsyncBlobCacheReplacement` | verified repair of corrupt content by the transfer manager | file, IndexedDB |
+
+A cache without `IBsyncBlobCacheRotation` makes `RotateEncryptionAsync` throw `NotSupportedException`.
 **What to run.** The behaviour the built-in caches are tested for (`Tests/Bit.Bsync.Tests` blob tests): partial appends
 that survive a restart, completion that verifies the hash, import, list and delete. **Pitfalls.** `CompletePartialAsync`
 must verify the SHA-256 before the content becomes visible; a partial must survive a crash; never return a stream over
 content that is still being written.
+
+## Client blob transport
+
+**What it is.** How attachment bytes travel between a device and the authority (`IBsyncBlobTransport` in
+`Bit.Bsync.Attachments`). `BsyncHttpBlobTransfer` implements it over the blob routes `MapBitBsyncBlobs` maps. The transport
+only moves bytes: `BsyncBlobTransferManager` keeps the durable jobs, resumes a download from the cache's partial, verifies
+the hash before promoting content, repairs missing or corrupt content, retries and waits for credentials, whichever
+transport it drives.
+
+**When to implement it.** When attachments travel another way: a different protocol (gRPC, SignalR, a message bus), a
+relay, or an in-process authority in tests.
+
+**The shape.** Three members: an `Endpoint` that identifies the authority (an absolute URI in any scheme, without user
+info, query or fragment; jobs and repair journals are partitioned by it), `UploadAsync(sha256, source)` that continues
+what the authority holds and returns once it has the verified object, and `OpenDownloadAsync(sha256, offset, size)` that
+returns the bytes from `offset` to the end:
+
+```csharp
+public sealed class MyBlobTransport(IMyBlobClient client) : IBsyncBlobTransport
+{
+    public Uri Endpoint { get; } = new("myblobs://tenant-1/");
+
+    public async Task<long> UploadAsync(string sha256, IBsyncBlobSource source, CancellationToken cancellationToken = default)
+    {
+        var held = await client.ReceivedAsync(sha256, cancellationToken);          // what the authority already has
+        await using var rest = await source.OpenAsync(held, cancellationToken);
+        await client.AppendAsync(sha256, held, rest, cancellationToken);
+        await client.FinishAsync(sha256, cancellationToken);                       // the authority checks the hash
+        return source.Length - held;
+    }
+
+    public Task<Stream> OpenDownloadAsync(string sha256, long offset, long size, CancellationToken cancellationToken = default) =>
+        client.ReadAsync(sha256, offset, cancellationToken);
+}
+
+var files = await BsyncFileAttachments.OpenAsync(folder, metadata, new MyBlobTransport(client));
+// or BsyncBrowserAttachments.OpenAsync(js, account, transport), BsyncAttachments.CreateAsync(bytes, metadata, locks, transport),
+// new BsyncBlobTransferManager(metadata, cache, transport)
+```
+
+`BsyncAttachments.Transport` returns the transport; `BsyncAttachments.Transfer` is the HTTP transfer and throws
+`InvalidOperationException` for any other transport, and `BsyncAttachmentOptions.Transfer` applies to HTTP only.
+
+**What to run.** Drive `BsyncBlobTransferManager` (or `BsyncAttachments`) over your transport, as
+`BlobTransferManagerTests.CustomTransport*`, `BlobRepairTests.CustomTransportRepairsCorruptContent` and
+`AttachmentsFacadeTests.CustomTransportCarriesFilesBetweenDevices` do with an in-memory one: an upload, a download that
+breaks part way and resumes from the partial, a credential wait, a missing object and a repair of corrupt content.
+
+**Pitfalls.** Throw `BsyncTransportException` with a `StatusCode`: 401 or 403 (or the error code `unauthorized` /
+`forbidden` without a status) waits for credentials until `ResumeCredentialWaitsAsync`, 404 fails the job as `not-found`,
+413 (or `payload-too-large`) as `too-large`, anything else is retried with backoff, as are `IOException` and
+`HttpRequestException`. Throw `BsyncBlobCorruptedException` when the authority discarded an upload whose bytes did not
+match the hash. Never return more or fewer bytes than `size - offset`: the manager discards an overlong download and
+retries a short one. Progress events and the HTTP transfer's options are the HTTP transfer's own; the manager records
+`bsync.blob.bytes`, `bsync.blob.verified_bytes` and `bsync.blob.transfers` for every transport.

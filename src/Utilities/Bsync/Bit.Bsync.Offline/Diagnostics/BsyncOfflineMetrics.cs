@@ -32,8 +32,8 @@ public sealed class BsyncOfflineMetrics : IDisposable
         BsyncDiagnostics.Meter.CreateObservableGauge("bsync.offline.snapshot.partial", () => (long)Reports().Count(r => r.Truncated || r.UnsupportedRecords > 0), "{snapshot}", "Snapshots with truncation or unsupported records; totals are partial."),
     ];
     private static readonly ObservableGauge<long> PackageStates = BsyncDiagnostics.Meter.CreateObservableGauge(
-        "bsync.package.last_verified", () => Enum.GetValues<BsyncOfflinePackageReadiness>().Select(state =>
-            new Measurement<long>(Sum("package.last_verified." + state), new KeyValuePair<string, object?>("bsync.readiness", state.ToString()))),
+        "bsync.package.last_verified", () => BsyncOfflineDiagnosticExport.PackageReadinessNames.Select(state =>
+            new Measurement<long>(Sum("package.last_verified." + state), new KeyValuePair<string, object?>("bsync.readiness", state))),
         "{package}", "Persisted verification observations by readiness; does not prove current bytes or unchanged active pointers.");
     private static readonly ObservableGauge<long> BackgroundStates = BsyncDiagnostics.Meter.CreateObservableGauge(
         "bsync.background.last_outcome", () => Enum.GetValues<BsyncBackgroundWorkOutcome>().Select(state =>

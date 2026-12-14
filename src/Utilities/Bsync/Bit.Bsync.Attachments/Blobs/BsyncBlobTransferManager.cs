@@ -6,8 +6,10 @@ using System.Text.Json;
 namespace Bit.Bsync;
 
 /// <summary>
-/// Durable, account-scoped jobs over the existing resumable HTTP blob protocol. Use metadata/cache/transport bound to
-/// one account. Endpoint identity partitions jobs; credentials and presigned URLs are never persisted. The host must
+/// Durable, account-scoped jobs over the resumable HTTP blob protocol (<see cref="BsyncHttpBlobTransfer"/>) or any other
+/// <see cref="IBsyncBlobTransport"/>. Use metadata/cache/transport bound to one account. Endpoint identity partitions jobs;
+/// credentials and presigned URLs are never persisted. Resumption, verification before promotion, repair and retries are
+/// the manager's for every transport. The host must
 /// keep pending-upload bytes pinned until completion/cancellation. Managed caches pin jobs until ReleaseTerminalAsync;
 /// other cache implementations require host-owned pinning.
 /// </summary>
@@ -15,7 +17,9 @@ public sealed partial class BsyncBlobTransferManager
 {
     private readonly IBsyncOrchestrationStore _store;
     private readonly IBsyncBlobCache _cache;
-    private readonly BsyncHttpBlobTransfer _transfer;
+    private readonly IBsyncBlobTransport _transport;
+    // The built-in transport keeps its own download loop so its Progress event reports manager-driven downloads too.
+    private readonly BsyncHttpBlobTransfer? _http;
     private readonly BsyncBlobTransferManagerOptions _options;
     private readonly string _prefix;
     private readonly string _leaseKey;
@@ -23,23 +27,43 @@ public sealed partial class BsyncBlobTransferManager
     private readonly SemaphoreSlim _drain = new(1, 1);
     private readonly Dictionary<string, CancellationTokenSource> _running = new(StringComparer.Ordinal);
 
-    /// <summary>Creates a manager. Opening does not execute network work.</summary>
+    /// <summary>Creates a manager over the HTTP blob routes. Opening does not execute network work.</summary>
     public BsyncBlobTransferManager(IBsyncOrchestrationStore store, IBsyncBlobCache cache, BsyncHttpBlobTransfer transfer, BsyncBlobTransferManagerOptions? options = null)
+        : this(store, cache, transfer, options, nameof(transfer), requireHttp: true)
+    {
+    }
+
+    /// <summary>
+    /// Creates a manager over any transport. Its <see cref="IBsyncBlobTransport.Endpoint"/> must be an absolute URI (any
+    /// scheme) without user info, query or fragment. Opening does not execute network work.
+    /// </summary>
+    public BsyncBlobTransferManager(IBsyncOrchestrationStore store, IBsyncBlobCache cache, IBsyncBlobTransport transport, BsyncBlobTransferManagerOptions? options = null)
+        : this(store, cache, transport, options, nameof(transport), requireHttp: transport is BsyncHttpBlobTransfer)
+    {
+    }
+
+    private BsyncBlobTransferManager(IBsyncOrchestrationStore store, IBsyncBlobCache cache, IBsyncBlobTransport transfer, BsyncBlobTransferManagerOptions? options, string parameter, bool requireHttp)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(cache);
-        ArgumentNullException.ThrowIfNull(transfer);
+        ArgumentNullException.ThrowIfNull(transfer, parameter);
         _store = store;
         _cache = cache;
-        _transfer = transfer;
+        _transport = transfer;
+        _http = transfer as BsyncHttpBlobTransfer;
         _options = options ?? new();
         if (_options.Concurrency is < 1 or > 16 || _options.ScanLimit is < 1 or > 10000
             || _options.AttemptBudget <= TimeSpan.Zero || _options.RetryDelay <= TimeSpan.Zero
             || (_options.TerminalJobRetention <= TimeSpan.Zero && _options.TerminalJobRetention != Timeout.InfiniteTimeSpan)
             || _options.UploadConfirmationValidity < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(options));
         var endpoint = transfer.Endpoint;
-        if (endpoint.Scheme is not ("http" or "https") || endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
-            throw new ArgumentException("Blob endpoint must be an HTTP(S) route without embedded credentials, query or fragment.", nameof(transfer));
+        if (requireHttp)
+        {
+            if (endpoint.Scheme is not ("http" or "https") || endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
+                throw new ArgumentException("Blob endpoint must be an HTTP(S) route without embedded credentials, query or fragment.", parameter);
+        }
+        else if (endpoint is null || !endpoint.IsAbsoluteUri || endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
+            throw new ArgumentException("The transport's endpoint must be an absolute URI without embedded credentials, query or fragment.", parameter);
         var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint.AbsoluteUri.TrimEnd('/'))));
         _prefix = "transfers/" + key + "/";
         _leaseKey = "transfer-owner/" + key;
@@ -319,7 +343,9 @@ public sealed partial class BsyncBlobTransferManager
                 else
                 {
                     if (await _cache.SizeAsync(job.Sha256, token.Token).ConfigureAwait(false) != job.Size) throw new FileNotFoundException("Verified upload content is unavailable.");
-                    await _transfer.UploadAsync(job.Sha256, new CacheSource(_cache, job.Sha256, job.Size), token.Token).ConfigureAwait(false);
+                    var source = new CacheSource(_cache, job.Sha256, job.Size);
+                    if (_http is not null) await _http.UploadAsync(job.Sha256, source, token.Token).ConfigureAwait(false);
+                    else await BsyncBlobDownloader.UploadAsync(_transport, job.Sha256, source, token.Token).ConfigureAwait(false);
                 }
                 _ = attempt.Remaining;
                 token.Token.ThrowIfCancellationRequested();
@@ -340,6 +366,12 @@ public sealed partial class BsyncBlobTransferManager
             catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.RequestEntityTooLarge)
             { job = job with { State = BsyncBlobTransferState.Failed, ErrorCode = error.StatusCode == HttpStatusCode.NotFound ? "not-found" : "too-large" }; }
             catch (Exception error) when (error is HttpRequestException or IOException) { job = Deferred(job, "unavailable"); }
+            // The same outcomes for any other transport (IBsyncBlobTransport).
+            catch (BsyncTransportException error) when (error.StatusCode is 401 or 403 || error.StatusCode is null && error.ErrorCode is BsyncErrorCodes.Unauthorized or BsyncErrorCodes.Forbidden)
+            { job = job with { State = BsyncBlobTransferState.WaitingForCredentials, ErrorCode = "credentials-required" }; }
+            catch (BsyncTransportException error) when (error.StatusCode is 404 or 413 || error.StatusCode is null && error.ErrorCode is BsyncErrorCodes.PayloadTooLarge)
+            { job = job with { State = BsyncBlobTransferState.Failed, ErrorCode = error.StatusCode == 404 ? "not-found" : "too-large" }; }
+            catch (BsyncTransportException) { job = Deferred(job, "unavailable"); }
             // Anything else is recorded on this job (B5): never left Running, never stopping the drain. A few retries cover
             // transient faults; a persistent one needs a host decision.
             catch (Exception) when (job.Attempts < UnexpectedRetries) { job = Deferred(job, "unexpected-error"); }

@@ -301,4 +301,83 @@ public sealed class BlobTransferManagerTests
         Assert.AreEqual(0, await transfer.DownloadAsync(Cache(), hash, 0));
         Assert.AreEqual(0, await Cache().SizeAsync(hash));
     }
+
+    private BsyncBlobTransferManager Manager(IBsyncOrchestrationStore store, IBsyncBlobCache cache, IBsyncBlobTransport transport) =>
+        new(store, cache, transport, new() { TimeProvider = _time, RetryDelay = TimeSpan.FromSeconds(1), UploadConfirmationValidity = TimeSpan.Zero });
+
+    [TestMethod(DisplayName = "A custom transport uploads, resumes an interrupted download from the cache's partial and verifies it")]
+    public async Task CustomTransportUploadsAndResumesDownloads()
+    {
+        await using var store = await Store();
+        await Cache().ImportAsync(new MemoryStream(_bytes));
+        var transport = new Bit.Bsync.Tests.TestSupport.InMemoryBlobTransport();
+        BsyncBlobReference[] required = [new("file", Hash, _bytes.Length, "application/octet-stream", "file.bin")];
+        Assert.IsTrue(await Manager(store, Cache(), transport).EnsureUploadsAsync(required, TimeSpan.FromSeconds(5)));
+        Assert.AreSequenceEqual(_bytes, transport.Server[Hash]);
+
+        var other = new BsyncFileBlobCache(Path.Combine(_directory, "other"));
+        var manager = Manager(store, other, transport);
+        transport.BreakNextDownloadAfter = 1000;
+        await manager.EnqueueAsync(Hash, _bytes.Length, BsyncBlobTransferDirection.Download);
+        await manager.DrainAsync(TimeSpan.FromSeconds(5));
+        var interrupted = (await manager.GetAsync(Hash, BsyncBlobTransferDirection.Download))!;
+        Assert.AreEqual(BsyncBlobTransferState.WaitingForConnectivity, interrupted.State);
+        Assert.AreEqual("unavailable", interrupted.ErrorCode);
+        Assert.AreEqual(1000, await other.PartialLengthAsync(Hash));
+
+        _time.Advance(TimeSpan.FromSeconds(2));
+        await manager.DrainAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(BsyncBlobTransferState.Complete, (await manager.GetAsync(Hash, BsyncBlobTransferDirection.Download))!.State);
+        Assert.AreSequenceEqual(new long[] { 0, 1000 }, transport.DownloadOffsets.ToArray());
+        await using var read = (await other.OpenReadAsync(Hash))!;
+        var copy = new byte[_bytes.Length]; await read.ReadExactlyAsync(copy);
+        Assert.AreSequenceEqual(_bytes, copy);
+
+        var missing = new string('a', 64);
+        await manager.EnqueueAsync(missing, 10, BsyncBlobTransferDirection.Download);
+        await manager.DrainAsync(TimeSpan.FromSeconds(5));
+        var notFound = (await manager.GetAsync(missing, BsyncBlobTransferDirection.Download))!;
+        Assert.AreEqual((BsyncBlobTransferState.Failed, "not-found"), (notFound.State, notFound.ErrorCode));
+        Assert.IsNull(await other.SizeAsync(missing));
+    }
+
+    [TestMethod(DisplayName = "A custom transport's BsyncTransportException maps to the same job outcomes as HTTP statuses")]
+    [DataRow(401, null, false, "credentials-required", BsyncBlobTransferState.WaitingForCredentials)]
+    [DataRow(403, null, false, "credentials-required", BsyncBlobTransferState.WaitingForCredentials)]
+    [DataRow(0, BsyncErrorCodes.Unauthorized, false, "credentials-required", BsyncBlobTransferState.WaitingForCredentials)]
+    [DataRow(404, null, false, "not-found", BsyncBlobTransferState.Failed)]
+    [DataRow(413, null, false, "too-large", BsyncBlobTransferState.Failed)]
+    [DataRow(0, BsyncErrorCodes.PayloadTooLarge, false, "too-large", BsyncBlobTransferState.Failed)]
+    [DataRow(503, BsyncErrorCodes.Unavailable, true, "unavailable", BsyncBlobTransferState.WaitingForConnectivity)]
+    public async Task CustomTransportFailuresMapLikeHttp(int status, string? code, bool transient, string expectedCode, BsyncBlobTransferState expectedState)
+    {
+        await using var store = await Store();
+        await Cache().ImportAsync(new MemoryStream(_bytes));
+        var transport = new Bit.Bsync.Tests.TestSupport.InMemoryBlobTransport
+        {
+            Failure = new BsyncTransportException(code ?? "failed", "Refused.", transient, statusCode: status == 0 ? null : status),
+        };
+        var manager = Manager(store, Cache(), transport);
+        BsyncBlobReference[] required = [new("file", Hash, _bytes.Length, "application/octet-stream", "file.bin")];
+        Assert.IsFalse(await manager.EnsureUploadsAsync(required, TimeSpan.FromSeconds(5)));
+        var job = (await manager.GetAsync(Hash, BsyncBlobTransferDirection.Upload))!;
+        Assert.AreEqual((expectedState, expectedCode), (job.State, job.ErrorCode));
+        if (expectedState != BsyncBlobTransferState.WaitingForCredentials) return;
+
+        // Credentials restored: the waiting upload resumes and finishes.
+        transport.Failure = null;
+        Assert.AreEqual(1, await manager.ResumeCredentialWaitsAsync());
+        Assert.IsTrue(await manager.EnsureUploadsAsync(required, TimeSpan.FromSeconds(5)));
+        Assert.AreEqual(2, transport.UploadCalls);
+    }
+
+    [TestMethod(DisplayName = "A custom transport's endpoint may use any scheme but never credentials, a query or a fragment")]
+    public async Task CustomTransportEndpointIsValidated()
+    {
+        await using var store = await Store();
+        _ = new BsyncBlobTransferManager(store, Cache(), new Bit.Bsync.Tests.TestSupport.InMemoryBlobTransport(new("memory://blobs/")));
+        foreach (var endpoint in new[] { new Uri("memory://user:secret@blobs/"), new Uri("memory://blobs/?tenant=1"), new Uri("memory://blobs/#part"), new Uri("blobs", UriKind.Relative) })
+            Assert.ThrowsExactly<ArgumentException>(() => new BsyncBlobTransferManager(store, Cache(), new Bit.Bsync.Tests.TestSupport.InMemoryBlobTransport(endpoint)));
+        Assert.ThrowsExactly<ArgumentNullException>(() => new BsyncBlobTransferManager(store, Cache(), (IBsyncBlobTransport)null!));
+    }
 }

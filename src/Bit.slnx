@@ -820,6 +820,7 @@
     <File Path="Utilities/Bsync/README.md" />
     <Project Path="Utilities/Bsync/Bit.Bsync/Bit.Bsync.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Attachments/Bit.Bsync.Attachments.csproj" />
+    <Project Path="Utilities/Bsync/Bit.Bsync.Attachments.Browser/Bit.Bsync.Attachments.Browser.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Blazor/Bit.Bsync.Blazor.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Generators/Bit.Bsync.Generators.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Maui/Bit.Bsync.Maui.csproj" />
@@ -830,6 +831,7 @@
     <Project Path="Utilities/Bsync/Bit.Bsync.Server.SqlServer/Bit.Bsync.Server.SqlServer.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Storage.BlazeDb/Bit.Bsync.Storage.BlazeDb.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Storage.Bsqlite/Bit.Bsync.Storage.Bsqlite.csproj" />
+    <Project Path="Utilities/Bsync/Bit.Bsync.Storage.IndexedDb/Bit.Bsync.Storage.IndexedDb.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Storage.Sqlite/Bit.Bsync.Storage.Sqlite.csproj" />
     <Project Path="Utilities/Bsync/Bit.Bsync.Testing/Bit.Bsync.Testing.csproj" />
   </Folder>

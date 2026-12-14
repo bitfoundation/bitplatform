@@ -164,7 +164,7 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement
 
     private async Task Reserve(string hash, long bytes, CancellationToken ct)
     {
-        if (_inner is BsyncFileBlobCache native) await native.CollectRetiredAsync(cancellationToken: ct).ConfigureAwait(false);
+        if (_inner is IBsyncRetiredContentCollector retired) await retired.CollectRetiredAsync(cancellationToken: ct).ConfigureAwait(false);
         if (_inner is not IBsyncPlainBlobCache)
         {
             // Encryption or chunking adds stored bytes no entry records, so only a full measurement is safe.
@@ -303,7 +303,7 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement
     public async Task ReconcileAsync(CancellationToken cancellationToken = default)
     {
         await using var held = await _locks.AcquireAsync("metadata", cancellationToken).ConfigureAwait(false);
-        if (_inner is BsyncFileBlobCache native) await native.CollectRetiredAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (_inner is IBsyncRetiredContentCollector retired) await retired.CollectRetiredAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         if (_inner is IBsyncImportStagingCollector staging)
             await staging.CollectAbandonedImportsAsync(AbandonedImportAge, cancellationToken: cancellationToken).ConfigureAwait(false);
         var hashes = (await Entries(cancellationToken).ConfigureAwait(false)).Select(e => e.Hash)
@@ -347,12 +347,14 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement
     {
         await using var held = await _locks.AcquireAsync("metadata", cancellationToken).ConfigureAwait(false);
         var next = checked(await _inner.PartialLengthAsync(sha256, cancellationToken).ConfigureAwait(false) + bytes.Length + (await _inner.SizeAsync(sha256, cancellationToken).ConfigureAwait(false) ?? 0));
-        if (_inner is BsyncEncryptedBlobCache)
-            next = checked(next + await _inner.PartialLengthAsync(sha256, cancellationToken).ConfigureAwait(false) + 28);
+        // A cache with per-part overhead rewrites the whole partial: the old and the new stored part exist together.
+        var overhead = _inner as IBsyncBlobStorageOverhead;
+        if (overhead is not null)
+            next = checked(next + overhead.StoredBytes(await _inner.PartialLengthAsync(sha256, cancellationToken).ConfigureAwait(false)));
         await Reserve(sha256, next, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         await _inner.AppendPartialAsync(sha256, bytes, CancellationToken.None).ConfigureAwait(false);
-        if (_inner is BsyncEncryptedBlobCache) await UpdateBytes(sha256, cancellationToken).ConfigureAwait(false);
+        if (overhead is not null) await UpdateBytes(sha256, cancellationToken).ConfigureAwait(false);
     }
     /// <inheritdoc />
     public async Task<bool> CompletePartialAsync(string sha256, CancellationToken cancellationToken = default)
@@ -363,11 +365,11 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement
         await PinAsync(sha256, owner, cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_inner is BsyncEncryptedBlobCache)
+            if (_inner is IBsyncBlobStorageOverhead overhead)
             {
                 await using var reservation = await _locks.AcquireAsync("metadata", cancellationToken).ConfigureAwait(false);
                 var partial = await _inner.PartialLengthAsync(sha256, cancellationToken).ConfigureAwait(false);
-                await Reserve(sha256, checked((await _inner.SizeAsync(sha256, cancellationToken).ConfigureAwait(false) ?? 0) + 2 * partial + 28), cancellationToken).ConfigureAwait(false);
+                await Reserve(sha256, checked((await _inner.SizeAsync(sha256, cancellationToken).ConfigureAwait(false) ?? 0) + partial + overhead.StoredBytes(partial)), cancellationToken).ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
             // The durable lifetime pin protects bytes while full verification runs outside global metadata ownership.
@@ -496,10 +498,17 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement
     /// <inheritdoc />
     public Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default) => _inner.ListAsync(cancellationToken);
 
-    /// <summary>Rotates an BsyncEncryptedBlobCache object while preserving pins and reserving space for both ciphertext generations.</summary>
+    /// <summary>
+    /// Re-encrypts one object of an inner cache that implements <see cref="IBsyncBlobCacheRotation"/>
+    /// (<see cref="BsyncEncryptedBlobCache"/>, <see cref="BsyncChunkedEncryptedBlobCache"/> or a cache of your own) while
+    /// preserving pins and reserving space for both ciphertext generations (with the inner cache's
+    /// <see cref="IBsyncBlobStorageOverhead"/>, when it has one).
+    /// </summary>
+    /// <exception cref="NotSupportedException">The inner cache does not implement <see cref="IBsyncBlobCacheRotation"/>.</exception>
     public async Task RotateEncryptionAsync(string sha256, CancellationToken cancellationToken = default)
     {
-        if (_inner is not BsyncEncryptedBlobCache encrypted) throw new NotSupportedException("The managed cache is not encrypted.");
+        if (_inner is not IBsyncBlobCacheRotation rotation)
+            throw new NotSupportedException("The managed cache's inner cache cannot re-encrypt content: it does not implement IBsyncBlobCacheRotation.");
         await using var transfer = await AcquireTransferAsync(sha256, cancellationToken).ConfigureAwait(false);
         var lifetimeName = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         var owner = "reader-v2/" + lifetimeName;
@@ -509,8 +518,8 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement
         {
             var logical = checked((await _inner.SizeAsync(sha256, cancellationToken).ConfigureAwait(false) ?? 0) + await _inner.PartialLengthAsync(sha256, cancellationToken).ConfigureAwait(false));
             await using (var reservation = await _locks.AcquireAsync("metadata", cancellationToken).ConfigureAwait(false))
-                await Reserve(sha256, checked(2 * logical + 56), cancellationToken).ConfigureAwait(false);
-            await encrypted.RotateAsync(sha256, cancellationToken).ConfigureAwait(false);
+                await Reserve(sha256, checked(2 * (_inner is IBsyncBlobStorageOverhead overhead ? overhead.StoredBytes(logical) : logical)), cancellationToken).ConfigureAwait(false);
+            await rotation.RotateAsync(sha256, cancellationToken).ConfigureAwait(false);
             await using var update = await _locks.AcquireAsync("metadata", cancellationToken).ConfigureAwait(false);
             await UpdateBytes(sha256, cancellationToken).ConfigureAwait(false);
         }

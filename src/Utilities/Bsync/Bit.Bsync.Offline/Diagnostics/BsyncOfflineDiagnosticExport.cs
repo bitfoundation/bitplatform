@@ -5,6 +5,14 @@ namespace Bit.Bsync;
 /// <summary>Exports only allowlisted aggregate counts. This is deliberately separate from content-bearing work export.</summary>
 public static class BsyncOfflineDiagnosticExport
 {
+    // The names of Bit.Bsync.Attachments' BsyncBlobRepairState, BsyncBlobTransferState and BsyncOfflinePackageReadiness, in
+    // value order. Reports spell states by these names; this package reads the persisted values without referencing the
+    // attachment package. A unit test keeps the tables equal to the enums.
+    internal static readonly string[] RepairStateNames = ["Needed", "Downloading", "Promoting", "Completed", "Deferred", "RecoveryRequired"];
+    internal static readonly string[] TransferStateNames = ["Queued", "Running", "WaitingForConnectivity", "WaitingForCredentials", "Paused", "Failed", "Complete", "Canceled"];
+    internal static readonly string[] PackageReadinessNames = ["NoActiveRevision", "Incomplete", "ReadyFreshnessUnknown", "ReadyKnownOutdated"];
+    private const string ChunkJournal = "encrypted-chunk/v2/";
+
     /// <summary>
     /// Scans at most 10000 records from the supplied account store/catalog. Omits account/content identities, endpoint
     /// URLs, pin owners, source versions, payloads, error text and credentials, including unknown feature records.
@@ -31,7 +39,7 @@ public static class BsyncOfflineDiagnosticExport
                 {
                     try
                     {
-                        var generation = BsyncChunkedEncryptedBlobCache.InventoryGeneration(record.Key);
+                        var generation = ChunkGeneration(record.Key);
                         if (!int.TryParse(record.Payload, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var size) || size is < 28 or > 1048604)
                         { unsupported++; continue; }
                         var protectedGeneration = await store.ReadAsync("encrypted-protected/v2/" + generation, cancellationToken).ConfigureAwait(false) is not null;
@@ -47,7 +55,8 @@ public static class BsyncOfflineDiagnosticExport
                     : record.Key.StartsWith("cache/", StringComparison.Ordinal) ? "cache"
                     : record.Key.StartsWith("workflow/", StringComparison.Ordinal) ? "workflow"
                     : record.Key.StartsWith("background/", StringComparison.Ordinal) ? "background"
-                    : record.Key.StartsWith("read-model/", StringComparison.Ordinal) && record.Key.EndsWith("/state", StringComparison.Ordinal) ? "read-model"
+                    : (record.Key.StartsWith("read-model/", StringComparison.Ordinal) || record.Key.StartsWith("read-model-v2/", StringComparison.Ordinal))
+                        && record.Key.EndsWith("/state", StringComparison.Ordinal) ? "read-model"
                     : record.Key.StartsWith("packages/", StringComparison.Ordinal) && record.Key.EndsWith("/verification", StringComparison.Ordinal) ? "package"
                     : null;
                 if (kind is null) continue;
@@ -55,20 +64,23 @@ public static class BsyncOfflineDiagnosticExport
                 {
                     using var document = JsonDocument.Parse(record.Payload);
                     var root = document.RootElement;
-                    if (root.GetProperty(kind == "read-model" ? "FormatVersion" : "SchemaVersion").GetInt32() != 1)
+                    // Read models keep format 1 under read-model/ and the reader-owned format 2 under read-model-v2/.
+                    var supported = kind == "read-model" && record.Key.StartsWith("read-model-v2/", StringComparison.Ordinal) ? 2 : 1;
+                    if (root.GetProperty(kind == "read-model" ? "FormatVersion" : "SchemaVersion").GetInt32() != supported)
                     { unsupported++; continue; }
                     switch (kind)
                     {
                         case "repair":
-                            var repair = (BsyncBlobRepairState)root.GetProperty("State").GetInt32();
-                            if (!Enum.IsDefined(repair)) { unsupported++; break; }
-                            Add("repair." + repair);
+                            var repair = root.GetProperty("State").GetInt32();
+                            if ((uint)repair >= (uint)RepairStateNames.Length) { unsupported++; break; }
+                            Add("repair." + RepairStateNames[repair]);
                             break;
                         case "transfer":
-                            var state = (BsyncBlobTransferState)root.GetProperty("State").GetInt32();
-                            if (!Enum.IsDefined(state)) { unsupported++; break; }
+                            var transfer = root.GetProperty("State").GetInt32();
+                            if ((uint)transfer >= (uint)TransferStateNames.Length) { unsupported++; break; }
+                            var state = TransferStateNames[transfer];
                             Add("transfer." + state);
-                            if (state is not (BsyncBlobTransferState.Complete or BsyncBlobTransferState.Canceled))
+                            if (state is not ("Complete" or "Canceled"))
                             {
                                 Add("transfer.pending");
                                 if (root.TryGetProperty("Size", out var size) && size.TryGetInt64(out var length) && length >= 0)
@@ -106,9 +118,9 @@ public static class BsyncOfflineDiagnosticExport
                             if (building.ValueKind != JsonValueKind.Null) Add("read-model.building");
                             break;
                         case "package":
-                            var readiness = (BsyncOfflinePackageReadiness)root.GetProperty("Status").GetProperty("Readiness").GetInt32();
-                            if (!Enum.IsDefined(readiness)) { unsupported++; break; }
-                            Add("package.last_verified." + readiness);
+                            var readiness = root.GetProperty("Status").GetProperty("Readiness").GetInt32();
+                            if ((uint)readiness >= (uint)PackageReadinessNames.Length) { unsupported++; break; }
+                            Add("package.last_verified." + PackageReadinessNames[readiness]);
                             break;
                     }
                 }
@@ -124,5 +136,18 @@ public static class BsyncOfflineDiagnosticExport
     /// <summary>Captures and serializes a redacted report using source-generated JSON. Never serializes raw store records.</summary>
     public static async Task<string> ExportJsonAsync(IBsyncOrchestrationStore store, int recordLimit = 1000, CancellationToken cancellationToken = default) =>
         JsonSerializer.Serialize(await CaptureAsync(store, recordLimit, cancellationToken).ConfigureAwait(false), BsyncOfflineDiagnosticJson.Default.BsyncOfflineDiagnosticReport);
+
+    // Validates a chunk journal key ("encrypted-chunk/v2/<32 lowercase hex generation>/<64 lowercase hex SHA-256>") the way
+    // BsyncChunkedEncryptedBlobCache does, and returns its generation. Throws InvalidDataException when it is malformed.
+    private static string ChunkGeneration(string key)
+    {
+        if (!key.StartsWith(ChunkJournal, StringComparison.Ordinal) || key.Length != ChunkJournal.Length + 32 + 1 + 64 ||
+            key[ChunkJournal.Length + 32] != '/') throw new InvalidDataException("Invalid chunk inventory identity.");
+        var generation = key.Substring(ChunkJournal.Length, 32);
+        if (!generation.All(char.IsAsciiHexDigitLower)) throw new InvalidDataException("Invalid chunk generation identity.");
+        if (key[(ChunkJournal.Length + 33)..].Any(c => !(c is >= '0' and <= '9' or >= 'a' and <= 'f')))
+            throw new InvalidDataException("Invalid chunk content identity.");
+        return generation;
+    }
 
 }

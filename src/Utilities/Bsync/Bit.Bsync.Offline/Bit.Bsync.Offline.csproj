@@ -8,13 +8,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Advanced offline orchestration for Bsync: offline content packages and package sets, recoverable workflows, local read-model generations, account maintenance and composition, background work dispatch, and redacted offline diagnostics.</Description>
+    <Description>Advanced offline orchestration for Bsync: recoverable workflows, local read-model generations, background work dispatch, and redacted offline diagnostics.</Description>
     <PackageDescription>$(Description)</PackageDescription>
-    <PackageTags>$(PackageTags);Bsync;Blazor;Offline;Local-first;Sync;Replication;offline-packages;workflows</PackageTags>
+    <PackageTags>$(PackageTags);Bsync;Blazor;Offline;Local-first;Sync;Replication;workflows</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
+    <ProjectReference Include="..\Bit.Bsync\Bit.Bsync.csproj" />
   </ItemGroup>
 
   <ItemGroup>

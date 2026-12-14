@@ -8,17 +8,20 @@ public sealed record BsyncRecordUpdate<TDocument>(string Id, Func<BsyncRecord<TD
     where TDocument : class, IBsyncEntity
 {
     /// <summary>
-    /// Set by the engine for transforms that never change the record or documents they receive: the in-memory store then
-    /// passes its own record instead of a copy (D9).
+    /// Set by the engine for transforms that never change the record or documents they receive: a store may pass its own
+    /// record instead of a copy, as the in-memory store does (D9).
     /// </summary>
-    internal bool Pure { get; init; }
-
-    /// <summary>Set by the engine when it does not read the resulting record: the built-in stores then return none (D9, P10, P13).</summary>
-    internal bool ResultUnused { get; init; }
+    public bool Pure { get; internal init; }
 
     /// <summary>
-    /// Set by the engine when the documents its transform adds are referenced nowhere else (a server's answer): the
-    /// in-memory store then keeps them instead of copying them (D9).
+    /// Set by the engine when it does not read the resulting record: a store may then return none and skip materializing
+    /// it, as the built-in stores do (D9, P10, P13).
     /// </summary>
-    internal bool Adopt { get; init; }
+    public bool ResultUnused { get; internal init; }
+
+    /// <summary>
+    /// Set by the engine when the documents its transform adds are referenced nowhere else (a server's answer): a store
+    /// that keeps documents in memory may keep them instead of copying them, as the in-memory store does (D9).
+    /// </summary>
+    public bool Adopt { get; internal init; }
 }

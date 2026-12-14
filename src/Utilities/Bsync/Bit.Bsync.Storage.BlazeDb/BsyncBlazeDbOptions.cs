@@ -33,6 +33,29 @@ public sealed class BsyncBlazeDbOptions
     /// </summary>
     public TimeSpan LockTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// In the browser, asks for persistent storage (<c>navigator.storage.persist()</c>) when a replica opens, and again later
+    /// after a refusal, and reports the answer in <see cref="BsyncStatus.PersistentStorage"/>. Firefox may show the user a
+    /// prompt for it; turn it off to ask at a moment of the application's choosing instead. The storage estimate is reported
+    /// either way. Default <see langword="true"/>.
+    /// </summary>
+    public bool RequestPersistence { get; set; } = true;
+
     /// <summary>How often BlazeDb's background flusher runs (<c>BlazeDbDatabaseOptions.FlushInterval</c>). Default 100 ms.</summary>
     public TimeSpan FlushInterval { get; set; } = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
+    /// In the browser, lets every tab of the application use the account's replica at once. The tab holding BlazeDb's
+    /// writer lock replicates and writes the database; every other tab reads a read-only replica of it, reloaded when the
+    /// writer changes it, and sends its writes to the writer, which applies one only if the rows it read are unchanged (a
+    /// write that lost such a race runs again), so writes stay atomic and isolated across tabs. When the writer tab closes,
+    /// another tab takes the lock over within <c>FollowerRefresh</c>. Writes are always flushed before they are acknowledged.
+    /// A follower's write copies the replica in memory first, and every tab holds its own copy of the replica, so this suits
+    /// the replicas of one user's application. Off by default: one tab holds the replica at a time and another gets
+    /// <c>blocked</c>.
+    /// </summary>
+    public bool MultiTab { get; set; }
+
+    /// <summary>Tests: where multi-tab mode gets storage and the channel between tabs, instead of the browser's.</summary>
+    internal IBsyncBlazeDbTabEnvironment? TabEnvironment { get; set; }
 }

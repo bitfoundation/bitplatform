@@ -23,7 +23,10 @@ public static class BitBsyncStorageBsqlite
     /// the application deletes or restores the database with <c>BsqliteDatabase.DeleteAsync</c>/<c>RestoreAsync</c>.
     /// </para>
     /// <para>
-    /// There is no lease between tabs: every tab with the app open replicates, each update a transaction of its own. Each
+    /// Every tab with the app open replicates, each update a transaction of its own, unless the app also adds
+    /// <c>UseBrowserTabCoordination()</c> (Bit.Bsync.Blazor), which lets one tab replicate; <c>UseBrowserLifecycle()</c>
+    /// syncs as soon as the network returns or the tab is shown again, and <c>UseBrowserPersistence()</c> reports the
+    /// storage estimate and asks the browser not to evict the database. Each
     /// account's replica has its own replica identity, and <see cref="BsyncSession{TDocument}.DeleteReplicaAsync"/> deletes
     /// the account's rows of that collection, not the database.
     /// </para>

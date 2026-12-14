@@ -12,10 +12,23 @@ public sealed partial class BsyncManagedBlobCache
     /// outside metadata locks; a changed record is conservatively revisited on a later scan. Dry run mutates nothing.
     /// A timeout throws cancellation; previously committed removals are idempotent and the page can be replayed.
     /// </summary>
-    public async Task<BsyncBlobOwnerMaintenanceResult> MaintainOwnersAsync(IBsyncBlobOwnerResolver resolver, TimeSpan budget,
-        string? afterHash = null, int recordLimit = 16, bool dryRun = false, CancellationToken cancellationToken = default)
+    public Task<BsyncBlobOwnerMaintenanceResult> MaintainOwnersAsync(IBsyncBlobOwnerResolver resolver, TimeSpan budget,
+        string? afterHash = null, int recordLimit = 16, bool dryRun = false, CancellationToken cancellationToken = default) =>
+        MaintainOwnersAsync(resolver, "app/", budget, afterHash, recordLimit, dryRun, cancellationToken);
+
+    /// <summary>
+    /// As the public overload, for the pins whose owner starts with <paramref name="ownerPrefix"/>: <c>app/</c>, or the
+    /// <c>attachment/</c> pins <see cref="BsyncAttachments.MaintainPinsAsync"/> resolves.
+    /// </summary>
+    internal async Task<BsyncBlobOwnerMaintenanceResult> MaintainOwnersAsync(IBsyncBlobOwnerResolver resolver, string ownerPrefix, TimeSpan budget,
+        string? afterHash, int recordLimit, bool dryRun, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(resolver);
+        if (ownerPrefix is not ("app/" or BsyncAttachments.OwnerPrefix))
+        {
+            throw new ArgumentOutOfRangeException(nameof(ownerPrefix), ownerPrefix, "Only app/ and attachment/ pins are resolved by the host; the others follow their own protocols.");
+        }
+
         ArgumentOutOfRangeException.ThrowIfLessThan(recordLimit, 1); ArgumentOutOfRangeException.ThrowIfGreaterThan(recordLimit, 100);
         using var deadline = new BsyncCooperativeDeadline(budget, _time, cancellationToken, "cache_owner_maintenance");
         var token = deadline.Token;
@@ -27,7 +40,7 @@ public sealed partial class BsyncManagedBlobCache
             var owners = new List<string>(); var retired = 0;
             foreach (var owner in entry.Owners)
             {
-                if (!owner.StartsWith("app/", StringComparison.Ordinal)) { owners.Add(owner); continue; }
+                if (!owner.StartsWith(ownerPrefix, StringComparison.Ordinal)) { owners.Add(owner); continue; }
                 _ = deadline.Remaining;
                 var resolution = await resolver.ResolveAsync(hash, owner, token).ConfigureAwait(false);
                 _ = deadline.Remaining; examined++;

@@ -134,6 +134,114 @@ public sealed class AttachmentsFacadeTests
         await Assert.ThrowsExactlyAsync<IOException>(() => small.ImportAsync(new UnseekableStream(new byte[11]), "big", "application/octet-stream"));
     }
 
+    [TestMethod(DisplayName = "B8: a file known to be on the server is trusted for UploadConfirmationValidity only, then confirmed again")]
+    public async Task ServerCopyIsConfirmedAgainAfterTheValidity()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
+        var requests = new CountingHandler(_app.GetTestServer().CreateHandler());
+        var client = new HttpClient(requests) { BaseAddress = _app.GetTestServer().BaseAddress };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "user");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, "team");
+        var directory = Path.Combine(_root, "clock");
+        await using var device = await BsyncAttachments.CreateAsync(
+            new BsyncFileBlobCache(Path.Combine(directory, "bytes")),
+            new BsyncInMemoryOrchestrationStore(),
+            new BsyncFileBlobCacheLock(Path.Combine(directory, "locks")),
+            client,
+            new BsyncAttachmentOptions
+            {
+                Transfer = new BsyncHttpBlobTransferOptions { DirectUploads = false },
+                Jobs = new BsyncBlobTransferManagerOptions { TimeProvider = time, UploadConfirmationValidity = TimeSpan.FromMinutes(10) },
+            });
+        var reference = await device.ImportAsync(new MemoryStream([1, 2, 3]), "a.bin", "application/octet-stream");
+
+        Assert.IsTrue(await device.EnsureUploadedAsync([reference]));
+        var afterUpload = requests.Count;
+        Assert.IsGreaterThan(0, afterUpload);
+
+        time.Advance(TimeSpan.FromMinutes(9));
+        Assert.IsTrue(await device.EnsureUploadedAsync([reference]));
+        Assert.AreEqual(afterUpload, requests.Count, "Within the validity the earlier confirmation is trusted.");
+
+        // The server's collector may have deleted an upload no document referenced since: ask again.
+        time.Advance(TimeSpan.FromMinutes(2));
+        Assert.IsTrue(await device.EnsureUploadedAsync([reference]));
+        Assert.IsGreaterThan(afterUpload, requests.Count);
+    }
+
+    [TestMethod(DisplayName = "B4: MaintainPinsAsync releases the pins of abandoned imports and keeps referenced and app pins")]
+    public async Task AbandonedImportPinsAreReleased()
+    {
+        await using var device = await DeviceAsync("pins");
+        var kept = await device.ImportAsync(new MemoryStream([1, 2, 3]), "kept.bin", "application/octet-stream");
+        var abandoned = await device.ImportAsync(new MemoryStream([4, 5, 6]), "draft.bin", "application/octet-stream");
+        await device.Cache.PinAsync(abandoned.Sha256, "app/report-1");
+        var asked = new List<string>();
+        ValueTask<BsyncBlobOwnerResolution> Resolve(string id, CancellationToken _)
+        {
+            asked.Add(id);
+            return ValueTask.FromResult(id == kept.Id ? BsyncBlobOwnerResolution.Live : BsyncBlobOwnerResolution.Released);
+        }
+
+        var dry = await device.MaintainPinsAsync(Resolve, TimeSpan.FromSeconds(5), dryRun: true);
+        Assert.Contains("attachment/" + abandoned.Id, (await device.Cache.GetEntryAsync(abandoned.Sha256)).Owners, "A dry run changes nothing.");
+
+        var result = await device.MaintainPinsAsync(Resolve, TimeSpan.FromSeconds(5));
+
+        Assert.AreEqual(1, dry.ReleasedOwners);
+        Assert.AreEqual(1, result.ReleasedOwners);
+        CollectionAssert.AreEquivalent(new[] { kept.Id, abandoned.Id, kept.Id, abandoned.Id }, asked);
+        Assert.Contains("attachment/" + kept.Id, (await device.Cache.GetEntryAsync(kept.Sha256)).Owners);
+        CollectionAssert.AreEqual(new[] { "app/report-1" }, (await device.Cache.GetEntryAsync(abandoned.Sha256)).Owners.ToArray());
+    }
+
+    [TestMethod(DisplayName = "D7: a custom IBsyncBlobTransport carries a file between devices; Transfer is HTTP-only")]
+    public async Task CustomTransportCarriesFilesBetweenDevices()
+    {
+        var server = new ConcurrentDictionary<string, byte[]>(StringComparer.Ordinal);
+        var phoneTransport = new InMemoryBlobTransport(server: server);
+        var laptopTransport = new InMemoryBlobTransport(server: server);
+        await using var phone = await BsyncAttachments.CreateAsync(
+            new BsyncFileBlobCache(Path.Combine(_root, "custom-phone", "bytes")),
+            new BsyncInMemoryOrchestrationStore(),
+            new BsyncFileBlobCacheLock(Path.Combine(_root, "custom-phone", "locks")),
+            phoneTransport);
+        await using var laptop = await BsyncFileAttachments.OpenAsync(Path.Combine(_root, "custom-laptop"), new BsyncInMemoryOrchestrationStore(), laptopTransport);
+        var content = Enumerable.Range(0, 50_000).Select(i => (byte)(i % 249)).ToArray();
+
+        var reference = await phone.ImportAsync(new MemoryStream(content), "scan.pdf", "application/pdf");
+        Assert.IsTrue(await phone.ReadyToPush<Note>(_ => [reference])(new Note { Id = "n1" }, CancellationToken.None));
+        laptopTransport.BreakNextDownloadAfter = 20_000;
+        await Assert.ThrowsExactlyAsync<IOException>(() => laptop.EnsureLocalAsync(reference));
+        await laptop.EnsureLocalAsync(reference);
+
+        await using (var read = (await laptop.OpenAsync(reference))!)
+        {
+            using var copy = new MemoryStream();
+            await read.CopyToAsync(copy);
+            Assert.AreSequenceEqual(content, copy.ToArray());
+        }
+
+        Assert.AreSequenceEqual(new long[] { 0, 20_000 }, laptopTransport.DownloadOffsets.ToArray());
+        Assert.AreSame(phoneTransport, phone.Transport);
+        Assert.ThrowsExactly<InvalidOperationException>(() => phone.Transfer);
+        await using var http = await DeviceAsync("http");
+        Assert.AreSame(http.Transfer, http.Transport);
+    }
+
+    private sealed class CountingHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        private int _count;
+
+        public int Count => _count;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _count);
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
     private sealed class UnseekableStream(byte[] content) : MemoryStream(content)
     {
         public override bool CanSeek => false;

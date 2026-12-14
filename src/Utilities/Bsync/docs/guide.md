@@ -34,8 +34,8 @@ work in the [implementation plan](engineering/implementation-plan.md) (ids such 
 
 These rules apply to every API in Part 1 that takes an account, a budget or a cursor.
 
-- **One account scope per account.** Use one `BsyncAccountScope`, orchestration store (`BsyncSqliteOrchestrationStore` or
-  `BsyncIndexedDbOrchestrationStore`), blob store and physical lock namespace per application, environment, account and
+- **One account scope per account.** Use one `BsyncAccountScope`, orchestration store (`BsyncSqliteOrchestrationStore`,
+  `BsyncBsqliteOrchestrationStore`, `BsyncBlazeDbOrchestrationStore` or `BsyncIndexedDbOrchestrationStore`), blob store and physical lock namespace per application, environment, account and
   organization. Never derive server authorization from this local identity.
 - **Keep the account catalog outside deletable storage**, so deletion and background relaunch can always read it.
 - **Budgets are cooperative.** A budget expiry returns a resumable result (`false`, `RemainingWork`, a cursor); caller
@@ -111,7 +111,7 @@ content is stored once and a hash check proves bytes are complete.
 | Piece | Package |
 |---|---|
 | `BsyncBlobReference`, `IBsyncBlobCache`, `BsyncFileBlobCache`, resumable `BsyncHttpBlobTransfer`, `BsyncManagedBlobCache`, `BsyncBlobTransferManager`, `BsyncOfflinePackageManager`, `BsyncEncryptedBlobCache` | `Bsync` |
-| `BsyncBrowserBlobStore` (IndexedDB `IBsyncBlobCache`) | `Bit.Bsync.Blazor` |
+| `BsyncBrowserAttachments`, `BsyncBrowserBlobStore` (IndexedDB `IBsyncBlobCache`), `BsyncBrowserBlobCacheLock`, `BsyncBrowserBlobEncryption` | `Bit.Bsync.Attachments.Browser` |
 | `MapBitBsyncBlobs`, `IBsyncBlobStore`, `BsyncFileSystemBlobStore`, `BsyncStagedBlobStore`, `IBsyncBlobAccess`, `BsyncBlobCollector` | `Bit.Bsync.Server.AspNetCore` |
 
 The Tasks sample is the worked example: access rules and the GC job in
@@ -135,11 +135,15 @@ A document whose content is not yet on the device stays readable; show the attac
 
 #### Device setup (D7)
 
-`BsyncAttachments` is the whole device side in one object; open it per signed-in account and dispose it at sign-out:
+`BsyncAttachments` is the whole device side in one object; open it per signed-in account and dispose it at sign-out. In
+the browser `BsyncBrowserAttachments` opens it (package `Bit.Bsync.Attachments.Browser`); on native hosts
+`BsyncFileAttachments` does (package `Bit.Bsync.Attachments`):
 
 ```csharp
 var files = await BsyncBrowserAttachments.OpenAsync(js, account, authenticatedHttpClient);        // browser
-// var files = await BsyncSqliteAttachments.OpenAsync(folder, account, authenticatedHttpClient); // native
+// var files = await BsyncFileAttachments.OpenAsync(folder,                                    // native: files, and the
+//     await BsyncSqliteOrchestrationStore.OpenAsync(Path.Combine(folder, "attachments.db"), account), // metadata store
+//     authenticatedHttpClient);                                                                 // of your choice
 
 var photo = await files.ImportAsync(stream, "photo.jpg", "image/jpeg");   // verified, pinned
 await notes.SaveAsync(note with { BsyncAttachments = [photo] });
@@ -151,9 +155,21 @@ await files.EnsureLocalAsync(photo);                // on another device: downlo
 await using var bytes = await files.OpenAsync(photo);
 await files.ReleaseAcceptedAsync(note.Attachments, await notes.GetItemStatusAsync(note.Id));   // after acceptance
 await files.RunMaintenanceAsync(TimeSpan.FromSeconds(10));                                      // now and then
+await files.MaintainPinsAsync((id, ct) => IsStillReferencedAsync(id, ct), TimeSpan.FromSeconds(10)); // abandoned imports
 ```
 
+An import stays pinned until `ReleaseAsync`/`ReleaseAcceptedAsync`. A file whose reference no document needs any more (a
+discarded draft, a file removed from a note or a note deleted before it synced, a push refused for good, a crash before
+the save) would stay pinned forever: `MaintainPinsAsync` asks you about each pinned reference id and releases it when you
+return `Released` (no local version references it); `Live`, `Unknown` and `Unavailable` keep it.
+
 The pieces below (`BsyncManagedBlobCache`, `BsyncBlobTransferManager`, `BsyncHttpBlobTransfer`) stay available for custom hosts.
+
+To move the bytes another way than the HTTP blob routes, pass an `IBsyncBlobTransport` of your own instead of the
+`HttpClient` (`BsyncFileAttachments.OpenAsync(folder, metadata, transport)`, `BsyncBrowserAttachments.OpenAsync(js, account,
+transport)`, `BsyncAttachments.CreateAsync(bytes, metadata, locks, transport)`); jobs, resumption, verification and repair
+stay the same. `files.Transport` is the transport in use; `files.Transfer` is the HTTP transfer and throws
+`InvalidOperationException` for another one. See [extending](extending.md#client-blob-transport).
 
 #### Server setup
 
@@ -185,7 +201,8 @@ app.MapBitBsyncBlobs(store, new MyBlobAccess(connectionString), syncOptions).Req
   Downloads resume with range requests and are hashed before they become readable (a mismatch throws
   `BsyncBlobCorruptedException` and the next attempt starts over).
 - `BsyncHttpBlobTransfer.Progress` reports offset, length and a separate `Verified` flag; the offset can go backwards after
-  a repair. Never put hashes from these events into metric tags.
+  a repair. Never put hashes from these events into metric tags. A custom `IBsyncBlobTransport` reports progress its own
+  way; the transfer metrics are recorded for every transport.
 - The [`S3BlobStore`](../Samples/Tasks/Bit.Bsync.Samples.Tasks.Server/S3BlobStore.cs) recipe (copy it; reference `AWSSDK.S3`)
   stores verified content under `objects/ab/<sha256>` and redirects downloads to presigned URLs. Uploads go through
   the server by default; with `PresignUploads = true` the client PUTs directly to the bucket and the server verifies
@@ -257,9 +274,10 @@ var released = await jobs.ReconcileReleasedAsync(limit: 100);   // run again if 
 var packages = new BsyncOfflinePackageManager(metadata, cache, jobs, locks, AuthorizeLocalPackageAsync);
 ```
 
-In the browser use `BsyncIndexedDbOrchestrationStore.OpenAsync(js, account)`, `BsyncBrowserBlobStore.OpenAsync(js,
-account.StorageKey)` and `BsyncBrowserBlobCacheLock.OpenAsync(js, account)`. Browsers can still evict storage, so report
-missing prepared content.
+In the browser use `BsyncIndexedDbOrchestrationStore.OpenAsync(js, account)` (or `BsyncBlazeDbOrchestrationStore` on a
+BlazeDb database opened with `AddBsyncOrchestrationTables()`), `BsyncBrowserBlobStore.OpenAsync(js,
+account.StorageKey)` and `BsyncBrowserBlobCacheLock.OpenAsync(js, account)` (both in `Bit.Bsync.Attachments.Browser`).
+Browsers can still evict storage, so report missing prepared content.
 
 - **Pending attachment:** `ImportPinnedAsync(seekableStream, stableWorkOwner)` before saving the reference, then
   `EnqueueAsync(hash, size, Upload)`, and gate the document with `ReadyToPush`.
@@ -277,7 +295,8 @@ missing prepared content.
 - **Large uploads:** content above `BsyncHttpBlobTransferOptions.MaxDirectUploadBytes` (default 8 MiB) goes in resumable
   chunks through the server even when the store offers a presigned URL, because a direct upload restarts from zero after
   any interruption.
-- **Pins:** `MaintainOwnersAsync` resolves only explicitly named `app/` pins; your resolver returns Live, Released,
+- **Pins:** `MaintainOwnersAsync` resolves only explicitly named `app/` pins (`BsyncAttachments.MaintainPinsAsync` the
+  `attachment/` pins of imports); your resolver returns Live, Released,
   Unknown or Unavailable, and only permanent Released allows removal. Never reuse owner ids or expire pins by age.
 - **Bounded maintenance:** prefer `ReconcilePageAsync` and `CollectRetiredPageAsync` with persisted cursors over the
   full-list `ReconcileAsync`/`ListAsync`. Unknown files and abandoned partials are kept and count against capacity.
@@ -327,7 +346,8 @@ and switch.
 - **Encrypted cache (v1):** `BsyncEncryptedBlobCache` wraps a dedicated `BsyncFileBlobCache` or `BsyncBrowserBlobStore` with an
   `IBsyncLocalKeyProvider`, a versioned `BsyncLocalKeyReference` and `BsyncPlatformBlobEncryption` or
   `BsyncBrowserBlobEncryption.OpenAsync(js)`; wrap it in `BsyncManagedBlobCache`. Objects are limited to 16 MiB. Rotate with
-  `RotateEncryptionAsync(hash)` and keep old key versions until every object has rotated (ADR-025).
+  `RotateEncryptionAsync(hash)` and keep old key versions until every object has rotated (ADR-025). The managed cache
+  rotates any inner cache implementing `IBsyncBlobCacheRotation` (this one, the chunked cache, or your own).
 - **Chunked encryption (v2) is experimental.** `BsyncChunkedEncryptedBlobCache` adds bounded chunks, authenticated ranges,
   resumable rotation, bounded scrubbing (`ScrubAsync`) and quarantine (`RecoverAsync`). Its manifest does not yet bind
   completeness and final length (A9) and it has had no independent cryptography review (R5). Read ADR-028 first.
@@ -549,7 +569,7 @@ The [MAUI sample](../Samples/Maui) is the reference: a MAUI Blazor Hybrid app fo
 whose own startup (`MainApplication`, `AppDelegate`, `App`) wires the pieces below; the background part is
 [`NotesBackgroundSync.cs`](../Samples/Maui/NotesBackgroundSync.cs). The steps for an app that already has its own startup:
 
-1. **Package.** Reference `Bit.Bsync.Maui` (it brings `Bit.Bsync.Offline`). Its Android, iOS and Mac Catalyst frameworks
+1. **Package.** Reference `Bit.Bsync.Maui` (it brings `Bit.Bsync.Offline` and `Bit.Bsync.Attachments`). Its Android, iOS and Mac Catalyst frameworks
    carry `BsyncWorkManagerScheduler`, `BsyncSyncWorker` and `BsyncProcessingTaskScheduler`; the plain `net10.0`/`net11.0`
    frameworks carry the runtime only. On `net10.0-android` it uses WorkManager 2.10.3, whose AndroidX Lifecycle line
    (2.9.2) is the one .NET MAUI 10 pins; `net11.0-android` uses WorkManager 2.11.2.1 (MAUI 11, Lifecycle 2.11).
@@ -1008,7 +1028,7 @@ Use an empty `artifacts/packages` feed (under `src/Utilities/Bsync`); a NuGet ca
 clear `~/.nuget/packages/bit.bsync*` between packs of the same version.
 
 ```bash
-for p in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite \
+for p in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.IndexedDb Bit.Bsync.Attachments.Browser Bit.Bsync.Storage.Sqlite \
          Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
   dotnet build $p -c Release -p:GeneratePackageOnBuild=false
   dotnet pack $p -c Release -o artifacts/packages; done
@@ -1154,20 +1174,45 @@ No document wire or schema change; new APIs are additive. Behaviour changes to c
 
 #### 0.5.0 → 0.6.0 (unreleased)
 
-Apart from the fail-closed endpoints below, the public APIs add to 0.5.0. Everything new is experimental.
+Apart from the fail-closed endpoints and the package split below, the public APIs add to 0.5.0. Everything new is
+experimental.
 
+- **The IndexedDB replica is its own package.** A Blazor WebAssembly app on IndexedDB references
+  `Bit.Bsync.Storage.IndexedDb` (it brings `Bit.Bsync.Blazor`); `UseIndexedDb(encryptionKey)` becomes
+  `UseIndexedDb(o => o.EncryptionKey = encryptionKey)`, `BsyncIndexedDbReplicaLease` is `BsyncBrowserReplicaLease`, and a
+  PWA caches `_content/Bit.Bsync.Storage.IndexedDb/bit-bsync-*.js` too. Stored databases, lease and channel names do not
+  change. An app on `UseBlazeDb` or `UseBsqlite` adds `UseBrowserLifecycle()` (and with Bsqlite, optionally
+  `UseBrowserTabCoordination()` and `UseBrowserPersistence()`) for what only the IndexedDB storage had.
+  `BsyncIndexedDbLocalStore.RequestPersistenceAsync`/`EstimateStorageAsync` are
+  `BsyncBrowserStorage.RequestPersistenceAsync(js)`/`EstimateAsync(js)`. A native app that opened
+  attachments with `BsyncSqliteAttachments.OpenAsync(directory, account, http)` calls
+  `BsyncFileAttachments.OpenAsync(directory, await BsyncSqliteOrchestrationStore.OpenAsync(Path.Combine(directory, "attachments.db"), account), http)`
+  and references `Bit.Bsync.Attachments`; the files on disk are the same.
 - **Sync and blob routes fail closed (A1).** `BsyncEndpointOptions.ResolveScope` is now required, so code that relied on
   the old `"default"` scope stops compiling. Resolve the scope from a tenant or user claim, or, only when every caller may
   share one data set, use `ResolveScope = BsyncEndpointOptions.SharedScope()` (mapping then logs a warning). Anonymous
   callers now get `401 unauthorized` on every route even without `.RequireAuthorization()`; set `AllowAnonymous = true`
   for public data, demos and tests.
 
-- **Packages split (D1, breaking).** Blob caches, transfers, encryption, the `BsyncAttachments` facade and account maintenance
-  moved to `Bit.Bsync.Attachments`; offline packages, workflows, read models, background dispatch and the diagnostics export
-  moved to `Bit.Bsync.Offline`. Namespaces did not change. If a project uses those types and references only `Bsync`, add
-  the package (`Bit.Bsync.Offline` brings `Bit.Bsync.Attachments`); `Bit.Bsync.Blazor`, `Bit.Bsync.Storage.Sqlite` and
-  `Bit.Bsync.Server.AspNetCore` already depend on `Bit.Bsync.Attachments`. Replace `OfflineDiagnosticExport.ReadJson` with
+- **Packages split (D1, breaking).** Blob caches, transfers, encryption, the `BsyncAttachments` facade, account maintenance
+  and offline packages (`BsyncOfflinePackageManager`, package sets and snapshots) moved to `Bit.Bsync.Attachments`;
+  workflows, read models, background dispatch and the diagnostics export moved to `Bit.Bsync.Offline`. Namespaces did not
+  change. If a project uses those types and references only `Bsync`, add the package it needs: neither brings the other.
+  `Bit.Bsync.Attachments.Browser` (the browser's attachment storage) brings `Bit.Bsync.Attachments`. Replace `OfflineDiagnosticExport.ReadJson` with
   `BsyncOfflineDiagnosticReport.ReadJson`.
+- **Every package is optional (breaking against earlier 0.6.0 previews).** Offline packages moved from `Bit.Bsync.Offline`
+  to `Bit.Bsync.Attachments`, and `Bit.Bsync.Offline` no longer brings `Bit.Bsync.Attachments`: an app that uses
+  `BsyncOfflinePackageManager` or a blob cache references `Bit.Bsync.Attachments` itself. `Bit.Bsync.Server.AspNetCore`
+  no longer needs `Bit.Bsync.Attachments` either: the blob wire contracts it serves (`BsyncBlobCodes`,
+  `IBsyncMultipartUploadProtocol`, `BsyncMultipartUploadSession`, `BsyncMultipartPartTicket`, `BsyncMultipartPartReceipt`)
+  moved to `Bsync`, and `Bit.Bsync.Attachments` forwards them, so code built against it keeps working. Stored packages,
+  pins and diagnostics reports do not change.
+- **The browser's attachment storage is its own package (breaking against earlier 0.6.0 previews).** An app that uses
+  `BsyncBrowserAttachments`, `BsyncBrowserBlobStore`, `BsyncBrowserBlobCacheLock` or `BsyncBrowserBlobEncryption`
+  references `Bit.Bsync.Attachments.Browser` (it brings `Bit.Bsync.Attachments` and `Bit.Bsync.Storage.IndexedDb`), since
+  `Bit.Bsync.Storage.IndexedDb` no longer brings `Bit.Bsync.Attachments`. A PWA also caches
+  `_content/Bit.Bsync.Attachments.Browser/bit-bsync-*.js` (the blob modules moved there from
+  `_content/Bit.Bsync.Storage.IndexedDb/`). Stored blobs and databases do not change.
 
 - **Sync rules (C1).** Instead of `Readers` and `PrincipalKey`, a collection can replicate by rules that replicas
   subscribe to on demand:

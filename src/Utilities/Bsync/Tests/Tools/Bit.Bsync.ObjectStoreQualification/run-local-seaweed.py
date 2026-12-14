@@ -45,6 +45,9 @@ def main():
     server_env = {key: value for key, value in env.items() if key.upper() in {
         "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
         "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION", "S3_BUCKET", "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD"}}
+    if minio:
+        # MinIO has no per-bucket CORS API (PutBucketCors is NotImplemented); it allows browser origins server-wide.
+        server_env["MINIO_API_CORS_ALLOW_ORIGIN"] = "http://127.0.0.1:58991"
     server = subprocess.Popen(command, env=server_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
@@ -75,9 +78,10 @@ def main():
             raise RuntimeError("Local service did not become ready")
         if minio:
             s3.create_bucket(Bucket=bucket)
-        s3.put_bucket_cors(Bucket=bucket, CORSConfiguration={"CORSRules": [dict(
-            AllowedOrigins=["http://127.0.0.1:58991"], AllowedMethods=["PUT", "GET", "HEAD"],
-            AllowedHeaders=["Content-Type", "Range"], ExposeHeaders=["Content-Range", "ETag"])]})
+        else:
+            s3.put_bucket_cors(Bucket=bucket, CORSConfiguration={"CORSRules": [dict(
+                AllowedOrigins=["http://127.0.0.1:58991"], AllowedMethods=["PUT", "GET", "HEAD"],
+                AllowedHeaders=["Content-Type", "Range"], ExposeHeaders=["Content-Range", "ETag"])]})
         with (output / "qualification.log").open("w") as log:
             completed = subprocess.run(["dotnet", str(ROOT / "Tests/Tools/Bit.Bsync.ObjectStoreQualification/bin/Release/net10.0/Bit.Bsync.ObjectStoreQualification.dll"),
                 str(output / "qualification"), "--local-service"], env=env, stdout=log, stderr=subprocess.STDOUT, timeout=660)

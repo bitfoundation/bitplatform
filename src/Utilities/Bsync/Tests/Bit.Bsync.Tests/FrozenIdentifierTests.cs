@@ -38,7 +38,8 @@ public sealed class FrozenIdentifierTests
         { "\"Bsync-Schema\"", 9 },
 
         // Local database, file and browser storage names.
-        { "\"bsync\"", 6 },
+        // The SQL Server schema default, also on the connection-factory overloads and storage factories.
+        { "\"bsync\"", 10 },
         { "$\"bsync-blobs-{", 1 },
         { "$\"bsync-{account}\"", 2 },
         { "$\"bsync-{account}-{collection}\"", 2 },
@@ -50,7 +51,7 @@ public sealed class FrozenIdentifierTests
         { "\"Bsync:quota:", 1 },
         { "'bsync-cache/'", 1 },
         { "'bsync-account/'", 1 },
-        { "\"BsyncStoreError\"", 2 },
+        { "\"BsyncStoreError\"", 3 },
 
         // Server and local table names. O8: the SQLite store's statements are shared with the Bsqlite store (one copy each),
         // which adds its replica-deletion, batched-read and paged-rebuild statements and names the tables in its docs (the
@@ -70,6 +71,7 @@ public sealed class FrozenIdentifierTests
         { "bsync_records", 4 },
         { "bsync_index", 4 },
         { "bsync_meta", 4 },
+        { "bsync_orchestration", 4 },
         { "\"bsync-blazedb-\"", 1 },
 
         // Telemetry, logger and diagnostic names (decision Q3).

@@ -141,7 +141,7 @@ builder.Services.AddBitBsyncServices(bsync => bsync
         routePrefix: "api/v1/sync/user"));
 ```
 
-An app without Bit.Bsqlite uses `.UseIndexedDb()` (Bit.Bsync.Blazor) in the browser and `.UseSqlite(appDataDirectory)`
+An app without Bit.Bsqlite uses `.UseIndexedDb()` (Bit.Bsync.Storage.IndexedDb) in the browser and `.UseSqlite(appDataDirectory)`
 (Bit.Bsync.Storage.Sqlite) on native hosts instead. With `UseBsqlite`, Bsync's tables are named `bs_*` and Bsync keeps its
 schema version in `PRAGMA user_version`: the app's EF Core model must not use either, and should create its schema with
 migrations (Bsqlite's default) rather than `EnsureCreatedAsync`, which does nothing in a database that already has tables.

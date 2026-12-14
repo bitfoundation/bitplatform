@@ -48,7 +48,8 @@ def main():
             subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
         binary = project / "bin/Release/net10.0/Bit.Bsync.ChunkBenchmark.dll"
         provenance = []
-        for package in ("Bit.Bsync", "Bit.Bsync.Storage.Sqlite"):
+        # The chunked cache under test is in Bit.Bsync.Attachments; Bit.Bsync and the SQLite store are recorded with it.
+        for package in ("Bit.Bsync.Attachments", "Bit.Bsync", "Bit.Bsync.Storage.Sqlite"):
             archive = root / "artifacts/packages" / f"{package}.{args.package_version}.nupkg"
             with zipfile.ZipFile(archive) as package_zip:
                 entry = f"lib/net10.0/{package}.dll"

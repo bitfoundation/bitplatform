@@ -55,6 +55,9 @@ public sealed class BsyncServerCollections
 
         string SchemaId { get; }
 
+        /// <summary>Whether the collection names its own storage.</summary>
+        bool HasStorage { get; }
+
         object Authority(IServiceProvider services);
 
         void Accept(IServiceProvider services, IBsyncServerCollectionVisitor visitor);
@@ -72,12 +75,23 @@ public sealed class BsyncServerCollections
 
         public BsyncJsonTypes<TDocument> Json => collection.Json;
 
+        public bool HasStorage => collection.Storage is not null;
+
         public IBsyncAuthority<TDocument> Typed(IServiceProvider services)
         {
             lock (_gate)
             {
                 // Created on first use, normally while the endpoints are mapped at startup, so schema errors stop the host.
-                return _authority ??= storage().CreateAuthorityAsync(services, collection, CancellationToken.None).GetAwaiter().GetResult();
+                // The decorator applies once, so every caller (endpoints, container, retention) shares the same instance.
+                if (_authority is null)
+                {
+                    var created = (collection.Storage ?? storage()).CreateAuthorityAsync(services, collection, CancellationToken.None).GetAwaiter().GetResult();
+                    _authority = collection.DecorateAuthority is { } decorate
+                        ? decorate(services, created) ?? throw new InvalidOperationException($"The DecorateAuthority of collection '{collection.Name}' returned null.")
+                        : created;
+                }
+
+                return _authority;
             }
         }
 

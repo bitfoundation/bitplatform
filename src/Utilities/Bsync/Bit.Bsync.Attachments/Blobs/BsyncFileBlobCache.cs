@@ -10,7 +10,7 @@ namespace Bit.Bsync;
 /// <item><c>partial/&lt;sha256&gt;.part</c>: a transfer in progress, flushed after every append.</item>
 /// </list>
 /// </summary>
-public sealed class BsyncFileBlobCache : IBsyncBlobCacheReplacement, IBsyncBlobCacheInventory, IBsyncBlobCachePagedInventory, IBsyncPlainBlobCache, IBsyncImportStagingCollector
+public sealed class BsyncFileBlobCache : IBsyncBlobCacheReplacement, IBsyncBlobCacheInventory, IBsyncBlobCachePagedInventory, IBsyncPlainBlobCache, IBsyncImportStagingCollector, IBsyncRetiredContentCollector
 {
     /// <inheritdoc />
     public bool SupportsVerifiedReplacement => true;

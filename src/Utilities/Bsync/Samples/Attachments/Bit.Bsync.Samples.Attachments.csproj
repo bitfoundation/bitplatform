@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
   </ItemGroup>
 
 </Project>

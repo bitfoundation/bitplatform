@@ -12,7 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
-    <ProjectReference Include="..\..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Storage.IndexedDb\Bit.Bsync.Storage.IndexedDb.csproj" />
   </ItemGroup>
 
 </Project>

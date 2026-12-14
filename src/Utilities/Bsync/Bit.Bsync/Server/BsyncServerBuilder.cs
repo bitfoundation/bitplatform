@@ -19,6 +19,8 @@ namespace Bit.Bsync;
 /// </example>
 public sealed class BsyncServerBuilder
 {
+    private const string NoStorage = "Choose where feeds live in AddBitBsyncServerServices: UsePostgreSql, UseSqlServer or UseInMemory, or a collection's own Storage";
+
     private readonly List<BsyncServerCollections.IEntry> _entries = [];
 
     internal BsyncServerBuilder(IServiceCollection services) => Services = services;
@@ -26,7 +28,10 @@ public sealed class BsyncServerBuilder
     /// <summary>The container the collections are registered in.</summary>
     public IServiceCollection Services { get; }
 
-    /// <summary>The storage, set by <see cref="UseStorage"/> or an extension such as <c>UsePostgreSql</c>.</summary>
+    /// <summary>
+    /// The storage, set by <see cref="UseStorage"/> or an extension such as <c>UsePostgreSql</c>: where the feeds of every
+    /// collection live unless the collection names its own (<see cref="BsyncServerCollection{TDocument}.Storage"/>).
+    /// </summary>
     public IBsyncServerStorage? Storage { get; private set; }
 
     /// <summary>Keeps feeds in <paramref name="storage"/>.</summary>
@@ -37,7 +42,7 @@ public sealed class BsyncServerBuilder
     }
 
     /// <summary>Keeps feeds in memory: for tests, samples and demos only (everything is lost on restart).</summary>
-    public BsyncServerBuilder UseInMemory() => UseStorage(new InMemoryServerStorage());
+    public BsyncServerBuilder UseInMemory() => UseStorage(new BsyncInMemoryServerStorage());
 
     /// <summary>
     /// Adds a synchronized collection. <paramref name="json"/> must declare <typeparamref name="TDocument"/> and the four
@@ -92,7 +97,7 @@ public sealed class BsyncServerBuilder
             ?? throw new ArgumentException($"{source} has no metadata for {typeof(TDocument).Name}.", "json");
         var collection = new BsyncServerCollection<TDocument>(name, schemaId ?? name + "-v1", documentType, BsyncJsonTypes<TDocument>.From(resolve, source));
         collection = configure is null ? collection : configure(collection);
-        var entry = new BsyncServerCollections.Entry<TDocument>(collection, () => Storage ?? throw new InvalidOperationException("Choose a storage in AddBitBsyncServerServices."));
+        var entry = new BsyncServerCollections.Entry<TDocument>(collection, () => Storage ?? throw new InvalidOperationException(NoStorage));
         _entries.Add(entry);
 
         // The collection's authority, for in-process callers (Blazor Server's AddServerSyncCollection, publishers).
@@ -103,9 +108,9 @@ public sealed class BsyncServerBuilder
 
     internal BsyncServerCollections Complete()
     {
-        if (Storage is null)
+        if (Storage is null && _entries.FirstOrDefault(e => !e.HasStorage) is { } missing)
         {
-            throw new InvalidOperationException("Choose where feeds live in AddBitBsyncServerServices: UsePostgreSql, UseSqlServer or UseInMemory.");
+            throw new InvalidOperationException($"{NoStorage} (collection '{missing.Name}').");
         }
 
         return new BsyncServerCollections([.. _entries]);
@@ -121,71 +126,5 @@ public sealed class BsyncServerBuilder
         public Task<int> PurgeTombstonesAsync(string scope, long throughVersion, CancellationToken cancellationToken = default) => Task.FromResult(0);
 
         public Task<int> PurgeReceiptsAsync(string scope, long throughVersion, CancellationToken cancellationToken = default) => Task.FromResult(0);
-    }
-
-    private sealed class InMemoryServerStorage : IBsyncServerStorage
-    {
-        public Task<IBsyncAuthority<TDocument>> CreateAuthorityAsync<TDocument>(IServiceProvider services, BsyncServerCollection<TDocument> collection, CancellationToken cancellationToken)
-            where TDocument : class, IBsyncEntity
-        {
-            if (collection.WriteHandler is not null)
-            {
-                throw new NotSupportedException("The in-memory storage runs no write handler with side effects; use PostgreSQL or SQL Server.");
-            }
-
-            return Task.FromResult<IBsyncAuthority<TDocument>>(new ScopedInMemory<TDocument>(collection));
-        }
-    }
-
-    /// <summary>One in-memory server per scope, created on first use (tenants stay apart, as on a database).</summary>
-    private sealed class ScopedInMemory<TDocument>(BsyncServerCollection<TDocument> collection) : IBsyncAuthority<TDocument>, IBsyncDocumentReader<TDocument>, IBsyncCommitNotifier, IBsyncAdministration
-        where TDocument : class, IBsyncEntity
-    {
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, BsyncInMemorySyncServer<TDocument>> _scopes = new(StringComparer.Ordinal);
-
-        public event Action<BsyncAuthorityCommit>? Committed;
-
-        public BsyncAuthorityLimits Limits => Server("default").Limits;
-
-        public string? HintPrincipal(BsyncCallContext caller) => collection.PrincipalKey?.Invoke(caller);
-
-        public string Epoch { get; } = "memory-" + Guid.NewGuid().ToString("N");
-
-        public Task<IReadOnlyList<BsyncFeedState>> GetFeedStatesAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<BsyncFeedState>>([.. _scopes.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Value.FeedState(s.Key))]);
-
-        public Task BeginNewEpochAsync(long versionFloor, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("The in-memory storage keeps no backups to restore; restart it instead.");
-
-        public Task<BsyncPullResult<TDocument>> PullAsync(BsyncCallContext context, BsyncPullRequest request, CancellationToken cancellationToken = default) =>
-            Server(context.Scope).PullAsync(context, request, cancellationToken);
-
-        public Task<BsyncPushResult<TDocument>> PushAsync(BsyncCallContext context, BsyncPushRequest<TDocument> request, CancellationToken cancellationToken = default) =>
-            Server(context.Scope).PushAsync(context, request, cancellationToken);
-
-        public Task<BsyncStoredDocument<TDocument>?> GetAsync(BsyncCallContext context, string id, CancellationToken cancellationToken = default) =>
-            Server(context.Scope).GetAsync(context, id, cancellationToken);
-
-        public Task<IReadOnlyList<BsyncStoredDocument<TDocument>>> ListAsync(BsyncCallContext context, int limit, string? afterId = null, CancellationToken cancellationToken = default) =>
-            Server(context.Scope).ListAsync(context, limit, afterId, cancellationToken);
-
-        private BsyncInMemorySyncServer<TDocument> Server(string scope) => _scopes.GetOrAdd(scope, key =>
-        {
-            var server = new BsyncInMemorySyncServer<TDocument>(new BsyncInMemorySyncServerOptions<TDocument>
-            {
-                Cloner = BsyncDocumentCloner.Json(collection.DocumentType),
-                Fingerprint = BsyncDocumentCloner.JsonFingerprint(collection.DocumentType),
-                CanRead = collection.CanRead,
-                CanWrite = collection.CanWrite,
-                Validator = collection.Validator,
-                ScopeFingerprint = collection.ScopeFingerprint,
-                Readers = collection.Readers,
-                PrincipalKey = collection.PrincipalKey,
-                Rules = collection.Rules,
-                CanChangeReaders = collection.CanChangeReaders,
-            });
-            server.Committed += commit => Committed?.Invoke(commit with { Scope = key });
-            return server;
-        });
     }
 }

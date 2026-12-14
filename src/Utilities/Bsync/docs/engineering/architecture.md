@@ -54,7 +54,10 @@ opaque checkpoint and receives a page of `(document, version)` and removals; pag
 Hints carry no data; they only trigger a pull, so losing them never loses data.
 
 **Packages** (ADR-012, ADR-051): `Bsync` (with its source generator), `Bit.Bsync.Attachments`, `Bit.Bsync.Offline`,
-`Bit.Bsync.Blazor`, `Bit.Bsync.Storage.Sqlite`, `Bit.Bsync.Storage.Bsqlite` (the SQLite store on Bit.Bsqlite, port plan O8),
+`Bit.Bsync.Blazor` (storage-independent: components, the server-connected collection, browser wake-ups and tab
+coordination as session features), `Bit.Bsync.Storage.IndexedDb`, `Bit.Bsync.Attachments.Browser` (the browser's
+attachment storage), `Bit.Bsync.Storage.Sqlite`, `Bit.Bsync.Storage.Bsqlite`
+(the SQLite store on Bit.Bsqlite, port plan O8),
 `Bit.Bsync.Storage.BlazeDb` (a store on Bit.BlazeDb, port plan O19),
 `Bit.Bsync.Server.AspNetCore`, `Bit.Bsync.Server.PostgreSql`, `Bit.Bsync.Server.SqlServer`,
 `Bit.Bsync.Server.EntityFrameworkCore`; `net10.0` only. `Bit.Bsync.Maui` also targets Android, iOS and Mac Catalyst (ADR-048).
@@ -204,12 +207,31 @@ needs a package reference: `Bsync` (213 types: protocol, engine, client session 
 stores, conflicts, testing) ← `Bit.Bsync.Attachments` (68: blob caches, encryption, transfers and repair, pins and their
 maintenance, the `BsyncAttachments` facade, account maintenance and composition) ← `Bit.Bsync.Offline` (37: offline packages and
 package sets, recoverable workflows, local read models, background work dispatch, offline diagnostics export).
-`Bit.Bsync.Blazor`, `Bit.Bsync.Storage.Sqlite` and `Bit.Bsync.Server.AspNetCore` reference `Bit.Bsync.Attachments` (their blob stores
-and routes), `Bit.Bsync.Maui` references `Bit.Bsync.Offline`. The one dependency that pointed upwards, blob maintenance reading
+`Bit.Bsync.Storage.IndexedDb` and `Bit.Bsync.Server.AspNetCore` reference `Bit.Bsync.Attachments` (the browser's blob store,
+the blob routes); `Bit.Bsync.Blazor` and the other stores do not, `Bit.Bsync.Maui` references `Bit.Bsync.Offline`. The one dependency that pointed upwards, blob maintenance reading
 package manifests to resolve package pins, became a reader that `Bit.Bsync.Offline` registers when it loads; without it a
 package pin is kept (unknown), never released. `BsyncOfflineDiagnosticReport` stays in the core so diagnostics viewers need
 only it. Type forwarding was not possible (the new packages depend on the core), so this is a binary break for 0.5.0
 consumers of the moved types; sources compile once the package is referenced. **Status:** Accepted (D1).
+
+**Every package optional** (amends the split above, still 0.6.0): no package may force one the app does not need, so
+`Bit.Bsync.Offline` and `Bit.Bsync.Server.AspNetCore` no longer reference `Bit.Bsync.Attachments`; both depend on the core
+alone. Offline packages exist to pin blobs, so they (14 public types: `BsyncOfflinePackageManager`, manifests, package
+sets, snapshots, readiness and preparation status) moved into `Bit.Bsync.Attachments`, and blob maintenance reads package
+manifests directly instead of through the reader `Bit.Bsync.Offline` registered when it loaded (that static hook is gone,
+and so is the case of a package pin kept only because the reader was missing). The offline diagnostics export reads
+blob, transfer, repair and package records by their stored values and spells their states from its own name tables,
+which a unit test keeps equal to the enums; the report format did not change. The core grew by the five blob wire
+contracts the ASP.NET Core routes serve (`BsyncBlobCodes`, `IBsyncMultipartUploadProtocol`, `BsyncMultipartUploadSession`,
+`BsyncMultipartPartTicket`, `BsyncMultipartPartReceipt`, in `Protocol/`); `Bit.Bsync.Attachments` forwards them
+(`[TypeForwardedTo]`), so assemblies built against an earlier preview still bind. The dependencies are now
+`Bsync` ← `Bit.Bsync.Attachments`, `Bsync` ← `Bit.Bsync.Offline`, `Bsync` ← `Bit.Bsync.Server.AspNetCore`;
+`Bit.Bsync.Maui` references both `Bit.Bsync.Attachments` and `Bit.Bsync.Offline`. The browser's attachment storage
+(`BsyncBrowserAttachments`, `BsyncBrowserBlobStore`, `BsyncBrowserBlobCacheLock`, `BsyncBrowserBlobEncryption`,
+`BsyncBrowserStorageEstimate` and their two browser modules) moved from `Bit.Bsync.Storage.IndexedDb` to
+`Bit.Bsync.Attachments.Browser`, which references `Bit.Bsync.Attachments` and `Bit.Bsync.Storage.IndexedDb`, so
+`Bit.Bsync.Storage.IndexedDb` no longer references `Bit.Bsync.Attachments` and an IndexedDB app without files takes
+neither the attachments package nor its scripts. **Status:** Accepted.
 
 ### ADR-050: Browser storage stays IndexedDB on the page's thread
 

@@ -100,7 +100,7 @@ public static partial class BsyncSetupGuide
                 1. A document type that implements `IBsyncEntity` (`Id`, `UpdatedAt`, `Deleted`), in a project both sides
                    reference, and a source-generated `JsonSerializerContext` declaring it and `BsyncPullRequest`,
                    `BsyncPullResult<T>`, `BsyncPushRequest<T>` and `BsyncPushResult<T>`.
-                2. The WebAssembly project references `Bit.Bsync` and `Bit.Bsync.Blazor` and registers the replica:
+                2. The WebAssembly project references `Bit.Bsync` and `Bit.Bsync.Storage.IndexedDb` and registers the replica:
                    `AddBitBsyncServices(bsync => bsync.UseHttp(new Uri(builder.HostEnvironment.BaseAddress)).UseIndexedDb().AddCollection<T>(name, json))`.
                 3. The server references `Bit.Bsync.Server.AspNetCore`, `Bit.Bsync.Blazor` and a storage package, registers the
                    same collection - the same name, the same schema id (default `"{name}-v1"`) - with
@@ -121,14 +121,15 @@ public static partial class BsyncSetupGuide
                 """
                 One project, no prerendering: an IndexedDB replica per account, replicated over HTTP to a Bsync server by one tab of
                 the browser for all of them (Web Locks); the others follow. Bsync registers no service worker: a PWA caches
-                `_content/Bit.Bsync.Blazor/bit-bsync-*.js` with the rest of the app.
+                `_content/Bit.Bsync.Blazor/bit-bsync-*.js` and `_content/Bit.Bsync.Storage.IndexedDb/bit-bsync-*.js` with the rest of the app
+                (with attachments, `_content/Bit.Bsync.Attachments.Browser/bit-bsync-*.js` too).
                 """,
                 """
                 ## Checklist
 
                 1. A document type that implements `IBsyncEntity`, and a source-generated `JsonSerializerContext` declaring it and
                    the four protocol types.
-                2. Reference `Bit.Bsync` and `Bit.Bsync.Blazor`, and register
+                2. Reference `Bit.Bsync` and `Bit.Bsync.Storage.IndexedDb`, and register
                    `AddBitBsyncServices(bsync => bsync.UseHttp(server).UseIndexedDb().AddCollection<T>(name, json))`.
                 3. With sign-in, add `UseAccount(...)`, so each account has its own replica; see "Accounts on a shared device".
                 4. The server must map the same collection name and schema id; see the `postgresql`, `sqlserver` or `efcore` guide.
@@ -137,8 +138,15 @@ public static partial class BsyncSetupGuide
                    `Bit.Bsync.Storage.Bsqlite` and registers `UseBsqlite()` instead of `UseIndexedDb()`: the replicas live in its
                    own Bsqlite database, in Bsync's `bs_*` tables next to its own.
                 7. `Bit.Bsync.Storage.BlazeDb` and `UseBlazeDb()` keep each account's replicas in a Bit.BlazeDb database (in memory,
-                   journaled to OPFS or IndexedDB). One tab holds an account's replica at a time; another gets `blocked` until it
-                   closes, so prefer `UseIndexedDb()` when users work in several tabs at once.
+                   journaled to OPFS or IndexedDB). One tab holds an account's replica at a time and another gets `blocked`
+                   until it closes, unless `UseBlazeDb(o => o.MultiTab = true)` lets every tab use it (the writer tab
+                   replicates and applies the others' writes; another takes over when it closes). Neither of them needs
+                   `Bit.Bsync.Storage.IndexedDb`: add `UseBrowserLifecycle()` (`Bit.Bsync.Blazor`) to sync when the network
+                   returns or the tab is shown, and, with `UseBsqlite()`, `UseBrowserTabCoordination()` so one tab replicates
+                   and `UseBrowserPersistence()` for the storage estimate and persistent storage (`UseBlazeDb()` reports both).
+                8. Files attached to documents: reference `Bit.Bsync.Attachments.Browser` (it brings `Bit.Bsync.Attachments`) and
+                   open `BsyncBrowserAttachments.OpenAsync(js, account, http)` per signed-in account; `Bit.Bsync.Storage.IndexedDb`
+                   alone carries no attachment code.
                 """,
                 [("getting-started", "The document and its JSON"), ("getting-started", "Blazor WebAssembly"),
                  ("getting-started", "Durable storage in the browser (IndexedDB)"),

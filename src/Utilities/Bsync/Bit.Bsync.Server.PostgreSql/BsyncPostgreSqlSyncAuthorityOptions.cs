@@ -108,4 +108,21 @@ public sealed class BsyncPostgreSqlSyncAuthorityOptions<TDocument>
 
     /// <summary>Receives warnings, for example when the commit listener fails and reconnects (P7). Optional.</summary>
     public Microsoft.Extensions.Logging.ILogger? Logger { get; init; }
+
+    /// <summary>
+    /// Whether instances sharing the database tell each other about commits with <c>NOTIFY</c>/<c>LISTEN</c> on
+    /// <see cref="NotifyChannel"/> (P7), so a client connected to one instance hears of a write made through another at once.
+    /// Turn it off where another bus carries those hints, or where <c>NOTIFY</c> is unavailable (some poolers in
+    /// transaction mode): this instance's own commits are still announced to its subscribers, other instances' clients
+    /// reconcile on their own schedule (I13), and a write in a caller's transaction is announced only when the application
+    /// calls <see cref="BsyncPostgreSqlSyncAuthority{TDocument}.NotifyCommitted"/> after committing. Default <see langword="true"/>.
+    /// </summary>
+    public bool CrossInstanceHints { get; init; } = true;
+
+    /// <summary>
+    /// The <c>NOTIFY</c> channel of <see cref="CrossInstanceHints"/>: lower-case letters, digits and underscores, starting
+    /// with a letter or underscore, at most 63 characters. Give each deployment its own channel when several share a
+    /// database. Default <see cref="BsyncPostgreSqlSyncAuthority{TDocument}.Channel"/> (<c>bsync_commits</c>).
+    /// </summary>
+    public string NotifyChannel { get; init; } = BsyncPostgreSqlSyncAuthority<TDocument>.Channel;
 }

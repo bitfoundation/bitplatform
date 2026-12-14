@@ -10,6 +10,8 @@
     <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" Condition="'$(BsyncPackageVersion)' == ''" />
     <PackageReference Include="Bit.Bsync.Server.AspNetCore" Version="$(BsyncPackageVersion)" Condition="'$(BsyncPackageVersion)' != ''" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" Condition="'$(BsyncPackageVersion)' == ''" />
+    <PackageReference Include="Bit.Bsync.Attachments" Version="$(BsyncPackageVersion)" Condition="'$(BsyncPackageVersion)' != ''" />
     <Compile Include="..\..\..\Samples\Tasks\Bit.Bsync.Samples.Tasks.Server\S3BlobStore.cs" Link="S3BlobStore.cs" />
     <Compile Include="..\..\..\Samples\Tasks\Bit.Bsync.Samples.Tasks.Server\S3MultipartProtocol.cs" Link="S3MultipartProtocol.cs" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" Condition="'$(BsyncPackageVersion)' == ''" />

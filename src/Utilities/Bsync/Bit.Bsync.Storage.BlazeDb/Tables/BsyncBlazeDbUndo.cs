@@ -71,6 +71,56 @@ internal sealed class BsyncBlazeDbUndo
         }
     }
 
+    /// <summary>Writes a meta row as it is (a follower's change set carries whole rows).</summary>
+    public void PutMetaRow(BsyncBlazeDbTables tables, BsyncBlazeDbMetaRow row)
+    {
+        _meta.TryAdd(row.Key, tables.Meta.Get(row.Key));
+        tables.Meta.Upsert(row);
+    }
+
+    /// <summary>Deletes a meta row by its key.</summary>
+    public void DeleteMetaRow(BsyncBlazeDbTables tables, string key)
+    {
+        if (tables.Meta.TryGet(key, out var old))
+        {
+            _meta.TryAdd(key, old);
+            tables.Meta.Delete(key);
+        }
+    }
+
+    /// <summary>
+    /// The touched rows as they were before and are now (multi-tab mode: what a follower sends the writer tab). Rows a
+    /// write touched and left as they were are left out.
+    /// </summary>
+    public BsyncBlazeDbChangeSet ToChangeSet(BsyncBlazeDbTables tables)
+    {
+        var changes = new List<BsyncBlazeDbChange>();
+        void Add(string table, string key, string? before, string? after)
+        {
+            if (!string.Equals(before, after, StringComparison.Ordinal))
+            {
+                changes.Add(new BsyncBlazeDbChange(table, key, before, after));
+            }
+        }
+
+        foreach (var (key, old) in _records)
+        {
+            Add(BsyncBlazeDbChangeSet.Records, key, BsyncBlazeDbChangeSet.Json(old), BsyncBlazeDbChangeSet.Json(tables.Records.Get(key)));
+        }
+
+        foreach (var (key, old) in _index)
+        {
+            Add(BsyncBlazeDbChangeSet.Index, key, BsyncBlazeDbChangeSet.Json(old), BsyncBlazeDbChangeSet.Json(tables.Index.Get(key)));
+        }
+
+        foreach (var (key, old) in _meta)
+        {
+            Add(BsyncBlazeDbChangeSet.Meta, key, BsyncBlazeDbChangeSet.Json(old), BsyncBlazeDbChangeSet.Json(tables.Meta.Get(key)));
+        }
+
+        return new BsyncBlazeDbChangeSet([.. changes]);
+    }
+
     /// <summary>Puts every touched row back as it was; call inside a transaction.</summary>
     public void Revert(BsyncBlazeDbTables tables)
     {

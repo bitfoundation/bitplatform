@@ -18,18 +18,24 @@ public static partial class BitBsync
     /// <param name="services">The client's services.</param>
     /// <param name="options">Builds the session options (replica, transport, lease).</param>
     /// <param name="resolveAccount">Returns the signed-in account; default <c>"default"</c>.</param>
+    /// <param name="allowInWebHost">
+    /// Registers even in an ASP.NET Core container: only for a single-user app that hosts its own UI on a local web server
+    /// (see <see cref="BsyncClientBuilder.AllowInWebHost"/>).
+    /// </param>
     public static IServiceCollection AddLocalSyncCollection<TDocument>(
         this IServiceCollection services,
         Func<IServiceProvider, BsyncSessionOptions<TDocument>> options,
-        Func<IServiceProvider, CancellationToken, Task<string>>? resolveAccount = null)
+        Func<IServiceProvider, CancellationToken, Task<string>>? resolveAccount = null,
+        bool allowInWebHost = false)
         where TDocument : class, IBsyncEntity
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(options);
-        if (services.Any(d => d.ServiceType.FullName == "Microsoft.AspNetCore.Hosting.IWebHostEnvironment"))
+        if (!allowInWebHost && services.Any(d => d.ServiceType.FullName == "Microsoft.AspNetCore.Hosting.IWebHostEnvironment"))
         {
             throw new InvalidOperationException(
-                "A local replica is per device. Register AddServerSyncCollection on the server and AddLocalSyncCollection in the WebAssembly or native client.");
+                "A local replica is per device. Register AddServerSyncCollection on the server and AddLocalSyncCollection in the WebAssembly or native client, "
+                + "or, for a single-user app that hosts its UI on a local web server, call AllowInWebHost.");
         }
 
         services.AddSingleton(sp =>

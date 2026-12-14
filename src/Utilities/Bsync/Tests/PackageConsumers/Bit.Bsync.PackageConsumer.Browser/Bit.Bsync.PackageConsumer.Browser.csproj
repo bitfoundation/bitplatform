@@ -2,19 +2,23 @@
   <PropertyGroup>
     <!-- Reuse the same application-facing harness against distributed packages, not source project references. -->
     <AssemblyName>Bit.Bsync.Tests.BrowserHost</AssemblyName>
-    <!-- Signed with the repository key: Bit.Bsync.Blazor grants the browser host its internals by name and key. -->
+    <!-- Signed with the repository key: Bit.Bsync.Blazor, Bit.Bsync.Storage.IndexedDb and Bit.Bsync.Attachments.Browser grant the browser host their internals by name and key. -->
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>..\..\..\..\..\AssemblyOriginatorKeyFile.snk</AssemblyOriginatorKeyFile>
     <RootNamespace>Bit.Bsync.Tests.BrowserHost</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
     <PackageReference Include="Bit.Bsync" Version="$(BsyncPackageVersion)" />
     <PackageReference Include="Bit.Bsync.Testing" Version="$(BsyncPackageVersion)" />
     <PackageReference Include="Bit.Bsync.Blazor" Version="$(BsyncPackageVersion)" />
+    <PackageReference Include="Bit.Bsync.Storage.IndexedDb" Version="$(BsyncPackageVersion)" />
+    <PackageReference Include="Bit.Bsync.Attachments.Browser" Version="$(BsyncPackageVersion)" />
     <!-- The harness also drives offline packages (OfflinePackageManager, PackageSnapshot), like Bsync.Tests.BrowserHost. -->
     <PackageReference Include="Bit.Bsync.Offline" Version="$(BsyncPackageVersion)" />
-    <Compile Include="..\..\Bit.Bsync.Tests.BrowserHost\*.cs" Link="%(Filename)%(Extension)" />
+    <!-- The BlazeDb and Bsqlite store checks are left out: those stores are tested from source (Bit.Bsync.Tests.Browser), and
+         their engines come from nuget.org signed with the release key, which a local or CI pack of the stores does not match. -->
+    <Compile Include="..\..\Bit.Bsync.Tests.BrowserHost\*.cs" Exclude="..\..\Bit.Bsync.Tests.BrowserHost\Harness.BlazeDb.cs;..\..\Bit.Bsync.Tests.BrowserHost\Harness.Bsqlite.cs" Link="%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\Bit.Bsync.Tests\Fixtures\chunked-v2-vector.json" LogicalName="chunked-v2-vector.json" />
     <Compile Include="..\..\Shared\ChunkedFormatVector.cs" Link="ChunkedFormatVector.cs" />
     <Content Include="..\..\Bit.Bsync.Tests.BrowserHost\wwwroot\index.html" Link="wwwroot\index.html" CopyToOutputDirectory="PreserveNewest" />

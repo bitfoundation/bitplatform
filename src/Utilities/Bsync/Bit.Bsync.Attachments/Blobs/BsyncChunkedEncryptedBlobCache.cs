@@ -13,7 +13,7 @@ namespace Bit.Bsync;
 /// All users must share the physical operation and generation lock namespaces and hold an enclosing account lifetime.
 /// Close older processes/tabs before the first write, which permanently upgrades the provider feature version to 2.
 /// </summary>
-public sealed partial class BsyncChunkedEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory
+public sealed partial class BsyncChunkedEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory, IBsyncBlobCacheRotation
 {
     private const string Prefix = "encrypted-blob/v2/";
     private const string Generations = "encrypted-generation/v2/";

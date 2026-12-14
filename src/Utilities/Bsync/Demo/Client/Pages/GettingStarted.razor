@@ -79,6 +79,11 @@ app.Run();</pre>
         Components inject <code>IBsyncCollection&lt;Note&gt;</code> to read and write and <code>BsyncSession&lt;Note&gt;</code> for the status. One tab replicates
         for all tabs of the browser profile; the others follow and hand over when shown.
     </p>
+    <p class="bb-card-desc">
+        Files attached to documents (<code>BsyncBrowserAttachments.OpenAsync(js, account, http)</code>, see
+        <a href="guide#device-setup-d7">device setup</a>) need <code>Bit.Bsync.Attachments.Browser</code>, which brings <code>Bit.Bsync.Attachments</code>;
+        <code>Bit.Bsync.Storage.IndexedDb</code> carries no attachment code, so an app without files leaves both out.
+    </p>
 </div>
 
 <div class="bb-card" id="on-this-site">
@@ -280,7 +285,7 @@ hub.On&lt;<span class="k">string</span>&gt;(<span class="s">"changed"</span>, co
     AppJsonContext.Default.Note);
 
 <span class="c">// Only one tab should run the sync loop; others read and write locally.</span>
-<span class="k">await</span> <span class="k">using</span> <span class="k">var</span> lease = <span class="k">await</span> BsyncIndexedDbReplicaLease.TryAcquireAsync(jsRuntime, <span class="s">$"bsync-{userId}"</span>);</pre>
+<span class="k">await</span> <span class="k">using</span> <span class="k">var</span> lease = <span class="k">await</span> BsyncBrowserReplicaLease.TryAcquireAsync(jsRuntime, <span class="s">$"bsync-{userId}"</span>);</pre>
     <p class="bb-card-desc">
         Open it only once the WebAssembly runtime is interactive (never during prerendering). Writes from several
         tabs are safe: every update commits in one IndexedDB transaction and only if no other tab changed the same
@@ -335,7 +340,8 @@ bsync.UseBlazeDb(o =&gt;
     <ul class="bb-detail-list">
         <li><strong>A database per account</strong>, holding every collection of that account in Bsync's tables (<code>bsync_records</code>, <code>bsync_index</code>, <code>bsync_meta</code>); <code>DeleteReplicaAsync</code> deletes the collection's rows, and the database once nothing is left.</li>
         <li><strong>Durable when acknowledged.</strong> The store waits for BlazeDb's flush before a write returns; a write whose flush fails is taken back and throws (<code>quota</code> or <code>error</code>). <code>BsyncBlazeDbDurability.Background</code> acknowledges at the in-memory commit instead.</li>
-        <li><strong>One tab at a time.</strong> BlazeDb lets one writer hold a database, so one tab or process holds an account's replica and replicates it; another tab waits up to <code>LockTimeout</code> and then gets <code>BsyncLocalStoreUnavailableException</code> (<code>blocked</code>) until the first one closes it. Apps whose users work in several tabs at once should use IndexedDB or Bsqlite.</li>
+        <li><strong>One tab at a time.</strong> BlazeDb lets one writer hold a database, so one tab or process holds an account's replica and replicates it; another tab waits up to <code>LockTimeout</code> and then gets <code>BsyncLocalStoreUnavailableException</code> (<code>blocked</code>) until the first one closes it.</li>
+        <li><strong>Several tabs at once (<code>o.MultiTab = true</code>).</strong> Every tab opens the replica: the tab holding BlazeDb's writer lock replicates and writes the database, the others read a read-only replica of it and send their writes to the writer, which applies one only if the rows it read are unchanged (a write that lost such a race runs again). When the writer tab closes, another takes the lock over. Every tab holds its own copy of the replica in memory, so it suits one user's replicas.</li>
         <li><strong>Your own database.</strong> <code>AddBsyncReplicaTables()</code> and <code>BsyncBlazeDbLocalStore&lt;T&gt;.OpenAsync</code> keep replicas in a BlazeDb database the app opens itself.</li>
     </ul>
 </div>
@@ -560,7 +566,7 @@ dotnet test --project Tests/Bit.Bsync.Tests.Browser -c Release -p:BrowserHostAot
         Consume the packages exactly as a NuGet user would (no project references; <code>Tests/PackageConsumers/nuget.config</code> takes
         <code>Bit.Bsync*</code> only from <code>artifacts/packages</code>):
     </p>
-    <pre class="bb-code">for p in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite \
+    <pre class="bb-code">for p in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.IndexedDb Bit.Bsync.Attachments.Browser Bit.Bsync.Storage.Sqlite \
          Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
   dotnet build $p -c Release -p:GeneratePackageOnBuild=false
   dotnet pack $p -c Release -o artifacts/packages; done
@@ -584,11 +590,13 @@ Bit.Bsync/                              Core: engine, clock, conflicts, storage 
                                         and IBsyncCollection for Blazor WebAssembly/Hybrid, MAUI, WPF, WinForms,
                                         Avalonia and console hosts; packs the source generator
 Bit.Bsync.Generators/                   Source generator for [BsyncDocument] classes (BSYNC001-BSYNC005)
-Bit.Bsync.Attachments/                  Blob caches, transfers, encryption and pins
-Bit.Bsync.Offline/                      Offline packages, workflows, read models, diagnostics
-Bit.Bsync.Blazor/                       IndexedDB store with a multi-tab replication lease (AddBrowserSyncCollection),
+Bit.Bsync.Attachments/                  Blob caches, transfers, encryption, pins and offline packages
+Bit.Bsync.Offline/                      Workflows, read models, background dispatch, diagnostics
+Bit.Bsync.Storage.IndexedDb/            IndexedDB store with a multi-tab replication lease (AddBrowserSyncCollection),
                                         the server-connected collection (AddServerSyncCollection), and the browser
                                         modules (TypeScript in Scripts/)
+Bit.Bsync.Attachments.Browser/          The browser's attachment storage (BsyncBrowserAttachments, BsyncBrowserBlobStore,
+                                        Web Locks and Web Crypto); TypeScript in Scripts/
 Bit.Bsync.Storage.Sqlite/               Durable SQLite store for native hosts, plain or encrypted (SQLCipher)
 Bit.Bsync.Maui/                         Background sync on Android, iOS and Mac Catalyst
 Bit.Bsync.Server.AspNetCore/            ASP.NET Core endpoints over any IBsyncAuthority, workers and operator API

@@ -70,7 +70,11 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
     public static async Task<BsyncSqlServerSyncAuthority<TDocument>> CreateAsync(BsyncSqlServerSyncAuthorityOptions<TDocument> options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentException.ThrowIfNullOrEmpty(options.ConnectionString);
+        if (string.IsNullOrEmpty(options.ConnectionString) == (options.CreateConnection is null))
+        {
+            throw new ArgumentException("Set either ConnectionString or CreateConnection.", nameof(options));
+        }
+
         ArgumentNullException.ThrowIfNull(options.DocumentType);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxOperationsPerPush, 1, nameof(options.MaxOperationsPerPush));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxPageSize, 1, nameof(options.MaxPageSize));
@@ -92,8 +96,8 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
 
         var authority = new BsyncSqlServerSyncAuthority<TDocument>(options);
         authority._epoch = options.CreateSchema
-            ? await BsyncSqlServerSchema.EnsureAsync(options.ConnectionString, options.Schema, cancellationToken).ConfigureAwait(false)
-            : await BsyncSqlServerSchema.VerifyAsync(options.ConnectionString, options.Schema, cancellationToken).ConfigureAwait(false);
+            ? await BsyncSqlServerSchema.EnsureAsync(authority.NewConnection, options.Schema, cancellationToken).ConfigureAwait(false)
+            : await BsyncSqlServerSchema.VerifyAsync(authority.NewConnection, options.Schema, cancellationToken).ConfigureAwait(false);
         return authority;
     }
 
@@ -1868,9 +1872,15 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         }
     }
 
+    /// <summary>A new, unopened connection to the application's database.</summary>
+    private SqlConnection NewConnection() =>
+        _options.CreateConnection is { } create
+            ? create() ?? throw new InvalidOperationException("CreateConnection returned null.")
+            : new SqlConnection(_options.ConnectionString);
+
     private async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken)
     {
-        var connection = new SqlConnection(_options.ConnectionString);
+        var connection = NewConnection();
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);

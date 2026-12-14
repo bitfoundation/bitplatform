@@ -114,4 +114,31 @@ public sealed class BsyncEndpointOptions
 
     /// <summary>The clock of <see cref="ReplicaAudit"/> timestamps (tests).</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// Maps the hint streams (<c>GET …/hints</c>, per collection and multiplexed for a group), which tell connected clients
+    /// about commits at once. Turn them off where long-lived requests are unwelcome (some proxies, serverless hosts):
+    /// clients then sync on their interval (I13). The page stream carries hints too, so it is off with them. Default
+    /// <see langword="true"/>.
+    /// </summary>
+    public bool Hints { get; init; } = true;
+
+    /// <summary>
+    /// Maps a group's batched pull (<c>POST {prefix}/pull</c>), one request for several collections; clients fall back to a
+    /// pull per collection. Default <see langword="true"/>.
+    /// </summary>
+    public bool PullBatches { get; init; } = true;
+
+    /// <summary>
+    /// Maps a group's batched push (<c>POST {prefix}/push</c>); clients fall back to a push per collection. Default
+    /// <see langword="true"/>.
+    /// </summary>
+    public bool PushBatches { get; init; } = true;
+
+    /// <summary>
+    /// Maps a group's page stream (<c>POST {prefix}/stream</c>), which sends pages and hints of several collections on one
+    /// response; clients fall back to batched or single pulls. Mapped only with <see cref="Hints"/>. Default
+    /// <see langword="true"/>.
+    /// </summary>
+    public bool PullStream { get; init; } = true;
 }

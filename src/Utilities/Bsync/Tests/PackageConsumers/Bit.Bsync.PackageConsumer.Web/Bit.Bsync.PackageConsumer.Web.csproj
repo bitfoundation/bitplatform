@@ -2,13 +2,16 @@
 
   <PropertyGroup>
     <RootNamespace>Bit.Bsync.PackageConsumer.Web</RootNamespace>
-    <Description>An ASP.NET Core host built only from the Bsync packages: endpoints, blob routes, the browser store's static assets, and a SQLite replica (--smoke).</Description>
+    <Description>An ASP.NET Core host built only from the Bsync packages: endpoints, blob routes, the browser stores' static assets, and a SQLite replica (--smoke).</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Bit.Bsync" />
+    <PackageReference Include="Bit.Bsync.Attachments" />
     <PackageReference Include="Bit.Bsync.Offline" />
     <PackageReference Include="Bit.Bsync.Blazor" />
+    <PackageReference Include="Bit.Bsync.Storage.IndexedDb" />
+    <PackageReference Include="Bit.Bsync.Attachments.Browser" />
     <PackageReference Include="Bit.Bsync.Server.AspNetCore" />
     <PackageReference Include="Bit.Bsync.Server.PostgreSql" />
     <PackageReference Include="Bit.Bsync.Server.SqlServer" />

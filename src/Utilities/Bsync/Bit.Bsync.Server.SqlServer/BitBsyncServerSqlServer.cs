@@ -20,8 +20,44 @@ public static partial class BitBsyncServerSqlServer
         bool createSchema = true)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        return builder.UseStorage(CreateStorage(connectionString, schema, configure, createSchema));
+    }
+
+    /// <summary>
+    /// As <see cref="UseSqlServer(BsyncServerBuilder, string, string, Func{object, object}?, bool)"/>, with each connection
+    /// created by <paramref name="createConnection"/> (unopened): an access token callback (<c>AccessTokenCallback</c>) for
+    /// Microsoft Entra ID, a <c>SqlCredential</c>, a retry provider, or a connection configured in the container.
+    /// </summary>
+    public static BsyncServerBuilder UseSqlServer(
+        this BsyncServerBuilder builder,
+        Func<IServiceProvider, Microsoft.Data.SqlClient.SqlConnection> createConnection,
+        string schema = "bsync",
+        Func<object, object>? configure = null,
+        bool createSchema = true)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.UseStorage(CreateStorage(createConnection, schema, configure, createSchema));
+    }
+
+    /// <summary>
+    /// The storage <see cref="UseSqlServer(BsyncServerBuilder, string, string, Func{object, object}?, bool)"/> registers, for
+    /// one collection alone: <c>collection with { Storage = BitBsyncServerSqlServer.CreateStorage(otherDatabase) }</c>.
+    /// </summary>
+    public static IBsyncServerStorage CreateStorage(string connectionString, string schema = "bsync", Func<object, object>? configure = null, bool createSchema = true)
+    {
         ArgumentException.ThrowIfNullOrEmpty(connectionString);
-        return builder.UseStorage(new Storage(connectionString, schema, configure, createSchema));
+        return new Storage(connectionString, null, schema, configure, createSchema);
+    }
+
+    /// <summary>As <see cref="CreateStorage(string, string, Func{object, object}?, bool)"/>, with each connection created by <paramref name="createConnection"/>.</summary>
+    public static IBsyncServerStorage CreateStorage(
+        Func<IServiceProvider, Microsoft.Data.SqlClient.SqlConnection> createConnection,
+        string schema = "bsync",
+        Func<object, object>? configure = null,
+        bool createSchema = true)
+    {
+        ArgumentNullException.ThrowIfNull(createConnection);
+        return new Storage(null, createConnection, schema, configure, createSchema);
     }
 
     /// <summary>
@@ -31,7 +67,12 @@ public static partial class BitBsyncServerSqlServer
     /// </summary>
     public static IReadOnlyList<string> GetSchemaScript(string schema = "bsync", int fromVersion = 0) => BsyncSqlServerSchema.Script(schema, fromVersion);
 
-    private sealed class Storage(string connectionString, string schema, Func<object, object>? configure, bool createSchema) : IBsyncServerStorage
+    private sealed class Storage(
+        string? connectionString,
+        Func<IServiceProvider, Microsoft.Data.SqlClient.SqlConnection>? createConnection,
+        string schema,
+        Func<object, object>? configure,
+        bool createSchema) : IBsyncServerStorage
     {
         public async Task<IBsyncAuthority<TDocument>> CreateAuthorityAsync<TDocument>(IServiceProvider services, BsyncServerCollection<TDocument> collection, CancellationToken cancellationToken)
             where TDocument : class, IBsyncEntity
@@ -39,6 +80,7 @@ public static partial class BitBsyncServerSqlServer
             var options = new BsyncSqlServerSyncAuthorityOptions<TDocument>
             {
                 ConnectionString = connectionString,
+                CreateConnection = createConnection is null ? null : () => createConnection(services),
                 Schema = schema,
                 DocumentType = collection.DocumentType,
                 Collection = collection.Name,

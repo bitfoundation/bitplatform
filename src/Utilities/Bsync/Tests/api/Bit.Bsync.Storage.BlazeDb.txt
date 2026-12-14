@@ -1,4 +1,5 @@
 static class Bit.Bsync.BitBsyncStorageBlazeDb
+  static Bit.BlazeDb.BlazeDbDatabaseOptions AddBsyncOrchestrationTables(Bit.BlazeDb.BlazeDbDatabaseOptions options)
   static Bit.BlazeDb.BlazeDbDatabaseOptions AddBsyncReplicaTables(Bit.BlazeDb.BlazeDbDatabaseOptions options)
   static Bit.Bsync.BsyncClientBuilder UseBlazeDb(Bit.Bsync.BsyncClientBuilder builder, System.Action<Bit.Bsync.BsyncBlazeDbOptions> configure = null)
   static System.String DatabaseName(System.String account)
@@ -47,8 +48,18 @@ sealed class Bit.Bsync.BsyncBlazeDbLocalStore<TDocument> : Bit.Bsync.IBsyncLocal
 sealed class Bit.Bsync.BsyncBlazeDbOptions
   Bit.Bsync.BsyncBlazeDbBackend Backend { get; set; }
   Bit.Bsync.BsyncBlazeDbDurability Durability { get; set; }
+  System.Boolean MultiTab { get; set; }
+  System.Boolean RequestPersistence { get; set; }
   System.Func<System.IServiceProvider, System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Byte[]>> EncryptionKey { get; set; }
   System.String Directory { get; set; }
   System.TimeSpan FlushInterval { get; set; }
   System.TimeSpan LockTimeout { get; set; }
   ctor()
+sealed class Bit.Bsync.BsyncBlazeDbOrchestrationStore : Bit.Bsync.IBsyncOrchestrationFeatureStore, Bit.Bsync.IBsyncOrchestrationStore, System.IAsyncDisposable
+  System.Threading.Tasks.Task DeleteAllAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RequireFeatureVersionAsync(System.Int32 version, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncOrchestrationRecord> ReadAsync(System.String key, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> TryWriteAsync(System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncOrchestrationMutation> mutations, Bit.Bsync.BsyncOrchestrationFence fence = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncOrchestrationRecord>> ReadPageAsync(System.String prefix, System.String afterKey, System.Int32 limit, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBlazeDbOrchestrationStore> OpenAsync(Bit.BlazeDb.BlazeDbDatabase database, Bit.Bsync.BsyncAccountScope account, System.TimeProvider timeProvider = null, System.Threading.CancellationToken cancellationToken = default)

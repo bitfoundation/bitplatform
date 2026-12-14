@@ -1,6 +1,9 @@
 static class Bit.Bsync.BitBsyncServerPostgreSql
   static Bit.Bsync.BsyncServerBuilder UsePostgreSql(Bit.Bsync.BsyncServerBuilder builder, Npgsql.NpgsqlDataSource dataSource, System.Func<System.Object, System.Object> configure = null, System.Boolean createSchema = true)
   static Bit.Bsync.BsyncServerBuilder UsePostgreSql(Bit.Bsync.BsyncServerBuilder builder, System.Func<System.IServiceProvider, Npgsql.NpgsqlDataSource> dataSource, System.Boolean createSchema = true)
+  static Bit.Bsync.BsyncServerBuilder UsePostgreSql(Bit.Bsync.BsyncServerBuilder builder, System.Func<System.IServiceProvider, Npgsql.NpgsqlDataSource> dataSource, System.Func<System.Object, System.Object> configure, System.Boolean createSchema = true)
+  static Bit.Bsync.IBsyncServerStorage CreateStorage(Npgsql.NpgsqlDataSource dataSource, System.Func<System.Object, System.Object> configure = null, System.Boolean createSchema = true)
+  static Bit.Bsync.IBsyncServerStorage CreateStorage(System.Func<System.IServiceProvider, Npgsql.NpgsqlDataSource> dataSource, System.Func<System.Object, System.Object> configure = null, System.Boolean createSchema = true)
   static System.Collections.Generic.IReadOnlyList<System.String> GetSchemaScript(System.Int32 fromVersion = 0)
 sealed class Bit.Bsync.BsyncPostgreSqlSchemaException : System.NotSupportedException, System.Runtime.Serialization.ISerializable
   ctor(System.String message)
@@ -11,6 +14,7 @@ sealed class Bit.Bsync.BsyncPostgreSqlSyncAuthorityOptions<TDocument> where TDoc
   Microsoft.Extensions.Logging.ILogger Logger { get; init; }
   Npgsql.NpgsqlDataSource DataSource { get; init; }
   System.Boolean CreateSchema { get; init; }
+  System.Boolean CrossInstanceHints { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument, System.Boolean> CanWrite { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument, System.String> Validator { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncReaderChange<TDocument>, System.Boolean> CanChangeReaders { get; init; }
@@ -23,6 +27,7 @@ sealed class Bit.Bsync.BsyncPostgreSqlSyncAuthorityOptions<TDocument> where TDoc
   System.Int32 MaxPageBytes { get; init; }
   System.Int32 MaxPageSize { get; init; }
   System.String Collection { get; init; }
+  System.String NotifyChannel { get; init; }
   System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument> DocumentType { get; init; }
   System.TimeSpan LockTimeout { get; init; }
   System.TimeSpan MaxClockSkew { get; init; }

@@ -18,16 +18,43 @@ public static partial class BitBsyncServerPostgreSql
         bool createSchema = true)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        ArgumentNullException.ThrowIfNull(dataSource);
-        return builder.UseStorage(new Storage(_ => dataSource, configure, createSchema));
+        return builder.UseStorage(CreateStorage(dataSource, configure, createSchema));
     }
 
     /// <summary>As <see cref="UsePostgreSql(BsyncServerBuilder, NpgsqlDataSource, Func{object, object}?, bool)"/>, with the data source from the container.</summary>
     public static BsyncServerBuilder UsePostgreSql(this BsyncServerBuilder builder, Func<IServiceProvider, NpgsqlDataSource> dataSource, bool createSchema = true)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        return builder.UseStorage(CreateStorage(dataSource, null, createSchema));
+    }
+
+    /// <summary>
+    /// As <see cref="UsePostgreSql(BsyncServerBuilder, NpgsqlDataSource, Func{object, object}?, bool)"/>, with the data source
+    /// from the container and <paramref name="configure"/> to adjust each collection's options (it receives and returns a
+    /// <c>BsyncPostgreSqlSyncAuthorityOptions&lt;T&gt;</c>, for example <c>NotifyChannel</c> or <c>CrossInstanceHints</c>).
+    /// </summary>
+    public static BsyncServerBuilder UsePostgreSql(this BsyncServerBuilder builder, Func<IServiceProvider, NpgsqlDataSource> dataSource, Func<object, object>? configure, bool createSchema = true)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.UseStorage(CreateStorage(dataSource, configure, createSchema));
+    }
+
+    /// <summary>
+    /// The storage <see cref="UsePostgreSql(BsyncServerBuilder, NpgsqlDataSource, Func{object, object}?, bool)"/> registers,
+    /// for one collection alone: <c>collection with { Storage = BitBsyncServerPostgreSql.CreateStorage(otherDataSource) }</c>
+    /// keeps that collection's feeds in another database.
+    /// </summary>
+    public static IBsyncServerStorage CreateStorage(NpgsqlDataSource dataSource, Func<object, object>? configure = null, bool createSchema = true)
+    {
         ArgumentNullException.ThrowIfNull(dataSource);
-        return builder.UseStorage(new Storage(dataSource, null, createSchema));
+        return new Storage(_ => dataSource, configure, createSchema);
+    }
+
+    /// <summary>As <see cref="CreateStorage(NpgsqlDataSource, Func{object, object}?, bool)"/>, with the data source from the container.</summary>
+    public static IBsyncServerStorage CreateStorage(Func<IServiceProvider, NpgsqlDataSource> dataSource, Func<object, object>? configure = null, bool createSchema = true)
+    {
+        ArgumentNullException.ThrowIfNull(dataSource);
+        return new Storage(dataSource, configure, createSchema);
     }
 
     /// <summary>

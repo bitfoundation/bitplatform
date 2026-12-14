@@ -324,6 +324,18 @@ jobs:
     - name: dotnet pack Bsync.Blazor
       run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Blazor/Bit.Bsync.Blazor.csproj --output . --configuration Release
 
+    - name: dotnet build Bsync.Storage.IndexedDb
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Storage.IndexedDb/Bit.Bsync.Storage.IndexedDb.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Storage.IndexedDb
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Storage.IndexedDb/Bit.Bsync.Storage.IndexedDb.csproj --output . --configuration Release
+
+    - name: dotnet build Bsync.Attachments.Browser
+      run: dotnet build src/Utilities/Bsync/Bit.Bsync.Attachments.Browser/Bit.Bsync.Attachments.Browser.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bsync.Attachments.Browser
+      run: dotnet pack src/Utilities/Bsync/Bit.Bsync.Attachments.Browser/Bit.Bsync.Attachments.Browser.csproj --output . --configuration Release
+
     - name: dotnet build Bsync.Storage.Sqlite
       run: dotnet build src/Utilities/Bsync/Bit.Bsync.Storage.Sqlite/Bit.Bsync.Storage.Sqlite.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
 

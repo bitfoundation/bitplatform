@@ -31,6 +31,24 @@ public sealed class OfflineDiagnosticExportTests
         Assert.AreEqual(1, parsed.RootElement.GetProperty("FormatVersion").GetInt32());
     }
 
+    [TestMethod(DisplayName = "Read models of both formats are counted: v1 under read-model/, reader-owned v2 under read-model-v2/")]
+    public async Task ReadModelsOfBothFormatsAreCounted()
+    {
+        await using var store = new BsyncInMemoryOrchestrationStore();
+        await store.TryWriteAsync([
+            new("read-model/hash-a/state", null, """{"FormatVersion":1,"Active":{"Generation":"g1"},"BuildingGeneration":null}"""),
+            new("read-model-v2/account/hash-b/state", null, """{"FormatVersion":2,"Active":null,"BuildingGeneration":"g2"}"""),
+            new("read-model-v2/account/hash-c/state", null, """{"FormatVersion":1,"Active":null,"BuildingGeneration":null}"""),
+        ]);
+
+        var report = await BsyncOfflineDiagnosticExport.CaptureAsync(store);
+
+        Assert.AreEqual(2, report.Counts["read-model.models"]);
+        Assert.AreEqual(1, report.Counts["read-model.active"]);
+        Assert.AreEqual(1, report.Counts["read-model.building"]);
+        Assert.AreEqual(1, report.UnsupportedRecords); // a v1 state under the v2 prefix is not one the reader-owned model wrote
+    }
+
     [TestMethod]
     public async Task BoundsExplicitlyLabelPartialCountsAndMalformedPayloadsAreContentFree()
     {

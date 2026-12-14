@@ -84,9 +84,12 @@ foreach (var size in sizes)
         result.StorageAtStart = await page.EvaluateAsync<JsonElement>("async () => navigator.storage?.estimate ? await navigator.storage.estimate() : null");
         var managedJson = await page.EvaluateAsync<string>("""
             async ([size, hash, finite]) => {
+              // A scan of the physical inventory is a cursor over the store without both bounds (capacity reconciliation);
+              // a cursor bounded to one object's partial pieces (completing a chunk) is not one.
               let scans=0;
               const cursor=IDBObjectStore.prototype.openCursor;
-              IDBObjectStore.prototype.openCursor=function(...args){if(this.name==='blobs')scans++;return cursor.apply(this,args);};
+              const unbounded=range=>range==null||(range instanceof IDBKeyRange&&(range.lower===undefined||range.upper===undefined));
+              IDBObjectStore.prototype.openCursor=function(...args){if(this.name==='blobs'&&unbounded(args[0]))scans++;return cursor.apply(this,args);};
               try {
                 const result=await DotNet.invokeMethodAsync('Bit.Bsync.Tests.BrowserHost', finite ? 'QualifyFiniteChunkBuffers' : 'QualifyChunkBuffers', crypto.randomUUID(), size, hash);
                 if(scans!==0)throw Error('Steady-state workload scanned physical payload inventory');

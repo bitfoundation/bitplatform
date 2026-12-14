@@ -162,7 +162,7 @@ public static class BsyncEndpoints
             ? async (context, request, cancellationToken) =>
             {
                 var result = await authority.PullAsync(context, request, cancellationToken).ConfigureAwait(false);
-                return result with { Features = [.. result.Features ?? [], BsyncFeatures.HintsMultiplex, BsyncFeatures.PullBatch, BsyncFeatures.PushBatch, BsyncFeatures.PullStream] };
+                return result with { Features = [.. result.Features ?? [], .. GroupFeatures(options)] };
             }
         : authority.PullAsync;
         if (options.ReplicaAudit is { } audit)
@@ -351,7 +351,7 @@ public static class BsyncEndpoints
             });
         }
 
-        if (authority is IBsyncCommitNotifier notifier)
+        if (options.Hints && authority is IBsyncCommitNotifier notifier)
         {
             var hintsSite = new Site(collection, "hints", logger);
             group.MapGet("hints", (RequestDelegate)(context => HintsAsync(context, hintsSite, options, notifier)));
@@ -380,18 +380,58 @@ public static class BsyncEndpoints
         collections(builder);
         var logger = endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Bsync.Server") ?? NullLogger.Instance;
         options.WarnIfShared(logger, prefix.Trim('/'));
-        var site = new Site("*", "hints", logger);
         var notifiers = builder.Notifiers;
-        group.MapGet("hints", (RequestDelegate)(context => MultiplexedHintsAsync(context, site, options, notifiers)));
-        var batchSite = new Site("*", "pull-batch", logger);
         var pulls = builder.Pulls;
-        group.MapPost("pull", (RequestDelegate)(context => ObserveAsync(batchSite, () => PullBatchAsync(context, batchSite, options, pulls, "pull"))));
-        var pushBatchSite = new Site("*", "push-batch", logger);
-        var pushes = builder.Pushes;
-        group.MapPost("push", (RequestDelegate)(context => ObserveAsync(pushBatchSite, () => PullBatchAsync(context, pushBatchSite, options, pushes, "push"))));
-        var streamSite = new Site("*", "stream", logger);
-        group.MapPost("stream", (RequestDelegate)(context => PageStreamAsync(context, streamSite, options, pulls, notifiers)));
+        if (options.Hints)
+        {
+            var site = new Site("*", "hints", logger);
+            group.MapGet("hints", (RequestDelegate)(context => MultiplexedHintsAsync(context, site, options, notifiers)));
+        }
+
+        if (options.PullBatches)
+        {
+            var batchSite = new Site("*", "pull-batch", logger);
+            group.MapPost("pull", (RequestDelegate)(context => ObserveAsync(batchSite, () => PullBatchAsync(context, batchSite, options, pulls, "pull"))));
+        }
+
+        if (options.PushBatches)
+        {
+            var pushBatchSite = new Site("*", "push-batch", logger);
+            var pushes = builder.Pushes;
+            group.MapPost("push", (RequestDelegate)(context => ObserveAsync(pushBatchSite, () => PullBatchAsync(context, pushBatchSite, options, pushes, "push"))));
+        }
+
+        if (options.PullStream && options.Hints)
+        {
+            var streamSite = new Site("*", "stream", logger);
+            group.MapPost("stream", (RequestDelegate)(context => PageStreamAsync(context, streamSite, options, pulls, notifiers)));
+        }
+
         return group;
+    }
+
+    /// <summary>The group routes a pull advertises (protocol §8): only those mapped, so clients use them or fall back.</summary>
+    private static IEnumerable<string> GroupFeatures(BsyncEndpointOptions options)
+    {
+        if (options.Hints)
+        {
+            yield return BsyncFeatures.HintsMultiplex;
+        }
+
+        if (options.PullBatches)
+        {
+            yield return BsyncFeatures.PullBatch;
+        }
+
+        if (options.PushBatches)
+        {
+            yield return BsyncFeatures.PushBatch;
+        }
+
+        if (options.PullStream && options.Hints)
+        {
+            yield return BsyncFeatures.PullStream;
+        }
     }
 
     /// <summary>How often an idle hint stream sends a keep-alive comment.</summary>

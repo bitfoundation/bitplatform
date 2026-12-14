@@ -54,6 +54,7 @@
   </Folder>
   <Project Path="Bit.Bsync/Bit.Bsync.csproj" />
   <Project Path="Bit.Bsync.Attachments/Bit.Bsync.Attachments.csproj" />
+  <Project Path="Bit.Bsync.Attachments.Browser/Bit.Bsync.Attachments.Browser.csproj" />
   <Project Path="Bit.Bsync.Blazor/Bit.Bsync.Blazor.csproj" />
   <Project Path="Bit.Bsync.Generators/Bit.Bsync.Generators.csproj" />
   <Project Path="Bit.Bsync.Maui/Bit.Bsync.Maui.csproj" />
@@ -64,6 +65,7 @@
   <Project Path="Bit.Bsync.Server.SqlServer/Bit.Bsync.Server.SqlServer.csproj" />
   <Project Path="Bit.Bsync.Storage.BlazeDb/Bit.Bsync.Storage.BlazeDb.csproj" />
   <Project Path="Bit.Bsync.Storage.Bsqlite/Bit.Bsync.Storage.Bsqlite.csproj" />
+  <Project Path="Bit.Bsync.Storage.IndexedDb/Bit.Bsync.Storage.IndexedDb.csproj" />
   <Project Path="Bit.Bsync.Storage.Sqlite/Bit.Bsync.Storage.Sqlite.csproj" />
   <Project Path="Bit.Bsync.Testing/Bit.Bsync.Testing.csproj" />
 </Solution>

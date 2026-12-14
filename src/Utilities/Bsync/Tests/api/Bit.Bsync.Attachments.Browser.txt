@@ -1,0 +1,44 @@
+static class Bit.Bsync.BsyncBrowserAttachments
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncAttachments> OpenAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, Bit.Bsync.IBsyncBlobTransport transport, Bit.Bsync.BsyncAttachmentOptions options = null, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncAttachments> OpenAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, System.Net.Http.HttpClient http, Bit.Bsync.BsyncAttachmentOptions options = null, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncBrowserBlobCacheLock : Bit.Bsync.IBsyncBlobCacheLock, System.IAsyncDisposable
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  System.Threading.Tasks.ValueTask<System.IAsyncDisposable> AcquireAsync(System.String name, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask<System.IAsyncDisposable> TryAcquireAsync(System.String name, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBrowserBlobCacheLock> OpenAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncBrowserBlobEncryption : Bit.Bsync.BsyncBlobEncryption, System.IAsyncDisposable
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBrowserBlobEncryption> OpenAsync(Microsoft.JSInterop.IJSRuntime js, System.Threading.CancellationToken cancellationToken = default)
+  virtual System.Threading.Tasks.ValueTask<System.Byte[]> OpenAsync(System.ReadOnlyMemory<System.Byte> key, System.ReadOnlyMemory<System.Byte> envelope, System.ReadOnlyMemory<System.Byte> associatedData, System.Threading.CancellationToken cancellationToken = default)
+  virtual System.Threading.Tasks.ValueTask<System.Byte[]> SealAsync(System.ReadOnlyMemory<System.Byte> key, System.ReadOnlyMemory<System.Byte> plaintext, System.ReadOnlyMemory<System.Byte> associatedData, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncBrowserBlobStore : Bit.Bsync.IBsyncBlobCache, Bit.Bsync.IBsyncBlobCacheInventory, Bit.Bsync.IBsyncBlobCachePagedInventory, Bit.Bsync.IBsyncBlobCacheReplacement, Bit.Bsync.IBsyncImportStagingCollector, Bit.Bsync.IBsyncPlainBlobCache
+  System.Boolean SupportsVerifiedReplacement { get; }
+  System.IO.Stream OpenRead(System.String sha256, System.Int64 size)
+  System.String Name { get; }
+  System.Threading.Tasks.Task AppendPartialAsync(System.String sha256, System.Byte[] chunk, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task AppendPartialAsync(System.String sha256, System.ReadOnlyMemory<System.Byte> bytes, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DeleteAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task DiscardPartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncBrowserStorageEstimate> EstimateStorageAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> CompletePartialAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> ReconcileCapacityAsync(System.Int32 pageSize = 64, System.Boolean restart = false, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> RequestPersistenceAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ListCompletedPageAsync(System.String afterHash = null, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.IO.Stream> OpenReadAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> CollectAbandonedImportsAsync(System.TimeSpan minimumAge, System.Int32 limit = 128, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> GetStoredBytesAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64> PartialLengthAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int64?> SizeAsync(System.String sha256, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.ValueTuple<System.String, System.Int64>> ImportAsync(System.IO.Stream content, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task DeleteAllAsync(Microsoft.JSInterop.IJSRuntime js, System.String name, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBrowserBlobStore> OpenAsync(Microsoft.JSInterop.IJSRuntime js, System.String name, System.Threading.CancellationToken cancellationToken = default)
+record Bit.Bsync.BsyncBrowserStorageEstimate
+  System.Boolean Equals(Bit.Bsync.BsyncBrowserStorageEstimate other)
+  System.Int64? QuotaBytes { get; init; }
+  System.Int64? UsageBytes { get; init; }
+  System.Void Deconstruct(out System.Int64? UsageBytes, out System.Int64? QuotaBytes)
+  ctor(System.Int64? UsageBytes, System.Int64? QuotaBytes)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()

@@ -41,4 +41,20 @@ public sealed record BsyncServerCollection<TDocument>(string Name, string Schema
 
     /// <summary>Application logic in the authority's transaction (ADR-014, D8); not supported by the in-memory storage.</summary>
     public IBsyncWriteHandler<TDocument>? WriteHandler { get; init; }
+
+    /// <summary>
+    /// Where this collection's feeds live, instead of the builder's storage (<see cref="BsyncServerBuilder.Storage"/>): for
+    /// example another database (<c>BitBsyncServerPostgreSql.CreateStorage</c>, <c>BitBsyncServerSqlServer.CreateStorage</c>)
+    /// or <see cref="BsyncInMemoryServerStorage"/>. Default: the builder's.
+    /// </summary>
+    public IBsyncServerStorage? Storage { get; init; }
+
+    /// <summary>
+    /// Wraps the collection's authority once, when it is created: the HTTP endpoints, the administration endpoints,
+    /// retention, <c>IBsyncAuthority&lt;TDocument&gt;</c> in the container and every in-process caller then use what this
+    /// returns (logging, metrics, caching, extra checks). The endpoints look for the authority's other interfaces
+    /// (<see cref="IBsyncCommitNotifier"/> for hints, <see cref="IBsyncDocumentReader{TDocument}"/>,
+    /// <see cref="IBsyncAdministration"/>, <see cref="IBsyncRetentionTarget"/>): a wrapper forwards those it wants to keep.
+    /// </summary>
+    public Func<IServiceProvider, IBsyncAuthority<TDocument>, IBsyncAuthority<TDocument>>? DecorateAuthority { get; init; }
 }

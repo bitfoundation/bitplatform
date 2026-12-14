@@ -41,6 +41,10 @@ sealed class Bit.Bsync.BsyncCollectionGroupBuilder
 sealed class Bit.Bsync.BsyncEndpointOptions
   Bit.Bsync.IBsyncReplicaAudit ReplicaAudit { get; init; }
   System.Boolean AllowAnonymous { get; init; }
+  System.Boolean Hints { get; init; }
+  System.Boolean PullBatches { get; init; }
+  System.Boolean PullStream { get; init; }
+  System.Boolean PushBatches { get; init; }
   System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncSchemaMigrations> Migrations { get; init; }
   System.Collections.Generic.IReadOnlySet<System.String> SupportedSchemas { get; init; }
   System.Func<Microsoft.AspNetCore.Http.HttpContext, System.String> ResolveScope { get; init; }

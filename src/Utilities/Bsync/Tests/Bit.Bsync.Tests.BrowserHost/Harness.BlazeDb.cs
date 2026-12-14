@@ -38,6 +38,59 @@ public static partial class Harness
         return null;
     }
 
+    /// <summary>
+    /// O19: the orchestration store on a BlazeDb database on <paramref name="backend"/>: a fenced write, a page, account
+    /// isolation, and the records back after the database is closed and opened again from storage.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("browser")]
+    [JSInvokable(nameof(BlazeDbOrchestrationChecks))]
+    public static async Task<string> BlazeDbOrchestrationChecks(string backend, string name)
+    {
+        if (await BlazeDbUnavailableAsync(backend) is { } unavailable)
+        {
+            return unavailable;
+        }
+
+        var alice = new BsyncAccountScope("tests", "browser", "alice");
+        var bob = new BsyncAccountScope("tests", "browser", "bob");
+        var storage = await BlazeDbStorageAsync(backend, name);
+        try
+        {
+            await using (var database = await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage }.AddBsyncOrchestrationTables()))
+            {
+                await using var store = await BsyncBlazeDbOrchestrationStore.OpenAsync(database, alice);
+                await using var other = await BsyncBlazeDbOrchestrationStore.OpenAsync(database, bob);
+                var lease = await BsyncExecutionLease.TryAcquireAsync(store, "lease", TimeSpan.FromMinutes(1)) ?? throw new Exception("No lease.");
+                await using (lease)
+                {
+                    if (!await store.TryWriteAsync([new("jobs/b", null, "b"), new("jobs/a", null, "a")], lease.Fence)) throw new Exception("The fenced write failed.");
+                }
+
+                if (!await other.TryWriteAsync([new("jobs/a", null, "bob")])) throw new Exception("The other account's write failed.");
+                var page = await store.ReadPageAsync("jobs/", null, 10);
+                if (string.Join(",", page.Select(r => r.Key + "=" + r.Payload)) != "jobs/a=a,jobs/b=b") throw new Exception("Unexpected page: " + string.Join(",", page.Select(r => r.Key)));
+            }
+
+            (storage as IDisposable)?.Dispose();
+            storage = await BlazeDbStorageAsync(backend, name);
+            await using (var reopened = await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage }.AddBsyncOrchestrationTables()))
+            {
+                await using var store = await BsyncBlazeDbOrchestrationStore.OpenAsync(reopened, alice);
+                await using var other = await BsyncBlazeDbOrchestrationStore.OpenAsync(reopened, bob);
+                if ((await store.ReadAsync("jobs/b"))?.Payload != "b" || (await other.ReadAsync("jobs/a"))?.Payload != "bob") throw new Exception("The records did not survive a reopen.");
+                await store.DeleteAllAsync();
+                if (await store.ReadAsync("jobs/a") is not null || (await other.ReadAsync("jobs/a"))?.Payload != "bob") throw new Exception("DeleteAllAsync crossed accounts.");
+            }
+
+            return "ok";
+        }
+        finally
+        {
+            await BlazeDbDatabase.DeleteAsync(storage);
+            (storage as IDisposable)?.Dispose();
+        }
+    }
+
     /// <summary>The store conformance suite, each case on a database of its own on <paramref name="backend"/>.</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("browser")]
     [JSInvokable(nameof(RunBlazeDbStoreConformance))]
@@ -209,7 +262,76 @@ public static partial class Harness
         }
     }
 
-    private static ServiceProvider BlazeDbClient(string backend, TimeSpan? lockTimeout = null)
+    // Multi-tab mode: this tab's client and replica of the shared account, until BlazeDbShareClose.
+    private static ServiceProvider? _blazeDbShared;
+    private static BsyncEngine<BsyncConformanceDocument>? _blazeDbSharedEngine;
+
+    /// <summary>Multi-tab mode: opens <paramref name="account"/>'s replica in this tab, as the writer or as a follower.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("browser")]
+    [JSInvokable(nameof(BlazeDbShareOpen))]
+    public static async Task<string> BlazeDbShareOpen(string backend, string account)
+    {
+        try
+        {
+            if (await BlazeDbUnavailableAsync(backend) is { } unavailable)
+            {
+                return unavailable;
+            }
+
+            _blazeDbShared = BlazeDbClient(backend, multiTab: true);
+            _blazeDbSharedEngine = await _blazeDbShared.GetRequiredService<BsyncSession<BsyncConformanceDocument>>().GetEngineAsync(account);
+            return "ok";
+        }
+        catch (Exception error)
+        {
+            return Error(error);
+        }
+    }
+
+    /// <summary>Multi-tab mode: writes a document through this tab's replica (the writer's own, or sent to the writer).</summary>
+    [JSInvokable(nameof(BlazeDbShareWrite))]
+    public static async Task<string> BlazeDbShareWrite(string id, string title)
+    {
+        try
+        {
+            await _blazeDbSharedEngine!.WriteAsync(new BsyncConformanceDocument { Id = id, Title = title });
+            return "ok";
+        }
+        catch (Exception error)
+        {
+            return Error(error);
+        }
+    }
+
+    /// <summary>Multi-tab mode: a document's title as this tab reads it, or "missing".</summary>
+    [JSInvokable(nameof(BlazeDbShareRead))]
+    public static async Task<string> BlazeDbShareRead(string id)
+    {
+        try
+        {
+            return (await _blazeDbSharedEngine!.GetAsync(id))?.Current.Title ?? "missing";
+        }
+        catch (Exception error)
+        {
+            return Error(error);
+        }
+    }
+
+    /// <summary>Multi-tab mode: closes this tab's replica.</summary>
+    [JSInvokable(nameof(BlazeDbShareClose))]
+    public static async Task<string> BlazeDbShareClose()
+    {
+        _blazeDbSharedEngine = null;
+        if (_blazeDbShared is { } shared)
+        {
+            _blazeDbShared = null;
+            await shared.DisposeAsync();
+        }
+
+        return "ok";
+    }
+
+    private static ServiceProvider BlazeDbClient(string backend, TimeSpan? lockTimeout = null, bool multiTab = false)
     {
         var services = new ServiceCollection();
         services.AddBitBsyncServices(bsync => bsync
@@ -217,6 +339,7 @@ public static partial class Harness
             .UseBlazeDb(options =>
             {
                 options.Backend = BlazeDbBackend(backend);
+                options.MultiTab = multiTab;
                 if (lockTimeout is { } timeout)
                 {
                     options.LockTimeout = timeout;

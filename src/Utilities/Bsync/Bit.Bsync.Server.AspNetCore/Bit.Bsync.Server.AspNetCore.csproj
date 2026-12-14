@@ -19,7 +19,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Bit.Bsync\Bit.Bsync.csproj" />
-    <ProjectReference Include="..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
   </ItemGroup>
 
   <ItemGroup>

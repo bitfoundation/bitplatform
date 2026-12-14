@@ -9,8 +9,24 @@ namespace Bit.Bsync;
 /// no database transaction open. Delivery is at least once: a crash after the receiver commits repeats the stable key.
 /// Completed identities/payloads are retained; never purge them without a separately enforced replay horizon.
 /// </summary>
-public sealed class BsyncExternalEffectOutbox(string connectionString)
+public sealed class BsyncExternalEffectOutbox
 {
+    private readonly Func<SqlConnection> _connect;
+
+    /// <summary>Uses the application's database at <paramref name="connectionString"/>.</summary>
+    public BsyncExternalEffectOutbox(string connectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        _connect = () => new SqlConnection(connectionString);
+    }
+
+    /// <summary>Uses connections (unopened) from <paramref name="createConnection"/>, for example with an access token callback.</summary>
+    public BsyncExternalEffectOutbox(Func<SqlConnection> createConnection)
+    {
+        ArgumentNullException.ThrowIfNull(createConnection);
+        _connect = createConnection;
+    }
+
     /// <summary>
     /// Dispatches through explicit receiver guarantees. Claims persist the attempt before sending, so a crash in that
     /// window is conservatively ambiguous. A receiver without deduplication/status lookup is never blindly redelivered.
@@ -23,7 +39,7 @@ public sealed class BsyncExternalEffectOutbox(string connectionString)
         if (!BsyncIds.IsValid(receiver.Identity)) throw new ArgumentException("Invalid durable receiver identity.", nameof(receiver));
         return DrainAsync(async (effect, token) =>
         {
-            await using var connection = new SqlConnection(connectionString);
+            await using var connection = _connect();
             await connection.OpenAsync(token);
             // Bind before any authorization/lookup/send. Legacy rows can bind only on their first admitted attempt.
             await using var command = new SqlCommand("""
@@ -42,7 +58,7 @@ public sealed class BsyncExternalEffectOutbox(string connectionString)
     /// <summary>Explicit deployment migration for the outbox table; never called automatically by dispatch.</summary>
     public async Task InitializeAsync(CancellationToken ct = default)
     {
-        await using var connection = new SqlConnection(connectionString);
+        await using var connection = _connect();
         await connection.OpenAsync(ct);
         await using var command = new SqlCommand(BsyncWorkflowSchema.Migration("external-effects", """
             IF OBJECT_ID(N'dbo.ExternalEffectOutbox', N'U') IS NULL
@@ -96,7 +112,7 @@ public sealed class BsyncExternalEffectOutbox(string connectionString)
         ArgumentNullException.ThrowIfNull(send); ArgumentNullException.ThrowIfNull(publishResult);
         if (limit is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
         var candidates = new List<(string Scope, string Id)>();
-        await using (var connection = new SqlConnection(connectionString))
+        await using (var connection = _connect())
         {
             await connection.OpenAsync(cancellationToken);
             await BsyncWorkflowSchema.Validate(connection, null, "external-effects", cancellationToken).ConfigureAwait(false);
@@ -115,7 +131,7 @@ public sealed class BsyncExternalEffectOutbox(string connectionString)
             cancellationToken.ThrowIfCancellationRequested();
             var claim = Guid.NewGuid();
             string? payload;
-            await using (var connection = new SqlConnection(connectionString))
+            await using (var connection = _connect())
             {
                 await connection.OpenAsync(cancellationToken);
                 await using var take = new SqlCommand("""
@@ -139,7 +155,7 @@ public sealed class BsyncExternalEffectOutbox(string connectionString)
                 if (!Enum.IsDefined(outcome)) throw new InvalidOperationException("Unknown receiver outcome.");
                 if (outcome == BsyncExternalEffectOutcome.RetryLater) { await FailAsync(effect, claim, cancellationToken); continue; }
                 if (outcome == BsyncExternalEffectOutcome.CredentialsUnavailable) { await FailAsync(effect, claim, cancellationToken, credentials: true); continue; }
-                await using var connection = new SqlConnection(connectionString);
+                await using var connection = _connect();
                 await connection.OpenAsync(cancellationToken);
                 await using var transaction = connection.BeginTransaction();
                 // Publish first to maintain feed-before-outbox lock order. A stale claim rolls this transaction back.
@@ -163,7 +179,7 @@ public sealed class BsyncExternalEffectOutbox(string connectionString)
 
     private async Task FailAsync(BsyncExternalEffect effect, Guid claim, CancellationToken ct, bool credentials = false)
     {
-        await using var connection = new SqlConnection(connectionString);
+        await using var connection = _connect();
         await connection.OpenAsync(ct);
         await using var failed = new SqlCommand("""
             UPDATE dbo.ExternalEffectOutbox SET State=CASE WHEN @credentials=0 AND Attempts>=5 THEN 'quarantined' ELSE 'queued' END,

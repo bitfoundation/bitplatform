@@ -50,7 +50,9 @@ public sealed class SqlServerRestoreDrillTests
     public async Task BackupAndRestoreDrill()
     {
         await using var master = await MasterAsync();
-        var folder = (string)(await new SqlCommand("SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(4000))", master).ExecuteScalarAsync())!;
+        // Newer LocalDB versions configure no default backup folder; LocalDB runs as the test user, so its temp folder serves.
+        var folder = await new SqlCommand("SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(4000))", master).ExecuteScalarAsync() as string
+            ?? Path.GetTempPath();
         var backup = folder.TrimEnd('\\', '/') + (folder.Contains('/') ? "/" : "\\") + $"bsync-drill-{Guid.NewGuid():N}.bak";
         var routed = new Routed();
         try

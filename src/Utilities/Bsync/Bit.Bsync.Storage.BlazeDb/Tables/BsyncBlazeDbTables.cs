@@ -23,6 +23,7 @@ internal sealed class BsyncBlazeDbTables
         Records = database.GetTable(BsyncBlazeDbRecordRow.Table);
         Index = database.GetTable(BsyncBlazeDbIndexRow.Table);
         Meta = database.GetTable(BsyncBlazeDbMetaRow.Table);
+        Gate = BsyncBlazeDbGate.Of(database);
     }
 
     public BlazeDbDatabase Database { get; }
@@ -33,8 +34,8 @@ internal sealed class BsyncBlazeDbTables
 
     public BlazeDbTable<string, BsyncBlazeDbMetaRow> Meta { get; }
 
-    /// <summary>Serializes Bsync's operations on the database (reads included).</summary>
-    public SemaphoreSlim Gate { get; } = new(1, 1);
+    /// <summary>Serializes Bsync's operations on the database (reads included), with its orchestration store's.</summary>
+    public SemaphoreSlim Gate { get; }
 
     /// <summary>The tables of <paramref name="database"/>, which must have been opened with them.</summary>
     public static BsyncBlazeDbTables Of(BlazeDbDatabase database)

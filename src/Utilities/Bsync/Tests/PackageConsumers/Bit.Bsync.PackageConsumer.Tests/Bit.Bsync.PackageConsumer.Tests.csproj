@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="Bit.Bsync" Version="$(BsyncPackageVersion)" />
     <PackageReference Include="Bit.Bsync.Testing" Version="$(BsyncPackageVersion)" />
+    <PackageReference Include="Bit.Bsync.Attachments" Version="$(BsyncPackageVersion)" />
     <PackageReference Include="Bit.Bsync.Offline" Version="$(BsyncPackageVersion)" />
     <PackageReference Include="MSTest" Version="4.5.3" />
   </ItemGroup>
@@ -55,6 +56,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\Shared\TestSupport.cs" Link="TestSupport.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\TestSupport\TestDirectory.cs" Link="TestDirectory.cs" />
+    <Compile Include="..\..\Bit.Bsync.Tests\TestSupport\InMemoryBlobTransport.cs" Link="InMemoryBlobTransport.cs" />
   </ItemGroup>
 
 </Project>

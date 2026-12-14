@@ -9,9 +9,16 @@ public sealed class BsyncSqlServerSyncAuthorityOptions<TDocument>
 {
     /// <summary>
     /// Connection string of the application's database. The authority keeps its tables in <see cref="Schema"/> there,
-    /// next to the application's own tables (ADR-014).
+    /// next to the application's own tables (ADR-014). Set this or <see cref="CreateConnection"/>.
     /// </summary>
-    public required string ConnectionString { get; init; }
+    public string? ConnectionString { get; init; }
+
+    /// <summary>
+    /// Creates each connection (unopened) to the application's database instead of <see cref="ConnectionString"/>: for an
+    /// access token callback (<c>AccessTokenCallback</c>, Microsoft Entra ID), a <c>SqlCredential</c> or a retry provider.
+    /// Set this or <see cref="ConnectionString"/>.
+    /// </summary>
+    public Func<Microsoft.Data.SqlClient.SqlConnection>? CreateConnection { get; init; }
 
     /// <summary>Source-generated JSON metadata for the document type. Documents are stored as their exact JSON text.</summary>
     public required JsonTypeInfo<TDocument> DocumentType { get; init; }

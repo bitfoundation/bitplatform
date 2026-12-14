@@ -6,10 +6,15 @@ namespace Bit.Bsync;
 /// <summary>
 /// The BlazeDb databases of <see cref="BitBsyncStorageBlazeDb.UseBlazeDb"/>: one per account, opened when the first of the
 /// account's replicas opens and closed (flushed, its writer lock released) when the last one closes, so another tab or
-/// process can open it next.
+/// process can open it next. With <see cref="BsyncBlazeDbOptions.MultiTab"/> in the browser, every tab opens it: one as the
+/// writer, the others as followers (<see cref="BsyncBlazeDbTabHub"/>).
 /// </summary>
 internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, BsyncBlazeDbOptions options) : IAsyncDisposable
 {
+    private readonly IBsyncBlazeDbTabEnvironment? _tabs = !options.MultiTab
+        ? null
+        : options.TabEnvironment ?? (OperatingSystem.IsBrowser() && options.Backend != BsyncBlazeDbBackend.InMemory ? new BsyncBlazeDbBrowserTabEnvironment(options) : null);
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Opened> _opened = new(StringComparer.Ordinal);
 
@@ -18,8 +23,25 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
 
     public BsyncBlazeDbOptions Options => options;
 
+    /// <summary>Whether the tabs share the account's databases (multi-tab mode in the browser).</summary>
+    public bool MultiTab => _tabs is not null;
+
+    /// <summary>The account's tab hub while one of its replicas is open in multi-tab mode, otherwise null.</summary>
+    public async Task<BsyncBlazeDbTabHub?> HubAsync(string account, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return _opened.TryGetValue(account, out var opened) ? opened.Hub : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Opens a replica's store, keeping the account's database open until the store is disposed.</summary>
-    public async Task<BsyncBlazeDbLocalStore<TDocument>> OpenStoreAsync<TDocument>(string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken)
+    public async Task<IBsyncReplicaStore<TDocument>> OpenStoreAsync<TDocument>(string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken)
         where TDocument : class, IBsyncEntity
     {
         Opened opened;
@@ -41,6 +63,13 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
 
         try
         {
+            if (opened.Hub is { } hub)
+            {
+                var shared = await BsyncBlazeDbTabStore<TDocument>.OpenAsync(hub, collection, cancellationToken).ConfigureAwait(false);
+                shared.Released = () => ReleaseAsync(account, opened);
+                return shared;
+            }
+
             var store = await BsyncBlazeDbLocalStore<TDocument>.OpenAsync(
                 new BsyncBlazeDbLocalStoreOptions { Database = opened.Database, Collection = collection.Name, Durability = options.Durability },
                 collection.DocumentType,
@@ -68,7 +97,9 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
             if (_opened.TryGetValue(account, out var open))
             {
                 // Another collection of the account is open: only this one's rows go.
+                await EnsureWriterAsync(open, cancellationToken).ConfigureAwait(false);
                 await BitBsyncStorageBlazeDb.DeleteReplicaAsync(open.Database, collection, cancellationToken).ConfigureAwait(false);
+                open.Hub?.AnnounceChanged(collection);
                 return;
             }
 
@@ -81,18 +112,40 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
             var empty = false;
             try
             {
+                await EnsureWriterAsync(opened, cancellationToken).ConfigureAwait(false);
                 await BitBsyncStorageBlazeDb.DeleteReplicaAsync(opened.Database, collection, cancellationToken).ConfigureAwait(false);
                 empty = !BsyncBlazeDbTables.Of(opened.Database).HoldsReplicas();
+                if (!empty)
+                {
+                    opened.Hub?.AnnounceChanged(collection);
+                }
             }
             finally
             {
-                await opened.Database.DisposeAsync().ConfigureAwait(false);
-                if (empty)
+                var storage = opened.Storage;
+                if (opened.Hub is { } hub)
                 {
-                    await BlazeDbDatabase.DeleteAsync(opened.Storage, CancellationToken.None).ConfigureAwait(false);
+                    // Closes the writer's database; its storage stays open for the deletion below.
+                    await hub.Database.DisposeAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    await opened.Database.DisposeAsync().ConfigureAwait(false);
                 }
 
-                (opened.Storage as IDisposable)?.Dispose();
+                if (empty)
+                {
+                    await BlazeDbDatabase.DeleteAsync(storage, CancellationToken.None).ConfigureAwait(false);
+                }
+
+                if (opened.Hub is { } closing)
+                {
+                    await closing.DisposeAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    (storage as IDisposable)?.Dispose();
+                }
             }
 
             if (empty)
@@ -136,8 +189,25 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
         }
     }
 
+    /// <summary>Multi-tab mode: deleting needs the writer's database; a follower takes it over if the writer tab is gone.</summary>
+    private static async Task EnsureWriterAsync(Opened opened, CancellationToken cancellationToken)
+    {
+        if (opened.Hub is { } hub && !await hub.TryBecomeWriterAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new BsyncLocalStoreUnavailableException(
+                "blocked",
+                "Another tab holds this account's BlazeDb replica; it can be deleted there, or here once that tab is closed.");
+        }
+    }
+
     private static async Task CloseAsync(Opened opened)
     {
+        if (opened.Hub is { } hub)
+        {
+            await hub.DisposeAsync().ConfigureAwait(false);
+            return;
+        }
+
         try
         {
             // Flushes what is still pending, then releases the writer lock with the storage.
@@ -165,17 +235,41 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
             throw new ArgumentException("The encryption key must be 32 bytes.");
         }
 
-        var storage = await CreateStorageAsync(account, key, cancellationToken).ConfigureAwait(false);
+        if (_tabs is not null)
+        {
+            var hub = await BsyncBlazeDbTabHub.OpenAsync(
+                _tabs,
+                account,
+                options.LockTimeout,
+                (inner, ct) => WrapAsync(inner, key),
+                (storage, readOnly, ct) => OpenDatabaseAsync(storage, readOnly, key, ct),
+                cancellationToken).ConfigureAwait(false);
+            return new Opened(hub);
+        }
+
+        var opened = await CreateStorageAsync(account, key, cancellationToken).ConfigureAwait(false);
         try
         {
-            var database = await BlazeDbDatabase.OpenAsync(
-                new BlazeDbDatabaseOptions { Storage = storage, FlushInterval = options.FlushInterval }.AddBsyncReplicaTables(),
+            return new Opened(await OpenDatabaseAsync(opened, readOnly: false, key, cancellationToken).ConfigureAwait(false), opened);
+        }
+        catch
+        {
+            (opened as IDisposable)?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Opens the account's database on <paramref name="storage"/>, reporting a database it cannot read as <c>error</c>.</summary>
+    private async Task<BlazeDbDatabase> OpenDatabaseAsync(IBlazeDbStorage storage, bool readOnly, byte[]? key, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await BlazeDbDatabase.OpenAsync(
+                new BlazeDbDatabaseOptions { Storage = storage, FlushInterval = options.FlushInterval, ReadOnly = readOnly }.AddBsyncReplicaTables(),
                 cancellationToken).ConfigureAwait(false);
-            return new Opened(database, storage);
         }
         catch (Exception error)
         {
-            (storage as IDisposable)?.Dispose();
             if (error is BlazeDbCorruptDatabaseException or CryptographicException)
             {
                 throw new BsyncLocalStoreUnavailableException(
@@ -206,10 +300,7 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
 
                 try
                 {
-                    IBlazeDbAeadCipher cipher = OperatingSystem.IsBrowser()
-                        ? await BlazeDbWebCryptoCipher.CreateAsync(key).ConfigureAwait(false)
-                        : new BlazeDbAesGcmCipher(key);
-                    return new BlazeDbEncryptedStorage(inner, cipher, ownsCipher: true, ownsInner: true);
+                    return await WrapAsync(inner, key).ConfigureAwait(false);
                 }
                 catch
                 {
@@ -230,6 +321,20 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
                 await Task.Delay(100, cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>Wraps the account's storage in BlazeDb's encryption when the account has a key.</summary>
+    private static async Task<IBlazeDbStorage> WrapAsync(IBlazeDbStorage inner, byte[]? key)
+    {
+        if (key is null)
+        {
+            return inner;
+        }
+
+        IBlazeDbAeadCipher cipher = OperatingSystem.IsBrowser()
+            ? await BlazeDbWebCryptoCipher.CreateAsync(key).ConfigureAwait(false)
+            : new BlazeDbAesGcmCipher(key);
+        return new BlazeDbEncryptedStorage(inner, cipher, ownsCipher: true, ownsInner: true);
     }
 
     private async Task<IBlazeDbStorage> CreateInnerStorageAsync(string account, CancellationToken cancellationToken)
@@ -288,11 +393,25 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
         }
     }
 
-    private sealed class Opened(BlazeDbDatabase database, IBlazeDbStorage storage)
+    private sealed class Opened
     {
-        public BlazeDbDatabase Database { get; } = database;
+        private readonly BlazeDbDatabase? _database;
+        private readonly IBlazeDbStorage? _storage;
 
-        public IBlazeDbStorage Storage { get; } = storage;
+        public Opened(BlazeDbDatabase database, IBlazeDbStorage storage)
+        {
+            _database = database;
+            _storage = storage;
+        }
+
+        public Opened(BsyncBlazeDbTabHub hub) => Hub = hub;
+
+        /// <summary>Multi-tab mode: the tab's side of the shared database.</summary>
+        public BsyncBlazeDbTabHub? Hub { get; }
+
+        public BlazeDbDatabase Database => Hub?.Database ?? _database!;
+
+        public IBlazeDbStorage Storage => Hub?.Storage ?? _storage!;
 
         public int Users { get; set; }
     }

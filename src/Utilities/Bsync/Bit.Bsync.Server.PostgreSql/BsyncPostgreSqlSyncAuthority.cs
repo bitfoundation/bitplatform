@@ -108,6 +108,13 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             throw new ArgumentException("Readers and PrincipalKey are set together.", nameof(options));
         }
 
+        if (options.NotifyChannel is not { Length: > 0 and <= 63 } channel
+            || !(char.IsAsciiLetterLower(channel[0]) || channel[0] == '_')
+            || !channel.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_'))
+        {
+            throw new ArgumentException("NotifyChannel uses 1..63 lower-case letters, digits and underscores, and starts with a letter or underscore.", nameof(options));
+        }
+
         if (options.Rules is not null && options.Readers is not null)
         {
             throw new ArgumentException("Set either Rules or Readers and PrincipalKey.", nameof(options));
@@ -936,10 +943,10 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         if (batch.Sequence != batch.StartSequence)
         {
             write.BatchCommands.Add(Batch("UPDATE bs_feeds SET sequence = $2 WHERE feed_id = $1", feed, batch.Sequence));
-            if (callerOwned)
+            if (callerOwned && _options.CrossInstanceHints)
             {
                 // Delivered when the caller commits, to every instance including this one (P7).
-                write.BatchCommands.Add(Batch("SELECT pg_notify($1, $2)", Channel, Payload(scope, callerTransaction: true)));
+                write.BatchCommands.Add(Batch("SELECT pg_notify($1, $2)", _options.NotifyChannel, Payload(scope, callerTransaction: true)));
             }
         }
 
@@ -1081,9 +1088,9 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                     if (sequence != start)
                     {
                         await ExecuteAsync(connection, active, "UPDATE bs_feeds SET sequence = $2 WHERE feed_id = $1", cancellationToken, feed, sequence).ConfigureAwait(false);
-                        if (callerOwned)
+                        if (callerOwned && _options.CrossInstanceHints)
                         {
-                            await ExecuteAsync(connection, active, "SELECT pg_notify($1, $2)", cancellationToken, Channel, Payload(scope, callerTransaction: true)).ConfigureAwait(false);
+                            await ExecuteAsync(connection, active, "SELECT pg_notify($1, $2)", cancellationToken, _options.NotifyChannel, Payload(scope, callerTransaction: true)).ConfigureAwait(false);
                         }
 
                         changed.Add(scope);
@@ -1542,7 +1549,8 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     /// <inheritdoc />
     /// <remarks>
     /// Raised for commits by this instance, for commits of caller transactions (through <c>NOTIFY</c>), and, while there
-    /// are subscribers, for commits by other instances sharing the database (those carry no ids).
+    /// are subscribers, for commits by other instances sharing the database (those carry no ids). With
+    /// <see cref="BsyncPostgreSqlSyncAuthorityOptions{TDocument}.CrossInstanceHints"/> off, only for this instance's own commits.
     /// </remarks>
     public event Action<BsyncAuthorityCommit>? Committed
     {
@@ -1551,7 +1559,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             lock (_listenGate)
             {
                 _committed += value;
-                if (_listener is null && _committed is not null)
+                if (_listener is null && _committed is not null && _options.CrossInstanceHints)
                 {
                     _listening = new CancellationTokenSource();
                     _listener = Task.Run(() => ListenAsync(_listening.Token));
@@ -1616,6 +1624,11 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     private void Announce(BsyncAuthorityCommit commit)
     {
         Raise(commit);
+        if (!_options.CrossInstanceHints)
+        {
+            return;
+        }
+
         lock (_notifyGate)
         {
             if (_pendingNotify is not null)
@@ -1642,7 +1655,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         try
         {
             await using var command = _source.CreateCommand("SELECT pg_notify($1, s) FROM unnest($2::text[]) AS s");
-            command.Parameters.Add(new() { Value = Channel });
+            command.Parameters.Add(new() { Value = _options.NotifyChannel });
             command.Parameters.Add(new() { Value = scopes.Select(scope => Payload(scope, callerTransaction: false)).ToArray() });
             await command.ExecuteNonQueryAsync().ConfigureAwait(false);
         }
@@ -1696,7 +1709,8 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                         Raise(new BsyncAuthorityCommit(parts[2], []));
                     }
                 };
-                await using (var listen = new NpgsqlCommand($"LISTEN {Channel}", connection))
+                // Validated as a lower-case identifier, so quoting keeps the name exactly as pg_notify sends it.
+                await using (var listen = new NpgsqlCommand($"LISTEN \"{_options.NotifyChannel}\"", connection))
                 {
                     await listen.ExecuteNonQueryAsync(stopping).ConfigureAwait(false);
                 }

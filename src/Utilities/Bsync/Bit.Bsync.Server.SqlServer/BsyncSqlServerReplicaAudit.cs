@@ -11,7 +11,7 @@ namespace Bit.Bsync;
 /// </summary>
 public sealed class BsyncSqlServerReplicaAudit : IBsyncReplicaAudit
 {
-    private readonly string _connectionString;
+    private readonly Func<SqlConnection> _connect;
     private readonly string _table;
     private readonly SemaphoreSlim _created = new(1, 1);
     private volatile bool _exists;
@@ -19,15 +19,22 @@ public sealed class BsyncSqlServerReplicaAudit : IBsyncReplicaAudit
     /// <param name="connectionString">The application's database.</param>
     /// <param name="schema">The database schema of the table. Default <c>bsync</c> (shared with the authority).</param>
     public BsyncSqlServerReplicaAudit(string connectionString, string schema = "bsync")
+        : this(Connect(connectionString), schema)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+    }
+
+    /// <param name="createConnection">Creates each connection (unopened) to the application's database, for example with an access token callback.</param>
+    /// <param name="schema">The database schema of the table. Default <c>bsync</c> (shared with the authority).</param>
+    public BsyncSqlServerReplicaAudit(Func<SqlConnection> createConnection, string schema = "bsync")
+    {
+        ArgumentNullException.ThrowIfNull(createConnection);
         ArgumentException.ThrowIfNullOrWhiteSpace(schema);
         if (!schema.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
         {
             throw new ArgumentException("The schema name may contain only ASCII letters, digits and underscores.", nameof(schema));
         }
 
-        _connectionString = connectionString;
+        _connect = createConnection;
         _table = $"[{schema}].[replica_acknowledgements]";
         Schema = schema;
     }
@@ -118,9 +125,15 @@ public sealed class BsyncSqlServerReplicaAudit : IBsyncReplicaAudit
         return results;
     }
 
+    private static Func<SqlConnection> Connect(string connectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        return () => new SqlConnection(connectionString);
+    }
+
     private async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken)
     {
-        var connection = new SqlConnection(_connectionString);
+        var connection = _connect();
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);

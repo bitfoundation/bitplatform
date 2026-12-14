@@ -63,7 +63,9 @@ public sealed class StreamingSha256Tests
         using var platform = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         for (var i = 0; i < 513; i++) platform.AppendData(block);
         Assert.AreSequenceEqual(platform.GetHashAndReset(), hash.GetHashAndReset());
-        Assert.IsTrue(increase < 4096, $"Streaming compression allocated {increase} bytes.");
+        // Bounded, not proportional to the 513 MiB hashed. The per-thread counter may also charge one unused 8 KiB allocation
+        // quantum when a collection started by another test's thread retires this thread's allocation context.
+        Assert.IsTrue(increase < 4096 + 8192, $"Streaming compression allocated {increase} bytes.");
     }
 
     [TestMethod]

@@ -5,7 +5,7 @@
        size-budget.json. They are not in Bit.Bsync.slnx: only that test publishes them.
 
        - Baseline: an empty app.
-       - IndexedDb: one IBsyncCollection<T> over UseHttp().UseIndexedDb() (Bit.Bsync, Bit.Bsync.Blazor).
+       - IndexedDb: one IBsyncCollection<T> over UseHttp().UseIndexedDb() (Bit.Bsync, Bit.Bsync.Storage.IndexedDb, Bit.Bsync.Blazor).
        - BsqliteBaseline: an app on Bit.Bsqlite with one EF Core DbContext, and no Bsync.
        - Bsqlite: BsqliteBaseline plus one IBsyncCollection<T> over UseHttp().UseBsqlite() (Bit.Bsync.Storage.Bsqlite).
 

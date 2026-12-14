@@ -16,6 +16,7 @@ public sealed class PublicApiTests
     {
         "Bit.Bsync",
         "Bit.Bsync.Attachments",
+        "Bit.Bsync.Attachments.Browser",
         "Bit.Bsync.Blazor",
         "Bit.Bsync.Maui",
         "Bit.Bsync.Offline",
@@ -25,6 +26,7 @@ public sealed class PublicApiTests
         "Bit.Bsync.Server.SqlServer",
         "Bit.Bsync.Storage.BlazeDb",
         "Bit.Bsync.Storage.Bsqlite",
+        "Bit.Bsync.Storage.IndexedDb",
         "Bit.Bsync.Storage.Sqlite",
         "Bit.Bsync.Testing",
     };

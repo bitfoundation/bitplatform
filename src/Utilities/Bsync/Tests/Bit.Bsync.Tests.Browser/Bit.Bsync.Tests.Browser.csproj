@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Testing\Bit.Bsync.Testing.csproj" />
     <!-- Built and published (not referenced) so the tests can serve the WebAssembly harness. -->
     <ProjectReference Include="..\Bit.Bsync.Tests.BrowserHost\Bit.Bsync.Tests.BrowserHost.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />

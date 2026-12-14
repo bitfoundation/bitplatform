@@ -21,4 +21,10 @@ public sealed class BsyncBlazeDbLocalStoreOptions
 
     /// <summary>When a write is acknowledged. Default <see cref="BsyncBlazeDbDurability.Flushed"/>.</summary>
     public BsyncBlazeDbDurability Durability { get; init; } = BsyncBlazeDbDurability.Flushed;
+
+    /// <summary>
+    /// Multi-tab mode, on a follower's private copy: each write's rows go to the writer tab instead of storage; false (a
+    /// row changed since it was read) takes the write back and throws <see cref="BsyncBlazeDbForwardConflictException"/>.
+    /// </summary>
+    internal Func<BsyncBlazeDbChangeSet, CancellationToken, Task<bool>>? Forward { get; init; }
 }

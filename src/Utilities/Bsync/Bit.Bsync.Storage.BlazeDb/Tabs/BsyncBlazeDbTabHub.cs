@@ -1,0 +1,504 @@
+﻿using System.Collections.Concurrent;
+using Bit.BlazeDb;
+
+namespace Bit.Bsync;
+
+/// <summary>
+/// One tab's side of an account's BlazeDb database in multi-tab mode (<see cref="BsyncBlazeDbOptions.MultiTab"/>). BlazeDb
+/// lets one tab write a database; here that tab is the writer: it holds BlazeDb's writer lock, replicates, and applies the
+/// other tabs' writes. Every other tab is a follower: it reads a read-only replica of the database, reloaded when the writer
+/// changes it, and runs each write on a private copy and sends the rows it touched to the writer
+/// (<see cref="BsyncBlazeDbChangeSet"/>), which applies them only if they are still as the follower read them. When the
+/// writer tab closes, the browser releases its lock and a follower takes it over (<see cref="TryBecomeWriterAsync"/>).
+/// </summary>
+internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
+{
+    /// <summary>How long a follower waits for the writer tab to answer before it tries to become the writer itself.</summary>
+    internal static TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    private readonly IBsyncBlazeDbTabEnvironment _environment;
+    private readonly string _account;
+    private readonly Func<IBlazeDbStorage, CancellationToken, Task<IBlazeDbStorage>> _wrap;
+    private readonly Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> _open;
+    private readonly IBsyncBlazeDbTabChannel _channel;
+    private readonly SemaphoreSlim _mode = new(1, 1);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _requests = new(StringComparer.Ordinal);
+    private readonly string _tab = Guid.NewGuid().ToString("N");
+    private volatile bool _stale;
+    private volatile bool _disposed;
+    private int _generation;
+
+    private BsyncBlazeDbTabHub(
+        IBsyncBlazeDbTabEnvironment environment,
+        string account,
+        Func<IBlazeDbStorage, CancellationToken, Task<IBlazeDbStorage>> wrap,
+        Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> open,
+        IBsyncBlazeDbTabChannel channel,
+        BlazeDbDatabase database,
+        IBlazeDbStorage storage)
+    {
+        _environment = environment;
+        _account = account;
+        _wrap = wrap;
+        _open = open;
+        _channel = channel;
+        Database = database;
+        Storage = storage;
+        _channel.Received += OnReceived;
+    }
+
+    /// <summary>The writer's database, or this follower's read-only replica of it.</summary>
+    public BlazeDbDatabase Database { get; private set; }
+
+    /// <summary>The storage <see cref="Database"/> lives on.</summary>
+    public IBlazeDbStorage Storage { get; private set; }
+
+    /// <summary>Whether this tab holds the writer lock.</summary>
+    public bool IsWriter => !Database.IsReadOnly;
+
+    /// <summary>Changes when this tab becomes the writer, so the stores open again on the writer's database.</summary>
+    public int Generation => Volatile.Read(ref _generation);
+
+    /// <summary>A peer signal of another tab's session, for this tab's sessions of the collection.</summary>
+    public event Action<string, BsyncPeerMessage>? PeerReceived;
+
+    /// <summary>
+    /// Opens the account's database as the writer when no other tab holds it, otherwise as a follower, waiting up to
+    /// <paramref name="lockTimeout"/> for a database another tab is still creating.
+    /// </summary>
+    public static async Task<BsyncBlazeDbTabHub> OpenAsync(
+        IBsyncBlazeDbTabEnvironment environment,
+        string account,
+        TimeSpan lockTimeout,
+        Func<IBlazeDbStorage, CancellationToken, Task<IBlazeDbStorage>> wrap,
+        Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> open,
+        CancellationToken cancellationToken)
+    {
+        var channel = await environment.OpenChannelAsync(account, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var deadline = DateTime.UtcNow + lockTimeout;
+            while (true)
+            {
+                if (await TryOpenAsync(async () => await environment.CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false), writer: true).ConfigureAwait(false) is { } writer)
+                {
+                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, writer.Database, writer.Storage);
+                }
+
+                if (await TryOpenAsync(() => environment.CreateReadOnlyStorageAsync(account, cancellationToken), writer: false).ConfigureAwait(false) is { } follower)
+                {
+                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, follower.Database, follower.Storage);
+                }
+
+                // Another tab holds the lock but has not created the database yet.
+                if (DateTime.UtcNow >= deadline)
+                {
+                    throw new BsyncLocalStoreUnavailableException("blocked", "Another tab is creating this account's BlazeDb replica; try again in a moment.");
+                }
+
+                await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            await channel.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        async Task<(BlazeDbDatabase Database, IBlazeDbStorage Storage)?> TryOpenAsync(Func<Task<IBlazeDbStorage?>> create, bool writer)
+        {
+            IBlazeDbStorage? inner;
+            try
+            {
+                inner = await create().ConfigureAwait(false);
+            }
+            catch (BlazeDbDatabaseLockedException)
+            {
+                return null;
+            }
+
+            if (inner is null)
+            {
+                return null;
+            }
+
+            IBlazeDbStorage? storage = null;
+            try
+            {
+                storage = await wrap(inner, cancellationToken).ConfigureAwait(false);
+                return (await open(storage, !writer, cancellationToken).ConfigureAwait(false), storage);
+            }
+            catch
+            {
+                (storage as IDisposable)?.Dispose();
+                if (!ReferenceEquals(storage, inner))
+                {
+                    (inner as IDisposable)?.Dispose();
+                }
+
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes this tab the writer if no other tab holds the database's writer lock (the writer tab closed): opens the
+    /// writer's database in place of the replica. Returns whether this tab is the writer.
+    /// </summary>
+    public async Task<bool> TryBecomeWriterAsync(CancellationToken cancellationToken)
+    {
+        if (IsWriter)
+        {
+            return true;
+        }
+
+        await _mode.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (IsWriter)
+            {
+                return true;
+            }
+
+            IBlazeDbStorage inner;
+            try
+            {
+                inner = await _environment.CreateWriterStorageAsync(_account, cancellationToken).ConfigureAwait(false);
+            }
+            catch (BlazeDbDatabaseLockedException)
+            {
+                return false;
+            }
+
+            IBlazeDbStorage? storage = null;
+            BlazeDbDatabase writer;
+            try
+            {
+                storage = await _wrap(inner, cancellationToken).ConfigureAwait(false);
+                writer = await _open(storage, false, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                (storage as IDisposable)?.Dispose();
+                if (!ReferenceEquals(storage, inner))
+                {
+                    (inner as IDisposable)?.Dispose();
+                }
+
+                throw;
+            }
+
+            var (replica, replicaStorage) = (Database, Storage);
+            var gate = BsyncBlazeDbGate.Of(replica);
+            await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                // No read is half-way on the replica: the stores see the new generation and open again on the writer's database.
+                Database = writer;
+                Storage = storage;
+                _stale = false;
+                Interlocked.Increment(ref _generation);
+            }
+            finally
+            {
+                gate.Release();
+            }
+
+            await replica.DisposeAsync().ConfigureAwait(false);
+            (replicaStorage as IDisposable)?.Dispose();
+
+            // Requests sent to the old writer will never be answered; their writes run again, here.
+            FailRequests();
+            return true;
+        }
+        finally
+        {
+            _mode.Release();
+        }
+    }
+
+    /// <summary>Reloads a follower's replica if the writer changed the database since; call before reading it.</summary>
+    public async Task EnsureFreshAsync(CancellationToken cancellationToken)
+    {
+        if (!_stale || IsWriter)
+        {
+            return;
+        }
+
+        var database = Database;
+        var gate = BsyncBlazeDbGate.Of(database);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_stale && ReferenceEquals(database, Database) && database.IsReadOnly)
+            {
+                _stale = false;
+                try
+                {
+                    await database.ReloadAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    _stale = true;
+                    throw;
+                }
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// A follower's private, writable copy of the replica as it is now (in memory), to run a write on; its change set goes
+    /// to the writer through <see cref="ForwardAsync"/>. Dispose it after the write.
+    /// </summary>
+    public async Task<BlazeDbDatabase> OpenScratchAsync(CancellationToken cancellationToken)
+    {
+        await EnsureFreshAsync(cancellationToken).ConfigureAwait(false);
+        var database = Database;
+        var copy = new BlazeDbInMemoryStorage();
+        var gate = BsyncBlazeDbGate.Of(database);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var export = new MemoryStream();
+            await database.ExportAsync(export, cancellationToken).ConfigureAwait(false);
+            export.Position = 0;
+            await BlazeDbDatabase.ImportAsync(export, copy, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        return await BlazeDbDatabase.OpenAsync(
+            new BlazeDbDatabaseOptions { Storage = copy, FlushInterval = TimeSpan.FromHours(1) }.AddBsyncReplicaTables(),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a follower's change set to the writer tab and returns whether it applied it. False when a row changed since
+    /// the follower read it, when this tab became the writer meanwhile, or when the writer did not answer (this tab then
+    /// tries to become the writer): the follower runs the write again on fresh state.
+    /// </summary>
+    public async Task<bool> ForwardAsync(BsyncBlazeDbChangeSet changes, CancellationToken cancellationToken)
+    {
+        if (IsWriter || _disposed)
+        {
+            return false;
+        }
+
+        var id = Guid.NewGuid().ToString("N");
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _requests[id] = answer;
+        try
+        {
+            _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Request, _tab) { Id = id, Changes = changes });
+            var applied = await answer.Task.WaitAsync(RequestTimeout, cancellationToken).ConfigureAwait(false);
+            if (applied)
+            {
+                // Read your own write: the replica reloads before the next read.
+                _stale = true;
+            }
+
+            return applied;
+        }
+        catch (TimeoutException)
+        {
+            // The writer tab is gone or stuck: take over if the lock is free; the write runs again either way.
+            await TryBecomeWriterAsync(cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+        finally
+        {
+            _requests.TryRemove(id, out _);
+        }
+    }
+
+    /// <summary>Tells the other tabs that the writer changed <paramref name="collections"/>, so followers reload.</summary>
+    public void AnnounceChanged(params string[] collections)
+    {
+        if (IsWriter && !_disposed)
+        {
+            _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Changed, _tab) { Collections = collections });
+        }
+    }
+
+    /// <summary>Sends a session's peer signal to the other tabs' sessions of <paramref name="collection"/>.</summary>
+    public void PostPeer(string collection, BsyncPeerMessage message)
+    {
+        if (!_disposed)
+        {
+            _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Peer, _tab) { Collection = collection, Signal = message.Signal, Ids = [.. message.Ids] });
+        }
+    }
+
+    private void OnReceived(BsyncBlazeDbTabMessage message)
+    {
+        if (_disposed || message.From == _tab)
+        {
+            return;
+        }
+
+        switch (message.Kind)
+        {
+            case BsyncBlazeDbTabMessage.Request when IsWriter && message.Id is not null && message.Changes is not null:
+                _ = ApplyAsync(message);
+                break;
+            case BsyncBlazeDbTabMessage.Response when message.To == _tab && message.Id is not null:
+                if (_requests.TryRemove(message.Id, out var answer))
+                {
+                    answer.TrySetResult(message.Ok);
+                }
+
+                break;
+            case BsyncBlazeDbTabMessage.Changed:
+                _stale = true;
+                foreach (var collection in message.Collections ?? [])
+                {
+                    Raise(collection, new BsyncPeerMessage(BsyncPeerSignal.Changed, []));
+                }
+
+                break;
+            case BsyncBlazeDbTabMessage.Peer when message.Collection is not null:
+                if (message.Signal == BsyncPeerSignal.Changed)
+                {
+                    _stale = true;
+                }
+
+                Raise(message.Collection, new BsyncPeerMessage(message.Signal, message.Ids ?? []));
+                break;
+        }
+    }
+
+    /// <summary>The writer applies a follower's change set in one transaction, flushes it, answers, and announces it.</summary>
+    private async Task ApplyAsync(BsyncBlazeDbTabMessage request)
+    {
+        var applied = false;
+        string[] collections = [];
+        try
+        {
+            var database = Database;
+            var gate = BsyncBlazeDbGate.Of(database);
+            await gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (database.IsReadOnly || !ReferenceEquals(database, Database))
+                {
+                    return;
+                }
+
+                var tables = BsyncBlazeDbTables.Of(database);
+                var undo = new BsyncBlazeDbUndo();
+                applied = database.RunInTransaction(() => request.Changes!.TryApply(tables, undo));
+                if (applied && !undo.IsEmpty)
+                {
+                    try
+                    {
+                        // Followers read what is on storage: the write is acknowledged once it is there.
+                        await database.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        applied = false;
+                        database.RunInTransaction(() => undo.Revert(tables));
+                    }
+                }
+
+                if (applied)
+                {
+                    collections = [.. request.Changes!.Collections()];
+                }
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Answered as not applied: the follower runs the write again, and fails after a few attempts.
+            applied = false;
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Response, _tab) { To = request.From, Id = request.Id, Ok = applied });
+            }
+        }
+
+        if (applied)
+        {
+            AnnounceChanged(collections);
+            foreach (var collection in collections)
+            {
+                Raise(collection, new BsyncPeerMessage(BsyncPeerSignal.Changed, []));
+            }
+        }
+    }
+
+    private void Raise(string collection, BsyncPeerMessage message)
+    {
+        if (PeerReceived is not { } handlers)
+        {
+            return;
+        }
+
+        foreach (var handler in handlers.GetInvocationList().Cast<Action<string, BsyncPeerMessage>>())
+        {
+            try
+            {
+                handler(collection, message);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // A session's handler must not stop the others.
+            }
+        }
+    }
+
+    private void FailRequests()
+    {
+        foreach (var id in _requests.Keys)
+        {
+            if (_requests.TryRemove(id, out var answer))
+            {
+                answer.TrySetResult(false);
+            }
+        }
+    }
+
+    /// <summary>Closes the channel and the database (flushed; the writer lock goes with the storage).</summary>
+    public async ValueTask DisposeAsync()
+    {
+        await _mode.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _channel.Received -= OnReceived;
+            FailRequests();
+            await _channel.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await Database.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                (Storage as IDisposable)?.Dispose();
+            }
+        }
+        finally
+        {
+            _mode.Release();
+        }
+    }
+}

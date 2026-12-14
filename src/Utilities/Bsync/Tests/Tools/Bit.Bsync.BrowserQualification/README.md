@@ -27,7 +27,8 @@ not establish a latency SLO.
 Checks cover exact ciphertext write bytes (one chunk write of plaintext length + 28 bytes per aligned append), publication,
 full SHA-256 on sequential read, 100 seeded ranges touching at most two chunks each, and cancellation before read admission.
 The default workload uses unlimited hard capacity. Add `--finite-budget` to set the hard budget to the exact
-ciphertext size. Both modes require zero payload-inventory cursor scans throughout the workload. Finite admission
+ciphertext size. Both modes require zero payload-inventory cursor scans throughout the workload: a scan is a cursor over
+the payload store without both key bounds; the bounded cursor over one object's partial pieces is not one. Finite admission
 reads one capacity-ledger record per append; these reads are counted separately from payload inventory scans.
 Run both modes in separate output directories; the hosted workflow includes both as matrix entries.
 Each stage reports single-managed-thread allocation deltas and nearest-rank p50/p95/p99 operation latency. A probe

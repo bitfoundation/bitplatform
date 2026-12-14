@@ -269,6 +269,46 @@ public sealed class PostgreSqlAuthorityTests
         Assert.AreEqual("default", commit.Scope);
     }
 
+    [TestMethod(DisplayName = "P7: instances on another NotifyChannel do not hear each other; CrossInstanceHints off announces only the instance's own commits")]
+    public async Task NotifyChannelAndCrossInstanceHints()
+    {
+        BsyncPostgreSqlSyncAuthorityOptions<Note> With(BsyncPostgreSqlSyncAuthorityOptions<Note> o, string channel, bool hints) => new()
+        {
+            DataSource = o.DataSource,
+            DocumentType = o.DocumentType,
+            Collection = o.Collection,
+            PhysicalClock = o.PhysicalClock,
+            NotifyChannel = channel,
+            CrossInstanceHints = hints,
+        };
+
+        await using var second = _database.NewDataSource();
+        await using var other = await _database.AuthorityAsync(source: second, configure: o => With(o, "bsync_other", true));
+        await using var silent = await _database.AuthorityAsync(source: second, configure: o => With(o, BsyncPostgreSqlSyncAuthority<Note>.Channel, false));
+        var otherHeard = new TaskCompletionSource<BsyncAuthorityCommit>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var silentHeard = new TaskCompletionSource<BsyncAuthorityCommit>(TaskCreationOptions.RunContinuationsAsynchronously);
+        other.Committed += commit => otherHeard.TrySetResult(commit);
+        silent.Committed += commit => silentHeard.TrySetResult(commit);
+        await Task.Delay(500); // let the listeners connect
+
+        await using var writing = await _database.AuthorityAsync();
+        var writer = Replica(writing, "w");
+        await writer.Engine.WriteAsync(new Note { Id = "n1" });
+        await writer.Engine.SyncAsync();
+        await Task.Delay(1000);
+
+        Assert.IsFalse(otherHeard.Task.IsCompleted, "Another channel does not hear bsync_commits.");
+        Assert.IsFalse(silentHeard.Task.IsCompleted, "With CrossInstanceHints off nothing listens.");
+
+        // The silent instance still announces its own commits to its own subscribers.
+        var own = Replica(silent, "s");
+        await own.Engine.WriteAsync(new Note { Id = "n2" });
+        await own.Engine.SyncAsync();
+        Assert.AreEqual("default", (await silentHeard.Task.WaitAsync(TimeSpan.FromSeconds(10))).Scope);
+
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => _database.AuthorityAsync(configure: o => With(o, "Bad-Channel", true)));
+    }
+
     [TestMethod(DisplayName = "P7: a publication in a caller's transaction is announced on the same instance once it commits; a throwing subscriber stops nothing")]
     public async Task CallerTransactionPublicationHintsSameInstance()
     {

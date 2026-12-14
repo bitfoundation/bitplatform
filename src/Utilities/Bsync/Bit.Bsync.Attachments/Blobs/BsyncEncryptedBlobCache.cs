@@ -10,7 +10,7 @@ namespace Bit.Bsync;
 /// Uses a dedicated backing cache, account metadata and a shared physical lock namespace. Never access backing bytes directly.
 /// Plaintext exists in memory only; a read authenticates the entire object before exposing a seekable memory stream.
 /// </summary>
-public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory
+public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory, IBsyncBlobCacheRotation, IBsyncBlobStorageOverhead
 {
     private const string Prefix = "encrypted-blob/v1/";
     private const string GarbagePrefix = "encrypted-blob-gc/v1/";
@@ -171,6 +171,9 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
         return (await RecordsAsync(Prefix, cancellationToken).ConfigureAwait(false))
             .Where(record => Parse(record).Complete is not null).Select(record => record.Key[Prefix.Length..]).ToArray();
     }
+
+    /// <summary>Each part is stored as its ciphertext plus a 12-byte nonce and a 16-byte tag.</summary>
+    public long StoredBytes(long logicalBytes) => checked(logicalBytes + 28);
 
     /// <summary>
     /// Re-encrypts this object's complete and partial content with the configured write key, then atomically switches both

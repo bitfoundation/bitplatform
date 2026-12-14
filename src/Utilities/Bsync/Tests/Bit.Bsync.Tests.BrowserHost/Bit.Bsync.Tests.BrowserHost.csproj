@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
     <EmbeddedResource Include="..\Bit.Bsync.Tests\Fixtures\chunked-v2-vector.json" LogicalName="chunked-v2-vector.json" />
     <Compile Include="..\Shared\ChunkedFormatVector.cs" Link="ChunkedFormatVector.cs" />
   </ItemGroup>
@@ -25,7 +25,8 @@
     <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Testing\Bit.Bsync.Testing.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
-    <ProjectReference Include="..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.IndexedDb\Bit.Bsync.Storage.IndexedDb.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Attachments.Browser\Bit.Bsync.Attachments.Browser.csproj" />
     <!-- O8: the Bsqlite store on Bsqlite's OPFS and IndexedDB backends (BsqliteBrowserTests). -->
     <ProjectReference Include="..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />
     <!-- O19: the BlazeDb store on BlazeDb's OPFS and IndexedDB backends (BlazeDbBrowserTests). -->

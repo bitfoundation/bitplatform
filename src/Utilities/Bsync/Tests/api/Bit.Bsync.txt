@@ -1,6 +1,6 @@
 static class Bit.Bsync.BitBsync
   static Microsoft.Extensions.DependencyInjection.IServiceCollection AddBitBsyncServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Bit.Bsync.BsyncClientBuilder> configure)
-  static Microsoft.Extensions.DependencyInjection.IServiceCollection AddLocalSyncCollection<TDocument>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Func<System.IServiceProvider, Bit.Bsync.BsyncSessionOptions<TDocument>> options, System.Func<System.IServiceProvider, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.String>> resolveAccount = null) where TDocument : class, Bit.Bsync.IBsyncEntity
+  static Microsoft.Extensions.DependencyInjection.IServiceCollection AddLocalSyncCollection<TDocument>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Func<System.IServiceProvider, Bit.Bsync.BsyncSessionOptions<TDocument>> options, System.Func<System.IServiceProvider, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.String>> resolveAccount = null, System.Boolean allowInWebHost = false) where TDocument : class, Bit.Bsync.IBsyncEntity
 static class Bit.Bsync.BitBsyncServer
   static Microsoft.Extensions.DependencyInjection.IServiceCollection AddBitBsyncServerServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Bit.Bsync.BsyncServerBuilder> configure)
 sealed class Bit.Bsync.BsyncAccountCredentialsUnavailableException : System.Exception, System.Runtime.Serialization.ISerializable
@@ -93,6 +93,9 @@ record Bit.Bsync.BsyncAuthorityLimits
   virtual System.Boolean Equals(System.Object obj)
   virtual System.Int32 GetHashCode()
   virtual System.String ToString()
+static class Bit.Bsync.BsyncBlobCodes
+  const System.String HashMismatch = "blob-hash-mismatch"
+  const System.String TooLarge = "blob-too-large"
 record Bit.Bsync.BsyncCallContext
   System.Boolean Equals(Bit.Bsync.BsyncCallContext other)
   System.Security.Claims.ClaimsPrincipal Principal { get; init; }
@@ -147,6 +150,9 @@ sealed class Bit.Bsync.BsyncCheckpointJsonConverter : System.Text.Json.Serializa
 sealed class Bit.Bsync.BsyncClientBuilder
   Bit.Bsync.BsyncClientBuilder AddCollection<TDocument>(System.String name, System.Text.Json.JsonSerializerOptions json, System.String schemaId = null, System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncIndex<TDocument>> indexes = null, System.Func<Bit.Bsync.BsyncSessionOptions<TDocument>, Bit.Bsync.BsyncSessionOptions<TDocument>> configure = null, System.String routePrefix = "sync") where TDocument : class, Bit.Bsync.IBsyncEntity
   Bit.Bsync.BsyncClientBuilder AddCollection<TDocument>(System.String name, System.Text.Json.Serialization.JsonSerializerContext json, System.String schemaId = null, System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncIndex<TDocument>> indexes = null, System.Func<Bit.Bsync.BsyncSessionOptions<TDocument>, Bit.Bsync.BsyncSessionOptions<TDocument>> configure = null, System.String routePrefix = "sync") where TDocument : class, Bit.Bsync.IBsyncEntity
+  Bit.Bsync.BsyncClientBuilder AddSessionFeature(Bit.Bsync.IBsyncSessionFeature feature)
+  Bit.Bsync.BsyncClientBuilder AllowInWebHost()
+  Bit.Bsync.BsyncClientBuilder RemoveSessionFeature(Bit.Bsync.IBsyncSessionFeature feature)
   Bit.Bsync.BsyncClientBuilder UseAccount(System.Func<System.IServiceProvider, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.String>> resolveAccount)
   Bit.Bsync.BsyncClientBuilder UseHttp(System.Uri server, System.Func<System.IServiceProvider, System.Net.Http.HttpClient> client = null)
   Bit.Bsync.BsyncClientBuilder UseInMemory()
@@ -154,6 +160,7 @@ sealed class Bit.Bsync.BsyncClientBuilder
   Bit.Bsync.BsyncClientBuilder UseTransport(Bit.Bsync.IBsyncClientTransport transport)
   Bit.Bsync.IBsyncClientStorage Storage { get; }
   Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
+  System.Collections.Generic.IReadOnlyList<Bit.Bsync.IBsyncSessionFeature> SessionFeatures { get; }
   System.Uri Server { get; }
   static System.String DefaultSchemaId(System.String name)
 sealed class Bit.Bsync.BsyncClientWinsConflictHandler<TDocument> : Bit.Bsync.IBsyncConflictHandler<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
@@ -519,6 +526,9 @@ sealed class Bit.Bsync.BsyncInMemoryOrchestrationStore : Bit.Bsync.IBsyncOrchest
   System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncOrchestrationRecord>> ReadPageAsync(System.String prefix, System.String afterKey, System.Int32 limit, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.ValueTask DisposeAsync()
   ctor(System.TimeProvider timeProvider = null)
+sealed class Bit.Bsync.BsyncInMemoryServerStorage : Bit.Bsync.IBsyncServerStorage
+  System.Threading.Tasks.Task<Bit.Bsync.IBsyncAuthority<TDocument>> CreateAuthorityAsync<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncServerCollection<TDocument> collection, System.Threading.CancellationToken cancellationToken) where TDocument : class, Bit.Bsync.IBsyncEntity
+  ctor()
 sealed class Bit.Bsync.BsyncInMemorySyncReplicaAudit : Bit.Bsync.IBsyncReplicaAudit
   System.Threading.Tasks.Task RecordAsync(Bit.Bsync.BsyncReplicaAcknowledgement acknowledgement, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncReplicaAcknowledgement>> GetAsync(System.String replica, System.Threading.CancellationToken cancellationToken = default)
@@ -835,6 +845,42 @@ sealed class Bit.Bsync.BsyncMergeAsSetAttribute : System.Attribute
 enum Bit.Bsync.BsyncMode
   PullOnly = 1
   TwoWay = 0
+record Bit.Bsync.BsyncMultipartPartReceipt
+  System.Boolean Equals(Bit.Bsync.BsyncMultipartPartReceipt other)
+  System.Int32 Length { get; init; }
+  System.Int32 Number { get; init; }
+  System.Int64 Offset { get; init; }
+  System.String Receipt { get; init; }
+  System.Void Deconstruct(out System.Int32 Number, out System.Int64 Offset, out System.Int32 Length, out System.String Receipt)
+  ctor(System.Int32 Number, System.Int64 Offset, System.Int32 Length, System.String Receipt)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncMultipartPartTicket
+  System.Boolean Equals(Bit.Bsync.BsyncMultipartPartTicket other)
+  System.Int32 Length { get; init; }
+  System.Int32 Number { get; init; }
+  System.Int64 Offset { get; init; }
+  System.Uri Url { get; init; }
+  System.Void Deconstruct(out System.Uri Url, out System.Int32 Number, out System.Int64 Offset, out System.Int32 Length)
+  ctor(System.Uri Url, System.Int32 Number, System.Int64 Offset, System.Int32 Length)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+record Bit.Bsync.BsyncMultipartUploadSession
+  Bit.Bsync.BsyncMultipartPartReceipt[] Parts { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncMultipartUploadSession other)
+  System.Boolean VerifiedComplete { get; init; }
+  System.Int32 PartSize { get; init; }
+  System.Int32 SchemaVersion { get; init; }
+  System.Int64 Size { get; init; }
+  System.String SessionId { get; init; }
+  System.String Sha256 { get; init; }
+  System.Void Deconstruct(out System.Int32 SchemaVersion, out System.String SessionId, out System.String Sha256, out System.Int64 Size, out System.Int32 PartSize, out Bit.Bsync.BsyncMultipartPartReceipt[] Parts, out System.Boolean VerifiedComplete)
+  ctor(System.Int32 SchemaVersion, System.String SessionId, System.String Sha256, System.Int64 Size, System.Int32 PartSize, Bit.Bsync.BsyncMultipartPartReceipt[] Parts, System.Boolean VerifiedComplete)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
 record Bit.Bsync.BsyncOfflineDiagnosticReport
   System.Boolean Equals(Bit.Bsync.BsyncOfflineDiagnosticReport other)
   System.Boolean Truncated { get; init; }
@@ -1089,7 +1135,10 @@ record Bit.Bsync.BsyncRecordUpdateResult<TDocument> where TDocument : class, Bit
   virtual System.Int32 GetHashCode()
   virtual System.String ToString()
 record Bit.Bsync.BsyncRecordUpdate<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
+  System.Boolean Adopt { get; }
   System.Boolean Equals(Bit.Bsync.BsyncRecordUpdate<TDocument> other)
+  System.Boolean Pure { get; }
+  System.Boolean ResultUnused { get; }
   System.Func<Bit.Bsync.BsyncRecord<TDocument>, Bit.Bsync.BsyncRecord<TDocument>> Transform { get; init; }
   System.String Id { get; init; }
   System.Void Deconstruct(out System.String Id, out System.Func<Bit.Bsync.BsyncRecord<TDocument>, Bit.Bsync.BsyncRecord<TDocument>> Transform)
@@ -1275,6 +1324,7 @@ sealed class Bit.Bsync.BsyncServerBuilder
 record Bit.Bsync.BsyncServerCollection<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   Bit.Bsync.BsyncJsonTypes<TDocument> Json { get; init; }
   Bit.Bsync.BsyncRules<TDocument> Rules { get; init; }
+  Bit.Bsync.IBsyncServerStorage Storage { get; init; }
   Bit.Bsync.IBsyncWriteHandler<TDocument> WriteHandler { get; init; }
   System.Boolean Equals(Bit.Bsync.BsyncServerCollection<TDocument> other)
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument, System.Boolean> CanWrite { get; init; }
@@ -1283,6 +1333,7 @@ record Bit.Bsync.BsyncServerCollection<TDocument> where TDocument : class, Bit.B
   System.Func<Bit.Bsync.BsyncCallContext, System.String> PrincipalKey { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, System.String> ScopeFingerprint { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, TDocument, System.Boolean> CanRead { get; init; }
+  System.Func<System.IServiceProvider, Bit.Bsync.IBsyncAuthority<TDocument>, Bit.Bsync.IBsyncAuthority<TDocument>> DecorateAuthority { get; init; }
   System.Func<TDocument, System.Collections.Generic.IEnumerable<System.String>> Readers { get; init; }
   System.String Name { get; init; }
   System.String SchemaId { get; init; }
@@ -1588,6 +1639,12 @@ interface Bit.Bsync.IBsyncLocalStore<TDocument> where TDocument : class, Bit.Bsy
   virtual System.Threading.Tasks.Task<System.Int32> CountIndexAsync(Bit.Bsync.BsyncIndexQuery<TDocument> query, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.Task<System.Int32> CountLiveAsync(System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.Task<System.Int32> PurgeTombstonesAsync(System.Int64 throughVersion, System.Int64 generation, System.Threading.CancellationToken cancellationToken = default)
+interface Bit.Bsync.IBsyncMultipartUploadProtocol
+  System.Uri Endpoint { get; }
+  abstract System.Threading.Tasks.Task AbortAsync(System.String sessionId, System.String sha256, System.Threading.CancellationToken cancellationToken)
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncMultipartPartTicket> AuthorizePartAsync(System.String sessionId, System.String sha256, System.Int32 number, System.Threading.CancellationToken cancellationToken)
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncMultipartUploadSession> CompleteAsync(System.String sessionId, System.String sha256, System.Threading.CancellationToken cancellationToken)
+  abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncMultipartUploadSession> StartAsync(System.String operationId, System.String sha256, System.Int64 size, System.Threading.CancellationToken cancellationToken)
 interface Bit.Bsync.IBsyncOrchestrationFeatureStore : Bit.Bsync.IBsyncOrchestrationStore, System.IAsyncDisposable
   abstract System.Threading.Tasks.Task RequireFeatureVersionAsync(System.Int32 version, System.Threading.CancellationToken cancellationToken = default)
 interface Bit.Bsync.IBsyncOrchestrationStore : System.IAsyncDisposable
@@ -1625,6 +1682,8 @@ interface Bit.Bsync.IBsyncServerCollectionVisitor
   abstract System.Void Visit<TDocument>(Bit.Bsync.BsyncServerCollection<TDocument> collection, Bit.Bsync.IBsyncAuthority<TDocument> authority) where TDocument : class, Bit.Bsync.IBsyncEntity
 interface Bit.Bsync.IBsyncServerStorage
   abstract System.Threading.Tasks.Task<Bit.Bsync.IBsyncAuthority<TDocument>> CreateAuthorityAsync<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncServerCollection<TDocument> collection, System.Threading.CancellationToken cancellationToken) where TDocument : class, Bit.Bsync.IBsyncEntity
+interface Bit.Bsync.IBsyncSessionFeature
+  abstract Bit.Bsync.BsyncSessionOptions<TDocument> Configure<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncCollection<TDocument> collection, Bit.Bsync.BsyncSessionOptions<TDocument> options) where TDocument : class, Bit.Bsync.IBsyncEntity
 interface Bit.Bsync.IBsyncTransport<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   abstract System.Collections.Generic.IAsyncEnumerable<Bit.Bsync.BsyncStreamEvent<TDocument>> StreamAsync(Bit.Bsync.BsyncCheckpoint since, System.Threading.CancellationToken cancellationToken = default)
   abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncPullResult<TDocument>> PullAsync(Bit.Bsync.BsyncPullRequest request, System.Threading.CancellationToken cancellationToken = default)

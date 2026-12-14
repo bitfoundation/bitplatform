@@ -6,7 +6,8 @@ namespace Bit.Bsync;
 /// Files beside documents, in one object (D7): verified content-addressed storage with a size budget, durable and
 /// resumable uploads and downloads, and pins that keep a file this device added until the server accepted the document
 /// that names it. Replaces wiring <see cref="BsyncManagedBlobCache"/>, <see cref="BsyncBlobTransferManager"/>,
-/// <see cref="BsyncHttpBlobTransfer"/>, an orchestration store and a cache lock by hand.
+/// <see cref="BsyncHttpBlobTransfer"/> (or another <see cref="IBsyncBlobTransport"/>), an orchestration store and a cache
+/// lock by hand.
 /// </summary>
 /// <remarks>
 /// A typical document flow: <see cref="ImportAsync"/> the file and save the returned <see cref="BsyncBlobReference"/> in the
@@ -17,15 +18,18 @@ namespace Bit.Bsync;
 /// </remarks>
 public sealed class BsyncAttachments : IAsyncDisposable
 {
-    private const string OwnerPrefix = "attachment/";
+    internal const string OwnerPrefix = "attachment/";
 
-    private readonly ConcurrentDictionary<string, bool> _onServer = new(StringComparer.Ordinal);
+    // When each file was last known to be on the server. Trusted for the jobs' UploadConfirmationValidity only (B8): the
+    // server's collector may delete an upload no document references, so an old answer must be confirmed again.
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _onServer = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _credentialChecks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _released = new(StringComparer.Ordinal);
     private readonly BsyncAttachmentOptions _options;
     private readonly IAsyncDisposable? _owned;
+    private readonly BsyncHttpBlobTransfer? _http;
 
-    /// <summary>Creates the facade over existing pieces; prefer <see cref="CreateAsync"/>, which also reconciles the cache.</summary>
+    /// <summary>Creates the facade over existing pieces; prefer <see cref="CreateAsync(IBsyncBlobCache, IBsyncOrchestrationStore, IBsyncBlobCacheLock, HttpClient, BsyncAttachmentOptions?, IAsyncDisposable?, CancellationToken)"/>, which also reconciles the cache.</summary>
     /// <param name="bytes">Where verified bytes live (a <see cref="BsyncFileBlobCache"/>, a browser blob store).</param>
     /// <param name="metadata">Durable metadata for cache entries and transfer jobs (the account's orchestration store).</param>
     /// <param name="locks">Coordinates processes or tabs sharing <paramref name="bytes"/>.</param>
@@ -33,16 +37,39 @@ public sealed class BsyncAttachments : IAsyncDisposable
     /// <param name="options">Budgets and limits.</param>
     /// <param name="owned">Disposed with this object (for example the metadata store and locks an opener created).</param>
     public BsyncAttachments(IBsyncBlobCache bytes, IBsyncOrchestrationStore metadata, IBsyncBlobCacheLock locks, HttpClient http, BsyncAttachmentOptions? options = null, IAsyncDisposable? owned = null)
+        : this(bytes, metadata, locks, http, null, options, owned)
+    {
+    }
+
+    /// <summary>Creates the facade over existing pieces and a transport of your own; prefer <see cref="CreateAsync(IBsyncBlobCache, IBsyncOrchestrationStore, IBsyncBlobCacheLock, IBsyncBlobTransport, BsyncAttachmentOptions?, IAsyncDisposable?, CancellationToken)"/>.</summary>
+    /// <param name="bytes">Where verified bytes live (a <see cref="BsyncFileBlobCache"/>, a browser blob store).</param>
+    /// <param name="metadata">Durable metadata for cache entries and transfer jobs (the account's orchestration store).</param>
+    /// <param name="locks">Coordinates processes or tabs sharing <paramref name="bytes"/>.</param>
+    /// <param name="transport">
+    /// Moves bytes to and from the authority, with credentials. <see cref="BsyncAttachmentOptions.Transfer"/> does not apply;
+    /// with a transport other than <see cref="BsyncHttpBlobTransfer"/>, <see cref="Transfer"/> throws and <see cref="Transport"/> is the way in.
+    /// </param>
+    /// <param name="options">Budgets and limits.</param>
+    /// <param name="owned">Disposed with this object (for example the metadata store and locks an opener created).</param>
+    public BsyncAttachments(IBsyncBlobCache bytes, IBsyncOrchestrationStore metadata, IBsyncBlobCacheLock locks, IBsyncBlobTransport transport, BsyncAttachmentOptions? options = null, IAsyncDisposable? owned = null)
+        : this(bytes, metadata, locks, null, transport ?? throw new ArgumentNullException(nameof(transport)), options, owned)
+    {
+    }
+
+    private BsyncAttachments(IBsyncBlobCache bytes, IBsyncOrchestrationStore metadata, IBsyncBlobCacheLock locks, HttpClient? http, IBsyncBlobTransport? transport, BsyncAttachmentOptions? options, IAsyncDisposable? owned)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(locks);
-        ArgumentNullException.ThrowIfNull(http);
+        if (transport is null) ArgumentNullException.ThrowIfNull(http);
         _options = options ?? new BsyncAttachmentOptions();
         _owned = owned;
         Cache = new BsyncManagedBlobCache(bytes, metadata, locks, _options.SoftBudgetBytes, _options.HardBudgetBytes);
-        Transfer = new BsyncHttpBlobTransfer(http, _options.Transfer ?? new BsyncHttpBlobTransferOptions());
-        Jobs = new BsyncBlobTransferManager(metadata, Cache, Transfer, _options.Jobs);
+        Transport = transport ?? new BsyncHttpBlobTransfer(http!, _options.Transfer ?? new BsyncHttpBlobTransferOptions());
+        _http = Transport as BsyncHttpBlobTransfer;
+        Jobs = _http is not null
+            ? new BsyncBlobTransferManager(metadata, Cache, _http, _options.Jobs)
+            : new BsyncBlobTransferManager(metadata, Cache, Transport, _options.Jobs);
         Jobs.Changed += () => Changed?.Invoke();
     }
 
@@ -50,6 +77,14 @@ public sealed class BsyncAttachments : IAsyncDisposable
     public static async Task<BsyncAttachments> CreateAsync(IBsyncBlobCache bytes, IBsyncOrchestrationStore metadata, IBsyncBlobCacheLock locks, HttpClient http, BsyncAttachmentOptions? options = null, IAsyncDisposable? owned = null, CancellationToken cancellationToken = default)
     {
         var attachments = new BsyncAttachments(bytes, metadata, locks, http, options, owned);
+        await attachments.Cache.ReconcileAsync(cancellationToken).ConfigureAwait(false);
+        return attachments;
+    }
+
+    /// <summary>Creates the facade over a transport of your own and reconciles the cache with what is stored.</summary>
+    public static async Task<BsyncAttachments> CreateAsync(IBsyncBlobCache bytes, IBsyncOrchestrationStore metadata, IBsyncBlobCacheLock locks, IBsyncBlobTransport transport, BsyncAttachmentOptions? options = null, IAsyncDisposable? owned = null, CancellationToken cancellationToken = default)
+    {
+        var attachments = new BsyncAttachments(bytes, metadata, locks, transport, options, owned);
         await attachments.Cache.ReconcileAsync(cancellationToken).ConfigureAwait(false);
         return attachments;
     }
@@ -64,7 +99,12 @@ public sealed class BsyncAttachments : IAsyncDisposable
     public BsyncBlobTransferManager Jobs { get; }
 
     /// <summary>The HTTP transfer (progress events).</summary>
-    public BsyncHttpBlobTransfer Transfer { get; }
+    /// <exception cref="InvalidOperationException">The attachments were created with a transport other than <see cref="BsyncHttpBlobTransfer"/>; use <see cref="Transport"/>.</exception>
+    public BsyncHttpBlobTransfer Transfer => _http
+        ?? throw new InvalidOperationException("These attachments move bytes with a custom IBsyncBlobTransport, not BsyncHttpBlobTransfer; use Transport instead.");
+
+    /// <summary>The transport that moves bytes to and from the authority: the HTTP transfer, or the one these attachments were created with.</summary>
+    public IBsyncBlobTransport Transport { get; }
 
     /// <summary>
     /// Stores a file on this device, verified and pinned until the server accepted the document that names it, and
@@ -152,7 +192,7 @@ public sealed class BsyncAttachments : IAsyncDisposable
             throw new IOException("The download did not finish; its durable job and partial content are kept for the next attempt.");
         }
 
-        _onServer[attachment.Sha256] = true; // it came from the server
+        _onServer[attachment.Sha256] = Now(); // it came from the server
     }
 
     /// <summary>
@@ -166,9 +206,9 @@ public sealed class BsyncAttachments : IAsyncDisposable
         var prerequisites = new List<BsyncBlobReference>();
         foreach (var attachment in attachments)
         {
-            if (_onServer.ContainsKey(attachment.Sha256) || await Cache.SizeAsync(attachment.Sha256, cancellationToken).ConfigureAwait(false) is null)
+            if (KnownOnServer(attachment.Sha256) || await Cache.SizeAsync(attachment.Sha256, cancellationToken).ConfigureAwait(false) is null)
             {
-                continue; // known to be on the server, or not on this device (it came from the server)
+                continue; // recently known to be on the server, or not on this device (it came from the server)
             }
 
             prerequisites.Add(attachment);
@@ -194,7 +234,7 @@ public sealed class BsyncAttachments : IAsyncDisposable
         {
             foreach (var attachment in prerequisites)
             {
-                _onServer[attachment.Sha256] = true;
+                _onServer[attachment.Sha256] = Now();
             }
         }
 
@@ -244,6 +284,29 @@ public sealed class BsyncAttachments : IAsyncDisposable
         status?.State == BsyncItemState.Synced ? ReleaseAsync(attachments, cancellationToken) : Task.CompletedTask;
 
     /// <summary>
+    /// Finds the pins of files whose reference no document needs any more (an import whose draft was discarded, a file
+    /// removed from a document or a document deleted before it synced, a push the server refused for good, a crash between
+    /// <see cref="ImportAsync"/> and the save) and releases them, so the cache can evict their bytes under pressure.
+    /// <paramref name="resolve"/> gets each pinned <see cref="BsyncBlobReference.Id"/> and returns
+    /// <see cref="BsyncBlobOwnerResolution.Released"/> only when no local version of any document references it (current,
+    /// pending or conflicting); <see cref="BsyncBlobOwnerResolution.Live"/>, <see cref="BsyncBlobOwnerResolution.Unknown"/>
+    /// and <see cref="BsyncBlobOwnerResolution.Unavailable"/> keep the pin. Each call examines at most
+    /// <paramref name="recordLimit"/> cached files within <paramref name="budget"/>; pass the result's continuation as
+    /// <paramref name="afterHash"/> for the next page. Reference ids are never reused, so a released pin is never needed again.
+    /// </summary>
+    public Task<BsyncBlobOwnerMaintenanceResult> MaintainPinsAsync(
+        Func<string, CancellationToken, ValueTask<BsyncBlobOwnerResolution>> resolve,
+        TimeSpan budget,
+        string? afterHash = null,
+        int recordLimit = 16,
+        bool dryRun = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(resolve);
+        return Cache.MaintainOwnersAsync(new PinResolver(resolve), OwnerPrefix, budget, afterHash, recordLimit, dryRun, cancellationToken);
+    }
+
+    /// <summary>
     /// Bounded upkeep: reconciles the cache, resumes uploads that waited for credentials, runs queued transfers for up
     /// to <paramref name="budget"/>, and forgets finished jobs whose content was released.
     /// </summary>
@@ -259,6 +322,32 @@ public sealed class BsyncAttachments : IAsyncDisposable
     /// <summary>Forgets what this object learned (call after the signed-in user changes credentials).</summary>
     public void ResetCredentials() => _credentialChecks.Clear();
 
+    private DateTimeOffset Now() => (_options.Jobs?.TimeProvider ?? TimeProvider.System).GetUtcNow();
+
+    /// <summary>Whether the file was confirmed on the server within the confirmation validity; an older answer is dropped.</summary>
+    private bool KnownOnServer(string sha256)
+    {
+        if (!_onServer.TryGetValue(sha256, out var at))
+        {
+            return false;
+        }
+
+        var validity = _options.Jobs?.UploadConfirmationValidity ?? TimeSpan.FromMinutes(10);
+        if (Now() - at < validity)
+        {
+            return true;
+        }
+
+        _onServer.TryRemove(KeyValuePair.Create(sha256, at));
+        return false;
+    }
+
     /// <inheritdoc />
     public ValueTask DisposeAsync() => _owned?.DisposeAsync() ?? ValueTask.CompletedTask;
+
+    private sealed class PinResolver(Func<string, CancellationToken, ValueTask<BsyncBlobOwnerResolution>> resolve) : IBsyncBlobOwnerResolver
+    {
+        public ValueTask<BsyncBlobOwnerResolution> ResolveAsync(string sha256, string owner, CancellationToken cancellationToken = default) =>
+            resolve(owner[OwnerPrefix.Length..], cancellationToken);
+    }
 }

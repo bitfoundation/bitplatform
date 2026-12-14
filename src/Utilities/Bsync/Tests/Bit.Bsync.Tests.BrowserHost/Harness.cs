@@ -14,7 +14,7 @@ public static partial class Harness
     private static IJSRuntime _js = null!;
     private static Uri _baseAddress = null!;
     private static Replica? _replica;
-    private static BsyncIndexedDbReplicaLease? _lease;
+    private static BsyncBrowserReplicaLease? _lease;
     private static IAsyncDisposable? _cacheLock;
     private static Stream? _managedReader;
     private static BsyncPackageSnapshot? _managedSnapshot;
@@ -737,7 +737,7 @@ public static partial class Harness
     {
         try
         {
-            _lease = await BsyncIndexedDbReplicaLease.TryAcquireAsync(_js, name);
+            _lease = await BsyncBrowserReplicaLease.TryAcquireAsync(_js, name);
             return _lease is null ? "busy" : "acquired";
         }
         catch (Exception error)
@@ -850,7 +850,7 @@ public static partial class Harness
         {
             // Cancelled once the request reached the browser (tests delay the grant by 300 ms).
             cancel.CancelAfter(TimeSpan.FromMilliseconds(100));
-            var lease = await BsyncIndexedDbReplicaLease.TryAcquireAsync(_js, name, cancel.Token);
+            var lease = await BsyncBrowserReplicaLease.TryAcquireAsync(_js, name, cancel.Token);
             if (lease is null) return "busy";
             await lease.DisposeAsync();
             return "acquired";

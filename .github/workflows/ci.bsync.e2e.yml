@@ -262,7 +262,7 @@ jobs:
     # The consumers restore Bit.Bsync.* only from this local feed (Tests/PackageConsumers/nuget.config).
     - name: Pack the packages
       run: |
-        for project in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.Sqlite Bit.Bsync.Storage.Bsqlite Bit.Bsync.Storage.BlazeDb Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
+        for project in Bit.Bsync Bit.Bsync.Testing Bit.Bsync.Attachments Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.IndexedDb Bit.Bsync.Attachments.Browser Bit.Bsync.Storage.Sqlite Bit.Bsync.Storage.Bsqlite Bit.Bsync.Storage.BlazeDb Bit.Bsync.Server.AspNetCore Bit.Bsync.Server.EntityFrameworkCore Bit.Bsync.Server.PostgreSql Bit.Bsync.Server.SqlServer; do
           dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false
           dotnet pack src/Utilities/Bsync/$project/$project.csproj --output src/Utilities/Bsync/artifacts/packages --configuration Release
         done
@@ -277,7 +277,8 @@ jobs:
     - name: dotnet publish and smoke test (ASP.NET Core host with the browser modules and a SQLite replica)
       run: |
         dotnet publish src/Utilities/Bsync/Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Web -c Release -p:BsyncPackageVersion=$BSYNC_PACKAGE_VERSION -o src/Utilities/Bsync/artifacts/consumer-web
-        test -f src/Utilities/Bsync/artifacts/consumer-web/wwwroot/_content/Bit.Bsync.Blazor/bit-bsync-indexeddb.js
+        test -f src/Utilities/Bsync/artifacts/consumer-web/wwwroot/_content/Bit.Bsync.Storage.IndexedDb/bit-bsync-indexeddb.js
+        test -f src/Utilities/Bsync/artifacts/consumer-web/wwwroot/_content/Bit.Bsync.Attachments.Browser/bit-bsync-blobs.js
         cd src/Utilities/Bsync/artifacts/consumer-web && dotnet Bit.Bsync.PackageConsumer.Web.dll --smoke
 
     - name: dotnet build (browser host and workflows from the packages)
@@ -322,7 +323,7 @@ jobs:
       with:
         global-json-file: src/global.json
 
-    # Node runs the TypeScript builds of Bit.Bsync.Blazor's, Bit.Bsqlite's and Bit.BlazeDb's browser modules.
+    # Node runs the TypeScript builds of Bit.Bsync.Blazor's, Bit.Bsync.Storage.IndexedDb's, Bit.Bsqlite's and Bit.BlazeDb's browser modules.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
@@ -376,7 +377,7 @@ jobs:
       with:
         dotnet-version: 10.0.x
 
-    # Node runs the TypeScript build of Bit.Bsync.Blazor's browser modules.
+    # Node runs the TypeScript build of Bit.Bsync.Blazor's, Bit.Bsync.Storage.IndexedDb's and Bit.Bsync.Attachments.Browser's browser modules.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
@@ -450,7 +451,7 @@ jobs:
     - name: Pack the packages
       shell: bash
       run: |
-        for project in Bit.Bsync Bit.Bsync.Attachments Bit.Bsync.Testing Bit.Bsync.Offline Bit.Bsync.Blazor; do
+        for project in Bit.Bsync Bit.Bsync.Attachments Bit.Bsync.Testing Bit.Bsync.Offline Bit.Bsync.Blazor Bit.Bsync.Storage.IndexedDb Bit.Bsync.Attachments.Browser; do
           dotnet build src/Utilities/Bsync/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false
           dotnet pack src/Utilities/Bsync/$project/$project.csproj --output src/Utilities/Bsync/artifacts/packages --configuration Release
         done

@@ -42,6 +42,7 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
     private readonly IReadOnlyList<BsyncIndex<TDocument>> _indexes;
     private readonly string _indexSignature;
     private readonly BsyncBlazeDbDurability _durability;
+    private readonly Func<BsyncBlazeDbChangeSet, CancellationToken, Task<bool>>? _forward;
     private bool _disposed;
 
     // Environment.TickCount64 of the last rebuild started by PrepareIndexAsync (P11); long.MinValue for none.
@@ -52,6 +53,7 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
         _tables = tables;
         _collection = options.Collection;
         _durability = options.Durability;
+        _forward = options.Forward;
         _typeInfo = typeInfo;
         _indexes = indexes;
         _indexSignature = BsyncLocalStoreIndexing.Signature(indexes);
@@ -113,6 +115,40 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
             },
             cancellationToken).ConfigureAwait(false);
         return store;
+    }
+
+    /// <summary>
+    /// Multi-tab mode: a store that only reads a follower's read-only replica, or null when the collection is not ready
+    /// there yet (no replica identity, or index entries built for another set): a write through the writer tab prepares it.
+    /// </summary>
+    /// <exception cref="BsyncLocalStoreUnavailableException">The database was written by a newer Bsync (<c>outdated</c>).</exception>
+    internal static async Task<BsyncBlazeDbLocalStore<TDocument>?> OpenReaderAsync(
+        BsyncBlazeDbLocalStoreOptions options,
+        JsonTypeInfo<TDocument> typeInfo,
+        IReadOnlyList<BsyncIndex<TDocument>> indexes,
+        CancellationToken cancellationToken)
+    {
+        var store = new BsyncBlazeDbLocalStore<TDocument>(BsyncBlazeDbTables.Of(options.Database), options, typeInfo, BsyncLocalStoreIndexing.Validate(indexes));
+        var ready = await store.ReadAsync(
+            () =>
+            {
+                if (store._tables.GetMeta("", "schema") is not { } schema)
+                {
+                    return false;
+                }
+
+                if (!int.TryParse(schema, NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version > SchemaVersion)
+                {
+                    throw new BsyncLocalStoreUnavailableException(
+                        "outdated",
+                        $"The BlazeDb replica was written by a newer Bsync (layout '{schema}'; this version reads {SchemaVersion}). Update the app; the database was not changed.");
+                }
+
+                return store._tables.GetMeta(store._collection, "incarnation") is not null
+                    && (store._indexes.Count == 0 || (store._tables.GetMeta(store._collection, "indexes") ?? string.Empty) == store._indexSignature);
+            },
+            cancellationToken).ConfigureAwait(false);
+        return ready ? store : null;
     }
 
     /// <inheritdoc />
@@ -613,6 +649,11 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
                 throw translated;
             }
 
+            if (_forward is { } forward)
+            {
+                return await ForwardAsync(forward, undo, result).ConfigureAwait(false);
+            }
+
             if (_durability == BsyncBlazeDbDurability.Flushed && !undo.IsEmpty)
             {
                 try
@@ -645,6 +686,39 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
         {
             _tables.Gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Multi-tab mode: sends the rows the write touched on this follower's private copy to the writer tab. Rejected (a row
+    /// changed meanwhile), the write is taken back here and <see cref="BsyncBlazeDbForwardConflictException"/> asks the caller
+    /// to run it again on fresh state. Once sent, the answer is awaited even if the caller cancels: the writer may apply it.
+    /// </summary>
+    private async Task<T> ForwardAsync<T>(Func<BsyncBlazeDbChangeSet, CancellationToken, Task<bool>> forward, BsyncBlazeDbUndo undo, T result)
+    {
+        var changes = undo.ToChangeSet(_tables);
+        if (changes.Changes.Length == 0)
+        {
+            return result;
+        }
+
+        bool applied;
+        try
+        {
+            applied = await forward(changes, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            _tables.Database.RunInTransaction(() => undo.Revert(_tables));
+            throw;
+        }
+
+        if (!applied)
+        {
+            _tables.Database.RunInTransaction(() => undo.Revert(_tables));
+            throw new BsyncBlazeDbForwardConflictException();
+        }
+
+        return result;
     }
 
     /// <summary>The store's own exception for a failure of BlazeDb, or null for anything else (a transform's own exception).</summary>

@@ -8,6 +8,8 @@
     <PackageVersion Include="Bit.Bsync.Attachments" Version="$(BsyncPackageVersion)" />
     <PackageVersion Include="Bit.Bsync.Offline" Version="$(BsyncPackageVersion)" />
     <PackageVersion Include="Bit.Bsync.Blazor" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="Bit.Bsync.Storage.IndexedDb" Version="$(BsyncPackageVersion)" />
+    <PackageVersion Include="Bit.Bsync.Attachments.Browser" Version="$(BsyncPackageVersion)" />
     <PackageVersion Include="Bit.Bsync.Server.AspNetCore" Version="$(BsyncPackageVersion)" />
     <PackageVersion Include="Bit.Bsync.Server.PostgreSql" Version="$(BsyncPackageVersion)" />
     <PackageVersion Include="Bit.Bsync.Server.SqlServer" Version="$(BsyncPackageVersion)" />

@@ -18,7 +18,7 @@ public sealed partial class BsyncBlobTransferManager
         if (job.SchemaVersion != 1) throw new BsyncLocalStoreUnavailableException("outdated", "Unsupported repair journal; bytes retained.");
         return job;
     }
-    private BsyncBlobRepairJob NewRepair(BsyncBlobTransferJob job) => new(1, job.Sha256, job.Size, _transfer.Endpoint.AbsoluteUri,
+    private BsyncBlobRepairJob NewRepair(BsyncBlobTransferJob job) => new(1, job.Sha256, job.Size, _transport.Endpoint.AbsoluteUri,
         Guid.NewGuid().ToString("N"), BsyncBlobRepairState.Needed, job.Attempts, null, null);
 
     /// <summary>Reads the durable repair outcome for this authority/content identity, independently of transfer completion.</summary>
@@ -86,7 +86,7 @@ public sealed partial class BsyncBlobTransferManager
     {
         if (_cache is not BsyncManagedBlobCache managed)
         {
-            await _transfer.DownloadAsync(_cache, job.Sha256, job.Size, ct).ConfigureAwait(false);
+            await DownloadAsync(job, ct).ConfigureAwait(false);
             return;
         }
         var result = await BsyncBlobVerification.VerifyAsync(_cache, job.Sha256, job.Size, ct).ConfigureAwait(false);
@@ -115,18 +115,27 @@ public sealed partial class BsyncBlobTransferManager
         {
             if (result == BsyncBlobVerificationResult.InvalidContent)
             {
-                await _transfer.DownloadReplacementAsync(managed, job.Sha256, job.Size,
-                    async token =>
-                    {
-                        if (_options.AuthorizePromotionAsync is { } authorize && !await authorize(job.Sha256, job.Size, token).ConfigureAwait(false))
-                            throw new BlobVerificationException("authorization-required");
-                        await SaveRepairAsync(repair! with { State = BsyncBlobRepairState.Promoting }, fence, token).ConfigureAwait(false);
-                    }, ct).ConfigureAwait(false);
+                Func<CancellationToken, Task> beforePromotion = async token =>
+                {
+                    if (_options.AuthorizePromotionAsync is { } authorize && !await authorize(job.Sha256, job.Size, token).ConfigureAwait(false))
+                        throw new BlobVerificationException("authorization-required");
+                    await SaveRepairAsync(repair! with { State = BsyncBlobRepairState.Promoting }, fence, token).ConfigureAwait(false);
+                };
+                if (_http is not null) await _http.DownloadReplacementAsync(managed, job.Sha256, job.Size, beforePromotion, ct).ConfigureAwait(false);
+                else
+                {
+                    if (!managed.SupportsVerifiedReplacement) throw new NotSupportedException("This provider has not opted into verified replacement.");
+                    await BsyncBlobDownloader.DownloadAsync(_transport, managed, job.Sha256, job.Size, true, beforePromotion, ct).ConfigureAwait(false);
+                }
             }
-            else await _transfer.DownloadAsync(_cache, job.Sha256, job.Size, ct).ConfigureAwait(false);
+            else await DownloadAsync(job, ct).ConfigureAwait(false);
         }
         finally { if (repair is not null) RepairDuration.Record(_options.TimeProvider.GetElapsedTime(started).TotalSeconds); }
     }
+
+    private Task<long> DownloadAsync(BsyncBlobTransferJob job, CancellationToken ct) => _http is not null
+        ? _http.DownloadAsync(_cache, job.Sha256, job.Size, ct)
+        : BsyncBlobDownloader.DownloadAsync(_transport, _cache, job.Sha256, job.Size, false, null, ct);
 
     private async Task ReconcileRepairAsync(BsyncBlobTransferJob job, BsyncOrchestrationFence fence)
     {

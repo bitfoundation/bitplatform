@@ -91,7 +91,7 @@ public sealed class IndexedDbBrowserTests
         await using var owned = context;
         Assert.AreEqual("ok", await page.Page.EvaluateAsync<string>("""
             async name => {
-              const store=await import('./_content/Bit.Bsync.Blazor/bit-bsync-blobs.js');
+              const store=await import('./_content/Bit.Bsync.Attachments.Browser/bit-bsync-blobs.js');
               const digest=crypto.subtle.digest.bind(crypto.subtle);
               const sha=Array.from(new Uint8Array(await digest('SHA-256',new Uint8Array([1]))),b=>b.toString(16).padStart(2,'0')).join('');
               await store.appendPartial(name,sha,new Uint8Array([1]));
@@ -127,7 +127,7 @@ public sealed class IndexedDbBrowserTests
               const tx=old.transaction('blobs','readwrite');
               for(let i=0;i<150;i++) tx.objectStore('blobs').put(new Uint8Array(32).buffer,['object',String(i).padStart(3,'0')]);
               await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)}); old.close();
-              const store=await import('./_content/Bit.Bsync.Blazor/bit-bsync-blobs.js');
+              const store=await import('./_content/Bit.Bsync.Attachments.Browser/bit-bsync-blobs.js');
               if(await store.storedBytes(name)!==4800) throw Error('upgrade lost bytes');
               let scans=0;
               const cursor=IDBObjectStore.prototype.openCursor;
@@ -141,7 +141,7 @@ public sealed class IndexedDbBrowserTests
               try { await store.appendPartial(name,'blocked',new Uint8Array(1)); throw Error('write admitted during reconciliation'); }
               catch(e) { if(!e.message.includes('accounting-uncertain'))throw e; }
               // Import another module instance to model a new realm resuming durable reconciliation.
-              const reopened=await import('./_content/Bit.Bsync.Blazor/bit-bsync-blobs.js?reopened='+name);
+              const reopened=await import('./_content/Bit.Bsync.Attachments.Browser/bit-bsync-blobs.js?reopened='+name);
               if(await reopened.storedBytes(name)!==4857) throw Error('resume under/double charged');
               await reopened.discardPartial(name,'part');
               await reopened.remove(name,'000');
@@ -398,6 +398,18 @@ public sealed class IndexedDbBrowserTests
         Assert.AreEqual("blocked", await second.CallAsync("CacheLockCheck", account, false));
         await first.Page.CloseAsync();
         Assert.AreEqual("acquired", await second.CallAsync("CacheLockCheck", account, false));
+    }
+
+    [TestMethod(DisplayName = "E3: Bit.Bsync.Blazor reports the browser's storage estimate and persistence for any replica, without a prompt")]
+    [DynamicData(nameof(Browsers))]
+    public async Task BrowserStorageIsReportedForAnyReplica(string browser)
+    {
+        var (context, page) = await NewDeviceAsync(browser);
+        await using var _ = context;
+
+        var result = await page.CallAsync("BrowserStorageCheck");
+
+        Assert.AreEqual("estimate:estimate", result);
     }
 
     [TestMethod(DisplayName = "T41-T45 I01-I03 I12: IndexedDB passes the shared store conformance cases")]
@@ -1159,9 +1171,10 @@ public sealed class IndexedDbBrowserTests
         {
             try
             {
+                // Two minutes: WebKit moves the chunked check's 17 MiB of encrypted chunks through IndexedDB in about one.
                 return await Page.EvaluateAsync<string>(
                     "([method, args]) => DotNet.invokeMethodAsync('Bit.Bsync.Tests.BrowserHost', method, ...args)",
-                    new object[] { method, args }).WaitAsync(TimeSpan.FromSeconds(60));
+                    new object[] { method, args }).WaitAsync(TimeSpan.FromSeconds(120));
             }
             catch (TimeoutException error)
             {

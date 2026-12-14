@@ -199,6 +199,56 @@ public sealed class SqlServerAuthorityTests
         Assert.AreSequenceEqual(commit ? ["slow", "fast"] : ["fast"], delivered);
     }
 
+    [TestMethod(DisplayName = "D3: the authority and the replica audit open every connection through CreateConnection (Entra ID tokens, SqlCredential)")]
+    public async Task ConnectionsComeFromTheFactory()
+    {
+        var created = 0;
+        Microsoft.Data.SqlClient.SqlConnection Connect()
+        {
+            Interlocked.Increment(ref created);
+            return new Microsoft.Data.SqlClient.SqlConnection(_database.ConnectionString);
+        }
+
+        await using var authority = await BsyncSqlServerSyncAuthority<Note>.CreateAsync(new BsyncSqlServerSyncAuthorityOptions<Note>
+        {
+            CreateConnection = Connect,
+            DocumentType = NoteJsonContext.Default.Note,
+            Collection = "notes",
+            PhysicalClock = BsyncSystemPhysicalClock.Instance,
+        });
+        var schemaConnections = created;
+        var client = Replica(authority, "c");
+        await client.Engine.WriteAsync(new Note { Id = "n1", Title = "through the factory" });
+        var result = await client.Engine.SyncAsync();
+        var audit = new BsyncSqlServerReplicaAudit(Connect);
+        await audit.RecordAsync(new BsyncReplicaAcknowledgement("tablet-7", "alice", "notes", "tenant-a", "cp:1", DateTimeOffset.UtcNow));
+        var beforeAudit = created;
+        var acknowledgements = await audit.GetAsync("tablet-7");
+
+        Assert.IsTrue(result.IsComplete);
+        Assert.IsGreaterThan(0, schemaConnections, "The schema is created through the factory too.");
+        Assert.IsGreaterThan(schemaConnections, beforeAudit);
+        Assert.IsGreaterThan(beforeAudit, created);
+        Assert.ContainsSingle(acknowledgements);
+        Assert.AreEqual(1, await _database.ScalarAsync("SELECT count(*) FROM bsync.documents"));
+    }
+
+    [TestMethod(DisplayName = "D3: an authority needs exactly one of ConnectionString and CreateConnection")]
+    public async Task ExactlyOneConnectionSource()
+    {
+        Task Create(string? connectionString, Func<Microsoft.Data.SqlClient.SqlConnection>? factory) =>
+            BsyncSqlServerSyncAuthority<Note>.CreateAsync(new BsyncSqlServerSyncAuthorityOptions<Note>
+            {
+                ConnectionString = connectionString,
+                CreateConnection = factory,
+                DocumentType = NoteJsonContext.Default.Note,
+                Collection = "notes",
+            });
+
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => Create(null, null));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => Create(_database.ConnectionString, () => new Microsoft.Data.SqlClient.SqlConnection(_database.ConnectionString)));
+    }
+
     [TestMethod(DisplayName = "T17 I01 I04: data, receipts and checkpoints survive a restart of the authority")]
     public async Task SurvivesRestart()
     {

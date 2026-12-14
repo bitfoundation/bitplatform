@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using static Bit.Bsync.BsyncBlobTransferMetrics;
 
 namespace Bit.Bsync;
 
@@ -9,9 +10,9 @@ namespace Bit.Bsync;
 /// process death); calling again continues from what the other side already holds. When the server offers presigned
 /// URLs, downloads follow its redirect and uploads go straight to the object store (see
 /// <see cref="BsyncHttpBlobTransferOptions.DirectUploads"/>). Records <c>bsync.blob.bytes</c> and
-/// <c>bsync.blob.transfers</c> on the <c>Bsync</c> meter.
+/// <c>bsync.blob.transfers</c> on the <c>Bsync</c> meter. The built-in <see cref="IBsyncBlobTransport"/>.
 /// </summary>
-public sealed class BsyncHttpBlobTransfer
+public sealed class BsyncHttpBlobTransfer : IBsyncBlobTransport
 {
     private static readonly Lazy<HttpClient> SharedDirectClient = new(() => new HttpClient { Timeout = TimeSpan.FromMinutes(30) });
 
@@ -167,125 +168,36 @@ public sealed class BsyncHttpBlobTransfer
         return DownloadCoreAsync(cache, sha256, size, true, beforePromotion, cancellationToken);
     }
 
-    private async Task<long> DownloadCoreAsync(IBsyncBlobCache cache, string sha256, long size, bool replacement,
-        Func<CancellationToken, Task>? beforePromotion, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(cache);
-        ArgumentOutOfRangeException.ThrowIfNegative(size);
-        if (!replacement && await cache.SizeAsync(sha256, cancellationToken).ConfigureAwait(false) is { } existing)
-        {
-            if (existing != size) throw new BsyncBlobCorruptedException("Existing content length disagrees with the requested blob length; content was retained.");
-            await using var verified = await cache.OpenReadAsync(sha256, cancellationToken).ConfigureAwait(false);
-            // A recorded size without readable content (bytes lost under stale size metadata) is missing content, which
-            // downloading restores; only readable bytes that fail verification are retained for explicit repair.
-            if (verified is not null)
-            {
-                if (verified.Length != size ||
-                    Convert.ToHexStringLower(await BsyncStreamingSha256.HashDataAsync(verified, cancellationToken).ConfigureAwait(false)) != sha256)
-                    throw new BsyncBlobCorruptedException("Existing content failed verification; content was retained for explicit repair.");
-                Report(sha256, BsyncBlobTransferDirection.Download, size, size, verified: true);
-                return 0;
-            }
-        }
+    private Task<long> DownloadCoreAsync(IBsyncBlobCache cache, string sha256, long size, bool replacement,
+        Func<CancellationToken, Task>? beforePromotion, CancellationToken cancellationToken) =>
+        BsyncBlobDownloader.DownloadAsync(cache, sha256, size, replacement, beforePromotion,
+            (held, token) => OpenDownloadAsync(sha256, held, size, token), _options.ChunkSize,
+            (available, total, verified) => Report(sha256, BsyncBlobTransferDirection.Download, available, total, verified), cancellationToken);
 
-        var received = 0L;
-        var result = "failed";
+    Task<Stream> IBsyncBlobTransport.OpenDownloadAsync(string sha256, long offset, long size, CancellationToken cancellationToken) =>
+        OpenDownloadAsync(sha256, offset, size, cancellationToken);
+
+    /// <summary>The response body from <paramref name="held"/>, after checking that the server resumed there; disposing it disposes the response.</summary>
+    private async Task<Stream> OpenDownloadAsync(string sha256, long held, long size, CancellationToken cancellationToken)
+    {
+        var response = await DownloadResponseAsync(sha256, held, cancellationToken).ConfigureAwait(false);
         try
         {
-            var held = await cache.PartialLengthAsync(sha256, cancellationToken).ConfigureAwait(false);
-            if (held > size)
+            if (held > 0 && response.StatusCode != HttpStatusCode.PartialContent)
             {
-                await cache.DiscardPartialAsync(sha256, cancellationToken).ConfigureAwait(false);
-                held = 0;
-            }
-            Report(sha256, BsyncBlobTransferDirection.Download, held, size);
-
-            if (held < size)
-            {
-                using var response = await DownloadResponseAsync(sha256, held, cancellationToken).ConfigureAwait(false);
-                if (held > 0 && response.StatusCode != HttpStatusCode.PartialContent)
-                {
-                    throw new HttpRequestException($"The server did not resume the download at {held} ({(int)response.StatusCode}).", null, response.StatusCode);
-                }
-
-                response.EnsureSuccessStatusCode();
-                if (response.Content.Headers.ContentRange is { } range &&
-                    (range.From != held || range.Length != size || range.To != size - 1))
-                    throw new InvalidDataException("Download Content-Range disagrees with the requested object.");
-                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-                var buffer = new byte[_options.ChunkSize];
-                while (held < size)
-                {
-                    // Appended in whole chunks (B1): one append per ChunkSize bytes, not per socket read, since each append
-                    // costs a durable write. Bytes that arrived before a failure are still kept, so a retry continues there.
-                    var wanted = (int)Math.Min(buffer.Length, size - held);
-                    var read = 0;
-                    Exception? failure = null;
-                    try
-                    {
-                        while (read < wanted)
-                        {
-                            var count = await stream.ReadAsync(buffer.AsMemory(read, wanted - read), cancellationToken).ConfigureAwait(false);
-                            if (count == 0)
-                            {
-                                break;
-                            }
-
-                            read += count;
-                        }
-                    }
-                    catch (Exception error) when (read > 0 && error is IOException or HttpRequestException or OperationCanceledException)
-                    {
-                        failure = error;
-                    }
-
-                    if (read == 0)
-                    {
-                        break;
-                    }
-
-                    await cache.AppendPartialAsync(sha256, buffer.AsMemory(0, read), CancellationToken.None).ConfigureAwait(false);
-                    held += read;
-                    received += read;
-                    Bytes.Add(read, Down);
-                    Report(sha256, BsyncBlobTransferDirection.Download, held, size);
-                    if (failure is not null)
-                    {
-                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
-                    }
-
-                    if (read < wanted)
-                    {
-                        break;
-                    }
-                }
-
-                if (held < size)
-                {
-                    throw new IOException($"The download of {sha256} ended at {held} of {size} bytes.");
-                }
-                if (await stream.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false) != 0)
-                {
-                    await cache.DiscardPartialAsync(sha256, cancellationToken).ConfigureAwait(false);
-                    throw new InvalidDataException("Download exceeds its announced content length; partial discarded.");
-                }
+                throw new HttpRequestException($"The server did not resume the download at {held} ({(int)response.StatusCode}).", null, response.StatusCode);
             }
 
-            if (size == 0) await cache.AppendPartialAsync(sha256, ReadOnlyMemory<byte>.Empty, cancellationToken).ConfigureAwait(false);
-            if (beforePromotion is not null) await beforePromotion(cancellationToken).ConfigureAwait(false);
-            if (!await cache.CompletePartialAsync(sha256, cancellationToken).ConfigureAwait(false))
-            {
-                result = "corrupt";
-                throw new BsyncBlobCorruptedException($"The downloaded content of {sha256} does not match its hash; it was discarded.");
-            }
-
-            result = "complete";
-            Report(sha256, BsyncBlobTransferDirection.Download, size, size, verified: true);
-            return received;
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentRange is { } range &&
+                (range.From != held || range.Length != size || range.To != size - 1))
+                throw new InvalidDataException("Download Content-Range disagrees with the requested object.");
+            return new ResponseStream(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), response);
         }
-        finally
+        catch
         {
-            Transfers.Add(1, Down, new KeyValuePair<string, object?>("bsync.result", result));
+            response.Dispose();
+            throw;
         }
     }
 
@@ -346,18 +258,6 @@ public sealed class BsyncHttpBlobTransfer
         }
     }
 
-    private static readonly KeyValuePair<string, object?> Up = new("bsync.direction", "upload");
-    private static readonly KeyValuePair<string, object?> Down = new("bsync.direction", "download");
-
-    private static readonly System.Diagnostics.Metrics.Counter<long> Bytes = BsyncDiagnostics.Meter.CreateCounter<long>(
-        "bsync.blob.bytes", "By", "Attachment bytes transferred, by direction (upload, download).");
-
-    private static readonly System.Diagnostics.Metrics.Counter<long> VerifiedBytes = BsyncDiagnostics.Meter.CreateCounter<long>(
-        "bsync.blob.verified_bytes", "By", "Bytes locally hash-verified or acknowledged complete by the upload authority; repeat verification is counted again.");
-
-    private static readonly System.Diagnostics.Metrics.Counter<long> Transfers = BsyncDiagnostics.Meter.CreateCounter<long>(
-        "bsync.blob.transfers", "{transfer}", "Attachment transfers, by direction and result (complete, failed, corrupt).");
-
     private static async Task<BsyncBlobUploadStatus> StatusAsync(HttpResponseMessage response, CancellationToken cancellationToken, HttpStatusCode? alsoAccepted = null)
     {
         using (response)
@@ -371,6 +271,39 @@ public sealed class BsyncHttpBlobTransfer
             var root = document.RootElement;
             var direct = root.TryGetProperty("uploadUrl", out var url) && url.ValueKind == JsonValueKind.String ? new Uri(url.GetString()!, UriKind.Absolute) : null;
             return new BsyncBlobUploadStatus(root.GetProperty("received").GetInt64(), root.GetProperty("complete").GetBoolean(), direct);
+        }
+    }
+
+    /// <summary>A response body that disposes its response with it.</summary>
+    private sealed class ResponseStream(Stream inner, HttpResponseMessage response) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+                response.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+        public override async ValueTask DisposeAsync()
+        {
+            try { await inner.DisposeAsync().ConfigureAwait(false); }
+            finally { response.Dispose(); }
+            GC.SuppressFinalize(this);
         }
     }
 

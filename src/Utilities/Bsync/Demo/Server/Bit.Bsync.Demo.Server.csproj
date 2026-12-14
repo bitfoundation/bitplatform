@@ -21,6 +21,7 @@
         <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
         <!-- The server-connected IBsyncCollection<T> that prerenders the live page. -->
         <ProjectReference Include="..\..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Storage.IndexedDb\Bit.Bsync.Storage.IndexedDb.csproj" />
         <!-- MapBitBsync: the sync routes and the hint stream the browser replicates through. -->
         <ProjectReference Include="..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" />
         <!-- UseEntityFrameworkCore and AddBitBsync: the authority on this server's own DbContext. -->
@@ -29,6 +30,7 @@
              Bit.Bsync.Maui is left out - its Android, iOS and Mac Catalyst targets need the MAUI workloads, which a
              web host's build should not - and the MCP server describes it from the docs instead. -->
         <ProjectReference Include="..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
+        <ProjectReference Include="..\..\Bit.Bsync.Attachments.Browser\Bit.Bsync.Attachments.Browser.csproj" />
         <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
         <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
         <ProjectReference Include="..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />

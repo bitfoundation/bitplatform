@@ -76,12 +76,12 @@ public sealed partial class BsyncManagedBlobCache
                     }
                     return BsyncBlobOwnerResolution.Released;
                 }
-                // Package manifests belong to Bit.Bsync.Offline, which registers their reader when it loads (D1). Without it
-                // no package of this process can be checked, so the owner is kept (unknown).
-                if (BsyncPackageOwnerManifests.Read?.Invoke(record.Payload) is not { } manifest) return BsyncBlobOwnerResolution.Unknown;
+                var manifest = JsonSerializer.Deserialize(record.Payload, BsyncPackageJson.Default.BsyncOfflinePackageManifest);
+                if (manifest is null) return BsyncBlobOwnerResolution.Unknown;
+                BsyncOfflinePackageManager.Validate(manifest);
                 if (BsyncMaintenanceOwnerSupport.Digest(manifest.PackageId) != package || BsyncMaintenanceOwnerSupport.Digest(manifest.Revision) != revision)
                     return BsyncBlobOwnerResolution.Unknown;
-                return manifest.Hashes.Contains(hash) ? BsyncBlobOwnerResolution.Live : BsyncBlobOwnerResolution.Unknown;
+                return manifest.Items.Any(i => i.Sha256 == hash) ? BsyncBlobOwnerResolution.Live : BsyncBlobOwnerResolution.Unknown;
             }
             if (parts is ["transfers", var authority, var direction, var content] && BsyncMaintenanceOwnerSupport.Hash(authority) && content == hash && direction is "up" or "down")
             {

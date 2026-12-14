@@ -160,10 +160,10 @@ internal static partial class BsyncSqlServerSchema
     /// Returns the epoch of a database whose schema the application manages (O2): nothing is created or upgraded, and a
     /// missing or older schema is refused with the statements to apply.
     /// </summary>
-    public static async Task<string> VerifyAsync(string connectionString, string schema, CancellationToken cancellationToken)
+    public static async Task<string> VerifyAsync(Func<SqlConnection> createConnection, string schema, CancellationToken cancellationToken)
     {
         var quoted = Quote(schema);
-        await using var connection = new SqlConnection(connectionString);
+        await using var connection = createConnection();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (var exists = new SqlCommand("SELECT OBJECT_ID(@meta, N'U')", connection))
         {
@@ -201,10 +201,10 @@ internal static partial class BsyncSqlServerSchema
     }
 
     /// <summary>Ensures the schema exists at the current version and returns the epoch.</summary>
-    public static async Task<string> EnsureAsync(string connectionString, string schema, CancellationToken cancellationToken)
+    public static async Task<string> EnsureAsync(Func<SqlConnection> createConnection, string schema, CancellationToken cancellationToken)
     {
         var quoted = Quote(schema);
-        await using var connection = new SqlConnection(connectionString);
+        await using var connection = createConnection();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 

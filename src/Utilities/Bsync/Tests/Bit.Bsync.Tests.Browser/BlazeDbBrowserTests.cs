@@ -73,6 +73,16 @@ public sealed class BlazeDbBrowserTests
         AssertEx.All(results, r => Assert.IsTrue(r.Passed, $"{r.Name}: {r.Error}"));
     }
 
+    [TestMethod(DisplayName = "O19: the orchestration store keeps fenced, paged, per-account metadata in a BlazeDb database across a reopen")]
+    [DynamicData(nameof(BrowsersAndBackends))]
+    public async Task OrchestrationStore(string browser, string backend)
+    {
+        var (context, page) = await NewDeviceAsync(browser);
+        await using var _ = context;
+
+        Assert.AreEqual("ok", Available(await page.CallAsync("BlazeDbOrchestrationChecks", backend, Unique("blazedb-orchestration")), browser, backend));
+    }
+
     [TestMethod]
     [DynamicData(nameof(BrowsersAndBackends))]
     public async Task ReplicasPerAccount(string browser, string backend)
@@ -81,6 +91,56 @@ public sealed class BlazeDbBrowserTests
         await using var _ = context;
 
         Assert.AreEqual("ok", Available(await page.CallAsync("BlazeDbReplicaChecks", backend, Unique("blazedb-app")), browser, backend));
+    }
+
+    [TestMethod(DisplayName = "O19 E1: in multi-tab mode every tab uses the account's replica; another tab takes over when the writer closes")]
+    [DynamicData(nameof(BrowsersAndBackends))]
+    public async Task TabsShareAnAccountsReplica(string browser, string backend)
+    {
+        var context = await (await _fixture.BrowserAsync(browser)).NewContextAsync();
+        await using var _ = context;
+        var first = await HarnessPage.OpenAsync(context, _fixture.BaseAddress);
+        var second = await HarnessPage.OpenAsync(context, _fixture.BaseAddress);
+        var account = Unique("shared");
+        async Task Eventually(HarnessPage page, string id, string title)
+        {
+            var read = "";
+            for (var attempt = 0; attempt < 100 && read != title; attempt++)
+            {
+                read = await page.CallAsync("BlazeDbShareRead", id);
+                if (read != title)
+                {
+                    await Task.Delay(100);
+                }
+            }
+
+            Assert.AreEqual(title, read, $"{id} as the tab reads it");
+        }
+
+        Assert.AreEqual("ok", Available(await first.CallAsync("BlazeDbShareOpen", backend, account), browser, backend));
+        Assert.AreEqual("ok", await second.CallAsync("BlazeDbShareOpen", backend, account));
+
+        // The follower's write goes through the writer; each tab reads the other's.
+        Assert.AreEqual("ok", await second.CallAsync("BlazeDbShareWrite", "f", "from the follower"));
+        Assert.AreEqual("ok", await first.CallAsync("BlazeDbShareWrite", "w", "from the writer"));
+        await Eventually(first, "f", "from the follower");
+        await Eventually(second, "f", "from the follower");
+        await Eventually(second, "w", "from the writer");
+
+        // The writer tab closes: the follower's next write takes its lock over and keeps every acknowledged write.
+        await first.Page.CloseAsync();
+        Assert.AreEqual("ok", await second.CallAsync("BlazeDbShareWrite", "t", "after the takeover"));
+        await Eventually(second, "w", "from the writer");
+        await Eventually(second, "t", "after the takeover");
+
+        // A new tab follows the new writer.
+        var third = await HarnessPage.OpenAsync(context, _fixture.BaseAddress);
+        Assert.AreEqual("ok", await third.CallAsync("BlazeDbShareOpen", backend, account));
+        await Eventually(third, "t", "after the takeover");
+        Assert.AreEqual("ok", await third.CallAsync("BlazeDbShareWrite", "n", "from the new follower"));
+        await Eventually(second, "n", "from the new follower");
+        Assert.AreEqual("ok", await third.CallAsync("BlazeDbShareClose"));
+        Assert.AreEqual("ok", await second.CallAsync("BlazeDbShareClose"));
     }
 
     [TestMethod]

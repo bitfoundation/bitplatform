@@ -223,4 +223,53 @@ public sealed class ManagedBlobCacheTests : IDisposable
         await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => cache.ImportAsync(Bytes(3, 8)));
         Assert.IsNotNull(await raw.SizeAsync(legacy.Sha256));
     }
+
+    [TestMethod(DisplayName = "A cache of your own gets retired-content collection, overhead reservations and rotation through the interfaces")]
+    public async Task CustomCacheIsPluggedInThroughInterfaces()
+    {
+        var custom = new CustomCache(new BsyncFileBlobCache(Path.Combine(_root, "custom")));
+        BsyncManagedBlobCache Managed(long budget) => new(custom, _store, new BsyncFileBlobCacheLock(Path.Combine(_root, "locks")), budget, budget);
+
+        await Managed(1024).ReconcileAsync();
+        Assert.AreEqual(1, custom.Collections);
+        var blob = await Managed(1024).ImportPinnedAsync(Bytes(1), "app/keep");
+        Assert.AreEqual(2, custom.Collections, "Each reservation first reclaims retired content.");
+
+        // Appending 4 bytes to an empty partial stores the 4 bytes plus the old part rewritten with its overhead (0 + 100).
+        var hash = new string('c', 64);
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => Managed(4 + 103).AppendPartialAsync(hash, new byte[4]));
+        await Managed(4 + 104).AppendPartialAsync(hash, new byte[4]);
+        Assert.AreEqual(4, (await Managed(4 + 104).GetEntryAsync(hash)).Bytes, "Measured again after the append.");
+        await Managed(1024).DiscardPartialAsync(hash);
+
+        // Rotation reserves both generations with their overhead: 2 * (4 + 100) for a 4-byte object.
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => Managed(207).RotateEncryptionAsync(blob.Sha256));
+        Assert.AreEqual(0, custom.Rotations);
+        await Managed(208).RotateEncryptionAsync(blob.Sha256);
+        Assert.AreEqual(1, custom.Rotations);
+        Assert.AreSequenceEqual(["app/keep"], (await Managed(208).GetEntryAsync(blob.Sha256)).Owners);
+
+        // Without IBsyncBlobCacheRotation, rotation is refused.
+        var plain = new BsyncManagedBlobCache(new BsyncFileBlobCache(Path.Combine(_root, "plain")), new BsyncInMemoryOrchestrationStore(), new BsyncFileBlobCacheLock(Path.Combine(_root, "plain-locks")), 1024, 1024);
+        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => plain.RotateEncryptionAsync(blob.Sha256));
+    }
+
+    private sealed class CustomCache(BsyncFileBlobCache inner) : IBsyncBlobCache, IBsyncBlobCacheInventory, IBsyncRetiredContentCollector, IBsyncBlobStorageOverhead, IBsyncBlobCacheRotation
+    {
+        public int Collections;
+        public int Rotations;
+        public Task<long?> SizeAsync(string sha256, CancellationToken cancellationToken = default) => inner.SizeAsync(sha256, cancellationToken);
+        public Task<long> PartialLengthAsync(string sha256, CancellationToken cancellationToken = default) => inner.PartialLengthAsync(sha256, cancellationToken);
+        public Task AppendPartialAsync(string sha256, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default) => inner.AppendPartialAsync(sha256, bytes, cancellationToken);
+        public Task<bool> CompletePartialAsync(string sha256, CancellationToken cancellationToken = default) => inner.CompletePartialAsync(sha256, cancellationToken);
+        public Task DiscardPartialAsync(string sha256, CancellationToken cancellationToken = default) => inner.DiscardPartialAsync(sha256, cancellationToken);
+        public Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default) => inner.OpenReadAsync(sha256, cancellationToken);
+        public Task<(string Sha256, long Size)> ImportAsync(Stream content, CancellationToken cancellationToken = default) => inner.ImportAsync(content, cancellationToken);
+        public Task DeleteAsync(string sha256, CancellationToken cancellationToken = default) => inner.DeleteAsync(sha256, cancellationToken);
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default) => inner.ListAsync(cancellationToken);
+        public Task<long> GetStoredBytesAsync(CancellationToken cancellationToken = default) => inner.GetStoredBytesAsync(cancellationToken);
+        public Task<long> CollectRetiredAsync(int limit = 128, CancellationToken cancellationToken = default) { Interlocked.Increment(ref Collections); return Task.FromResult(0L); }
+        public long StoredBytes(long logicalBytes) => logicalBytes + 100;
+        public Task RotateAsync(string sha256, CancellationToken cancellationToken = default) { Interlocked.Increment(ref Rotations); return Task.CompletedTask; }
+    }
 }

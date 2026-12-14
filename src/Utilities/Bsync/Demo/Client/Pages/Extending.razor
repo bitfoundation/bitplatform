@@ -29,7 +29,8 @@
                 <tr><td class="bb-table-key"><a href="extending#conflict-handlers">Conflict handlers</a></td><td><code>IBsyncConflictHandler&lt;T&gt;</code></td><td><code>configure: o =&gt; o with { ConflictHandler = ... }</code></td><td>unit tests of <code>Resolve</code></td></tr>
                 <tr><td class="bb-table-key"><a href="extending#background-schedulers">Background schedulers</a></td><td><code>IBsyncBackgroundWorkScheduler</code></td><td>the background runtime</td><td>device runs</td></tr>
                 <tr><td class="bb-table-key"><a href="extending#local-key-providers">Local key providers</a></td><td><code>IBsyncLocalKeyProvider</code></td><td><code>BsyncAccountComposition</code> and the encrypted stores</td><td>unit tests, locked-device runs</td></tr>
-                <tr><td class="bb-table-key"><a href="extending#client-blob-caches">Client blob caches</a></td><td><code>IBsyncBlobCache</code></td><td><code>BsyncAttachments</code>, <code>BsyncManagedBlobCache</code></td><td>the behaviour the built-in caches are tested for</td></tr>
+                <tr><td class="bb-table-key"><a href="extending#client-blob-caches">Client blob caches</a></td><td><code>IBsyncBlobCache</code> (+ optional <code>IBsyncRetiredContentCollector</code>, <code>IBsyncBlobStorageOverhead</code>, <code>IBsyncBlobCacheRotation</code>)</td><td><code>BsyncAttachments</code>, <code>BsyncManagedBlobCache</code></td><td>the behaviour the built-in caches are tested for</td></tr>
+                <tr><td class="bb-table-key"><a href="extending#client-blob-transport">Client blob transport</a></td><td><code>IBsyncBlobTransport</code></td><td><code>BsyncAttachments.CreateAsync</code>, <code>BsyncFileAttachments.OpenAsync</code>, <code>BsyncBrowserAttachments.OpenAsync</code>, <code>BsyncBlobTransferManager</code></td><td>upload, resumed download, credential wait, not-found and repair through the manager</td></tr>
             </tbody>
         </table>
     </div>
@@ -235,5 +236,28 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         partial downloads: file, IndexedDB, encrypted and chunked-encrypted caches ship, and <code>BsyncManagedBlobCache</code> adds quotas, pins
         and eviction. Wrap an existing cache when you only transform content. <code>CompletePartialAsync</code> verifies the hash before the
         content becomes visible, a partial survives a crash, and a stream is never handed out over content still being written.
+    </p>
+    <p class="bb-card-desc">
+        The managed cache asks the inner cache for optional capabilities through interfaces, never its concrete type:
+        <code>IBsyncRetiredContentCollector</code> (reclaims replaced content before each reservation and in <code>ReconcileAsync</code>),
+        <code>IBsyncBlobStorageOverhead</code> (<code>StoredBytes(logical)</code> joins the reservations for appends, completions and rotations) and
+        <code>IBsyncBlobCacheRotation</code> (<code>RotateEncryptionAsync</code> reserves both generations and calls <code>RotateAsync</code>; the
+        encrypted and chunked-encrypted caches implement it), next to <code>IBsyncPlainBlobCache</code>, <code>IBsyncImportStagingCollector</code>
+        and <code>IBsyncBlobCacheReplacement</code>.
+    </p>
+</div>
+
+<div class="bb-card" id="client-blob-transport">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Client blob transport</h3>
+    <p class="bb-card-desc">
+        <code>IBsyncBlobTransport</code> (<code>Bit.Bsync.Attachments</code>) moves attachment bytes; <code>BsyncHttpBlobTransfer</code> implements it
+        over the blob routes. Implement <code>Endpoint</code> (an absolute URI in any scheme, without user info, query or fragment),
+        <code>UploadAsync(sha256, source)</code> (continue what the authority holds; return once it has the verified object) and
+        <code>OpenDownloadAsync(sha256, offset, size)</code> (the bytes from <code>offset</code> to the end), then pass it to
+        <code>BsyncFileAttachments.OpenAsync</code>, <code>BsyncBrowserAttachments.OpenAsync</code>, <code>BsyncAttachments.CreateAsync</code> or
+        <code>new BsyncBlobTransferManager(...)</code>. The manager keeps durable jobs, resumption, verification before promotion, repair, retries
+        and credential waits. Throw <code>BsyncTransportException</code>: 401/403 wait for credentials, 404 fails as <code>not-found</code>, 413 as
+        <code>too-large</code>, anything else retries. <code>BsyncAttachments.Transfer</code> is HTTP-only and throws for another transport; use
+        <code>Transport</code>.
     </p>
 </div>

@@ -12,8 +12,15 @@
     <!-- 0.6.0 and later use the Bit.Bsync namespace and Bsync-prefixed type names. -->
     <DefineConstants Condition="$([MSBuild]::VersionGreaterThanOrEquals($(BsyncFixtureVersion.Split('-')[0]), '0.6.0'))">$(DefineConstants);NEW_NAMES</DefineConstants>
   </PropertyGroup>
-  <ItemGroup>
+  <!-- Published versions (0.x) are the Bsync packages; builds from bitplatform (its versions, 1.0 and later) are the
+       Bit.Bsync packages, where the file cache and the HTTP transfer are in Bit.Bsync.Attachments. -->
+  <ItemGroup Condition="!$([MSBuild]::VersionGreaterThanOrEquals($(BsyncFixtureVersion.Split('-')[0]), '1.0.0'))">
     <PackageReference Include="Bsync" Version="[$(BsyncFixtureVersion)]" />
     <PackageReference Include="Bsync.Server.AspNetCore" Version="[$(BsyncFixtureVersion)]" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::VersionGreaterThanOrEquals($(BsyncFixtureVersion.Split('-')[0]), '1.0.0'))">
+    <PackageReference Include="Bit.Bsync" Version="[$(BsyncFixtureVersion)]" />
+    <PackageReference Include="Bit.Bsync.Attachments" Version="[$(BsyncFixtureVersion)]" />
+    <PackageReference Include="Bit.Bsync.Server.AspNetCore" Version="[$(BsyncFixtureVersion)]" />
   </ItemGroup>
 </Project>
