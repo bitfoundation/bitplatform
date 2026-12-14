@@ -23,6 +23,7 @@ public partial class BitDashboard : BitComponentBase
 
     // The buttons the focus goes to once the one pressed is gone with its widget (a hide, a remove, a show).
     private BitButton? _catalogButton;
+    private ElementReference _catalogElement;
     private readonly Dictionary<BitDashboardWidget, BitButton> _hideButtons = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BitDashboardWidget, BitButton> _showButtons = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BitDashboardWidgetKind, BitButton> _addButtons = new(ReferenceEqualityComparer.Instance);
@@ -32,6 +33,7 @@ public partial class BitDashboard : BitComponentBase
     private string? _announcement;
     private string? _catalogAnnouncement;
     private bool _announceTick;
+    private bool _catalogAnnounceTick;
 
     // Whether the catalog was opened by its button in the toolbar, which the focus goes back to as it closes.
     private bool _catalogFromButton;
@@ -201,6 +203,19 @@ public partial class BitDashboard : BitComponentBase
         if (CatalogOpen is false) _catalogFromButton = false;
     }
 
+    protected override async Task OnParametersSetAsync()
+    {
+        await base.OnParametersSetAsync();
+
+        // Editing ended from outside (a @bind-Editing of the app's own): the catalog closes with it, and the binding of
+        // CatalogOpen hears so, as it does when the edit toggle ends it.
+        if (Editing is false && CatalogOpen)
+        {
+            _catalogFromButton = false;
+            await AssignCatalogOpen(false);
+        }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
@@ -358,10 +373,12 @@ public partial class BitDashboard : BitComponentBase
         _showButtons.Remove(widget);
         Distribute();
         AnnounceInCatalog(Format(Words.WidgetShown, TitleOf(widget)));
-        // The button pressed is gone: the focus goes to the next hidden widget's, else the first kind's.
+        // The button pressed is gone: the focus goes to the next hidden widget's, else the first kind's, else the catalog
+        // itself while it is still open, so it is never lost out of the panel.
         _focusAfterRender = () =>
             neighbor is not null && _showButtons.TryGetValue(neighbor, out var show) ? show.RootElement.FocusSafelyAsync()
             : _addButtons.Values.FirstOrDefault() is { } add ? add.RootElement.FocusSafelyAsync()
+            : CatalogShown ? _catalogElement.FocusSafelyAsync()
             : ValueTask.CompletedTask;
         await WidgetsChanged.InvokeAsync(Widgets);
     }
@@ -379,6 +396,8 @@ public partial class BitDashboard : BitComponentBase
         await OnWidgetAdd.InvokeAsync(args);
         if (args.Cancel || CanEdit is false) return;
 
+        // Another add may have finished while OnWidgetAdd ran: an id taken by then is replaced as one taken before.
+        if (string.IsNullOrEmpty(widget.Id) || Widgets!.Any(w => w is not null && w.Id == widget.Id)) widget.Id = Guid.NewGuid().ToString("N");
         Widgets!.Add(widget);
         Distribute();
         AnnounceInCatalog(Format(Words.WidgetAdded, TitleOf(widget)));
@@ -411,8 +430,8 @@ public partial class BitDashboard : BitComponentBase
 
     private void AnnounceInCatalog(string text)
     {
-        _announceTick = !_announceTick;
-        _catalogAnnouncement = text + (_announceTick ? " " : "");
+        _catalogAnnounceTick = !_catalogAnnounceTick;
+        _catalogAnnouncement = text + (_catalogAnnounceTick ? " " : "");
     }
 
     // A widget was moved among the widgets shown: it goes before the shown one after it in Widgets (after the shown one

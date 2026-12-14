@@ -67,7 +67,11 @@
               HeaderText="@Words.Catalog"
               ShowCloseButton
               Class="bit-dsb-pnl">
-        <div style="@Styles?.Catalog" class="bit-dsb-ctl @Classes?.Catalog">
+        @* Focusable from code alone: the focus lands here once the last of its buttons is gone with what it showed. *@
+        <div @ref="_catalogElement"
+             tabindex="-1"
+             style="@Styles?.Catalog"
+             class="bit-dsb-ctl @Classes?.Catalog">
             @{
                 var hidden = HiddenWidgets;
                 var kinds = _kinds.Values.ToList();
