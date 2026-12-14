@@ -92,4 +92,80 @@ public sealed record BitAiLanguageDefinition
     /// <see cref="Keywords"/>, such as <c>-eq</c>, is a keyword.
     /// </summary>
     public bool HyphenatedCommands { get; init; }
+
+    // The shared language this one was made from (a built-in, or a definition made from one with
+    // "with"), whose rules the public properties have no counterpart for - the commands of a shell,
+    // the C# of a Razor file, hyphenated CSS words, C# directives - it keeps. Null for a language an
+    // app wrote from scratch.
+    internal BitCodeLanguage? Base { get; private init; }
+
+    // A definition reading as a shared language does, and remembering it as its base.
+    internal static BitAiLanguageDefinition From(BitCodeLanguage language) => new(language.Name)
+    {
+        Aliases = language.Aliases,
+        Keywords = language.Keywords,
+        Types = language.Types,
+        Constants = language.Constants,
+        LineComments = language.LineComments,
+        BlockComments = language.BlockComments,
+        StringDelimiters = [.. language.StringDelimiters],
+        StringEscapes = language.StringEscapes,
+        StringEscapeCharacter = language.StringEscapeCharacter,
+        MultiLineStrings = language.MultiLineStrings,
+        IsMarkup = language.Mode == BitCodeLanguageMode.Markup,
+        ColonProperties = language.ColonProperties,
+        IgnoreCase = language.IgnoreCase,
+        AnnotationPrefix = language.AnnotationPrefix,
+        Lifetimes = language.Lifetimes,
+        UrlFunctions = language.UrlFunctions,
+        VariablePrefix = language.VariablePrefix,
+        HyphenatedCommands = language.HyphenatedCommands,
+        Base = language,
+    };
+
+    // The shared language this definition reads as: its own properties, over the rules of its base
+    // that it has no property for.
+    internal BitCodeLanguage ToCodeLanguage()
+    {
+        var comparer = IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var mode = IsMarkup ? BitCodeLanguageMode.Markup
+                 : Base?.Mode == BitCodeLanguageMode.Diff || Id == "diff" ? BitCodeLanguageMode.Diff
+                 : BitCodeLanguageMode.General;
+
+        return new()
+        {
+            Name = Id,
+            Aliases = Aliases,
+            Mode = mode,
+            Keywords = Words(Keywords, comparer),
+            Types = Words(Types, comparer),
+            Constants = Words(Constants, comparer),
+            LineComments = LineComments,
+            BlockComments = BlockComments,
+            StringDelimiters = new string([.. StringDelimiters]),
+            StringEscapes = StringEscapes,
+            StringEscapeCharacter = StringEscapeCharacter,
+            MultiLineStrings = MultiLineStrings,
+            ColonProperties = ColonProperties,
+            IgnoreCase = IgnoreCase,
+            AnnotationPrefix = AnnotationPrefix,
+            Lifetimes = Lifetimes,
+            UrlFunctions = UrlFunctions,
+            VariablePrefix = VariablePrefix,
+            HyphenatedCommands = HyphenatedCommands,
+            HyphenatedWords = Base?.HyphenatedWords ?? false,
+            HexColors = Base?.HexColors ?? false,
+            Preprocessor = Base?.Preprocessor ?? false,
+            Shell = Base?.Shell ?? false,
+            Razor = IsMarkup && (Base?.Razor ?? false),
+            CapitalizedTypes = Base?.CapitalizedTypes ?? true,
+            StringPrefixes = Base?.StringPrefixes ?? "",
+            RawStrings = Base?.RawStrings ?? false,
+            IndentOnColon = Base?.IndentOnColon ?? false,
+        };
+    }
+
+    // A set matching as the language does: the one given when it already does, a copy otherwise.
+    private static IReadOnlySet<string> Words(IReadOnlySet<string> words, StringComparer comparer) =>
+        words is HashSet<string> set && set.Comparer.Equals(comparer) ? set : new HashSet<string>(words, comparer);
 }

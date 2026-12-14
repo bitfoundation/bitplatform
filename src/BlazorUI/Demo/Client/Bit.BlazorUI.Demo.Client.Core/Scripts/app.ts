@@ -220,13 +220,11 @@ function copyToClipboard(codeSampleContentForCopy: string) {
 function highlightSnippet(id: string | undefined) {
     const el = (id && document.getElementById(id)) || document;
 
-    el.querySelectorAll('pre code').forEach((el) => {
+    // A BitCodeBlock highlights its own code as it renders, into markup Blazor owns: Prism rewriting it would undo the
+    // component's spans and leave Blazor diffing nodes that are gone.
+    el.querySelectorAll('pre code:not(.bit-cdb-cod)').forEach((el) => {
         Prism.highlightElement(el);
     });
-}
-
-function getInnerText(element: HTMLElement) {
-    return element?.innerText;
 }
 
 // The KaTeX build the Markdown viewer's Mathematics example typesets with. It is fetched the first

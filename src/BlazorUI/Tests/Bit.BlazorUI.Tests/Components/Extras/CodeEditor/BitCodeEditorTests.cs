@@ -172,6 +172,48 @@ public class BitCodeEditorTests : BunitTestContext
         Assert.IsTrue((bool)options["autoClosePairs"]!);
     }
 
+    // The script holds no word lists: the built-in language the editor is set to is handed to it, by its name or an alias,
+    // from the description the packages' highlighters share.
+    [TestMethod]
+    public void TheBuiltInLanguageShouldBeHandedToTheScript()
+    {
+        Render("x", p => p.Add(x => x.Language, "cs"));
+
+        var builtIn = SetupOptions()["builtIn"]!;
+        Assert.AreEqual("csharp", (string?)builtIn["name"]);
+        Assert.AreEqual("general", (string?)builtIn["mode"]);
+        CollectionAssert.Contains(builtIn["keywords"]!.AsArray().Select(k => (string?)k).ToArray(), "class");
+        Assert.AreEqual("@$", (string?)builtIn["stringPrefixes"]);
+        Assert.IsTrue((bool)builtIn["rawStrings"]!);
+        Assert.IsTrue((bool)builtIn["preprocessor"]!);
+        Assert.IsTrue((bool)builtIn["capitalizedTypes"]!);
+    }
+
+    [TestMethod]
+    [DataRow("razor", "markup")]
+    [DataRow("xml", "markup")]
+    [DataRow("patch", "diff")]
+    [DataRow("py", "general")]
+    public void EveryBuiltInLanguageShouldBeHandedToTheScriptInItsMode(string language, string mode)
+    {
+        Render("x", p => p.Add(x => x.Language, language));
+
+        Assert.AreEqual(mode, (string?)SetupOptions()["builtIn"]!["mode"]);
+    }
+
+    // Plain text and Markdown are modes of the script's own, and a name no language has is plain text: nothing to hand.
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("md")]
+    [DataRow("text")]
+    [DataRow("cobol")]
+    public void NoBuiltInLanguageShouldBeHandedForOneTheScriptKnowsOrNoneHas(string? language)
+    {
+        Render("x", p => p.Add(x => x.Language, language));
+
+        Assert.IsNull(SetupOptions()["builtIn"]);
+    }
+
     [TestMethod]
     public void TheIndentationOptionsShouldReachTheScript()
     {

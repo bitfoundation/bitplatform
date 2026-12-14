@@ -42,9 +42,9 @@
                 schema, an array of objects is drawn as a table, an object as a list of labelled values, and anything else as a
                 tree.
             </p>
-            <CodeBox Language="csharp">// {"items":[{"name":"Ac  ->  {"items":[{"name":"Ac"}]}
+            <BitCodeBlock Language="csharp" ShowLanguage="false">// {"items":[{"name":"Ac  ->  {"items":[{"name":"Ac"}]}
 var value = BitAiPartialJson.TryParse(part.RawJson);
-var options = part.As(MyJsonContext.Default.ListOption);</CodeBox>
+var options = part.As(MyJsonContext.Default.ListOption);</BitCodeBlock>
             <p>
                 The <code>SchemaName</code> of the deltas (<code>options</code> here) names the shape, which is what picks a
                 renderer registered for it (<code>renderers.RegisterStructured(name, ...)</code>, as the

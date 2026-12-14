@@ -106,6 +106,6 @@
 }
 
 // A reference's samples are short and many; capping them keeps a section's prose and its code in view together.
-.tr-doc ::deep .code-box-content {
-    max-height: rem2(420px);
+.tr-doc ::deep .bit-cdb {
+    --bit-CodeBlock-max-height: #{rem2(420px)};
 }

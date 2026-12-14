@@ -172,6 +172,18 @@ private static readonly Dictionary<string, string> languageSamples = new()
           <button type=""submit"">Subscribe</button>
         </form>
         """""",
+    [""razor""] = """"""
+        @page ""/counter""
+
+        <h1>Count: @count</h1>
+        <button class=""btn"" @onclick=""Increment"">Add one</button>
+
+        @code {
+            private int count;
+
+            private void Increment() => count++;
+        }
+        """""",
     [""css""] = """"""
         .card:hover {
           color: var(--bit-clr-pri);

@@ -23,8 +23,9 @@ public class BitAiHighlighterRegressionTests
         const string code = "[Fact]\nvar x = items[index];";
         var tokens = BitAiSyntaxHighlighter.Highlight(code, "csharp");
 
-        Assert.Contains(t => t.Kind is BitAiTokenKind.Attribute && t.Slice(code).ToString() == "[Fact", tokens);
-        Assert.DoesNotContain(t => t.Kind is BitAiTokenKind.Attribute && t.Slice(code).ToString() == "[index", tokens);
+        // The bracket of an attribute is punctuation and its name the attribute, as the editor draws them.
+        Assert.Contains(t => t.Kind is BitAiTokenKind.Attribute && t.Slice(code).ToString() == "Fact", tokens);
+        Assert.DoesNotContain(t => t.Kind is BitAiTokenKind.Attribute && t.Slice(code).ToString() == "index", tokens);
     }
 
     [TestMethod]
@@ -47,8 +48,9 @@ public class BitAiHighlighterRegressionTests
         const string code = "#![allow(dead_code)]\n#[derive(Debug, Clone)]\nstruct S;\n#[tokio::main]\nasync fn main() {}";
         var tokens = BitAiSyntaxHighlighter.Highlight(code, "rust");
 
+        // The hash (and bang) are the attribute's, the bracket punctuation, the name - a path being one - the attribute.
         CollectionAssert.AreEqual(
-            new[] { "#![allow", "#[derive", "#[tokio::main" },
+            new[] { "#!", "allow", "#", "derive", "#", "tokio::main" },
             tokens.Where(t => t.Kind is BitAiTokenKind.Attribute).Select(t => t.Slice(code).ToString()).ToArray());
         Assert.Contains(t => t.Kind is BitAiTokenKind.Type && t.Slice(code).ToString() == "Debug", tokens);
     }

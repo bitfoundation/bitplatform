@@ -53,7 +53,7 @@
                 <BitText Element="h3" Typography="BitTypography.Subtitle1">Register the server</BitText>
 
                 <BitText Element="p"><b>.mcp.json</b> - VS Code and GitHub Copilot, Claude, Cursor, Windsurf and anything else that speaks MCP:</BitText>
-                <CodeBox Language="json">@_clientConfig</CodeBox>
+                <BitCodeBlock Language="json" ShowLanguage="false" Code="@_clientConfig" />
 
                 <BitText Element="h3" Typography="BitTypography.Subtitle1">Tell the agent to use it</BitText>
 
@@ -63,7 +63,7 @@
                     is already in the server's own <code>instructions</code> - see the handshake below - so
                     these say only which server to prefer and when.
                 </BitText>
-                <CodeBox Language="markdown">@_agentRules</CodeBox>
+                <BitCodeBlock Language="markdown" ShowLanguage="false" Code="@_agentRules" />
 
                 <BitMessage Color="BitColor.Info" Multiline>
                     Installing the library itself - the packages, the shared styles and scripts, cache
@@ -85,7 +85,7 @@
                     page does both automatically when it loads.
                 </BitText>
 
-                <CodeBox Language="json">@_initializeSample</CodeBox>
+                <BitCodeBlock Language="json" ShowLanguage="false" Code="@_initializeSample" />
 
                 <BitStack Horizontal Wrap AutoHeight Gap="0.75rem" VerticalAlign="BitAlignment.Center">
                     <BitButton IconName="@BitIconName.PlugConnected" Disabled="@(_busy || _live is false)" OnClick="Handshake">
@@ -119,7 +119,7 @@
                             per-tool description cannot: which tool to reach for first, and the handful of
                             facts that decide whether markup that compiles also looks right.
                         </BitText>
-                        <CodeBox Language="markdown" MaxHeight="28rem">@_instructions</CodeBox>
+                        <BitCodeBlock Language="markdown" ShowLanguage="false" MaxHeight="28rem" Code="@_instructions" />
                     </BitAccordion>
                 }
             </DocSection>

@@ -30,9 +30,16 @@ public class BitAiHighlighterGrammarTests
     public void PowerShellAliasesResolveToPowerShellNotBash(string alias) =>
         Assert.AreEqual("powershell", BitAiLanguageRegistry.Find(alias)?.Id);
 
+    // The shell reads as the commands of a terminal: its keywords are keywords, and the word after one - a command such
+    // as echo - is a function, as the first word of every command is.
     [TestMethod]
-    public void BashStillHighlightsItsOwnKeywords() =>
-        Assert.Contains("echo", Texts("if true; then echo hi; fi", "bash", BitAiTokenKind.Keyword));
+    public void BashStillHighlightsItsOwnKeywords()
+    {
+        const string code = "if true; then echo hi; fi";
+
+        CollectionAssert.AreEqual(new[] { "if", "then", "fi" }, Texts(code, "bash", BitAiTokenKind.Keyword));
+        CollectionAssert.AreEqual(new[] { "echo" }, Texts(code, "bash", BitAiTokenKind.Function));
+    }
 
     [TestMethod]
     public void JavaScriptTemplateLiteralsSpanLines()

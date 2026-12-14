@@ -3,8 +3,10 @@
     // line before it ended in (inside a block comment, a multi-line string, a markup tag, a fenced code block) and hands
     // on the state it ends in, so an edit re-tokenizes from its first line only until a line ends as it did before.
     //
-    // A language is data (CodeEditorLanguageData): the built-ins are below, and an app's come from .NET as JSON
-    // (BitCodeEditorLanguage). Nothing here runs as the script loads: the word lists are compiled on first use.
+    // A language is data (CodeEditorLanguageData), and it comes from .NET as JSON: a built-in from the description the
+    // packages' highlighters share (BitCodeLanguages, the one BitCodeBlock highlights with on .NET), an app's own from
+    // BitCodeEditorLanguage. Only plain text and Markdown are written here. Nothing here runs as the script loads: the word
+    // lists are compiled on first use.
     //
     // A token is three numbers in a flat array: its start, its end, and its kind as an index of KINDS, which names the
     // class it is drawn with (bit-cde-<kind>). The gaps between tokens are plain text.
@@ -39,6 +41,8 @@
         rawStrings?: boolean;
         hyphenatedCommands?: boolean;
         urlFunctions?: boolean;
+        // A capitalized word (List, Console) is the name of a type, as the built-ins of most languages read one.
+        capitalizedTypes?: boolean;
     }
 
     export interface CodeEditorLanguage {
@@ -63,6 +67,7 @@
         raw: boolean;
         hc: boolean;
         url: boolean;
+        ct: boolean;
         br: string;
         colonIndent: boolean;
         word: RegExp;
@@ -92,63 +97,14 @@
         private static readonly OPERATOR = /[+\-*/%=&|^!<>?~:]+/y;
         private static readonly PUNCTUATION = '()[]{},;.';
 
-        // The built-in languages (BL-50 §4, §14.4), as plain data. Their word lists are the AI highlighter's.
+        // The languages the tokenizer knows by itself: plain text and Markdown, which are modes rather than word lists. Every
+        // other built-in (C#, JavaScript, JSON, HTML, Razor, CSS, SQL, the shells, YAML, ...) is the description the packages'
+        // highlighters share (BitCodeLanguages, on .NET), which the editor hands its script as the language it is set to
+        // (CodeEditorOptions.builtIn) and learn() keeps for every editor of the page: one set of word lists for BitCodeBlock,
+        // the AI code block and this tokenizer.
         public static readonly BUILT_IN: CodeEditorLanguageData[] = [
             { name: 'plaintext', aliases: ['text', 'txt', 'plain'], mode: 'plain' },
-            {
-                name: 'csharp', aliases: ['cs', 'c#', 'dotnet'],
-                keywords: ['abstract', 'as', 'async', 'await', 'base', 'break', 'case', 'catch', 'checked', 'class', 'const', 'continue', 'default', 'delegate', 'do', 'else', 'enum', 'event', 'explicit', 'extern', 'file', 'finally', 'fixed', 'for', 'foreach', 'get', 'goto', 'if', 'implicit', 'in', 'init', 'interface', 'internal', 'is', 'lock', 'namespace', 'new', 'operator', 'out', 'override', 'params', 'partial', 'private', 'protected', 'public', 'readonly', 'record', 'ref', 'required', 'return', 'sealed', 'set', 'sizeof', 'stackalloc', 'static', 'struct', 'switch', 'this', 'throw', 'try', 'typeof', 'unchecked', 'unsafe', 'using', 'virtual', 'volatile', 'when', 'where', 'while', 'with', 'yield'],
-                types: ['bool', 'byte', 'char', 'decimal', 'double', 'dynamic', 'float', 'int', 'long', 'nint', 'nuint', 'object', 'sbyte', 'short', 'string', 'uint', 'ulong', 'ushort', 'var', 'void', 'Task', 'ValueTask', 'List', 'Dictionary', 'IEnumerable', 'IAsyncEnumerable', 'Span'],
-                constants: ['true', 'false', 'null'],
-                lineComments: ['//'], blockCommentStart: '/*', blockCommentEnd: '*/', stringDelimiters: '"\'',
-                annotationPrefix: '[', preprocessor: true, stringPrefixes: '@$', rawStrings: true
-            },
-            {
-                name: 'javascript', aliases: ['js', 'jsx', 'typescript', 'ts', 'tsx', 'mjs', 'cjs'],
-                keywords: ['as', 'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'declare', 'default', 'delete', 'do', 'else', 'enum', 'export', 'extends', 'finally', 'for', 'from', 'function', 'get', 'if', 'implements', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'of', 'private', 'protected', 'public', 'readonly', 'return', 'satisfies', 'set', 'static', 'super', 'switch', 'this', 'throw', 'try', 'type', 'typeof', 'var', 'void', 'while', 'yield'],
-                types: ['any', 'bigint', 'boolean', 'never', 'number', 'object', 'string', 'symbol', 'unknown', 'Array', 'Map', 'Promise', 'Record', 'Set', 'Date', 'RegExp', 'Error'],
-                constants: ['true', 'false', 'null', 'undefined', 'NaN', 'Infinity'],
-                lineComments: ['//'], blockCommentStart: '/*', blockCommentEnd: '*/', stringDelimiters: '"\'`', annotationPrefix: '@'
-            },
-            {
-                name: 'json', aliases: ['jsonc', 'json5'], constants: ['true', 'false', 'null'],
-                lineComments: ['//'], blockCommentStart: '/*', blockCommentEnd: '*/', stringDelimiters: '"', colonProperties: true
-            },
-            { name: 'html', aliases: ['xml', 'svg', 'xhtml', 'razor', 'cshtml', 'vue'], mode: 'markup', blockCommentStart: '<!--', blockCommentEnd: '-->' },
-            {
-                name: 'css', aliases: ['scss', 'sass', 'less'],
-                keywords: ['important', 'media', 'import', 'use', 'forward', 'include', 'mixin', 'extend', 'keyframes', 'supports', 'layer', 'container', 'font-face', 'if', 'else', 'each', 'for', 'function', 'return'],
-                constants: ['inherit', 'initial', 'unset', 'revert', 'none', 'auto', 'currentColor', 'transparent'],
-                lineComments: ['//'], blockCommentStart: '/*', blockCommentEnd: '*/', stringDelimiters: '"\'',
-                colonProperties: true, hyphenatedWords: true, variablePrefix: '$', annotationPrefix: '@', urlFunctions: true
-            },
-            {
-                name: 'sql', aliases: ['postgresql', 'mysql', 'tsql', 'sqlite', 'plsql'],
-                keywords: ['select', 'from', 'where', 'insert', 'into', 'values', 'update', 'set', 'delete', 'create', 'alter', 'drop', 'table', 'index', 'view', 'join', 'inner', 'left', 'right', 'full', 'outer', 'on', 'group', 'by', 'order', 'having', 'limit', 'offset', 'union', 'all', 'distinct', 'as', 'and', 'or', 'not', 'in', 'exists', 'between', 'like', 'case', 'when', 'then', 'else', 'end', 'with', 'returning', 'primary', 'foreign', 'key', 'references', 'constraint', 'default', 'cascade', 'begin', 'commit', 'rollback', 'is'],
-                types: ['int', 'integer', 'bigint', 'text', 'varchar', 'nvarchar', 'boolean', 'bit', 'timestamp', 'date', 'datetime', 'numeric', 'decimal', 'uuid', 'jsonb'],
-                constants: ['null', 'true', 'false'],
-                lineComments: ['--'], blockCommentStart: '/*', blockCommentEnd: '*/', stringDelimiters: '\'"', ignoreCase: true
-            },
-            {
-                name: 'bash', aliases: ['sh', 'shell', 'zsh', 'console'],
-                keywords: ['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'function', 'return', 'export', 'local', 'source', 'alias', 'set', 'unset', 'echo', 'cd', 'exit', 'trap', 'shift', 'read', 'declare', 'readonly', 'in'],
-                constants: ['true', 'false'],
-                lineComments: ['#'], stringDelimiters: '"\'', variablePrefix: '$', multilineStrings: true
-            },
-            {
-                name: 'powershell', aliases: ['ps1', 'pwsh', 'ps', 'posh'],
-                keywords: ['begin', 'break', 'catch', 'class', 'continue', 'data', 'define', 'do', 'dynamicparam', 'else', 'elseif', 'end', 'enum', 'exit', 'filter', 'finally', 'for', 'foreach', 'from', 'function', 'hidden', 'if', 'in', 'inlinescript', 'param', 'process', 'return', 'static', 'switch', 'throw', 'trap', 'try', 'until', 'using', 'var', 'while', 'workflow', '-eq', '-ne', '-gt', '-ge', '-lt', '-le', '-like', '-notlike', '-match', '-notmatch', '-contains', '-notcontains', '-in', '-notin', '-replace', '-split', '-join', '-and', '-or', '-not', '-xor', '-is', '-isnot', '-as', '-band', '-bor', '-bxor', '-bnot', '-shl', '-shr', '-f', '-ceq', '-ieq', '-cne', '-ine', '-clike', '-ilike', '-cmatch', '-imatch'],
-                types: ['string', 'int', 'long', 'bool', 'double', 'decimal', 'char', 'byte', 'array', 'hashtable', 'pscustomobject', 'psobject', 'datetime', 'timespan', 'guid', 'switch', 'object', 'void', 'scriptblock', 'regex', 'xml', 'uri', 'version', 'ordered'],
-                constants: ['$true', '$false', '$null', 'true', 'false', 'null'],
-                lineComments: ['#'], blockCommentStart: '<#', blockCommentEnd: '#>', stringDelimiters: '"\'', escapeCharacter: '`',
-                multilineStrings: true, ignoreCase: true, annotationPrefix: '[', variablePrefix: '$', hyphenatedCommands: true
-            },
-            {
-                name: 'yaml', aliases: ['yml'], constants: ['true', 'false', 'null', 'yes', 'no', 'on', 'off', '~'],
-                lineComments: ['#'], stringDelimiters: '"\'', colonProperties: true, hyphenatedWords: true, indentOnColon: true
-            },
-            { name: 'markdown', aliases: ['md'], mode: 'markdown', blockCommentStart: '<!--', blockCommentEnd: '-->' },
-            { name: 'diff', aliases: ['patch'], mode: 'diff' }
+            { name: 'markdown', aliases: ['md'], mode: 'markdown', blockCommentStart: '<!--', blockCommentEnd: '-->' }
         ];
 
         private static _builtIn: Map<string, CodeEditorLanguage> | null = null;
@@ -159,6 +115,18 @@
             const key = (name || '').trim().toLowerCase();
             const builtIn = CodeEditorTokenizer.builtIns();
             return own?.get(key) ?? builtIn.get(key) ?? builtIn.get('plaintext')!;
+        }
+
+        // Keeps a built-in language .NET handed an editor (CodeEditorOptions.builtIn) for every editor of the page, by every
+        // name and alias; one handed again replaces it.
+        public static learn(data: CodeEditorLanguageData | null | undefined) {
+            if (!data || !data.name) return;
+
+            const map = CodeEditorTokenizer.builtIns();
+            const language = CodeEditorTokenizer.compile(data);
+            for (const n of [data.name, ...(data.aliases || [])]) {
+                if (n) map.set(n.trim().toLowerCase(), language);
+            }
         }
 
         // An editor's own languages (BitCodeEditor.Languages), by every name and alias.
@@ -221,6 +189,7 @@
                 raw: !!data.rawStrings,
                 hc: !!data.hyphenatedCommands,
                 url: !!data.urlFunctions,
+                ct: !!data.capitalizedTypes,
                 br: CodeEditorTokenizer.pairs(data.brackets),
                 colonIndent: !!data.indentOnColon,
                 word
@@ -398,6 +367,20 @@
                             i += 1 + (m ? m[0].length : 0);
                             continue;
                         }
+                    } else if (c === '#' && /^!?\[/.test(s.slice(i + 1, i + 3))) {
+                        // Rust's #[derive] and #![allow]: the hash is the attribute's, the bracket punctuation, the name
+                        // the attribute, a path being one name (tokio::main).
+                        const bracket = s[i + 1] === '!' ? i + 2 : i + 1;
+                        const m = /[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*/y;
+                        m.lastIndex = bracket + 1;
+                        const r = m.exec(s);
+                        if (r) {
+                            T.push(out, i, bracket, T.ATR);
+                            T.push(out, bracket, bracket + 1, T.PNC);
+                            T.push(out, bracket + 1, bracket + 1 + r[0].length, T.ATR);
+                            i = bracket + 1 + r[0].length;
+                            continue;
+                        }
                     } else {
                         L.word.lastIndex = i + 1;
                         const m = L.word.exec(s);
@@ -444,6 +427,7 @@
                     else if (L.co.has(key)) kind = T.CST;
                     else if (L.colon && s[next] === ':' && s[next + 1] !== ':') kind = T.PRP;
                     else if (s[end] === '(' || (s[next] === '(' && !L.colon)) kind = T.FNC;
+                    else if (L.ct && word.length > 1 && /^\p{Lu}/u.test(word)) kind = T.TYP;
                     if (kind >= 0) T.push(out, i, end, kind);
                     i = end;
                     continue;
