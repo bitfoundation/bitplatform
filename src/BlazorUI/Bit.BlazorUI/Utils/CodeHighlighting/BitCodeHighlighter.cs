@@ -88,6 +88,13 @@ internal static class BitCodeHighlighter
         // separator or an opening of a subshell.
         var commandPosition = true;
 
+        // The end of the last run of string prefixes found to open no string, so a position inside it is not probed
+        // again (a long run of @ read an operator at a time would otherwise be probed to its end from each of them).
+        var prefixRunEnd = 0;
+
+        // The line a braced variable (${name}) was last looked for on, and the first closing brace of it from there.
+        var braces = new BraceSearch(-1, -1, -1);
+
         while (i < code.Length)
         {
             var c = code[i];
@@ -139,7 +146,7 @@ internal static class BitCodeHighlighter
                 continue;
             }
 
-            if (language.VariablePrefix == c && TryVariable(code, i, out var variableEnd))
+            if (language.VariablePrefix == c && TryVariable(code, i, ref braces, out var variableEnd))
             {
                 tokens.Add(new(language.Constants.Contains(code[i..variableEnd]) ? Constant : Variable, i, variableEnd - i));
                 i = variableEnd;
@@ -161,7 +168,7 @@ internal static class BitCodeHighlighter
             }
 
             // A string after its prefixes (C#'s @"", $"", $@"" and $"""): verbatim when an at sign is among them.
-            if (language.StringPrefixes.Contains(c) && TryPrefixedString(code, i, language, out var prefixedEnd))
+            if (i >= prefixRunEnd && language.StringPrefixes.Contains(c) && TryPrefixedString(code, i, language, out var prefixedEnd, out prefixRunEnd))
             {
                 tokens.Add(new(String, i, prefixedEnd - i));
                 i = prefixedEnd;
@@ -213,7 +220,8 @@ internal static class BitCodeHighlighter
 
             if (char.IsAsciiDigit(c) || (c == '.' && i + 1 < code.Length && char.IsAsciiDigit(code[i + 1])))
             {
-                var end = ScanNumber(code, i);
+                // A percent ends a value of CSS (50%), the languages with url(); elsewhere it is the remainder (10%2).
+                var end = ScanNumber(code, i, percent: language.UrlFunctions);
                 tokens.Add(new(Number, i, end - i));
                 i = end;
                 continue;
@@ -225,10 +233,10 @@ internal static class BitCodeHighlighter
                 continue;
             }
 
-            if (IsWordStart(c) || (language.HyphenatedWords && c == '-' && IsHyphenatedWordStart(code, i)))
+            if (IsWordStart(code, i) || (language.HyphenatedWords && c == '-' && IsHyphenatedWordStart(code, i)))
             {
                 var end = i;
-                while (end < code.Length && (IsWordChar(code[end]) || (language.HyphenatedWords && code[end] == '-'))) end++;
+                while (end < code.Length && (IsWordChar(code, end) || (language.HyphenatedWords && code[end] == '-'))) end++;
 
                 // Verb-Noun is a command whatever the words are, so Get-ChildItem is a function even though neither half
                 // is followed by a parenthesis.
@@ -263,8 +271,20 @@ internal static class BitCodeHighlighter
 
             if (IsOperator(c))
             {
+                // The run stops before the prefixes of a string (x=@"C:\" reads as x = @"C:\"), which the next turn
+                // takes as the string; a run of them opening none goes on as operators.
                 var end = i;
-                while (end < code.Length && IsOperator(code[end])) end++;
+                while (end < code.Length && IsOperator(code[end]))
+                {
+                    if (end > i && end >= prefixRunEnd && language.StringPrefixes.Contains(code[end]))
+                    {
+                        if (OpensPrefixedString(code, end, language, out var runEnd)) break;
+                        prefixRunEnd = runEnd;
+                    }
+
+                    end++;
+                }
+
                 tokens.Add(new(Operator, i, end - i));
 
                 // A pipe, an "and" or an "or" of a shell is followed by another command.
@@ -358,17 +378,36 @@ internal static class BitCodeHighlighter
         return true;
     }
 
+    // Where a braced variable was last looked for: the end of the line it was on, the position the search for its
+    // closing brace started from, and that brace (-1 for none before the end of the line).
+    private record struct BraceSearch(int LineEnd, int From, int Close);
+
     // A sigil and a name, as in $name, $env:Path, $_, $1 or ${a name}. A sigil on its own is an operator.
-    private static bool TryVariable(string code, int start, out int end)
+    private static bool TryVariable(string code, int start, ref BraceSearch braces, out int end)
     {
         end = start + 1;
         if (end >= code.Length) return false;
 
         if (code[end] == '{')
         {
-            var close = code.IndexOf('}', end);
-            if (close < 0 || code.IndexOf('\n', end, close - end) >= 0) return false;
-            end = close + 1;
+            // The closing brace is looked for on the line alone, and each line end and each brace is found once: a
+            // later ${ of the line before the brace found closes at it too, and one after it searches on from there.
+            var from = end + 1;
+            if (from > braces.LineEnd || from < braces.From)
+            {
+                var newline = code.IndexOf('\n', from);
+                braces.LineEnd = newline < 0 ? code.Length : newline;
+                braces.From = from;
+                braces.Close = code.IndexOf('}', from, braces.LineEnd - from);
+            }
+            else if (braces.Close >= 0 && braces.Close < from)
+            {
+                braces.From = from;
+                braces.Close = code.IndexOf('}', from, braces.LineEnd - from);
+            }
+
+            if (braces.Close < 0) return false;
+            end = braces.Close + 1;
             return true;
         }
 
@@ -489,8 +528,9 @@ internal static class BitCodeHighlighter
         {
             if (MatchesAt(code, index, marker) is false) continue;
 
-            // The hash of a shell starts a comment only as a word of its own: the # in a URL (or in $#) does not.
-            if (language.Shell && index > 0 && char.IsWhiteSpace(code[index - 1]) is false) continue;
+            // The hash of a shell starts a comment only as a word of its own - after a space or what ends a command
+            // (a; # note) - so the # in a URL (or in $#) does not.
+            if (language.Shell && index > 0 && char.IsWhiteSpace(code[index - 1]) is false && code[index - 1] is not (';' or '|' or '&' or '(' or ')')) continue;
 
             end = LineEnd(code, index);
             return true;
@@ -516,20 +556,27 @@ internal static class BitCodeHighlighter
     private static bool MatchesAt(string code, int index, string value) =>
         value.Length > 0 && index + value.Length <= code.Length && code.AsSpan(index, value.Length).SequenceEqual(value);
 
-    // A string whose delimiter comes after a run of the language's string prefixes, starting at the first of them.
-    private static bool TryPrefixedString(string code, int start, BitCodeLanguage language, out int end)
+    // A string whose delimiter comes after a run of the language's string prefixes, starting at the first of them. runEnd
+    // is where the run of prefixes ends, which opens no string at any of its positions when this one does not.
+    private static bool TryPrefixedString(string code, int start, BitCodeLanguage language, out int end, out int runEnd)
     {
-        var p = start;
-        var verbatim = false;
-
-        while (p < code.Length && language.StringPrefixes.Contains(code[p]))
+        if (OpensPrefixedString(code, start, language, out runEnd) is false)
         {
-            if (code[p] == '@') verbatim = true;
-            p++;
+            end = start;
+            return false;
         }
 
-        end = p < code.Length && language.StringDelimiters.Contains(code[p]) ? ScanString(code, p, language, verbatim) : start;
-        return end > start;
+        end = ScanString(code, runEnd, language, verbatim: code.AsSpan(start, runEnd - start).Contains('@'));
+        return true;
+    }
+
+    // Whether the run of string prefixes starting at start is followed by a delimiter, and where the run ends.
+    private static bool OpensPrefixedString(string code, int start, BitCodeLanguage language, out int runEnd)
+    {
+        runEnd = start;
+        while (runEnd < code.Length && language.StringPrefixes.Contains(code[runEnd])) runEnd++;
+
+        return runEnd > start && runEnd < code.Length && language.StringDelimiters.Contains(code[runEnd]);
     }
 
     // Where a string that opens at start ends: past its closing delimiter, or at the end of its line (of the code, for one
@@ -597,7 +644,8 @@ internal static class BitCodeHighlighter
         return code.Length;
     }
 
-    private static int ScanNumber(string code, int start)
+    // percent: whether a percent sign ends the number as its unit (CSS's 50%) rather than being the operator after it.
+    private static int ScanNumber(string code, int start, bool percent)
     {
         var i = start;
         if (i + 1 < code.Length && code[i] == '0' && (code[i + 1] is 'x' or 'X' or 'b' or 'B' or 'o' or 'O'))
@@ -624,7 +672,8 @@ internal static class BitCodeHighlighter
             }
 
             // A suffix of a literal (10f, 5m, 2L) or a unit of CSS (16px, 1.5rem, 50%).
-            if (char.IsAsciiLetter(c) || c == '%') { i++; continue; }
+            if (char.IsAsciiLetter(c)) { i++; continue; }
+            if (percent && c == '%') { i++; break; }
             break;
         }
 
@@ -650,6 +699,25 @@ internal static class BitCodeHighlighter
     private static bool IsWordStart(char c) => char.IsLetter(c) || c == '_' || c == '$';
 
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '$';
+
+    // The same of the character at index, reading a letter outside the Basic Multilingual Plane (a surrogate pair, as in
+    // 𐐀bc) as the one letter it is. Each half of the pair answers alike, so a word's offsets stay in UTF-16 units.
+    private static bool IsWordStart(string code, int index) => IsWordStart(code[index]) || IsSurrogateLetter(code, index, digits: false);
+
+    private static bool IsWordChar(string code, int index) => IsWordChar(code[index]) || IsSurrogateLetter(code, index, digits: true);
+
+    private static bool IsSurrogateLetter(string code, int index, bool digits)
+    {
+        var c = code[index];
+        var first = char.IsHighSurrogate(c) ? index
+                  : char.IsLowSurrogate(c) && index > 0 ? index - 1
+                  : -1;
+
+        if (first < 0 || char.IsSurrogatePair(code[first], code[Math.Min(first + 1, code.Length - 1)]) is false) return false;
+
+        // The low half of a pair starting a word is never asked about as its start: the high half came first.
+        return digits ? char.IsLetterOrDigit(code, first) : char.IsLetter(code, first);
+    }
 
     // A custom property (--name) or a vendor prefix (-webkit-name) of CSS, never a minus before a number or a space.
     private static bool IsHyphenatedWordStart(string code, int index)
@@ -795,10 +863,14 @@ internal static class BitCodeHighlighter
             var i = wordEnd;
             while (i < code.Length && code[i] is ' ' or '\t') i++;
 
-            // @code { } and @functions { } are C# to their closing brace; the condition of a statement is C#, and its
-            // body is markup again.
-            if (word is "code" or "functions" && i < code.Length && code[i] == '{')
+            // @code { } and @functions { } are C# to their closing brace, which may open on a line of its own; the
+            // condition of a statement is C#, and its body is markup again.
+            var brace = i;
+            while (brace < code.Length && char.IsWhiteSpace(code[brace])) brace++;
+
+            if (word is "code" or "functions" && brace < code.Length && code[brace] == '{')
             {
+                i = brace;
                 var end = MatchingEnd(code, i);
                 tokens.Add(new(Punctuation, i, 1));
                 ScanEmbedded(code, i + 1, Math.Min(end, code.Length), csharp, tokens);
@@ -837,9 +909,11 @@ internal static class BitCodeHighlighter
     }
 
     // The index of the bracket closing the one at open, past the strings, characters and comments of C# in between, or
-    // the length of the code when it is never closed.
+    // the length of the code when it is never closed. A literal is read as the tokens of the C# read it - a verbatim or a
+    // raw string over several lines included - so a brace inside one closes nothing.
     private static int MatchingEnd(string code, int open)
     {
+        var csharp = BitCodeLanguages.CSharp;
         var opening = code[open];
         var closing = opening switch { '(' => ')', '[' => ']', _ => '}' };
         var depth = 0;
@@ -848,11 +922,15 @@ internal static class BitCodeHighlighter
         {
             var c = code[i];
 
-            if (c is '"' or '\'')
+            if (csharp.StringPrefixes.Contains(c) && TryPrefixedString(code, i, csharp, out var prefixedEnd, out _))
             {
-                var j = i + 1;
-                while (j < code.Length && code[j] != c && code[j] != '\n') j += code[j] == '\\' ? 2 : 1;
-                i = Math.Min(j, code.Length - 1);
+                i = prefixedEnd - 1;
+                continue;
+            }
+
+            if (csharp.StringDelimiters.Contains(c))
+            {
+                i = ScanString(code, i, csharp) - 1;
                 continue;
             }
 
@@ -970,32 +1048,123 @@ internal static class BitCodeHighlighter
         }
     }
 
+    // Inside a hunk each line is what its first character says - a removed "-- note" reads "--- note" and is still a
+    // deletion - for as many lines as its header (@@ -1,3 +1,4 @@) counts; outside one, "---" and "+++" name the files.
     private static void ScanDiff(string code, List<BitCodeToken> tokens)
     {
         var i = 0;
+        var oldLines = 0;
+        var newLines = 0;
+
+        // Whether the lines are those of a binary patch (git diff --binary), from its "GIT binary patch" to the next
+        // "diff ": its blocks, and their data in base 85, which never starts as a header or a line of a hunk does.
+        var binaryPatch = false;
 
         while (i < code.Length)
         {
             var end = LineEnd(code, i);
             var length = end - i;
+            var first = length > 0 ? code[i] : ' ';
 
-            if (length > 0)
+            if (oldLines > 0 || newLines > 0)
             {
-                var kind = code[i] switch
-                {
-                    '+' when MatchesAt(code, i, "+++") is false => Inserted,
-                    '-' when MatchesAt(code, i, "---") is false => Deleted,
-                    '@' or '+' or '-' => Meta,
-                    'd' when MatchesAt(code, i, "diff ") => Meta,
-                    'i' when MatchesAt(code, i, "index ") => Meta,
-                    _ => -1,
-                };
+                // A line of context (or an empty one, its space trimmed away) counts on both sides, "\ No newline at end
+                // of file" on neither.
+                if (first == '-') oldLines--;
+                else if (first == '+') newLines--;
+                else if (first != '\\') { oldLines--; newLines--; }
+
+                if (first is '+' or '-') tokens.Add(new(first == '+' ? Inserted : Deleted, i, length));
+            }
+            else if (binaryPatch && MatchesAt(code, i, "diff ") is false)
+            {
+                // A block of the patch ("literal 1234", "delta 56") is a header of its own; its data is left as it is.
+                if (IsBinaryPatchBlock(code, i, end)) tokens.Add(new(Meta, i, length));
+            }
+            else if (length > 0)
+            {
+                if (first == '@') (oldLines, newLines) = HunkLines(code, i, end);
+
+                binaryPatch = IsLine(code, i, end, "GIT binary patch");
+
+                // The headers are the ones BitCodeEditor's diff mode reads (CodeEditorTokenizer.diff): a file's "--- " and
+                // "+++ " (followed by its name, or by nothing), a hunk's "@@", git's "diff " and its extended headers, and
+                // the "Binary files ... differ" or "GIT binary patch" it writes in place of the hunks of a binary file.
+                var kind = IsDiffHeader(code, i, end) ? Meta
+                         : first == '+' ? Inserted
+                         : first == '-' ? Deleted
+                         : -1;
 
                 if (kind >= 0) tokens.Add(new(kind, i, length));
             }
 
             var newline = code.IndexOf('\n', end);
             i = newline < 0 ? code.Length : newline + 1;
+        }
+    }
+
+    // The lines git writes between "diff --git" and the file headers (and "mode " of a combined diff): what became of
+    // the file, its mode and its blobs.
+    private static readonly string[] _gitExtendedHeaders =
+    [
+        "index ", "old mode ", "new mode ", "deleted file mode ", "new file mode ", "mode ", "copy from ", "copy to ",
+        "rename from ", "rename to ", "similarity index ", "dissimilarity index ",
+    ];
+
+    private static bool IsDiffHeader(string code, int start, int end)
+    {
+        if (MatchesAt(code, start, "diff ") || MatchesAt(code, start, "@@") || MatchesAt(code, start, "Binary files ")) return true;
+        if (IsLine(code, start, end, "GIT binary patch")) return true;
+        if (char.IsAsciiLetterLower(code[start])) return _gitExtendedHeaders.Any(header => MatchesAt(code, start, header));
+        if (MatchesAt(code, start, "+++") is false && MatchesAt(code, start, "---") is false) return false;
+
+        return start + 3 >= end || code[start + 3] is ' ' or '\t';
+    }
+
+    // Whether the line from start to end is the text alone.
+    private static bool IsLine(string code, int start, int end, string text) => end - start == text.Length && MatchesAt(code, start, text);
+
+    // A block of a binary patch: "literal" (the whole file) or "delta" (from the other side's), and its size.
+    private static bool IsBinaryPatchBlock(string code, int start, int end)
+    {
+        var digits = MatchesAt(code, start, "literal ") ? start + 8 : MatchesAt(code, start, "delta ") ? start + 6 : -1;
+        if (digits < 0 || digits >= end) return false;
+
+        return code.AsSpan(digits, end - digits).ContainsAnyExceptInRange('0', '9') is false;
+    }
+
+    // The lines a hunk header (@@ -start[,count] +start[,count] @@) says its hunk holds of the old and the new file: a
+    // count left out is one. None for a line that is no such header, which leaves the lines after it read as headers.
+    private static (int Old, int New) HunkLines(string code, int start, int end)
+    {
+        var line = code.AsSpan(start, end - start);
+        if (line.StartsWith("@@ -") is false) return (0, 0);
+
+        var rest = line[4..];
+        if (TryRange(ref rest, out var oldCount) is false || rest.StartsWith(" +") is false) return (0, 0);
+
+        rest = rest[2..];
+        if (TryRange(ref rest, out var newCount) is false || rest.StartsWith(" @@") is false) return (0, 0);
+
+        return (oldCount, newCount);
+
+        static bool TryRange(ref ReadOnlySpan<char> text, out int count)
+        {
+            count = 1;
+            var digits = 0;
+            while (digits < text.Length && char.IsAsciiDigit(text[digits])) digits++;
+            if (digits == 0) return false;
+            text = text[digits..];
+
+            if (text.Length > 0 && text[0] == ',')
+            {
+                digits = 1;
+                while (digits < text.Length && char.IsAsciiDigit(text[digits])) digits++;
+                if (digits == 1 || int.TryParse(text[1..digits], out count) is false) return false;
+                text = text[digits..];
+            }
+
+            return true;
         }
     }
 }

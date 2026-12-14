@@ -676,6 +676,23 @@ public class BitCodeBlockTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitCodeBlockShouldMarkAContentOfOneLineWhenTheSameFragmentRendersOtherText()
+    {
+        var text = "dotnet build\ndotnet run";
+        RenderFragment content = b => b.AddContent(0, text);
+
+        var com = Render(p => p.Add(c => c.ChildContent, content));
+
+        Assert.IsFalse(com.Find(".bit-cdb").ClassList.Contains("bit-cdb-sln"));
+
+        // The same fragment, so no parameter changes: the class still follows the text it renders now.
+        text = "dotnet run";
+        com.Render(p => p.Add(c => c.ChildContent, content));
+
+        Assert.IsTrue(com.Find(".bit-cdb").ClassList.Contains("bit-cdb-sln"));
+    }
+
+    [TestMethod]
     public void BitCodeBlockShouldHighlightAgainWhenTheLanguageChanges()
     {
         var com = Render(p =>

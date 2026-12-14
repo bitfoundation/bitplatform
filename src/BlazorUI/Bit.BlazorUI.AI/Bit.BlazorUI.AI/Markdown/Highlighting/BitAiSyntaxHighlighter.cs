@@ -23,8 +23,9 @@ namespace Bit.BlazorUI;
 /// </remarks>
 public static class BitAiSyntaxHighlighter
 {
-    // The language each registered definition reads as, made once per definition: a definition is
-    // immutable, and one made from it with "with" is another instance with its own entry.
+    // The language each registered definition reads as, made once per registration: one made from it
+    // with "with" is another instance with its own entry, and registering a definition again drops its
+    // entry, so a word set the app changed in place (and registered again) is read anew.
     private static readonly ConditionalWeakTable<BitAiLanguageDefinition, BitCodeLanguage> Languages = new();
 
     // The token kind of each kind of the shared highlighter, indexed by its number (BitCodeHighlighter numbers its kinds
@@ -63,4 +64,7 @@ public static class BitAiSyntaxHighlighter
 
         return result;
     }
+
+    // Drops the language a definition was read as, for it to be read again from its current word sets.
+    internal static void Forget(BitAiLanguageDefinition definition) => Languages.Remove(definition);
 }

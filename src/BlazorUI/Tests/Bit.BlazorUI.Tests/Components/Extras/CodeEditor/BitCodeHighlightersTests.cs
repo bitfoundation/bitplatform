@@ -248,15 +248,57 @@ public sealed class BitCodeHighlightersTests
             port = 8080
             debug = true
             """),
+        // A hunk's own "--- note" and "+++ note" are a deletion and an insertion, and the headers after it name files again;
+        // outside a hunk "---" and "+++" are headers only before a space or the end of the line, and "@" only as "@@".
         ("diff", """
-            diff --git a/a.txt b/a.txt
-            index 83db48f..f735c20 100644
-            --- a/a.txt
-            +++ b/a.txt
+            diff --git a/a.sql b/a.sql
+            old mode 100644
+            new mode 100755
+            index 83db48f..f735c20
+            --- a/a.sql
+            +++ b/a.sql
             @@ -1,3 +1,3 @@
-             one
+             select 1;
+            --- old note
+            +++ new note
+             select 2;
+            diff --git a/old.txt b/b.txt
+            similarity index 90%
+            rename from old.txt
+            rename to b.txt
+            --- a/b.txt
+            +++ b/b.txt
+            @@ -1 +1 @@
             -two
             +three
+            ---
+            +++x
+            ---y
+            @ not a header
+            diff --git a/c.txt b/c.txt
+            new file mode 100644
+            index 0000000..e69de29
+            diff --git a/logo.png b/logo.png
+            index 1f2e3d4..5a6b7c8 100644
+            Binary files a/logo.png and b/logo.png differ
+            binary files are lower case here
+            diff --git a/icon.png b/icon.png
+            index 1f2e3d4..5a6b7c8 100644
+            GIT binary patch
+            literal 12
+            Tcmd1QD9cDzXJ%<-WN8EL
+
+            delta 7
+            OcmZ3+-UW!-+uRd
+
+            literal 12 not a block
+            diff --git a/d.txt b/d.txt
+            deleted file mode 100644
+            diff --git a/e.txt b/f.txt
+            dissimilarity index 60%
+            copy from e.txt
+            copy to f.txt
+            renamed nothing
             """),
     ];
 

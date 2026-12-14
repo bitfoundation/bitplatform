@@ -103,7 +103,7 @@
         private static readonly LAB = 15;
         private static readonly VRB = 16;
 
-        private static readonly NUMBER = /(?:0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?|\.\d[\d_]*(?:[eE][+-]?\d+)?)[A-Za-z%]*/y;
+        private static readonly NUMBER = /(?:0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?|\.\d[\d_]*(?:[eE][+-]?\d+)?)[A-Za-z]*/y;
         private static readonly OPERATOR = /[+\-*/%=&|^!<>?~:]+/y;
         private static readonly PUNCTUATION = '()[]{},;.';
         // The characters of a word of a shell: a command, an argument, a path or a NAME=value.
@@ -224,7 +224,7 @@
                 case 'plain': return '';
                 case 'markup': return CodeEditorTokenizer.markup(text, state, out);
                 case 'markdown': return CodeEditorTokenizer.markdown(text, state, out);
-                case 'diff': return CodeEditorTokenizer.diff(text, out);
+                case 'diff': return CodeEditorTokenizer.diff(text, state, out);
                 default: return CodeEditorTokenizer.general(language, text, state, out);
             }
         }
@@ -307,8 +307,8 @@
 
                 if (L.lc.some(p => s.startsWith(p, i))) {
                     // A # inside a word (a URL's fragment, $# in a shell) starts no comment; in a shell, only one that is a
-                    // word of its own does.
-                    if (L.sh ? i === 0 || /\s/.test(s[i - 1]) : !(c === '#' && i > 0 && /[\w$]/.test(s[i - 1]))) {
+                    // word of its own does, after a space or what ends a command (a; # note).
+                    if (L.sh ? i === 0 || /[\s;|&()]/.test(s[i - 1]) : !(c === '#' && i > 0 && /[\w$]/.test(s[i - 1]))) {
                         T.push(out, i, n, T.CMT);
                         return done();
                     }
@@ -407,8 +407,10 @@
                     T.NUMBER.lastIndex = i;
                     const m = T.NUMBER.exec(s);
                     if (m) {
-                        T.push(out, i, i + m[0].length, T.NUM);
-                        i += m[0].length;
+                        // A percent ends a value of CSS (50%), the languages with url(); elsewhere it is the remainder (10%2).
+                        const end = i + m[0].length + (L.url && s[i + m[0].length] === '%' ? 1 : 0);
+                        T.push(out, i, end, T.NUM);
+                        i = end;
                         continue;
                     }
                 }
@@ -690,13 +692,51 @@
             return '';
         }
 
-        private static diff(s: string, out: number[]): string {
+        // A diff, a line at a time. The state is 'h' and the lines a hunk has still to hold of the old and the new file
+        // ('h2,3') inside one, where each line is what its first character says - a removed "-- note" reads "--- note" and
+        // is still a deletion - as BitCodeHighlighter reads it; outside one, "---" and "+++" name the files. It is 'b' in a
+        // binary patch (git diff --binary), from its "GIT binary patch" to the next "diff ", whose blocks ("literal 1234",
+        // "delta 56") are headers and whose data in base 85 is left as it is.
+        private static diff(s: string, state: string, out: number[]): string {
             const T = CodeEditorTokenizer;
             const n = s.length;
-            if (/^(diff |index |\+\+\+ |--- |@@)/.test(s)) T.push(out, 0, n, T.MET);
+
+            if (state.charAt(0) === 'h') {
+                const comma = state.indexOf(',');
+                let oldLines = +state.slice(1, comma);
+                let newLines = +state.slice(comma + 1);
+                const c = s.charAt(0);
+
+                // A line of context (or an empty one, its space trimmed away) counts on both sides, "\ No newline at end
+                // of file" on neither.
+                if (c === '-') { oldLines--; T.push(out, 0, n, T.DEL); }
+                else if (c === '+') { newLines--; T.push(out, 0, n, T.INS); }
+                else if (c !== '\\') { oldLines--; newLines--; }
+
+                return oldLines > 0 || newLines > 0 ? `h${oldLines},${newLines}` : '';
+            }
+
+            if (state === 'b' && !s.startsWith('diff ')) {
+                if (/^(?:literal|delta) \d+$/.test(s)) T.push(out, 0, n, T.MET);
+                return 'b';
+            }
+
+            // The headers are the ones BitCodeHighlighter reads: a file's "--- " and "+++ " (followed by its name, or by
+            // nothing), a hunk's "@@", git's "diff " and its extended headers - what became of the file, its mode and its
+            // blobs (and "mode " of a combined diff) - and the "Binary files ... differ" it writes in place of the hunks of
+            // a binary file, or the "GIT binary patch" written in their place by --binary.
+            if (s === 'GIT binary patch') { T.push(out, 0, n, T.MET); return 'b'; }
+            if (/^(?:diff |@@|Binary files |(?:\+\+\+|---)(?:[ \t]|$)|index |(?:old |new |deleted file |new file )?mode |(?:copy|rename) (?:from|to) |(?:dis)?similarity index )/.test(s)) T.push(out, 0, n, T.MET);
             else if (s[0] === '+') T.push(out, 0, n, T.INS);
             else if (s[0] === '-') T.push(out, 0, n, T.DEL);
-            return '';
+
+            // A hunk header (@@ -start[,count] +start[,count] @@) says how many lines its hunk holds: a count left out is one.
+            const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(s);
+            if (!hunk) return '';
+
+            const oldCount = hunk[1] === undefined ? 1 : +hunk[1];
+            const newCount = hunk[2] === undefined ? 1 : +hunk[2];
+            return oldCount > 0 || newCount > 0 ? `h${oldCount},${newCount}` : '';
         }
     }
 }

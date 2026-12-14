@@ -260,9 +260,18 @@ public partial class BitCodeBlock : BitComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
+        var singleLine = IsSingleLine;
+
         _contentText = ChildContent is null ? null : ReadText(ChildContent);
 
         NormalizeLineEndings(ChildContent is null ? Code : _contentText);
+
+        // A content handed in as the same fragment may render other text than it did, with no parameter changed to
+        // reset the classes: the one-line class follows the code drawn.
+        if (IsSingleLine != singleLine)
+        {
+            ClassBuilder.Reset();
+        }
 
         HighlightCode();
 
