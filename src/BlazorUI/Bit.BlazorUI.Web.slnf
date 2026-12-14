@@ -15,6 +15,7 @@
       "Bit.BlazorUI.Legacy\\Bit.BlazorUI.Legacy.csproj",
       "Bit.BlazorUI.Icons\\Bit.BlazorUI.Icons.csproj",
       "Bit.BlazorUI.Icons.Fluent\\Bit.BlazorUI.Icons.Fluent.csproj",
+      "Bit.BlazorUI.Icons.Material\\Bit.BlazorUI.Icons.Material.csproj",
       "Bit.BlazorUI.SourceGenerators\\Bit.BlazorUI.SourceGenerators.csproj",
       "Tests\\Bit.BlazorUI.Tests\\Bit.BlazorUI.Tests.csproj",
       "Demo\\Bit.BlazorUI.Demo.Server\\Bit.BlazorUI.Demo.Server.csproj",

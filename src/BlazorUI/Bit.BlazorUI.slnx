@@ -62,6 +62,7 @@
   <Project Path="Bit.BlazorUI.Extras/Bit.BlazorUI.Extras.csproj" />
   <Project Path="Bit.BlazorUI.Icons/Bit.BlazorUI.Icons.csproj" />
   <Project Path="Bit.BlazorUI.Icons.Fluent/Bit.BlazorUI.Icons.Fluent.csproj" />
+  <Project Path="Bit.BlazorUI.Icons.Material/Bit.BlazorUI.Icons.Material.csproj" />
   <Project Path="Bit.BlazorUI.Legacy/Bit.BlazorUI.Legacy.csproj" />
   <Project Path="Bit.BlazorUI.SourceGenerators/Bit.BlazorUI.SourceGenerators.csproj" />
   <Project Path="Bit.BlazorUI/Bit.BlazorUI.csproj" />

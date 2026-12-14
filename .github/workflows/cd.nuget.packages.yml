@@ -139,6 +139,12 @@ jobs:
     - name: dotnet pack BlazorUI.Icons.Fluent
       run: dotnet pack src/BlazorUI/Bit.BlazorUI.Icons.Fluent/Bit.BlazorUI.Icons.Fluent.csproj --output . --configuration Release
 
+    - name: dotnet build BlazorUI.Icons.Material
+      run: dotnet build src/BlazorUI/Bit.BlazorUI.Icons.Material/Bit.BlazorUI.Icons.Material.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack BlazorUI.Icons.Material
+      run: dotnet pack src/BlazorUI/Bit.BlazorUI.Icons.Material/Bit.BlazorUI.Icons.Material.csproj --output . --configuration Release
+
     - name: dotnet build Bswup
       run: dotnet build src/Bswup/Bit.Bswup/Bit.Bswup.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
 

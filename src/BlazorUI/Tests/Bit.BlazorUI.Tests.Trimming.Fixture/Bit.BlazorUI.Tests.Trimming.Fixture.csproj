@@ -39,6 +39,7 @@
         <ProjectReference Include="..\..\Bit.BlazorUI.Legacy\Bit.BlazorUI.Legacy.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Icons\Bit.BlazorUI.Icons.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Icons.Fluent\Bit.BlazorUI.Icons.Fluent.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Icons.Material\Bit.BlazorUI.Icons.Material.csproj" />
     </ItemGroup>
 
     <!-- The <BitBlazorUIComponent>, <BitBlazorUIAsset> and <BitBlazorUIIcon> items of a scenario, passed in as properties
@@ -60,5 +61,6 @@
     <Import Project="..\..\Bit.BlazorUI.Legacy\buildTransitive\Bit.BlazorUI.Legacy.targets" />
     <Import Project="..\..\Bit.BlazorUI.Icons\buildTransitive\Bit.BlazorUI.Icons.targets" />
     <Import Project="..\..\Bit.BlazorUI.Icons.Fluent\buildTransitive\Bit.BlazorUI.Icons.Fluent.targets" />
+    <Import Project="..\..\Bit.BlazorUI.Icons.Material\buildTransitive\Bit.BlazorUI.Icons.Material.targets" />
 
 </Project>
