@@ -22,6 +22,7 @@ on:
       - 'src/Utilities/Bmotion/**'
       - 'src/Utilities/Bonboarding/**'
       - 'src/Utilities/Bheadless/**'
+      - 'src/Utilities/Bmail/**'
       - 'src/Brouter/**'
       - 'src/Bswup/**'
       - 'src/Butil/**'
@@ -474,6 +475,12 @@ jobs:
 
     - name: dotnet pack Bheadless.Testing
       run: dotnet pack src/Utilities/Bheadless/Bit.Bheadless.Testing/Bit.Bheadless.Testing.csproj --output . --configuration Release
+
+    - name: dotnet build Bmail
+      run: dotnet build src/Utilities/Bmail/Bit.Bmail/Bit.Bmail.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack Bmail
+      run: dotnet pack src/Utilities/Bmail/Bit.Bmail/Bit.Bmail.csproj --output . --configuration Release
 
     - name: Upload the packages
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
