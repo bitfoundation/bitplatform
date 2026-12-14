@@ -9,7 +9,7 @@
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      title="@Title"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-owns="@JoinTokenLists(GetSplattedAttribute("aria-owns"), IsCalloutShown ? _calloutId : null)">
 
     @if (LabelTemplate is not null)

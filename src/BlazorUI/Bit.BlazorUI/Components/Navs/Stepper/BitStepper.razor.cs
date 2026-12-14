@@ -188,21 +188,25 @@ public partial class BitStepper<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     private bool IsResponsiveRow => Responsive && Vertical is false;
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // A Responsive horizontal stepper is a row or a column by the width of its container, so it carries a layout
         // class of its own rather than the one of either: the rules an app keys on bit-str-hrz never land on its column.
         // A Compact stepper is a group holding the compact part (and the list, when it is Responsive), never the list.
-        ClassBuilder.Register(() => Compact ? "bit-str-cpt" : Vertical ? "bit-str-vrt" : IsResponsiveRow ? "bit-str-rsp" : "bit-str-hrz");
+        parts.Add(Compact ? "bit-str-cpt" : Vertical ? "bit-str-vrt" : IsResponsiveRow ? "bit-str-rsp" : "bit-str-hrz");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-str-rdo" : string.Empty);
+        parts.Add(ReadOnly, "bit-str-rdo");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()

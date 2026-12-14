@@ -7,7 +7,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     <CascadingValue Value="this" IsFixed="true">
         <div style="@Styles?.HeaderContainer" class="bit-pvt-hwr @Classes?.HeaderContainer">

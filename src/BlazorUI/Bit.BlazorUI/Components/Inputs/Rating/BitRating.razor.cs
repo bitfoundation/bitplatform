@@ -467,19 +467,21 @@ public partial class BitRating : BitInputBase<double>
 
     protected override string RootElementClass => "bit-rtg";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-rtg-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-rtg-rdl");
 
-        ClassBuilder.Register(() => NoHoverPreview ? "bit-rtg-nhp" : string.Empty);
+        parts.Add(NoHoverPreview, "bit-rtg-nhp");
 
-        ClassBuilder.Register(() => Vertical ? "bit-rtg-vrt" : string.Empty);
+        parts.Add(Vertical, "bit-rtg-vrt");
 
-        ClassBuilder.Register(() => _IsRequired ? "bit-rtg-req" : string.Empty);
+        parts.Add(_IsRequired, "bit-rtg-req");
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Bottom => "bit-rtg-lbm",
             BitPlacement.Start => "bit-rtg-lst",
@@ -489,14 +491,16 @@ public partial class BitRating : BitInputBase<double>
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Rating-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-rtg"));
+        parts.Add(BitCssClasses.Color(Color, "bit-rtg"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-rtg"));
+        parts.Add(BitCssClasses.Size(Size, "bit-rtg"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

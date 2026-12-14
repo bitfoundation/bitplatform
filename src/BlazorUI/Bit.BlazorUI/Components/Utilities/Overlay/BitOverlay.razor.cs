@@ -314,26 +314,32 @@ public partial class BitOverlay : BitComponentBase
         base.OnInitialized();
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => ZIndex is null
-            ? string.Empty
-            : FormattableString.Invariant($"z-index:{ZIndex}"));
+        if (ZIndex is not null)
+        {
+            parts.Add(FormattableString.Invariant($"z-index:{ZIndex}"));
+        }
 
         // Only an absolutely positioned Overlay is laid out inside the scroller AutoToggleScroll takes the
         // overflow off, so only that one is pushed down by the room it gave back. An Overlay anchored to
         // the screen is positioned against the viewport, which never moved.
-        StyleBuilder.Register(() => AbsolutePosition && _offsetTop > 0
-            ? FormattableString.Invariant($"top:{_offsetTop}px")
-            : string.Empty);
+        if (AbsolutePosition && _offsetTop > 0)
+        {
+            parts.Add(FormattableString.Invariant($"top:{_offsetTop}px"));
+        }
     }
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => IsOpen ? "bit-ovl-opn" : string.Empty);
-        ClassBuilder.Register(() => ModeFull ? "bit-ovl-mfl" : string.Empty);
-        ClassBuilder.Register(() => AbsolutePosition ? "bit-ovl-abs" : string.Empty);
-        ClassBuilder.Register(() => Position switch
+        parts.Add(IsOpen, "bit-ovl-opn");
+        parts.Add(ModeFull, "bit-ovl-mfl");
+        parts.Add(AbsolutePosition, "bit-ovl-abs");
+        parts.Add(Position switch
         {
             BitPosition.TopLeft => "bit-ovl-tlf",
             BitPosition.TopCenter => "bit-ovl-tcr",

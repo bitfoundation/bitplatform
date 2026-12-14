@@ -10,7 +10,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (EditToggle)
     {
         <div style="@Styles?.Toolbar" class="bit-dsb-tbr @Classes?.Toolbar">

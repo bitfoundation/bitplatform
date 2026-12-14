@@ -78,12 +78,16 @@ public class BitTileLayoutLargeE2ETests : BitSortableE2ETestBase
 
         await WatchKeysAsync("#large .bit-tly-liv", text: true);
         await Tile("Tile 050").Locator(".bit-tly-rsz").FocusAsync();
+        // The page's render of OnResize reaches the browser before the announcement's, so each key waits for both.
         await Page.Keyboard.PressAsync("ArrowRight");
         await Expect(Page.Locator("#big-resized")).ToHaveTextAsync("Tile 050 2x2");
+        await Expect(Page.Locator("#large .bit-tly-liv")).ToContainTextAsync("Tile 050: 2 columns by 2 rows.");
         await Page.Keyboard.PressAsync("ArrowRight");
         await Expect(Page.Locator("#big-resized")).ToHaveTextAsync("Tile 050 3x2");
+        await Expect(Page.Locator("#large .bit-tly-liv")).ToContainTextAsync("Tile 050: 3 columns by 2 rows.");
         await Page.Keyboard.PressAsync("ArrowUp");
         await Expect(Page.Locator("#big-resized")).ToHaveTextAsync("Tile 050 3x1");
+        await Expect(Page.Locator("#large .bit-tly-liv")).ToContainTextAsync("Tile 050: 3 columns by 1 row.");
 
         var (average, slowest) = await TimesAsync(3);
         Report("Resize", ("step average", average, StepTargetMs), ("step slowest", slowest, StepTargetMs));

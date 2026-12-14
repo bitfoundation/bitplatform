@@ -259,7 +259,7 @@ public partial class BitMediaQuery : BitComponentBase
         builder.AddAttribute(14, "aria-label", _AriaLabel);
         builder.AddAttribute(15, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(16, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
-        builder.AddAttribute(17, "dir", Dir?.ToString().ToLowerInvariant() ?? GetSplattedAttribute("dir"));
+        builder.AddAttribute(17, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));
         builder.AddElementReferenceCapture(18, v => RootElement = v);
         BuildContent(builder, 19);
         builder.CloseElement();

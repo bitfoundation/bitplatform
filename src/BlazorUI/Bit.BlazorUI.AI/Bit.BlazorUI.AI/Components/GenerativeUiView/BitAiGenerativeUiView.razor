@@ -5,7 +5,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (_component is null)
     {
         @* A name nothing is registered under is a quiet placeholder rather than an exception: a component the model

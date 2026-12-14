@@ -16,7 +16,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* The marker only draws the state the words next to it already say, so it is hidden from assistive technologies. *@
     <span aria-hidden="true" style="@Styles?.Marker" class="bit-aiasv-mrk @Classes?.Marker">
         @if (status is BitAiAgentStepStatus.Completed)

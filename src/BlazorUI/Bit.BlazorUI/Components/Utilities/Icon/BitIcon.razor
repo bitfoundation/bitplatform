@@ -101,7 +101,7 @@
    aria-disabled="@ariaDisabled"
    style="@StyleBuilder.Value"
    class="@ClassBuilder.Value"
-   dir="@Dir?.ToString().ToLower()"
+   dir="@Dir.ToHtmlDir()"
    @onclick="onClick"
    @onkeydown="onKeyDown"
    @onkeyup="onKeyUp"

@@ -6,7 +6,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* The message box hands itself down to whatever its templates render, which is how a component of the
        consumer's own - a footer of a box the service shows, a field in its body - answers it with AnswerAsync. *@
     <CascadingValue Value="this" IsFixed="true">

@@ -307,22 +307,26 @@ public partial class BitVirtualKeyboard : BitComponentBase
 
     protected override string RootElementClass => "bit-vkb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => Mode is BitVirtualKeyboardMode.Docked ? "bit-vkb-dck" : string.Empty);
+        parts.Add(Mode is BitVirtualKeyboardMode.Docked, "bit-vkb-dck");
 
-        ClassBuilder.Register(() => Mode is BitVirtualKeyboardMode.Docked && Open ? "bit-vkb-opn" : string.Empty);
+        parts.Add(Mode is BitVirtualKeyboardMode.Docked && Open, "bit-vkb-opn");
 
-        ClassBuilder.Register(() => Secure ? "bit-vkb-sec" : string.Empty);
+        parts.Add(Secure, "bit-vkb-sec");
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-vkb"));
+        parts.Add(BitCssClasses.Size(Size, "bit-vkb"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override async Task OnInitializedAsync()

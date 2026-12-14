@@ -802,33 +802,39 @@ public partial class BitTextField : BitTextInputBase<string?>
 
     protected override string RootElementClass => "bit-tfl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => IsMultilineElement
-                                    ? $"bit-tfl-{(Resizable ? "mln" : "mlf")}"
-                                    : string.Empty);
+        if (IsMultilineElement)
+        {
+            parts.Add($"bit-tfl-{(Resizable ? "mln" : "mlf")}");
+        }
 
-        ClassBuilder.Register(() => IsMultilineElement && AutoHeight ? "bit-tfl-mla" : string.Empty);
+        parts.Add(IsMultilineElement && AutoHeight, "bit-tfl-mla");
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-tfl-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-tfl-req");
 
-        ClassBuilder.Register(() => Underlined ? "bit-tfl-und" : string.Empty);
+        parts.Add(Underlined, "bit-tfl-und");
 
-        ClassBuilder.Register(() => NoBorder ? "bit-tfl-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-tfl-nbd");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-tfl-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-tfl-rdl");
 
-        ClassBuilder.Register(() => _hasFocus ? "bit-tfl-fcs" : string.Empty);
+        parts.Add(_hasFocus, "bit-tfl-fcs");
 
-        ClassBuilder.Register(() => _hasFocus ? Classes?.Focused : string.Empty);
+        if (_hasFocus)
+        {
+            parts.Add(Classes?.Focused);
+        }
 
-        ClassBuilder.Register(() => Disabled is false && Required && HasLabel is false ? "bit-tfl-rnl" : string.Empty);
+        parts.Add(Disabled is false && Required && HasLabel is false, "bit-tfl-rnl");
 
         // Leaving the position unset renders no class at all, so each variant keeps the layout it comes
         // with instead of every field suddenly being laid out by the same rule.
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Top => "bit-tfl-ltp",
             BitPlacement.Bottom => "bit-tfl-lbt",
@@ -839,26 +845,26 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         // A search input of its own draws a clear affordance in WebKit browsers, which would sit right
         // next to the one of the component; the class is what lets the stylesheet take the native one away.
-        ClassBuilder.Register(() => ShowClearButton ? "bit-tfl-clb" : string.Empty);
+        parts.Add(ShowClearButton, "bit-tfl-clb");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-tfl-fwd" : string.Empty);
+        parts.Add(FullWidth, "bit-tfl-fwd");
 
-        ClassBuilder.Register(() => PermanentGhost ? "bit-tfl-pgt" : string.Empty);
+        parts.Add(PermanentGhost, "bit-tfl-pgt");
 
         // The parts at an end of the frame take its corners only while nothing else sits beyond them, which the
         // stylesheet reads off their position - except for a template, which may leave nothing but text there, and
         // text is a thing no selector can see. These classes are what tell it that a template holds that end.
-        ClassBuilder.Register(() => PrefixTemplate is not null ? "bit-tfl-ptm" : string.Empty);
+        parts.Add(PrefixTemplate is not null, "bit-tfl-ptm");
 
-        ClassBuilder.Register(() => SuffixTemplate is not null ? "bit-tfl-stm" : string.Empty);
+        parts.Add(SuffixTemplate is not null, "bit-tfl-stm");
 
         // Size, Accent, Background and Border publish nothing while they are unset, which is what lets the stylesheet
         // tell a default from a choice: the public --bit-TextField-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tfl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-tfl"));
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Accent, "bit-tfl"));
+        parts.Add(BitCssClasses.Color(Accent, "bit-tfl"));
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-tfl-bpr",
             BitColorKind.Secondary => "bit-tfl-bse",
@@ -867,7 +873,7 @@ public partial class BitTextField : BitTextInputBase<string?>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-tfl-brp",
             BitColorKind.Secondary => "bit-tfl-brs",
@@ -877,11 +883,16 @@ public partial class BitTextField : BitTextInputBase<string?>
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => _hasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (_hasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override async Task OnInitializedAsync()

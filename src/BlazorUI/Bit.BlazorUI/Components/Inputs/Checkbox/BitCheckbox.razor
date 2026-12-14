@@ -91,7 +91,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @* the input precedes the label so its focus-visible state can style the box through a sibling selector *@
     <input @ref="InputElement" @attributes="InputHtmlAttributes"

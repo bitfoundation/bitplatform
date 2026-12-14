@@ -921,19 +921,23 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
     protected override string RootElementClass => "bit-vir";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Horizontal ? "bit-vir-hor" : string.Empty);
-        ClassBuilder.Register(() => AlignToEnd ? "bit-vir-ate" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Horizontal, "bit-vir-hor");
+        parts.Add(AlignToEnd, "bit-vir-ate");
         // A list that an ancestor scrolls must not clip (and scroll) its own content on top of it.
-        ClassBuilder.Register(() => ScrollerSelector.HasValue() ? "bit-vir-ext" : string.Empty);
+        parts.Add(ScrollerSelector.HasValue(), "bit-vir-ext");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
 

@@ -12,7 +12,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* Not a label element: a listbox is not a labelable element, so the label names it through aria-labelledby. *@
     @if (Label.HasValue())
     {

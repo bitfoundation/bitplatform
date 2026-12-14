@@ -5,7 +5,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <div style="@Styles?.InputWrapper"
          class="bit-tfl-wrp @Classes?.InputWrapper">
         @if (LabelTemplate is not null)

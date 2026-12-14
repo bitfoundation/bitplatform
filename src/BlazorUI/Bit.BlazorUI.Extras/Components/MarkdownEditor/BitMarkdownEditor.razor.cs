@@ -802,30 +802,43 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
     protected override string RootElementClass => "bit-mde";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FullScreen ? "bit-mde-fsc" : string.Empty);
+        parts.Add(FullScreen, "bit-mde-fsc");
 
-        ClassBuilder.Register(() => Resizable ? "bit-mde-rsz" : string.Empty);
+        parts.Add(Resizable, "bit-mde-rsz");
 
-        ClassBuilder.Register(() => AutoHeight ? "bit-mde-ahg" : string.Empty);
+        parts.Add(AutoHeight, "bit-mde-ahg");
 
-        ClassBuilder.Register(() => StickyToolbar ? "bit-mde-stk" : string.Empty);
+        parts.Add(StickyToolbar, "bit-mde-stk");
     }
 
     // The three sizes are the public variables themselves, written on the instance: what an app sets on :root
     // is the default, and the parameter is the instance's own value of it.
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => Height is null ? string.Empty : $"--bit-MarkdownEditor-height:{Height}");
+        if (Height is not null)
+        {
+            parts.Add($"--bit-MarkdownEditor-height:{Height}");
+        }
 
-        StyleBuilder.Register(() => MinHeight is null ? string.Empty : $"--bit-MarkdownEditor-min-height:{MinHeight}");
+        if (MinHeight is not null)
+        {
+            parts.Add($"--bit-MarkdownEditor-min-height:{MinHeight}");
+        }
 
-        StyleBuilder.Register(() => MaxHeight is null ? string.Empty : $"--bit-MarkdownEditor-max-height:{MaxHeight}");
+        if (MaxHeight is not null)
+        {
+            parts.Add($"--bit-MarkdownEditor-max-height:{MaxHeight}");
+        }
     }
 
     protected override void OnInitialized()

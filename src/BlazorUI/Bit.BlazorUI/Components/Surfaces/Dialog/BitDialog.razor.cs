@@ -740,33 +740,40 @@ public partial class BitDialog : BitComponentBase
 
     protected override string RootElementClass => "bit-dlg";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Only a kept-mounted Dialog is ever rendered while it is closed, and it is hidden rather than
         // shown empty: display:none takes it out of the layout, out of the tab order and out of the
         // accessibility tree, and lets the entrance animation play again on the next showing.
-        ClassBuilder.Register(() => IsOpen ? string.Empty : "bit-dlg-hdn");
+        parts.Add(IsOpen is false, "bit-dlg-hdn");
 
         // The color of the Dialog is carried on the root so the tokens it sets reach the buttons at the
         // bottom of the surface, wherever a template has put them.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-dlg"));
+        parts.Add(BitCssClasses.Color(Color, "bit-dlg"));
 
-        ClassBuilder.Register(() => AbsolutePosition ? "bit-dlg-abs" : string.Empty);
-        ClassBuilder.Register(() => Modeless ? "bit-dlg-mls" : string.Empty);
-        ClassBuilder.Register(() => (FullWidth || FullSize) ? "bit-dlg-fwi" : string.Empty);
-        ClassBuilder.Register(() => (FullHeight || FullSize) ? "bit-dlg-fhe" : string.Empty);
+        parts.Add(AbsolutePosition, "bit-dlg-abs");
+        parts.Add(Modeless, "bit-dlg-mls");
+        parts.Add(FullWidth || FullSize, "bit-dlg-fwi");
+        parts.Add(FullHeight || FullSize, "bit-dlg-fhe");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // The offset only makes sense for an absolutely positioned Dialog, where it re-aligns the Dialog
         // with the visible part of a scroller that was locked mid-scroll. A fixed Dialog is inset to the
         // whole screen already, so the very same declaration would simply push it off the bottom of it.
-        StyleBuilder.Register(() => (AbsolutePosition && _offsetTop > 0) ? FormattableString.Invariant($"top:{_offsetTop}px") : string.Empty);
+        if (AbsolutePosition && _offsetTop > 0)
+        {
+            parts.Add(FormattableString.Invariant($"top:{_offsetTop}px"));
+        }
     }
 
     protected override Task OnInitializedAsync()

@@ -10,7 +10,7 @@
       id="@_Id"
       style="@StyleBuilder.Value"
       class="@ClassBuilder.Value"
-      dir="@Dir?.ToString().ToLower()">
+      dir="@Dir.ToHtmlDir()">
     @* The glyph turns into a check mark once the text is on the clipboard, and the name of the button follows it, since
        a copy button that gives no feedback leaves the user guessing whether it worked. A neutral icon button by
        default (the host-default tertiary role), which an app's --bit-Button-* variables still restyle. The Copy glyph

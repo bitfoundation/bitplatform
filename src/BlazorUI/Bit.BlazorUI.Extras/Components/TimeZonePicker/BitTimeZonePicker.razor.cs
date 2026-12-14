@@ -493,28 +493,30 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     protected override string RootElementClass => "bit-tzp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => NoBorder ? "bit-tzp-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-tzp-nbd");
 
-        ClassBuilder.Register(() => Underlined ? "bit-tzp-und" : string.Empty);
+        parts.Add(Underlined, "bit-tzp-und");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-tzp-rdo" : string.Empty);
+        parts.Add(ReadOnly, "bit-tzp-rdo");
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-tzp-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-tzp-req");
 
-        ClassBuilder.Register(() => _hasFocus ? "bit-tzp-fcs" : string.Empty);
+        parts.Add(_hasFocus, "bit-tzp-fcs");
 
         // Size, Color, Background and Border publish nothing while they are unset, which is what lets the stylesheet tell
         // a default from a choice: the public --bit-TimeZonePicker-* variables restyle the default and never an explicit
         // value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tzp"));
+        parts.Add(BitCssClasses.Size(Size, "bit-tzp"));
 
-        ClassBuilder.Register(() => ColorClass ?? string.Empty);
+        parts.Add(ColorClass ?? string.Empty);
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-tzp-bpr",
             BitColorKind.Secondary => "bit-tzp-bse",
@@ -523,7 +525,7 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-tzp-brp",
             BitColorKind.Secondary => "bit-tzp-brs",
@@ -533,9 +535,11 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()

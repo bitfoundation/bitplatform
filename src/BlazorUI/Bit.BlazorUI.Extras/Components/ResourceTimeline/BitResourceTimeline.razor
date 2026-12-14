@@ -9,7 +9,7 @@
      id="@_Id"
      class="@ClassBuilder.Value"
      style="@StyleBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-busy="@(_isLoading ? "true" : GetSplattedAttribute("aria-busy"))">
     @* The scroll viewport the keyboard works on. The active renderer (canvas, SVG or HTML) creates its surface inside it as
        the script starts, and the engine keeps its data-bit-esc in step with whether an Escape press would clear a

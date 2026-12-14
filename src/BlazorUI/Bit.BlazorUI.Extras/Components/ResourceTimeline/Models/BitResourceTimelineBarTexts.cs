@@ -15,7 +15,9 @@ namespace Bit.BlazorUI;
 /// The three texts of a line are drawn only where they do not overlap: on a bar too narrow for all of them, the center
 /// one is drawn, then the start one where it clears it, then the end one where it clears both. With
 /// <see cref="BitResourceTimelineOptions.StickyBarLabels"/>, the center one slides between the start and end ones
-/// where there is room for it.
+/// where there is room for it. With <see cref="BitResourceTimelineOptions.AlwaysShowBarTexts"/>, all three are drawn
+/// even where they overlap, and so are the texts of a bar narrower than
+/// <see cref="BitResourceTimelineOptions.MinBarWidthForLabels"/>.
 /// </para>
 /// <para>
 /// The first text of <see cref="TopCenter"/>, <see cref="TopStart"/>, <see cref="TopEnd"/>, <see cref="Start"/>,

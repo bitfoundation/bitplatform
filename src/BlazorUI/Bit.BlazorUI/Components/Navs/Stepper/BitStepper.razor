@@ -42,7 +42,7 @@ else
             style="@StyleBuilder.Value"
             class="@ClassBuilder.Value"
             aria-label="@ResolveAriaLabel()"
-            dir="@Dir?.ToString().ToLower()">
+            dir="@Dir.ToHtmlDir()">
             @* The options render nothing but a marker each: the steps are drawn below from the options that registered. The
                markers are kept in a hidden item of their own, since an ordered list holds nothing but items, and the first one,
                so that the last step stays the list's last child. *@
@@ -151,7 +151,7 @@ else
              style="@StyleBuilder.Value"
              class="@ClassBuilder.Value"
              aria-label="@ResolveAriaLabel()"
-             dir="@Dir?.ToString().ToLower()">
+             dir="@Dir.ToHtmlDir()">
             @if (Options is not null || ChildContent is not null)
             {
                 <div hidden aria-hidden="true" style="display:none" id="@_optionsContainerId">

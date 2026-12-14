@@ -831,13 +831,18 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override string RootElementClass => "bit-nfl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => _hasFocus ? $"bit-nfl-fcs {Classes?.Focused}" : string.Empty);
+        if (_hasFocus)
+        {
+            parts.Add($"bit-nfl-fcs {Classes?.Focused}");
+        }
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Bottom => "bit-nfl-lbt",
             BitPlacement.Start => "bit-nfl-lst",
@@ -845,25 +850,25 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             _ => "bit-nfl-ltp"
         });
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-nfl-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-nfl-req");
 
-        ClassBuilder.Register(() => Disabled is false && Required && Label.HasNoValue() ? "bit-nfl-rnl" : string.Empty);
+        parts.Add(Disabled is false && Required && Label.HasNoValue(), "bit-nfl-rnl");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-nfl-fwd" : string.Empty);
+        parts.Add(FullWidth, "bit-nfl-fwd");
 
         // The description and the error message are further children of the root flex box, which the row
         // label layouts have to wrap onto a line of their own; the class is what scopes that to the fields
         // that need it. The messages of the EditContext take the error line as well (ShowValidationMessage).
-        ClassBuilder.Register(() => HasDescription || HasErrorLine ? "bit-nfl-hds" : string.Empty);
+        parts.Add(HasDescription || HasErrorLine, "bit-nfl-hds");
 
         // Size, Accent, Background and Border publish nothing while they are unset, which is what lets the stylesheet
         // tell a default from a choice: the public --bit-NumberField-* variables restyle the default and never an
         // explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-nfl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-nfl"));
 
         // The mode is on the root so the stylesheet can reach the whole field from the layout its buttons
         // are in - which is what lets the stacked pair grow to a usable pointer target on a touch device.
-        ClassBuilder.Register(() => EffectiveMode switch
+        parts.Add(EffectiveMode switch
         {
             BitSpinButtonMode.Compact => "bit-nfl-mcp",
             BitSpinButtonMode.Inline => "bit-nfl-min",
@@ -871,13 +876,13 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => NoBorder ? "bit-nfl-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-nfl-nbd");
 
-        ClassBuilder.Register(() => Underlined ? "bit-nfl-und" : string.Empty);
+        parts.Add(Underlined, "bit-nfl-und");
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Accent, "bit-nfl"));
+        parts.Add(BitCssClasses.Color(Accent, "bit-nfl"));
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-nfl-bpr",
             BitColorKind.Secondary => "bit-nfl-bse",
@@ -886,7 +891,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-nfl-brp",
             BitColorKind.Secondary => "bit-nfl-brs",
@@ -896,11 +901,16 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => _hasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (_hasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override async Task OnInitializedAsync()

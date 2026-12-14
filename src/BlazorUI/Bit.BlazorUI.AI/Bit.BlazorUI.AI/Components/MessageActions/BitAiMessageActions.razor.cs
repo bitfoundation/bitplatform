@@ -111,15 +111,20 @@ public partial class BitAiMessageActions : BitAiComponentBase
 
     protected override string RootElementClass => "bit-aimac";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root)
-                    .Register(() => Pinned ? "bit-aimac-pin" : string.Empty);
+        parts.Add(Classes?.Root);
+
+        parts.Add(Pinned, "bit-aimac-pin");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

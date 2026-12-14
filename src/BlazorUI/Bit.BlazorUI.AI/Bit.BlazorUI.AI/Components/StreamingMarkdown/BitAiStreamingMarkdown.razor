@@ -6,7 +6,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <BitAiMarkdownView Document="_document"
                        Citations="Citations"
                        OnCitationClick="OnCitationClick"

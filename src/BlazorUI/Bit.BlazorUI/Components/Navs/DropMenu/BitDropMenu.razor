@@ -10,7 +10,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* A button hidden from assistive technology that is still in the tab sequence is focus a screen
        reader cannot announce, so hiding it takes it out of the tab order along with it.
        The content of the callout is whatever the page puts in it - a form, a filter panel, a list of
@@ -110,7 +110,7 @@
      class="@GetCalloutCssClasses()"
      aria-labelledby="@_buttonId"
      aria-modal="@(TrapFocus && _owner is not BitDropMenuCalloutOwner.Pointer ? "true" : null)"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (ContentRendered)
     {
         @(Body ?? ChildContent)

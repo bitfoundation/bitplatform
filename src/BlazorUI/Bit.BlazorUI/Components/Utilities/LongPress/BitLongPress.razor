@@ -15,6 +15,6 @@
      aria-keyshortcuts="@_GetKeyShortcuts()"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @ChildContent
 </div>

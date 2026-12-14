@@ -143,18 +143,28 @@ public partial class BitPivotItem : BitComponentBase
     // Nor does it run the page's activation handlers: the tab is the pivot's control, not a host of live content.
     private protected override bool IsActivationDisabled => _IsDisabled;
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Parent?.Classes?.HeaderItem);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => IsSelected ? $"bit-pvti-sel {Parent?.Classes?.SelectedItem}" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Parent?.Classes?.HeaderItem);
+
+        if (IsSelected)
+        {
+            parts.Add($"bit-pvti-sel {Parent?.Classes?.SelectedItem}");
+        }
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Parent?.Styles?.HeaderItem);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => IsSelected ? Parent?.Styles?.SelectedItem : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Parent?.Styles?.HeaderItem);
+
+        if (IsSelected)
+        {
+            parts.Add(Parent?.Styles?.SelectedItem);
+        }
     }
 
     protected override async Task OnInitializedAsync()

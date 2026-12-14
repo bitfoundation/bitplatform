@@ -27,7 +27,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <ol @ref="_itemContainerRef" role="list" style="@Styles?.ItemContainer" class="bit-brc-icn @Classes?.ItemContainer">
         @foreach (var (item, idx) in _displayItems.Select((item, index) => (item, index)))
         {
@@ -255,7 +255,7 @@
 <div @ref="_calloutRef"
      @onkeydown="HandleOnCalloutKeyDown"
      id="@_calloutId"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      style="@GetCalloutStyles()"
      class="@GetCalloutClasses()">
     @* The overflow button announces a menu, so the popup carries the roles of one: the list is the menu,
