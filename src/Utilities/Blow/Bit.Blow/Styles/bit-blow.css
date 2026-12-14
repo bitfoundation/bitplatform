@@ -187,7 +187,8 @@
 }
 
 .bit-blow-edge-label {
-    font: 11px/1 sans-serif;
+    font-size: 11px;
+    line-height: 1;
     fill: var(--bit-blow-text);
 }
 
@@ -203,7 +204,9 @@
     border-radius: 6px;
     background: var(--bit-blow-node-bg);
     color: var(--bit-blow-node-color);
-    font: 12px/1.4 sans-serif;
+    /* Only the size: the font family is the page's, so a node's content matches the text around the canvas. */
+    font-size: 12px;
+    line-height: 1.4;
     text-align: center;
     cursor: grab;
     box-shadow: 0 1px 2px var(--bit-blow-shadow);
@@ -558,7 +561,9 @@
     width: 18px;
     height: 18px;
     box-sizing: border-box;
-    font: bold 12px/18px sans-serif;
+    font-weight: bold;
+    font-size: 12px;
+    line-height: 18px;
     text-align: center;
     color: var(--bit-blow-badge-text);
     pointer-events: none;
@@ -615,7 +620,9 @@
     height: 18px;
     box-sizing: border-box;
     border-radius: 50%;
-    font: bold 11px/18px sans-serif;
+    font-weight: bold;
+    font-size: 11px;
+    line-height: 18px;
     text-align: center;
     color: var(--bit-blow-badge-text);
     pointer-events: none;

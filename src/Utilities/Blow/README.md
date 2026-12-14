@@ -2534,6 +2534,9 @@ area gets on screen. Handles are drawn in flow units, so zoomed out to 20% an 8p
 an invisible hit area around it is held at this size whatever the zoom, while the dot keeps shrinking with the graph.
 Edges do the same through `InteractionWidth`.
 
+The stylesheet sets no font family: nodes, edge labels and the chrome take the page's, and keep only their own sizes
+(12px nodes, 11px edge labels). To give the canvas a different font, set `font-family` on `.bit-blow`.
+
 ### Changing the palette
 
 Override the properties in a global stylesheet linked after `bit-blow.css`. CSS isolation does not reach the
