@@ -1,4 +1,5 @@
-﻿using System.Collections.Concurrent;
+﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -32,6 +33,23 @@ public sealed class BitShortIdTests
 
             Assert.IsTrue(id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)), $"'{id}' is not alphanumeric.");
         }
+    }
+
+    [TestMethod]
+    public void BitShortIdShouldBeAtMostTenCharactersLong()
+    {
+        // A letter and nine base-36 digits carry the 51 bits of the value; every component renders one, and the ids
+        // derived from it, into the markup.
+        var longest = 0;
+
+        for (var i = 0; i < 100_000; i++)
+        {
+            longest = Math.Max(longest, BitShortId.NewId().Length);
+        }
+
+        // Never longer than ten, and most values need every digit: a mix that left the high bits empty would show as
+        // ids that are all shorter.
+        Assert.AreEqual(10, longest);
     }
 
     [TestMethod]
