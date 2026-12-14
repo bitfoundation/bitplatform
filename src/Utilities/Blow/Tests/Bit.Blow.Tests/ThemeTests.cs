@@ -180,6 +180,33 @@ public class ThemeTests
         StringAssert.Contains(Rule(selector), "font-size: " + size + ";");
     }
 
+    [TestMethod]
+    [DataRow(@"\.bit-blow-node \{", "normal")]
+    [DataRow(@"\.bit-blow-edge-label \{", "normal")]
+    [DataRow(@"\.bit-blow-node\.bit-blow-run-failed::before,", "bold")]
+    public void NodesAndEdgeLabelsDoNotInheritTheWeightOrSlantAroundTheCanvas(string selector, string weight)
+    {
+        // Only the family is the page's. A canvas inside a <th>, <strong>, <em> or a bold card header would otherwise
+        // draw every node and label bold or italic, which the font shorthand these rules used to set never allowed.
+        var rule = Rule(selector);
+
+        StringAssert.Contains(rule, "font-weight: " + weight + ";");
+        StringAssert.Contains(rule, "font-style: normal;");
+        StringAssert.Contains(rule, "font-variant: normal;");
+        StringAssert.Contains(rule, "font-stretch: normal;");
+    }
+
+    [TestMethod]
+    public void TheNodeErrorBadgeDoesNotInheritTheSlantAroundTheCanvas()
+    {
+        var badges = Regex.Matches(Css, @"content: ""!"";[^}]*").Select(m => m.Value).ToList();
+
+        Assert.AreEqual(1, badges.Count);
+        StringAssert.Contains(badges[0], "font-style: normal;");
+        StringAssert.Contains(badges[0], "font-variant: normal;");
+        StringAssert.Contains(badges[0], "font-stretch: normal;");
+    }
+
     // ---- helpers ----
 
     /// <summary>The body of the first rule whose selector matches.</summary>

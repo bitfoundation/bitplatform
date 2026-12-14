@@ -187,6 +187,12 @@
 }
 
 .bit-blow-edge-label {
+    /* The font family is the page's, but not the weight, slant or width: a canvas inside a <th>, <strong>, <em> or a
+       bold card header keeps its labels normal, and their plates (sized for normal text) still fit them. */
+    font-weight: normal;
+    font-style: normal;
+    font-variant: normal;
+    font-stretch: normal;
     font-size: 11px;
     line-height: 1;
     fill: var(--bit-blow-text);
@@ -204,7 +210,12 @@
     border-radius: 6px;
     background: var(--bit-blow-node-bg);
     color: var(--bit-blow-node-color);
-    /* Only the size: the font family is the page's, so a node's content matches the text around the canvas. */
+    /* The font family is the page's, so a node's content matches the text around the canvas. The weight, slant and
+       width are not: a canvas inside a <th>, <strong>, <em> or a bold card header keeps normal text in its nodes. */
+    font-weight: normal;
+    font-style: normal;
+    font-variant: normal;
+    font-stretch: normal;
     font-size: 12px;
     line-height: 1.4;
     text-align: center;
@@ -562,6 +573,9 @@
     height: 18px;
     box-sizing: border-box;
     font-weight: bold;
+    font-style: normal;
+    font-variant: normal;
+    font-stretch: normal;
     font-size: 12px;
     line-height: 18px;
     text-align: center;
@@ -621,6 +635,9 @@
     box-sizing: border-box;
     border-radius: 50%;
     font-weight: bold;
+    font-style: normal;
+    font-variant: normal;
+    font-stretch: normal;
     font-size: 11px;
     line-height: 18px;
     text-align: center;

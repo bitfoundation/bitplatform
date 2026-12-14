@@ -1138,7 +1138,10 @@ sets how far out it goes. Such an edge can always be put in the list; the user c
 rectangle to its text, and measuring every label would cost a browser round trip per edge per render, so the plate
 is sized from an estimate (`BlowTextMetrics.EstimateWidth`) at the font size `LabelStyle` sets (`"font-size:30px"`,
 or the `font` shorthand; `em`, `rem`, `%` and the size keywords are taken against a 16px page font; 11px when it sets
-none, or one such as `calc()` that only the browser can resolve); for an unusual font, tune `LabelBgPaddingX`. For a label
+none, or one such as `calc()` that only the browser can resolve). The estimate assumes a proportional sans-serif face at
+a normal weight, while labels take the page's font family: on a page whose font is monospace, serif, condensed or wide
+(or a label made bold through `LabelStyle`), tune `LabelBgPaddingX`, or give the labels a sans-serif `font-family` in
+`LabelStyle` or on `.bit-blow-edge-label`. For a label
 that stays a constant size, or that needs HTML, use [HTML labels](#html-labels-and-edge-toolbars). Demo:
 `/examples/edge-label-styling`.
 
@@ -2535,7 +2538,10 @@ an invisible hit area around it is held at this size whatever the zoom, while th
 Edges do the same through `InteractionWidth`.
 
 The stylesheet sets no font family: nodes, edge labels and the chrome take the page's, and keep only their own sizes
-(12px nodes, 11px edge labels). To give the canvas a different font, set `font-family` on `.bit-blow`.
+(12px nodes, 11px edge labels). Nodes and edge labels do not take the weight, slant or width of what holds the
+canvas, so one inside a `<th>`, `<strong>` or bold card header still draws normal text. To give the canvas a different
+font, set `font-family` on `.bit-blow`. Edge label plates are sized for a sans-serif face (see [Labels](#labels)), so
+with a monospace or wide font, raise `LabelBgPaddingX`.
 
 ### Changing the palette
 
