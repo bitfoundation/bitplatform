@@ -1,0 +1,85 @@
+﻿<Project>
+
+    <!--
+        The list of disposable email domains is disposable-email-domains' disposable_email_blocklist.conf (CC0,
+        github.com/disposable-email-domains/disposable-email-domains), which this repository doesn't hold: the build fetches
+        its newest version into obj when it isn't there, so a release, packed from a fresh checkout, ships the list of the
+        day it is packed. Delete the file from obj to fetch it again.
+
+        Each build then checks the file before it is embedded, and stops when it holds too few domains to be the list or
+        names a domain people keep their mail at (mailbox-providers.txt), or a parent of one: the package would then refuse
+        their addresses, so the release waits until the list is fixed upstream.
+
+        The multi-targeted build fetches and checks once: every target framework's build calls the same targets with
+        TargetFramework removed, and MSBuild runs them for the first and hands its result to the others.
+    -->
+
+    <PropertyGroup>
+        <BmailDisposableDomainsUrl>https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf</BmailDisposableDomainsUrl>
+        <BmailDisposableDomainsFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'disposable_email_blocklist.conf'))</BmailDisposableDomainsFile>
+        <BmailMailboxProvidersFile>$(MSBuildThisFileDirectory)mailbox-providers.txt</BmailMailboxProvidersFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <EmbeddedResource Include="$(BmailDisposableDomainsFile)" LogicalName="Bit.Bmail.DisposableEmailDomains.txt" Visible="false" />
+        <None Remove="mailbox-providers.txt" />
+        <None Include="mailbox-providers.txt" Pack="false" />
+    </ItemGroup>
+
+    <Target Name="PrepareBmailDisposableDomains" BeforeTargets="BeforeBuild">
+        <MSBuild Projects="$(MSBuildProjectFullPath)"
+                 Targets="FetchBmailDisposableDomains;VerifyBmailDisposableDomains"
+                 RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained" />
+    </Target>
+
+    <Target Name="FetchBmailDisposableDomains" Condition="!Exists('$(BmailDisposableDomainsFile)')">
+        <Message Importance="high" Text="Fetching the newest list of disposable email domains from $(BmailDisposableDomainsUrl)" />
+        <DownloadFile SourceUrl="$(BmailDisposableDomainsUrl)"
+                      DestinationFolder="$([System.IO.Path]::GetDirectoryName('$(BmailDisposableDomainsFile)'))"
+                      DestinationFileName="$([System.IO.Path]::GetFileName('$(BmailDisposableDomainsFile)'))"
+                      Retries="3"
+                      SkipUnchangedFiles="false" />
+    </Target>
+
+    <Target Name="VerifyBmailDisposableDomains">
+        <BmailVerifyDisposableDomains ListFile="$(BmailDisposableDomainsFile)" MailboxProvidersFile="$(BmailMailboxProvidersFile)" />
+    </Target>
+
+    <UsingTask TaskName="BmailVerifyDisposableDomains" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <ListFile ParameterType="System.String" Required="true" />
+            <MailboxProvidersFile ParameterType="System.String" Required="true" />
+        </ParameterGroup>
+        <Task>
+            <Using Namespace="System" />
+            <Using Namespace="System.Collections.Generic" />
+            <Using Namespace="System.IO" />
+            <Using Namespace="System.Linq" />
+            <Code Type="Fragment" Language="cs"><![CDATA[
+                Func<string, IEnumerable<string>> readDomains = path => File.ReadLines(path)
+                    .Select(line => line.Trim().ToLowerInvariant())
+                    .Where(line => line.Length > 0 && line.StartsWith("#", StringComparison.Ordinal) == false);
+
+                var listed = new HashSet<string>(readDomains(ListFile), StringComparer.Ordinal);
+
+                if (listed.Count < 1000)
+                {
+                    Log.LogError("{0} holds {1} domains, too few to be the list of disposable email domains. Delete it and build again to fetch it again.", ListFile, listed.Count);
+                }
+
+                foreach (var provider in readDomains(MailboxProvidersFile))
+                {
+                    // The domain, then each parent but the bare top-level domain, as BmailAddress.IsDisposable walks them.
+                    for (var domain = provider; domain.IndexOf('.') >= 0; domain = domain.Substring(domain.IndexOf('.') + 1))
+                    {
+                        if (listed.Contains(domain))
+                        {
+                            Log.LogError("The list of disposable email domains names {0}, so every address at {1}, a domain people keep their mail at, would be refused. Wait for the list to be fixed upstream (github.com/disposable-email-domains/disposable-email-domains), then delete {2} and build again.", domain, provider, ListFile);
+                        }
+                    }
+                }
+            ]]></Code>
+        </Task>
+    </UsingTask>
+
+</Project>

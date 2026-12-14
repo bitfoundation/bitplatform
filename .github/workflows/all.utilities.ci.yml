@@ -78,3 +78,7 @@ jobs:
   bheadless:
     name: bheadless
     uses: ./.github/workflows/ci.bheadless.yml
+
+  bmail:
+    name: bmail
+    uses: ./.github/workflows/ci.bmail.yml

@@ -55,6 +55,8 @@ jobs:
           solution: src/Utilities/Blow/Bit.Blow.slnx
         - name: Bmage
           solution: src/Utilities/Bmage/Bit.Bmage.slnx
+        - name: Bmail
+          solution: src/Utilities/Bmail/Bit.Bmail.slnx
         - name: Bmotion
           solution: src/Utilities/Bmotion/Bit.Bmotion.slnx
         - name: Bonboarding
