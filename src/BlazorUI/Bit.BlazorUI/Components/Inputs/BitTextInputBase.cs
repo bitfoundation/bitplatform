@@ -69,40 +69,50 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
 
         var parametersDictionary = TakeParametersDictionary(parameters);
 
-        foreach (var parameter in parametersDictionary)
+        try
         {
-            switch (parameter.Key)
+            foreach (var parameter in parametersDictionary)
             {
-                case nameof(AutoComplete):
-                    _assignedTextInputParameters.Add(nameof(AutoComplete));
-                    AutoComplete = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                switch (parameter.Key)
+                {
+                    case nameof(AutoComplete):
+                        _assignedTextInputParameters.Add(nameof(AutoComplete));
+                        AutoComplete = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(AutoFocus):
-                    _assignedTextInputParameters.Add(nameof(AutoFocus));
-                    AutoFocus = (bool)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(AutoFocus):
+                        _assignedTextInputParameters.Add(nameof(AutoFocus));
+                        AutoFocus = (bool)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(DebounceTime):
-                    _assignedTextInputParameters.Add(nameof(DebounceTime));
-                    DebounceTime = (int)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(DebounceTime):
+                        _assignedTextInputParameters.Add(nameof(DebounceTime));
+                        DebounceTime = (int)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Immediate):
-                    _assignedTextInputParameters.Add(nameof(Immediate));
-                    Immediate = (bool)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Immediate):
+                        _assignedTextInputParameters.Add(nameof(Immediate));
+                        Immediate = (bool)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(ThrottleTime):
-                    _assignedTextInputParameters.Add(nameof(ThrottleTime));
-                    ThrottleTime = (int)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(ThrottleTime):
+                        _assignedTextInputParameters.Add(nameof(ThrottleTime));
+                        ThrottleTime = (int)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                }
             }
+        }
+        catch
+        {
+            // A pass that throws before handing the dictionary on gives it back, emptied, rather than keep its values
+            // for the rest of the component's life.
+            ReleaseParametersDictionary(parametersDictionary);
+            throw;
         }
 
         // What is left reaches the base through ParametersCache, handed over right before the call and taken by the base
