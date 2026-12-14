@@ -9,8 +9,9 @@
 
     /// <summary>
     /// Loads the page. The token is cancelled when the page tears down - the reader left, or the session is
-    /// closing - before <see cref="OnTearDown"/> runs: a load still under way then fails on the context the
-    /// teardown disposed, and has nobody left to report it to.
+    /// closing - before <see cref="OnTearDown"/> runs. The load passes it to every query it runs, so one still
+    /// under way is cancelled rather than failing on the context the teardown disposes, which EF Core would log
+    /// as an error; either way it has nobody left to report it to.
     /// </summary>
     [Parameter]
     public EventCallback<CancellationToken> OnReady { get; set; }
