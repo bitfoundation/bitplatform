@@ -21,4 +21,10 @@ public class BitDashboardWidget
 
     /// <summary>How many rows the widget spans. Unset, its kind's.</summary>
     public int? Rows { get; set; }
+
+    /// <summary>
+    /// Whether the widget is hidden: not shown, and kept among the widgets with its size and its place, so the catalog
+    /// shows it again where it was.
+    /// </summary>
+    public bool Hidden { get; set; }
 }

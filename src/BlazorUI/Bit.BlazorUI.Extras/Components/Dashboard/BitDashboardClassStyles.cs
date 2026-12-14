@@ -33,6 +33,11 @@ public class BitDashboardClassStyles
     public string? Actions { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the hide and remove buttons of every widget of the BitDashboard, while it is customized.
+    /// </summary>
+    public string? ActionButton { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the content of every widget of the BitDashboard.
     /// </summary>
     public string? Content { get; set; }
@@ -41,4 +46,15 @@ public class BitDashboardClassStyles
     /// Custom CSS classes/styles for what an empty BitDashboard shows.
     /// </summary>
     public string? Empty { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the content of the catalog panel of the BitDashboard (its hidden widgets and the kinds
+    /// to add).
+    /// </summary>
+    public string? Catalog { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for every entry of the catalog of the BitDashboard: a hidden widget, or a kind to add.
+    /// </summary>
+    public string? CatalogItem { get; set; }
 }

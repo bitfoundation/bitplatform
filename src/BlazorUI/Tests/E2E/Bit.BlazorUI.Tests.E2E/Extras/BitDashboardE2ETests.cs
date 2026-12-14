@@ -3,10 +3,12 @@
 namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
-/// BitDashboard (BL-54 PR 1) on /e2e/dashboard, in every engine: a still dashboard whose widgets' own controls stay live;
-/// the edit toggle switching customizing on; a widget dragged by its header with the mouse, and moved from the keyboard,
-/// the widget not shown keeping its place in the app's list; a widget resized from the keyboard within its kind's limits
-/// and said; the widgets' titles headings; and axe scans still, customizing, and with a widget picked up.
+/// BitDashboard (BL-54 PRs 1 and 2) on /e2e/dashboard, in every engine: a still dashboard whose widgets' own controls stay
+/// live; the edit toggle switching customizing on; a widget dragged by its header with the mouse, and moved from the
+/// keyboard, the widget not shown keeping its place in the app's list; a widget resized from the keyboard within its kind's
+/// limits and said; the hide and remove buttons inside the header (which drags) pressed from the keyboard and the mouse,
+/// the focus moving on to the next widget's; the catalog showing a hidden widget again and adding one; the widgets'
+/// titles headings; and axe scans still, customizing, with a widget picked up and with the catalog open.
 /// </summary>
 /// <remarks>
 /// The widgets are the list dsb-layout-list: Revenue (w1, 2 columns), Orders (w2), Visitors (w3, 2 rows), Tasks (w4, 2
@@ -27,6 +29,10 @@ public class BitDashboardE2ETests : BitSortableE2ETestBase
     private ILocator Toggle => Page.Locator("#dsb .bit-dsb-edt");
 
     private ILocator Order => Page.Locator("#dsb-order");
+
+    private ILocator Hidden => Page.Locator("#dsb-hidden");
+
+    private ILocator Catalog => Page.Locator(".bit-dsb-ctl");
 
     private async Task CustomizeAsync()
     {
@@ -94,6 +100,73 @@ public class BitDashboardE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
+    public async Task Customizing_TheKeysOnTheHeadersButtons_HideAndRemove_AndTheFocusMovesOn()
+    {
+        await OpenAsync(Url);
+        await CustomizeAsync();
+
+        // Enter on a button inside the header, which drags: the button's, not a pick-up.
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Hide Orders" }).FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Hidden).ToHaveTextAsync("w2");
+        await Expect(Order).ToHaveTextAsync("w1,w2,gone,w3,w4");
+        await Expect(Page.Locator("#dsb .bit-dsb-ttl")).ToHaveTextAsync(["Revenue", "Visitors", "Tasks"]);
+        await Expect(Page.Locator("#dsb > .bit-dsb-liv")).ToContainTextAsync("Orders hidden.");
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Hide Visitors" })).ToBeFocusedAsync();
+        await Expect(Page.Locator("#dsb-change")).ToHaveTextAsync("");
+
+        // Space on a remove button; Revenue's removal is canceled.
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Remove Visitors" }).FocusAsync();
+        await Page.Keyboard.PressAsync(" ");
+        await Expect(Order).ToHaveTextAsync("w1,w2,gone,w4");
+        await Expect(Page.Locator("#dsb-change")).ToHaveTextAsync("removed w3");
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Hide Tasks" })).ToBeFocusedAsync();
+
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Remove Revenue" }).ClickAsync();
+        await Expect(Page.Locator("#dsb-change")).ToHaveTextAsync("kept w1");
+        await Expect(Order).ToHaveTextAsync("w1,w2,gone,w4");
+
+        // The mouse: a click on a button inside the header hides, nothing is dragged.
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Hide Tasks" }).ClickAsync();
+        await Expect(Hidden).ToHaveTextAsync("w2,w4");
+        await Expect(Order).ToHaveTextAsync("w1,w2,gone,w4");
+    }
+
+    [TestMethod]
+    public async Task TheCatalog_ShowsAHiddenWidgetAgain_AndAddsOne()
+    {
+        await OpenAsync(Url);
+        await CustomizeAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Hide Orders" }).ClickAsync();
+        await Expect(Hidden).ToHaveTextAsync("w2");
+
+        var open = Page.Locator("#dsb .bit-dsb-ctb");
+        await open.ClickAsync();
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Add widgets" });
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(Catalog.Locator(".bit-dsb-cnm")).ToHaveTextAsync(["Orders", "Revenue", "Orders", "Visitors", "Tasks"]);
+
+        // Shown again where it was; the focus goes to the first kind's button, the show button being gone.
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Show Orders" }).ClickAsync();
+        await Expect(Hidden).ToHaveTextAsync("");
+        await Expect(Page.Locator("#dsb .bit-dsb-ttl")).ToHaveTextAsync(["Revenue", "Orders", "Visitors", "Tasks"]);
+        await Expect(Catalog.Locator(".bit-dsb-liv")).ToContainTextAsync("Orders shown.");
+        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Add Revenue" })).ToBeFocusedAsync();
+
+        // Added at the end, from the keyboard.
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Add Tasks" }).FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Order).ToHaveTextAsync("w1,w2,gone,w3,w4,new-tasks");
+        await Expect(Page.Locator("#dsb-change")).ToHaveTextAsync("added new-tasks");
+        await Expect(Catalog.Locator(".bit-dsb-liv")).ToContainTextAsync("Tasks added.");
+
+        // Escape closes it, and the focus goes back to its button.
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(open).ToBeFocusedAsync();
+        await Expect(Page.Locator("#dsb .bit-dsb-ttl")).ToHaveTextAsync(["Revenue", "Orders", "Visitors", "Tasks", "Tasks"]);
+    }
+    [TestMethod]
     public async Task Done_TheDashboardIsStillAgain()
     {
         await OpenAsync(Url);
@@ -107,7 +180,7 @@ public class BitDashboardE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
-    public async Task Axe_ADashboard_StillCustomizingAndWithAWidgetPickedUp_HasNoWcagAOrAAViolation()
+    public async Task Axe_ADashboard_StillCustomizingWithAWidgetPickedUpAndItsCatalog_HasNoWcagAOrAAViolation()
     {
         await OpenAsync(Url);
 
@@ -120,5 +193,9 @@ public class BitDashboardE2ETests : BitSortableE2ETestBase
         await PressKeyAsync(" ");
         await AssertNoAxeViolationsAsync("#dashboard");
         await PressKeyAsync("Escape");
+
+        await Page.Locator("#dsb .bit-dsb-ctb").ClickAsync();
+        await Expect(Catalog).ToBeVisibleAsync();
+        await AssertNoAxeViolationsAsync(".bit-dsb-pnl");
     }
 }
