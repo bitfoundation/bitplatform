@@ -27,14 +27,13 @@ public static class BmailAddress
         if (at < 0)
             return false;
 
-        var domain = email[(at + 1)..].Trim().TrimEnd('.');
-        if (domain.Length == 0)
-            return false;
+        var domain = email[(at + 1)..].Trim();
 
         if (Ascii.IsValid(domain) is false)
         {
             try
             {
+                // A trailing ideographic or full-width full stop becomes a dot here, trimmed below like an ASCII one
                 domain = new IdnMapping().GetAscii(domain);
             }
             catch (ArgumentException)
@@ -42,6 +41,10 @@ public static class BmailAddress
                 return false;
             }
         }
+
+        domain = domain.TrimEnd('.');
+        if (domain.Length == 0)
+            return false;
 
         return BmailDisposableDomains.Contains(domain.ToLowerInvariant());
     }

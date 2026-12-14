@@ -7,8 +7,10 @@ Checks an email address before your app takes it for an account:
   `someone@inbox.mailinator.com` is disposable because `mailinator.com` is listed.
 - **One inbox, one account.** `BmailAddress.GetCanonicalForm` gives the address of the inbox an address reaches, so
   `ysmoradi+1@gmail.com` and `y.smoradi@googlemail.com` are both `ysmoradi@gmail.com` and make no second account. A
-  `+tag` before the @ is dropped on every domain; Gmail's dots and its googlemail.com alias only on gmail.com, since a
-  company's own domain on Google Workspace counts its dots.
+  `+tag` before the @ is dropped on every domain, as Gmail, Outlook, iCloud, Proton and Fastmail deliver it to the
+  address without it; a domain that gives `sales+eu` to someone other than `sales` would see the two as one. Gmail's
+  dots and its googlemail.com alias count only on gmail.com, since a company's own domain on Google Workspace counts
+  its dots.
 
 The list is the newest
 [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains) blocklist (CC0, about
@@ -44,8 +46,9 @@ services.AddIdentityCore<User>()
     .AddUserValidator<DisposableEmailValidator>();
 ```
 
-Key accounts by their inbox with a lookup normalizer, so every lookup by email and the unique index on `NormalizedEmail`
-use the canonical form, while `Email` keeps what the person typed:
+Key accounts by their inbox with a lookup normalizer, so every lookup by email uses the canonical form, while `Email`
+keeps what the person typed. With `RequireUniqueEmail`, Identity refuses a second account for the same canonical form;
+a unique index on `NormalizedEmail`, which Identity's own index isn't, keeps it so in the database too:
 
 ```csharp
 using Bit.Bmail;
@@ -57,6 +60,7 @@ public sealed class AppLookupNormalizer : ILookupNormalizer
     public string? NormalizeEmail(string? email) => BmailAddress.GetCanonicalForm(email)?.ToUpperInvariant();
 }
 
+services.AddIdentityCore<User>(options => options.User.RequireUniqueEmail = true);
 services.Replace(ServiceDescriptor.Singleton<ILookupNormalizer, AppLookupNormalizer>());
 ```
 

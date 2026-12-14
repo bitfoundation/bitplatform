@@ -1,7 +1,8 @@
 ﻿namespace Bit.Bmail.Tests;
 
 /// <summary>
-/// Two addresses that reach one inbox have one canonical form, and two that reach two people never do.
+/// Two addresses that differ only in a +tag, or in Gmail's dots and googlemail.com, have one canonical form, and any
+/// other two never do.
 /// </summary>
 [TestClass]
 public class BmailCanonicalFormTests
