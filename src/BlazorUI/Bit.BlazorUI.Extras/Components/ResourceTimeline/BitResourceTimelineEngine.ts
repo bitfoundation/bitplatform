@@ -137,6 +137,10 @@
         axisBorder: '#dee2e6',
         tick: '#adb5bd',
         label: '#495057',
+        // The hour labels of the local (time zone) and the UTC hour rows, which
+        // follow the label color unless set apart (see _resolveHourLabelColors).
+        localHourLabel: '#495057',
+        utcHourLabel: '#495057',
         dateLabel: '#212529',
         grid: '#e9ecef',
         bar: '#74c0fc',
@@ -153,6 +157,10 @@
         tooltipText: '#ffffff',
         nonWorking: 'rgba(0, 0, 0, 0.06)'
     };
+
+    // The colors of the hour rows, each falling back to the label color (see
+    // _resolveHourLabelColors).
+    const HOUR_LABEL_COLORS = ['localHourLabel', 'utcHourLabel'];
 
     // The family every built-in font is drawn in, and the built-in fonts - the
     // ones a theme's font family stands in for while no option has set them (see
@@ -1545,6 +1553,7 @@
                     c.colors[key] = value;
                     explicit[key] = value;
                 }
+                this._resolveHourLabelColors();
             }
             if (options.strings) {
                 const strings = c.strings || (c.strings = { ...DEFAULT_STRINGS });
@@ -1586,6 +1595,7 @@
             if (explicitColors) {
                 for (const key of Object.keys(explicitColors)) colors[key] = explicitColors[key];
             }
+            this._resolveHourLabelColors();
             const family = theme && theme.fontFamily ? theme.fontFamily : null;
             const explicitFonts = this._explicitFonts;
             for (const key of Object.keys(DEFAULT_FONTS)) {
@@ -1594,6 +1604,27 @@
                 // Every built-in font ends in its family; the weight and size before
                 // it stay.
                 c[key] = family ? font.slice(0, font.length - DEFAULT_FONT_FAMILY.length) + family : font;
+            }
+        }
+
+        // The colors of the two hour rows (localHourLabel, utcHourLabel) follow the
+        // label color unless set apart, layer by layer: an option naming the row's
+        // color wins, then an option's label color, then the theme's color for the
+        // row (which the stylesheet resolves to the theme's label color unless its
+        // own variable sets it apart), then the label color in force. So a label
+        // color set through the options still reaches the hour rows a theme leaves
+        // alone, as it did before the rows had colors of their own.
+        private _resolveHourLabelColors(): void {
+            const colors = (this.config as any).colors;
+            if (!colors) return;
+            const explicit = this._explicitColors || {};
+            const themeColors = this._theme ? this._theme.colors : null;
+            for (const key of HOUR_LABEL_COLORS) {
+                const themed = themeColors ? themeColors[key] : null;
+                colors[key] = explicit[key]
+                    || (explicit.label ? colors.label : null)
+                    || (typeof themed === 'string' && themed ? themed : null)
+                    || colors.label;
             }
         }
 

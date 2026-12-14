@@ -95,6 +95,8 @@ public partial class BitResourceTimelineStylesheetTests
         ["--bit-rtm-thm-axis-border"] = "--bit-ResourceTimeline-axis-border-color",
         ["--bit-rtm-thm-tick"] = "--bit-ResourceTimeline-tick-color",
         ["--bit-rtm-thm-label"] = "--bit-ResourceTimeline-label-color",
+        ["--bit-rtm-thm-local-hour-label"] = "--bit-ResourceTimeline-local-hour-label-color",
+        ["--bit-rtm-thm-utc-hour-label"] = "--bit-ResourceTimeline-utc-hour-label-color",
         ["--bit-rtm-thm-date-label"] = "--bit-ResourceTimeline-date-label-color",
         ["--bit-rtm-thm-grid"] = "--bit-ResourceTimeline-grid-color",
         ["--bit-rtm-thm-bar"] = "--bit-ResourceTimeline-bar-color",
