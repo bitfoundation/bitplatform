@@ -91,6 +91,51 @@ public class BitAiHighlighterRegressionTests
     }
 
     [TestMethod]
+    public void AnUnclosedCSharpStringEndsAtItsLine()
+    {
+        const string code = "var s = \"abc\nvar t = @\"a\nb\";\nint n = 1;";
+        var tokens = BitAiSyntaxHighlighter.Highlight(code, "csharp");
+        string[] Texts(BitAiTokenKind kind) => tokens.Where(t => t.Kind == kind).Select(t => t.Slice(code).ToString()).ToArray();
+
+        // A plain string does not run over its line; a verbatim one does.
+        CollectionAssert.AreEqual(new[] { "\"abc", "@\"a\nb\"" }, Texts(BitAiTokenKind.String));
+        CollectionAssert.AreEqual(new[] { "var", "var", "int" }, Texts(BitAiTokenKind.Type));
+    }
+
+    [TestMethod]
+    [DataRow("sql", "SELECT '''' AS quote, name FROM users WHERE id = 1")]
+    [DataRow("powershell", "$q = '''' + $name")]
+    [DataRow("yaml", "quote: '''' # one apostrophe")]
+    public void ADoubledQuoteIsNoTripleQuotedString(string language, string code)
+    {
+        var tokens = BitAiSyntaxHighlighter.Highlight(code, language);
+
+        // '''' is a string holding one quote, written as two strings: what follows it is not one.
+        CollectionAssert.AreEqual(new[] { "''", "''" }, tokens.Where(t => t.Kind is BitAiTokenKind.String).Select(t => t.Slice(code).ToString()).ToArray());
+    }
+
+    [TestMethod]
+    public void ALanguageWrittenFromScratchStillReadsTripleQuotes()
+    {
+        const string code = "x = '''a\nb'''";
+        BitAiLanguageRegistry.Register(new BitAiLanguageDefinition("regression-triple"));
+        var tokens = BitAiSyntaxHighlighter.Highlight(code, "regression-triple");
+
+        Assert.Contains(t => t.Kind is BitAiTokenKind.String && t.Slice(code).ToString() == "'''a\nb'''", tokens);
+    }
+
+    [TestMethod]
+    public void PowerShellTypeNamesAreTypes()
+    {
+        const string code = "function f {\n    param([string]$Name, [Int]$Count)\n    $d = [hashtable]@{}\n}";
+        var tokens = BitAiSyntaxHighlighter.Highlight(code, "powershell");
+
+        CollectionAssert.AreEqual(
+            new[] { "string", "Int", "hashtable" },
+            tokens.Where(t => t.Kind is BitAiTokenKind.Type).Select(t => t.Slice(code).ToString()).ToArray());
+    }
+
+    [TestMethod]
     public void ReplacingALanguageAlsoReplacesItUnderItsAliases()
     {
         var original = new BitAiLanguageDefinition("regression-lang") { Aliases = ["regression-alias"] };

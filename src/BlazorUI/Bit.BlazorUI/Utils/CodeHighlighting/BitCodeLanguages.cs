@@ -25,7 +25,6 @@ internal static class BitCodeLanguages
             "object", "sbyte", "short", "string", "uint", "ulong", "ushort", "var", "void", "Task", "ValueTask",
             "List", "Dictionary", "IEnumerable", "IAsyncEnumerable", "Span"),
         Constants = Words("true", "false", "null", "default"),
-        MultiLineStrings = true,
         AnnotationPrefix = '[',
         Preprocessor = true,
         StringPrefixes = "@$",
@@ -65,6 +64,7 @@ internal static class BitCodeLanguages
         LineComments = ["#"],
         BlockComments = [],
         AnnotationPrefix = '@',
+        TripleQuotedStrings = true,
     };
 
     /// <summary>JSON.</summary>
@@ -166,6 +166,10 @@ internal static class BitCodeLanguages
             "-notlike", "-match", "-notmatch", "-contains", "-notcontains", "-in", "-notin", "-replace", "-split",
             "-join", "-and", "-or", "-not", "-xor", "-is", "-isnot", "-as", "-band", "-bor", "-bxor", "-bnot",
             "-shl", "-shr", "-f", "-ceq", "-ieq", "-cne", "-ine", "-clike", "-ilike", "-cmatch", "-imatch"),
+        Types = WordsIgnoringCase(
+            "string", "int", "long", "bool", "double", "decimal", "char", "byte", "array", "hashtable",
+            "pscustomobject", "psobject", "datetime", "timespan", "guid", "switch", "object", "void", "scriptblock",
+            "regex", "xml", "uri", "version", "ordered"),
         Constants = WordsIgnoringCase("$true", "$false", "$null"),
         LineComments = ["#"],
         BlockComments = [("<#", "#>")],
@@ -228,6 +232,7 @@ internal static class BitCodeLanguages
             "Boolean", "List", "Map", "Set", "Optional"),
         Constants = Words("true", "false", "null"),
         AnnotationPrefix = '@',
+        TripleQuotedStrings = true,
     };
 
     /// <summary>YAML.</summary>
@@ -254,6 +259,7 @@ internal static class BitCodeLanguages
         BlockComments = [],
         ColonProperties = true,
         CapitalizedTypes = false,
+        TripleQuotedStrings = true,
     };
 
     /// <summary>A diff or a patch.</summary>

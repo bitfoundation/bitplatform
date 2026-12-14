@@ -43,6 +43,12 @@
         urlFunctions?: boolean;
         // A capitalized word (List, Console) is the name of a type, as the built-ins of most languages read one.
         capitalizedTypes?: boolean;
+        // Three delimiters in a row open a string that runs to the next three (Python's """).
+        tripleQuotedStrings?: boolean;
+        // An apostrophe before a name is a lifetime or a label ('a, 'outer), as in Rust.
+        lifetimes?: boolean;
+        // The words of a shell: a command at the start of each, its options as attributes, its arguments plain.
+        shell?: boolean;
     }
 
     export interface CodeEditorLanguage {
@@ -68,6 +74,9 @@
         hc: boolean;
         url: boolean;
         ct: boolean;
+        tq: boolean;
+        lt: boolean;
+        sh: boolean;
         br: string;
         colonIndent: boolean;
         word: RegExp;
@@ -91,11 +100,14 @@
         private static readonly INS = 12;
         private static readonly DEL = 13;
         private static readonly MET = 14;
+        private static readonly LAB = 15;
         private static readonly VRB = 16;
 
         private static readonly NUMBER = /(?:0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?|\.\d[\d_]*(?:[eE][+-]?\d+)?)[A-Za-z%]*/y;
         private static readonly OPERATOR = /[+\-*/%=&|^!<>?~:]+/y;
         private static readonly PUNCTUATION = '()[]{},;.';
+        // The characters of a word of a shell: a command, an argument, a path or a NAME=value.
+        private static readonly SHELL_WORD = /[\p{L}\p{Nd}_.\/\\:\-+=~%,@]/u;
 
         // The languages the tokenizer knows by itself: plain text and Markdown, which are modes rather than word lists. Every
         // other built-in (C#, JavaScript, JSON, HTML, Razor, CSS, SQL, the shells, YAML, ...) is the description the packages'
@@ -190,6 +202,9 @@
                 hc: !!data.hyphenatedCommands,
                 url: !!data.urlFunctions,
                 ct: !!data.capitalizedTypes,
+                tq: !!data.tripleQuotedStrings,
+                lt: !!data.lifetimes,
+                sh: !!data.shell,
                 br: CodeEditorTokenizer.pairs(data.brackets),
                 colonIndent: !!data.indentOnColon,
                 word
@@ -219,8 +234,9 @@
         }
 
         // Where a string that started before from ends: past its closing delimiter, or -1 when the line does not close it.
-        // An escaped string skips a character after its escape, a verbatim one (C#'s @"") reads a doubled delimiter as
-        // one, and a raw one ends at the first run of its delimiter as long as the one that opened it.
+        // An escaped string skips a character after its escape (a triple-quoted one, 't', as well), a verbatim one (C#'s
+        // @"") reads a doubled delimiter as one, and a raw one ends at the first run of its delimiter as long as the one that
+        // opened it.
         private static closeString(s: string, from: number, flag: string, delimiter: string, escape: string): number {
             if (flag === 'r') {
                 const at = s.indexOf(delimiter, from);
@@ -228,7 +244,7 @@
             }
 
             for (let j = from; j < s.length; j++) {
-                if (flag === 'e' && escape && s[j] === escape) { j++; continue; }
+                if ((flag === 'e' || flag === 't') && escape && s[j] === escape) { j++; continue; }
                 if (s.startsWith(delimiter, j)) {
                     if (flag === 'v' && s.startsWith(delimiter, j + 1)) { j++; continue; }
                     return j + delimiter.length;
@@ -266,6 +282,12 @@
                 return '';
             }
 
+            // Whether the next word is the command of a line of a shell: its first word, or the first after a pipe, a
+            // separator or an opening of a subshell. A line going on from one ending in a backslash (or PowerShell's
+            // backtick, state 'k') holds the arguments of its command, as does one going on from a string.
+            let cmd = L.sh && (state === '' || state === 'c');
+            const done = () => L.sh && (s.endsWith('\\') || s.endsWith('`')) ? 'k' : '';
+
             while (i < n) {
                 const c = s[i];
 
@@ -284,10 +306,11 @@
                 }
 
                 if (L.lc.some(p => s.startsWith(p, i))) {
-                    // A # inside a word (a URL's fragment, $# in a shell) starts no comment.
-                    if (!(c === '#' && i > 0 && /[\w$]/.test(s[i - 1]))) {
+                    // A # inside a word (a URL's fragment, $# in a shell) starts no comment; in a shell, only one that is a
+                    // word of its own does.
+                    if (L.sh ? i === 0 || /\s/.test(s[i - 1]) : !(c === '#' && i > 0 && /[\w$]/.test(s[i - 1]))) {
                         T.push(out, i, n, T.CMT);
-                        return '';
+                        return done();
                     }
                 }
 
@@ -297,6 +320,56 @@
                     T.push(out, i, at + L.be.length, T.CMT);
                     i = at + L.be.length;
                     continue;
+                }
+
+                // A Rust lifetime or loop label ('a, 'static, 'outer); a name closed by a second apostrophe ('a') is a
+                // character instead.
+                if (L.lt && c === "'" && /[\p{L}_]/u.test(s[i + 1] || '')) {
+                    let end = i + 1;
+                    while (end < n && /[\p{L}\p{Nd}_]/u.test(s[end])) end++;
+                    if (end >= n || s[end] !== "'") {
+                        T.push(out, i, end, T.LAB);
+                        i = end;
+                        continue;
+                    }
+                }
+
+                if (L.sh) {
+                    // An option (-r, --global, or PowerShell's -Recurse and -eq), after a space or an opening: a keyword
+                    // when the language lists it, otherwise an attribute.
+                    if (c === '-' && (i === 0 || /[\s({,;|]/.test(s[i - 1]))) {
+                        let end = i + 1;
+                        if (s[end] === '-') end++;
+                        if (/\p{L}/u.test(s[end] || '')) {
+                            while (end < n && (/[\p{L}\p{Nd}_$]/u.test(s[end]) || (s[end] === '-' && /[\p{L}\p{Nd}]/u.test(s[end + 1] || '')))) end++;
+                            const option = s.slice(i, end);
+                            T.push(out, i, end, L.kw.has(L.ic ? option.toLowerCase() : option) ? T.KWD : T.ATR);
+                            i = end;
+                            continue;
+                        }
+                    }
+
+                    // A word of a shell: a command, an argument, a path or a NAME=value. PowerShell's are expressions as
+                    // well, so past its command they are read as code.
+                    if (T.SHELL_WORD.test(c) && (!L.hc || cmd)) {
+                        let end = i + 1;
+                        while (end < n && T.SHELL_WORD.test(s[end])) end++;
+                        const word = s.slice(i, end);
+                        const key = L.ic ? word.toLowerCase() : word;
+                        const digit = c >= '0' && c <= '9';
+                        let kind = L.co.has(key) ? T.CST
+                            : L.kw.has(key) ? T.KWD
+                            : cmd && word.indexOf('=') < 0 && !digit ? T.FNC
+                            : digit && /^[\d._]+$/.test(word) ? T.NUM
+                            : -1;
+                        // A Verb-Noun word is a command of PowerShell wherever it is.
+                        if (kind < 0 && L.hc && /^[A-Za-z][^-]*-[A-Za-z]/.test(word)) kind = T.FNC;
+                        if (kind >= 0) T.push(out, i, end, kind);
+                        // A keyword (if, then, do) is followed by a command, and so is an assignment before one (NAME=value).
+                        cmd = kind === T.KWD || (cmd && word.indexOf('=') >= 0 && kind !== T.FNC);
+                        i = end;
+                        continue;
+                    }
                 }
 
                 // A string, after any prefixes of its language (C#'s @ and $).
@@ -312,6 +385,9 @@
                         while (s[q] === d) q++;
                         delimiter = s.slice(p, q);
                         flag = 'r';
+                    } else if (L.tq && !verbatim && s.startsWith(d + d + d, p)) {
+                        delimiter = d + d + d;
+                        flag = 't';
                     }
 
                     const close = T.closeString(s, p + delimiter.length, flag, delimiter, L.esc);
@@ -323,6 +399,7 @@
                     const property = L.colon && s.charAt(T.nextNonSpace(s, close)) === ':' && s.charAt(T.nextNonSpace(s, close) + 1) !== ':';
                     T.push(out, i, close, property ? T.PRP : T.STR);
                     i = close;
+                    cmd = false;
                     continue;
                 }
 
@@ -352,6 +429,7 @@
                         const name = s.slice(i, end);
                         T.push(out, i, end, L.co.has(L.ic ? name.toLowerCase() : name) ? T.CST : T.VRB);
                         i = end;
+                        cmd = false;
                         continue;
                     }
                 }
@@ -393,8 +471,9 @@
                     }
                 }
 
-                // PowerShell's -Parameter and its -eq operators, after a space or an opening bracket.
-                if (L.hc && c === '-' && /[A-Za-z]/.test(s[i + 1] || '') && (i === 0 || /[\s(]/.test(s[i - 1]))) {
+                // PowerShell's -Parameter and its -eq operators, after a space or an opening bracket (a shell's are read
+                // above).
+                if (L.hc && !L.sh && c === '-' && /[A-Za-z]/.test(s[i + 1] || '') && (i === 0 || /[\s(]/.test(s[i - 1]))) {
                     const m = /-[A-Za-z]\w*/y;
                     m.lastIndex = i;
                     const r = m.exec(s)!;
@@ -435,6 +514,7 @@
 
                 if (T.PUNCTUATION.indexOf(c) >= 0) {
                     T.push(out, i, i + 1, T.PNC);
+                    if (L.sh) cmd = c === ';' || c === '(' || c === '{';
                     i++;
                     continue;
                 }
@@ -443,6 +523,8 @@
                 const o = T.OPERATOR.exec(s);
                 if (o) {
                     T.push(out, i, i + o[0].length, T.OPR);
+                    // A pipe, an "and" or an "or" of a shell is followed by another command.
+                    if (L.sh) cmd = c === '|' || c === '&';
                     i += o[0].length;
                     continue;
                 }
@@ -450,7 +532,7 @@
                 i++;
             }
 
-            return '';
+            return done();
         }
 
         // HTML and XML. The states: '' text, 'mc' inside a comment, 'mt' inside a tag, 'mq"' / "mq'" inside an attribute's

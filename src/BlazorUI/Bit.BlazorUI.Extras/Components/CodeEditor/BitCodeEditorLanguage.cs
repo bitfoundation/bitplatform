@@ -144,8 +144,8 @@ public class BitCodeEditorLanguage
 
     // The built-in language of a name or an alias in the same form, or null for a name no built-in has (plain text and
     // Markdown are the script's own). It is the description the packages' highlighters share (BitCodeLanguages), which the
-    // script holds no copy of: Markup and Razor read as its markup mode, and the rules it has no counterpart for (a shell's
-    // commands, the C# of a Razor file, CSS hex colors) are left out.
+    // script holds no copy of: Markup and Razor read as its markup mode, and the rules it has no counterpart for (the C# of
+    // a Razor file, CSS hex colors) are left out.
     internal static JsonObject? BuiltInScript(string? name) => BitCodeLanguages.Find(name) is { } language ? ToScript(language) : null;
 
     private static JsonObject ToScript(BitCodeLanguage language) => new()
@@ -174,6 +174,9 @@ public class BitCodeEditorLanguage
         ["hyphenatedCommands"] = language.HyphenatedCommands,
         ["urlFunctions"] = language.UrlFunctions,
         ["capitalizedTypes"] = language.CapitalizedTypes,
+        ["tripleQuotedStrings"] = language.TripleQuotedStrings,
+        ["lifetimes"] = language.Lifetimes,
+        ["shell"] = language.Shell,
     };
 
     private static JsonArray? Array(IEnumerable<string>? words) => words is null ? null : new([.. words.Select(w => (JsonNode?)JsonValue.Create(w))]);

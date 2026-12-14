@@ -561,10 +561,11 @@ internal static class BitCodeHighlighter
             return code.Length;
         }
 
-        // A tripled delimiter opens a string that runs to the matching triple across lines: Python docstrings, C# raw
-        // strings, and Java or Kotlin text blocks. Read as three ordinary strings, the apostrophe in """It's""" would
-        // open a stray literal.
-        if (start + 2 < code.Length && code[start + 1] == quote && code[start + 2] == quote)
+        // A tripled delimiter opens a string that runs to the matching triple across lines, in the languages that have
+        // one: Python docstrings, Java or Kotlin text blocks, TOML's multi-line strings. Read as three ordinary strings,
+        // the apostrophe in """It's""" would open a stray literal. Elsewhere it is no string of its own: SQL's '''' is a
+        // quote, which read as a triple would run to the end of the code.
+        if (language.TripleQuotedStrings && start + 2 < code.Length && code[start + 1] == quote && code[start + 2] == quote)
         {
             var triple = new string(quote, 3);
             for (var j = start + 3; j < code.Length; j++)

@@ -16,8 +16,8 @@ namespace Bit.BlazorUI.Tests.Components.Extras.CodeEditor;
 /// it: the .NET one BitCodeBlock and the AI code block draw with, and BitCodeEditor's tokenizer, which runs in the browser
 /// a line at a time as it is typed and is handed the same description by the editor. These hold the two to the same tokens
 /// for code both of them read alike - every language the editor is handed - by running the compiled tokenizer under Node.js
-/// (Scripts/tokenize.mjs) and the .NET one beside it. What only one engine knows (the commands of a shell, the C# of a Razor
-/// file, Markdown) is left out of the samples on purpose. Inconclusive only where no Node.js can be started at all.
+/// (Scripts/tokenize.mjs) and the .NET one beside it. What only one engine knows (the C# of a Razor file, Markdown) is left
+/// out of the samples on purpose. Inconclusive only where no Node.js can be started at all.
 /// </summary>
 [TestClass]
 public sealed class BitCodeHighlightersTests
@@ -80,6 +80,20 @@ public sealed class BitCodeHighlightersTests
             param([string]$Path = "C:\temp")
             Get-ChildItem -Path $Path -Recurse | Where-Object { $_.Length -gt 1kb -and $true }
             $env:Path += ";`"quoted`""
+            $n = [int]$Count + [datetime]::Now.Day
+            dotnet build -c Release; git status
+            $q = '''' + 'it''s'
+            """),
+        ("bash", """
+            #!/usr/bin/env bash
+            # Builds the app.
+            export NAME=demo
+            cd /app && echo "building $NAME" | tee build.log
+            if [ -f build.log ]; then
+                npm run build --prod -v 2>/dev/null
+            fi
+            VERSION=1.2 ./deploy.sh "$NAME" \
+                --force # and done
             """),
         ("javascript", """
             import { load } from './data.js';
@@ -98,8 +112,11 @@ public sealed class BitCodeHighlightersTests
                 constructor(size) { super(); this.size = size ?? 4; }
             }
             """),
-        ("python", """
+        ("python", """"
             import os
+
+            """The files,
+            counted. It's quick."""
 
             # Counts the files.
             @cache
@@ -109,7 +126,7 @@ public sealed class BitCodeHighlightersTests
                     if name.endswith('.py') and not name.startswith("_"):
                         total += 1
                 return total if total > 0 else None
-            """),
+            """"),
         ("json", """
             {
               "name": "bit",
@@ -152,6 +169,7 @@ public sealed class BitCodeHighlightersTests
             GROUP BY u.id, u.name
             HAVING COUNT(*) > 5
             ORDER BY total DESC;
+            SELECT '''' AS quote, 'it''s' AS word FROM dual WHERE id = 1;
             """),
         ("go", """
             package main
@@ -186,6 +204,12 @@ public sealed class BitCodeHighlightersTests
 
             #[tokio::main]
             async fn main() {}
+
+            fn longest<'a>(x: &'a str, y: &'a str) -> &'static str {
+                let c = 'x';
+                'outer: loop { break 'outer; }
+                x
+            }
             """),
         ("java", """
             package demo;

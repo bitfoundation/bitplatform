@@ -160,6 +160,8 @@ public sealed record BitAiLanguageDefinition
             Razor = IsMarkup && (Base?.Razor ?? false),
             CapitalizedTypes = Base?.CapitalizedTypes ?? true,
             StringPrefixes = Base?.StringPrefixes ?? "",
+            // A language an app wrote from scratch reads a triple as it always has.
+            TripleQuotedStrings = Base?.TripleQuotedStrings ?? true,
             RawStrings = Base?.RawStrings ?? false,
             IndentOnColon = Base?.IndentOnColon ?? false,
         };

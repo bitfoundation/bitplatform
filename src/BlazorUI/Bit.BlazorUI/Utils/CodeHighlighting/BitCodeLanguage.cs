@@ -19,7 +19,7 @@ internal enum BitCodeLanguageMode
 /// <remarks>
 /// A word set matches as its comparer does: the built-ins of a language that ignores case are made with
 /// <see cref="StringComparer.OrdinalIgnoreCase"/>. The switches a highlighter has no rule for are ignored by it (the
-/// editor reads a Razor file as markup, a shell as code); <see cref="IndentOnColon"/> is the editor's alone.
+/// editor reads a Razor file as markup, CSS colors as words); <see cref="IndentOnColon"/> is the editor's alone.
 /// BitCodeHighlightersTests holds the two engines to the same tokens for what both of them read.
 /// </remarks>
 internal sealed record BitCodeLanguage
@@ -62,6 +62,9 @@ internal sealed record BitCodeLanguage
     public bool CapitalizedTypes { get; init; } = true;
     // The characters that may come right before a string's delimiter and change how it is read (C#'s @"" and $"").
     public string StringPrefixes { get; init; } = "";
+    // Three delimiters in a row open a string that runs to the next three, across lines (Python's """, Java's text blocks,
+    // TOML's multi-line strings). Off where a quote is written doubled inside a string, as SQL's '''' is.
+    public bool TripleQuotedStrings { get; init; }
     // A run of three or more delimiters opens a raw string that ends at the first run as long (C#'s """).
     public bool RawStrings { get; init; }
     // Enter after a colon adds a level of indentation, as YAML indents.
