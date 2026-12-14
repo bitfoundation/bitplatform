@@ -3723,6 +3723,8 @@
             const gap = Math.max(0, metrics.gap);
             const viewLeft = this.config.resourceAxisWidth;
             const viewRight = Math.max(viewLeft, this._viewportW);
+            const viewTop = this.config.timeAxisHeight;
+            const viewBottom = Math.max(viewTop, this._viewportH);
             const scratch = this._spreadScratch || (this._spreadScratch = { buckets: [], nearby: [], blocked: [], intervals: [], boxes: [] });
             const { buckets, nearby, blocked, intervals, boxes } = scratch;
             let boxCount = 0;
@@ -3836,7 +3838,14 @@
                     // Switch sides only if nothing fits on the requested side.
                     if (!middle && index === 2 && best < Infinity) break;
                     const line = index === 0 ? top : index === 1 ? next : other;
-                    if (index > 0 && (line < rowTop || line + height > rowBottom)) continue;
+                    // A text moves only to where it can be seen: another line
+                    // within the part of the row in view, or along its own line
+                    // while that line is in view. Off view, the anchor itself
+                    // is the one place its own line still offers.
+                    const inView = index === 0
+                        ? line >= viewTop && line + height <= viewBottom
+                        : line >= rowTop && line + height <= rowBottom;
+                    if (index > 0 && !inView) continue;
                     let lo = minLeft;
                     const hi = maxLeft;
                     blocked.length = 0;
@@ -3857,8 +3866,8 @@
                     // left edges. Try the nearest point in each gap.
                     for (let j = 0; j <= blocked.length && lo <= hi; j++) {
                         const limit = j === blocked.length ? hi : Math.min(hi, blocked[j].start);
-                        if (lo <= limit) {
-                            const candidate = Math.max(lo, Math.min(left, limit));
+                        const candidate = Math.max(lo, Math.min(left, limit));
+                        if (lo <= limit && (inView || candidate === left)) {
                             const distance = Math.abs(candidate - left) + Math.abs(line - top);
                             if (distance < best) {
                                 best = distance;

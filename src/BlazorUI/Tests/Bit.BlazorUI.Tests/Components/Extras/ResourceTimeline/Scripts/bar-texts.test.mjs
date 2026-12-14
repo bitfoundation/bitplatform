@@ -489,6 +489,21 @@ test('alwaysShowBarTexts never moves a text to a line hidden under the time axis
     assert.equal(start.y - height / 2, node.y + node.height + engine.config.barLabelGap, 'below the bar');
 });
 
+test('alwaysShowBarTexts moves a crowded text off its own line when that line is hidden under the time axis', () => {
+    // The row is scrolled half under the axis, as above. The top line is
+    // hidden: 'Name' keeps its free anchor there, but 'Start', crowded by it,
+    // does not slide along the hidden line - it takes the one below the bar.
+    const engine = makeSceneEngine([bar({ topCenter: { text: 'Name' }, topStart: { text: 'Start' } }, { endTime: at(10.5) })]);
+    engine.config.alwaysShowBarTexts = true;
+    engine.scrollY = 20;
+    const node = barNode(engine);
+    const name = label(node, 'Name'), start = label(node, 'Start');
+    assert.deepEqual([name.x, name.y], [560, node.y - engine.config.barLabelGap]);
+    assert.equal(start.x, 550);
+    // Its baseline stays at the bottom: y is the foot of the line below the bar.
+    assert.equal(start.y - engine._labelMetrics().lineHeight, node.y + node.height + engine.config.barLabelGap);
+});
+
 test('alwaysShowBarTexts keeps a text\'s vertical offset on the other side of its bar', () => {
     // The wide text of the bar before fills the bottom line, so 'Off' moves
     // above its bar, still 1px lower than a text there without an offset.
