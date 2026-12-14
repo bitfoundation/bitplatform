@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using Microsoft.JSInterop;
 
 namespace Bit.Bsync;
@@ -20,8 +21,10 @@ public static class BsyncBrowserStorage
     /// </summary>
     public static async Task<BsyncStorageEstimate?> EstimateAsync(IJSRuntime js, CancellationToken cancellationToken = default)
     {
-        var values = await InvokeAsync<long[]>(js, "estimate", cancellationToken).ConfigureAwait(false);
-        return values is [>= 0 and var usage, >= 0 and var quota] ? new BsyncStorageEstimate(usage, quota) : null;
+        // [usage, quota] as safe integers, -1 where unavailable. Read as a JsonElement: a Native AOT app cannot build
+        // System.Text.Json's converter for long[] by reflection.
+        var values = await InvokeAsync<JsonElement>(js, "estimate", cancellationToken).ConfigureAwait(false);
+        return (values[0].GetInt64(), values[1].GetInt64()) is (>= 0 and var usage, >= 0 and var quota) ? new BsyncStorageEstimate(usage, quota) : null;
     }
 
     /// <summary>

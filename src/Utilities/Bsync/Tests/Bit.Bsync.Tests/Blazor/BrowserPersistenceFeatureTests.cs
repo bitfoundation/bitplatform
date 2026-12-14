@@ -1,4 +1,5 @@
-﻿using Bit.Bsync.Tests.TestSupport;
+﻿using System.Text.Json;
+using Bit.Bsync.Tests.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -117,7 +118,7 @@ public sealed class BrowserPersistenceFeatureTests
                 "import" => this,
                 "requestPersistence" => Persist,
                 "persisted" => Persisted,
-                "estimate" => Estimate,
+                "estimate" => JsonSerializer.SerializeToElement(Estimate),
                 _ => throw new InvalidOperationException(identifier),
             };
             return new((TValue)answer!);

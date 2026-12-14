@@ -12,10 +12,14 @@ public sealed class BsyncTablesDb(DbContextOptions<BsyncTablesDb> options) : DbC
 /// <summary>An application context without the Bsync tables: the authority must refuse it.</summary>
 public sealed class NoBsyncDb(DbContextOptions<NoBsyncDb> options) : DbContext(options);
 
-/// <summary>A SQLite database file for the EF Core authority (O1), deleted on dispose.</summary>
+/// <summary>A SQLite database file for the EF Core authority (O1), in a folder of its own that is deleted on dispose.</summary>
 public sealed class EntityFrameworkSqliteFile : IDisposable
 {
-    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"bsync-ef-{Guid.NewGuid():N}.db");
+    private readonly string _directory = Directory.CreateTempSubdirectory("bsync-ef-").FullName;
+
+    public EntityFrameworkSqliteFile() => Path = System.IO.Path.Combine(_directory, "authority.db");
+
+    public string Path { get; }
 
     public string ConnectionString => $"Data Source={Path}";
 
@@ -58,16 +62,6 @@ public sealed class EntityFrameworkSqliteFile : IDisposable
             SqliteConnection.ClearPool(connection);
         }
 
-        foreach (var file in new[] { Path, Path + "-wal", Path + "-shm", Path + "-journal" })
-        {
-            try
-            {
-                File.Delete(file);
-            }
-            catch (IOException)
-            {
-                // A connection outside the pool may still hold it; the temp directory is cleaned eventually.
-            }
-        }
+        TestDirectory.Delete(_directory);
     }
 }

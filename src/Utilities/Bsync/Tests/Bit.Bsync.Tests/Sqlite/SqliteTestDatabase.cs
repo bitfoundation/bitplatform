@@ -33,13 +33,14 @@ public sealed class SqliteTestDatabase : IDisposable
     public void Dispose()
     {
         BsyncSqliteStorePool.Release(Path);
-        try
+
+        // Tests that open the file themselves ($"Data Source={Path}") use a pool of their own, which Release leaves alone:
+        // its idle connection keeps the file open.
+        using (var connection = new SqliteConnection($"Data Source={Path}"))
         {
-            System.IO.Directory.Delete(Directory, recursive: true);
+            SqliteConnection.ClearPool(connection);
         }
-        catch (IOException)
-        {
-            // A pooled handle may still be closing; the OS temp folder is cleaned eventually.
-        }
+
+        TestDirectory.Delete(Directory);
     }
 }

@@ -16,9 +16,19 @@ namespace Bit.Bsync.Tests.Http;
 /// even when no authorization policy is put on the route group, and a scope shared by every caller is logged.
 /// </summary>
 [TestClass]
-public sealed class EndpointAdmissionTests
+public sealed class EndpointAdmissionTests : IDisposable
 {
     private const string Hash = "0000000000000000000000000000000000000000000000000000000000000000";
+
+    private string? _blobs;
+
+    public void Dispose()
+    {
+        if (_blobs is not null)
+        {
+            TestDirectory.Delete(_blobs);
+        }
+    }
 
     private sealed class Logs : ILoggerProvider, ILogger
     {
@@ -49,7 +59,7 @@ public sealed class EndpointAdmissionTests
     }
 
     /// <summary>A host with authentication but deliberately no authorization policy on any Bsync route.</summary>
-    private static async Task<WebApplication> StartAsync(BsyncEndpointOptions options, Logs? logs = null)
+    private async Task<WebApplication> StartAsync(BsyncEndpointOptions options, Logs? logs = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
@@ -65,7 +75,8 @@ public sealed class EndpointAdmissionTests
         var notes = InMemorySyncServerRef.Create().Server;
         app.MapBitBsyncCollection("notes", notes, SyncTestHost.Json, options);
         app.MapBitBsyncCollections(options, group => group.Add("todos", InMemorySyncServerRef.Create().Server, SyncTestHost.Json), prefix: "grouped");
-        app.MapBitBsyncBlobs(new BsyncFileSystemBlobStore(Directory.CreateTempSubdirectory("bsync-admission-").FullName), new OpenAccess(), options);
+        _blobs = Directory.CreateTempSubdirectory("bsync-admission-").FullName;
+        app.MapBitBsyncBlobs(new BsyncFileSystemBlobStore(_blobs), new OpenAccess(), options);
         await app.StartAsync();
         return app;
     }

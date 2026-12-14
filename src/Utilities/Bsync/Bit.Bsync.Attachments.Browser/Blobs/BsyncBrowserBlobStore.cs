@@ -1,4 +1,5 @@
-﻿using Microsoft.JSInterop;
+﻿using System.Text.Json;
+using Microsoft.JSInterop;
 
 namespace Bit.Bsync;
 
@@ -63,8 +64,12 @@ public sealed class BsyncBrowserBlobStore : IBsyncBlobCacheReplacement, IBsyncBl
     /// <summary>Origin-wide approximate usage/quota hints. Null means unavailable; estimates never guarantee a write will fit.</summary>
     public async Task<BsyncBrowserStorageEstimate> EstimateStorageAsync(CancellationToken cancellationToken = default)
     {
-        var values = await BsyncIndexedDbLocalStore<NoDocument>.Call(() => _module.InvokeAsync<long[]>("estimateStorage", cancellationToken)).ConfigureAwait(false);
-        return new(values[0] < 0 ? null : values[0], values[1] < 0 ? null : values[1]);
+        // [usage, quota] as safe integers, -1 where unavailable. Read as a JsonElement: a Native AOT app cannot build
+        // System.Text.Json's converter for long[] by reflection.
+        var values = await BsyncIndexedDbLocalStore<NoDocument>.Call(() => _module.InvokeAsync<JsonElement>("estimateStorage", cancellationToken)).ConfigureAwait(false);
+        var usage = values[0].GetInt64();
+        var quota = values[1].GetInt64();
+        return new(usage < 0 ? null : usage, quota < 0 ? null : quota);
     }
 
     /// <summary>Requests origin persistence. Browser refusal is normal; a grant cannot prevent user deletion or guarantee durability.</summary>

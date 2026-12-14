@@ -1748,7 +1748,10 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                         }
                         else
                         {
-                            db.Database.SetDbConnection(null, contextOwnsConnection: false);
+                            // The context creates its connection from the string again, and owns it as before the
+                            // move: one it does not own is never closed when the context is disposed or returned to its
+                            // pool, so a pooled context would keep a connection open for good.
+                            db.Database.SetDbConnection(null, contextOwnsConnection: true);
                             db.Database.SetConnectionString(relational.ConnectionString);
                         }
                     }

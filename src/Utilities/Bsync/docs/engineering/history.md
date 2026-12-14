@@ -78,6 +78,14 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   when the object is removed or the store cleared; the handles hold no bytes in memory. The browser chunk
   qualification counts only unbounded cursors over the payload store as inventory scans, so the bounded cursor that
   completes a chunk from its partial pieces no longer fails it.
+- **Fixed: a pooled EF Core context kept a connection open after a caller's transaction.** The EF Core authority moves a
+  context of the factory to the caller's connection for a write in the caller's transaction and back afterwards; a
+  context configured with a connection string came back not owning the connection it then created, so disposing it or
+  returning it to its pool never closed that connection, and every pooled context that had served a caller's
+  transaction held one open for good. It owns it again, as before the move.
+- **Fixed: the browser storage estimate in Native AOT apps.** `BsyncBrowserStorage.EstimateAsync` and
+  `BsyncBrowserBlobStore.EstimateStorageAsync` read their JS result as a `JsonElement` instead of `long[]`, whose
+  converter reflection-based System.Text.Json cannot build in a Native AOT app.
 - **Breaking (preparing the move into bitplatform, [port plan](bitplatform-port-plan.md)):** every type is in the
   namespace `Bit.Bsync` and starts with `Bsync` (`SyncSession` is `BsyncSession`, `ISyncCollection<T>` is
   `IBsyncCollection<T>`, `Checkpoint` is `BsyncCheckpoint`; the full table is [docs/bitplatform-rename-map.md](bitplatform-rename-map.md)).

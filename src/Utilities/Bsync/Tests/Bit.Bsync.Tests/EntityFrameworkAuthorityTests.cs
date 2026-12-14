@@ -1,4 +1,5 @@
-﻿using System.Data.Common;
+﻿using System.Data;
+using System.Data.Common;
 using System.Security.Claims;
 using Bit.Bsync.Tests.TestSupport;
 using Microsoft.Data.Sqlite;
@@ -224,5 +225,9 @@ public sealed class EntityFrameworkAuthorityTests
 
         Assert.IsInstanceOfType<BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>>(authority);
         Assert.AreSequenceEqual(["in-transaction", "own-0", "own-1", "own-2"], pulled.Changes.Select(c => c.Document.Id).ToList());
+
+        // Moved back, the context owns its connection again, so returning it to the pool closed that connection.
+        await using var pooled = await provider.GetRequiredService<IDbContextFactory<BsyncTablesDb>>().CreateDbContextAsync();
+        Assert.AreEqual(ConnectionState.Closed, pooled.Database.GetDbConnection().State);
     }
 }
