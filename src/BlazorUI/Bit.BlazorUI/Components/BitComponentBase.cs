@@ -281,7 +281,12 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// still in: a counter of each class's own would only see it once it reached that class, and let the older pass
     /// apply its stale values to the bases below in the meantime.
     /// </summary>
-    private protected int SetParametersPass { get; set; }
+    /// <remarks>
+    /// A ushort rather than an int: two bytes fit in the padding every component already has, where four take each
+    /// instance past its next eight bytes. It wraps, and so misses a newer pass only when a multiple of 65,536 of them
+    /// started while one pass awaited - and the newest of those still applies its values over the stale ones after it.
+    /// </remarks>
+    private protected ushort SetParametersPass { get; set; }
 
     private Dictionary<string, object?>? _parametersScratch;
     private bool _isParametersScratchTaken;
