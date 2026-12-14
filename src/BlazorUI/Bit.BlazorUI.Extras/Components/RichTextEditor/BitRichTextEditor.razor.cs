@@ -780,23 +780,34 @@ public partial class BitRichTextEditor : BitComponentBase
 
     protected override string RootElementClass => "bit-rte";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
-        ClassBuilder.Register(() => _fullScreen ? "bit-rte-fsc" : string.Empty);
-        ClassBuilder.Register(() => EffectiveReadOnly ? "bit-rte-ro" : string.Empty);
-        ClassBuilder.Register(() => StickyToolbar ? "bit-rte-stk" : string.Empty);
-        ClassBuilder.Register(() => IsInvalid ? "bit-inv" : string.Empty);
+        parts.Add(Classes?.Root);
+        parts.Add(_fullScreen, "bit-rte-fsc");
+        parts.Add(EffectiveReadOnly, "bit-rte-ro");
+        parts.Add(StickyToolbar, "bit-rte-stk");
+        parts.Add(IsInvalid, "bit-inv");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // The size parameters set the public variables on the instance, so the surface and the source view (which
         // both read them) keep one box, and a full-screen editor can still lift the cap in its stylesheet.
-        StyleBuilder.Register(() => Height is null ? string.Empty : $"--bit-RichTextEditor-height:{Height}");
-        StyleBuilder.Register(() => MaxHeight is null ? string.Empty : $"--bit-RichTextEditor-max-height:{MaxHeight}");
+        if (Height is not null)
+        {
+            parts.Add($"--bit-RichTextEditor-height:{Height}");
+        }
+
+        if (MaxHeight is not null)
+        {
+            parts.Add($"--bit-RichTextEditor-max-height:{MaxHeight}");
+        }
     }
 
     protected override void OnParametersSet()

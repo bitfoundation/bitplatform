@@ -5,7 +5,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* The loader is the polite live region (role status) and its label the text it announces, so a screen reader
        user learns that a response is coming without the announcement interrupting them. Inline, it is drawn at
        the size of the text it sits in. *@

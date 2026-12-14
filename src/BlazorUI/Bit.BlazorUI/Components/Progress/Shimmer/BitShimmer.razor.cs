@@ -60,7 +60,7 @@ public partial class BitShimmer : BitComponentBase
     private string? _liveRegionLang => GetSplattedAttribute("lang");
 
     // The root's dir attribute is written after the splatted ones, so Dir is the only direction it ever carries.
-    private string? _liveRegionDir => Dir?.ToString().ToLower();
+    private string? _liveRegionDir => Dir.ToHtmlDir();
 
     private string _contentClass => _loaded ? _reveal ? "bit-smr-cnt bit-smr-rvl" : "bit-smr-cnt" : "bit-smr-cvd";
 
@@ -679,56 +679,82 @@ public partial class BitShimmer : BitComponentBase
         return base.DisposeAsync(disposing);
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Width.HasValue() ? $"width:{Width}" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (Width.HasValue())
+        {
+            parts.Add($"width:{Width}");
+        }
 
         // The height is published as a custom property rather than being set on the root: with more than one
         // line it is each line that has to read it, and once the content is in it is nobody's business at all.
         // The four of them are dropped after the swap for the same reason the sizing classes are - what the
         // content is laid out by is the page - and a custom property that is not published is also one that
         // cannot be inherited by the shimmers a Template is built out of.
-        StyleBuilder.Register(() => _loaded is false && Height.HasValue() ? $"--bit-smr-hgt:{Height}" : string.Empty);
-        StyleBuilder.Register(() => _loaded is false && Gap.HasValue() ? $"--bit-smr-gap:{Gap}" : string.Empty);
-        StyleBuilder.Register(() => _loaded is false && LastLineWidth.HasValue() ? $"--bit-smr-llw:{LastLineWidth}" : string.Empty);
-        StyleBuilder.Register(() => _loaded is false && Radius.HasValue() ? $"--bit-smr-rad:{Radius}" : string.Empty);
-        StyleBuilder.Register(() => _loaded is false && ShowDelay.HasValue ? $"--bit-smr-dly:{Math.Max(0, ShowDelay.Value)}ms" : string.Empty);
+        if (_loaded is false && Height.HasValue())
+        {
+            parts.Add($"--bit-smr-hgt:{Height}");
+        }
+
+        if (_loaded is false && Gap.HasValue())
+        {
+            parts.Add($"--bit-smr-gap:{Gap}");
+        }
+
+        if (_loaded is false && LastLineWidth.HasValue())
+        {
+            parts.Add($"--bit-smr-llw:{LastLineWidth}");
+        }
+
+        if (_loaded is false && Radius.HasValue())
+        {
+            parts.Add($"--bit-smr-rad:{Radius}");
+        }
+
+        if (_loaded is false && ShowDelay.HasValue)
+        {
+            parts.Add($"--bit-smr-dly:{Math.Max(0, ShowDelay.Value)}ms");
+        }
     }
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Everything that shapes and sizes the placeholder is dropped once the content is in, so the box the
         // shimmer was drawn in never crops or stretches what replaced it. A template is not that box either:
         // it brings boxes of its own, and a height meant for a single bar would crop the whole skeleton. What
         // the root keeps in that case is the entry animation - and with it the ShowDelay that holds the
         // skeleton back as one.
-        ClassBuilder.Register(() => _loaded
-                                  ? "bit-smr-ldd"
-                                  : _hasTemplate
-                                    ? "bit-smr-tpl"
-                                    : _shape switch
-                                    {
-                                        BitShape.Circle => "bit-smr-crl",
-                                        BitShape.Square => "bit-smr-lin bit-smr-sqr",
-                                        BitShape.Pill => "bit-smr-lin bit-smr-pil",
-                                        _ => "bit-smr-lin"
-                                    });
+        parts.Add(_loaded
+                ? "bit-smr-ldd"
+                : _hasTemplate
+                  ? "bit-smr-tpl"
+                  : _shape switch
+                  {
+                      BitShape.Circle => "bit-smr-crl",
+                      BitShape.Square => "bit-smr-lin bit-smr-sqr",
+                      BitShape.Pill => "bit-smr-lin bit-smr-pil",
+                      _ => "bit-smr-lin"
+                  });
 
         // The cover takes its box from the content it is laid over, so it comes after the shape class and
         // hands back the width and the height the shape would otherwise have imposed - the corner it draws
         // is all that is left of the shape.
-        ClassBuilder.Register(() => _loaded is false && Overlay ? "bit-smr-ovl" : string.Empty);
+        parts.Add(_loaded is false && Overlay, "bit-smr-ovl");
 
-        ClassBuilder.Register(() => _loaded is false && _hasTemplate is false && _lineCount > 1 ? "bit-smr-mln" : string.Empty);
+        parts.Add(_loaded is false && _hasTemplate is false && _lineCount > 1, "bit-smr-mln");
 
-        ClassBuilder.Register(() => Inline ? "bit-smr-inl" : string.Empty);
+        parts.Add(Inline, "bit-smr-inl");
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-smr"));
+        parts.Add(BitCssClasses.Size(Size, "bit-smr"));
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-smr"));
+        parts.Add(BitCssClasses.Color(Color, "bit-smr"));
     }
 }

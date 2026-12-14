@@ -191,118 +191,128 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
         var parametersDictionary = TakeParametersDictionary(parameters);
 
-        foreach (var parameter in parametersDictionary)
+        try
         {
-            switch (parameter.Key)
+            foreach (var parameter in parametersDictionary)
             {
-                case nameof(NoValidate):
-                    _assignedInputParameters.Add(nameof(NoValidate));
-                    NoValidate = (bool)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                switch (parameter.Key)
+                {
+                    case nameof(NoValidate):
+                        _assignedInputParameters.Add(nameof(NoValidate));
+                        NoValidate = (bool)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(DefaultValue):
-                    _assignedInputParameters.Add(nameof(DefaultValue));
-                    DefaultValueHasBeenSet = true;
-                    DefaultValue = (TValue?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(DefaultValue):
+                        _assignedInputParameters.Add(nameof(DefaultValue));
+                        DefaultValueHasBeenSet = true;
+                        DefaultValue = (TValue?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(CascadedEditContext):
-                    CascadedEditContext = (EditContext?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(CascadedEditContext):
+                        CascadedEditContext = (EditContext?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(DisplayName):
-                    _assignedInputParameters.Add(nameof(DisplayName));
-                    DisplayName = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(DisplayName):
+                        _assignedInputParameters.Add(nameof(DisplayName));
+                        DisplayName = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(InputHtmlAttributes):
-                    _assignedInputParameters.Add(nameof(InputHtmlAttributes));
-                    InputHtmlAttributes = (Dictionary<string, object>?)parameter.Value;
-                    _hasAddedAriaInvalid = false;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(InputHtmlAttributes):
+                        _assignedInputParameters.Add(nameof(InputHtmlAttributes));
+                        InputHtmlAttributes = (Dictionary<string, object>?)parameter.Value;
+                        _hasAddedAriaInvalid = false;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Name):
-                    _assignedInputParameters.Add(nameof(Name));
-                    Name = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Name):
+                        _assignedInputParameters.Add(nameof(Name));
+                        Name = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(OnChange):
-                    _assignedInputParameters.Add(nameof(OnChange));
-                    OnChange = (EventCallback<TValue?>)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(OnChange):
+                        _assignedInputParameters.Add(nameof(OnChange));
+                        OnChange = (EventCallback<TValue?>)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(ReadOnly):
-                    _assignedInputParameters.Add(nameof(ReadOnly));
-                    var readOnly = (bool)parameter.Value;
-                    if (ReadOnly != readOnly) ClassBuilder.Reset();
-                    ReadOnly = readOnly;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(ReadOnly):
+                        _assignedInputParameters.Add(nameof(ReadOnly));
+                        var readOnly = (bool)parameter.Value;
+                        if (ReadOnly != readOnly) ClassBuilder.Reset();
+                        ReadOnly = readOnly;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Required):
-                    _assignedInputParameters.Add(nameof(Required));
-                    var required = (bool)parameter.Value;
-                    if (Required != required) ClassBuilder.Reset();
-                    Required = required;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Required):
+                        _assignedInputParameters.Add(nameof(Required));
+                        var required = (bool)parameter.Value;
+                        if (Required != required) ClassBuilder.Reset();
+                        Required = required;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Value):
-                    _assignedInputParameters.Add(nameof(Value));
-                    ValueHasBeenSet = true;
-                    Value = (TValue?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Value):
+                        _assignedInputParameters.Add(nameof(Value));
+                        ValueHasBeenSet = true;
+                        Value = (TValue?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(ValueChanged):
-                    _assignedInputParameters.Add(nameof(ValueChanged));
-                    ValueChanged = (EventCallback<TValue>)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(ValueChanged):
+                        _assignedInputParameters.Add(nameof(ValueChanged));
+                        ValueChanged = (EventCallback<TValue>)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(ValueExpression):
-                    _assignedInputParameters.Add(nameof(ValueExpression));
-                    ValueExpression = (Expression<Func<TValue>>?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(ValueExpression):
+                        _assignedInputParameters.Add(nameof(ValueExpression));
+                        ValueExpression = (Expression<Func<TValue>>?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                }
+            }
+
+            if (NoValidate is false)
+            {
+                if (_hasInitializedParameters is false)
+                {
+                    // This is the first run
+                    // Could put this logic in OnInitialized, but its nice to avoid forcing people who override OnInitialized to call base.OnInitialized()
+
+                    CreateFieldIdentifier();
+
+                    _hasInitializedParameters = true;
+                }
+                else if (CascadedEditContext != EditContext)
+                {
+                    // Not the first run
+
+                    // We don't support changing EditContext because it's messy to be clearing up state and event
+                    // handlers for the previous one, and there's no strong use case. If a strong use case
+                    // emerges, we can consider changing this.
+                    throw new InvalidOperationException($"{GetType()} does not support changing the {nameof(EditContext)} dynamically.");
+                }
+
+                UpdateValidationAttributes();
+            }
+            else
+            {
+                // Takes off the field classes and the messages an input read while it still validated.
+                UpdateFieldCssClass();
+                FieldValidationMessage = null;
             }
         }
-
-        if (NoValidate is false)
+        catch
         {
-            if (_hasInitializedParameters is false)
-            {
-                // This is the first run
-                // Could put this logic in OnInitialized, but its nice to avoid forcing people who override OnInitialized to call base.OnInitialized()
-
-                CreateFieldIdentifier();
-
-                _hasInitializedParameters = true;
-            }
-            else if (CascadedEditContext != EditContext)
-            {
-                // Not the first run
-
-                // We don't support changing EditContext because it's messy to be clearing up state and event
-                // handlers for the previous one, and there's no strong use case. If a strong use case
-                // emerges, we can consider changing this.
-                throw new InvalidOperationException($"{GetType()} does not support changing the {nameof(EditContext)} dynamically.");
-            }
-
-            UpdateValidationAttributes();
-        }
-        else
-        {
-            // Takes off the field classes and the messages an input read while it still validated.
-            UpdateFieldCssClass();
-            FieldValidationMessage = null;
+            // A pass that throws before handing the dictionary on gives it back, emptied, rather than keep its values
+            // for the rest of the component's life.
+            ReleaseParametersDictionary(parametersDictionary);
+            throw;
         }
 
         // For derived components, retain the usual lifecycle with OnInit/OnParametersSet/etc. What is left reaches the
@@ -314,11 +324,16 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
     protected override void OnInitialized()
     {
-        // One class for both kinds of rejection, so an input the app marks invalid never carries it twice.
-        ClassBuilder.Register(() => IsInvalid ? "bit-inv" : string.Empty);
-        ClassBuilder.Register(() => _fieldCssClass);
+        ClassBuilder.Register(BuildInputCssClasses);
 
         base.OnInitialized();
+    }
+
+    private void BuildInputCssClasses(BitCssParts parts)
+    {
+        // One class for both kinds of rejection, so an input the app marks invalid never carries it twice.
+        parts.Add(IsInvalid, "bit-inv");
+        parts.Add(_fieldCssClass);
     }
 
     /// <summary>

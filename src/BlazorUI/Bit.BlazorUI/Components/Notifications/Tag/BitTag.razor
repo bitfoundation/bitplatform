@@ -170,7 +170,7 @@
       aria-labelledby="@(labelOnRoot ? splattedLabelledBy : null)"
       aria-describedby="@rootDescribedBy"
       tabindex="@rootTabIndex"
-      dir="@Dir?.ToString().ToLower()">
+      dir="@Dir.ToHtmlDir()">
     @if (hiddenLabel)
     {
         @* Ahead of the content rather than after it: this is the name of the tag, and a name read after the

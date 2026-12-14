@@ -566,25 +566,29 @@ public partial class BitBasicList<TItem> : BitComponentBase
 
     protected override string RootElementClass => "bit-bsl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => _IsHorizontal ? "bit-bsl-hrz" : string.Empty);
+        parts.Add(_IsHorizontal, "bit-bsl-hrz");
 
-        ClassBuilder.Register(() => StickyHeader ? "bit-bsl-shd" : string.Empty);
-        ClassBuilder.Register(() => StickyFooter ? "bit-bsl-sft" : string.Empty);
+        parts.Add(StickyHeader, "bit-bsl-shd");
+        parts.Add(StickyFooter, "bit-bsl-sft");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => (FullSize || FullWidth) ? "width:100%" : string.Empty);
-        StyleBuilder.Register(() => (FullSize || FullHeight) ? "height:100%" : string.Empty);
+        parts.Add(FullSize || FullWidth, "width:100%");
+        parts.Add(FullSize || FullHeight, "height:100%");
 
-        StyleBuilder.Register(() => (FitSize || FitWidth) ? "width:fit-content" : string.Empty);
-        StyleBuilder.Register(() => (FitSize || FitHeight) ? "height:fit-content" : string.Empty);
+        parts.Add(FitSize || FitWidth, "width:fit-content");
+        parts.Add(FitSize || FitHeight, "height:fit-content");
     }
 
     protected override async Task OnParametersSetAsync()

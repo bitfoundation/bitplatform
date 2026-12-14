@@ -19,7 +19,7 @@
      aria-label="@ariaLabel"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      @onkeydown="HandleKeyDown"
      @onfocusin="HandleFocusIn"
      @onfocusout="HandleFocusOut"

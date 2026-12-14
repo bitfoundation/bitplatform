@@ -718,26 +718,28 @@ public partial class BitFlag : BitComponentBase
 
     protected override string RootElementClass => "bit-flg";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-flg"));
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(BitCssClasses.Size(Size, "bit-flg"));
 
         // The emoji is a glyph rather than a picture that fills the frame: it is as wide as the font
         // draws it, so the frame lets it out instead of clipping it to a square. Only a frame that was
         // not asked for a shape of its own, though - a circle drawn around a box grown to fit a glyph
         // is not a circle - so a shaped one keeps its size and crops the glyph the way it crops a
         // picture.
-        ClassBuilder.Register(() => _emoji is not null && _shaped is false ? "bit-flg-emo" : string.Empty);
+        parts.Add(_emoji is not null && _shaped is false, "bit-flg-emo");
 
         // A frame given a ratio takes its width from that ratio and its height, so the square width
         // every other flag is given has to come off first.
-        ClassBuilder.Register(() => AspectRatio.HasValue() ? "bit-flg-asp" : string.Empty);
+        parts.Add(AspectRatio.HasValue(), "bit-flg-asp");
 
-        ClassBuilder.Register(() => _cropped ? "bit-flg-crp" : string.Empty);
+        parts.Add(_cropped, "bit-flg-crp");
 
-        ClassBuilder.Register(() => Fit switch
+        parts.Add(Fit switch
         {
             BitImageFit.None => "bit-flg-non",
             BitImageFit.Center => "bit-flg-ctr",
@@ -750,62 +752,74 @@ public partial class BitFlag : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Circular ? "bit-flg-cir" : (Rounded ? "bit-flg-rnd" : string.Empty));
+        parts.Add(Circular ? "bit-flg-cir" : (Rounded ? "bit-flg-rnd" : string.Empty));
 
-        ClassBuilder.Register(() => Bordered ? "bit-flg-brd" : string.Empty);
+        parts.Add(Bordered, "bit-flg-brd");
 
-        ClassBuilder.Register(() => Shadow ? "bit-flg-shd" : string.Empty);
+        parts.Add(Shadow, "bit-flg-shd");
 
-        ClassBuilder.Register(() => Grayscale ? "bit-flg-gry" : string.Empty);
+        parts.Add(Grayscale, "bit-flg-gry");
 
-        ClassBuilder.Register(() => Disabled is false && OnClick.HasDelegate ? "bit-flg-clk" : string.Empty);
+        parts.Add(Disabled is false && OnClick.HasDelegate, "bit-flg-clk");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // One length is usually all a square flag has to be given, so a height alone sets the width as
         // well - and it is also what the emoji flag is drawn at, which is a font size rather than a
         // box, hence the custom property the stylesheet reads all three from.
-        StyleBuilder.Register(() => (Height ?? Width).HasValue() ? $"--bit-flg-siz:{Height ?? Width}" : string.Empty);
+        if ((Height ?? Width).HasValue())
+        {
+            parts.Add($"--bit-flg-siz:{Height ?? Width}");
+        }
 
-        StyleBuilder.Register(() => Width.HasValue() ? $"width:{Width}" : string.Empty);
+        if (Width.HasValue())
+        {
+            parts.Add($"width:{Width}");
+        }
 
-        StyleBuilder.Register(() => Height.HasValue() ? $"height:{Height}" : string.Empty);
+        if (Height.HasValue())
+        {
+            parts.Add($"height:{Height}");
+        }
 
-        StyleBuilder.Register(() => AspectRatio.HasValue() ? $"aspect-ratio:{AspectRatio}" : string.Empty);
+        if (AspectRatio.HasValue())
+        {
+            parts.Add($"aspect-ratio:{AspectRatio}");
+        }
 
         // A ratio needs one of the two lengths left for it to work out. The width is the one the class
         // above frees, which is the usual way round; where the width is the length that was given, it
         // is the height that has to go.
-        StyleBuilder.Register(() => AspectRatio.HasValue() && Width.HasValue() && Height.HasValue() is false
-                                    ? "height:auto"
-                                    : string.Empty);
+        parts.Add(AspectRatio.HasValue() && Width.HasValue() && Height.HasValue() is false, "height:auto");
 
         // A frame cut to the flag inside the image takes the box that flag is drawn in, whose proportions
         // become the frame's while the stylesheet crops the picture to it. A circle wants a square, which
         // is cut out of the middle of that box. The box is in the pixels of the image, which the
         // stylesheet takes to be the 16 of the packaged one unless the image of a set says otherwise.
-        StyleBuilder.Register(() =>
-        {
-            if (_cropped is false) return string.Empty;
-
-            var drawsSetImage = _drawsSetImage;
-            var size = drawsSetImage ? _imageSize : PackagedFlagSize;
-            var box = GetCutBox(drawsSetImage ? _imageSet!.Value : BitFlagImageSet.Flat, size, _flagIso2);
-
-            var style = $"--bit-flg-crp-x:{FormatCssValue(box.X)};--bit-flg-crp-y:{FormatCssValue(box.Y)};" +
-                        $"--bit-flg-crp-w:{FormatCssValue(box.W)};--bit-flg-crp-h:{FormatCssValue(box.H)}";
-
-            return size == PackagedFlagSize ? style : $"{style};--bit-flg-crp-s:{size}";
-        });
+        parts.Add(GetCropStyle());
 
         // The same freeing of the height as for a ratio, which has already freed it where there is one: a
         // width alone leaves the height to the proportions of the flag.
-        StyleBuilder.Register(() => _cropped && AspectRatio.HasValue() is false && Width.HasValue() && Height.HasValue() is false
-                                    ? "height:auto"
-                                    : string.Empty);
+        parts.Add(_cropped && AspectRatio.HasValue() is false && Width.HasValue() && Height.HasValue() is false, "height:auto");
+    }
+
+    private string? GetCropStyle()
+    {
+        if (_cropped is false) return null;
+
+        var drawsSetImage = _drawsSetImage;
+        var size = drawsSetImage ? _imageSize : PackagedFlagSize;
+        var box = GetCutBox(drawsSetImage ? _imageSet!.Value : BitFlagImageSet.Flat, size, _flagIso2);
+
+        var style = $"--bit-flg-crp-x:{FormatCssValue(box.X)};--bit-flg-crp-y:{FormatCssValue(box.Y)};" +
+                    $"--bit-flg-crp-w:{FormatCssValue(box.W)};--bit-flg-crp-h:{FormatCssValue(box.H)}";
+
+        return size == PackagedFlagSize ? style : $"{style};--bit-flg-crp-s:{size}";
     }
 
     protected override void OnParametersSet()

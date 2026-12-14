@@ -9,8 +9,12 @@
 /// something drawn once per edge. So the backing plate behind an edge label is sized from an
 /// estimate, at the font size the label's inline style sets (11px when it sets none, or one that
 /// cannot be resolved without the page, such as <c>calc()</c>; relative sizes are taken against a
-/// 16px page font). Getting it wrong is only cosmetic (a plate slightly too wide or too narrow), and
-/// <c>BlowEdge.LabelBgPaddingX</c> is there to tune the result for an unusual font.
+/// 16px page font). The per-character widths are those of a proportional sans-serif face at a
+/// normal weight. Labels are drawn in the page's font family, so on a page whose font is
+/// monospace, serif, condensed or wide the text can run past the plate or leave it loose. Getting
+/// it wrong is only cosmetic, and <c>BlowEdge.LabelBgPaddingX</c> is there to tune the result for
+/// such a font; a <c>font-family</c> in the label's style (or on <c>.bit-blow-edge-label</c>)
+/// brings back a face the estimate fits.
 /// </remarks>
 public static class BlowTextMetrics
 {

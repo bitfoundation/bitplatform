@@ -6185,21 +6185,25 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override string RootElementClass => "bit-dtg";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Bordered ? "bit-dtg-bordered" : string.Empty);
-        ClassBuilder.Register(() => Striped ? "bit-dtg-striped" : string.Empty);
-        ClassBuilder.Register(() => Hoverable ? "bit-dtg-hoverable" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Bordered, "bit-dtg-bordered");
+        parts.Add(Striped, "bit-dtg-striped");
+        parts.Add(Hoverable, "bit-dtg-hoverable");
         // The grid's own hook for the named direction, kept beside the base class's bit-rtl. Its layout follows
         // whatever direction it ends up in through logical properties, not through either class.
-        ClassBuilder.Register(() => Dir == BitDir.Rtl ? "bit-dtg-rtl" : string.Empty);
+        parts.Add(Dir == BitDir.Rtl, "bit-dtg-rtl");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     // Start needs no class: a cell is laid out from its leading edge already. Everything the column cannot

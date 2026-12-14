@@ -247,11 +247,13 @@ public partial class BitSeparator : BitComponentBase
 
     protected override string RootElementClass => "bit-spr";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => AlignContent switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(AlignContent switch
         {
             BitPlacement.Start => "bit-spr-srt",
             BitPlacement.End => "bit-spr-end",
@@ -261,7 +263,7 @@ public partial class BitSeparator : BitComponentBase
         // The background and the border kind classes carry a leading "b" so that the whole per-role vocabulary
         // of the theme (pri, pbg, pbr, ...) stays free for the Color parameter below, the same way BitCard
         // names the two apart.
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-spr-bpg",
             BitColorKind.Secondary => "bit-spr-bsg",
@@ -270,7 +272,7 @@ public partial class BitSeparator : BitComponentBase
             _ => null
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-spr-bpr",
             BitColorKind.Secondary => "bit-spr-bsr",
@@ -279,7 +281,7 @@ public partial class BitSeparator : BitComponentBase
             _ => null
         });
 
-        ClassBuilder.Register(() => Color switch
+        parts.Add(Color switch
         {
             BitColor.Primary => "bit-spr-pri",
             BitColor.Secondary => "bit-spr-sec",
@@ -301,9 +303,9 @@ public partial class BitSeparator : BitComponentBase
             _ => null
         });
 
-        ClassBuilder.Register(() => Fade ? "bit-spr-fad" : null);
+        parts.Add(Fade, "bit-spr-fad");
 
-        ClassBuilder.Register(() => LineStyle switch
+        parts.Add(LineStyle switch
         {
             BitLineStyle.Solid => "bit-spr-sld",
             BitLineStyle.Dashed => "bit-spr-dsh",
@@ -312,7 +314,7 @@ public partial class BitSeparator : BitComponentBase
             _ => null
         });
 
-        ClassBuilder.Register(() => Size switch
+        parts.Add(Size switch
         {
             BitSize.Small => "bit-spr-sm",
             BitSize.Medium => "bit-spr-md",
@@ -320,22 +322,36 @@ public partial class BitSeparator : BitComponentBase
             _ => null
         });
 
-        ClassBuilder.Register(() => Vertical ? "bit-spr-vrt" : "bit-spr-hrz");
+        parts.Add(Vertical ? "bit-spr-vrt" : "bit-spr-hrz");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // A vertical separator stretches to the height of the flex row it stands in; sizing to the content
         // means opting out of that stretch as well as out of taking the height of a container that has one.
-        StyleBuilder.Register(() => AutoSize is false ? string.Empty : Vertical ? "height:auto;align-self:auto" : "width:auto");
+        if ((AutoSize is false) is false)
+        {
+            parts.Add(Vertical ? "height:auto;align-self:auto" : "width:auto");
+        }
 
-        StyleBuilder.Register(() => Thickness.HasNoValue() ? null : $"--bit-spr-siz:{Thickness}");
+        if (Thickness.HasNoValue() is false)
+        {
+            parts.Add($"--bit-spr-siz:{Thickness}");
+        }
 
-        StyleBuilder.Register(() => ContentOffset.HasNoValue() ? null : $"--bit-spr-ofs:{ContentOffset}");
+        if (ContentOffset.HasNoValue() is false)
+        {
+            parts.Add($"--bit-spr-ofs:{ContentOffset}");
+        }
 
-        StyleBuilder.Register(() => Inset.HasNoValue() ? null : $"--bit-spr-ins:{Inset}");
+        if (Inset.HasNoValue() is false)
+        {
+            parts.Add($"--bit-spr-ins:{Inset}");
+        }
     }
 
     protected override void OnParametersSet()
@@ -371,7 +387,7 @@ public partial class BitSeparator : BitComponentBase
         builder.AddAttribute(7, "aria-orientation", _ariaOrientation ?? (Decorative ? null : GetSplattedAttribute("aria-orientation")));
         builder.AddAttribute(8, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(9, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
-        builder.AddAttribute(10, "dir", Dir?.ToString().ToLower(CultureInfo.InvariantCulture) ?? GetSplattedAttribute("dir"));
+        builder.AddAttribute(10, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));
         builder.AddElementReferenceCapture(11, v => RootElement = v);
 
         if (ChildContent is not null)

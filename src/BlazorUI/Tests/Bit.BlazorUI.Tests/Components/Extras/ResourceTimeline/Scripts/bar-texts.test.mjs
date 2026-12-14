@@ -236,6 +236,87 @@ test('a text overlapping one drawn before it on its line is left out', () => {
     assert.equal(label(node, 'C-check'), undefined, 'the end text gives way to the start one');
 });
 
+test('alwaysShowBarTexts draws every text of a line, overlapping or not', () => {
+    // The bar and texts of the test above, every one of them drawn.
+    const engine = makeSceneEngine([{
+        id: 'a', resourceId: 'r0', startTime: at(10), endTime: at(12),
+        texts: {
+            topCenter: { text: 'Heavy' },
+            topStart: { text: 'D-ABYT' },
+            topEnd: { text: 'Ck' },
+            bottomStart: { text: 'D-ABYT' },
+            bottomEnd: { text: 'C-check' }
+        }
+    }]);
+    engine.config.alwaysShowBarTexts = true;
+    const node = barNode(engine);
+
+    assert.equal(node.labels.filter(l => l.text === 'D-ABYT').length, 2);
+    const ts = node.labels.find(l => l.text === 'D-ABYT' && l.baseline === 'bottom');
+    assert.deepEqual([ts.x, ts.align], [550, 'left']);
+    assert.deepEqual([label(node, 'Heavy').x, label(node, 'Heavy').align], [590, 'center']);
+    assert.deepEqual([label(node, 'Ck').x, label(node, 'Ck').align], [630, 'right']);
+    assert.deepEqual([label(node, 'C-check').x, label(node, 'C-check').align], [630, 'right']);
+});
+
+test('a bar narrower than minBarWidthForLabels draws no texts', () => {
+    // Bar 10h-10.5h: x 550-570, 20px wide.
+    const engine = makeSceneEngine([{ id: 'a', resourceId: 'r0', startTime: at(10), endTime: at(10.5), texts: ALL }]);
+
+    assert.equal(barNode(engine).labels, null);
+});
+
+test('alwaysShowBarTexts draws the texts of a bar narrower than minBarWidthForLabels, without its icons', () => {
+    const engine = makeSceneEngine([{
+        id: 'a', resourceId: 'r0', startTime: at(10), endTime: at(10.5), texts: ALL,
+        icons: [{ source: 'i.png', position: 'above' }, { source: 'i.png', position: 'start' }]
+    }]);
+    engine._getImage = () => ({ complete: true, naturalWidth: 16, naturalHeight: 16 });
+    engine.config.alwaysShowBarTexts = true;
+    const node = barNode(engine);
+    const gap = engine.config.barLabelGap;
+
+    assert.deepEqual(node.labels.map(l => l.text).sort(), ['BC', 'BE', 'BS', 'E', 'S', 'TC', 'TE', 'TS']);
+    assert.equal(node.icons, null, 'the icons still follow the threshold');
+    // Placed as on a wider bar, with no icon pushing them out.
+    assert.equal(label(node, 'TS').x, 550);
+    assert.equal(label(node, 'TC').x, 560);
+    assert.equal(label(node, 'TE').x, 570);
+    assert.equal(label(node, 'TS').y, node.y - gap);
+    assert.equal(label(node, 'S').x, 550 - gap);
+    assert.equal(label(node, 'E').x, 570 + gap);
+});
+
+test('alwaysShowBarTexts draws nothing for a narrow bar with icons alone', () => {
+    const engine = makeSceneEngine([{
+        id: 'a', resourceId: 'r0', startTime: at(10), endTime: at(10.5),
+        icons: [{ source: 'i.png', position: 'above' }]
+    }]);
+    engine._getImage = () => ({ complete: true, naturalWidth: 16, naturalHeight: 16 });
+    engine.config.alwaysShowBarTexts = true;
+    const node = barNode(engine);
+
+    assert.equal(node.icons, null);
+    assert.equal(node.labels, null);
+});
+
+test('alwaysShowBarTexts claims no room for a narrow bar\'s texts when bars are stacked', () => {
+    // Two 20px bars 10px apart: their facing texts would collide, yet they stay on one lane.
+    const texts = { start: { text: 'Start' }, end: { text: 'End' } };
+    const engine = makeSceneEngine([
+        { id: 'a', resourceId: 'r0', startTime: at(10), endTime: at(10.5), texts },
+        { id: 'b', resourceId: 'r0', startTime: at(10.75), endTime: at(11.25), texts }
+    ]);
+    engine.config.alwaysShowBarTexts = true;
+    // The lanes were assigned before there was a scale: assign them at this one.
+    engine._syncLanesToScale();
+    assert.equal(engine._laneScale, engine._pixelsPerMs);
+    const bars = engine.buildScene().bars;
+
+    assert.equal(bars[0].y, bars[1].y);
+    assert.ok(label(bars[0], 'End') && label(bars[1], 'Start'));
+});
+
 test('a text moved off its line by its offset is not in the way of the others', () => {
     const engine = makeSceneEngine([{
         id: 'a', resourceId: 'r0', startTime: at(10), endTime: at(12),

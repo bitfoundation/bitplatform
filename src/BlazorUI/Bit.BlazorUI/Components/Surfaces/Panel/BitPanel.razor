@@ -23,7 +23,7 @@
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      inert="@(IsOpen is false)"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @* The overlay stays in the page while the panel is closed so that it fades out with the panel instead
        of vanishing under it in one frame. It is hidden rather than removed, which also takes it out of the

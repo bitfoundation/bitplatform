@@ -690,20 +690,30 @@ public partial class BitCallout : BitComponentBase
 
     protected override string RootElementClass => "bit-clo";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => IsOpen ? "bit-clo-opn" : string.Empty);
+        parts.Add(IsOpen, "bit-clo-opn");
 
-        ClassBuilder.Register(() => IsOpen ? Classes?.Opened : string.Empty);
+        if (IsOpen)
+        {
+            parts.Add(Classes?.Opened);
+        }
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => IsOpen ? Styles?.Opened : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (IsOpen)
+        {
+            parts.Add(Styles?.Opened);
+        }
     }
 
     protected override void OnInitialized()

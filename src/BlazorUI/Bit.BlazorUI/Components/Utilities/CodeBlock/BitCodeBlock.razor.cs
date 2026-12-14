@@ -238,22 +238,29 @@ public partial class BitCodeBlock : BitComponentBase
 
     protected override string RootElementClass => "bit-cdb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => Terminal ? "bit-cdb-trm" : string.Empty);
+        parts.Add(Terminal, "bit-cdb-trm");
 
-        ClassBuilder.Register(() => CopyOnClick ? "bit-cdb-coc" : string.Empty);
+        parts.Add(CopyOnClick, "bit-cdb-coc");
 
-        ClassBuilder.Register(() => IsSingleLine ? "bit-cdb-sln" : string.Empty);
+        parts.Add(IsSingleLine, "bit-cdb-sln");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => MaxHeight.HasValue() ? $"--bit-cdb-mxh:{MaxHeight}" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (MaxHeight.HasValue())
+        {
+            parts.Add($"--bit-cdb-mxh:{MaxHeight}");
+        }
     }
 
     protected override void OnParametersSet()

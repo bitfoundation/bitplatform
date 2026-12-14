@@ -19,7 +19,7 @@
          id="@_Id"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()"
+         dir="@Dir.ToHtmlDir()"
          data-message-id="@Message.MessageId"
          data-role="@Message.Role.Value"
          aria-busy="@(busy ? "true" : "false")">

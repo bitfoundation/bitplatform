@@ -551,29 +551,34 @@ public partial class BitAccordion : BitComponentBase
 
     protected override string RootElementClass => "bit-acd";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => Expanded ? "bit-acd-exp" : string.Empty);
+        parts.Add(Expanded, "bit-acd-exp");
 
-        ClassBuilder.Register(() => Expanded ? Classes?.Expanded : string.Empty);
+        if (Expanded)
+        {
+            parts.Add(Classes?.Expanded);
+        }
 
-        ClassBuilder.Register(() => NoBorder ? "bit-acd-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-acd-nbd");
 
-        ClassBuilder.Register(() => MaxHeight.HasValue() ? "bit-acd-mxh" : string.Empty);
+        parts.Add(MaxHeight.HasValue(), "bit-acd-mxh");
 
-        ClassBuilder.Register(() => ExpandOnPrint ? "bit-acd-eop" : string.Empty);
+        parts.Add(ExpandOnPrint, "bit-acd-eop");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-acd-rdo" : string.Empty);
+        parts.Add(ReadOnly, "bit-acd-rdo");
 
-        ClassBuilder.Register(() => ExpanderIconPlacement is BitPlacement.Start ? "bit-acd-sei" : string.Empty);
+        parts.Add(ExpanderIconPlacement is BitPlacement.Start, "bit-acd-sei");
 
         // Size, Background and Border publish nothing while they are unset, which is what lets the stylesheet tell a
         // default from a choice: the public --bit-Accordion-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-acd"));
+        parts.Add(BitCssClasses.Size(Size, "bit-acd"));
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-acd-pbg",
             BitColorKind.Secondary => "bit-acd-sbg",
@@ -582,7 +587,7 @@ public partial class BitAccordion : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-acd-pbr",
             BitColorKind.Secondary => "bit-acd-sbr",
@@ -592,20 +597,29 @@ public partial class BitAccordion : BitComponentBase
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Expanded ? Styles?.Expanded : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (Expanded)
+        {
+            parts.Add(Styles?.Expanded);
+        }
 
         // The duration is handed to the stylesheet as the -full token rather than written into the transitions
         // directly, so the stylesheet can still scale it by the shared motion factor and the reduced motion
         // preference collapse it (an inline duration would be out of reach of the motion tokens).
-        StyleBuilder.Register(() => TransitionDuration.HasValue
-                                    ? FormattableString.Invariant($"--bit-acd-dur-full:{Math.Max(0, TransitionDuration.Value)}ms")
-                                    : string.Empty);
+        if (TransitionDuration.HasValue)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-acd-dur-full:{Math.Max(0, TransitionDuration.Value)}ms"));
+        }
 
-        StyleBuilder.Register(() => MaxHeight.HasValue() ? $"--bit-acd-max-h:{MaxHeight}" : string.Empty);
+        if (MaxHeight.HasValue())
+        {
+            parts.Add($"--bit-acd-max-h:{MaxHeight}");
+        }
     }
 
     protected override async Task OnInitializedAsync()

@@ -995,32 +995,34 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
     protected override string RootElementClass => "bit-phi";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FullWidth ? "bit-phi-fwd" : string.Empty);
+        parts.Add(FullWidth, "bit-phi-fwd");
 
-        ClassBuilder.Register(() => NoBorder ? "bit-phi-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-phi-nbd");
 
-        ClassBuilder.Register(() => Underlined ? "bit-phi-und" : string.Empty);
+        parts.Add(Underlined, "bit-phi-und");
 
-        ClassBuilder.Register(() => NoDropdown ? "bit-phi-nod" : string.Empty);
+        parts.Add(NoDropdown, "bit-phi-nod");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-phi-rdo" : string.Empty);
+        parts.Add(ReadOnly, "bit-phi-rdo");
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-phi-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-phi-req");
 
-        ClassBuilder.Register(() => _hasFocus ? "bit-phi-fcs" : string.Empty);
+        parts.Add(_hasFocus, "bit-phi-fcs");
 
         // Size, Color, Background and Border publish nothing while they are unset, which is what lets the stylesheet
         // tell a default from a choice: the public --bit-PhoneInput-* variables restyle the default and never an
         // explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-phi"));
+        parts.Add(BitCssClasses.Size(Size, "bit-phi"));
 
-        ClassBuilder.Register(() => ColorClass ?? string.Empty);
+        parts.Add(ColorClass ?? string.Empty);
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-phi-bpr",
             BitColorKind.Secondary => "bit-phi-bse",
@@ -1029,7 +1031,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-phi-brp",
             BitColorKind.Secondary => "bit-phi-brs",
@@ -1039,9 +1041,11 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()

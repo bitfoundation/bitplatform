@@ -38,7 +38,7 @@
        back as an empty value, which is the same bare attribute, and a string as the file name it names. *@
     var splattedDownload = GetSplattedAttribute("download");
 
-    var dir = Dir?.ToString().ToLower() ?? splattedDir;
+    var dir = Dir.ToHtmlDir() ?? splattedDir;
     var title = Title ?? splattedTitle;
     var tabIndex = _tabIndex ?? splattedTabIndex;
     var target = Target.HasValue() ? Target : splattedTarget;

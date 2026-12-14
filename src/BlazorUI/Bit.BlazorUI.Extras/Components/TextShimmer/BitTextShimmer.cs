@@ -293,64 +293,96 @@ public partial class BitTextShimmer : BitComponentBase
 
     protected override string RootElementClass => "bit-tsh";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-tsh"));
+        parts.Add(BitCssClasses.Color(Color, "bit-tsh"));
 
         // The band follows the reading direction of its own accord - the stylesheet reads it off the element - so
         // this class only says whether it runs with that direction or against it.
-        ClassBuilder.Register(() => Reversed ? "bit-tsh-rev" : string.Empty)
-                    .Register(() => Alternate ? "bit-tsh-alt" : string.Empty)
-                    .Register(() => Paused ? "bit-tsh-pau" : string.Empty)
-                    .Register(() => PauseOnHover ? "bit-tsh-poh" : string.Empty)
-                    .Register(() => Static ? "bit-tsh-sta" : string.Empty);
+        parts.Add(Reversed, "bit-tsh-rev");
+
+        parts.Add(Alternate, "bit-tsh-alt");
+
+        parts.Add(Paused, "bit-tsh-pau");
+
+        parts.Add(PauseOnHover, "bit-tsh-poh");
+
+        parts.Add(Static, "bit-tsh-sta");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() =>
-        {
-            // A SpreadLength the markup did not set is one a BitParams supplied, which is a default for the region and
-            // so gives way to a Spread the markup did set.
-            if (SpreadLength.HasValue() && (HasNotBeenSet(nameof(SpreadLength)) is false || HasNotBeenSet(nameof(Spread))))
-            {
-                return $"--bit-tsh-spread:{SpreadLength!.Trim()}";
-            }
-
-            var length = ChildContent is null && Text is not null ? new StringInfo(Text).LengthInTextElements : ContentLength;
-            // A spread that is not a finite number would write a length the browser refuses, and a gradient with an
-            // invalid stop is no gradient at all - so it is ignored, the same as one left null.
-            var isSet = Spread.HasValue && double.IsFinite(Spread.Value);
-            var spread = Math.Max(0, Math.Max(0, length) * (isSet ? Spread!.Value : DefaultSpread));
-
-            // The spread of an unset multiplier is only the fallback of the public variable, which a class or an
-            // ancestor may set to restyle every shimmer at once; a multiplier that was asked for wins over it, even
-            // one equal to the default.
-            return isSet
-                ? $"--bit-tsh-spread:{Format(spread)}px"
-                : $"--bit-tsh-auto-spread:{Format(spread)}px";
-        });
+        parts.Add(GetSpreadStyle());
 
         // The sweep is the duration as it was asked for, before the loop factor of the theme retunes it: the stylesheet
         // takes the rest of RepeatDelay as a ratio of it, so a theme that retunes the default sweep retunes its rest
         // along with it, while an explicit duration keeps the rest it was given.
-        StyleBuilder.Register(() => Duration.HasValue ? $"--bit-tsh-duration:{Ms(Duration.Value)};--bit-tsh-sweep:{Ms(Duration.Value)}" : string.Empty);
-        StyleBuilder.Register(() => Delay.HasValue ? $"--bit-tsh-delay:{Ms(Delay.Value)}" : string.Empty);
+        if (Duration.HasValue)
+        {
+            parts.Add($"--bit-tsh-duration:{Ms(Duration.Value)};--bit-tsh-sweep:{Ms(Duration.Value)}");
+        }
+
+        if (Delay.HasValue)
+        {
+            parts.Add($"--bit-tsh-delay:{Ms(Delay.Value)}");
+        }
 
         // The pause is written as a time, and the stylesheet turns it into the ratio of the whole cycle to the sweep
         // it lengthens the animation and the distance the band travels by alike - taken of the sweep the element
         // actually ends up with, which may be one a class sets rather than one this component knows. It is written
         // as the literal time the public variable takes, so the two give the same rest wherever they are set.
-        StyleBuilder.Register(() => RepeatDelay > 0 && Duration is not <= 0 ? $"--bit-tsh-repeat-delay:{Ms(RepeatDelay.Value)}" : string.Empty);
+        if (RepeatDelay > 0 && Duration is not <= 0)
+        {
+            parts.Add($"--bit-tsh-repeat-delay:{Ms(RepeatDelay.Value)}");
+        }
 
-        StyleBuilder.Register(() => Iterations >= 1 ? $"--bit-tsh-iterations:{Iterations.Value.ToString(CultureInfo.InvariantCulture)}" : string.Empty);
-        StyleBuilder.Register(() => Angle.HasValue && double.IsFinite(Angle.Value) ? $"--bit-tsh-angle:{Format(Angle.Value)}deg" : string.Empty);
-        StyleBuilder.Register(() => BaseColor.HasValue() ? $"--bit-tsh-base-clr:{BaseColor}" : string.Empty);
+        if (Iterations >= 1)
+        {
+            parts.Add($"--bit-tsh-iterations:{Iterations.Value.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (Angle.HasValue && double.IsFinite(Angle.Value))
+        {
+            parts.Add($"--bit-tsh-angle:{Format(Angle.Value)}deg");
+        }
+
+        if (BaseColor.HasValue())
+        {
+            parts.Add($"--bit-tsh-base-clr:{BaseColor}");
+        }
         // A GradientColor the markup did not set is one a BitParams supplied, which gives way to a Color role the
         // markup did set rather than painting over it.
-        StyleBuilder.Register(() => GradientColor.HasValue() && (HasNotBeenSet(nameof(GradientColor)) is false || HasNotBeenSet(nameof(Color)))
-            ? $"--bit-tsh-gradient-clr:{GradientColor}"
-            : string.Empty);
+        if (GradientColor.HasValue() && (HasNotBeenSet(nameof(GradientColor)) is false || HasNotBeenSet(nameof(Color))))
+        {
+            parts.Add($"--bit-tsh-gradient-clr:{GradientColor}");
+        }
+    }
+
+    private string GetSpreadStyle()
+    {
+        // A SpreadLength the markup did not set is one a BitParams supplied, which is a default for the region and
+        // so gives way to a Spread the markup did set.
+        if (SpreadLength.HasValue() && (HasNotBeenSet(nameof(SpreadLength)) is false || HasNotBeenSet(nameof(Spread))))
+        {
+            return $"--bit-tsh-spread:{SpreadLength!.Trim()}";
+        }
+
+        var length = ChildContent is null && Text is not null ? new StringInfo(Text).LengthInTextElements : ContentLength;
+        // A spread that is not a finite number would write a length the browser refuses, and a gradient with an
+        // invalid stop is no gradient at all - so it is ignored, the same as one left null.
+        var isSet = Spread.HasValue && double.IsFinite(Spread.Value);
+        var spread = Math.Max(0, Math.Max(0, length) * (isSet ? Spread!.Value : DefaultSpread));
+
+        // The spread of an unset multiplier is only the fallback of the public variable, which a class or an
+        // ancestor may set to restyle every shimmer at once; a multiplier that was asked for wins over it, even
+        // one equal to the default.
+        return isSet
+            ? $"--bit-tsh-spread:{Format(spread)}px"
+            : $"--bit-tsh-auto-spread:{Format(spread)}px";
     }
 
     protected override void OnParametersSet()
@@ -386,7 +418,7 @@ public partial class BitTextShimmer : BitComponentBase
         builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _Id));
         builder.AddAttribute(3, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(4, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
-        builder.AddAttribute(5, "dir", Dir?.ToString().ToLowerInvariant() ?? GetSplattedAttribute("dir"));
+        builder.AddAttribute(5, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));
         builder.AddAttribute(6, "aria-label", ResolveAriaLabel());
         builder.AddAttribute(7, "tabindex", TabIndex ?? GetSplattedAttribute("tabindex"));
         // The dimming of a disabled shimmer says the text stands for something unavailable, so assistive technologies

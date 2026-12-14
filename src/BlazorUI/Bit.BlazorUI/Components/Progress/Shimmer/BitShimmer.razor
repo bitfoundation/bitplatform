@@ -76,7 +76,7 @@
           id="@_Id"
           style="@StyleBuilder.Value"
           class="@ClassBuilder.Value"
-          dir="@Dir?.ToString().ToLower()"
+          dir="@Dir.ToHtmlDir()"
           role="@_role"
           aria-label="@_ariaLabel"
           aria-busy="@_ariaBusy">@body</span>
@@ -87,7 +87,7 @@ else
          id="@_Id"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()"
+         dir="@Dir.ToHtmlDir()"
          role="@_role"
          aria-label="@_ariaLabel"
          aria-busy="@_ariaBusy">@body</div>

@@ -107,7 +107,14 @@
                         from the edge of the timeline, never leaving the bar: scroll along the two-day maintenance of Gate A5.
                     </div>
                     <br />
+                    <div>
+                        <b>AlwaysShowBarTexts</b> draws the texts of every bar whatever the zoom and the room around them:
+                        on bars too narrow for labels, and every text of a line above or below a bar even where they
+                        overlap. Zoom out to see the texts stay while the icons go.
+                    </div>
+                    <br />
                     <BitToggle @bind-Value="StickyBarLabels" Label="StickyBarLabels" Inline />
+                    <BitToggle @bind-Value="AlwaysShowBarTexts" Label="AlwaysShowBarTexts" Inline />
                     <br />
                     <div class="timeline">
                         <BitResourceTimeline Config="appearanceConfig" Options="appearanceOptions" />

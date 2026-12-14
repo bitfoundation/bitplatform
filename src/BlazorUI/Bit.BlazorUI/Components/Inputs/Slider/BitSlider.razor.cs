@@ -613,25 +613,30 @@ public partial class BitSlider : BitInputBase<double>
 
     protected override string RootElementClass => "bit-sld";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-sld-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-sld-rdl");
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-sld-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-sld-req");
 
-        ClassBuilder.Register(() => Inverted ? "bit-sld-ivt" : string.Empty);
+        parts.Add(Inverted, "bit-sld-ivt");
 
-        ClassBuilder.Register(() => Ranged ? "bit-sld-rgd" : string.Empty);
+        parts.Add(Ranged, "bit-sld-rgd");
 
         // The composite class is kept beside the two simple ones so stylesheets written against the
         // previous markup keep matching the same elements.
-        ClassBuilder.Register(() => $"bit-sld-{(Ranged ? "rgd-" : null)}{(Vertical ? "vrt" : "hrz")}");
+        parts.Add($"bit-sld-{(Ranged ? "rgd-" : null)}{(Vertical ? "vrt" : "hrz")}");
 
-        ClassBuilder.Register(() => Ranged ? $"bit-sld-{(Vertical ? "vrt" : "hrz")}" : string.Empty);
+        if (Ranged)
+        {
+            parts.Add($"bit-sld-{(Vertical ? "vrt" : "hrz")}");
+        }
 
-        ClassBuilder.Register(() => ThumbLabel switch
+        parts.Add(ThumbLabel switch
         {
             BitSliderThumbLabel.Auto => "bit-sld-tla",
             BitSliderThumbLabel.On => "bit-sld-tlo",
@@ -640,14 +645,16 @@ public partial class BitSlider : BitInputBase<double>
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Slider-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-sld"));
+        parts.Add(BitCssClasses.Color(Color, "bit-sld"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-sld"));
+        parts.Add(BitCssClasses.Size(Size, "bit-sld"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()

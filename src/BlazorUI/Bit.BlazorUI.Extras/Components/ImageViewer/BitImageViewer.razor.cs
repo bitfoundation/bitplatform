@@ -222,20 +222,30 @@ public partial class BitImageViewer : BitComponentBase
 
     protected override string RootElementClass => "bit-imv";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FullScreen ? $"bit-imv-fsc {Classes?.FullScreen}" : string.Empty);
+        if (FullScreen)
+        {
+            parts.Add($"bit-imv-fsc {Classes?.FullScreen}");
+        }
 
-        ClassBuilder.Register(() => FullScreenOnly ? "bit-imv-fso" : string.Empty);
+        parts.Add(FullScreenOnly, "bit-imv-fso");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => FullScreen ? Styles?.FullScreen : null);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (FullScreen)
+        {
+            parts.Add(Styles?.FullScreen);
+        }
     }
 
     protected override void OnInitialized()

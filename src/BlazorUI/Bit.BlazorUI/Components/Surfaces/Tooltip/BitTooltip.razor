@@ -25,7 +25,7 @@
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      tabindex="@TabIndex"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @(Anchor ?? ChildContent)
 

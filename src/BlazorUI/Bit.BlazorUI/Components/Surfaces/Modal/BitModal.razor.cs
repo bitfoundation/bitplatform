@@ -619,18 +619,20 @@ public partial class BitModal : BitComponentBase
 
     protected override string RootElementClass => "bit-mdl";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
-        ClassBuilder.Register(() => _params.Class);
-        ClassBuilder.Register(() => _params.Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => IsFullHeight ? "bit-mdl-fhe" : string.Empty);
-        ClassBuilder.Register(() => IsFullWidth ? "bit-mdl-fwi" : string.Empty);
-        ClassBuilder.Register(() => (_params.ModeFull ?? false) ? "bit-mdl-mfl" : string.Empty);
-        ClassBuilder.Register(() => (_params.NoBorder ?? false) ? string.Empty : "bit-mdl-bdr");
-        ClassBuilder.Register(() => (_params.AbsolutePosition ?? false) ? "bit-mdl-abs" : string.Empty);
-        ClassBuilder.Register(() => _params.Position switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+        parts.Add(_params.Class);
+        parts.Add(_params.Classes?.Root);
+
+        parts.Add(IsFullHeight, "bit-mdl-fhe");
+        parts.Add(IsFullWidth, "bit-mdl-fwi");
+        parts.Add(_params.ModeFull ?? false, "bit-mdl-mfl");
+        parts.Add((_params.NoBorder ?? false) is false, "bit-mdl-bdr");
+        parts.Add(_params.AbsolutePosition ?? false, "bit-mdl-abs");
+        parts.Add(_params.Position switch
         {
             BitPosition.TopLeft => "bit-mdl-tlf",
             BitPosition.TopCenter => "bit-mdl-tcr",
@@ -651,13 +653,18 @@ public partial class BitModal : BitComponentBase
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
-        StyleBuilder.Register(() => _params.Style);
-        StyleBuilder.Register(() => _params.Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => _offsetTop > 0 ? FormattableString.Invariant($"top:{_offsetTop}px") : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+        parts.Add(_params.Style);
+        parts.Add(_params.Styles?.Root);
+
+        if (_offsetTop > 0)
+        {
+            parts.Add(FormattableString.Invariant($"top:{_offsetTop}px"));
+        }
     }
 
     protected override void OnInitialized()

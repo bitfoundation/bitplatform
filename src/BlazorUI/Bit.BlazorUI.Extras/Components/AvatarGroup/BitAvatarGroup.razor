@@ -13,7 +13,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      role="group"
      aria-label="@AriaLabel">
     @foreach (var item in shown)

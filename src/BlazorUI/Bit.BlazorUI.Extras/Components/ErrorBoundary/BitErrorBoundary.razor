@@ -50,7 +50,7 @@ else
          aria-describedby="@(_Splat("aria-describedby") ?? (described ? _MessageId : null))"
          autofocus="@AutoFocus"
          tabindex="@(_Splat("tabindex") ?? (AutoFocus ? "-1" : null))"
-         dir="@(Dir?.ToString().ToLower() ?? _Splat("dir"))"
+         dir="@(Dir.ToHtmlDir() ?? _Splat("dir"))"
          style="@_RootStyle"
          class="@_RootClass">
         @if (_HasHeader)
