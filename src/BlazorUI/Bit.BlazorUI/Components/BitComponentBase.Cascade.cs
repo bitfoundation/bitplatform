@@ -27,7 +27,12 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
     /// Whether the markup set the named parameter on this render. Each class that tracks its own parameters adds
     /// them, so the answer covers the whole hierarchy; <see cref="HasNotBeenSet"/> is its public negation.
     /// </summary>
-    private protected virtual bool IsSetByMarkup(string name) => _assignedParameters.Contains(name);
+    private protected virtual bool IsSetByMarkup(string name)
+    {
+        var parameter = AssignedParameterOf(name);
+
+        return parameter is not BitComponentBaseParameter.None && (_assignedParameters & parameter) == parameter;
+    }
 
     /// <summary>
     /// The params object cascaded to this component, if it reads one. The generated code of a component reads its

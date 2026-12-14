@@ -7,7 +7,7 @@
      aria-label="@ResolveAriaLabel()"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @{
         // The tree may have changed shape since the last render, so the ancestors of the selected item are

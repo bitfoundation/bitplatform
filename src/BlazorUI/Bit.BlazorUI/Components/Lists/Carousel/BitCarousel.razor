@@ -103,7 +103,7 @@
      aria-label="@ariaLabel"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      tabindex="@((NoKeyboard || Disabled) ? null : (TabIndex ?? "0"))"
      @onfocusin="HandleFocusIn"
      @onfocusout="HandleFocusOut"

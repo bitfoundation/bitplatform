@@ -6,7 +6,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (ShowHeader)
     {
         <div style="@Styles?.Header" class="bit-aicbv-hdr @Classes?.Header">

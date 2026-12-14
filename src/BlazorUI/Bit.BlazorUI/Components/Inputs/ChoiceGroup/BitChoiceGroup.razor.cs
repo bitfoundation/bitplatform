@@ -583,11 +583,13 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override string RootElementClass => "bit-chg";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Variant switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-chg-fil",
             BitVariant.Outline => "bit-chg-otl",
@@ -595,21 +597,21 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             _ => "bit-chg-txt"
         });
 
-        ClassBuilder.Register(() => Inline ? "bit-chg-inl" : string.Empty);
+        parts.Add(Inline, "bit-chg-inl");
 
-        ClassBuilder.Register(() => NoCircle ? "bit-chg-ncr" : "bit-chg-wcr");
+        parts.Add(NoCircle ? "bit-chg-ncr" : "bit-chg-wcr");
 
-        ClassBuilder.Register(() => IsRequired ? "bit-chg-req" : string.Empty);
+        parts.Add(IsRequired, "bit-chg-req");
 
-        ClassBuilder.Register(() => Horizontal ? "bit-chg-hor" : string.Empty);
+        parts.Add(Horizontal, "bit-chg-hor");
 
         // The grid class is what turns the grid on, so it is only handed out alongside a column count or a width to
         // read; the second class picks the fluid tracks of MinItemWidth over the counted ones of Columns.
-        ClassBuilder.Register(() => IsGrid ? "bit-chg-grd" : string.Empty);
+        parts.Add(IsGrid, "bit-chg-grd");
 
-        ClassBuilder.Register(() => GetMinItemWidth(MinItemWidth) is not null ? "bit-chg-mnw" : string.Empty);
+        parts.Add(GetMinItemWidth(MinItemWidth) is not null, "bit-chg-mnw");
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Top => "bit-chg-ltp",
             BitPlacement.Bottom => "bit-chg-lbm",
@@ -618,28 +620,39 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             _ => "bit-chg-led"
         });
 
-        ClassBuilder.Register(() => FullWidth ? "bit-chg-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-chg-flw");
 
-        ClassBuilder.Register(() => StretchItemLabel ? "bit-chg-sil" : string.Empty);
+        parts.Add(StretchItemLabel, "bit-chg-sil");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-chg-rdo" : string.Empty);
+        parts.Add(ReadOnly, "bit-chg-rdo");
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-ChoiceGroup-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-chg"));
+        parts.Add(BitCssClasses.Color(Color, "bit-chg"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-chg"));
+        parts.Add(BitCssClasses.Size(Size, "bit-chg"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-chg-gap:{Gap}" : string.Empty);
+        if (Gap.HasValue())
+        {
+            parts.Add($"--bit-chg-gap:{Gap}");
+        }
 
-        StyleBuilder.Register(() => Columns.HasValue ? FormattableString.Invariant($"--bit-chg-cols:{Math.Max(1, Columns.Value)}") : string.Empty);
+        if (Columns.HasValue)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-chg-cols:{Math.Max(1, Columns.Value)}"));
+        }
 
-        StyleBuilder.Register(() => GetMinItemWidth(MinItemWidth) is { } minItemWidth ? $"--bit-chg-mnw:{minItemWidth}" : string.Empty);
+        if (GetMinItemWidth(MinItemWidth) is { } minItemWidth)
+        {
+            parts.Add($"--bit-chg-mnw:{minItemWidth}");
+        }
     }
 
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage)

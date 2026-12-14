@@ -16,7 +16,7 @@
         aria-label="@ariaLabel"
         style="@StyleBuilder.Value"
         class="@ClassBuilder.Value"
-        dir="@Dir?.ToString().ToLower()">
+        dir="@Dir.ToHtmlDir()">
     <div style="@Styles?.Container" class="bit-ftr-gut @Classes?.Container">
         @ChildContent
     </div>

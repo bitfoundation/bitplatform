@@ -1303,40 +1303,50 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     protected override string RootElementClass => "bit-dtp";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => BitCssClasses.CultureRtl(Dir, _culture));
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(BitCssClasses.CultureRtl(Dir, _culture));
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from
         // a choice: the public --bit-DatePicker-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(GetColorClass);
+        parts.Add(GetColorClass());
 
-        ClassBuilder.Register(GetSizeClass);
+        parts.Add(GetSizeClass());
 
-        ClassBuilder.Register(() => IconPlacement is BitPlacement.Start ? "bit-dtp-lic" : string.Empty);
+        parts.Add(IconPlacement is BitPlacement.Start, "bit-dtp-lic");
 
-        ClassBuilder.Register(() => Underlined ? "bit-dtp-und" : string.Empty);
+        parts.Add(Underlined, "bit-dtp-und");
 
-        ClassBuilder.Register(() => HasBorder is false ? "bit-dtp-nbd" : string.Empty);
+        parts.Add(HasBorder is false, "bit-dtp-nbd");
 
-        ClassBuilder.Register(() => Standalone ? "bit-dtp-sta" : string.Empty);
+        parts.Add(Standalone, "bit-dtp-sta");
 
         // The callout takes the focus with it when it opens, leaving the input with no focus ring to
         // show which control the callout belongs to - so the input carries the open state itself.
-        ClassBuilder.Register(() => (Standalone is false && IsOpen) ? "bit-dtp-opn" : string.Empty);
+        parts.Add(Standalone is false && IsOpen, "bit-dtp-opn");
 
-        ClassBuilder.Register(() => _hasFocus ? $"bit-dtp-foc {Classes?.Focused}" : string.Empty);
+        if (_hasFocus)
+        {
+            parts.Add($"bit-dtp-foc {Classes?.Focused}");
+        }
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-dtp-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-dtp-req");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => _hasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (_hasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override void OnInitialized()

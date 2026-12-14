@@ -166,6 +166,7 @@ private static BitResourceTimelineConfig CreateHierarchyConfig()
 </style>
 
 <BitToggle @bind-Value="StickyBarLabels" Label="StickyBarLabels" Inline />
+<BitToggle @bind-Value="AlwaysShowBarTexts" Label="AlwaysShowBarTexts" Inline />
 <br />
 <div class="timeline">
     <BitResourceTimeline Config="appearanceConfig" Options="appearanceOptions" />
@@ -179,7 +180,13 @@ private BitResourceTimelineOptions appearanceOptions = new() { StickyBarLabels =
 private bool StickyBarLabels
 {
     get => appearanceOptions.StickyBarLabels is true;
-    set => appearanceOptions = new() { StickyBarLabels = value };
+    set => appearanceOptions = new() { StickyBarLabels = value, AlwaysShowBarTexts = AlwaysShowBarTexts };
+}
+
+private bool AlwaysShowBarTexts
+{
+    get => appearanceOptions.AlwaysShowBarTexts is true;
+    set => appearanceOptions = new() { StickyBarLabels = StickyBarLabels, AlwaysShowBarTexts = value };
 }
 
 private static BitResourceTimelineConfig CreateAppearanceConfig()

@@ -81,11 +81,13 @@ public partial class BitAvatarGroup : BitComponentBase
 
     protected override string RootElementClass => "bit-avg";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => CoinSize switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(CoinSize switch
         {
             BitPersonaSize.Size24 => "bit-avg-s24",
             BitPersonaSize.Size40 => "bit-avg-s40",
@@ -97,12 +99,14 @@ public partial class BitAvatarGroup : BitComponentBase
             _ => "bit-avg-s32"
         });
 
-        ClassBuilder.Register(() => Spread ? "bit-avg-spr" : string.Empty);
+        parts.Add(Spread, "bit-avg-spr");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

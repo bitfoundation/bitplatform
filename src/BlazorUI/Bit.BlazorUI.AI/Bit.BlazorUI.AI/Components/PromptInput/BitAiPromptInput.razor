@@ -14,7 +14,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (_dragging)
     {
         <div style="@Styles?.DropOverlay" class="bit-aipri-dro @Classes?.DropOverlay">@Strings.DropFiles</div>

@@ -14,7 +14,7 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <div style="@Styles?.Header" class="bit-aiarv-hdr @Classes?.Header">
         <BitIcon IconName="Glimmer" Style="@Styles?.HeaderIcon" Class="@($"bit-aiarv-hic bit-icon-ai bit-icon-ai--Glimmer {Classes?.HeaderIcon}")" />
         <span style="@Styles?.Title" class="bit-aiarv-ttl @Classes?.Title">@(Run.AgentName ?? Strings.Plan)</span>

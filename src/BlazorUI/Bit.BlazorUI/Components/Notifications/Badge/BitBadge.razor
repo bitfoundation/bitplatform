@@ -51,7 +51,7 @@
       style="@StyleBuilder.Value"
       class="@ClassBuilder.Value"
       aria-label="@(_isRootNamed ? AriaLabel : GetSplattedAttribute("aria-label"))"
-      dir="@Dir?.ToString().ToLower()">
+      dir="@Dir.ToHtmlDir()">
 
     @ChildContent
 

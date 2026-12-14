@@ -214,9 +214,11 @@ public partial class BitMarkdownViewer : BitComponentBase
 
     protected override string RootElementClass => "bit-mdv";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Inline ? "bit-mdv-inline" : string.Empty);
+        parts.Add(Inline, "bit-mdv-inline");
     }
 
     private BitMarkdownPipeline EffectivePipeline => Pipeline ?? BitMarkdownPipelines.Basic;

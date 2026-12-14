@@ -544,8 +544,9 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "StackOnLabelCollision", Type = "bool?", DefaultValue = "null", Description = "Whether bars whose labels, icons or edge bars would collide stack too, not only overlapping times (true)." },
                 new() { Name = "CollapseMatchingEdgeLabels", Type = "bool?", DefaultValue = "null", Description = "Whether neighbouring bars whose facing labels match (one's Texts.End, the next one's Texts.Start) draw that text once in the gap between them, without stacking for it, while the gap holds the word but is too narrow to show both clearly (false). Follows the zoom; the allocations keep both texts." },
                 new() { Name = "StickyBarLabels", Type = "bool?", DefaultValue = "null", Description = "Whether what is centered on a bar - its TopCenter and BottomCenter texts, the Above, Below and Center icons, a section's centered text and icon - follows the part of the bar in view, so a long bar keeps its labels on screen while it is scrolled, and its TopStart, TopEnd, BottomStart and BottomEnd texts are held in from the edge of the timeline the bar reaches past (false). They never leave their bar; they keep the BarLabelGap clear of the edge of the timeline, one wider than its bar stays centered without holding the others back, the Center icons stay between the icons inside the bar while a section's centered content steps aside for them, and the Start and End texts stay beside the bar." },
+                new() { Name = "AlwaysShowBarTexts", Type = "bool?", DefaultValue = "null", Description = "Whether the Texts of every bar are drawn whatever the zoom and the room around them: on bars narrower than MinBarWidthForLabels, and all three texts of a line above or below a bar even where they overlap (false). The icons of a narrow bar are still left out and a section's text still drops out where it does not fit; a narrow bar still claims no room for its texts when bars are stacked, and a label CollapseMatchingEdgeLabels merges is still drawn once." },
                 new() { Name = "MinBarWidth", Type = "int?", DefaultValue = "null", Description = "Minimum drawn width of a bar in px (2)." },
-                new() { Name = "MinBarWidthForLabels", Type = "int?", DefaultValue = "null", Description = "Minimum bar width for its labels and icons to be drawn, in px (24)." },
+                new() { Name = "MinBarWidthForLabels", Type = "int?", DefaultValue = "null", Description = "Minimum bar width for its labels and icons to be drawn, in px (24). AlwaysShowBarTexts draws the texts of a narrower bar all the same." },
                 new() { Name = "BarLabelFont", Type = "string?", DefaultValue = "null", Description = "CSS font of the bar labels (11px, theme font family)." },
                 new() { Name = "BarLabelGap", Type = "int?", DefaultValue = "null", Description = "Gap between a bar and its labels and icons in px (3)." },
                 new() { Name = "BarIconSize", Type = "int?", DefaultValue = "null", Description = "Default box side of a bar icon in px (16)." },
@@ -1094,7 +1095,13 @@ public partial class BitResourceTimelineDemo
     private bool StickyBarLabels
     {
         get => appearanceOptions.StickyBarLabels is true;
-        set => appearanceOptions = new() { StickyBarLabels = value };
+        set => appearanceOptions = new() { StickyBarLabels = value, AlwaysShowBarTexts = AlwaysShowBarTexts };
+    }
+
+    private bool AlwaysShowBarTexts
+    {
+        get => appearanceOptions.AlwaysShowBarTexts is true;
+        set => appearanceOptions = new() { StickyBarLabels = StickyBarLabels, AlwaysShowBarTexts = value };
     }
 
     private static BitResourceTimelineConfig CreateAppearanceConfig()

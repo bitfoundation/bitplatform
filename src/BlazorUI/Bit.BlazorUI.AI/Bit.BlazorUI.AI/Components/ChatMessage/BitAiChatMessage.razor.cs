@@ -119,19 +119,27 @@ public partial class BitAiChatMessage : BitAiComponentBase
 
     protected override string RootElementClass => "bit-aicms";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root)
-                    .Register(() => Message is null ? string.Empty
-                                  : Message.Role.IsUser ? "bit-aicms-usr"
-                                  : Message.Role.IsSystem ? "bit-aicms-sys"
-                                  : "bit-aicms-ast")
-                    .Register(() => Animate ? "bit-aicms-ent" : string.Empty);
+        parts.Add(Classes?.Root);
+
+        if (Message is not null)
+        {
+            parts.Add(Message.Role.IsUser ? "bit-aicms-usr"
+                    : Message.Role.IsSystem ? "bit-aicms-sys"
+                    : "bit-aicms-ast");
+        }
+
+        parts.Add(Animate, "bit-aicms-ent");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()
