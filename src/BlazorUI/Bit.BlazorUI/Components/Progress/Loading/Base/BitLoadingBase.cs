@@ -267,125 +267,135 @@ public abstract class BitLoadingBase : BitComponentBase
 
         var parametersDictionary = TakeParametersDictionary(parameters);
 
-        foreach (var parameter in parametersDictionary)
+        try
         {
-            switch (parameter.Key)
+            foreach (var parameter in parametersDictionary)
             {
-                case nameof(CascadingParameters):
-                    CascadingParameters = (BitLoadingParams?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(AriaLive):
-                    _assignedLoadingParameters.Add(nameof(AriaLive));
-                    AriaLive = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Classes):
-                    _assignedLoadingParameters.Add(nameof(Classes));
-                    var classes = (BitLoadingClassStyles?)parameter.Value;
-                    if (Classes != classes) ClassBuilder.Reset();
-                    Classes = classes;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Color):
-                    _assignedLoadingParameters.Add(nameof(Color));
-                    var color = (BitColor?)parameter.Value;
-                    if (Color != color) StyleBuilder.Reset();
-                    Color = color;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(CustomColor):
-                    _assignedLoadingParameters.Add(nameof(CustomColor));
-                    var customColor = (string?)parameter.Value;
-                    if (CustomColor != customColor) StyleBuilder.Reset();
-                    CustomColor = customColor;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(CustomSize):
-                    _assignedLoadingParameters.Add(nameof(CustomSize));
-                    var customSize = (int?)parameter.Value;
-                    if (CustomSize != customSize)
-                    {
-                        ClassBuilder.Reset();
-                        StyleBuilder.Reset();
-                    }
-                    CustomSize = customSize;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Delay):
-                    _assignedLoadingParameters.Add(nameof(Delay));
-                    Delay = (int)parameter.Value!;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Inline):
-                    _assignedLoadingParameters.Add(nameof(Inline));
-                    var inline = (bool)parameter.Value!;
-                    if (Inline != inline) ClassBuilder.Reset();
-                    Inline = inline;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Label):
-                    _assignedLoadingParameters.Add(nameof(Label));
-                    Label = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(LabelPlacement):
-                    _assignedLoadingParameters.Add(nameof(LabelPlacement));
-                    var labelPlacement = (BitPlacement?)parameter.Value;
-                    if (LabelPlacement != labelPlacement) ClassBuilder.Reset();
-                    LabelPlacement = labelPlacement;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(LabelTemplate):
-                    _assignedLoadingParameters.Add(nameof(LabelTemplate));
-                    LabelTemplate = (RenderFragment?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Paused):
-                    _assignedLoadingParameters.Add(nameof(Paused));
-                    var paused = (bool)parameter.Value!;
-                    if (Paused != paused) ClassBuilder.Reset();
-                    Paused = paused;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Role):
-                    _assignedLoadingParameters.Add(nameof(Role));
-                    Role = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Size):
-                    _assignedLoadingParameters.Add(nameof(Size));
-                    var size = (BitSize?)parameter.Value;
-                    if (Size != size)
-                    {
-                        ClassBuilder.Reset();
-                        StyleBuilder.Reset();
-                    }
-                    Size = size;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Speed):
-                    _assignedLoadingParameters.Add(nameof(Speed));
-                    var speed = (double?)parameter.Value;
-                    if (Speed != speed) StyleBuilder.Reset();
-                    Speed = speed;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Styles):
-                    _assignedLoadingParameters.Add(nameof(Styles));
-                    var styles = (BitLoadingClassStyles?)parameter.Value;
-                    if (Styles != styles) StyleBuilder.Reset();
-                    Styles = styles;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Thickness):
-                    _assignedLoadingParameters.Add(nameof(Thickness));
-                    var thickness = (int?)parameter.Value;
-                    if (Thickness != thickness) StyleBuilder.Reset();
-                    Thickness = thickness;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                switch (parameter.Key)
+                {
+                    case nameof(CascadingParameters):
+                        CascadingParameters = (BitLoadingParams?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(AriaLive):
+                        _assignedLoadingParameters.Add(nameof(AriaLive));
+                        AriaLive = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Classes):
+                        _assignedLoadingParameters.Add(nameof(Classes));
+                        var classes = (BitLoadingClassStyles?)parameter.Value;
+                        if (Classes != classes) ClassBuilder.Reset();
+                        Classes = classes;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Color):
+                        _assignedLoadingParameters.Add(nameof(Color));
+                        var color = (BitColor?)parameter.Value;
+                        if (Color != color) StyleBuilder.Reset();
+                        Color = color;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(CustomColor):
+                        _assignedLoadingParameters.Add(nameof(CustomColor));
+                        var customColor = (string?)parameter.Value;
+                        if (CustomColor != customColor) StyleBuilder.Reset();
+                        CustomColor = customColor;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(CustomSize):
+                        _assignedLoadingParameters.Add(nameof(CustomSize));
+                        var customSize = (int?)parameter.Value;
+                        if (CustomSize != customSize)
+                        {
+                            ClassBuilder.Reset();
+                            StyleBuilder.Reset();
+                        }
+                        CustomSize = customSize;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Delay):
+                        _assignedLoadingParameters.Add(nameof(Delay));
+                        Delay = (int)parameter.Value!;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Inline):
+                        _assignedLoadingParameters.Add(nameof(Inline));
+                        var inline = (bool)parameter.Value!;
+                        if (Inline != inline) ClassBuilder.Reset();
+                        Inline = inline;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Label):
+                        _assignedLoadingParameters.Add(nameof(Label));
+                        Label = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(LabelPlacement):
+                        _assignedLoadingParameters.Add(nameof(LabelPlacement));
+                        var labelPlacement = (BitPlacement?)parameter.Value;
+                        if (LabelPlacement != labelPlacement) ClassBuilder.Reset();
+                        LabelPlacement = labelPlacement;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(LabelTemplate):
+                        _assignedLoadingParameters.Add(nameof(LabelTemplate));
+                        LabelTemplate = (RenderFragment?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Paused):
+                        _assignedLoadingParameters.Add(nameof(Paused));
+                        var paused = (bool)parameter.Value!;
+                        if (Paused != paused) ClassBuilder.Reset();
+                        Paused = paused;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Role):
+                        _assignedLoadingParameters.Add(nameof(Role));
+                        Role = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Size):
+                        _assignedLoadingParameters.Add(nameof(Size));
+                        var size = (BitSize?)parameter.Value;
+                        if (Size != size)
+                        {
+                            ClassBuilder.Reset();
+                            StyleBuilder.Reset();
+                        }
+                        Size = size;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Speed):
+                        _assignedLoadingParameters.Add(nameof(Speed));
+                        var speed = (double?)parameter.Value;
+                        if (Speed != speed) StyleBuilder.Reset();
+                        Speed = speed;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Styles):
+                        _assignedLoadingParameters.Add(nameof(Styles));
+                        var styles = (BitLoadingClassStyles?)parameter.Value;
+                        if (Styles != styles) StyleBuilder.Reset();
+                        Styles = styles;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Thickness):
+                        _assignedLoadingParameters.Add(nameof(Thickness));
+                        var thickness = (int?)parameter.Value;
+                        if (Thickness != thickness) StyleBuilder.Reset();
+                        Thickness = thickness;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                }
             }
+        }
+        catch
+        {
+            // A pass that throws before handing the dictionary on gives it back, emptied, rather than keep its values
+            // for the rest of the component's life.
+            ReleaseParametersDictionary(parametersDictionary);
+            throw;
         }
 
         // For derived components, retain the usual lifecycle with OnInit/OnParametersSet/etc. What is left reaches the

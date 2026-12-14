@@ -275,6 +275,14 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
         _isParametersScratchTaken = false;
     }
 
+    /// <summary>
+    /// The number of the latest parameter pass, one counter for every class of the hierarchy. A pass that awaits a setup
+    /// hook (a [CallOnSetAsync]) stops once it resumes to find a newer pass started, whichever class that newer pass is
+    /// still in: a counter of each class's own would only see it once it reached that class, and let the older pass
+    /// apply its stale values to the bases below in the meantime.
+    /// </summary>
+    private protected int SetParametersPass { get; set; }
+
     private Dictionary<string, object?>? _parametersScratch;
     private bool _isParametersScratchTaken;
 
@@ -289,102 +297,107 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
         _htmlAttributes.Clear();
         // The dictionary is this pass's own, and removing an entry does not invalidate the enumerator of a dictionary.
         var parametersDictionary = TakeParametersDictionary(parameters);
-        foreach (var parameter in parametersDictionary)
+        try
         {
-            switch (parameter.Key)
+            foreach (var parameter in parametersDictionary)
             {
-                case nameof(CascadingDir):
-                    _assignedParameters |= BitComponentBaseParameter.CascadingDir;
-                    var cascadingDir = (BitDir?)parameter.Value;
-                    if (CascadingDir != cascadingDir) ClassBuilder.Reset();
-                    CascadingDir = cascadingDir;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                switch (parameter.Key)
+                {
+                    case nameof(CascadingDir):
+                        _assignedParameters |= BitComponentBaseParameter.CascadingDir;
+                        var cascadingDir = (BitDir?)parameter.Value;
+                        if (CascadingDir != cascadingDir) ClassBuilder.Reset();
+                        CascadingDir = cascadingDir;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(AriaLabel):
-                    _assignedParameters |= BitComponentBaseParameter.AriaLabel;
-                    AriaLabel = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(AriaLabel):
+                        _assignedParameters |= BitComponentBaseParameter.AriaLabel;
+                        AriaLabel = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Class):
-                    _assignedParameters |= BitComponentBaseParameter.Class;
-                    var @class = (string?)parameter.Value;
-                    if (Class != @class) ClassBuilder.Reset();
-                    Class = @class;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Class):
+                        _assignedParameters |= BitComponentBaseParameter.Class;
+                        var @class = (string?)parameter.Value;
+                        if (Class != @class) ClassBuilder.Reset();
+                        Class = @class;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Dir):
-                    _assignedParameters |= BitComponentBaseParameter.Dir;
-                    var dir = (BitDir?)parameter.Value;
-                    if (Dir != dir) ClassBuilder.Reset();
-                    Dir = dir;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Dir):
+                        _assignedParameters |= BitComponentBaseParameter.Dir;
+                        var dir = (BitDir?)parameter.Value;
+                        if (Dir != dir) ClassBuilder.Reset();
+                        Dir = dir;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Disabled):
-                    _assignedParameters |= BitComponentBaseParameter.Disabled;
-                    var disabled = (bool)parameter.Value;
-                    if (Disabled != disabled) ClassBuilder.Reset();
-                    Disabled = disabled;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Disabled):
+                        _assignedParameters |= BitComponentBaseParameter.Disabled;
+                        var disabled = (bool)parameter.Value;
+                        if (Disabled != disabled) ClassBuilder.Reset();
+                        Disabled = disabled;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(ForceAnimation):
-                    _assignedParameters |= BitComponentBaseParameter.ForceAnimation;
-                    var forceAnimation = (bool)parameter.Value;
-                    if (ForceAnimation != forceAnimation) ClassBuilder.Reset();
-                    ForceAnimation = forceAnimation;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(ForceAnimation):
+                        _assignedParameters |= BitComponentBaseParameter.ForceAnimation;
+                        var forceAnimation = (bool)parameter.Value;
+                        if (ForceAnimation != forceAnimation) ClassBuilder.Reset();
+                        ForceAnimation = forceAnimation;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                // Merged into the splatted attributes once every other one is in, never taken as the dictionary
-                // itself: HtmlAttributes is cleared on every pass, which would empty the caller's own dictionary. Any
-                // other value under that name - a wrapper splatting one it captured - is an attribute like the rest.
-                case nameof(HtmlAttributes) when parameter.Value is null or IEnumerable<KeyValuePair<string, object>>:
-                    _htmlAttributesParameter = (IEnumerable<KeyValuePair<string, object>>?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    // Merged into the splatted attributes once every other one is in, never taken as the dictionary
+                    // itself: HtmlAttributes is cleared on every pass, which would empty the caller's own dictionary. Any
+                    // other value under that name - a wrapper splatting one it captured - is an attribute like the rest.
+                    case nameof(HtmlAttributes) when parameter.Value is null or IEnumerable<KeyValuePair<string, object>>:
+                        _htmlAttributesParameter = (IEnumerable<KeyValuePair<string, object>>?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Id):
-                    _assignedParameters |= BitComponentBaseParameter.Id;
-                    Id = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Id):
+                        _assignedParameters |= BitComponentBaseParameter.Id;
+                        Id = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Style):
-                    _assignedParameters |= BitComponentBaseParameter.Style;
-                    var style = (string?)parameter.Value;
-                    if (Style != style) StyleBuilder.Reset();
-                    Style = style;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Style):
+                        _assignedParameters |= BitComponentBaseParameter.Style;
+                        var style = (string?)parameter.Value;
+                        if (Style != style) StyleBuilder.Reset();
+                        Style = style;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(TabIndex):
-                    _assignedParameters |= BitComponentBaseParameter.TabIndex;
-                    var tabindex = (string?)parameter.Value;
-                    TabIndex = tabindex;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(TabIndex):
+                        _assignedParameters |= BitComponentBaseParameter.TabIndex;
+                        var tabindex = (string?)parameter.Value;
+                        TabIndex = tabindex;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Visibility):
-                    _assignedParameters |= BitComponentBaseParameter.Visibility;
-                    var visibility = (BitVisibility)parameter.Value;
-                    if (Visibility != visibility) StyleBuilder.Reset();
-                    Visibility = visibility;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Visibility):
+                        _assignedParameters |= BitComponentBaseParameter.Visibility;
+                        var visibility = (BitVisibility)parameter.Value;
+                        if (Visibility != visibility) StyleBuilder.Reset();
+                        Visibility = visibility;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                default:
-                    HtmlAttributes.Add(parameter.Key, parameter.Value);
-                    break;
+                    default:
+                        HtmlAttributes.Add(parameter.Key, parameter.Value);
+                        break;
+                }
             }
         }
-
-        // Every entry is taken by now, a parameter or an attribute. A pass that throws on the way leaves the component's
-        // dictionary held, which only makes the passes after it allocate one of their own.
-        ReleaseParametersDictionary(parametersDictionary);
+        finally
+        {
+            // Every entry is taken by now, a parameter or an attribute; a pass that throws on the way gives the dictionary
+            // back as well, emptied, rather than keep its values for the rest of the component's life.
+            ReleaseParametersDictionary(parametersDictionary);
+        }
 
         // A pass that leaves the parameter out keeps the dictionary passed before, as it keeps every other parameter.
         AddMissingHtmlAttributes(_htmlAttributesParameter);

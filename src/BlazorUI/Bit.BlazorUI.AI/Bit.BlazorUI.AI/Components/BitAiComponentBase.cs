@@ -160,17 +160,27 @@ public abstract class BitAiComponentBase : BitComponentBase
         // hand-over the generated code of every derived component makes.
         var parametersDictionary = TakeParametersDictionary(parameters);
 
-        CascadedOptions = parametersDictionary.Remove(nameof(CascadedOptions), out var cascadedOptions)
-            ? (BitAiUiOptions?)cascadedOptions
-            : null;
+        try
+        {
+            CascadedOptions = parametersDictionary.Remove(nameof(CascadedOptions), out var cascadedOptions)
+                ? (BitAiUiOptions?)cascadedOptions
+                : null;
 
-        CascadedRenderers = parametersDictionary.Remove(nameof(CascadedRenderers), out var cascadedRenderers)
-            ? (BitAiRendererRegistry?)cascadedRenderers
-            : null;
+            CascadedRenderers = parametersDictionary.Remove(nameof(CascadedRenderers), out var cascadedRenderers)
+                ? (BitAiRendererRegistry?)cascadedRenderers
+                : null;
 
-        CascadedServices = parametersDictionary.Remove(nameof(CascadedServices), out var cascadedServices)
-            ? (BitAiServices?)cascadedServices
-            : null;
+            CascadedServices = parametersDictionary.Remove(nameof(CascadedServices), out var cascadedServices)
+                ? (BitAiServices?)cascadedServices
+                : null;
+        }
+        catch
+        {
+            // A pass that throws before handing the dictionary on gives it back, emptied, rather than keep its values
+            // for the rest of the component's life.
+            ReleaseParametersDictionary(parametersDictionary);
+            throw;
+        }
 
         ParametersCache = parametersDictionary;
         return base.SetParametersAsync(ParameterView.Empty);

@@ -183,6 +183,10 @@ public class ComponentSourceGenerator : IIncrementalGenerator
         var isBaseTypeComponentBase = classInfo.IsBaseTypeComponentBase;
         var takesParametersDictionary = classInfo.TakesParametersDictionary;
         var awaitsOnSet = parameters.Any(p => string.IsNullOrWhiteSpace(p.CallOnSetAsyncMethodName) is false);
+        // A class that sees the internals of BitComponentBase counts its passes on the one counter there, which every
+        // class of the hierarchy moves, so a pass awaiting in a base class sees a newer one still awaiting in a derived
+        // class; any other class keeps a counter of its own.
+        var passCounter = takesParametersDictionary ? "SetParametersPass" : "__setParametersPass";
 
         StringBuilder builder = new StringBuilder($@"using System;
 using System.Linq;
@@ -203,7 +207,7 @@ namespace {namespaceName}
         // Which of the class's parameters the markup set on the current pass, one flag a parameter at its index in the
         // switch below, rather than their names in a set that every pass cleared and filled again (see __IsAssigned).
         builder.AppendLine($"        private readonly bool[] __assignedParameters = new bool[{parameters.Count}];");
-        if (awaitsOnSet)
+        if (awaitsOnSet && takesParametersDictionary is false)
         {
             builder.AppendLine("        private int __setParametersPass;");
         }
@@ -221,7 +225,7 @@ namespace {namespaceName}
         builder.AppendLine($"            global::System.Array.Clear(__assignedParameters);");
         if (awaitsOnSet)
         {
-            builder.AppendLine($"            var __pass = ++__setParametersPass;");
+            builder.AppendLine($"            var __pass = ++{passCounter};");
         }
         foreach (var par in twoWayParameters)
         {
@@ -248,6 +252,7 @@ namespace {namespaceName}
             builder.AppendLine("                parametersDictionary[parameter.Name] = parameter.Value;");
             builder.AppendLine("            }");
         }
+        var loopStart = builder.Length;
         builder.AppendLine("            foreach (var parameter in parametersDictionary)");
         builder.AppendLine("            {");
         builder.AppendLine("                switch (parameter.Key)");
@@ -297,8 +302,8 @@ namespace {namespaceName}
                 // The pass it gives up on gives back the component's dictionary of passes if it holds it, which the
                 // newer pass found taken and left alone.
                 builder.AppendLine(takesParametersDictionary
-                    ? "                           if (__pass != __setParametersPass) { ReleaseParametersDictionary(parametersDictionary); return; }"
-                    : "                           if (__pass != __setParametersPass) return;");
+                    ? $"                           if (__pass != {passCounter}) {{ ReleaseParametersDictionary(parametersDictionary); return; }}"
+                    : $"                           if (__pass != {passCounter}) return;");
                 builder.AppendLine("                       }");
             }
             builder.AppendLine("                       parametersDictionary.Remove(parameter.Key);");
@@ -316,6 +321,25 @@ namespace {namespaceName}
         }
         builder.AppendLine("                }");
         builder.AppendLine("            }");
+        // A pass that throws before handing the dictionary on - a failed cast, a throwing hook - gives the component's
+        // dictionary back, emptied, rather than keep its values for the rest of the component's life.
+        if (takesParametersDictionary)
+        {
+            var loop = builder.ToString(loopStart, builder.Length - loopStart);
+            builder.Length = loopStart;
+            builder.AppendLine("            try");
+            builder.AppendLine("            {");
+            foreach (var line in loop.Split(new[] { "\r\n", "\n" }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                builder.AppendLine("    " + line);
+            }
+            builder.AppendLine("            }");
+            builder.AppendLine("            catch");
+            builder.AppendLine("            {");
+            builder.AppendLine("                ReleaseParametersDictionary(parametersDictionary);");
+            builder.AppendLine("                throw;");
+            builder.AppendLine("            }");
+        }
         // What is left reaches a BitComponentBase through ParametersCache, set only now that nothing of this pass awaits
         // any more, so no other pass can take it in between; the base reads it ahead of the view it is handed. A class
         // right on ComponentBase hands it nothing, as every parameter left is one ComponentBase has no property for.
