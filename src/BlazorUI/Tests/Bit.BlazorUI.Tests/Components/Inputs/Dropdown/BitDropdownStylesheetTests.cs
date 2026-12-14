@@ -99,12 +99,12 @@ public class BitDropdownStylesheetTests
         // button came out 22 tall.
         var chip = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-drp-chp {");
         StringAssert.Contains(chip, "box-sizing: content-box;");
-        StringAssert.Contains(chip, "min-height: spacing(3);");
+        StringAssert.Contains(chip, "min-height: 24px;");
         StringAssert.Contains(chip, "border: $shp-border-width ");
 
         var button = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-drp-crb {");
         StringAssert.Contains(button, "align-self: stretch;");
-        StringAssert.Contains(button, "min-width: spacing(3);");
+        StringAssert.Contains(button, "min-width: 24px;");
 
         // The row around the chips gives back the border the chip now adds, so the field stays the height it was.
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-drp-sch {"), "padding-block: calc(#{spacing(0.75)} - #{$shp-border-width});");

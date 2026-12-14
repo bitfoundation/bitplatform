@@ -532,9 +532,10 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     // rather than a height, so a ChipTemplate taller than this still decides how tall its chip is.
     // It floors the content box, which is what the button stretches to: left to a page that sizes every
     // element by its border box, as most do, the chip's two borders came out of the 24 and the button was
-    // 22 tall.
+    // 22 tall. A pixel length rather than spacing(3), which scales with the layout density: a compact
+    // density would take the floor - and the button's own min-width below - under the 24 it is there for.
     box-sizing: content-box;
-    min-height: spacing(3);
+    min-height: 24px;
     color: var(--bit-Dropdown-chip-color, inherit);
     border-radius: var(--bit-Dropdown-chip-radius, #{$shp-radius-chip});
     background-color: var(--bit-Dropdown-chip-background, #{$clr-bg-sec});
@@ -562,7 +563,7 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     align-items: center;
     align-self: stretch;
     justify-content: center;
-    min-width: spacing(3);
+    min-width: 24px;
     outline: transparent;
     border-radius: var(--bit-Dropdown-chip-radius, #{$shp-radius-chip});
     background-color: transparent;
