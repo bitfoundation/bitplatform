@@ -60,12 +60,13 @@ public class BitShortId
         return new string(digits[position..]);
     }
 
-    // A letter, so the ids start with one, and three characters more: some 1.2 million prefixes.
+    // A letter, so the ids start with one, and six characters more: 26 * 36^6 values, which hold every one of the
+    // 32 random bits drawn, so no two of the 2^32 values give the same prefix.
     private static string NewProcessPrefix()
     {
         var value = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray());
 
-        Span<char> prefix = stackalloc char[4];
+        Span<char> prefix = stackalloc char[7];
         prefix[0] = _chars[(int)(value % (uint)_lettersLength)];
         value /= (uint)_lettersLength;
 
