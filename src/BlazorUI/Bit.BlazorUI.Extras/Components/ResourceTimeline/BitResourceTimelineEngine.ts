@@ -3758,22 +3758,22 @@
                 // long, non-sticky bar that extends past the viewport.
                 if (left + width <= viewLeft || left >= viewRight) return;
 
-                // Too crowded to find room: keep the text where it is.
+                // Count a box only in the first column of the search it spans.
                 const reach = width + metrics.lineHeight + gap;
                 const firstBucket = bucketIndex(left - reach - gap);
                 const lastBucket = bucketIndex(left + width + reach + gap);
-                let crowd = 0;
-                for (let k = firstBucket; k <= lastBucket; k++) crowd += buckets[k].length;
-                if (crowd > MAX_SPREAD_NEARBY) {
-                    reserveText(left, top, width, height);
-                    return;
-                }
                 nearby.length = 0;
                 for (let k = firstBucket; k <= lastBucket; k++) {
                     const bucket = buckets[k];
                     for (let b = 0; b < bucket.length; b++) {
                         const box = bucket[b];
-                        if (k === firstBucket || box.x >= k * SPREAD_BUCKET_WIDTH) nearby.push(box);
+                        if (k !== firstBucket && box.x < k * SPREAD_BUCKET_WIDTH) continue;
+                        // Too crowded to find room: keep the text where it is.
+                        if (nearby.length === MAX_SPREAD_NEARBY) {
+                            reserveText(left, top, width, height);
+                            return;
+                        }
+                        nearby.push(box);
                     }
                 }
 
@@ -3784,9 +3784,52 @@
                 const onTop = label.baseline === 'bottom';
                 const next = middle ? above : top + (onTop ? -1 : 1) * (height + gap);
                 const other = middle ? below : onTop ? below : above;
-                // Edge labels can slide inward on a wide bar, but should
-                // never cross its center to escape a neighbouring label.
                 const center = bar.x + bar.width / 2;
+                let minLeft = Math.max(viewLeft, left - reach);
+                let maxLeft = Math.min(viewRight - width, left + reach);
+                if (middle && label.align === 'center') {
+                    // A shared text belongs in the gap between its two bars.
+                    minLeft = maxLeft = left;
+                } else if (middle) {
+                    // Keep the anchor between this bar's center and the facing
+                    // edge of its neighbour on the same lane.
+                    const atEnd = label.align === 'left';
+                    let facing = atEnd ? Infinity : -Infinity;
+                    for (const box of nearby) {
+                        if (!('id' in box) || box === bar || box.y >= bar.y + bar.height || box.y + box.height <= bar.y) continue;
+                        if (atEnd && box.x > bar.x) facing = Math.min(facing, box.x);
+                        if (!atEnd && box.x < bar.x) facing = Math.max(facing, box.x + box.width);
+                    }
+                    // If even the anchor would land on the neighbour, center
+                    // the text over its own edge on the line above or below.
+                    if (atEnd ? label.x >= facing : label.x <= facing) {
+                        const edgeLeft = (atEnd ? bar.x + bar.width : bar.x) - width / 2;
+                        minLeft = Math.max(minLeft, edgeLeft);
+                        maxLeft = Math.min(maxLeft, edgeLeft);
+                    } else {
+                        minLeft = Math.max(minLeft, atEnd ? center : facing - width);
+                        maxLeft = Math.min(maxLeft, atEnd ? facing : center - width);
+                    }
+                } else {
+                    // Edge labels can slide inward on a wide bar, but should
+                    // never cross its center to escape a neighbouring label.
+                    if (label.align === 'left') maxLeft = Math.min(maxLeft, Math.max(left, viewLeft, center - width));
+                    if (label.align === 'right') minLeft = Math.max(minLeft, Math.min(left, viewRight - width, center));
+                    if (this.config.stickyBarLabels) {
+                        // Sticky texts are held in view by the bar they belong to,
+                        // so they stay over it and only change lines; without
+                        // stickiness, sliding sideways is what spreads the texts
+                        // of narrow bars and pulls a clipped one into view.
+                        // Keep the sticky anchor eligible even as it scrolls out.
+                        // Centered texts share their horizontal position with icons.
+                        if (label.align === 'center' || width > bar.width) {
+                            minLeft = maxLeft = left;
+                        } else {
+                            minLeft = Math.min(left, Math.max(minLeft, bar.x));
+                            maxLeft = Math.max(left, Math.min(maxLeft, bar.x + bar.width - width));
+                        }
+                    }
+                }
                 let x = left, y = top;
                 let best = Infinity;
                 for (let index = 0; index < 3; index++) {
@@ -3794,12 +3837,8 @@
                     if (!middle && index === 2 && best < Infinity) break;
                     const line = index === 0 ? top : index === 1 ? next : other;
                     if (index > 0 && (line < rowTop || line + height > rowBottom)) continue;
-                    // Search nearby gaps only. A distant free space
-                    // could make the text look like another bar's.
-                    let lo = Math.max(viewLeft, left - reach);
-                    let hi = Math.min(viewRight - width, left + reach);
-                    if (!middle && label.align === 'left') hi = Math.min(hi, Math.max(left, viewLeft, center - width));
-                    if (!middle && label.align === 'right') lo = Math.max(lo, Math.min(left, viewRight - width, center));
+                    let lo = minLeft;
+                    const hi = maxLeft;
                     blocked.length = 0;
                     for (let b = 0; b < nearby.length; b++) {
                         const box = nearby[b];
