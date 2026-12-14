@@ -51,7 +51,7 @@ public static class BmotionPresets
         };
     }
 
-    /// <summary>Grows in from <paramref name="from"/> of its size (fading too, unless <paramref name="fade"/> is off).</summary>
+    /// <summary>Grows in from a fraction of its size, <paramref name="from"/> (fading too, unless <paramref name="fade"/> is off).</summary>
     public static BmotionPreset Scale(double from = 0.9, bool fade = true, double duration = 0.25) => new()
     {
         Initial = Bm.To(scale: from, opacity: FadeTo(fade, 0)),
@@ -60,7 +60,7 @@ public static class BmotionPresets
         Transition = Enter(duration),
     };
 
-    /// <summary>Pops in on a spring from <paramref name="from"/> of its size - for badges, confirmations, new items.</summary>
+    /// <summary>Pops in on a spring from a fraction of its size, <paramref name="from"/> - for badges, confirmations, new items.</summary>
     public static BmotionPreset Pop(double from = 0.5, double bounce = 0.45, double duration = 0.45) => new()
     {
         Initial = Bm.To(scale: from, opacity: 0),
