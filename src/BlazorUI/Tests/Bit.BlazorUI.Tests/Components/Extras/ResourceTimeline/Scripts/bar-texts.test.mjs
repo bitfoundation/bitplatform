@@ -236,7 +236,7 @@ test('a text overlapping one drawn before it on its line is left out', () => {
     assert.equal(label(node, 'C-check'), undefined, 'the end text gives way to the start one');
 });
 
-test('alwaysShowBarTexts draws every text of a line, overlapping or not', () => {
+test('alwaysShowBarTexts spreads crowded lines and leaves clear anchors alone', () => {
     // The bar and texts of the test above, every one of them drawn.
     const engine = makeSceneEngine([{
         id: 'a', resourceId: 'r0', startTime: at(10), endTime: at(12),
@@ -253,10 +253,14 @@ test('alwaysShowBarTexts draws every text of a line, overlapping or not', () => 
 
     assert.equal(node.labels.filter(l => l.text === 'D-ABYT').length, 2);
     const ts = node.labels.find(l => l.text === 'D-ABYT' && l.baseline === 'bottom');
-    assert.deepEqual([ts.x, ts.align], [550, 'left']);
+    const gap = engine.config.barLabelGap;
+    assert.equal(ts.align, 'left');
+    assert.equal(ts.x + 6 * CHAR + gap, 590 - 5 * CHAR / 2);
     assert.deepEqual([label(node, 'Heavy').x, label(node, 'Heavy').align], [590, 'center']);
     assert.deepEqual([label(node, 'Ck').x, label(node, 'Ck').align], [630, 'right']);
-    assert.deepEqual([label(node, 'C-check').x, label(node, 'C-check').align], [630, 'right']);
+    const bs = node.labels.find(l => l.text === 'D-ABYT' && l.baseline === 'top');
+    assert.equal(bs.x, 550);
+    assert.equal(label(node, 'C-check').x, bs.x + 6 * CHAR + gap + 7 * CHAR);
 });
 
 test('a bar narrower than minBarWidthForLabels draws no texts', () => {
@@ -278,13 +282,15 @@ test('alwaysShowBarTexts draws the texts of a bar narrower than minBarWidthForLa
 
     assert.deepEqual(node.labels.map(l => l.text).sort(), ['BC', 'BE', 'BS', 'E', 'S', 'TC', 'TE', 'TS']);
     assert.equal(node.icons, null, 'the icons still follow the threshold');
-    // Placed as on a wider bar, with no icon pushing them out.
-    assert.equal(label(node, 'TS').x, 550);
+    // Both lines spread outward around the center.
+    assert.equal(label(node, 'TS').x, 560 - 3 * CHAR - gap);
     assert.equal(label(node, 'TC').x, 560);
-    assert.equal(label(node, 'TE').x, 570);
+    assert.equal(label(node, 'TE').x, 560 + 3 * CHAR + gap);
+    assert.equal(label(node, 'BS').x, label(node, 'TS').x);
+    assert.equal(label(node, 'BE').x, label(node, 'TE').x);
     assert.equal(label(node, 'TS').y, node.y - gap);
-    assert.equal(label(node, 'S').x, 550 - gap);
-    assert.equal(label(node, 'E').x, 570 + gap);
+    assert.ok(label(node, 'S').x <= 550 - gap);
+    assert.ok(label(node, 'E').x >= 570 + gap);
 });
 
 test('alwaysShowBarTexts draws nothing for a narrow bar with icons alone', () => {
@@ -314,7 +320,135 @@ test('alwaysShowBarTexts claims no room for a narrow bar\'s texts when bars are 
     const bars = engine.buildScene().bars;
 
     assert.equal(bars[0].y, bars[1].y);
-    assert.ok(label(bars[0], 'End') && label(bars[1], 'Start'));
+    const end = label(bars[0], 'End');
+    const start = label(bars[1], 'Start');
+    assert.ok(Math.abs(end.y - start.y) >= engine._labelMetrics().lineHeight);
+});
+
+test('alwaysShowBarTexts clears nearby labels in their own fonts and resets on the next frame', () => {
+    const engine = makeSceneEngine([
+        bar({ topCenter: { text: 'Wide', font: '20px Arial', offsetX: 2 } }, { endTime: at(10.5) }),
+        bar({ topCenter: { text: 'Next' } }, { id: 'b', startTime: at(10.75), endTime: at(11.25) })
+    ]);
+    engine.config.alwaysShowBarTexts = true;
+    const bars = engine.buildScene().bars;
+    assert.equal(label(bars[0], 'Wide').x, 562);
+    assert.equal(label(bars[1], 'Next').x, 562 + 4 * CHAR + engine.config.barLabelGap + 2 * CHAR);
+    engine.config.alwaysShowBarTexts = false;
+    assert.equal(barNode(engine, 'b').labels, null);
+});
+
+test('alwaysShowBarTexts keeps section captions in their sections', () => {
+    const engine = makeSceneEngine([bar({ topCenter: { text: 'Outside' } }, {
+        height: 20, sections: [{ text: 'Inside' }]
+    })]);
+    engine.config.alwaysShowBarTexts = true;
+    const node = barNode(engine);
+    const caption = label(node, 'Inside');
+    assert.deepEqual([caption.x, caption.y], [750, node.y + node.height / 2]);
+});
+
+test('alwaysShowBarTexts restores the preferred anchors when zooming in', () => {
+    const engine = makeSceneEngine([bar({
+        topStart: { text: 'Start' }, topCenter: { text: 'Name' }, topEnd: { text: 'End' }
+    }, { startTime: at(1), endTime: at(2) })]);
+    engine.config.alwaysShowBarTexts = true;
+    assert.ok(label(barNode(engine), 'Start').x < 190);
+    engine._pixelsPerHour = 160;
+    engine._pixelsPerMs = 160 / HOUR;
+    scrollTo(engine, 0);
+    const node = barNode(engine);
+    assert.deepEqual(node.labels.map(l => l.x), [390, 310, 470]);
+});
+
+test('alwaysShowBarTexts keeps partially clipped texts in view and retains an impossible fit', () => {
+    const huge = 'W'.repeat(200);
+    const engine = makeSceneEngine([
+        bar({ topCenter: { text: 'Left' }, bottomCenter: { text: huge } }, { startTime: at(0), endTime: at(0.25) }),
+        bar({ topCenter: { text: 'Right' } }, { id: 'b', startTime: at(26), endTime: at(26.25) })
+    ]);
+    engine.config.alwaysShowBarTexts = true;
+    const bars = engine.buildScene().bars;
+    assert.equal(label(bars[0], 'Left').x, 150 + 2 * CHAR);
+    assert.equal(label(bars[1], 'Right').x, 1200 - 2.5 * CHAR);
+    assert.equal(label(bars[0], huge).x, 155);
+});
+
+test('alwaysShowBarTexts keeps texts off the overflow marker', () => {
+    // One lane: the two shorter bars overflow into a '+2' at the cluster's end.
+    // Clustered by time alone, that is x 630, where the long bar's End text is
+    // anchored.
+    const engine = makeSceneEngine([
+        bar({ end: { text: 'EndA' } }, { endTime: at(12) }),
+        bar({}, { id: 'b', startTime: at(10.5), endTime: at(11) }),
+        bar({}, { id: 'c', startTime: at(10.5), endTime: at(11.5) })
+    ]);
+    engine.config.maxStackLanes = 1;
+    engine.config.stackOnLabelCollision = false;
+    engine.config.alwaysShowBarTexts = true;
+    engine._indexAllocations();
+    const scene = engine.buildScene();
+    const [marker] = scene.overflow;
+    assert.equal(marker.x, 630);
+    assert.equal(label(scene.bars[0], 'EndA').x, marker.x + marker.width + engine.config.barLabelGap);
+});
+
+test('alwaysShowBarTexts never moves a text to a line hidden under the time axis', () => {
+    // The row is scrolled half under the axis (y 40-80, the axis ending at 60).
+    // The crowded Start text has room on the line above the bar, but that line
+    // is hidden, so it takes the one below.
+    const engine = makeSceneEngine([
+        bar({ end: { text: 'W'.repeat(30) } }, { id: 'b', startTime: at(9), endTime: at(9.5) }),
+        bar({ start: { text: 'Start' } }, { endTime: at(10.5) })
+    ]);
+    engine.config.alwaysShowBarTexts = true;
+    engine.scrollY = 20;
+    const node = barNode(engine);
+    const start = label(node, 'Start');
+    const height = engine._labelMetrics().lineHeight;
+    assert.ok(node.y < engine.config.timeAxisHeight + engine.config.barLabelGap + height);
+    assert.equal(start.y - height / 2, node.y + node.height + engine.config.barLabelGap, 'below the bar');
+});
+
+test('alwaysShowBarTexts keeps a text\'s vertical offset on the other side of its bar', () => {
+    // The wide text of the bar before fills the bottom line, so 'Off' moves
+    // above its bar, still 1px lower than a text there without an offset.
+    const engine = makeSceneEngine([
+        bar({ bottomCenter: { text: 'W'.repeat(40) } }, { id: 'b', startTime: at(9), endTime: at(9.5) }),
+        bar({ bottomCenter: { text: 'Off', offsetY: 1 } }, { endTime: at(10.5) })
+    ]);
+    engine.config.alwaysShowBarTexts = true;
+    const node = barNode(engine);
+    const off = label(node, 'Off');
+    assert.equal(off.x, 560);
+    assert.equal(off.y, node.y - engine.config.barLabelGap - engine._labelMetrics().lineHeight + 1);
+});
+
+test('alwaysShowBarTexts places a bar\'s texts before the next bar\'s take the room beside it', () => {
+    // 'Longer name', centered on the next bar, reaches back over A's TopEnd
+    // anchor; A's text keeps its place at A's end edge and the next one moves.
+    const engine = makeSceneEngine([
+        bar({ topEnd: { text: 'End' } }, { endTime: at(10.5) }),
+        bar({ topCenter: { text: 'Longer name' } }, { id: 'b', startTime: at(10.75), endTime: at(11.25) })
+    ]);
+    engine.config.alwaysShowBarTexts = true;
+    const [a, b] = engine.buildScene().bars;
+    assert.equal(label(a, 'End').x, 570);
+    assert.ok(label(b, 'Longer name').x - 11 * CHAR / 2 >= 570 + engine.config.barLabelGap);
+});
+
+test('alwaysShowBarTexts leaves the texts of a row too crowded to search at their anchors', () => {
+    // 400 bars 2.6px apart, each with a centered text: past the first few,
+    // every text has more boxes nearby than the search goes through.
+    const allocations = [];
+    for (let i = 0; i < 400; i++) {
+        allocations.push(bar({ topCenter: { text: 'N' + i } },
+            { id: 'a' + i, startTime: at(i * 0.065), endTime: at(i * 0.065 + 0.05) }));
+    }
+    const engine = makeSceneEngine(allocations);
+    engine.config.alwaysShowBarTexts = true;
+    const last = engine.buildScene().bars.find(b => b.id === 'a399');
+    assert.equal(label(last, 'N399').x, last.x + last.width / 2);
 });
 
 test('a text moved off its line by its offset is not in the way of the others', () => {

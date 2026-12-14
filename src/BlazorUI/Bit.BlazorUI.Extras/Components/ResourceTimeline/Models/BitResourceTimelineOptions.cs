@@ -169,10 +169,12 @@ public class BitResourceTimelineOptions
 
     /// <summary>
     /// When <c>true</c>, the texts of every bar (its <see cref="BitResourceTimelineAllocation.Texts"/>) are drawn
-    /// whatever the zoom level and however little room there is for them: on bars narrower than
-    /// <see cref="MinBarWidthForLabels"/>, which otherwise draw none, and all three texts of a line above or below a
-    /// bar even where they overlap, instead of only those that clear the ones drawn before them. Texts then may be
-    /// drawn over one another and over neighbouring bars.
+    /// at every zoom level, including on bars narrower than <see cref="MinBarWidthForLabels"/>. Crowded texts move
+    /// to nearby free space in the row to avoid other texts, bars, icons and overflow markers: along their line, or
+    /// to another line within the part of the row in view, so a top or bottom text can move to the other side of
+    /// its bar and the <see cref="BitResourceTimelineBarTexts.Start"/> and <see cref="BitResourceTimelineBarTexts.End"/>
+    /// texts can leave the bar's center line for one just above or below it. When there is no room nearby, or the
+    /// row is too crowded to search, the texts are still drawn where they are and may overlap.
     /// <para>
     /// Only the texts are forced: the icons of a bar narrower than <see cref="MinBarWidthForLabels"/> are still left
     /// out, and the texts inside its sections still drop out where they do not fit. Only the drawing changes: a bar
