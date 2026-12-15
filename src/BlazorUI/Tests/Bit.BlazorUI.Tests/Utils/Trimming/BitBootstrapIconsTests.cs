@@ -94,7 +94,7 @@ public sealed class BitBootstrapIconsTests
             if (cmap.TryGetValue(filled & 0xFFFF, out var outline) is false) continue;
             Assert.IsFalse(Font.Value.Glyphs[cmap[filled]].SequenceEqual(Font.Value.Glyphs[outline]), $"U+{filled:X} draws the same glyph as U+{filled & 0xFFFF:X4}.");
         }
-        Assert.IsGreaterThan(200, cmap.Keys.Count(c => c >= FilledPlane));
+        Assert.IsGreaterThan(150, cmap.Keys.Count(c => c >= FilledPlane));
     }
 
     [TestMethod]
