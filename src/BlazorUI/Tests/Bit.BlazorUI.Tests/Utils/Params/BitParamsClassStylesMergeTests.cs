@@ -113,11 +113,9 @@ public class BitParamsClassStylesMergeTests : BunitTestContext
             });
         });
 
-        component.Render();
-
         var root = component.Find(".bit-tgb");
 
-        Assert.AreEqual(1, root.ClassList.Count(c => c == "app-root"));
+        Assert.AreEqual(1, root.GetAttribute("class")!.Split(' ').Count(c => c == "app-root"));
         StringAssert.Contains(root.GetAttribute("class"), "app-root own-root");
         StringAssert.Contains(root.GetAttribute("style"), "color:red;margin:1px");
         Assert.AreEqual(1, root.GetAttribute("style")!.Split("color:red").Length - 1);
