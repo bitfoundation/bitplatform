@@ -17,6 +17,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     {
         nameof(CascadingDir) => BitComponentBaseParameter.CascadingDir,
         nameof(AriaLabel) => BitComponentBaseParameter.AriaLabel,
+        nameof(AutoId) => BitComponentBaseParameter.AutoId,
         nameof(Class) => BitComponentBaseParameter.Class,
         nameof(Dir) => BitComponentBaseParameter.Dir,
         nameof(Disabled) => BitComponentBaseParameter.Disabled,
@@ -49,13 +50,42 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
 
 
+    /// <summary>
+    /// The id the component's own parts and scripts know it by: the <see cref="Id"/> the page gave it, or else its
+    /// <see cref="UniqueId"/>. Ids derived from it (a label's, an input's) and the keys of script registrations use it
+    /// whether or not the root element renders it; see <see cref="_RootId"/> for that.
+    /// </summary>
     internal string _Id => Id ?? UniqueId;
+
+    /// <summary>
+    /// The id the root element renders, or null to render none: the <see cref="Id"/> the page gave it; or else the
+    /// <see cref="UniqueId"/>, where <see cref="AutoId"/> (or <see cref="DefaultAutoId"/>) asks for it or the component
+    /// looks its own root up by id (<see cref="_NeedsRootId"/>). Every component renders it on its root, never
+    /// <see cref="_Id"/>, so a component that never needs an id never makes one.
+    /// </summary>
+    internal string? _RootId => Id ?? ((AutoId ?? DefaultAutoId) || _NeedsRootId ? UniqueId : null);
+
+    /// <summary>
+    /// Whether the root element must carry its id for the component to work: true where the component's script looks it
+    /// up by id (a callout positioned against it, a focus trap around it, a registration that finds it), or the markup
+    /// of its parts points at it (an aria-controls, an aria-labelledby). A component overrides it with exactly the
+    /// condition under which that happens, and reads it on the render the id is needed in.
+    /// </summary>
+    internal virtual bool _NeedsRootId => false;
 
 
 
     /// <summary>
-    /// The readonly unique id of the root element, created the first time it is read and the same for the life of the
-    /// component.
+    /// What <see cref="AutoId"/> is for every component that leaves it unset: <strong>false</strong> unless the app
+    /// sets it, through <see cref="BitBlazorUIOptions.AutoId"/> or here. Process-wide, like the other options: every
+    /// circuit of a Blazor Server app shares it, so set it once, at startup.
+    /// </summary>
+    public static bool DefaultAutoId { get; set; }
+
+    /// <summary>
+    /// The unique id of the component, created the first time it is read and the same for the life of the component.
+    /// The root element renders it as its HTML id only where no <see cref="Id"/> is given and either
+    /// <see cref="AutoId"/> asks for it or the component needs it.
     /// </summary>
     /// <remarks>
     /// Its first read can come off the renderer's dispatcher (a timer callback) while a render reads it too, so the id
@@ -99,6 +129,21 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// This value is rendered as the 'aria-label' attribute in the output markup.
     /// </remarks>
     [Parameter] public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the root element renders the <see cref="UniqueId"/> as its HTML id when no
+    /// <see cref="Id"/> is given. Left unset, <see cref="DefaultAutoId"/> decides, which is <strong>false</strong>
+    /// unless the app turns it on.
+    /// </summary>
+    /// <remarks>
+    /// Off, a component renders an id of its own only where it needs one - where its script or the markup of its parts
+    /// looks the root element up by id - and every other component renders none, so it neither makes an id nor adds
+    /// one to the page. Turn it on where something outside the component looks the root element up by the
+    /// <see cref="UniqueId"/>; giving the component an <see cref="Id"/> does the same for that one component.
+    /// <br />
+    /// It only ever adds the id: a component that needs one renders it whatever this says.
+    /// </remarks>
+    [Parameter] public bool? AutoId { get; set; }
 
     /// <summary>
     /// Gets or sets the CSS class name(s) to apply to the rendered element.
@@ -192,7 +237,9 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// Use this property to assign a distinct HTML id attribute to the rendered element. This can be
     /// useful for targeting the element in client-side scripts or for accessibility purposes.
     /// <br />
-    /// If the value is null, the <see cref="BitComponentBase.UniqueId"/> will be used as the HTML id attribute of the root element of the component.
+    /// If the value is null, the root element renders no id unless <see cref="AutoId"/> asks for the
+    /// <see cref="UniqueId"/> or the component needs an id of its own to work, in which case it renders the
+    /// <see cref="UniqueId"/>.
     /// </remarks>
     [Parameter] public string? Id { get; set; }
 
@@ -326,6 +373,12 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
                     case nameof(AriaLabel):
                         _assignedParameters |= BitComponentBaseParameter.AriaLabel;
                         AriaLabel = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+
+                    case nameof(AutoId):
+                        _assignedParameters |= BitComponentBaseParameter.AutoId;
+                        AutoId = (bool?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 

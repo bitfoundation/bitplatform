@@ -3,7 +3,7 @@
 @inherits BitInputBase<TimeSpan?>
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      data-bit-popup-style="@(GetPopupStyle(HasFocus, Styles?.Focused, Styles?.Root))"
      class="@ClassBuilder.Value"
@@ -31,7 +31,7 @@
 
     @if (Standalone is false)
     {
-        <div style="@Styles?.InputWrapper" class="bit-ctp-wrp @Classes?.InputWrapper" id="@_circularTimePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
+        <div style="@Styles?.InputWrapper" class="bit-ctp-wrp @Classes?.InputWrapper" id="@_CircularTimePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
             <div style="@Styles?.InputContainer" class="bit-ctp-icn @Classes?.InputContainer">
                 @* A binding rather than value + @oninput: only a binding has the renderer take the text each key's event
                    carries, so on Blazor Server a render answering an earlier key never writes its older text over the

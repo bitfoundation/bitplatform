@@ -135,8 +135,8 @@ public class BitTagParamsTests : BunitTestContext
         Assert.IsTrue(component.Find(".bit-tag-dsi").ClassList.Contains("bit-icon--ChromeClose"));
         Assert.AreEqual("Cascaded dismiss", component.Find(".bit-tag-cls").GetAttribute("aria-label"));
         Assert.AreEqual("Cascaded title", root.GetAttribute("title"));
-        Assert.AreEqual($"{root.Id}-dsc", root.GetAttribute("aria-describedby"));
-        Assert.AreEqual("Cascaded description", component.Find($"[id='{root.Id}-dsc']").TextContent);
+        Assert.AreEqual($"{component.FindComponent<BitTag>().Instance.UniqueId}-dsc", root.GetAttribute("aria-describedby"));
+        Assert.AreEqual("Cascaded description", component.Find($"[id='{component.FindComponent<BitTag>().Instance.UniqueId}-dsc']").TextContent);
     }
 
     [TestMethod]

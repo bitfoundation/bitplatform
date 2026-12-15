@@ -67,12 +67,13 @@
     @* The new-tab sentence lands wherever the link's name is coming from - see BitNewTabUtils.PlaceHint, which
        every anchor announcing a new tab shares. *@
     var newTabHint = BitNewTabUtils.GetHint(renderedTarget, NewTabHint, NoNewTabHint);
-    var hint = BitNewTabUtils.PlaceHint(newTabHint, AriaLabel ?? splattedLabel, splattedLabelledBy, $"{_Id}-nth");
+    @* The hint's id is only read where the link is also labelled by an element of the app's, so it is only built there. *@
+    var hint = BitNewTabUtils.PlaceHint(newTabHint, AriaLabel ?? splattedLabel, splattedLabelledBy, splattedLabelledBy.HasValue() ? $"{_Id}-nth" : string.Empty);
 
     @* A description is read out after the name rather than as part of it, so it is an element of its own that
        the link points at - and one the link points at beside whatever the app was already pointing it at. *@
-    var describedById = $"{_Id}-dsc";
     var hasDescription = AriaDescription.HasValue();
+    var describedById = hasDescription ? $"{_Id}-dsc" : null;
     var ariaDescribedBy = hasDescription
         ? (splattedDescribedBy.HasValue() ? $"{splattedDescribedBy} {describedById}" : describedById)
         : splattedDescribedBy;
@@ -109,7 +110,7 @@
     <a @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleClick"
        @onclick:stopPropagation="StopPropagation"
        @onclick:preventDefault="@(isHash || PreventDefault || Disabled)"
-       id="@_Id"
+       id="@_RootId"
        dir="@dir"
        rel="@rel"
        role="@role"
@@ -132,7 +133,7 @@
 else
 {
     <button @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleClick" @onclick:stopPropagation="StopPropagation"
-            id="@_Id"
+            id="@_RootId"
             dir="@dir"
             type="button"
             title="@title"

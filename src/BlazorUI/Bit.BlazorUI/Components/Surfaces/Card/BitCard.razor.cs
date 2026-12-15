@@ -1077,4 +1077,9 @@ public partial class BitCard : BitComponentBase
         // crawling and says nothing about the opener.
         _rel = BitNewTabUtils.ResolveRel(Href, Rel, Target);
     }
+
+
+
+    // A stretched link or button with nothing else to be named by is labelled by the root (aria-labelledby).
+    internal override bool _NeedsRootId => _HasStretchedControl;
 }

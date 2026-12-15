@@ -402,7 +402,7 @@ public class BitAiMarkdownViewHooksTests : BitAiTestBase
     {
         var component = RenderMarkdown("## Setup");
 
-        Assert.AreEqual($"{component.Find(".bit-aimdv").Id}-bit-ai-h-setup", component.Find(".bit-aimdv-hdg").Id);
+        Assert.AreEqual($"{component.Instance.UniqueId}-bit-ai-h-setup", component.Find(".bit-aimdv-hdg").Id);
     }
 
     [TestMethod]

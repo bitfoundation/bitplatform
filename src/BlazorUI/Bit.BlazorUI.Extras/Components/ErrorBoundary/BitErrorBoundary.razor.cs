@@ -33,7 +33,8 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
     private ElementReference _rootRef;
     private Exception? _capturedException;
     private BitErrorBoundaryContext? _context;
-    private readonly string _uniqueId = BitShortId.NewId();
+    // Made the first time it is read: only the error UI, with a title or a message, renders the ids built from it.
+    private string _UniqueId => field ??= BitShortId.NewId();
 
     // The parameters the markup set on the latest render, which a params object must never write over, and what the
     // boundary remembers of that object - the same engine every BitComponentBase puts back a dropped default with.
@@ -685,10 +686,10 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
     private int _HeadingLevel => Math.Clamp(HeadingLevel ?? 3, 1, 6);
 
     /// <summary>The id of the title, which names the error UI.</summary>
-    private string _TitleId => $"{_uniqueId}-title";
+    private string _TitleId => $"{_UniqueId}-title";
 
     /// <summary>The id of the message, which describes the error UI.</summary>
-    private string _MessageId => $"{_uniqueId}-message";
+    private string _MessageId => $"{_UniqueId}-message";
 
     /// <summary>Whether the icon, the title and the message leave anything for the header to hold.</summary>
     private bool _HasHeader => HideIcon is false || _HasHeaderText;

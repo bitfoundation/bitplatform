@@ -46,11 +46,11 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     // the one above still has to answer the overflow callout (and a later observer) after collapsing is turned off.
     private DotNetObjectReference<BitBreadcrumb<TItem>>? _resizeDotnetObj;
 
-    private string _calloutId = default!;
-    private string _overlayId = default!;
-    private string _overflowAnchorId = default!;
-    private string _scrollContainerId = default!;
-    private string _optionsContainerId = default!;
+    private string _CalloutId => field ??= $"BitBreadcrumb-{UniqueId}-callout";
+    private string _OverlayId => field ??= $"BitBreadcrumb-{UniqueId}-overlay";
+    private string _OverflowAnchorId => field ??= $"BitBreadcrumb-{UniqueId}-overflow-anchor";
+    private string _ScrollContainerId => field ??= $"BitBreadcrumb-{UniqueId}-scroll-container";
+    private string _OptionsContainerId => field ??= $"BitBreadcrumb-{UniqueId}-options-container";
 
 
 
@@ -461,12 +461,6 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
 
     protected override Task OnInitializedAsync()
     {
-        _calloutId = $"BitBreadcrumb-{UniqueId}-callout";
-        _overlayId = $"BitBreadcrumb-{UniqueId}-overlay";
-        _overflowAnchorId = $"BitBreadcrumb-{UniqueId}-overflow-anchor";
-        _scrollContainerId = $"BitBreadcrumb-{UniqueId}-scroll-container";
-        _optionsContainerId = $"BitBreadcrumb-{UniqueId}-options-container";
-
         return base.OnInitializedAsync();
     }
 
@@ -575,7 +569,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
                 try
                 {
                     _resizeDotnetObj = DotNetObjectReference.Create(this);
-                    await _js.BitObserversRegisterResize(_Id, RootElement, _resizeDotnetObj);
+                    await _js.BitObserversRegisterResize(UniqueId, RootElement, _resizeDotnetObj);
                 }
                 catch (JSDisconnectedException) { } // the circuit is gone, nothing to observe
                 catch (JSException) { } // without the observer the trail is measured on renders only
@@ -597,7 +591,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
 
             try
             {
-                await _js.BitObserversUnregisterResize(_Id, RootElement, _resizeDotnetObj!); // created along with the registration
+                await _js.BitObserversUnregisterResize(UniqueId, RootElement, _resizeDotnetObj!); // created along with the registration
             }
             catch (JSDisconnectedException) { } // the circuit is gone, the observer went with it
             catch (JSException) { } // the element of the observer may already be gone with its parent
@@ -640,7 +634,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
 
             try
             {
-                var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_optionsContainerId, BitBreadcrumbOption._OPTION_ID_ATTRIBUTE);
+                var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_OptionsContainerId, BitBreadcrumbOption._OPTION_ID_ATTRIBUTE);
                 if (IsDisposed) return;
                 if (orderedOptionIds is not null)
                 {
@@ -1485,18 +1479,18 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
         {
             await _js.BitCalloutToggleCallout(
                 dotnetObj: _dotnetObj,
-                componentId: _overflowAnchorId,
+                componentId: _OverflowAnchorId,
                 component: null,
-                calloutId: _calloutId,
+                calloutId: _CalloutId,
                 callout: null,
-                overlayId: _overlayId,
+                overlayId: _OverlayId,
                 isCalloutOpen: _isCalloutOpen,
                 // A sheet coming up from the bottom edge, the way BitMenuButton's does: the menu is a short list
                 // of steps within reach of the thumb.
                 responsiveMode: Responsive ? BitResponsiveMode.Bottom : BitResponsiveMode.None,
                 dropDirection: BitDropDirection.TopAndBottom,
                 isRtl: ExplicitRtl,
-                scrollContainerId: _scrollContainerId,
+                scrollContainerId: _ScrollContainerId,
                 scrollOffset: 0,
                 headerId: "",
                 footerId: "",
@@ -1581,7 +1575,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     {
         try
         {
-            await _js.BitUtilsFocusItem(_calloutId, ".bit-brc-ofi, .bit-brc-ofn", mode, character, fromCurrent,
+            await _js.BitUtilsFocusItem(_CalloutId, ".bit-brc-ofi, .bit-brc-ofn", mode, character, fromCurrent,
                                         mode == "char" ? CultureInfo.CurrentCulture.Name : null);
         }
         catch (JSDisconnectedException) { } // the circuit is gone, nothing to focus
@@ -1692,10 +1686,10 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             {
                 if (_resizeObserverRegistered)
                 {
-                    await _js.BitObserversUnregisterResize(_Id, RootElement, _resizeDotnetObj!); // created along with the registration
+                    await _js.BitObserversUnregisterResize(UniqueId, RootElement, _resizeDotnetObj!); // created along with the registration
                 }
 
-                await _js.BitCalloutClearCallout(_calloutId);
+                await _js.BitCalloutClearCallout(_CalloutId);
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
             catch (JSException) { } // the element of the observer may already be gone with its parent
@@ -1705,4 +1699,9 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
 
         _resizeDotnetObj?.Dispose();
     }
+
+
+
+    // The overflow is measured, and the focus moved, through the root found by its id, and the callout finds it too (rootId).
+    internal override bool _NeedsRootId => true;
 }

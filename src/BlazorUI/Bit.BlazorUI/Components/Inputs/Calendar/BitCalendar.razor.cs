@@ -3000,4 +3000,9 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // Calendars.ts finds the root by its id.
+    internal override bool _NeedsRootId => true;
 }

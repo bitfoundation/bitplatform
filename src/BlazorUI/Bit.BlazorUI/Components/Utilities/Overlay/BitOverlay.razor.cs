@@ -50,6 +50,9 @@ public partial class BitOverlay : BitComponentBase
     // Whether the Escape presses are being watched for, which they are only while the Overlay is open, since
     // the watch is on the window.
     private bool _escapeWatched;
+    // The id the Escape handling was set up under: the root is found by it, and it is torn down under the same id
+    // even where the Id changed while it was up.
+    private string? _escapeId;
     private DotNetObjectReference<BitOverlay>? _dotnetObj;
 
 
@@ -469,7 +472,7 @@ public partial class BitOverlay : BitComponentBase
 
         try
         {
-            await _js.BitUtilsStoreFocus(_Id, scopeId: _Id);
+            await _js.BitUtilsStoreFocus(UniqueId, scopeId: _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -480,7 +483,7 @@ public partial class BitOverlay : BitComponentBase
 
         try
         {
-            await _js.BitUtilsRestoreFocus(_Id, onlyWhenLost: true, scopeId: _Id);
+            await _js.BitUtilsRestoreFocus(UniqueId, onlyWhenLost: true, scopeId: _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -684,7 +687,8 @@ public partial class BitOverlay : BitComponentBase
 
         try
         {
-            await _js.BitUtilsWatchLayerEscape(_Id, _dotnetObj);
+            _escapeId = _Id;
+            await _js.BitUtilsWatchLayerEscape(_escapeId, _dotnetObj);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -697,7 +701,7 @@ public partial class BitOverlay : BitComponentBase
 
         try
         {
-            await _js.BitUtilsUnwatchLayerEscape(_Id);
+            await _js.BitUtilsUnwatchLayerEscape(_escapeId ?? _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -780,10 +784,15 @@ public partial class BitOverlay : BitComponentBase
 
         try
         {
-            await _js.BitUtilsForgetFocus(_Id);
+            await _js.BitUtilsForgetFocus(UniqueId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // The focus restore, the scroll forwarding and the Escape handling find the root by its id.
+    internal override bool _NeedsRootId => true;
 }

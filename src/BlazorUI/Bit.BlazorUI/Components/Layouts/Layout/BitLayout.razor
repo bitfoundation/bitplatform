@@ -16,7 +16,7 @@
     var role = GetSplattedAttribute("role") ?? (Nested && isNamed ? "region" : null);
 }
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      role="@role"
      aria-label="@ariaLabel"
      style="@StyleBuilder.Value"

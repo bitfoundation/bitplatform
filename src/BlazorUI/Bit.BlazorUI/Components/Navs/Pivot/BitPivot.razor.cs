@@ -631,7 +631,7 @@ public partial class BitPivot : BitComponentBase
                 if (_dotnetObj is not null)
                 {
                     _jsSetup = false;
-                    await _js.BitPivotDispose(_Id);
+                    await _js.BitPivotDispose(UniqueId);
                     await _js.BitUtilsDisposePreventDefaultKeys(_MenuId);
                     await _js.BitUtilsDisposePreventDefaultKeys(_MoreId);
                     _dotnetObj.Dispose();
@@ -650,7 +650,7 @@ public partial class BitPivot : BitComponentBase
                     _dotnetObj = DotNetObjectReference.Create(this);
 
                     await _js.BitPivotSetup(
-                        _Id,
+                        UniqueId,
                         _headerRef,
                         behavior is BitPivotOverflowBehavior.Menu ? _moreRef : null,
                         behavior is BitPivotOverflowBehavior.Menu,
@@ -679,7 +679,7 @@ public partial class BitPivot : BitComponentBase
         {
             try
             {
-                ApplyOverflowItems(await _js.BitPivotRefresh(_Id));
+                ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -1823,7 +1823,7 @@ public partial class BitPivot : BitComponentBase
             {
                 // The new fold is read from the refresh itself rather than waited for on the callback,
                 // since it is what decides where the focus goes just below.
-                ApplyOverflowItems(await _js.BitPivotRefresh(_Id));
+                ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -1854,7 +1854,7 @@ public partial class BitPivot : BitComponentBase
 
         try
         {
-            await _js.BitPivotSlide(_Id, forward);
+            await _js.BitPivotSlide(UniqueId, forward);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1872,7 +1872,7 @@ public partial class BitPivot : BitComponentBase
 
             if (_dotnetObj is not null)
             {
-                await _js.BitPivotDispose(_Id);
+                await _js.BitPivotDispose(UniqueId);
                 await _js.BitUtilsDisposePreventDefaultKeys(_MenuId);
                 await _js.BitUtilsDisposePreventDefaultKeys(_MoreId);
             }

@@ -197,7 +197,7 @@ public class BitMessageBoxService(BitModalService modalService)
     // The id is what the ids of the title and the body are derived from, and those are what the modal points its
     // accessible name and description at - so one is made up front rather than left to the message box, whose own
     // generated id nothing outside it can read.
-    private static string NewId() => $"bit-msb-{Guid.NewGuid():n}";
+    private static string NewId() => $"bit-msb-{BitShortId.NewId()}";
 
     private async Task<BitMessageBoxResult> Show(BitMessageBoxParameters parameters,
                                                  string id,
@@ -271,7 +271,7 @@ public class BitMessageBoxService(BitModalService modalService)
         // The body of a prompt holds its field too, so the dialog is described by the question alone - and not even by
         // that where the question is what names the field, which would have it read out twice on opening.
         var describedBy = prompt is null
-                            ? (hasBody ? $"{id}-bdy" : null)
+                            ? (hasBody ? BitMessageBox.BodyIdOf(id) : null)
                             : (hasBody && prompt.QuestionNamesTheField is false ? prompt.MessageId : null);
 
         var defaults = new BitModalParameters
@@ -280,7 +280,7 @@ public class BitMessageBoxService(BitModalService modalService)
 
             // A dialog is named by the heading it holds where it has one, and by its own words where it does
             // not: an aria-labelledby pointing at a title that was never rendered leaves it nameless.
-            TitleAriaId = hasTitle ? $"{id}-ttl" : null,
+            TitleAriaId = hasTitle ? BitMessageBox.TitleIdOf(id) : null,
             AriaLabel = hasTitle ? null : (parameters.Title ?? parameters.Body),
 
             // The body is the prompt, which is what the pattern asks an alert dialog to be described by.

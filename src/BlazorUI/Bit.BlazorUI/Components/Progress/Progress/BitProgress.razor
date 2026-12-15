@@ -18,7 +18,7 @@
 }
 
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@_RootStyle"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -32,7 +32,7 @@
         <div class="bit-prb-hdr">
             @if (_HasLabel)
             {
-                <div style="@Styles?.Label" class="bit-prb-lbl @Classes?.Label" id="@_labelId">
+                <div style="@Styles?.Label" class="bit-prb-lbl @Classes?.Label" id="@_LabelId">
                     @if (LabelTemplate is not null)
                     {
                         @LabelTemplate
@@ -135,7 +135,7 @@
 
     @if (_HasDescription)
     {
-        <div style="@Styles?.Description" class="bit-prb-des @Classes?.Description" id="@_descriptionId">
+        <div style="@Styles?.Description" class="bit-prb-des @Classes?.Description" id="@_DescriptionId">
             @if (DescriptionTemplate is not null)
             {
                 @DescriptionTemplate

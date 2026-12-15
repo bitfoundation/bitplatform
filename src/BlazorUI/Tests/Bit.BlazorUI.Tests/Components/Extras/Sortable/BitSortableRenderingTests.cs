@@ -209,14 +209,15 @@ public class BitSortableRenderingTests : BitSortableTestContext
         var first = RenderList(["A"]);
         var second = RenderList(["B"]);
 
-        string id = Container(first).Id!;
+        // The browser layer finds the list an item belongs to through this attribute, never through the element's id.
+        string id = Container(first).GetAttribute("data-bit-srt-list")!;
         // With no Id the list goes by its UniqueId, as every component does.
         Assert.IsNull(first.Instance.Id);
         Assert.AreEqual(first.Instance.UniqueId, id);
-        // The browser layer finds the list an item belongs to through this attribute.
-        Assert.AreEqual(id, Container(first).GetAttribute("data-bit-srt-list"));
         Assert.AreEqual(id, Zone(first).Id);
-        Assert.AreNotEqual(id, Container(second).Id);
+        Assert.AreNotEqual(id, Container(second).GetAttribute("data-bit-srt-list"));
+        // So the root renders no id of its own unless AutoId asks for one.
+        Assert.IsFalse(Container(first).HasAttribute("id"));
     }
 
     [TestMethod]

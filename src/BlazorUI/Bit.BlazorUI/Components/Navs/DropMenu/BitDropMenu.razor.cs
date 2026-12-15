@@ -31,9 +31,9 @@ public partial class BitDropMenu : BitComponentBase
 {
     private static readonly string[] _scrollingKeys = ["ArrowDown", "ArrowUp"];
 
-    private string _buttonId = default!;
-    private string _calloutId = default!;
-    private string _overlayId = default!;
+    private string _ButtonId => field ??= $"BitDropMenu-{UniqueId}-button";
+    private string _CalloutId => field ??= $"BitDropMenu-{UniqueId}-callout";
+    private string _OverlayId => field ??= $"BitDropMenu-{UniqueId}-overlay";
     private bool _openAfterRender;
     private bool _focusAfterRender;
     private bool _notifyOpenAfterRender;
@@ -591,10 +591,6 @@ public partial class BitDropMenu : BitComponentBase
 
     protected override void OnInitialized()
     {
-        _buttonId = $"BitDropMenu-{UniqueId}-button";
-        _calloutId = $"BitDropMenu-{UniqueId}-callout";
-        _overlayId = $"BitDropMenu-{UniqueId}-overlay";
-
         // The uncontrolled starting state. The callout itself can only be shown once the DOM exists,
         // so the actual opening is deferred to the first render like an initially set IsOpen is.
         if (IsOpenHasBeenSet is false && DefaultIsOpen.HasValue)
@@ -698,7 +694,7 @@ public partial class BitDropMenu : BitComponentBase
         // behavior (scrolling the page) Blazor cannot suppress per key from the handler itself.
         try
         {
-            await _js.BitUtilsPreventDefaultKeys(_buttonId, _scrollingKeys);
+            await _js.BitUtilsPreventDefaultKeys(_ButtonId, _scrollingKeys);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -974,9 +970,9 @@ public partial class BitDropMenu : BitComponentBase
                 dotnetObj: _dotnetObj,
                 componentId: _Id,
                 component: null,
-                calloutId: _calloutId,
+                calloutId: _CalloutId,
                 callout: null,
-                overlayId: _overlayId,
+                overlayId: _OverlayId,
                 isCalloutOpen: IsOpen,
                 responsiveMode: Responsive ? BitResponsiveMode.Panel : BitResponsiveMode.None,
                 dropDirection: DropDirection,
@@ -985,7 +981,7 @@ public partial class BitDropMenu : BitComponentBase
                 // the room the viewport leaves. With nothing named, the callout itself takes that role, so that
                 // content taller than the screen scrolls inside the callout instead of running off the bottom
                 // of it, where a fixed-positioned element leaves it out of reach of the page's own scrolling.
-                scrollContainerId: ScrollContainerId.HasValue() ? ScrollContainerId! : (FitsToViewport ? _calloutId : ""),
+                scrollContainerId: ScrollContainerId.HasValue() ? ScrollContainerId! : (FitsToViewport ? _CalloutId : ""),
                 scrollOffset: 0,
                 headerId: "",
                 footerId: "",
@@ -1088,7 +1084,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            return await _js.BitUtilsContainsActiveElement(_calloutId);
+            return await _js.BitUtilsContainsActiveElement(_CalloutId);
         }
         catch (JSDisconnectedException) { return false; } // we can ignore this exception here
     }
@@ -1197,7 +1193,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitCalloutSetupMenuKeyboard(_calloutId, _dotnetObj, mode, _buttonId, _Id, focusFirst);
+            await _js.BitCalloutSetupMenuKeyboard(_CalloutId, _dotnetObj, mode, _ButtonId, _Id, focusFirst);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1233,7 +1229,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitCalloutDisposeKeyboard(_calloutId, forgetFocusOrigin: false);
+            await _js.BitCalloutDisposeKeyboard(_CalloutId, forgetFocusOrigin: false);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1260,7 +1256,7 @@ public partial class BitDropMenu : BitComponentBase
         try
         {
             await _js.BitSwipesSetup(
-                id: _calloutId,
+                id: _CalloutId,
                 trigger: 0.25m,
                 position: EffectivePanelPosition,
                 isRtl: ExplicitRtl,
@@ -1280,7 +1276,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitSwipesDispose(_calloutId);
+            await _js.BitSwipesDispose(_CalloutId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1421,8 +1417,8 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitCalloutClearCallout(_calloutId);
-            await _js.BitUtilsDisposePreventDefaultKeys(_buttonId);
+            await _js.BitCalloutClearCallout(_CalloutId);
+            await _js.BitUtilsDisposePreventDefaultKeys(_ButtonId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1435,4 +1431,9 @@ public partial class BitDropMenu : BitComponentBase
 
         _dotnetObj?.Dispose();
     }
+
+
+
+    // The callout is positioned against the root, which it finds by its id (componentId, rootId).
+    internal override bool _NeedsRootId => true;
 }

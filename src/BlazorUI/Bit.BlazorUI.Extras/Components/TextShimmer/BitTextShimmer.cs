@@ -415,7 +415,7 @@ public partial class BitTextShimmer : BitComponentBase
         // values the component would otherwise write as null are resolved against them below, since a null written
         // over a splatted attribute does not leave that attribute alone - it removes it.
         builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(HtmlAttributes));
-        builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _Id));
+        builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _RootId));
         builder.AddAttribute(3, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(4, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
         builder.AddAttribute(5, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));

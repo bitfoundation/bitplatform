@@ -11,11 +11,11 @@ namespace Bit.BlazorUI;
 /// </summary>
 public partial class BitRating : BitInputBase<double>
 {
-    private string _labelId = default!;
-    private string _valueTextId = default!;
-    private string _descriptionId = default!;
-    private string _errorId = default!;
-    private string _errorLabelId = default!;
+    private string _LabelId => field ??= $"BitRating-{UniqueId}-label";
+    private string _ValueTextId => field ??= $"BitRating-{UniqueId}-value";
+    private string _DescriptionId => field ??= $"BitRating-{UniqueId}-description";
+    private string _ErrorId => field ??= $"BitRating-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitRating-{UniqueId}-error-label";
     private bool _hasLiveRegion;
     private double? _hoverValue;
     private ElementReference[] _itemRefs = [];
@@ -417,12 +417,6 @@ public partial class BitRating : BitInputBase<double>
 
     protected override async Task OnInitializedAsync()
     {
-        _labelId = $"BitRating-{UniqueId}-label";
-        _valueTextId = $"BitRating-{UniqueId}-value";
-        _descriptionId = $"BitRating-{UniqueId}-description";
-        _errorId = $"BitRating-{UniqueId}-error";
-        _errorLabelId = $"BitRating-{UniqueId}-error-label";
-
         SetDefaultValue();
 
         await base.OnInitializedAsync();
@@ -700,7 +694,7 @@ public partial class BitRating : BitInputBase<double>
 
             if (AriaLabel.HasValue() || GetAriaLabel is not null) return null;
 
-            if (HasLabel) return _labelId;
+            if (HasLabel) return _LabelId;
 
             return GetSplattedAttribute("aria-labelledby");
         }
@@ -738,10 +732,10 @@ public partial class BitRating : BitInputBase<double>
             var describedBy = string.Join(' ', new[]
             {
                 GetSplattedAttribute("aria-describedby"),
-                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
-                    : HasErrorLine ? _errorId
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                    : HasErrorLine ? _ErrorId
                     : null,
-                HasDescription ? _descriptionId : null,
+                HasDescription ? _DescriptionId : null,
             }.Where(id => id.HasValue()));
 
             return describedBy.HasValue() ? describedBy : null;
@@ -1150,4 +1144,9 @@ public partial class BitRating : BitInputBase<double>
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // Ratings.ts finds the root by its id.
+    internal override bool _NeedsRootId => true;
 }

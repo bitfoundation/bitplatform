@@ -64,25 +64,25 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     // Per-instance unique ids so multiple open dialogs don't collide on element ids, which would
     // break label-to-control association and the dialog's aria-labelledby reference.
-    private readonly string _dialogTitleId = $"bfc-dlg-title-{Guid.NewGuid():N}";
+    private readonly string _dialogTitleId = $"bfc-dlg-title-{BitShortId.NewId()}";
     // Which Escapes something inside the dialog claimed first (see _OnEscapeVerdict), for OnDialogKeyDown. Made on
     // first use, so a dialog disposed before it rendered never starts watching.
     private BitEscapeClaimWatch<_BitFcAddEditEventDialog>? _escapeWatch;
     private BitEscapeClaimWatch<_BitFcAddEditEventDialog> EscapeWatch => _escapeWatch ??= new(JS, this);
-    private readonly string _titleInputId = $"bfc-title-{Guid.NewGuid():N}";
-    private readonly string _colorSelectId = $"bfc-color-{Guid.NewGuid():N}";
-    private readonly string _resourceSelectId = $"bfc-resource-{Guid.NewGuid():N}";
-    private readonly string _descriptionInputId = $"bfc-desc-{Guid.NewGuid():N}";
-    private readonly string _repeatSelectId = $"bfc-repeat-{Guid.NewGuid():N}";
-    private readonly string _intervalInputId = $"bfc-interval-{Guid.NewGuid():N}";
-    private readonly string _positionSelectId = $"bfc-position-{Guid.NewGuid():N}";
-    private readonly string _daysLabelId = $"bfc-days-{Guid.NewGuid():N}";
-    private readonly string _endsSelectId = $"bfc-ends-{Guid.NewGuid():N}";
-    private readonly string _endTriggerId = $"bfc-end-{Guid.NewGuid():N}";
-    private readonly string _untilTriggerId = $"bfc-until-{Guid.NewGuid():N}";
-    private readonly string _countInputId = $"bfc-count-{Guid.NewGuid():N}";
-    private readonly string _attendeesLabelId = $"bfc-attendees-{Guid.NewGuid():N}";
-    private readonly string _firstNameInputId = $"bfc-first-name-{Guid.NewGuid():N}";
+    private readonly string _titleInputId = $"bfc-title-{BitShortId.NewId()}";
+    private readonly string _colorSelectId = $"bfc-color-{BitShortId.NewId()}";
+    private readonly string _resourceSelectId = $"bfc-resource-{BitShortId.NewId()}";
+    private readonly string _descriptionInputId = $"bfc-desc-{BitShortId.NewId()}";
+    private readonly string _repeatSelectId = $"bfc-repeat-{BitShortId.NewId()}";
+    private readonly string _intervalInputId = $"bfc-interval-{BitShortId.NewId()}";
+    private readonly string _positionSelectId = $"bfc-position-{BitShortId.NewId()}";
+    private readonly string _daysLabelId = $"bfc-days-{BitShortId.NewId()}";
+    private readonly string _endsSelectId = $"bfc-ends-{BitShortId.NewId()}";
+    private readonly string _endTriggerId = $"bfc-end-{BitShortId.NewId()}";
+    private readonly string _untilTriggerId = $"bfc-until-{BitShortId.NewId()}";
+    private readonly string _countInputId = $"bfc-count-{BitShortId.NewId()}";
+    private readonly string _attendeesLabelId = $"bfc-attendees-{BitShortId.NewId()}";
+    private readonly string _firstNameInputId = $"bfc-first-name-{BitShortId.NewId()}";
 
     // A field's validation message is tied to it (aria-describedby) and the field is marked invalid, so
     // the message is read with the field rather than only shown below it.
@@ -114,7 +114,7 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     private ElementReference _dialogRef;
     // The id of the dialog element: the focus trap and the focus it hands back as it closes are kept by it.
-    private readonly string _dialogId = $"bfc-dlg-{Guid.NewGuid():N}";
+    private readonly string _dialogId = $"bfc-dlg-{BitShortId.NewId()}";
 
     private bool _isEditing;
     private bool _isOccurrenceEdit;

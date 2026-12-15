@@ -2,7 +2,7 @@
 @inherits BitInputBase<string?>
 
 <div @ref="@RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -19,12 +19,12 @@
         <button @ref="_labelRef"
                 @onclick="Browse"
                 type="button"
-                id="@_buttonId"
+                id="@_ButtonId"
                 disabled="@(Disabled)"
                 aria-disabled="@(Disabled || ReadOnly ? "true" : null)"
                 aria-invalid="@(IsInvalid && Disabled is false ? "true" : null)"
                 aria-label="@AriaLabel"
-                aria-describedby="@(_HasDescription ? _descriptionId : null)"
+                aria-describedby="@(_HasDescription ? _DescriptionId : null)"
                 style="@Styles?.Label"
                 class="bit-upl-lbl @Classes?.Label">
             @* the drop area is the one place a label reads better with a glyph than without, so it brings one
@@ -40,7 +40,7 @@
 
     @if (_HasDescription)
     {
-        <div id="@_descriptionId" style="@Styles?.Description" class="bit-upl-dsc @Classes?.Description">
+        <div id="@_DescriptionId" style="@Styles?.Description" class="bit-upl-dsc @Classes?.Description">
             @if (DescriptionTemplate is not null)
             {
                 @DescriptionTemplate
@@ -63,8 +63,8 @@
            disabled="@_NativeInputDisabled"
            aria-disabled="@(_NativeInputDisabled ? "true" : null)"
            aria-label="@AriaLabel"
-           aria-labelledby="@(AriaLabel is null && _ShowLabelButton ? _buttonId : null)"
-           aria-describedby="@(_HasDescription ? _descriptionId : null)"
+           aria-labelledby="@(AriaLabel is null && _ShowLabelButton ? _ButtonId : null)"
+           aria-describedby="@(_HasDescription ? _DescriptionId : null)"
            accept="@GetAcceptValue()" />
 
     @* a list whose every file has been removed renders nothing at all, so the list element itself goes

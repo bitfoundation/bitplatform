@@ -191,7 +191,7 @@ public partial class BitChart : BitComponentBase
     private (double X, double Y, double W, double H)? _dragBox;
 
     // Unique id for this instance's SVG defs (clip paths, gradients, patterns) and the a11y table.
-    private readonly string _instanceId = "bc" + Guid.NewGuid().ToString("N")[..8];
+    private readonly string _instanceId = "bc" + BitShortId.NewId();
 
     protected override string RootElementClass => "bit-cht";
 

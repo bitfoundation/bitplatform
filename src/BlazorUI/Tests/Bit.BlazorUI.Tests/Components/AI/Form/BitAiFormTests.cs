@@ -43,7 +43,7 @@ public class BitAiFormTests : BitAiTestBase
 
         Assert.AreEqual("Book a table", root.QuerySelector(".bit-aifrm-ttl")!.TextContent);
         Assert.AreEqual("For tonight.", root.QuerySelector(".bit-aifrm-des")!.TextContent);
-        Assert.AreEqual(form.Instance.UniqueId, root.Id);
+        Assert.IsFalse(root.HasAttribute("id"), "Nothing reads the id of the root, so it renders none of its own.");
     }
 
     [TestMethod]

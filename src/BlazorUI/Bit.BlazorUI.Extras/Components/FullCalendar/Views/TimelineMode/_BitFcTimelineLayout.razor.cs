@@ -34,7 +34,7 @@ public partial class _BitFcTimelineLayout
     [Parameter] public Func<BitFullCalendarResource, int> RowHeightFor { get; set; } = _ => 56;
 
     /// <summary>DOM id assigned to the horizontal scroll container so views can scroll it via JS interop.</summary>
-    [Parameter] public string ScrollContainerId { get; set; } = "bit-bfc-tl-scroll-" + Guid.NewGuid().ToString("N");
+    [Parameter] public string ScrollContainerId { get; set; } = "bit-bfc-tl-scroll-" + BitShortId.NewId();
 
     /// <summary>Content rendered inside the unassigned row.</summary>
     [Parameter] public RenderFragment? UnassignedRowContent { get; set; }

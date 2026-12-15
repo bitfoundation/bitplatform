@@ -11,7 +11,7 @@ public partial class _BitFcAgendaEvents
     [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
     [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
 
-    private readonly string _resultsId = $"bit-bfc-agenda-results-{Guid.NewGuid():N}";
+    private readonly string _resultsId = $"bit-bfc-agenda-results-{BitShortId.NewId()}";
     [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
     [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
@@ -20,7 +20,7 @@ public partial class _BitFcAgendaEvents
     private bool _showDetails;
     private BitFullCalendarEvent? _selectedEvent;
     private ulong _lastAgendaScrollNonce;
-    private readonly string _scrollContainerId = "bit-bfc-agenda-scroll-" + Guid.NewGuid().ToString("N");
+    private readonly string _scrollContainerId = "bit-bfc-agenda-scroll-" + BitShortId.NewId();
 
     /// <summary>
     /// The reading order inside an agenda group: an all-day event heads the day it covers, then the

@@ -229,4 +229,9 @@ public partial class BitCarouselItem : BitComponentBase
 
         return base.DisposeAsync(disposing);
     }
+
+
+
+    // The carousel tells the item a focus came from by the id the browser reports for it.
+    internal override bool _NeedsRootId => true;
 }

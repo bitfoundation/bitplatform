@@ -1102,4 +1102,9 @@ public partial class BitTooltip : BitComponentBase
 
         return $"{visibility}{side} {alignment}";
     }
+
+
+
+    // The tooltip script finds its anchor, the root, by its id.
+    internal override bool _NeedsRootId => true;
 }

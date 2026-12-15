@@ -11,7 +11,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 {
     internal List<TItem> _items = [];
 
-    private string? _containerId;
+    private string _ContainerId => field ??= $"BitNavBar-{UniqueId}-container";
     private bool _selectionDirty;
     private bool _scrollToSelectedItem;
     private bool _wheelIsSetUp;
@@ -308,7 +308,6 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         // Mode it would otherwise only get after the first render.
         CascadingParameters?.UpdateParameters(this);
 
-        _containerId = $"BitNavBar-{UniqueId}-container";
 
         InitDrawer();
 
@@ -595,7 +594,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         try
         {
-            var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_containerId!, BitNavBarOption._OPTION_ID_ATTRIBUTE);
+            var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_ContainerId!, BitNavBarOption._OPTION_ID_ATTRIBUTE);
 
             if (IsDisposed) return;
 
@@ -621,7 +620,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         try
         {
-            await _js.BitNavBarScrollItemIntoView(_containerId!, element);
+            await _js.BitNavBarScrollItemIntoView(_ContainerId!, element);
         }
         catch (JSDisconnectedException) { } // the circuit is gone (the reader navigated away), nothing to scroll
         catch (JSException) { } // a failure on the JS side leaves the scroll position as it is, which is not fatal
@@ -666,7 +665,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         try
         {
-            await _js.BitNavBarSetupWheel(_containerId!);
+            await _js.BitNavBarSetupWheel(_ContainerId!);
         }
         catch (JSDisconnectedException) { } // the circuit is gone (the reader navigated away), nothing to set up
         catch (JSException) { } // without the wheel the bar still scrolls by touch, keyboard and selection
@@ -687,7 +686,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
             // Which element is the selected one is read off the DOM rather than out of the elements the
             // items have handed over, since a selection made on the very first render lands before they
             // have handed anything over.
-            await _js.BitNavBarScrollSelectedItemIntoView(_containerId!);
+            await _js.BitNavBarScrollSelectedItemIntoView(_ContainerId!);
         }
         catch (JSDisconnectedException) { } // the circuit is gone (the reader navigated away), nothing to scroll
         catch (JSException) { } // a failure on the JS side leaves the scroll position as it is, which is not fatal

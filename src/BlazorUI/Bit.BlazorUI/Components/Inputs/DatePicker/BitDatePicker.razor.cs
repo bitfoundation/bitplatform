@@ -72,7 +72,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     private string _overlayId = string.Empty;
     private string _headerId = string.Empty;
     private string _footerId = string.Empty;
-    private string _datePickerId = string.Empty;
+    private string _DatePickerId => field ??= $"DatePicker-{UniqueId}";
     private string _errorId = string.Empty;
     private string _errorLabelId = string.Empty;
     private string _descriptionId = string.Empty;
@@ -1351,19 +1351,18 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     protected override void OnInitialized()
     {
-        _datePickerId = $"DatePicker-{UniqueId}";
-        _labelId = $"{_datePickerId}-label";
-        _calloutId = $"{_datePickerId}-callout";
-        _dialogId = $"{_datePickerId}-dialog";
-        _formatHintId = $"{_datePickerId}-format";
-        _overlayId = $"{_datePickerId}-overlay";
-        _headerId = $"{_datePickerId}-header";
-        _footerId = $"{_datePickerId}-footer";
-        _errorId = $"{_datePickerId}-error";
-        _errorLabelId = $"{_datePickerId}-error-label";
-        _descriptionId = $"{_datePickerId}-description";
-        _ariaDescriptionId = $"{_datePickerId}-aria-description";
-        _inputId = $"{_datePickerId}-input";
+        _labelId = $"{_DatePickerId}-label";
+        _calloutId = $"{_DatePickerId}-callout";
+        _dialogId = $"{_DatePickerId}-dialog";
+        _formatHintId = $"{_DatePickerId}-format";
+        _overlayId = $"{_DatePickerId}-overlay";
+        _headerId = $"{_DatePickerId}-header";
+        _footerId = $"{_DatePickerId}-footer";
+        _errorId = $"{_DatePickerId}-error";
+        _errorLabelId = $"{_DatePickerId}-error-label";
+        _descriptionId = $"{_DatePickerId}-description";
+        _ariaDescriptionId = $"{_DatePickerId}-aria-description";
+        _inputId = $"{_DatePickerId}-input";
 
         SetDefaultValue();
 
@@ -1397,7 +1396,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
                 // handlers of the grid cells and of the field, since Blazor cannot conditionally
                 // preventDefault per key. A standalone picker has no field to pass along: what it carries
                 // instead is a hidden input nobody can land on.
-                await _js.BitCalendarsSetup(_calloutId, Standalone ? null : _datePickerId);
+                await _js.BitCalendarsSetup(_calloutId, Standalone ? null : _DatePickerId);
 
                 // The swipe dismisses the callout, and standalone there is no callout to dismiss.
                 if (Responsive && Standalone is false)
@@ -3153,12 +3152,12 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     private string GetDayButtonId(DateTime date)
     {
-        return FormattableString.Invariant($"{_datePickerId}-day-{date.Year:D4}-{date.Month:D2}-{date.Day:D2}");
+        return FormattableString.Invariant($"{_DatePickerId}-day-{date.Year:D4}-{date.Month:D2}-{date.Day:D2}");
     }
 
     private string GetMonthButtonId(int month)
     {
-        return FormattableString.Invariant($"{_datePickerId}-month-{month:D2}");
+        return FormattableString.Invariant($"{_DatePickerId}-month-{month:D2}");
     }
 
     // The id of the title of the month shown at the given index, which names the days grid of that month - or null
@@ -3168,12 +3167,12 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     {
         if (monthIndex == 0 && ShowMonthPicker && (_showMonthPickerAsOverlayInternal || (ShowTimePicker && ShowTimePickerAsOverlay is false))) return null;
 
-        return FormattableString.Invariant($"{_datePickerId}-title-{monthIndex}");
+        return FormattableString.Invariant($"{_DatePickerId}-title-{monthIndex}");
     }
 
     private string GetYearButtonId(int year)
     {
-        return FormattableString.Invariant($"{_datePickerId}-year-{year:D4}");
+        return FormattableString.Invariant($"{_DatePickerId}-year-{year:D4}");
     }
 
     private int GetMonthsInCurrentYear()
@@ -4175,7 +4174,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
         return await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _datePickerId,
+            componentId: _DatePickerId,
             component: null,
             calloutId: _calloutId,
             callout: null,
@@ -4330,4 +4329,9 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
         _dotnetObj?.Dispose();
     }
+
+
+
+    // The callout finds the root by its id (rootId) to carry its variables and theme to the popup.
+    internal override bool _NeedsRootId => true;
 }

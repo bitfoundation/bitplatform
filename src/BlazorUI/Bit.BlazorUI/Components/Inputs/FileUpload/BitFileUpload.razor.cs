@@ -56,8 +56,8 @@ public partial class BitFileUpload : BitInputBase<string?>
     // files arriving again with every render do not put the ones the user has since removed back.
     private IReadOnlyCollection<BitFileInfo>? _appliedPreloadedFiles;
     private string[] _appliedPreloadedSignature = [];
-    private string _buttonId = default!;
-    private string _descriptionId = default!;
+    private string _ButtonId => field ??= $"FileUpload-{UniqueId}-label";
+    private string _DescriptionId => field ??= $"FileUpload-{UniqueId}-description";
     private ElementReference _inputRef;
     private ElementReference _labelRef;
     // The button of which file the focus is to be put on after the next render, with the neighbour to fall
@@ -1323,8 +1323,6 @@ public partial class BitFileUpload : BitInputBase<string?>
     protected override Task OnInitializedAsync()
     {
         InputId = $"FileUpload-{UniqueId}-input";
-        _buttonId = $"FileUpload-{UniqueId}-label";
-        _descriptionId = $"FileUpload-{UniqueId}-description";
 
         return base.OnInitializedAsync();
     }

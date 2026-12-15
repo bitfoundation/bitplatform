@@ -52,19 +52,19 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     // code is searched for as well here, and the countries sharing one are ordered the way the same code typed into
     // the number input resolves.
     private readonly BitCountryList _list;
-    private string _labelId = string.Empty;
-    private string _errorId = string.Empty;
-    private string _inputId = string.Empty;
-    private string _descriptionId = string.Empty;
-    private string _searchId = string.Empty;
-    private string _listId = string.Empty;
-    private string _calloutId = string.Empty;
-    private string _overlayId = string.Empty;
-    private string _dropdownId = string.Empty;
-    private string _dropdownLabelId = string.Empty;
-    private string _dropdownTextId = string.Empty;
-    private string _fieldGroupId = string.Empty;
-    private string _scrollContainerId = string.Empty;
+    private string _LabelId => field ??= $"BitPhoneInput-{UniqueId}-label";
+    private string _ErrorId => field ??= $"BitPhoneInput-{UniqueId}-error";
+    private string _InputId => field ??= $"BitPhoneInput-{UniqueId}-input";
+    private string _DescriptionId => field ??= $"BitPhoneInput-{UniqueId}-description";
+    private string _SearchId => field ??= $"BitPhoneInput-{UniqueId}-search";
+    private string _ListId => field ??= $"BitPhoneInput-{UniqueId}-list";
+    private string _CalloutId => field ??= $"BitPhoneInput-{UniqueId}-callout";
+    private string _OverlayId => field ??= $"BitPhoneInput-{UniqueId}-overlay";
+    private string _DropdownId => field ??= $"BitPhoneInput-{UniqueId}-dropdown";
+    private string _DropdownLabelId => field ??= $"BitPhoneInput-{UniqueId}-dropdown-label";
+    private string _DropdownTextId => field ??= $"BitPhoneInput-{UniqueId}-dropdown-text";
+    private string _FieldGroupId => field ??= $"BitPhoneInput-{UniqueId}-field-group";
+    private string _ScrollContainerId => field ??= $"BitPhoneInput-{UniqueId}-scroll-container";
 
     private ElementReference _searchInputRef;
     private ElementReference _dropdownButtonRef;
@@ -1054,19 +1054,6 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         // default it is most likely to hand every phone input under it.
         CascadingParameters?.UpdateParameters(this);
 
-        _labelId = $"BitPhoneInput-{UniqueId}-label";
-        _errorId = $"BitPhoneInput-{UniqueId}-error";
-        _inputId = $"BitPhoneInput-{UniqueId}-input";
-        _descriptionId = $"BitPhoneInput-{UniqueId}-description";
-        _searchId = $"BitPhoneInput-{UniqueId}-search";
-        _listId = $"BitPhoneInput-{UniqueId}-list";
-        _dropdownId = $"BitPhoneInput-{UniqueId}-dropdown";
-        _dropdownLabelId = $"BitPhoneInput-{UniqueId}-dropdown-label";
-        _dropdownTextId = $"BitPhoneInput-{UniqueId}-dropdown-text";
-        _fieldGroupId = $"BitPhoneInput-{UniqueId}-field-group";
-        _calloutId = $"BitPhoneInput-{UniqueId}-callout";
-        _overlayId = $"BitPhoneInput-{UniqueId}-overlay";
-        _scrollContainerId = $"BitPhoneInput-{UniqueId}-scroll-container";
 
         if (CountryHasBeenSet is false && DefaultCountry is not null)
         {
@@ -1347,7 +1334,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     // aria-labelledby takes precedence over aria-label, so pointing at the visible label while a name of
     // its own was given would quietly throw that name away. The visible label keeps naming the input
     // through the for/id pair either way, which is what the label element is for.
-    private string? LabelledBy => HasLabel && AriaLabel.HasNoValue() ? _labelId : null;
+    private string? LabelledBy => HasLabel && AriaLabel.HasNoValue() ? _LabelId : null;
 
     private bool HasDescription => Description.HasValue() || DescriptionTemplate is not null;
 
@@ -1410,9 +1397,9 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             var ids = string.Join(' ', new[]
             {
                 GetSplattedInputAttribute("aria-describedby"),
-                describesCountry ? _dropdownId : null,
-                HasErrorLine ? _errorId : null,
-                HasDescription ? _descriptionId : null
+                describesCountry ? _DropdownId : null,
+                HasErrorLine ? _ErrorId : null,
+                HasDescription ? _DescriptionId : null
             }.Where(id => id.HasValue()));
 
             return ids.HasValue() ? ids : null;
@@ -1438,7 +1425,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         return codeTerm.Length > 2 && codeTerm.StartsWith("00", StringComparison.Ordinal) ? codeTerm[2..] : codeTerm;
     }
 
-    private string GetOptionId(int index) => $"{_calloutId}-opt-{index}";
+    private string GetOptionId(int index) => $"{_CalloutId}-opt-{index}";
 
     // The display is written here rather than in the stylesheet because it is what the component toggles the
     // layer with, and Styles.Overlay is appended after it so a value written for the overlay still wins.
@@ -1808,16 +1795,16 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         // so it is named apart as the rootId.
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj!,
-            componentId: _fieldGroupId,
+            componentId: _FieldGroupId,
             component: null,
-            calloutId: _calloutId,
+            calloutId: _CalloutId,
             callout: null,
-            overlayId: _overlayId,
+            overlayId: _OverlayId,
             isCalloutOpen: shown,
             responsiveMode: Responsive ? BitResponsiveMode.Panel : BitResponsiveMode.None,
             dropDirection: DropDirection,
             isRtl: ExplicitRtl,
-            scrollContainerId: _scrollContainerId,
+            scrollContainerId: _ScrollContainerId,
             scrollOffset: NoSearchBox ? 0 : 32,
             headerId: "",
             footerId: "",
@@ -1827,7 +1814,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             maxHeight: MaxHeight is > 0 ? MaxHeight.Value : 0,
             dismissOnFocusLeave: true,
             rootId: _Id,
-            tabOutTriggerId: tabOut ? _dropdownId : "");
+            tabOutTriggerId: tabOut ? _DropdownId : "");
 
         // Registered in the same call that showed the list, after the same lookups the showing depends on.
         _tabOutRegistered = tabOut;
@@ -2172,7 +2159,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             // First, so that nothing failing after it can leave the listeners of an open list behind: clearing the
             // callout takes back the tab order and the focus watch its toggle registered along with it.
             _tabOutRegistered = false;
-            await _js.BitCalloutClearCallout(_calloutId);
+            await _js.BitCalloutClearCallout(_CalloutId);
 
             if (_dropdownKeysWired)
             {
@@ -2191,4 +2178,9 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             _dotnetObj?.Dispose();
         }
     }
+
+
+
+    // The callout finds the root by its id (rootId) to carry its variables and theme to the popup.
+    internal override bool _NeedsRootId => true;
 }

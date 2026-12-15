@@ -104,7 +104,7 @@
 {
     <button @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleOnClick" @onclick:stopPropagation="StopPropagation"
             @onclick:preventDefault="suppressDefault"
-            id="@_Id"
+            id="@_RootId"
             style="@StyleBuilder.Value"
             class="@ClassBuilder.Value"
             type="@_buttonType.GetValue()"
@@ -128,7 +128,7 @@ else
 {
     <a @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleOnClick" @onclick:stopPropagation="StopPropagation"
        @onclick:preventDefault="suppressDefault"
-       id="@_Id"
+       id="@_RootId"
        rel="@GetRel(target)"
        style="@StyleBuilder.Value"
        class="@ClassBuilder.Value"

@@ -876,4 +876,9 @@ public partial class BitHeader : BitComponentBase
         await _dotnetObj.DisposeAfterAsync(() => _js.BitHeadersDispose(_attachedId ?? _Id));
         _dotnetObj = null;
     }
+
+
+
+    // Headers.ts finds the header by its id while its scroll listener is attached.
+    internal override bool _NeedsRootId => (Reveal || _tracksScrolled || ScrollPadding || PublishHeight) && IsPinned;
 }

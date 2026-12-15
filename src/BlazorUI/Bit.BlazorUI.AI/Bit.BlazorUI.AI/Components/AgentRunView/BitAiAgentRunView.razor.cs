@@ -21,7 +21,7 @@ public partial class BitAiAgentRunView : BitAiComponentBase
     private TimeSpan _clockInterval;
     private bool _answering;
     private string? _draft;
-    private string _promptId = string.Empty;
+    private string _PromptId => field ??= $"{UniqueId}-prm";
 
     // The answer takes the question away with the control the focus was on, so the steps take the focus once the render
     // that drops the question is on the page (see RespondAsync and OnAfterRenderAsync).
@@ -110,8 +110,7 @@ public partial class BitAiAgentRunView : BitAiComponentBase
 
     protected override void OnInitialized()
     {
-        _promptId = $"{UniqueId}-prm";
-        _answerInputAttributes["aria-labelledby"] = _promptId;
+        _answerInputAttributes["aria-labelledby"] = _PromptId;
 
         base.OnInitialized();
     }

@@ -17,15 +17,15 @@ public partial class BitToggle : BitInputBase<bool>
     private int _liveTextId;
     private string? _liveText;
     private string? _announcedLiveText;
-    private string? _errorId;
-    private string? _errorLabelId;
-    private string? _labelId;
-    private string? _buttonId;
+    private string _ErrorId => field ??= $"BitToggle-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitToggle-{UniqueId}-error-label";
+    private string _LabelId => field ??= $"BitToggle-{UniqueId}-label";
+    private string _ButtonId => field ??= $"BitToggle-{UniqueId}-button";
     private string? _stateText;
-    private string? _stateTextId;
+    private string _StateTextId => field ??= $"BitToggle-{UniqueId}-state-text";
     private string? _labelledById;
-    private string? _descriptionId;
-    private string? _ariaDescriptionId;
+    private string _DescriptionId => field ??= $"BitToggle-{UniqueId}-description";
+    private string _AriaDescriptionId => field ??= $"BitToggle-{UniqueId}-aria-description";
     private ElementReference _buttonRef;
     private string? _ariaChecked => CurrentValue ? "true" : "false";
 
@@ -527,14 +527,6 @@ public partial class BitToggle : BitInputBase<bool>
 
     protected override void OnInitialized()
     {
-        _errorId = $"BitToggle-{UniqueId}-error";
-        _errorLabelId = $"BitToggle-{UniqueId}-error-label";
-        _labelId = $"BitToggle-{UniqueId}-label";
-        _buttonId = $"BitToggle-{UniqueId}-button";
-        _stateTextId = $"BitToggle-{UniqueId}-state-text";
-        _descriptionId = $"BitToggle-{UniqueId}-description";
-        _ariaDescriptionId = $"BitToggle-{UniqueId}-aria-description";
-
         SetDefaultValue();
 
         OnValueChanged += HandleOnValueChanged;
@@ -703,15 +695,15 @@ public partial class BitToggle : BitInputBase<bool>
         {
             var ids = string.Join(' ', new[]
             {
-                _stateText.HasValue() && _labelledById != _stateTextId ? _stateTextId : null,
+                _stateText.HasValue() && _labelledById != _StateTextId ? _StateTextId : null,
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the switch with at all. The forced state's label gives way to a message of
                 // the EditContext on screen, which is the text the reader can see.
-                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
-                    : HasErrorLine ? _errorId
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                    : HasErrorLine ? _ErrorId
                     : null,
-                HasDescription ? _descriptionId : null,
-                AriaDescription.HasValue() ? _ariaDescriptionId : null,
+                HasDescription ? _DescriptionId : null,
+                AriaDescription.HasValue() ? _AriaDescriptionId : null,
                 AriaDescribedby.HasValue() ? AriaDescribedby : null
             }.Where(id => id.HasValue()));
 
@@ -911,8 +903,8 @@ public partial class BitToggle : BitInputBase<bool>
                       : AriaLabel.HasValue()
                         ? null
                         : HasLabel
-                          ? _labelId
-                          : (_stateText.HasValue() && string.Equals(onText, offText, StringComparison.Ordinal)) ? _stateTextId : null;
+                          ? _LabelId
+                          : (_stateText.HasValue() && string.Equals(onText, offText, StringComparison.Ordinal)) ? _StateTextId : null;
     }
 
 

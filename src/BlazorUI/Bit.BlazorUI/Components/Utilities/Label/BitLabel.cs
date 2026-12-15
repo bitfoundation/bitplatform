@@ -272,7 +272,7 @@ public partial class BitLabel : BitComponentBase
 
         builder.OpenElement(0, element!);
         builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(HtmlAttributes));
-        builder.AddAttribute(2, "id", _Id);
+        builder.AddAttribute(2, "id", _RootId);
         builder.AddAttribute(3, "style", StyleBuilder.Value);
         builder.AddAttribute(4, "class", ClassBuilder.Value);
         builder.AddAttribute(5, "dir", Dir.ToHtmlDir());

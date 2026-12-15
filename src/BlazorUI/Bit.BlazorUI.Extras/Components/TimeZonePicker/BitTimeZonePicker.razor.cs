@@ -51,15 +51,15 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     // keyboard is on and the type-ahead that moves it.
     private readonly BitTimeZoneList _list = new();
 
-    private string _labelId = string.Empty;
-    private string _errorId = string.Empty;
-    private string _fieldId = string.Empty;
-    private string _descriptionId = string.Empty;
-    private string _searchId = string.Empty;
-    private string _listId = string.Empty;
-    private string _calloutId = string.Empty;
-    private string _overlayId = string.Empty;
-    private string _scrollContainerId = string.Empty;
+    private string _LabelId => field ??= $"BitTimeZonePicker-{UniqueId}-label";
+    private string _ErrorId => field ??= $"BitTimeZonePicker-{UniqueId}-error";
+    private string _FieldId => field ??= $"BitTimeZonePicker-{UniqueId}-field";
+    private string _DescriptionId => field ??= $"BitTimeZonePicker-{UniqueId}-description";
+    private string _SearchId => field ??= $"BitTimeZonePicker-{UniqueId}-search";
+    private string _ListId => field ??= $"BitTimeZonePicker-{UniqueId}-list";
+    private string _CalloutId => field ??= $"BitTimeZonePicker-{UniqueId}-callout";
+    private string _OverlayId => field ??= $"BitTimeZonePicker-{UniqueId}-overlay";
+    private string _ScrollContainerId => field ??= $"BitTimeZonePicker-{UniqueId}-scroll-container";
 
     private ElementReference _searchInputRef;
     private DotNetObjectReference<BitTimeZonePicker<TValue>>? _dotnetObj;
@@ -553,15 +553,6 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
         CascadingParameters?.UpdateParameters(this);
 
-        _labelId = $"BitTimeZonePicker-{UniqueId}-label";
-        _errorId = $"BitTimeZonePicker-{UniqueId}-error";
-        _fieldId = $"BitTimeZonePicker-{UniqueId}-field";
-        _descriptionId = $"BitTimeZonePicker-{UniqueId}-description";
-        _searchId = $"BitTimeZonePicker-{UniqueId}-search";
-        _listId = $"BitTimeZonePicker-{UniqueId}-list";
-        _calloutId = $"BitTimeZonePicker-{UniqueId}-callout";
-        _overlayId = $"BitTimeZonePicker-{UniqueId}-overlay";
-        _scrollContainerId = $"BitTimeZonePicker-{UniqueId}-scroll-container";
 
         _list.Update(TimeZones, PreferredTimeZones, ReferenceDate);
 
@@ -753,7 +744,7 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     // The field is named by the visible label; aria-labelledby takes precedence over aria-label, so it is only pointed at
     // while no name of its own was given. A field with neither is still named, since a combobox has no name to take
     // from its content.
-    private string? FieldLabelledBy => HasLabel && AriaLabel.HasNoValue() ? _labelId : null;
+    private string? FieldLabelledBy => HasLabel && AriaLabel.HasNoValue() ? _LabelId : null;
 
     private string? FieldAriaLabel => FieldLabelledBy is null ? (AriaLabel ?? "Time zone") : null;
 
@@ -792,8 +783,8 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
             var ids = string.Join(' ', new[]
             {
                 GetSplattedInputAttribute("aria-describedby"),
-                HasErrorLine ? _errorId : null,
-                HasDescription ? _descriptionId : null
+                HasErrorLine ? _ErrorId : null,
+                HasDescription ? _DescriptionId : null
             }.Where(id => id.HasValue()));
 
             return ids.HasValue() ? ids : null;
@@ -805,7 +796,7 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     // overwritten by the explicit attribute of the field.
     private string? AriaInvalid => IsInvalid ? "true" : GetSplattedInputAttribute("aria-invalid");
 
-    private string GetOptionId(int index) => $"{_calloutId}-opt-{index}";
+    private string GetOptionId(int index) => $"{_CalloutId}-opt-{index}";
 
     // The display is written here rather than in the stylesheet because it is what the component toggles the layer with,
     // and Styles.Overlay is appended after it so a value written for the overlay still wins.
@@ -1260,16 +1251,16 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
         // the rootId.
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj!,
-            componentId: _fieldId,
+            componentId: _FieldId,
             component: null,
-            calloutId: _calloutId,
+            calloutId: _CalloutId,
             callout: null,
-            overlayId: _overlayId,
+            overlayId: _OverlayId,
             isCalloutOpen: shown,
             responsiveMode: Responsive ? BitResponsiveMode.Panel : BitResponsiveMode.None,
             dropDirection: DropDirection,
             isRtl: ExplicitRtl,
-            scrollContainerId: _scrollContainerId,
+            scrollContainerId: _ScrollContainerId,
             scrollOffset: NoSearchBox ? 0 : 32,
             headerId: "",
             footerId: "",
@@ -1279,7 +1270,7 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
             maxHeight: MaxHeight is > 0 ? MaxHeight.Value : 0,
             dismissOnFocusLeave: true,
             rootId: _Id,
-            tabOutTriggerId: tabOut ? _fieldId : "");
+            tabOutTriggerId: tabOut ? _FieldId : "");
 
         _tabOutRegistered = tabOut;
 
@@ -1422,7 +1413,7 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
         {
             // First, so that nothing failing after it can leave the listeners of an open list behind.
             _tabOutRegistered = false;
-            await _js.BitCalloutClearCallout(_calloutId);
+            await _js.BitCalloutClearCallout(_CalloutId);
 
             if (_fieldKeysWired)
             {
@@ -1441,4 +1432,9 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
             _dotnetObj?.Dispose();
         }
     }
+
+
+
+    // The callout finds the root by its id (rootId) to carry its variables and theme to the popup.
+    internal override bool _NeedsRootId => true;
 }
