@@ -228,6 +228,8 @@
         ['axisBorder', '--bit-rtm-thm-axis-border'],
         ['tick', '--bit-rtm-thm-tick'],
         ['label', '--bit-rtm-thm-label'],
+        ['localHourLabel', '--bit-rtm-thm-local-hour-label'],
+        ['utcHourLabel', '--bit-rtm-thm-utc-hour-label'],
         ['dateLabel', '--bit-rtm-thm-date-label'],
         ['grid', '--bit-rtm-thm-grid'],
         ['bar', '--bit-rtm-thm-bar'],

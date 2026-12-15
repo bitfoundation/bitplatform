@@ -224,6 +224,45 @@ for (const [name, Renderer] of Object.entries(renderers)) {
         });
     });
 
+    test(`the ${name} renderer paints the local and the UTC hour labels each in a color of its own`, () => {
+        const engine = makeSceneEngine([bar('a', 'r0', 1, 3)]);
+        engine.config.timeZone = 'Europe/Berlin';
+        engine.config.showUtcTime = true;
+        engine._rebuildDateFormatters();
+        const built = engine.buildScene();
+        assert.ok(built.hourTicks.length > 0 && built.utcTicks.length > 0, 'the fixture must show both hour rows');
+
+        const local = '#a00001';
+        const utc = '#a00002';
+        const scene = { ...built, config: { ...built.config, colors: { ...built.config.colors, localHourLabel: local, utcHourLabel: utc } } };
+
+        // The visible text elements drawn in the given color, by the inline style
+        // or the fill attribute.
+        const texts = (root, color) => {
+            const out = [];
+            const walk = (node) => {
+                if (node.style.display === 'none') return;
+                if (node.textContent && (node.style.color === color || node.getAttribute('fill') === color)) out.push(node.textContent);
+                for (const child of node.childNodes) walk(child);
+            };
+            walk(root);
+            return out.sort();
+        };
+
+        withFakeDocument(() => {
+            const wrapper = new FakeElement('div');
+            const host = { requestRender() { }, paintNow() { }, getImage() { return null; } };
+            const renderer = new Renderer(wrapper, host);
+            renderer.resize(scene.viewport.width, scene.viewport.height);
+
+            renderer.render(scene);
+            assert.deepEqual(texts(wrapper, local), scene.hourTicks.map(t => t.label).sort(), 'the local row in its color');
+            assert.deepEqual(texts(wrapper, utc), scene.utcTicks.map(t => t.label).sort(), 'the UTC row in its color');
+
+            renderer.dispose();
+        });
+    });
+
     test(`the ${name} renderer paints the group separators across the content pane and, where asked, the resource column`, () => {
         const scene = makeSceneEngine([bar('a', 'r0', 1, 3)]).buildScene();
         const v = scene.viewport;

@@ -9,6 +9,8 @@
 //   --bit-ResourceTimeline-axis-border-color       lines within and around the axes                (default: $clr-brd-pri)
 //   --bit-ResourceTimeline-tick-color              hour ticks of the time axis                     (default: $clr-brd-pri)
 //   --bit-ResourceTimeline-label-color             hour and resource labels                        (default: $clr-fg-sec)
+//   --bit-ResourceTimeline-local-hour-label-color  hour labels of the local (TimeZone) hour row    (default: the label color)
+//   --bit-ResourceTimeline-utc-hour-label-color    hour labels of the UTC hour row                 (default: the label color)
 //   --bit-ResourceTimeline-date-label-color        date labels of the time axis                    (default: $clr-fg-pri)
 //   --bit-ResourceTimeline-grid-color              grid lines of the content                       (default: $clr-brd-sec)
 //   --bit-ResourceTimeline-bar-color               fill of a bar that has no color of its own      (default: $clr-pri)
@@ -53,6 +55,8 @@ $rtm-private-properties: dir;
     --bit-rtm-thm-axis-border: var(--bit-ResourceTimeline-axis-border-color, #{$clr-brd-pri});
     --bit-rtm-thm-tick: var(--bit-ResourceTimeline-tick-color, #{$clr-brd-pri});
     --bit-rtm-thm-label: var(--bit-ResourceTimeline-label-color, #{$clr-fg-sec});
+    --bit-rtm-thm-local-hour-label: var(--bit-ResourceTimeline-local-hour-label-color, var(--bit-rtm-thm-label));
+    --bit-rtm-thm-utc-hour-label: var(--bit-ResourceTimeline-utc-hour-label-color, var(--bit-rtm-thm-label));
     --bit-rtm-thm-date-label: var(--bit-ResourceTimeline-date-label-color, #{$clr-fg-pri});
     --bit-rtm-thm-grid: var(--bit-ResourceTimeline-grid-color, #{$clr-brd-sec});
     --bit-rtm-thm-bar: var(--bit-ResourceTimeline-bar-color, #{$clr-pri});

@@ -146,6 +146,10 @@
         axisBorder: string;
         tick: string;
         label: string;
+        /** The hour labels of the local (time zone) hour row. */
+        localHourLabel: string;
+        /** The hour labels of the optional UTC hour row. */
+        utcHourLabel: string;
         dateLabel: string;
         grid: string;
         barLabel: string;
@@ -766,16 +770,17 @@
 
             ctx.textAlign = 'center';
             ctx.font = scene.config.hourLabelFont;
-            ctx.fillStyle = colors.label;
             // A label centered on a tick at the edge of the resource column would
             // reach into the corner; clipped to the time axis, as the day titles are.
             ctx.save();
             ctx.beginPath();
             ctx.rect(startX, 0, visibleEndX - startX, axisHeight);
             ctx.clip();
+            ctx.fillStyle = colors.localHourLabel;
             for (const tick of scene.hourTicks) {
                 ctx.fillText(tick.label, tick.x, tick.labelY);
             }
+            ctx.fillStyle = colors.utcHourLabel;
             for (const tick of scene.utcTicks) {
                 ctx.fillText(tick.label, tick.x, tick.labelY);
             }
