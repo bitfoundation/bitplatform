@@ -252,8 +252,8 @@
                 <BitLink Href="/getting-started#install">getting started</BitLink> page.
             </BitText>
 
-            <CodeBox>dotnet add package Bit.BlazorUI.Icons</CodeBox>
-            <CodeBox Language="html">&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" rel="stylesheet" /></CodeBox>
+            <BitCodeBlock Language="bash" ShowLanguage="false">dotnet add package Bit.BlazorUI.Icons</BitCodeBlock>
+            <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" rel="stylesheet" /></BitCodeBlock>
 
             <BitText Element="p">
                 The core package embeds a @IconCatalog.CoreItems.Count-glyph subset of the same font - about 3&nbsp;KB -
@@ -296,10 +296,10 @@
                         <BitIcon IconName="@BitIconName.Shield" />
                         <BitIcon IconName="@BitIconName.Lightbulb" />
                     </div>
-                    <CodeBox Language="cshtml">&lt;BitIcon IconName="@@BitIconName.Rocket" /&gt;
+                    <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitIcon IconName="@@BitIconName.Rocket" /&gt;
 &lt;BitIcon IconName="@@BitIconName.CalendarWeek" /&gt;
 &lt;BitIcon IconName="@@BitIconName.Shield" /&gt;
-&lt;BitIcon IconName="@@BitIconName.Lightbulb" /&gt;</CodeBox>
+&lt;BitIcon IconName="@@BitIconName.Lightbulb" /&gt;</BitCodeBlock>
                 </div>
 
                 <BitText Element="p">
@@ -323,10 +323,10 @@
                         <BitTag IconName="@BitIconName.Tag" Text="Draft" />
                         <BitMessage Color="BitColor.Success" IconName="@BitIconName.CheckMark">Saved</BitMessage>
                     </div>
-                    <CodeBox Language="cshtml">&lt;BitButton IconName="@@BitIconName.Save"&gt;Save&lt;/BitButton&gt;
+                    <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitButton IconName="@@BitIconName.Save"&gt;Save&lt;/BitButton&gt;
 &lt;BitButton IconOnly AriaLabel="Delete" IconName="@@BitIconName.Delete" /&gt;
 &lt;BitTag IconName="@@BitIconName.Tag" Text="Draft" /&gt;
-&lt;BitMessage IconName="@@BitIconName.CheckMark" Color="BitColor.Success"&gt;Saved&lt;/BitMessage&gt;</CodeBox>
+&lt;BitMessage IconName="@@BitIconName.CheckMark" Color="BitColor.Success"&gt;Saved&lt;/BitMessage&gt;</BitCodeBlock>
                 </div>
             </DocSection>
 
@@ -344,7 +344,7 @@
                         <i aria-hidden="true" class="bit-icon bit-icon--CalendarWeek"></i>
                         <i aria-hidden="true" class="bit-icon bit-icon--Shield"></i>
                     </div>
-                    <CodeBox Language="html">&lt;i aria-hidden="true" class="bit-icon bit-icon--Rocket"&gt;&lt;/i&gt;</CodeBox>
+                    <BitCodeBlock Language="html" ShowLanguage="false">&lt;i aria-hidden="true" class="bit-icon bit-icon--Rocket"&gt;&lt;/i&gt;</BitCodeBlock>
                 </div>
 
                 <BitText Element="p">
@@ -352,10 +352,10 @@
                     CSS that draws the glyph itself:
                 </BitText>
 
-                <CodeBox Language="css">.my-button::before {
+                <BitCodeBlock Language="css" ShowLanguage="false">.my-button::before {
     content: "\F3B3"; /* Rocket */
     font-family: "Fabric MDL2";
-}</CodeBox>
+}</BitCodeBlock>
             </DocSection>
         </DocSection>
 
@@ -414,7 +414,7 @@
                 yourself and the icon follows:
             </BitText>
 
-            <CodeBox Language="cshtml">&lt;BitIcon IconName="@@BitIconName.Rocket" Style="font-size: 2.5rem; color: tomato;" /&gt;</CodeBox>
+            <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitIcon IconName="@@BitIconName.Rocket" Style="font-size: 2.5rem; color: tomato;" /&gt;</BitCodeBlock>
         </DocSection>
 
 
@@ -432,10 +432,10 @@
                 classes through untouched:
             </BitText>
 
-            <CodeBox Language="csharp">BitIconInfo.Fa("fa-solid fa-house")   // Font Awesome - the "fa-" prefix is added if missing
+            <BitCodeBlock Language="csharp" ShowLanguage="false">BitIconInfo.Fa("fa-solid fa-house")   // Font Awesome - the "fa-" prefix is added if missing
 BitIconInfo.Bi("house")               // Bootstrap Icons - renders "bi bi-house"
 BitIconInfo.Css("my-icon my-house")   // anything else - the classes, verbatim
-BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
+BitIconInfo.Bit("Home")               // back to the built-in set</BitCodeBlock>
 
             @* Font Awesome is not in this site's host page, so the section brings its own copy - which
                is exactly the step being described, performed where it is described. *@
@@ -448,10 +448,10 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                     <BitButton Icon="@BitIconInfo.Fa("solid rocket")">Launch</BitButton>
                     <BitTag Icon="@BitIconInfo.Fa("solid heart")" Text="Font Awesome" />
                 </div>
-                <CodeBox Language="cshtml">&lt;BitIcon Icon="@@BitIconInfo.Fa("solid house")" /&gt;
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitIcon Icon="@@BitIconInfo.Fa("solid house")" /&gt;
 &lt;BitIcon Icon="@@BitIconInfo.Fa("brands github")" /&gt;
 &lt;BitButton Icon="@@BitIconInfo.Fa("solid rocket")"&gt;Launch&lt;/BitButton&gt;
-&lt;BitTag Icon="@@BitIconInfo.Fa("solid heart")" Text="Font Awesome" /&gt;</CodeBox>
+&lt;BitTag Icon="@@BitIconInfo.Fa("solid heart")" Text="Font Awesome" /&gt;</BitCodeBlock>
             </div>
 
             <BitText Element="p">
@@ -486,12 +486,12 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                     <BitButton IconOnly Variant="BitVariant.Outline" AriaLabel="Save" Title="Save" IconName="@BitIconName.Save" />
                     <BitIcon IconName="@BitIconName.Warning" Color="BitColor.Warning" AriaLabel="Warning" />
                 </div>
-                <CodeBox Language="cshtml">@@* Decorative: the word "Save" is the label *@@
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">@@* Decorative: the word "Save" is the label *@@
 &lt;BitButton IconName="@@BitIconName.Save"&gt;Save&lt;/BitButton&gt;
 
 @@* Informative: the glyph is the label, so it needs one *@@
 &lt;BitButton IconOnly AriaLabel="Save" Title="Save" IconName="@@BitIconName.Save" /&gt;
-&lt;BitIcon IconName="@@BitIconName.Warning" AriaLabel="Warning" /&gt;</CodeBox>
+&lt;BitIcon IconName="@@BitIconName.Warning" AriaLabel="Warning" /&gt;</BitCodeBlock>
             </div>
 
             <ul>
@@ -731,9 +731,7 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                                     IconName parameter
                                 </BitText>
 
-                                <CodeBox Language="xml" MaxHeight="4.5rem">
-                                    @($"<BitIcon {_selected.RazorIconName} />")
-                                </CodeBox>
+                                <BitCodeBlock Language="xml" ShowLanguage="false" MaxHeight="4.5rem" Code="@($"<BitIcon {_selected.RazorIconName} />")" />
                             </BitStack>
 
                             <BitStack Gap="0.25rem">
@@ -741,9 +739,7 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                                     BitIconInfo
                                 </BitText>
 
-                                <CodeBox Language="xml" MaxHeight="4.5rem">
-                                    @($"<BitButton {_selected.RazorIconInfo} />")
-                                </CodeBox>
+                                <BitCodeBlock Language="xml" ShowLanguage="false" MaxHeight="4.5rem" Code="@($"<BitButton {_selected.RazorIconInfo} />")" />
                             </BitStack>
 
                             <BitStack Gap="0.25rem">
@@ -751,9 +747,7 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                                     Plain markup
                                 </BitText>
 
-                                <CodeBox Language="xml" MaxHeight="4.5rem">
-                                    @($"<i aria-hidden=\"true\" class=\"{_selected.CssClass}\"></i>")
-                                </CodeBox>
+                                <BitCodeBlock Language="xml" ShowLanguage="false" MaxHeight="4.5rem" Code="@($"<i aria-hidden=\"true\" class=\"{_selected.CssClass}\"></i>")" />
                             </BitStack>
                         </BitStack>
                     </section>

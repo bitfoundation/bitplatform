@@ -25,6 +25,9 @@ public static class BitAiLanguageRegistry
     {
         ArgumentNullException.ThrowIfNull(language);
 
+        // A definition registered again may hold word sets changed since it was first read.
+        BitAiSyntaxHighlighter.Forget(language);
+
         // Replacing a language replaces it under the aliases it was registered with too; otherwise
         // ```cs would keep the old colours after csharp was replaced.
         if (Languages.TryGetValue(language.Id, out var previous) && !ReferenceEquals(previous, language))

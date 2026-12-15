@@ -109,6 +109,17 @@ public class BitCodeBlockParamsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitCodeBlockShouldTakeACascadedShowLanguage()
+    {
+        var component = RenderWithParams(new BitCodeBlockParams { ShowLanguage = false }, builder =>
+        {
+            builder.AddComponentParameter(2, nameof(BitCodeBlock.Language), "json");
+        });
+
+        Assert.AreEqual(0, component.FindAll(".bit-cdb-lng").Count);
+    }
+
+    [TestMethod]
     public void BitCodeBlockShouldKeepItsOwnValuesOverTheCascadedOnes()
     {
         var component = RenderWithParams(new BitCodeBlockParams { ShowCopyButton = false, CopyText = "Copy it", Terminal = true }, builder =>

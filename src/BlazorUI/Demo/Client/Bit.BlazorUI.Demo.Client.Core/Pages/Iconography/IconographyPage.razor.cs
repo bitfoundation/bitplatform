@@ -181,16 +181,12 @@ public partial class IconographyPage
     }
 
     /// <summary>
-    /// The install snippets are constant, so one Prism pass on the first render is all they need;
-    /// the panel's own snippets are highlighted when it opens (see <see cref="OpenPanel"/>). The
-    /// grid starts being watched here too - it only exists in the DOM once it has rendered.
+    /// The grid starts being watched here - it only exists in the DOM once it has rendered.
     /// </summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            await JSRuntime.InvokeVoid("highlightSnippet");
-
             _dotnetObj = DotNetObjectReference.Create(this);
             await JSRuntime.ObserveElementWidth(GRID_ELEMENT_ID, _dotnetObj, nameof(OnIconGridResized));
 
@@ -380,13 +376,6 @@ public partial class IconographyPage
         SyncUrl();
 
         await EnsureGlyphsLoadedAsync();
-
-        // The panel's usage snippets are new markup every time a different icon is picked, so they
-        // are highlighted here rather than once on the first render - and only the panel is passed
-        // over, because the page's own snippets were done on the first render and re-running Prism
-        // across all of them on every click is work that changes nothing.
-        StateHasChanged();
-        await JSRuntime.InvokeVoid("highlightSnippet", PANEL_ELEMENT_ID);
     }
 
     private async Task ClosePanel()
