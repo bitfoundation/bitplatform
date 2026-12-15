@@ -371,9 +371,15 @@ public partial class BitMessageBox : BitComponentBase
 
 
 
-    internal string _TitleId => $"{_Id}-ttl";
+    internal string _TitleId => TitleIdOf(_Id);
 
-    internal string _BodyId => $"{_Id}-bdy";
+    internal string _BodyId => BodyIdOf(_Id);
+
+    // The ids of the title and the body of the message box with the given id - the one place they are written, so
+    // BitMessageBoxService names the modal around it by the very ids it renders.
+    internal static string TitleIdOf(string id) => $"{id}-ttl";
+
+    internal static string BodyIdOf(string id) => $"{id}-bdy";
 
     private string _TitleClass => Classes?.Title.HasValue() is true ? $"bit-msb-ttl {Classes!.Title}" : "bit-msb-ttl";
 

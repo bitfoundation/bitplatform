@@ -13,7 +13,8 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
     private bool _isSubmenuOpen;
     private bool _openedByPointer;
     private ElementReference _itemRef;
-    private readonly string _uniqueId = BitShortId.NewId();
+    // Made the first time it is read: only an item with a submenu or a description renders the ids built from it.
+    private string _UniqueId => field ??= BitShortId.NewId();
     private DotNetObjectReference<_BitMenuButtonItem<TItem>>? _dotnetObj;
 
 
@@ -48,12 +49,12 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
 
     int IBitMenuButtonSubmenu.Level => Level;
 
-    private string _itemId => $"BitMenuButton-{_uniqueId}-item";
-    private string _descriptionId => $"BitMenuButton-{_uniqueId}-description";
-    private string _submenuId => $"BitMenuButton-{_uniqueId}-submenu";
+    private string _itemId => $"BitMenuButton-{_UniqueId}-item";
+    private string _descriptionId => $"BitMenuButton-{_UniqueId}-description";
+    private string _submenuId => $"BitMenuButton-{_UniqueId}-submenu";
     // The menu inside the submenu's callout, which is what the row points at: aria-controls names the
     // popup itself rather than the element that carries it.
-    private string _submenuMenuId => $"BitMenuButton-{_uniqueId}-submenu-menu";
+    private string _submenuMenuId => $"BitMenuButton-{_UniqueId}-submenu-menu";
 
     // The Option API knows it has a submenu from the fragment it was given rather than from the options
     // inside it: those only register once they render, which is inside the submenu this decides to draw.

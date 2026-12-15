@@ -30,16 +30,16 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
     private bool _hasFocus;
     private string _inputText = string.Empty;
-    private string _inputId = string.Empty;
-    private string _labelId = string.Empty;
-    private string _listId = string.Empty;
-    private string _tagsId = string.Empty;
-    private string _hintId = string.Empty;
-    private string _fixedHintId = string.Empty;
-    private string _countId = string.Empty;
-    private string _prefixId = string.Empty;
-    private string _suffixId = string.Empty;
-    private string _descriptionId = string.Empty;
+    private string _InputId => field ??= $"BitTagsInput-{UniqueId}-input";
+    private string _LabelId => field ??= $"BitTagsInput-{UniqueId}-label";
+    private string _ListId => field ??= $"BitTagsInput-{UniqueId}-list";
+    private string _TagsId => field ??= $"BitTagsInput-{UniqueId}-tags";
+    private string _HintId => field ??= $"BitTagsInput-{UniqueId}-hint";
+    private string _FixedHintId => field ??= $"BitTagsInput-{UniqueId}-fixed-hint";
+    private string _CountId => field ??= $"BitTagsInput-{UniqueId}-count";
+    private string _PrefixId => field ??= $"BitTagsInput-{UniqueId}-prefix";
+    private string _SuffixId => field ??= $"BitTagsInput-{UniqueId}-suffix";
+    private string _DescriptionId => field ??= $"BitTagsInput-{UniqueId}-description";
     private bool _tagsExpanded;
     private string? _separatorsJson;
     private string[] _separators = _emptySeparators;
@@ -1156,17 +1156,6 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
     protected override async Task OnInitializedAsync()
     {
-        _inputId = $"BitTagsInput-{UniqueId}-input";
-        _labelId = $"BitTagsInput-{UniqueId}-label";
-        _listId = $"BitTagsInput-{UniqueId}-list";
-        _tagsId = $"BitTagsInput-{UniqueId}-tags";
-        _hintId = $"BitTagsInput-{UniqueId}-hint";
-        _fixedHintId = $"BitTagsInput-{UniqueId}-fixed-hint";
-        _countId = $"BitTagsInput-{UniqueId}-count";
-        _prefixId = $"BitTagsInput-{UniqueId}-prefix";
-        _suffixId = $"BitTagsInput-{UniqueId}-suffix";
-        _descriptionId = $"BitTagsInput-{UniqueId}-description";
-
         SetDefaultValue();
 
         _dotnetObj = DotNetObjectReference.Create(this);
@@ -1632,7 +1621,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     /// </summary>
     private string? GetLabelledBy(bool hasLabel)
     {
-        if (hasLabel) return _labelId;
+        if (hasLabel) return _LabelId;
 
         return InputHtmlAttributes is not null && InputHtmlAttributes.TryGetValue("aria-labelledby", out var value)
             ? value?.ToString()
@@ -1673,10 +1662,10 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
         var ids = string.Join(' ', new[]
         {
             custom,
-            HasAffixText(Prefix, PrefixTemplate) ? _prefixId : null,
-            HasAffixText(Suffix, SuffixTemplate) ? _suffixId : null,
-            hasDescription ? _descriptionId : null,
-            hasCount ? _countId : null
+            HasAffixText(Prefix, PrefixTemplate) ? _PrefixId : null,
+            HasAffixText(Suffix, SuffixTemplate) ? _SuffixId : null,
+            hasDescription ? _DescriptionId : null,
+            hasCount ? _CountId : null
         }.Where(i => i.HasValue()));
 
         return ids.HasValue() ? ids : null;

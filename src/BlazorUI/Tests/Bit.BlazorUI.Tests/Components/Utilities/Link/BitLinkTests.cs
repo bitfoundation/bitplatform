@@ -283,6 +283,8 @@ public class BitLinkTests : BunitTestContext
         var component = RenderComponent<BitLink>(parameters =>
         {
             parameters.Add(p => p.Id, id);
+            // The id rendered when none is given is the unique one, once AutoId asks for it.
+            parameters.Add(p => p.AutoId, true);
             parameters.Add(p => p.Href, href);
         });
 

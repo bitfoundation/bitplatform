@@ -22,7 +22,7 @@
 
     // Each button changes the value of the spinbutton, which aria-controls lets a screen reader say (and
     // jump to). A hidden input is not exposed at all, so there is nothing to point at in HideInput mode.
-    var spinControls = HideInput ? null : _inputId;
+    var spinControls = HideInput ? null : _InputId;
 
     // A read-only field cannot be spun either, so the buttons say so instead of looking operable and
     // then doing nothing - the same reasoning that keeps the clear button hidden while read-only.
@@ -44,7 +44,7 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -55,14 +55,14 @@
                associate a label with. The two buttons are named by the group that references this label. *@
             @if (LabelTemplate is not null)
             {
-                <label id="@_labelId" for="@(HideInput ? null : _inputId)">
+                <label id="@_LabelId" for="@(HideInput ? null : _InputId)">
                     @LabelTemplate
                 </label>
             }
             else if (Label.HasValue())
             {
-                <label id="@_labelId"
-                       for="@(HideInput ? null : _inputId)"
+                <label id="@_LabelId"
+                       for="@(HideInput ? null : _InputId)"
                        style="@Styles?.Label"
                        class="bit-nfl-lbl @Classes?.Label">
                     @Label
@@ -97,7 +97,7 @@
         else if (Prefix.HasValue())
         {
             <div style="@Styles?.PrefixContainer" class="bit-nfl-pre @Classes?.PrefixContainer">
-                <span id="@_prefixId" style="@Styles?.Prefix" class="@Classes?.Prefix">
+                <span id="@_PrefixId" style="@Styles?.Prefix" class="@Classes?.Prefix">
                     @Prefix
                 </span>
             </div>
@@ -135,7 +135,7 @@
                and aria attributes have no effect on it. *@
             <input @ref="InputElement" @attributes="@InputHtmlAttributes"
                    name="@Name"
-                   id="@_inputId"
+                   id="@_InputId"
                    value="@CurrentValueAsString"
                    disabled="@(Disabled)"
                    type="hidden" />
@@ -165,7 +165,7 @@
                    @bind-value:set="@HandleOnStringValueSet"
                    @bind-value:event="@(Immediate ? "oninput" : "onchange")"
                    name="@Name"
-                   id="@_inputId"
+                   id="@_InputId"
                    readonly="@(ReadOnly || InputReadOnly)"
                    data-bit-esc="@(ClearsOnEscape() ? "claim" : null)"
                    data-bit-focus-value="@GetPlainText()"
@@ -382,7 +382,7 @@
         else if (Suffix.HasValue())
         {
             <div style="@Styles?.SuffixContainer" class="bit-nfl-suf @Classes?.SuffixContainer">
-                <span id="@_suffixId" style="@Styles?.Suffix" class="@Classes?.Suffix">
+                <span id="@_SuffixId" style="@Styles?.Suffix" class="@Classes?.Suffix">
                     @Suffix
                 </span>
             </div>
@@ -395,7 +395,7 @@
            description. It carries no live role of its own - the region at the end of the component is what
            announces the app's message, so it is never read out twice. The messages of the EditContext
            (ShowValidationMessage) take the same line while the app has none of its own. *@
-        <div id="@_errorId"
+        <div id="@_ErrorId"
              style="@Styles?.ErrorMessageContainer"
              class="bit-nfl-erm @Classes?.ErrorMessageContainer">
             @if (ErrorMessageTemplate is not null)
@@ -413,12 +413,12 @@
     {
         @* The text a template (or the forced state) is described by on focus, which the template itself may
            not have at all. It is visually hidden: the template is what is seen, this is what is read. *@
-        <span id="@_errorLabelId" class="bit-nfl-dsc">@ErrorMessageAriaLabel</span>
+        <span id="@_ErrorLabelId" class="bit-nfl-dsc">@ErrorMessageAriaLabel</span>
     }
 
     @if (HasDescription)
     {
-        <div id="@_descriptionId"
+        <div id="@_DescriptionId"
              style="@Styles?.DescriptionContainer"
              class="bit-nfl-des @Classes?.DescriptionContainer">
             @if (DescriptionTemplate is not null)
@@ -436,7 +436,7 @@
     {
         @* aria-describedby takes an id reference, so the description text has to live in an element
            of its own. It is visually hidden and only exists for assistive technologies. *@
-        <span id="@_ariaDescriptionId" class="bit-nfl-dsc">@AriaDescription</span>
+        <span id="@_AriaDescriptionId" class="bit-nfl-dsc">@AriaDescription</span>
     }
 
     @* A status rather than an alert: whatever it says must not steal the focus or interrupt what is being

@@ -26,19 +26,19 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     };
 
     private List<TItem> _items = [];
-    private string _name = default!;
+    private string _Name => field ??= $"BitChoiceGroup-{UniqueId}-input-name";
     private bool _autoFocusDone;
     private bool _hasLiveRegion;
-    private string _labelId = default!;
-    private string _errorId = default!;
-    private string _errorLabelId = default!;
+    private string _LabelId => field ??= $"BitChoiceGroup-{UniqueId}-label";
+    private string _ErrorId => field ??= $"BitChoiceGroup-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitChoiceGroup-{UniqueId}-error-label";
     private bool _optionsOrderDirty;
     private bool _defaultValueApplied;
     private TItem? _inputTargetItem;
     private bool _inputTargetDirty = true;
     private TValue? _appliedDefaultValue;
-    private string _descriptionId = default!;
-    private string _optionsContainerId = default!;
+    private string _DescriptionId => field ??= $"BitChoiceGroup-{UniqueId}-description";
+    private string _OptionsContainerId => field ??= $"BitChoiceGroup-{UniqueId}-options-container";
 
 
 
@@ -487,13 +487,6 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override async Task OnInitializedAsync()
     {
-        _name = $"BitChoiceGroup-{UniqueId}-input-name";
-        _labelId = $"BitChoiceGroup-{UniqueId}-label";
-        _errorId = $"BitChoiceGroup-{UniqueId}-error";
-        _errorLabelId = $"BitChoiceGroup-{UniqueId}-error-label";
-        _descriptionId = $"BitChoiceGroup-{UniqueId}-description";
-        _optionsContainerId = $"BitChoiceGroup-{UniqueId}-options-container";
-
         InitDefaultValue();
 
         await base.OnInitializedAsync();
@@ -511,7 +504,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
         try
         {
-            var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_optionsContainerId, BitChoiceGroupOption<TValue>._OPTION_ID_ATTRIBUTE);
+            var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_OptionsContainerId, BitChoiceGroupOption<TValue>._OPTION_ID_ATTRIBUTE);
             if (IsDisposed) return;
             if (orderedOptionIds is not null)
             {
@@ -724,7 +717,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
     // Without a label of its own to point at, an aria-labelledby the page splatted is written back, since a null
     // written after the HtmlAttributes splat would remove it.
-    private string? GetAriaLabelledBy() => AriaLabelledBy ?? (HasLabel ? _labelId : GetSplattedAttribute("aria-labelledby"));
+    private string? GetAriaLabelledBy() => AriaLabelledBy ?? (HasLabel ? _LabelId : GetSplattedAttribute("aria-labelledby"));
 
     // Follows the required asterisk the label shows, which a disabled group drops: a disabled field is
     // neither submitted nor validated, so announcing it as required would say the opposite of what the
@@ -753,9 +746,9 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         var describedBy = string.Join(' ', new[]
         {
             GetSplattedAttribute("aria-describedby"),
-            HasDescription ? _descriptionId : null,
-            HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
-                : HasErrorLine ? _errorId
+            HasDescription ? _DescriptionId : null,
+            HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                : HasErrorLine ? _ErrorId
                 : null,
         }.Where(id => id.HasValue()));
 
@@ -1015,7 +1008,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal string GetName()
     {
-        return Name.HasValue() ? Name! : _name;
+        return Name.HasValue() ? Name! : _Name;
     }
 
     // The built-in description is rendered inside the <label for> of the item, so it is already part of

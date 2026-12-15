@@ -30,10 +30,10 @@ public partial class BitScrollablePane : BitComponentBase
     private BitScrollablePaneOptions? _jsOptions;
     private DotNetObjectReference<BitScrollablePane>? _dotnetObj;
 
-    // The key the browser side was registered under, kept rather than recomputed on every call. Id is a
-    // parameter, so _Id is not the same string for the life of the component: a consumer that changes it
-    // would otherwise leave every later call - and the teardown most of all - addressed to a key nothing
-    // is registered under, silently doing nothing while the instance it meant to reach lived on.
+    // The key the browser side was registered under, or null while nothing is: the UniqueId, never the Id. Id is a
+    // parameter a consumer can change, or give two panes alike, and a key taken from it would leave later calls - and
+    // the teardown most of all - addressed to a registration that is not theirs; the script finds the pane by the
+    // element it is handed, never by an id.
     private string? _jsId;
 
 
@@ -1347,7 +1347,7 @@ public partial class BitScrollablePane : BitComponentBase
                 _dotnetObj ??= DotNetObjectReference.Create(this);
                 _jsOptions = options;
                 _jsSetupDone = true;
-                _jsId = _Id;
+                _jsId = UniqueId;
 
                 await _js.BitScrollablePaneSetup(_jsId, RootElement, _dotnetObj, options);
             }

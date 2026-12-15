@@ -16,11 +16,11 @@ public partial class BitCheckbox : BitInputBase<bool>
     private int _liveTextId;
     private string? _liveText;
     private string? _announcedLiveText;
-    private string _inputId = string.Empty;
-    private string _errorId = string.Empty;
-    private string _errorLabelId = string.Empty;
-    private string _descriptionId = string.Empty;
-    private string _ariaDescriptionId = string.Empty;
+    private string _InputId => field ??= $"BitCheckbox-{UniqueId}-input";
+    private string _ErrorId => field ??= $"BitCheckbox-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitCheckbox-{UniqueId}-error-label";
+    private string _DescriptionId => field ??= $"BitCheckbox-{UniqueId}-description";
+    private string _AriaDescriptionId => field ??= $"BitCheckbox-{UniqueId}-aria-description";
 
 
 
@@ -450,11 +450,6 @@ public partial class BitCheckbox : BitInputBase<bool>
         // there would arrive after the state it is the default for has already been settled.
         CascadingParameters?.UpdateParameters(this);
 
-        _inputId = $"BitCheckbox-{UniqueId}-input";
-        _errorId = $"BitCheckbox-{UniqueId}-error";
-        _errorLabelId = $"BitCheckbox-{UniqueId}-error-label";
-        _descriptionId = $"BitCheckbox-{UniqueId}-description";
-        _ariaDescriptionId = $"BitCheckbox-{UniqueId}-aria-description";
 
         OnValueChanged += HandleOnValueChanged;
 

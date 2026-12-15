@@ -690,14 +690,14 @@ public partial class BitBasicList<TItem> : BitComponentBase
                 _autoLoadRegistered = true;
                 _dotnetObj ??= DotNetObjectReference.Create(this);
 
-                await _js.BitObserversRegisterIntersection(_Id, _sentinelElement, _dotnetObj);
+                await _js.BitObserversRegisterIntersection(UniqueId, _sentinelElement, _dotnetObj);
             }
         }
         else if (_autoLoadRegistered)
         {
             _autoLoadRegistered = false;
 
-            await _js.BitObserversUnregisterIntersection(_Id);
+            await _js.BitObserversUnregisterIntersection(UniqueId);
         }
 
         await base.OnAfterRenderAsync(firstRender);
@@ -1023,7 +1023,7 @@ public partial class BitBasicList<TItem> : BitComponentBase
 
             try
             {
-                await _js.BitObserversUnregisterIntersection(_Id);
+                await _js.BitObserversUnregisterIntersection(UniqueId);
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }

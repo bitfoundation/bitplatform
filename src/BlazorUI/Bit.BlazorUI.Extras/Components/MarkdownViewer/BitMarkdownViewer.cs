@@ -478,7 +478,7 @@ public partial class BitMarkdownViewer : BitComponentBase
         builder.OpenElement(0, asSpan ? "span" : "div");
 
         builder.AddMultipleAttributes(1, HtmlAttributes);
-        builder.AddAttribute(2, "id", _Id);
+        builder.AddAttribute(2, "id", _RootId);
         builder.AddAttribute(3, "style", StyleBuilder.Value);
         builder.AddAttribute(4, "class", ClassBuilder.Value);
         if (Dir is not null)

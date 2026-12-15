@@ -107,6 +107,8 @@ public static class IBitBlazorUIServiceCollectionExtensions
 
         if (options.Strings is not null) BitStrings.Current = options.Strings;
 
+        if (options.AutoId is { } autoId) BitComponentBase.DefaultAutoId = autoId;
+
         return AddBitBlazorUIServices(services, options.TrySingleton);
     }
 }

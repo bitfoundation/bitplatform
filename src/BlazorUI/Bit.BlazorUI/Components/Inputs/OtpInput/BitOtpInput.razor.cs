@@ -15,13 +15,13 @@ public partial class BitOtpInput : BitInputBase<string?>
     private bool _autoFocused;
     private bool _setupSmsAutoFill;
     private string? _statusMessage;
-    private string _labelId = default!;
+    private string _LabelId => field ??= $"BitOtpInput-{UniqueId}-label";
     private string? _lastFilledValue;
     private Regex? _patternRegex;
     private bool _wasInvalid;
     private bool _wasLoading;
     private string? _patternSource;
-    private string _descriptionId = default!;
+    private string _DescriptionId => field ??= $"BitOtpInput-{UniqueId}-description";
     private string?[] _inputIds = [];
     private string?[] _inputValues = [];
     private bool[] _inputFocusStates = [];
@@ -590,9 +590,6 @@ public partial class BitOtpInput : BitInputBase<string?>
 
     protected override void OnInitialized()
     {
-        _labelId = $"BitOtpInput-{UniqueId}-label";
-        _descriptionId = $"BitOtpInput-{UniqueId}-description";
-
         ResizeInputs();
 
         SetDefaultValue();

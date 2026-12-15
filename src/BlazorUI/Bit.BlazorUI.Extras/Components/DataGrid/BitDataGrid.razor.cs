@@ -715,7 +715,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private bool _showColumnChooserPanel;
     // Stable per-instance id tying the column-chooser toggle button (aria-controls/aria-expanded) to
     // the chooser panel it shows, so assistive tech can announce whether the chooser is open.
-    private readonly string _columnChooserPanelId = $"bit-dtg-cc-{Guid.NewGuid():n}";
+    private readonly string _columnChooserPanelId = $"bit-dtg-cc-{BitShortId.NewId()}";
 
     // Tracks external data inputs so we only (re)load when they actually change,
     // rather than on every parent re-render (which would loop in server mode).

@@ -271,7 +271,7 @@
    data-bit-esc claims the Escape the root's keydown listener acts on (see Utils.claimEscape): the one that empties
    an active search and the one that closes the drawer. *@
 <div @ref="RootElement" @attributes="GetRootAttributes()"
-     id="@_Id"
+     id="@_RootId"
      data-bit-esc="@_EscapeClaim"
      role="@(isModal ? "dialog" : null)"
      aria-modal="@(_IsTrappingDrawer ? "true" : null)"

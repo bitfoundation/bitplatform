@@ -29,7 +29,7 @@ public partial class BitStepper<[DynamicallyAccessedMembers(DynamicallyAccessedM
     // Set when an option registers or goes away, so the order of the steps is read back from the document after the
     // render (see ReorderOptions).
     private bool _optionsOrderDirty;
-    private string _optionsContainerId = default!;
+    private string _OptionsContainerId => field ??= $"BitStepper-{UniqueId}-options";
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
@@ -211,8 +211,6 @@ public partial class BitStepper<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     protected override void OnInitialized()
     {
-        _optionsContainerId = $"BitStepper-{UniqueId}-options";
-
         base.OnInitialized();
     }
 
@@ -240,7 +238,7 @@ public partial class BitStepper<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         try
         {
-            var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_optionsContainerId, BitStepperOption._OPTION_ID_ATTRIBUTE);
+            var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_OptionsContainerId, BitStepperOption._OPTION_ID_ATTRIBUTE);
 
             if (IsDisposed || orderedOptionIds is null) return;
 

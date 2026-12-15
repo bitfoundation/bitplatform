@@ -14,7 +14,7 @@ public partial class _BitFcMonthView
     [Parameter] public List<BitFullCalendarEvent> MultiDayEvents { get; set; } = [];
     [Parameter] public List<BitFullCalendarEvent> SingleDayEvents { get; set; } = [];
 
-    private readonly string _gridId = "bit-bfc-month-grid-" + Guid.NewGuid().ToString("N");
+    private readonly string _gridId = "bit-bfc-month-grid-" + BitShortId.NewId();
 
     // Roving tabindex: the month grid is a single tab stop, and the arrow keys move both the
     // tabbable cell and the focus. Without it every one of the ~42 cells would sit in the tab order.

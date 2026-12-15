@@ -149,7 +149,7 @@
     // assistive tech *that* the value is wrong but not *why*. Give the span a per-instance id and
     // reference it from every editor (only while an error exists) so the message is also exposed as
     // the field's accessible description, not just a one-shot alert announcement.
-    private readonly string _errorId = $"bit-dtg-editor-error-{Guid.NewGuid():N}";
+    private readonly string _errorId = $"bit-dtg-editor-error-{BitShortId.NewId()}";
     private string? ErrorId => Error is null ? null : _errorId;
 
     // HTML <input type="number"> always expects a period as the decimal separator regardless of the

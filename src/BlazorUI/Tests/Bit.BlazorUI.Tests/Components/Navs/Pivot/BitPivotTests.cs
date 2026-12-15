@@ -2648,9 +2648,9 @@ public class BitPivotTests : BunitTestContext
         var slides = Context.JSInterop.Invocations.Where(i => i.Identifier == "BitBlazorUI.Pivot.slide").ToList();
 
         Assert.AreEqual(2, slides.Count);
-        Assert.AreEqual("pv", slides[0].Arguments[0]);
+        Assert.AreEqual(component.Instance.UniqueId, slides[0].Arguments[0]);
         Assert.AreEqual(true, slides[0].Arguments[1]);
-        Assert.AreEqual("pv", slides[1].Arguments[0]);
+        Assert.AreEqual(component.Instance.UniqueId, slides[1].Arguments[0]);
         Assert.AreEqual(false, slides[1].Arguments[1]);
     }
 
@@ -3054,7 +3054,7 @@ public class BitPivotTests : BunitTestContext
     ]
     public void BitPivotShouldSetUpItsScriptOnlyWhereTheBehaviorNeedsIt(BitPivotOverflowBehavior behavior, bool needsJs)
     {
-        RenderComponent<BitPivot>(parameters =>
+        var pivot = RenderComponent<BitPivot>(parameters =>
         {
             parameters.Add(p => p.Id, "pv");
             parameters.Add(p => p.OverflowBehavior, behavior);
@@ -3076,7 +3076,7 @@ public class BitPivotTests : BunitTestContext
 
         var args = setups[0].Arguments;
 
-        Assert.AreEqual("pv", args[0]);
+        Assert.AreEqual(pivot.Instance.UniqueId, args[0]);
         Assert.AreEqual(behavior is BitPivotOverflowBehavior.Menu, args[3]);
         Assert.AreEqual(behavior is BitPivotOverflowBehavior.Slide, args[4]);
         Assert.AreEqual(false, args[5]);
@@ -3113,17 +3113,20 @@ public class BitPivotTests : BunitTestContext
     [TestMethod]
     public void BitPivotShouldTearDownItsScriptWhenItIsDisposed()
     {
-        RenderComponent<BitPivot>(parameters =>
+        var pivot = RenderComponent<BitPivot>(parameters =>
         {
             parameters.Add(p => p.Id, "pv");
             parameters.Add(p => p.OverflowBehavior, BitPivotOverflowBehavior.Menu);
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
         });
 
+        // The script is keyed by the unique id, read while the pivot is still there to read it from.
+        var key = pivot.Instance.UniqueId;
+
         Context.DisposeComponentsAsync().GetAwaiter().GetResult();
 
         Assert.AreEqual("pv-hdr", Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Pivot.disposeKeys").Arguments[0]);
-        Assert.AreEqual("pv", Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Pivot.dispose").Arguments[0]);
+        Assert.AreEqual(key, Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Pivot.dispose").Arguments[0]);
 
         var released = Context.JSInterop.Invocations.Where(i => i.Identifier == "BitBlazorUI.Utils.disposePreventDefaultKeys")
                                                     .Select(i => (string)i.Arguments[0]!)

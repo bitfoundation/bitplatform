@@ -66,7 +66,7 @@ public class BitBlockEditorDragTests : BunitTestContext
         var doc = component.Find(".bit-bke-doc");
         var root = doc.GetAttribute("data-bit-srt-list");
         Assert.IsFalse(string.IsNullOrEmpty(root));
-        Assert.AreEqual(component.Find(".bit-bke").GetAttribute("id") + "-srt", root, "Named after the editor, so it is unique on the page.");
+        Assert.AreEqual(component.Instance.UniqueId + "-srt", root, "Named after the editor, so it is unique on the page.");
 
         foreach (var shell in component.FindAll(".bit-bke-blk"))
         {

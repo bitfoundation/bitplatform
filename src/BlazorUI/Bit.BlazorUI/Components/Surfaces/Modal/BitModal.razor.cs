@@ -36,8 +36,8 @@ public partial class BitModal : BitComponentBase
     private ElementReference? _forwardedScrollerElement;
     private bool _hasBeenOpened;
     private bool _contentFocused;
-    private string _containerId = default!;
-    private string _titleId = default!;
+    private string _ContainerId => field ??= $"BitModal-{UniqueId}-container";
+    private string _TitleId => field ??= $"BitModal-{UniqueId}-title";
 
     // The room the scroller gave back when its overflow was toggled off, which an absolutely positioned Modal
     // is pushed down by so that it stays where the eye left it rather than jumping to the top of the scroller.
@@ -50,6 +50,9 @@ public partial class BitModal : BitComponentBase
     private string? _dragElementSelectorOnSetup;
     private bool _dragSetup;
     private bool _escapeWatched;
+    // The id the Escape handling was set up under: the root is found by it, and it is torn down under the same id
+    // even where the Id changed while it was up.
+    private string? _escapeId;
     // What the script answered for the Escape Blazor is about to hand the key handler (see _OnEscapeVerdict).
     private readonly BitEscapeVerdict _escapeVerdict = new();
     private DotNetObjectReference<BitModal>? _dotnetObj;
@@ -669,9 +672,6 @@ public partial class BitModal : BitComponentBase
 
     protected override void OnInitialized()
     {
-        _containerId = $"BitModal-{UniqueId}-container";
-        _titleId = $"BitModal-{UniqueId}-title";
-
         // The uncontrolled starting state, which only applies while the consumer is not driving IsOpen
         // itself. It is read once here rather than every time the parameters are set, so that closing an
         // uncontrolled Modal is not undone by the next render.
@@ -1181,7 +1181,7 @@ public partial class BitModal : BitComponentBase
 
         if (_params.AriaLabel.HasValue()) return null;
 
-        return HasChrome && _params.Header is null && _params.HeaderText.HasValue() ? _titleId : null;
+        return HasChrome && _params.Header is null && _params.HeaderText.HasValue() ? _TitleId : null;
     }
 
     // Null rather than an empty string when there is nothing to render, so a Modal that was given no
@@ -1391,7 +1391,7 @@ public partial class BitModal : BitComponentBase
     // rendered in full, took the focus and held the page while it was asked to be out of sight.
     private BitVisibility EffectiveVisibility => _params.Visibility ?? BitVisibility.Visible;
 
-    private string _dragElementSelector => _params.DragElementSelector ?? $"#{_containerId}";
+    private string _dragElementSelector => _params.DragElementSelector ?? $"#{_ContainerId}";
 
     // Moved once per opening: the call is made again whenever the Modal becomes something the user can see
     // while it is already open, so that a Modal opened out of view still starts with the keyboard in it once
@@ -1409,7 +1409,7 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitUtilsFocusFirstElement(_containerId);
+            await _js.BitUtilsFocusFirstElement(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1424,7 +1424,7 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitUtilsStoreFocus(_containerId);
+            await _js.BitUtilsStoreFocus(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1446,7 +1446,7 @@ public partial class BitModal : BitComponentBase
             // deliberately - belongs to whoever moved it, so it is left alone. A Modal playing its exit
             // animation is still in the page, inert, and the browser only moves the focus out of it at its next
             // focus fixup, so a focus still inside it is lost as well.
-            await _js.BitUtilsRestoreFocus(_containerId, scopeId: _Id);
+            await _js.BitUtilsRestoreFocus(_ContainerId, scopeId: _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1464,7 +1464,8 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitUtilsWatchEscape(_Id, _dotnetObj);
+            _escapeId = _Id;
+            await _js.BitUtilsWatchEscape(_escapeId, _dotnetObj);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1478,7 +1479,7 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitUtilsUnwatchEscape(_Id);
+            await _js.BitUtilsUnwatchEscape(_escapeId ?? _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1491,7 +1492,7 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitUtilsSetupFocusTrap(_containerId, _Id);
+            await _js.BitUtilsSetupFocusTrap(_ContainerId, _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1504,7 +1505,7 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitUtilsDisposeFocusTrap(_containerId);
+            await _js.BitUtilsDisposeFocusTrap(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1522,11 +1523,11 @@ public partial class BitModal : BitComponentBase
         {
             if (element.HasValue)
             {
-                await _js.BitUtilsLockScroll(_containerId, element.Value);
+                await _js.BitUtilsLockScroll(_ContainerId, element.Value);
             }
             else
             {
-                await _js.BitUtilsLockScroll(_containerId, _lockedScrollerSelector);
+                await _js.BitUtilsLockScroll(_ContainerId, _lockedScrollerSelector);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1544,7 +1545,7 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitUtilsUnlockScroll(_containerId);
+            await _js.BitUtilsUnlockScroll(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1565,11 +1566,11 @@ public partial class BitModal : BitComponentBase
         {
             if (element.HasValue)
             {
-                await _js.BitUtilsForwardScroll(_containerId, _Id, element.Value);
+                await _js.BitUtilsForwardScroll(_ContainerId, _Id, element.Value);
             }
             else
             {
-                await _js.BitUtilsForwardScroll(_containerId, _Id, _forwardedScrollerSelector);
+                await _js.BitUtilsForwardScroll(_ContainerId, _Id, _forwardedScrollerSelector);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1587,7 +1588,7 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitUtilsStopForwardScroll(_containerId);
+            await _js.BitUtilsStopForwardScroll(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1603,7 +1604,7 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitDragDropSetup(_containerId, $"#{_containerId}", _dragElementSelectorOnSetup);
+            await _js.BitDragDropSetup(_ContainerId, $"#{_ContainerId}", _dragElementSelectorOnSetup);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1619,7 +1620,7 @@ public partial class BitModal : BitComponentBase
 
         try
         {
-            await _js.BitDragDropRemove(_containerId, selector);
+            await _js.BitDragDropRemove(_ContainerId, selector);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1642,8 +1643,8 @@ public partial class BitModal : BitComponentBase
                 // so the room is not given back as padding.
                 var element = ScrollerElementTarget;
                 _offsetTop = element.HasValue
-                    ? await _js.BitUtilsLockScrollWithOffset(_containerId, element.Value, compensate: false)
-                    : await _js.BitUtilsLockScrollWithOffset(_containerId, _params.ScrollerSelector ?? "body", compensate: false);
+                    ? await _js.BitUtilsLockScrollWithOffset(_ContainerId, element.Value, compensate: false)
+                    : await _js.BitUtilsLockScrollWithOffset(_ContainerId, _params.ScrollerSelector ?? "body", compensate: false);
             }
             else
             {
@@ -1655,7 +1656,7 @@ public partial class BitModal : BitComponentBase
                 // The hold is registered under the key, against the scroller it was taken on, so releasing the
                 // key hands back that scroller even if ScrollerElement / ScrollerSelector changed since the
                 // Modal was opened.
-                await _js.BitUtilsUnlockScroll(_containerId);
+                await _js.BitUtilsUnlockScroll(_ContainerId);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1884,32 +1885,32 @@ public partial class BitModal : BitComponentBase
             {
                 if (watched)
                 {
-                    await _js.BitUtilsUnwatchEscape(_Id);
+                    await _js.BitUtilsUnwatchEscape(_escapeId ?? _Id);
                 }
 
                 if (trapped)
                 {
-                    await _js.BitUtilsDisposeFocusTrap(_containerId);
+                    await _js.BitUtilsDisposeFocusTrap(_ContainerId);
                 }
 
                 if (locked)
                 {
-                    await _js.BitUtilsUnlockScroll(_containerId);
+                    await _js.BitUtilsUnlockScroll(_ContainerId);
                 }
 
                 if (forwarded)
                 {
-                    await _js.BitUtilsStopForwardScroll(_containerId);
+                    await _js.BitUtilsStopForwardScroll(_ContainerId);
                 }
 
                 if (dragged)
                 {
-                    await _js.BitDragDropRemove(_containerId, dragSelector);
+                    await _js.BitDragDropRemove(_ContainerId, dragSelector);
                 }
 
                 if (toggled)
                 {
-                    await _js.BitUtilsUnlockScroll(_containerId);
+                    await _js.BitUtilsUnlockScroll(_ContainerId);
                 }
 
                 if (stored)
@@ -1917,7 +1918,7 @@ public partial class BitModal : BitComponentBase
                     // Only a focus that was actually lost is taken back, so a close handler that put the
                     // focus somewhere deliberately keeps it. The recording is dropped either way, which is
                     // what stops the map holding on to the element.
-                    await _js.BitUtilsRestoreFocus(_containerId);
+                    await _js.BitUtilsRestoreFocus(_ContainerId);
                 }
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1927,4 +1928,9 @@ public partial class BitModal : BitComponentBase
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // The focus trap, the Escape handling, the scroll forwarding and the animations find the root by its id.
+    internal override bool _NeedsRootId => true;
 }

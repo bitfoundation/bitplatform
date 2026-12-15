@@ -31,7 +31,7 @@ public class BitAiTextPartViewTests : BitAiTestBase
         var root = component.Find(".bit-aitpv");
 
         Assert.AreEqual("DIV", root.TagName);
-        Assert.AreEqual(component.Instance.UniqueId, root.GetAttribute("id"));
+        Assert.IsFalse(root.HasAttribute("id"), "Nothing reads the id of the root, so it renders none of its own.");
         Assert.AreEqual("Hello world", root.QuerySelector(".bit-aismd .bit-aimdv-par")!.TextContent);
     }
 

@@ -6,25 +6,25 @@
    removed by the null written while the popup is closed (see BitComponentBase.GetSplattedAttribute). *@
 <div @ref="RootElement"
      @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      title="@Title"
      dir="@Dir.ToHtmlDir()"
-     aria-owns="@JoinTokenLists(GetSplattedAttribute("aria-owns"), IsCalloutShown ? _calloutId : null)">
+     aria-owns="@JoinTokenLists(GetSplattedAttribute("aria-owns"), IsCalloutShown ? _CalloutId : null)">
 
     @* A button with the combobox role is a labelable element, but a label tied to it through a for attribute would
        forward its click to it and open the list, which a label of a native select never does: the label names the
        field through aria-labelledby instead, and a click on it only moves the focus to the field. *@
     @if (LabelTemplate is not null)
     {
-        <label @onclick="HandleOnLabelClick" id="@_labelId" style="@Styles?.Label" class="bit-tzp-lbl @Classes?.Label">
+        <label @onclick="HandleOnLabelClick" id="@_LabelId" style="@Styles?.Label" class="bit-tzp-lbl @Classes?.Label">
             @LabelTemplate
         </label>
     }
     else if (Label.HasValue())
     {
-        <label @onclick="HandleOnLabelClick" id="@_labelId" style="@Styles?.Label" class="bit-tzp-lbl @Classes?.Label">
+        <label @onclick="HandleOnLabelClick" id="@_LabelId" style="@Styles?.Label" class="bit-tzp-lbl @Classes?.Label">
             @Label
         </label>
     }
@@ -41,14 +41,14 @@
             @onfocus="HandleOnFieldFocus"
             @onblur="HandleOnFieldBlur"
             type="button"
-            id="@_fieldId"
+            id="@_FieldId"
             role="combobox"
             tabindex="@TabIndex"
             disabled="@Disabled"
             aria-disabled="@GetInputAriaDisabled(Disabled)"
             aria-haspopup="listbox"
             aria-expanded="@(IsCalloutShown ? "true" : "false")"
-            aria-controls="@(IsCalloutShown ? _listId : null)"
+            aria-controls="@(IsCalloutShown ? _ListId : null)"
             aria-activedescendant="@(IsCalloutShown && NoSearchBox && _list.ActiveIndex >= 0 ? GetOptionId(_list.ActiveIndex) : null)"
             aria-label="@FieldAriaLabel"
             aria-labelledby="@FieldLabelledBy"
@@ -98,7 +98,7 @@
            description rather than beside it. It carries no live role of its own: the region at the end of the
            component is what announces the app's message, so it is never read out twice. The messages of the
            EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
-        <div id="@_errorId"
+        <div id="@_ErrorId"
              style="@Styles?.ErrorMessageContainer"
              class="bit-tzp-erm @Classes?.ErrorMessageContainer">
             @if (ErrorMessageTemplate is not null)
@@ -116,7 +116,7 @@
     {
         @* A div rather than a span: a DescriptionTemplate is free to render block content, which is not valid inside a
            span. *@
-        <div id="@_descriptionId"
+        <div id="@_DescriptionId"
              style="@Styles?.DescriptionContainer"
              class="bit-tzp-des @Classes?.DescriptionContainer">
             @if (DescriptionTemplate is not null)
@@ -143,14 +143,14 @@
 </div>
 
 <div @onclick="CloseCalloutAndRestoreFocus"
-     id="@_overlayId"
+     id="@_OverlayId"
      style="@GetOverlayStyles()"
      class="bit-tzp-ovl @Classes?.Overlay"></div>
 
 @* A responsive panel is never display:none on a small screen - it only fades and slides out of view - so a closed one
    is made inert, or the Tab key would still walk into it. The render that opens it clears that before the callout is
    shown and its search box focused (see OnAfterRenderAsync). *@
-<div id="@_calloutId"
+<div id="@_CalloutId"
      inert="@(Responsive && IsCalloutShown is false)"
      style="@Styles?.Callout"
      class="bit-tzp-cal @SizeClass @ColorClass @(Responsive ? "bit-tzp-res" : null) @(Dir is BitDir.Rtl ? "bit-rtl" : null) @Classes?.Callout">
@@ -182,7 +182,7 @@
                    @onkeydown="HandleOnSearchKeyDown"
                    type="text"
                    role="combobox"
-                   id="@_searchId"
+                   id="@_SearchId"
                    autocomplete="off"
                    spellcheck="false"
                    autocorrect="off"
@@ -190,7 +190,7 @@
                    aria-autocomplete="list"
                    aria-haspopup="listbox"
                    aria-expanded="@(IsCalloutShown ? "true" : "false")"
-                   aria-controls="@(IsCalloutShown ? _listId : null)"
+                   aria-controls="@(IsCalloutShown ? _ListId : null)"
                    aria-activedescendant="@(IsCalloutShown && _list.ActiveIndex >= 0 ? GetOptionId(_list.ActiveIndex) : null)"
                    aria-label="@(SearchBoxAriaLabel ?? SearchBoxPlaceholder ?? "Search time zones")"
                    class="bit-tzp-srch"
@@ -218,8 +218,8 @@
         </button>
     }
 
-    <div id="@_scrollContainerId" style="@Styles?.ScrollContainer" class="bit-tzp-scn @Classes?.ScrollContainer">
-        <div id="@_listId"
+    <div id="@_ScrollContainerId" style="@Styles?.ScrollContainer" class="bit-tzp-scn @Classes?.ScrollContainer">
+        <div id="@_ListId"
              role="listbox"
              style="@Styles?.List"
              class="bit-tzp-lst @Classes?.List"

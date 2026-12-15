@@ -17,7 +17,7 @@ public partial class _BitFcYearView
     private DateTime _eventListDate;
 
     // Roving tabindex over the days that have events: the year is one tab stop, not one per busy day.
-    private readonly string _gridId = $"bit-bfc-year-{Guid.NewGuid():N}";
+    private readonly string _gridId = $"bit-bfc-year-{BitShortId.NewId()}";
     private List<DateTime> _eventDays = [];
     private DateTime? _focusedDate;
     private bool _pendingFocus;

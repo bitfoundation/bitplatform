@@ -19,7 +19,7 @@
      @onkeydown="HandleOnRootKeyDown"
      @onmouseenter="HandleOnMouseEnter"
      @onmouseleave="HandleOnMouseLeave"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -34,8 +34,8 @@
            nested in another one sits inside that one's content, where a click left to carry on up would
            reach an AutoClose callout and dismiss it - taking the callout just opened from it along too. *@
         <div @onclick="HandleOnAnchorClick" @onclick:stopPropagation
-             id="@_anchorId"
-             aria-controls="@(_ariaOnTrigger ? null : _contentId)"
+             id="@_AnchorId"
+             aria-controls="@(_ariaOnTrigger ? null : _ContentId)"
              aria-haspopup="@(_ariaOnTrigger ? null : GetAriaHasPopup())"
              aria-expanded="@(_ariaOnTrigger ? null : IsOpen ? "true" : "false")"
              style="@Styles?.AnchorContainer"
@@ -50,7 +50,7 @@
     @* The point a callout opened with OpenAt is placed against, as a zero-sized element the placement code
        can measure the way it measures an anchor. It stays after the callout closes, so reopening at the
        same point costs no extra render, and it is taken away again the moment an anchor takes over. *@
-    <div id="@_pointId"
+    <div id="@_PointId"
          aria-hidden="true"
          class="bit-clo-pnt"
          style="@GetPointStyles()">
@@ -64,7 +64,7 @@
        was asked to leave the page its own clicks renders none, and the dismissal is taken over for it by
        the page-level handler on the JS side. *@
     <div @onclick="HandleOnOverlayClick" @onclick:stopPropagation
-         id="@_overlayId"
+         id="@_OverlayId"
          style="@GetOverlayStyles()"
          class="@GetOverlayCssClasses()">
     </div>
@@ -75,7 +75,7 @@
     @* The arrow is a sibling of the callout rather than a child of it so that a callout which scrolls
        its own content never clips the half of the arrow that sticks out of it. It is positioned, and
        hidden again, by the same code that places the callout. *@
-    <div id="@_arrowId"
+    <div id="@_ArrowId"
          aria-hidden="true"
          style="@GetArrowStyles()"
          class="@GetArrowCssClasses()">
@@ -86,7 +86,7 @@
      @onkeydown="HandleOnCalloutKeyDown"
      @onmouseenter="HandleOnMouseEnter"
      @onmouseleave="HandleOnMouseLeave"
-     id="@_contentId"
+     id="@_ContentId"
      tabindex="-1"
      role="@GetRole()"
      aria-label="@AriaLabel"
@@ -107,14 +107,14 @@
                at elements of the consumer's own: the parts around the body stay put while it scrolls. *@
             if (Header is not null)
             {
-                <div id="@_headerId"
+                <div id="@_HeaderId"
                      style="@Styles?.Header"
                      class="bit-clo-hdr @Classes?.Header">
                     @Header
                 </div>
             }
 
-            <div id="@_bodyId"
+            <div id="@_BodyId"
                  style="@Styles?.Body"
                  class="bit-clo-bdy @Classes?.Body">
                 @(Content ?? ChildContent)
@@ -122,7 +122,7 @@
 
             if (Footer is not null)
             {
-                <div id="@_footerId"
+                <div id="@_FooterId"
                      style="@Styles?.Footer"
                      class="bit-clo-ftr @Classes?.Footer">
                     @Footer

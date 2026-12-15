@@ -38,7 +38,7 @@
         // A group header renders its description only in its default content, so a template that takes its
         // place leaves nothing for aria-describedby to point at.
         var rendersDescription = hasDescription && (isGroupHeader is false || (template is null && Nav.HeaderTemplate is null));
-        var descriptionId = rendersDescription ? _descriptionId : null;
+        var descriptionId = rendersDescription ? _DescriptionId : null;
         // A collapsed or expanded item reports its state through aria-expanded; an item that can never be
         // toggled must not report one at all, so it is not announced as an expandable node.
         var ariaExpanded = isToggleable ? (isExpanded ? "true" : "false") : null;

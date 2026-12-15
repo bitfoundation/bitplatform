@@ -65,8 +65,9 @@
     var controlLabelledBy = labelOnRoot ? null : splattedLabelledBy;
 
     @* The new-tab sentence lands wherever the name of the anchor comes from, the same way it does on every
-       BitLink of the page - see BitNewTabUtils.PlaceHint. *@
-    var hint = BitNewTabUtils.PlaceHint(_newTabHint, label, controlLabelledBy, $"{_Id}-nth");
+       BitLink of the page - see BitNewTabUtils.PlaceHint. The hint's id is only read where the control is also
+       labelled by an element of the app's, so it is only built there. *@
+    var hint = BitNewTabUtils.PlaceHint(_newTabHint, label, controlLabelledBy, controlLabelledBy.HasValue() ? $"{_Id}-nth" : string.Empty);
 
     @* ARIA forbids naming an element with no role of its own, and most screen readers ignore an aria-label
        put there anyway, so a static tag never carries one: its name is text no one can see instead, and what
@@ -162,7 +163,7 @@
 }
 
 <span @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-      id="@_Id"
+      id="@_RootId"
       title="@(Title ?? splattedTitle)"
       style="@StyleBuilder.Value"
       class="@ClassBuilder.Value"

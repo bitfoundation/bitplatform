@@ -11,12 +11,13 @@ internal enum BitComponentBaseParameter : ushort
     None = 0,
     CascadingDir = 1 << 0,
     AriaLabel = 1 << 1,
-    Class = 1 << 2,
-    Dir = 1 << 3,
-    Disabled = 1 << 4,
-    ForceAnimation = 1 << 5,
-    Id = 1 << 6,
-    Style = 1 << 7,
-    TabIndex = 1 << 8,
-    Visibility = 1 << 9
+    AutoId = 1 << 2,
+    Class = 1 << 3,
+    Dir = 1 << 4,
+    Disabled = 1 << 5,
+    ForceAnimation = 1 << 6,
+    Id = 1 << 7,
+    Style = 1 << 8,
+    TabIndex = 1 << 9,
+    Visibility = 1 << 10
 }

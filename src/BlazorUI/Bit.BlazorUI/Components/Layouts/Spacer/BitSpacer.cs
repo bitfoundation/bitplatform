@@ -222,7 +222,7 @@ public partial class BitSpacer : BitComponentBase
         builder.AddAttribute(2, "role", isLabelled ? "separator" : null);
         builder.AddAttribute(3, "aria-orientation", (isLabelled && IsHorizontalSeparator is false) ? "vertical" : null);
         builder.AddMultipleAttributes(4, RuntimeHelpers.TypeCheck(HtmlAttributes));
-        builder.AddAttribute(5, "id", _Id);
+        builder.AddAttribute(5, "id", _RootId);
         builder.AddAttribute(6, "aria-label", ariaLabel);
         builder.AddAttribute(7, "style", StyleBuilder.Value);
         builder.AddAttribute(8, "class", ClassBuilder.Value);

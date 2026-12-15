@@ -10,7 +10,7 @@
 @if (Options is not null || ChildContent is not null)
 {
     <CascadingValue Value="this" IsFixed="true">
-        <div style="display:none" hidden id="@_optionsContainerId">@(Options ?? ChildContent)</div>
+        <div style="display:none" hidden id="@_OptionsContainerId">@(Options ?? ChildContent)</div>
     </CascadingValue>
 }
 
@@ -24,7 +24,7 @@
 <nav @ref="RootElement"
      aria-label="@(AriaLabel ?? BitStrings.Current.Breadcrumb)"
      @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -40,13 +40,13 @@
                     <button @ref="_overflowButtonRef"
                             @onclick="HandleOnOverflowButtonClick"
                             @onkeydown="HandleOnOverflowButtonKeyDown"
-                            id="@_overflowAnchorId"
+                            id="@_OverflowAnchorId"
                             type="button"
                             title="@(OverflowAriaLabel ?? BitStrings.Current.MoreItems)"
                             style="@Styles?.OverflowButton"
                             class="bit-brc-obt @Classes?.OverflowButton"
                             aria-haspopup="@(ExpandOverflow ? null : "menu")"
-                            aria-controls="@(ExpandOverflow ? null : _calloutId)"
+                            aria-controls="@(ExpandOverflow ? null : _CalloutId)"
                             aria-expanded="@(ExpandOverflow ? null : _isCalloutOpen.ToString().ToLower())"
                             aria-label="@(OverflowAriaLabel ?? BitStrings.Current.MoreItems)"
                             disabled="@(Disabled)"
@@ -246,7 +246,7 @@
 
 <div @onclick="CloseCallout" @onclick:stopPropagation
      style="display:@(_isCalloutOpen ? "block" : "none");@Styles?.Overlay"
-     id="@_overlayId"
+     id="@_OverlayId"
      class="bit-brc-ovl @Classes?.Overlay"></div>
 
 @* The callout is rendered beside the root element and moved to the body while it is open. What the
@@ -254,7 +254,7 @@
    classes are not, so it repeats them, along with the direction. *@
 <div @ref="_calloutRef"
      @onkeydown="HandleOnCalloutKeyDown"
-     id="@_calloutId"
+     id="@_CalloutId"
      dir="@Dir.ToHtmlDir()"
      style="@GetCalloutStyles()"
      class="@GetCalloutClasses()">
@@ -263,9 +263,9 @@
        menu is the one of the button that owns it. *@
     <ul role="menu"
         style="@Styles?.CalloutContainer"
-        id="@_scrollContainerId"
+        id="@_ScrollContainerId"
         class="bit-brc-scn @Classes?.CalloutContainer"
-        aria-labelledby="@_overflowAnchorId">
+        aria-labelledby="@_OverflowAnchorId">
         @foreach (var (item, idx) in _overflowItems.Select((item, idx) => (item, idx)))
         {
             var overflowTemplate = GetOverflowTemplate(item);

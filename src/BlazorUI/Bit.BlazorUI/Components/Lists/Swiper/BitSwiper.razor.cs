@@ -665,7 +665,7 @@ public partial class BitSwiper : BitComponentBase
 
         var index = Math.Clamp(number - 1, 0, _allItems.Count - 1);
 
-        await _js.BitSwiperGoToItem(_Id, index);
+        await _js.BitSwiperGoToItem(UniqueId, index);
     }
 
     /// <summary>
@@ -679,7 +679,7 @@ public partial class BitSwiper : BitComponentBase
     {
         if (IsDisposed || Disabled || _pagesCount < 1) return;
 
-        await _js.BitSwiperGoToPage(_Id, Math.Clamp(number - 1, 0, _pagesCount - 1));
+        await _js.BitSwiperGoToPage(UniqueId, Math.Clamp(number - 1, 0, _pagesCount - 1));
     }
 
     /// <summary>
@@ -689,7 +689,7 @@ public partial class BitSwiper : BitComponentBase
     {
         if (IsDisposed || Disabled || _afterFirstRender is false) return;
 
-        await _js.BitSwiperGoToEdge(_Id, false);
+        await _js.BitSwiperGoToEdge(UniqueId, false);
     }
 
     /// <summary>
@@ -699,7 +699,7 @@ public partial class BitSwiper : BitComponentBase
     {
         if (IsDisposed || Disabled || _afterFirstRender is false) return;
 
-        await _js.BitSwiperGoToEdge(_Id, true);
+        await _js.BitSwiperGoToEdge(UniqueId, true);
     }
 
     /// <summary>
@@ -756,7 +756,7 @@ public partial class BitSwiper : BitComponentBase
     {
         if (IsDisposed || _afterFirstRender is false) return;
 
-        await _js.BitSwiperRefresh(_Id);
+        await _js.BitSwiperRefresh(UniqueId);
     }
 
 
@@ -1041,7 +1041,7 @@ public partial class BitSwiper : BitComponentBase
 
             var pageVisibilityInit = _pageVisibility.Init();
 
-            await _js.BitSwiperSetup(_Id, RootElement, _swiperContainer, _dotnetObj, GetOptions());
+            await _js.BitSwiperSetup(UniqueId, RootElement, _swiperContainer, _dotnetObj, GetOptions());
 
             await RegisterPreventKeysAsync();
 
@@ -1069,7 +1069,7 @@ public partial class BitSwiper : BitComponentBase
             {
                 _needsSetup = false;
 
-                await _js.BitSwiperUpdate(_Id, GetOptions());
+                await _js.BitSwiperUpdate(UniqueId, GetOptions());
 
                 await RegisterPreventKeysAsync();
             }
@@ -1095,7 +1095,7 @@ public partial class BitSwiper : BitComponentBase
             {
                 _needsRefresh = false;
 
-                await _js.BitSwiperRefresh(_Id);
+                await _js.BitSwiperRefresh(UniqueId);
             }
         }
 
@@ -1224,11 +1224,11 @@ public partial class BitSwiper : BitComponentBase
 
         if (Rewind && _scrollable && (forward ? _atEnd : _atStart))
         {
-            await _js.BitSwiperGoToEdge(_Id, forward is false);
+            await _js.BitSwiperGoToEdge(UniqueId, forward is false);
             return;
         }
 
-        await _js.BitSwiperGo(_Id, forward, count ?? _internalScrollItemsCount);
+        await _js.BitSwiperGo(UniqueId, forward, count ?? _internalScrollItemsCount);
     }
 
     // Everything the person reading the page does to the swiper by hand goes through here first, so the
@@ -1263,7 +1263,7 @@ public partial class BitSwiper : BitComponentBase
 
         if (IsDisposed || Disabled) return;
 
-        await _js.BitSwiperGoToPage(_Id, index);
+        await _js.BitSwiperGoToPage(UniqueId, index);
     }
 
     private async Task HandleKeyDown(KeyboardEventArgs e)
@@ -1495,7 +1495,7 @@ public partial class BitSwiper : BitComponentBase
             try
             {
                 // The script releases the reference along with the swiper.
-                await _js.BitSwiperDispose(_Id);
+                await _js.BitSwiperDispose(UniqueId);
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
             catch (JSException) { } // the call never reached the script, which is what the release below is for

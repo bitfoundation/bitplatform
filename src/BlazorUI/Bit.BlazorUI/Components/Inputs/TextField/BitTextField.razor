@@ -2,7 +2,7 @@
 @inherits BitTextInputBase<string?>
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -10,8 +10,8 @@
          class="bit-tfl-wrp @Classes?.InputWrapper">
         @if (LabelTemplate is not null)
         {
-            <label id="@_labelId"
-                   for="@_inputId"
+            <label id="@_LabelId"
+                   for="@_InputId"
                    style="@Styles?.Label"
                    class="bit-tfl-lbl @Classes?.Label">
                 @LabelTemplate
@@ -21,8 +21,8 @@
         {
             @* The text has a span of its own so that an ellipsis can cut it short in the underlined variant
                while the required marker, drawn after it, stays visible. *@
-            <label id="@_labelId"
-                   for="@_inputId"
+            <label id="@_LabelId"
+                   for="@_InputId"
                    title="@LabelTitle"
                    style="@Styles?.Label"
                    class="bit-tfl-lbl @Classes?.Label">
@@ -69,7 +69,7 @@
                               @onfocusout="@HandleOnFocusOut"
                               @onchange="@HandleOnChange"
                               name="@Name"
-                              id="@_inputId"
+                              id="@_InputId"
                               wrap="@Wrap"
                               title="@InputTitle"
                               rows="@(Rows ?? 1)"
@@ -112,7 +112,7 @@
                            @onfocusout="@HandleOnFocusOut"
                            @onchange="@HandleOnChange"
                            name="@Name"
-                           id="@_inputId"
+                           id="@_InputId"
                            type="@_inputType"
                            title="@InputTitle"
                            readonly="@ReadOnly"
@@ -258,7 +258,7 @@
            description and the counter. It carries no live role of its own - the region at the end of the
            component is what announces the app's message, so it is never read out twice. The messages of the
            EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
-        <div id="@_errorId"
+        <div id="@_ErrorId"
              style="@Styles?.ErrorMessageContainer"
              class="bit-tfl-erm @Classes?.ErrorMessageContainer">
             @if (ErrorMessageTemplate is not null)
@@ -279,7 +279,7 @@
     {
         @* The text a template (or the forced state) is described by on focus, which the template itself may
            not have at all. It is visually hidden: the template is what is seen, this is what is read. *@
-        <span id="@_errorLabelId" class="bit-tfl-dsc">@ErrorMessageAriaLabel</span>
+        <span id="@_ErrorLabelId" class="bit-tfl-dsc">@ErrorMessageAriaLabel</span>
     }
 
     @if (HasDescription || ShowCount)
@@ -289,7 +289,7 @@
             {
                 @* A div rather than a span: a DescriptionTemplate is free to render block content, which is
                    not valid inside a span. *@
-                <div id="@_descriptionId"
+                <div id="@_DescriptionId"
                      style="@Styles?.DescriptionContainer"
                      class="bit-tfl-des @Classes?.DescriptionContainer">
                     @if (DescriptionTemplate is not null)
@@ -308,7 +308,7 @@
 
             @if (ShowCount)
             {
-                <span id="@_countId"
+                <span id="@_CountId"
                       style="@Styles?.Count"
                       class="@CountClass @Classes?.Count">
                     @if (CountTemplate is not null)
@@ -328,7 +328,7 @@
     {
         @* aria-describedby takes an id reference, so the description text has to live in an element of
            its own. It is visually hidden and only exists for assistive technologies. *@
-        <span id="@_ariaDescriptionId" class="bit-tfl-dsc">@AriaDescription</span>
+        <span id="@_AriaDescriptionId" class="bit-tfl-dsc">@AriaDescription</span>
     }
 
     @* A status rather than an alert: whatever it says must not steal the focus or interrupt what is being

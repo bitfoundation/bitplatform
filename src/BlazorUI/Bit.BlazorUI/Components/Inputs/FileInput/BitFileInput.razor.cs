@@ -29,10 +29,10 @@ public partial class BitFileInput : BitInputBase<string?>
     private bool _announcementMarker;
     private ElementReference _inputRef;
     private ElementReference _labelRef;
-    private string _buttonId = default!;
-    private string _descriptionId = default!;
-    private string _errorId = default!;
-    private string _errorLabelId = default!;
+    private string _ButtonId => field ??= $"FileInput-{UniqueId}-label";
+    private string _DescriptionId => field ??= $"FileInput-{UniqueId}-description";
+    private string _ErrorId => field ??= $"FileInput-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"FileInput-{UniqueId}-error-label";
     private bool _hasLiveRegion;
     private int? _focusAfterRemoveIndex;
     private List<BitFileInputInfo> _files = [];
@@ -713,10 +713,10 @@ public partial class BitFileInput : BitInputBase<string?>
         {
             var ids = string.Join(' ', new[]
             {
-                _HasErrorAriaLabel && (_HasErrorMessage || _ShownValidationMessage is null) ? _errorLabelId
-                    : _HasErrorLine ? _errorId
+                _HasErrorAriaLabel && (_HasErrorMessage || _ShownValidationMessage is null) ? _ErrorLabelId
+                    : _HasErrorLine ? _ErrorId
                     : null,
-                _HasDescription ? _descriptionId : null,
+                _HasDescription ? _DescriptionId : null,
             }.Where(id => id.HasValue()));
 
             return ids.HasValue() ? ids : null;
@@ -779,10 +779,6 @@ public partial class BitFileInput : BitInputBase<string?>
     protected override Task OnInitializedAsync()
     {
         InputId = $"FileInput-{UniqueId}-input";
-        _buttonId = $"FileInput-{UniqueId}-label";
-        _descriptionId = $"FileInput-{UniqueId}-description";
-        _errorId = $"FileInput-{UniqueId}-error";
-        _errorLabelId = $"FileInput-{UniqueId}-error-label";
 
         return base.OnInitializedAsync();
     }

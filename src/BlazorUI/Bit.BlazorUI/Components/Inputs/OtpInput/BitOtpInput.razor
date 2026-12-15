@@ -8,7 +8,7 @@
    assistive technologies anyway, and the group below is the element that the name of the code belongs on.
    The AriaLabel is therefore rendered there instead of being rendered twice. *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()"
@@ -21,7 +21,7 @@
 
     @if (LabelTemplate is not null)
     {
-        <label id="@_labelId"
+        <label id="@_LabelId"
                for="@_inputIds[0]"
                style="@Styles?.Label"
                class="bit-otp-lbl @Classes?.Label">
@@ -30,7 +30,7 @@
     }
     else if (Label.HasValue())
     {
-        <label id="@_labelId"
+        <label id="@_LabelId"
                for="@_inputIds[0]"
                style="@Styles?.Label"
                class="bit-otp-lbl @Classes?.Label">
@@ -64,8 +64,8 @@
          style="@Styles?.InputsWrapper"
          class="bit-otp-iwr @Classes?.InputsWrapper"
          aria-label="@(hasLabel ? null : AriaLabel)"
-         aria-labelledby="@(hasLabel ? _labelId : null)"
-         aria-describedby="@(hasDescription ? _descriptionId : null)"
+         aria-labelledby="@(hasLabel ? _LabelId : null)"
+         aria-describedby="@(hasDescription ? _DescriptionId : null)"
          aria-busy="@(Loading ? "true" : null)">
         @for (var i = 0; i < _length; i++)
         {
@@ -135,7 +135,7 @@
 
     @if (hasDescription)
     {
-        <div id="@_descriptionId"
+        <div id="@_DescriptionId"
              style="@Styles?.Description"
              class="bit-otp-dsc @Classes?.Description">
             @if (DescriptionTemplate is not null)

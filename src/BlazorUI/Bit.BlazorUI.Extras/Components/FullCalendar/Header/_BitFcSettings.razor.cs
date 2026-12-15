@@ -15,7 +15,7 @@ public partial class _BitFcSettings : IDisposable
     private static readonly int[] _slotDurations = BitFullCalendarSettings.SlotDurations;
 
     // Unique per instance so multiple calendars on one page don't produce duplicate element IDs.
-    private static string NewId(string part) => $"bit-bfc-settings-{part}-{Guid.NewGuid():N}";
+    private static string NewId(string part) => $"bit-bfc-settings-{part}-{BitShortId.NewId()}";
     private readonly string _menuId = NewId("menu");
     private readonly string _buttonId = NewId("button");
     private readonly string _titleId = NewId("title");

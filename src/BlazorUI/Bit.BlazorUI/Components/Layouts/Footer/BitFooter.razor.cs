@@ -670,4 +670,9 @@ public partial class BitFooter : BitComponentBase
         await _dotnetObj.DisposeAfterAsync(() => _js.BitFootersDispose(_attachedId ?? _Id));
         _dotnetObj = null;
     }
+
+
+
+    // Footers.ts finds the footer by its id while its scroll listener is attached.
+    internal override bool _NeedsRootId => (Reveal || ElevateOnScroll || ScrollPadding) && IsPinned;
 }
