@@ -109,6 +109,7 @@
         <ProjectReference Include="..\..\Bit.BlazorUI.Icons.Fluent\Bit.BlazorUI.Icons.Fluent.csproj" ReferenceOutputAssembly="false" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Icons.Material\Bit.BlazorUI.Icons.Material.csproj" ReferenceOutputAssembly="false" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Icons.Phosphor\Bit.BlazorUI.Icons.Phosphor.csproj" ReferenceOutputAssembly="false" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Icons.FontAwesome\Bit.BlazorUI.Icons.FontAwesome.csproj" ReferenceOutputAssembly="false" />
         <!-- The breaking-change analyzer, referenced as a library: its tests run it over compilations of their own, and
              check its BreakingChanges.json against the compiled packages above. -->
         <ProjectReference Include="..\..\Bit.BlazorUI.Analyzers\Bit.BlazorUI.Analyzers.csproj" />

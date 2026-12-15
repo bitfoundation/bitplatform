@@ -127,7 +127,7 @@ jobs:
     # commands and flags as there, so a package that would fail the release pack fails here first.
     - name: dotnet pack
       run: |
-        for project in Bit.BlazorUI Bit.BlazorUI.Extras Bit.BlazorUI.Legacy Bit.BlazorUI.Assets Bit.BlazorUI.Icons Bit.BlazorUI.Icons.Fluent Bit.BlazorUI.Icons.Material Bit.BlazorUI.Icons.Phosphor; do
+        for project in Bit.BlazorUI Bit.BlazorUI.Extras Bit.BlazorUI.Legacy Bit.BlazorUI.Assets Bit.BlazorUI.Icons Bit.BlazorUI.Icons.Fluent Bit.BlazorUI.Icons.Material Bit.BlazorUI.Icons.Phosphor Bit.BlazorUI.Icons.FontAwesome; do
           dotnet build src/BlazorUI/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
           dotnet pack src/BlazorUI/$project/$project.csproj --output ./packages --configuration Release
         done

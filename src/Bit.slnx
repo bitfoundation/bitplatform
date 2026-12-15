@@ -618,6 +618,7 @@
     <Project Path="BlazorUI/Bit.BlazorUI.Icons.Fluent/Bit.BlazorUI.Icons.Fluent.csproj" />
     <Project Path="BlazorUI/Bit.BlazorUI.Icons.Material/Bit.BlazorUI.Icons.Material.csproj" />
     <Project Path="BlazorUI/Bit.BlazorUI.Icons.Phosphor/Bit.BlazorUI.Icons.Phosphor.csproj" />
+    <Project Path="BlazorUI/Bit.BlazorUI.Icons.FontAwesome/Bit.BlazorUI.Icons.FontAwesome.csproj" />
     <Project Path="BlazorUI/Bit.BlazorUI.Legacy/Bit.BlazorUI.Legacy.csproj" />
     <Project Path="BlazorUI/Bit.BlazorUI.SourceGenerators/Bit.BlazorUI.SourceGenerators.csproj" />
     <Project Path="BlazorUI/Tests/Bit.BlazorUI.Tests.Consumer/Bit.BlazorUI.Tests.Consumer.csproj" />

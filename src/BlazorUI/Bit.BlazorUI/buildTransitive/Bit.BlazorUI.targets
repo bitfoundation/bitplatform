@@ -10,10 +10,11 @@
     The packages ship their JavaScript and CSS as bundles an app links once - bit.blazorui.js, bit.blazorui.css (and its
     Fluent variants), bit.blazorui.extras.js / .css, bit.blazorui.ai.js / .css, bit.blazorui.legacy.js / .css,
     bit.blazorui.icons.css, bit.blazorui.icons.fluent.css, bit.blazorui.icons.material.css,
-    bit.blazorui.icons.phosphor.css - and, beside them, the pieces those bundles are made of: one per TypeScript file and
-    one per component stylesheet. A trimmed publish puts each bundle back together from only the pieces the app can use,
-    under the same name and URL, so the <script> and <link> tags stay exactly as they are. A build - and dotnet run and
-    dotnet watch, which run on one - is never trimmed: what a developer debugs is always the full set.
+    bit.blazorui.icons.phosphor.css, bit.blazorui.icons.fontawesome.css - and, beside them, the pieces those bundles are
+    made of: one per TypeScript file and one per component stylesheet. A trimmed publish puts each bundle back together
+    from only the pieces the app can use, under the same name and URL, so the <script> and <link> tags stay exactly as
+    they are. A build - and dotnet run and dotnet watch, which run on one - is never trimmed: what a developer debugs is
+    always the full set.
 
     The scripts come in a second shape too, built from the same pieces: the lazy scripts, one ES module per script under
     _content/<package>/scripts/modules/, which the .NET side import()s the first time something calls into it. A page then
@@ -70,8 +71,9 @@
                                  is the size of the publish, not of a page. Default: BitBlazorUITrimAssets.
       BitBlazorUITrimIcons       Trim the icon packages' stylesheets - bit.blazorui.icons.css (Bit.BlazorUI.Icons), and
                                  bit.blazorui.icons.fluent.css (Bit.BlazorUI.Icons.Fluent),
-                                 bit.blazorui.icons.material.css (Bit.BlazorUI.Icons.Material) and
-                                 bit.blazorui.icons.phosphor.css (Bit.BlazorUI.Icons.Phosphor), which re-draw the same
+                                 bit.blazorui.icons.material.css (Bit.BlazorUI.Icons.Material),
+                                 bit.blazorui.icons.phosphor.css (Bit.BlazorUI.Icons.Phosphor) and
+                                 bit.blazorui.icons.fontawesome.css (Bit.BlazorUI.Icons.FontAwesome), which re-draw the same
                                  icons - and the icon font each one loads, down to the glyphs of the icons the app uses.
                                  Default: false, whatever the switches above say - an app that reads icon names out of
                                  data (a menu from a database, a user's choice) names them nowhere in its code.
@@ -82,8 +84,9 @@
                                            stylesheets draw from the font by codepoint). The list is all it goes on, so
                                            it trims the icons with none of the signals below - with no list, no icon.
       BitBlazorUITrimIconFont    How the icon fonts (fonts/FabMDL2.4.66.woff2, fonts/FluentSystemIcons-Resizable.*.woff2,
-                                 fonts/MaterialSymbolsOutlined.*.woff2, fonts/Phosphor-Regular.*.woff2) are cut down
-                                 to the glyphs kept, wherever BitBlazorUITrimIcons is on.
+                                 fonts/MaterialSymbolsOutlined.*.woff2, fonts/Phosphor-Regular.*.woff2,
+                                 fonts/FAFree.*.woff2) are cut down to the glyphs kept, wherever BitBlazorUITrimIcons is
+                                 on.
                                  Auto      (default) On Node.js - fonttools, which writes the smallest font - and where
                                            that fails (no Node.js, no network for its first download), on .NET.
                                  Node      On Node.js alone: fonttools' pyftsubset (@web-alchemy/fonttools on Pyodide),
