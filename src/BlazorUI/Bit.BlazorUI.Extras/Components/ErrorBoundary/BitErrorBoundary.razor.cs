@@ -620,6 +620,18 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
         return false;
     }
 
+    /// <summary>
+    /// What the boundary holds for a class-style parameter (Classes, Styles) the params object supplies: the params
+    /// object's where the markup left it unset, and otherwise the two merged part by part, the params' class or style
+    /// first and the boundary's own after - the merge BitComponentBase.MergeWithCascade makes for every other component.
+    /// </summary>
+    internal T? TakeClassStylesFromCascade<T>(string name, IBitComponentParams parameters, T cascaded, T? current) where T : class
+    {
+        if (HasNotBeenSet(name)) return cascaded;
+
+        return (_cascadeTracker ??= new()).MergeWithOwn(name, parameters, cascaded, current) as T ?? current;
+    }
+
     bool IBitCascadeTarget.IsSetByMarkup(string name) => _setByMarkup.Contains(name);
 
     BitDir? IBitCascadeTarget.OwnDir

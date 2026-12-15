@@ -9,6 +9,7 @@ namespace Bit.BlazorUI;
 /// What a <see cref="BitParams"/> carries is a default and never an override: a boundary takes each of these only
 /// where its own markup leaves that parameter unset, so one wrapped around the body of a layout sets the look, the
 /// texts and the behavior of every boundary in the app once, and any of them steps out by writing that parameter.
+/// <see cref="Classes"/> and <see cref="Styles"/> are merged with the boundary's own part by part instead.
 /// <br />
 /// The callbacks are left out on purpose. Reporting every caught exception app-wide is what the
 /// <see cref="Microsoft.AspNetCore.Components.Web.IErrorBoundaryLogger"/> the boundary logs through is for, and
@@ -229,9 +230,9 @@ public partial class BitErrorBoundaryParams : IBitComponentParams
             bitErrorBoundary.Class = Class;
         }
 
-        if (Classes is not null && bitErrorBoundary.HasNotBeenSet(nameof(Classes)))
+        if (Classes is not null)
         {
-            bitErrorBoundary.Classes = Classes;
+            bitErrorBoundary.Classes = bitErrorBoundary.TakeClassStylesFromCascade(nameof(Classes), this, Classes, bitErrorBoundary.Classes);
         }
 
         if (CopiedText is not null && bitErrorBoundary.HasNotBeenSet(nameof(CopiedText)))
@@ -362,9 +363,9 @@ public partial class BitErrorBoundaryParams : IBitComponentParams
             bitErrorBoundary.Style = Style;
         }
 
-        if (Styles is not null && bitErrorBoundary.HasNotBeenSet(nameof(Styles)))
+        if (Styles is not null)
         {
-            bitErrorBoundary.Styles = Styles;
+            bitErrorBoundary.Styles = bitErrorBoundary.TakeClassStylesFromCascade(nameof(Styles), this, Styles, bitErrorBoundary.Styles);
         }
 
         if (Title is not null && bitErrorBoundary.HasNotBeenSet(nameof(Title)))

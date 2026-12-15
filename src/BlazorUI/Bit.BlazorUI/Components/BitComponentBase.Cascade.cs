@@ -96,6 +96,24 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
     }
 
     /// <summary>
+    /// The class-style object (a Classes, a Styles) to write for a parameter the markup set while the params object
+    /// supplies it too: the two merged part by part, the params' class or style first and the component's own after,
+    /// so a component that adds a class or a style of its own keeps the ones the params object gives every component
+    /// of its kind. Null when there is nothing to write - the markup left the parameter unset, or it is of any other
+    /// kind, which the markup's own value outranks as a whole.
+    /// </summary>
+    internal object? MergeWithCascade(string name, object cascaded, object? current)
+    {
+        if (HasNotBeenSet(name)) return null;
+
+        var parameters = CascadedParams;
+
+        if (parameters is null) return null;
+
+        return (_cascadeTracker ??= new()).MergeWithOwn(name, parameters, cascaded, current);
+    }
+
+    /// <summary>
     /// Puts back the value the named parameter held before the params object wrote it, while the params object
     /// still supplies it but the component has set something that outranks it in a way no name tells - a size class
     /// of its own beside a cascaded custom size. The value stays recorded, so the parameter is restored again once

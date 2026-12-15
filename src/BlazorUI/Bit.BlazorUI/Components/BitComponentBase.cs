@@ -662,7 +662,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// between them: a part that was written without a trailing one would otherwise swallow the declaration
     /// that follows it, and the CSS parser drops both.
     /// </remarks>
-    private protected static string? JoinStyles(string? style, string? extraStyle)
+    internal static string? JoinStyles(string? style, string? extraStyle)
     {
         if (style.HasNoValue()) return extraStyle;
 
@@ -694,7 +694,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// <remarks>
     /// Two lists landing in the same class attribute are only two lists while a space stands between them.
     /// </remarks>
-    private protected static string? JoinClasses(string? @class, string? extraClass)
+    internal static string? JoinClasses(string? @class, string? extraClass)
     {
         if (@class.HasNoValue()) return extraClass;
 

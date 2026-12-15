@@ -9,6 +9,10 @@ namespace Bit.BlazorUI;
 /// Every component under it takes each parameter it did not set for itself from the params object of its
 /// type, so what a <see cref="BitParams"/> carries is a default and never an override.
 /// <br />
+/// A Classes or a Styles - any parameter of a ClassStyles type - the component sets for itself is merged with the
+/// params object's part by part instead: for a part both set, the params' class or style comes first and the
+/// component's own after, and a part only one of them sets is taken as it is.
+/// <br />
 /// A nested <see cref="BitParams"/> refines the one around it: a params object of a type the outer one carries
 /// too only replaces the parameters it sets, and the rest are still taken from the outer one, unless
 /// <see cref="Isolated"/> is set.
