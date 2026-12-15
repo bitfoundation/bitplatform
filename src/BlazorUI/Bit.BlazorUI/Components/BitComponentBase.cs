@@ -505,7 +505,9 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
         if (task.Status != TaskStatus.RanToCompletion && task.Status != TaskStatus.Canceled)
         {
-            // Renders once the synchronous part of OnInitializedAsync has run, and only when it has async work left.
+            // Renders once the synchronous part of OnInitializedAsync has run, and only when it has async work left. A
+            // task that has already failed renders nothing first, here and in CallOnParametersSetAsync, as ComponentBase
+            // does in .NET 10 and 11 alike (the "FailAtOnce" cases of BitComponentBaseLifecycleTests pin it).
             if (task.Status != TaskStatus.Faulted)
             {
                 StateHasChanged();

@@ -1,6 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -99,6 +104,47 @@ public class BitComponentBaseLifecycleTests : BunitTestContext
         CollectionAssert.AreEqual(new[] { "init", "init-async", "params 1", "params-async", "threw" }, log);
     }
 
+    // A later pass runs outside a render batch, so a render the pass asks for is drawn at once rather than queued for a
+    // batch its failure would drop - the passes below are where a render before the failure shows.
+    [TestMethod]
+    public async Task ALaterPassWhoseParametersSetFailAtOnceRendersAsComponentBaseDoes()
+    {
+        var log = await AssertSameLifecycle(script => script.ParametersSetAsync = FirstPassCompletes(() => Task.FromException(new InvalidOperationException())),
+                                            async drive => await drive.SetValue(2));
+
+        Assert.AreEqual("threw", log[^1]);
+    }
+
+    [TestMethod]
+    public async Task ALaterPassWhoseParametersSetFailLaterRendersAsComponentBaseDoes()
+    {
+        var log = await AssertSameLifecycle(script => script.ParametersSetAsync = FirstPassCompletes(script.Pending), async drive =>
+        {
+            var pass = drive.SetValue(2);
+            await drive.Fail();
+            await pass;
+        });
+
+        Assert.AreEqual("threw", log[^1]);
+    }
+
+    [TestMethod]
+    public async Task ALaterPassWhoseParametersSetAwaitRendersBeforeAndAfterItAsComponentBaseDoes()
+    {
+        var log = await AssertSameLifecycle(script => script.ParametersSetAsync = FirstPassCompletes(script.Pending), async drive =>
+        {
+            var pass = drive.SetValue(2);
+            await drive.Complete();
+            await pass;
+        });
+
+        CollectionAssert.AreEqual(new[]
+        {
+            "init", "init-async", "params 1", "params-async", "render 1",
+            "params 2", "params-async", "render 2", "render 2",
+        }, log);
+    }
+
     [TestMethod]
     public async Task ALaterPassOnlySetsTheParametersAsComponentBaseDoes()
     {
@@ -113,7 +159,134 @@ public class BitComponentBaseLifecycleTests : BunitTestContext
         Assert.AreEqual("render 3", log[^1]);
     }
 
+    // BitComponentBase never calls ComponentBase.SetParametersAsync, so whatever a framework release adds to it reaches
+    // a ComponentBase and not a Bit component. The probes above only see what their cases drive, so this pins the code
+    // itself: the opcodes and callees of the lifecycle methods of the framework the tests run on. A change fails here
+    // with the new listing - compare it with BitComponentBase.RunLifecycleAsync and the methods after it, follow what
+    // changed, add a case above for it, and pin the new fingerprint.
+    [TestMethod]
+    public void ComponentBaseRunsTheLifecycleBitComponentBaseCopies()
+    {
+        var expected = new Dictionary<int, string>
+        {
+            [10] = "AB3EB425B9BF1078",
+            [11] = "AB3EB425B9BF1078",
+        };
 
+        var listing = ComponentBaseLifecycleListing();
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(listing)))[..16];
+        var major = Environment.Version.Major;
+
+        Assert.IsTrue(expected.TryGetValue(major, out var pinned), $"No fingerprint pinned for .NET {major}: {fingerprint}{Environment.NewLine}{listing}");
+        Assert.AreEqual(pinned, fingerprint, $"ComponentBase's lifecycle changed in .NET {major}:{Environment.NewLine}{listing}");
+    }
+
+
+
+    private static string ComponentBaseLifecycleListing()
+    {
+        var type = typeof(ComponentBase);
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+        var listing = new StringBuilder();
+
+        foreach (var name in new[] { "SetParametersAsync", "RunInitAndSetParametersAsync", "CallOnParametersSetAsync", "CallStateHasChangedOnAsyncCompletion" })
+        {
+            var method = type.GetMethod(name, all);
+            Assert.IsNotNull(method, $"ComponentBase has no {name} any more: {string.Join(", ", type.GetMethods(all).Select(m => m.Name))}");
+
+            // An async method's body is in the MoveNext of its state machine.
+            var body = method.GetCustomAttribute<System.Runtime.CompilerServices.AsyncStateMachineAttribute>() is { } async
+                ? async.StateMachineType.GetMethod("MoveNext", all)!
+                : method;
+
+            listing.AppendLine($"{name}:");
+            AppendInstructions(listing, body);
+        }
+
+        return listing.ToString();
+    }
+
+    private static readonly Dictionary<short, OpCode> _opCodes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+                                                                                 .Select(field => (OpCode)field.GetValue(null)!)
+                                                                                 .ToDictionary(op => op.Value);
+
+    // The opcodes of a body, each with the member or the constant it takes; never a branch offset or a metadata token,
+    // which a rebuild of unchanged code may move.
+    private static void AppendInstructions(StringBuilder listing, MethodInfo method)
+    {
+        var il = method.GetMethodBody()!.GetILAsByteArray()!;
+        var module = method.Module;
+        var position = 0;
+
+        while (position < il.Length)
+        {
+            short value = il[position++];
+            if (value == 0xFE) value = (short)(0xFE00 | il[position++]);
+
+            var op = _opCodes[value];
+            listing.Append("  ").Append(op.Name);
+
+            switch (op.OperandType)
+            {
+                case OperandType.InlineMethod:
+                case OperandType.InlineField:
+                case OperandType.InlineType:
+                case OperandType.InlineTok:
+                    var member = module.ResolveMember(BitConverter.ToInt32(il, position),
+                                                      method.DeclaringType!.GetGenericArguments(), null);
+                    // A state machine's name counts the methods before it, which an unrelated method added would move.
+                    var owner = Regex.Replace(member?.DeclaringType?.Name ?? "", @"d__\d+$", "d__N");
+                    listing.Append(' ').Append(owner).Append('.').Append(member?.Name);
+                    position += 4;
+                    break;
+                case OperandType.InlineString:
+                    listing.Append(" \"").Append(module.ResolveString(BitConverter.ToInt32(il, position))).Append('"');
+                    position += 4;
+                    break;
+                case OperandType.InlineI:
+                    listing.Append(' ').Append(BitConverter.ToInt32(il, position));
+                    position += 4;
+                    break;
+                case OperandType.ShortInlineI:
+                    listing.Append(' ').Append((sbyte)il[position]);
+                    position += 1;
+                    break;
+                case OperandType.ShortInlineVar:
+                    listing.Append(' ').Append(il[position]);
+                    position += 1;
+                    break;
+                case OperandType.InlineVar:
+                    listing.Append(' ').Append(BitConverter.ToInt16(il, position));
+                    position += 2;
+                    break;
+                case OperandType.InlineSwitch:
+                    position += 4 + 4 * BitConverter.ToInt32(il, position);
+                    break;
+                case OperandType.InlineBrTarget:
+                case OperandType.InlineSig:
+                case OperandType.ShortInlineR:
+                    position += 4;
+                    break;
+                case OperandType.InlineI8:
+                case OperandType.InlineR:
+                    position += 8;
+                    break;
+                case OperandType.ShortInlineBrTarget:
+                    position += 1;
+                    break;
+            }
+
+            listing.AppendLine();
+        }
+    }
+
+    private static Func<Task> FirstPassCompletes(Func<Task> later)
+    {
+        var passes = 0;
+
+        return () => ++passes == 1 ? Task.CompletedTask : later();
+    }
 
     private async Task<List<string>> AssertSameLifecycle(Action<LifecycleScript> setup, Func<LifecycleDriver, Task> drive)
     {
