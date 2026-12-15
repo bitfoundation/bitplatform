@@ -9,7 +9,7 @@ public partial class BitCodeBlockDemo
             Name = "ChildContent",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "The code as markup, rendered in place of Code: code written right inside the tag, or code an app highlighted itself. The copy puts Code on the clipboard where it is set, and otherwise the text the browser renders of this content.",
+            Description = "The code as markup, rendered in place of Code: code written right inside the tag, or code an app highlighted itself. A content that is text alone (its angle brackets escaped and its at signs doubled) is drawn as a Code is: highlighted in the Language, with a prompt before each line of a Terminal, and without its leading line breaks and trailing white space. A content holding elements or components of its own is rendered as it is. The copy puts Code on the clipboard where it is set, and otherwise the text of this content.",
         },
         new()
         {
@@ -53,7 +53,7 @@ public partial class BitCodeBlockDemo
             Name = "Language",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The language of the code, shown as a label in the header. It is a label only: the code is not highlighted.",
+            Description = "The language of the code, which the Code is highlighted in and which is shown as a label in the header (unless ShowLanguage is false). The languages highlighted are C# (csharp, cs, c#), JavaScript and TypeScript (javascript, js, typescript, ts, jsx, tsx), JSON, HTML and the markup languages (html, xml, svg, razor, cshtml, xaml), CSS (css, scss, sass, less), SQL, Bash (bash, sh, shell, zsh, console), PowerShell (powershell, ps1, pwsh), Python, Go, Rust, Java and Kotlin, YAML, TOML and INI, and diff, with case ignored. Any other language is a label only. Code written inside the tag is highlighted too; a ChildContent holding elements of its own is never highlighted.",
         },
         new()
         {
@@ -85,6 +85,13 @@ public partial class BitCodeBlockDemo
         },
         new()
         {
+            Name = "ShowLanguage",
+            Type = "bool",
+            DefaultValue = "true",
+            Description = "Shows the Language as a label in the header. Turned off, the code is still highlighted in it, and a block with no Title that is not a Terminal is drawn with no header at all.",
+        },
+        new()
+        {
             Name = "Styles",
             Type = "BitCodeBlockClassStyles?",
             DefaultValue = "null",
@@ -97,7 +104,7 @@ public partial class BitCodeBlockDemo
             Name = "Terminal",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Draws the code block as a terminal window: a dark surface in both color schemes, the three dots of a title bar, and a prompt before every line of Code. Content handed in through ChildContent is drawn as it is written, with no prompt.",
+            Description = "Draws the code block as a terminal window: a dark surface in both color schemes, the three dots of a title bar, and a prompt before every line of Code. A ChildContent holding elements of its own is drawn as it is written, with no prompt.",
         },
         new()
         {
@@ -149,6 +156,22 @@ public partial class BitCodeBlockDemo
         new() { Name = "--bit-CodeBlock-terminal-border-color", DefaultValue = "16% of --bit-clr-ntr-gray20", Description = "Border of a Terminal block." },
         new() { Name = "--bit-CodeBlock-prompt", DefaultValue = "\"$ \"", Description = "The prompt drawn before each line of a Terminal block, as a CSS string. It is neither selected nor copied with the commands." },
         new() { Name = "--bit-CodeBlock-prompt-color", DefaultValue = "--bit-clr-ntr-gray90", Description = "Color of the prompt of a Terminal block." },
+        new() { Name = "--bit-CodeBlock-keyword-color", DefaultValue = "--bit-clr-pri-fg", Description = "Color of the keywords of highlighted code (in a Terminal, --bit-clr-pri lightened toward its text)." },
+        new() { Name = "--bit-CodeBlock-type-color", DefaultValue = "--bit-clr-suc-fg", Description = "Color of the type names, lifetimes and labels of highlighted code." },
+        new() { Name = "--bit-CodeBlock-string-color", DefaultValue = "--bit-clr-swr-fg", Description = "Color of the string and character literals of highlighted code." },
+        new() { Name = "--bit-CodeBlock-number-color", DefaultValue = "--bit-clr-sec-fg", Description = "Color of the numeric literals and the colors of highlighted code." },
+        new() { Name = "--bit-CodeBlock-comment-color", DefaultValue = "--bit-clr-fg-ter with 15% of --bit-clr-fg-pri", Description = "Color of the comments of highlighted code." },
+        new() { Name = "--bit-CodeBlock-function-color", DefaultValue = "--bit-clr-wrn-fg with 15% of --bit-clr-fg-pri", Description = "Color of the function and command names of highlighted code." },
+        new() { Name = "--bit-CodeBlock-operator-color", DefaultValue = "--bit-clr-fg-sec", Description = "Color of the operators of highlighted code." },
+        new() { Name = "--bit-CodeBlock-punctuation-color", DefaultValue = "--bit-clr-fg-sec", Description = "Color of the punctuation of highlighted code." },
+        new() { Name = "--bit-CodeBlock-property-color", DefaultValue = "--bit-clr-pri-fg", Description = "Color of the keys and properties (JSON, YAML, CSS) of highlighted code." },
+        new() { Name = "--bit-CodeBlock-tag-color", DefaultValue = "--bit-clr-err-fg", Description = "Color of the markup tags of highlighted code." },
+        new() { Name = "--bit-CodeBlock-attribute-color", DefaultValue = "--bit-clr-sec-fg", Description = "Color of the markup attributes, annotations and command options of highlighted code." },
+        new() { Name = "--bit-CodeBlock-constant-color", DefaultValue = "--bit-clr-sec-fg", Description = "Color of true, false, null and the other constants of highlighted code." },
+        new() { Name = "--bit-CodeBlock-inserted-color", DefaultValue = "--bit-clr-suc-fg", Description = "Color of the lines a highlighted diff adds." },
+        new() { Name = "--bit-CodeBlock-deleted-color", DefaultValue = "--bit-clr-err-fg", Description = "Color of the lines a highlighted diff removes." },
+        new() { Name = "--bit-CodeBlock-meta-color", DefaultValue = "--bit-clr-fg-ter with 15% of --bit-clr-fg-pri", Description = "Color of the preprocessor lines and the diff headers of highlighted code." },
+        new() { Name = "--bit-CodeBlock-variable-color", DefaultValue = "the property color", Description = "Color of the variables written with a sigil ($name) of highlighted code." },
     ];
 
 
@@ -167,6 +190,31 @@ app.Run();
 """;
 
     private readonly string jsonCode = """{ "name": "bit BlazorUI", "free": true }""";
+
+    private readonly string razorCode = """
+<BitButton OnClick="@Increment">Clicked @count times</BitButton>
+
+@code {
+    private int count;
+
+    private void Increment() => count++;
+}
+""";
+
+    private readonly string cssCode = """
+// A primary button with a little more room.
+.wide-button {
+    --bit-Button-padding: 0.5rem 1.5rem;
+    border-radius: var(--bit-shp-radius-button, 4px);
+    background-color: #0065ef;
+
+    @media (max-width: 600px) {
+        width: 100%;
+    }
+}
+""";
+
+    private readonly string bashCode = "dotnet add package Bit.BlazorUI --version 10.0.0";
 
     private readonly string terminalCode = """
 dotnet tool install --global Bit.Cli

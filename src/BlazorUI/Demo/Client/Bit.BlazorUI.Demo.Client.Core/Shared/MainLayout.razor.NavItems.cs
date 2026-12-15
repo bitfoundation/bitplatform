@@ -152,7 +152,7 @@ public partial class MainLayout
             ChildItems =
             [
                 new() { Text = "CascadingValueProvider", Url = "/components/cascadingvalueprovider" },
-                new() { Text = "CodeBlock", Url = "/components/codeblock", AdditionalUrls = ["/components/code-block"], Description = "CodeSnippet, Snippet", Data = "Code, Pre, Copy to clipboard, Copy button, Terminal, Shell, Command, Console, Monospace" },
+                new() { Text = "CodeBlock", Url = "/components/codeblock", AdditionalUrls = ["/components/code-block"], Description = "CodeSnippet, Snippet", Data = "Code, Pre, Syntax highlighting, Copy to clipboard, Copy button, Terminal, Shell, Command, Console, Monospace" },
                 new() { Text = "Element", Url = "/components/element", Description = "DynamicElement, Slot", Data = "Tag, HtmlTag, Polymorphic, CustomElement, WebComponent, Wrapper" },
                 new() { Text = "Embed", Url = "/components/embed", Description = "Iframe, VideoEmbed, ResponsiveEmbed", Data = "YouTube, Vimeo, Video, Map, iframe, Aspect ratio, Responsive video, Click to load, Facade, Lazy" },
                 new() { Text = "FocusOnInvalidSubmit", Url = "/components/focusoninvalidsubmit", Description = "FocusFirstInvalid, ScrollToFirstError", Data = "EditForm, Validation, Submit, aria-invalid, Focus, Invalid field, Error" },

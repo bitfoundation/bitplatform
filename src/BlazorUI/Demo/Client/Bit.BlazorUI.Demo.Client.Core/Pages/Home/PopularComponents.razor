@@ -101,11 +101,8 @@
             </div>
         </div>
 
-        @* Keyed on the selection, so every pick renders a fresh code element. Prism replaces the text
-           node inside it with its token spans, and Blazor keeps writing a new sample into that
-           detached node rather than the page - so updating it in place leaves the first sample showing. *@
-        <div class="showcase-code" id="@CodeBoxId">
-            <CodeBox @key="SelectedComponent" Language="cshtml" MaxHeight="18rem">@SelectedComponent?.Code</CodeBox>
+        <div class="showcase-code">
+            <BitCodeBlock Language="cshtml" ShowLanguage="false" MaxHeight="18rem" Code="@SelectedComponent?.Code" />
         </div>
     </div>
 

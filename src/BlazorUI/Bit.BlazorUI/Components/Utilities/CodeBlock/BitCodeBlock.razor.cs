@@ -1,13 +1,23 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Net;
+using System.Text;
+using Microsoft.AspNetCore.Components.RenderTree;
+
+namespace Bit.BlazorUI;
 
 /// <summary>
-/// BitCodeBlock shows a block of code - a command to run, a snippet to paste - in the theme's monospaced family, with a
-/// button that puts it on the clipboard, an optional header naming it, and a terminal look for the commands of a shell.
+/// BitCodeBlock shows a block of code - a command to run, a snippet to paste - in the theme's monospaced family, with
+/// syntax highlighting, a button that puts it on the clipboard, an optional header naming it, and a terminal look for the
+/// commands of a shell.
 /// </summary>
 /// <remarks>
-/// The code is written as it is: there is no syntax highlighting. An app that highlights its code with a library of its
-/// own hands the highlighted markup in through <see cref="ChildContent"/> and the plain source through
-/// <see cref="Code"/>, which is then what the copy puts on the clipboard.
+/// The <see cref="Code"/> - or code written right inside the tag - is highlighted in the <see cref="Language"/> it is
+/// written in, when that is one the component knows (C#, JavaScript and TypeScript, JSON, HTML, XML and Razor, CSS and
+/// SCSS, SQL, Bash, PowerShell, Python, Go, Rust, Java, YAML, TOML and diff, by name or alias). The highlighting is done in
+/// .NET as the block renders, so a prerendered or statically rendered block is drawn highlighted. The highlighter and its
+/// languages are the ones BitCodeEditor and the AI package's code block read too, so a snippet colors alike in all three. An
+/// app that highlights its code with a library of its own hands the highlighted markup in through
+/// <see cref="ChildContent"/> and the plain source through <see cref="Code"/>, which is then what the copy puts on the
+/// clipboard.
 /// <br />
 /// A copy confirms itself: the glyph of the button turns into a check mark, its name says so, and the confirmation is
 /// announced to screen readers through a polite live region, since a copy that gives no feedback leaves the user guessing
@@ -18,6 +28,15 @@ public partial class BitCodeBlock : BitComponentBase
 {
     // How long the confirmation stays on the button after a copy.
     private static readonly TimeSpan _confirmationDuration = TimeSpan.FromSeconds(2);
+
+    // The class each kind of token is drawn with, indexed by its kind (BitCodeHighlighter): the three letters BitCodeEditor
+    // and the AI code block use too, under the prefix of the code block.
+    private static readonly string?[] _tokenClasses =
+    [
+        null, "bit-cdb-kwd", "bit-cdb-typ", "bit-cdb-str", "bit-cdb-num", "bit-cdb-cmt", "bit-cdb-fnc", "bit-cdb-opr",
+        "bit-cdb-pnc", "bit-cdb-prp", "bit-cdb-tag", "bit-cdb-atr", "bit-cdb-cst", "bit-cdb-ins", "bit-cdb-del",
+        "bit-cdb-met", "bit-cdb-lab", "bit-cdb-vrb",
+    ];
 
     private bool _copied;
     // The Code the confirmation showing is about, so a block handed another one takes it off.
@@ -32,9 +51,17 @@ public partial class BitCodeBlock : BitComponentBase
     // handler) unless CopyOnClick asks for it.
     private readonly EventCallback<MouseEventArgs> _handleBodyClick;
 
-    // The code with every line ending a "\n" (see NormalizeLineEndings), and the Code it was made from.
+    // The code drawn, with every line ending a "\n" (see NormalizeLineEndings), and the text it was made from: the Code, or
+    // the text of a content that is text alone.
     private string _code = string.Empty;
     private string? _codeFor;
+    // The text of a ChildContent that renders text alone (code written inside the tag), or null for one holding markup of
+    // its own, which is rendered as it is.
+    private string? _contentText;
+    // The highlighted spans of the code, and the normalized code (null for a content) and the Language they were made of.
+    private List<BitCodeToken> _tokens = [];
+    private string? _tokensCode;
+    private string? _tokensLanguage;
 
 
 
@@ -70,10 +97,14 @@ public partial class BitCodeBlock : BitComponentBase
     /// highlighted itself.
     /// </summary>
     /// <remarks>
-    /// The copy puts <see cref="Code"/> on the clipboard where it is set, and otherwise the text the browser renders of
-    /// this content.
+    /// A content that is text alone - code written inside the tag, its angle brackets escaped (&amp;lt;) and its at signs
+    /// doubled - is drawn as a <see cref="Code"/> is: highlighted in the <see cref="Language"/>, and with a prompt before each
+    /// line of a <see cref="Terminal"/>. Its leading line breaks and its trailing white space are left out. A content
+    /// holding elements or components of its own (code an app highlighted itself) is rendered as it is.
+    /// <br />
+    /// The copy puts <see cref="Code"/> on the clipboard where it is set, and otherwise the text of this content.
     /// </remarks>
-    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter, ResetClassBuilder] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>
     /// Custom CSS classes for different parts of the code block.
@@ -83,7 +114,7 @@ public partial class BitCodeBlock : BitComponentBase
     /// <summary>
     /// The code to show, which is also exactly what the copy puts on the clipboard.
     /// </summary>
-    [Parameter] public string? Code { get; set; }
+    [Parameter, ResetClassBuilder] public string? Code { get; set; }
 
     /// <summary>
     /// The name of the copy button while what it copied is on the clipboard, which is also what screen readers are told
@@ -116,8 +147,16 @@ public partial class BitCodeBlock : BitComponentBase
     [Parameter] public string? CopyText { get; set; }
 
     /// <summary>
-    /// The language of the code, shown as a label in the header. It is a label only: the code is not highlighted.
+    /// The language of the code, which the <see cref="Code"/> is highlighted in and which is shown as a label in the header
+    /// (unless <see cref="ShowLanguage"/> is false).
     /// </summary>
+    /// <remarks>
+    /// The languages highlighted are C# (csharp, cs, c#), JavaScript and TypeScript (javascript, js, typescript, ts, jsx,
+    /// tsx), JSON, HTML and the markup languages (html, xml, svg, razor, cshtml, xaml), CSS (css, scss, sass, less), SQL,
+    /// Bash (bash, sh, shell, zsh, console), PowerShell (powershell, ps1, pwsh), Python, Go, Rust, Java and Kotlin, YAML,
+    /// TOML and INI, and diff, by any of these names with case ignored. A language not among them is a label only, and
+    /// the code is drawn as it is written. A <see cref="ChildContent"/> holding elements of its own is never highlighted.
+    /// </remarks>
     [Parameter] public string? Language { get; set; }
 
     /// <summary>
@@ -148,6 +187,14 @@ public partial class BitCodeBlock : BitComponentBase
     [Parameter] public bool ShowCopyButton { get; set; } = true;
 
     /// <summary>
+    /// Shows the <see cref="Language"/> as a label in the header. Turned off, the code is still highlighted in it, and a
+    /// block with no <see cref="Title"/> that is not a <see cref="Terminal"/> is drawn with no header at all.
+    /// <br />
+    /// The default value is <strong>true</strong>.
+    /// </summary>
+    [Parameter] public bool ShowLanguage { get; set; } = true;
+
+    /// <summary>
     /// Custom CSS styles for different parts of the code block.
     /// </summary>
     [Parameter, ResetStyleBuilder] public BitCodeBlockClassStyles? Styles { get; set; }
@@ -160,7 +207,8 @@ public partial class BitCodeBlock : BitComponentBase
     /// </summary>
     /// <remarks>
     /// The prompt is drawn by the stylesheet (the --bit-CodeBlock-prompt variable), so it is neither selected nor copied
-    /// with the commands. Content handed in through <see cref="ChildContent"/> is drawn as it is written, with no prompt.
+    /// with the commands. A <see cref="ChildContent"/> holding elements of its own is drawn as it is written, with no
+    /// prompt.
     /// </remarks>
     [Parameter, ResetClassBuilder] public bool Terminal { get; set; }
 
@@ -175,10 +223,16 @@ public partial class BitCodeBlock : BitComponentBase
     // The confirmation in the words in force.
     private string CopiedLabel => CopiedText ?? BitStrings.Current.Copied;
 
-    // A code block given neither code nor content has nothing to put on the clipboard.
     // A code block given neither code nor content has nothing to put on the clipboard, and an empty Code is no code: a
     // copy of it would only empty the clipboard of the user.
     private bool HasNothingToCopy => string.IsNullOrEmpty(Code) && ChildContent is null;
+
+    // A Code of one line (a command to run), whose floating copy button is centered in the block whatever its padding
+    // and its type: the lines of a content are not known to the component.
+    private bool IsSingleLine => DrawsCode && _code.Length > 0 && _code.AsSpan().TrimEnd('\n').IndexOf('\n') < 0;
+
+    // Whether the block draws the code itself - a Code, or a content that is text alone - rather than a content of markup.
+    private bool DrawsCode => ChildContent is null || _contentText is not null;
 
 
 
@@ -193,6 +247,8 @@ public partial class BitCodeBlock : BitComponentBase
         parts.Add(Terminal, "bit-cdb-trm");
 
         parts.Add(CopyOnClick, "bit-cdb-coc");
+
+        parts.Add(IsSingleLine, "bit-cdb-sln");
     }
 
     protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
@@ -211,7 +267,20 @@ public partial class BitCodeBlock : BitComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        NormalizeLineEndings();
+        var singleLine = IsSingleLine;
+
+        _contentText = ChildContent is null ? null : ReadText(ChildContent);
+
+        NormalizeLineEndings(ChildContent is null ? Code : _contentText);
+
+        // A content handed in as the same fragment may render other text than it did, with no parameter changed to
+        // reset the classes: the one-line class follows the code drawn.
+        if (IsSingleLine != singleLine)
+        {
+            ClassBuilder.Reset();
+        }
+
+        HighlightCode();
 
         // The confirmation is about the code that was copied: a block handed another code (a reused block of a list of
         // snippets), or made unavailable, no longer has a copy to show for itself.
@@ -227,48 +296,147 @@ public partial class BitCodeBlock : BitComponentBase
 
     // A line ending of "\r\n" written into the block keeps its "\r" as a character of the text, and an engine that copies
     // a selection of it turns that and the "\n" into a break each (Firefox), doubling every line. So the code is drawn
-    // with "\n" alone - once per Code, not per render. The copy button copies the Code as it was given.
-    private void NormalizeLineEndings()
+    // with "\n" alone - once per code, not per render. The copy button copies the Code as it was given.
+    private void NormalizeLineEndings(string? text)
     {
-        if (ReferenceEquals(_codeFor, Code)) return;
+        if (ReferenceEquals(_codeFor, text) || (text is not null && string.Equals(_codeFor, text, StringComparison.Ordinal))) return;
 
-        _codeFor = Code;
-        _code = (Code ?? string.Empty).ReplaceLineEndings("\n");
+        _codeFor = text;
+        _code = (text ?? string.Empty).ReplaceLineEndings("\n");
+    }
+
+    // The text a content renders when it renders text alone, read by running the fragment into a builder of its own: the
+    // text of code written inside the tag (a markup frame of escaped text, a text frame for each expression in it), or
+    // null as soon as an element, a component or a tag of markup shows it holds markup of its own.
+    // The frames are read, never written or kept: the shape of a text frame and a markup frame is all this relies on
+    // (BL0006 warns of the render tree types being internal to the framework's renderers).
+#pragma warning disable BL0006
+    private static string? ReadText(RenderFragment content)
+    {
+        using var builder = new RenderTreeBuilder();
+
+        content(builder);
+
+        var frames = builder.GetFrames();
+        var text = new StringBuilder();
+
+        for (var i = 0; i < frames.Count; i++)
+        {
+            var frame = frames.Array[i];
+
+            switch (frame.FrameType)
+            {
+                case RenderTreeFrameType.Text:
+                    text.Append(frame.TextContent);
+                    break;
+
+                case RenderTreeFrameType.Markup:
+                    if (frame.MarkupContent.Contains('<')) return null;
+                    text.Append(WebUtility.HtmlDecode(frame.MarkupContent));
+                    break;
+
+                // An @if or a @foreach of the content is a region, whose frames follow it.
+                case RenderTreeFrameType.Region:
+                    break;
+
+                default:
+                    return null;
+            }
+        }
+
+        // The line break after the opening tag and the indentation before the closing one belong to the markup around the
+        // code, not to the code.
+        return text.ToString().TrimStart('\r', '\n').TrimEnd();
+    }
+#pragma warning restore BL0006
+
+    // The code is highlighted once per Code and Language, not per render: a block re-rendered by its parent (a copy
+    // confirmed, a page's state changed) keeps the spans it has. Content handed in as markup is the app's own.
+    private void HighlightCode()
+    {
+        var code = DrawsCode ? _code : null;
+
+        if (ReferenceEquals(_tokensCode, code) && string.Equals(_tokensLanguage, Language, StringComparison.Ordinal)) return;
+
+        _tokensCode = code;
+        _tokensLanguage = Language;
+        _tokens = BitCodeHighlighter.Highlight(code, Language);
     }
 
     private void BuildCode(RenderTreeBuilder builder)
     {
+        var code = _code;
+        var next = 0;
+
         if (Terminal is false)
         {
-            builder.AddContent(0, _code);
+            BuildRange(builder, code, 0, code.Length, ref next);
             return;
         }
 
         // In a terminal each command line is a span of its own, whose prompt the stylesheet draws before it. The line
         // break stays inside the span it ends, so the text copied out of the block is exactly the code, and the prompt -
         // generated content - is never part of it. A blank line is a gap between the commands, with no prompt.
-        var code = _code;
         var start = 0;
 
         while (start < code.Length)
         {
             var newline = code.IndexOf('\n', start);
             var end = newline < 0 ? code.Length : newline + 1;
-            var line = code[start..end];
 
-            if (string.IsNullOrWhiteSpace(line))
+            if (code.AsSpan(start, end - start).IsWhiteSpace())
             {
-                builder.AddContent(1, line);
+                builder.AddContent(0, code[start..end]);
             }
             else
             {
-                builder.OpenElement(2, "span");
-                builder.AddAttribute(3, "class", "bit-cdb-lin");
-                builder.AddContent(4, line);
+                builder.OpenElement(1, "span");
+                builder.AddAttribute(2, "class", "bit-cdb-lin");
+                BuildRange(builder, code, start, end, ref next);
                 builder.CloseElement();
             }
 
             start = end;
+        }
+    }
+
+    // Draws the code from start to end: the highlighted spans that fall in it, cut at its edges (a comment of several
+    // lines in a terminal), and the plain text between them. next is the first span not yet drawn in full.
+    private void BuildRange(RenderTreeBuilder builder, string code, int start, int end, ref int next)
+    {
+        var tokens = _tokens;
+        var position = start;
+
+        while (next < tokens.Count && tokens[next].Start < end)
+        {
+            var token = tokens[next];
+            var from = Math.Max(token.Start, position);
+            var to = Math.Min(token.End, end);
+
+            if (from > position)
+            {
+                builder.AddContent(10, code[position..from]);
+            }
+
+            if (to > from)
+            {
+                builder.OpenElement(11, "span");
+                builder.AddAttribute(12, "class", _tokenClasses[token.Kind]);
+                builder.AddContent(13, code[from..to]);
+                builder.CloseElement();
+
+                position = to;
+            }
+
+            // A span running past the end of the range goes on in the next one.
+            if (token.End > end) break;
+
+            next++;
+        }
+
+        if (position < end)
+        {
+            builder.AddContent(14, code[position..end]);
         }
     }
 
@@ -299,8 +467,9 @@ public partial class BitCodeBlock : BitComponentBase
 
         try
         {
-            // An empty Code beside a content is no code, so the copy takes the text the content renders.
-            copied = await _js.BitCodeBlockCopy(_codeElement, string.IsNullOrEmpty(code) ? null : code, fromClick);
+            // An empty Code beside a content is no code, so the copy takes the text of the content: the text it is made of
+            // when it is text alone, and otherwise the text the browser renders of it.
+            copied = await _js.BitCodeBlockCopy(_codeElement, string.IsNullOrEmpty(code) ? _contentText : code, fromClick);
         }
         catch (JSDisconnectedException)
         {
